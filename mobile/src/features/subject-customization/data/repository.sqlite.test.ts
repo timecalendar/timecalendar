@@ -2,7 +2,7 @@
 
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
-import { db, subjectOverrides } from "@/db"
+import { db, subjectOverrides, writeSyncOperations } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -74,7 +74,12 @@ function override(partial: Partial<SubjectOverride> = {}): SubjectOverride {
 
 const LATER = new Date("2026-12-12T08:00:00.000Z")
 
-const rows = () => db.select().from(subjectOverrides).all()
+const rows = () =>
+  db
+    .select()
+    .from(subjectOverrides)
+    .orderBy(subjectOverrides.normalizedKey)
+    .all()
 
 function seedOverride(
   partial: Partial<SubjectOverride> = {},
@@ -158,6 +163,29 @@ describe("subject overrides repository (real SQLite)", () => {
 
     await resetAllSubjectOverrides()
     expect(toSubjectOverrideMap(await listSubjectOverrides()).size).toBe(0)
+  })
+
+  it("case 40: resets only the subjects known here, while another device adds one", async () => {
+    seedOverride()
+    seedOverride({ normalizedKey: "mat101", rawTitle: "MAT101" })
+    const added = { title: "Chimie", color: "#2E7D32", note: "Blouse" }
+    const reset = resetAllSubjectOverrides()
+    writeSyncOperations([
+      { do: "put", kind: "subject", record: "chi201", fields: added },
+    ])
+    await reset
+
+    const known = { customTitle: null, customColor: null, emoji: null }
+    expect(rows()).toMatchObject([
+      {
+        normalizedKey: "chi201",
+        customTitle: "Chimie",
+        customColor: "#2E7D32",
+        note: "Blouse",
+      },
+      { normalizedKey: "inf3042_gr2_td_s1", ...known, note: null },
+      { normalizedKey: "mat101", ...known, note: null },
+    ])
   })
 
   it("counts occurrences per (title, color) with one GROUP BY read", async () => {

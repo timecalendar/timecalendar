@@ -28,6 +28,13 @@ import {
 } from "./index"
 import { getStartupTab, migrationNativeStore } from "./migration-participants"
 
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+
 beforeEach(() => {
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
 })
