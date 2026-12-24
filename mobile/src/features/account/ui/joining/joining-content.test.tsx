@@ -47,7 +47,7 @@ const settle = () =>
   act(() => new Promise<void>((resolve) => setImmediate(resolve)))
 
 /** Longer than a late touch may take. */
-const later = () => new Promise<void>((resolve) => setTimeout(resolve, 350))
+const later = () => new Promise<void>((resolve) => setTimeout(resolve, 900))
 
 async function open({
   joinStep = ASK,
@@ -236,6 +236,25 @@ describe("a touch or a swipe during the last write, which arrives just after", (
     await fireEvent.press(screen.getByRole("button", { name: "Close" }))
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
   })
+
+  it.each(["touch", "swipe"])(
+    "keeps the end when the app draws for a long time just after it: %s",
+    async (gesture) => {
+      const { view } = await openThenEnd(TOLD)
+      const blockedUntil = performance.now() + 700
+      while (performance.now() < blockedUntil);
+      // Timers that ran out meanwhile go first, then the gesture.
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
+      if (gesture === "touch") {
+        await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+        expect(mockRouter.dismiss).not.toHaveBeenCalled()
+      } else {
+        await view.unmount()
+        expect(mockRouter.push.mock.calls).toEqual([["/account/joining"]])
+      }
+    },
+  )
 
   it.each([
     ["silent", SILENT],

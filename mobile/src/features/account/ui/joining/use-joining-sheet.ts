@@ -9,10 +9,27 @@ import {
 } from "@/features/account/data/joining"
 
 /**
- * A long write blocks the app: a touch or a swipe made meanwhile arrives just after the
- * end. It was meant for the page before, so the end stays, or comes back.
+ * A long write or a long draw blocks the app: a touch or a swipe made meanwhile arrives
+ * just after the end. It was meant for the page before, so the end stays, or comes back.
  */
-const LATE_TOUCH_MS = 300
+const LATE_TOUCH_STEPS = 10
+const LATE_TOUCH_STEP_MS = 50
+
+/**
+ * Half a second during which the app could answer a touch. One timer would also run out
+ * while the app is blocked, and an interval would then ring for each step it missed.
+ */
+function afterFreeTime(run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const wait = (steps: number) => {
+    timer = setTimeout(
+      () => (steps > 1 ? wait(steps - 1) : run()),
+      LATE_TOUCH_STEP_MS,
+    )
+  }
+  wait(LATE_TOUCH_STEPS)
+  return () => clearTimeout(timer)
+}
 
 /**
  * The state of the sheet, and the ways to close it. Closing it by any way before the
@@ -60,11 +77,10 @@ export function useJoiningSheet({
   useEffect(() => {
     isEndSeen.current = false
     if (!isEnd) return
-    const timer = setTimeout(() => {
+    return afterFreeTime(() => {
       isEndSeen.current = true
       if (isSilentEnd) closeRef.current()
-    }, LATE_TOUCH_MS)
-    return () => clearTimeout(timer)
+    })
   }, [isEnd, isSilentEnd])
   useEffect(
     () => () => {
