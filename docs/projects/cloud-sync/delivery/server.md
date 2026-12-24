@@ -70,9 +70,11 @@ the thread "Sign-in setup".
   ticket that adds one replaces `waitsFor` by `constant` there and updates `published-texts.md`, in the same pull request.
 - `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
 
-- T39, from T16: the config map of the Helm chart passes neither `OIDC_ISSUER`, `OIDC_AUDIENCE` nor `OIDC_CLIENTS`. #775 adds them, empty by
-  default (`account.oidc` in the values). T39 now belongs to "Sign-in setup": #775 is merged (`dfa24dbcf`) and that thread knows. T17 and T20 pass their own
-  settings the same way, never a secret. The four flags must exist in Flipt before Flipt is enabled for an environment.
+- T39, from T16: `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_CLIENTS` go in the deployment values of each environment, under
+  `components.backend.env`: preprod and production use the company chart, not `k8s/timecalendar`. #775 (`dfa24dbcf`) added them to
+  `k8s/timecalendar`, which deploys nothing today, so it has no effect. T17 and T20 add nothing to that chart; their settings go to
+  "Sign-in setup" as a list. The four flags must exist in Flipt before Flipt is enabled for an environment.
+- With the next pull request: `server/src/modules/feature-flag/README.md` line 80 also names the `k8s/timecalendar` chart, correct it.
 
 ## Verdicts
 
