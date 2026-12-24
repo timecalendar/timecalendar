@@ -10,6 +10,7 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
+import { missingSince, type Verdicts } from "./missingAt"
 import { newId } from "./workspaceEdits"
 import {
   keyOf,
@@ -228,13 +229,17 @@ const searches = new WeakMap<WorkspaceBackend, string>()
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
  * Rejects, with nothing saved, on failure. `withTimetables: false` makes room:
- * the server can send the timetables again, and nothing else. `keepMissing`
- * spares those of the calendars that it no longer has.
+ * the server can send the timetables again, and nothing else. Those of the
+ * calendars that it no longer has stay; `verdicts` is what the page knows of
+ * them and could not save.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
   work: WorkspaceWork<R>,
-  { withTimetables = true, keepMissing = false } = {},
+  {
+    withTimetables = true,
+    verdicts = {},
+  }: { withTimetables?: boolean; verdicts?: Verdicts } = {},
 ) {
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
@@ -265,9 +270,9 @@ export async function writeWorkspace<R>(
         await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
-        for (const { token, missingAt } of calendars)
-          if (!(keepMissing && missingAt))
-            draft.write("timetables", token, null)
+        for (const row of calendars)
+          if (!missingSince(row, verdicts))
+            draft.write("timetables", row.token, null)
       // Every read is over: nothing is waited for between two writes.
       await tables.save(draft.writes, {
         order: draft.order,

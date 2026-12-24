@@ -74,6 +74,8 @@ export type CalendarRefresh = {
   calendars: SyncedCalendar[]
   /** The tokens of those it no longer has. */
   missing: string[]
+  /** The tokens of those it has, and whose classes could not be read. */
+  unread: string[]
 }
 
 /** A calendar just created by the server, with its first sync. */

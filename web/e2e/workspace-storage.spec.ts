@@ -23,6 +23,7 @@ type SavedCalendar = {
   color: string
   visible: boolean
   lastSyncedAt?: string
+  missingAt?: string | null
 }
 
 /** What the previous version wrote, and what it showed when reopened. */
@@ -217,6 +218,7 @@ const recordWrites = (page: Page) =>
           // A refresh writes the calendar too, with its own date.
           const before = read.result
           if (!before || before.lastSyncedAt !== row.lastSyncedAt) return
+          if (before.missingAt !== row.missingAt) return
           const write = {
             id: row.id,
             before: before.visible,
@@ -412,36 +414,53 @@ test.describe("the update of subjects saved under a cut title", () => {
 })
 
 test.describe("two tabs", () => {
-  test("keep 84 edits made at the same time", async ({ page, context }) => {
-    await leaveBlock(page, TWELVE.raw)
-    const other = await context.newPage()
-    const tabs = [page, other]
-    for (const tab of tabs) await recordWrites(tab)
-    await Promise.all(tabs.map((tab) => tab.goto("/app")))
-    for (const tab of tabs) await expect(toggles(tab)).toHaveCount(12)
-    const before = await readRows<SavedCalendar>(page, "calendars")
-    expect(before).toHaveLength(12)
+  // The refreshes of the second one write every calendar too, as missing.
+  for (const { when, raw, isMissing } of [
+    { when: "", raw: TWELVE.raw, isMissing: false },
+    {
+      when: ", with calendars that the server no longer has",
+      raw: TWELVE.raw.replaceAll("tok_twelve", "gone_twelve"),
+      isMissing: true,
+    },
+  ])
+    test(`keep 84 edits made at the same time${when}`, async ({
+      page,
+      context,
+    }) => {
+      await leaveBlock(page, raw)
+      const other = await context.newPage()
+      const tabs = [page, other]
+      for (const tab of tabs) await recordWrites(tab)
+      await Promise.all(tabs.map((tab) => tab.goto("/app")))
+      for (const tab of tabs) await expect(toggles(tab)).toHaveCount(12)
+      const before = await readRows<SavedCalendar>(page, "calendars")
+      expect(before).toHaveLength(12)
 
-    await Promise.all([toggleAll(page, 3), toggleAll(other, 4)])
+      await Promise.all([toggleAll(page, 3), toggleAll(other, 4)])
 
-    const allWrites = async () =>
-      (await Promise.all(tabs.map(writesOf)))
-        .flat()
-        .filter(({ id }) => before.some((calendar) => calendar.id === id))
-    await expect.poll(async () => (await allWrites()).length).toBe(84)
-    const lost = (await allWrites()).filter(
-      (write) => write.before === write.after,
-    )
-    expect(lost).toEqual([])
+      const allWrites = async () =>
+        (await Promise.all(tabs.map(writesOf)))
+          .flat()
+          .filter(({ id }) => before.some((calendar) => calendar.id === id))
+      await expect.poll(async () => (await allWrites()).length).toBe(84)
+      const lost = (await allWrites()).filter(
+        (write) => write.before === write.after,
+      )
+      expect(lost).toEqual([])
 
-    // Seven edits of each calendar.
-    for (const tab of tabs)
+      // Seven edits of each calendar.
+      for (const tab of tabs)
+        for (const { name, visible } of before)
+          await expect(toggleOf(tab, name)).toBeChecked({ checked: !visible })
+      const missing = async () =>
+        (await readRows<SavedCalendar>(page, "calendars")).filter(
+          ({ missingAt }) => missingAt,
+        ).length
+      await expect.poll(missing).toBe(isMissing ? 12 : 0)
+      await page.reload()
       for (const { name, visible } of before)
-        await expect(toggleOf(tab, name)).toBeChecked({ checked: !visible })
-    await page.reload()
-    for (const { name, visible } of before)
-      await expect(toggleOf(page, name)).toBeChecked({ checked: !visible })
-  })
+        await expect(toggleOf(page, name)).toBeChecked({ checked: !visible })
+    })
 
   for (const nth of [1, 7]) {
     test(`a tab closed during its write number ${nth} loses that one only`, async ({

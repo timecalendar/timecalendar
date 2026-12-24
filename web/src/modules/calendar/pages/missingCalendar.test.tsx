@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { Toaster } from "@timecalendar/design/components"
 import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
@@ -58,12 +60,54 @@ const loseOne = () =>
     }),
   )
 
+const createdAs = (token: string) =>
+  server.use(
+    http.post(`${TEST_API_URL}/calendars`, () => HttpResponse.json({ token })),
+  )
+
+type User = ReturnType<typeof userEvent.setup>
+
+const openAddAgain = async (user: User) => {
+  await user.click(
+    await screen.findByRole("button", {
+      name: `Ajouter à nouveau Nom ${MISSING}`,
+    }),
+  )
+  return screen.findByRole("dialog", {
+    name: `Ajouter à nouveau « Nom ${MISSING} »`,
+  })
+}
+
+const importLink = async (user: User, dialog: HTMLElement) => {
+  await user.type(
+    within(dialog).getByRole("textbox", { name: /Lien iCal/ }),
+    "https://ent.example.com/cal.ics",
+  )
+  await user.click(
+    within(dialog).getByRole("button", { name: "Importer le calendrier" }),
+  )
+}
+
+/** What a refresh in another tab saved, later than the one of this page. */
+const foundAgain = () =>
+  workspaceActions.applySyncResults(
+    [makeSynced(MISSING, `Nom ${MISSING}`, [makeEventData({ uid: "back" })])],
+    new Date().toISOString(),
+  )
+
 const openPage = async () => {
-  await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
+  await renderWithProvidersAsync(
+    <>
+      <CalendarWorkspacePage />
+      <Toaster />
+    </>,
+    { route: "/app" },
+  )
   return userEvent.setup()
 }
 
 beforeEach(async () => {
+  toast.dismiss()
   await openTestWorkspace()
   pointApiAtTestServer()
   for (const token of [MISSING, OTHER])
@@ -131,6 +175,75 @@ describe("a calendar that the server no longer has", () => {
     expect(state().calendars[0]).toMatchObject({ id, color })
     expect(classesOf(ADDED_AGAIN)).toEqual([`${ADDED_AGAIN}-new`])
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+
+  it("comes back as it was when the student undoes that", async () => {
+    loseOne()
+    createdAs(ADDED_AGAIN)
+    const user = await openPage()
+    await screen.findByText(NOTICE)
+    const before = state().calendars[0]
+    await importLink(user, await openAddAgain(user))
+    await waitFor(() => expect(state().calendars[0]?.token).toBe(ADDED_AGAIN))
+
+    // The toast follows the pointer, which jsdom does not have.
+    fireEvent.click(await screen.findByRole("button", { name: "Annuler" }))
+
+    // The refresh that follows says again that it is missing, at its own time.
+    await waitFor(() =>
+      expect(state().calendars[0]).toEqual({
+        ...before,
+        token: MISSING,
+        missingAt: expect.any(String) as string,
+      }),
+    )
+    expect(classesOf(MISSING)).toEqual([`${MISSING}-old`])
+    expect(classesOf(ADDED_AGAIN)).toBeUndefined()
+    expect(await within(panel()).findByText(NOTICE)).toBeVisible()
+  })
+
+  it("is not replaced once it is available again", async () => {
+    loseOne()
+    createdAs(ADDED_AGAIN)
+    const user = await openPage()
+    const dialog = await openAddAgain(user)
+    await foundAgain()
+    await importLink(user, dialog)
+
+    expect(
+      await within(dialog).findByText(
+        "Ce calendrier est de nouveau disponible. Rien n’a été remplacé.",
+      ),
+    ).toBeVisible()
+    expect(state().calendars.map(({ token }) => token)).toEqual([
+      MISSING,
+      OTHER,
+    ])
+    expect(classesOf(MISSING)).toEqual(["back"])
+  })
+
+  it("is not removed by a confirmation open since before it was added again", async () => {
+    loseOne()
+    const user = await openPage()
+    await user.click(
+      await screen.findByRole("button", { name: `Supprimer Nom ${MISSING}` }),
+    )
+    const sheet = await screen.findByRole("dialog")
+    await workspaceActions.replaceCalendar(state().calendars[0]!, {
+      token: ADDED_AGAIN,
+      name: "Ailleurs",
+    })
+    await user.click(within(sheet).getByRole("button", { name: /Supprimer/ }))
+
+    expect(
+      await screen.findByText(
+        "Ce calendrier a changé entre-temps. Rien n’a été supprimé.",
+      ),
+    ).toBeVisible()
+    expect(state().calendars.map(({ token }) => token)).toEqual([
+      ADDED_AGAIN,
+      OTHER,
+    ])
   })
 
   it("is removed from this browser once the student confirms", async () => {

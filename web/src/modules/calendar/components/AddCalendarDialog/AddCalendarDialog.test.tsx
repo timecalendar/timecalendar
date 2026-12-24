@@ -179,6 +179,31 @@ describe("AddCalendarDialog — iCal link", () => {
 })
 
 describe("AddCalendarDialog tabs", () => {
+  it.each(["", "a b", "../calendars"])(
+    "saves nothing when the server gives the calendar the token %j",
+    async (token) => {
+      server.use(
+        http.post(`${TEST_API_URL}/calendars`, () =>
+          HttpResponse.json({ token }),
+        ),
+      )
+      const { user, onAdded } = renderDialog("ical")
+      await user.type(
+        screen.getByRole("textbox", { name: /Lien iCal/ }),
+        "https://ent.example.com/cal.ics",
+      )
+      await user.click(
+        screen.getByRole("button", { name: "Importer le calendrier" }),
+      )
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible d'importer ce calendrier pour le moment.",
+      )
+      expect(onAdded).not.toHaveBeenCalled()
+      expect(useWorkspaceStore.getState().calendars).toEqual([])
+    },
+  )
+
   it("offers only school and iCal tabs with no shared link tab", () => {
     renderDialog("school")
     const tabs = screen.getAllByRole("tab")

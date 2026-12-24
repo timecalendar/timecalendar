@@ -38,7 +38,7 @@ export function IcalImport({
             schoolName,
           },
         )
-        if (saved) onDone(saved.calendar, saved.result)
+        if (saved) onDone(saved.calendar, saved.result, saved.undo)
       } catch (error) {
         setError("root", { message: importErrorMessage(error, t) })
       }

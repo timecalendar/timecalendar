@@ -54,7 +54,7 @@ export function GroupImport({
           created.synced,
           { name, schoolId: school.id, schoolName: school.name },
         )
-        if (saved) onDone(saved.calendar, saved.result)
+        if (saved) onDone(saved.calendar, saved.result, saved.undo)
       } catch (error) {
         setError("root", { message: importErrorMessage(error, t) })
       }

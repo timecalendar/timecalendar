@@ -27,6 +27,13 @@ const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
 const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+/**
+ * The calendars of the recordings are still on the server, without a timetable:
+ * the page keeps what the student saved. Every other unknown one is gone, and
+ * the one that the server forgot in the recordings.
+ */
+const isRecorded = (token: string) =>
+  token.startsWith("tok_") && token !== "tok_server_forgot"
 const requestedSyncTokens = new Set<string>()
 let nextUrlTokenId = 1
 
@@ -211,7 +218,10 @@ const server = createServer((req, res) => {
         }))
       const statuses = tokens.map((token) => ({
         token,
-        status: resolveCalendarName(token) === null ? "not_found" : "found",
+        status:
+          resolveCalendarName(token) === null && !isRecorded(token)
+            ? "not_found"
+            : "found",
       }))
       res.end(JSON.stringify({ calendars: matched, statuses }))
       return

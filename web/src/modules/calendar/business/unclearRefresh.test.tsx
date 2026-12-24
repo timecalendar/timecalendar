@@ -53,6 +53,14 @@ it.each([
     "a status for one of the two only",
     () => HttpResponse.json(refreshAnswer([], [TOKENS[0]])),
   ],
+  [
+    "an answer that contradicts itself",
+    () =>
+      HttpResponse.json({
+        ...refreshAnswer([], TOKENS),
+        calendars: [makeSynced(TOKENS[0], "M1")],
+      }),
+  ],
 ])("changes nothing after %s", async (_, answer) => {
   server.use(http.post(`${TEST_API_URL}/v1/calendars/sync`, answer))
   const { calendars, eventCache } = useWorkspaceStore.getState()

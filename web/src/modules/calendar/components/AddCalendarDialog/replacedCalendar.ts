@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { cutText } from "../../business/cutText"
+import type { ImportActions } from "../../business/saveSyncedCalendar"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 
@@ -11,9 +12,9 @@ export const ReplacedCalendarContext = createContext<SavedCalendar | null>(null)
 export function useImportTarget() {
   const replaced = useContext(ReplacedCalendarContext)
   if (!replaced) return { replaced: null, actions: workspaceActions }
-  const actions: Pick<typeof workspaceActions, "addCalendar"> = {
+  const actions: ImportActions = {
     addCalendar: (input, synced) =>
-      workspaceActions.replaceCalendar(replaced.id, input, synced),
+      workspaceActions.replaceCalendar(replaced, input, synced),
   }
   return {
     replaced: {

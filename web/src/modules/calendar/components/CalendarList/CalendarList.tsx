@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
+import { CalendarChangedError } from "../../store/workspaceEdits"
 import type { SavedCalendar } from "../../types"
 import { MissingCalendarNoticeUI } from "../MissingCalendar/MissingCalendarNoticeUI"
 import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
@@ -71,9 +72,14 @@ export function CalendarList({
     setPending(null)
     requestAnimationFrame(() => addButtonRef.current?.focus())
     if (pending?.type !== "remove") return
-    const { id, name } = pending.calendar
-    if (await workspaceActions.removeCalendar(id))
-      toast.success(savedMessage(t("calendarList.removed", { name })))
+    const { id, name, token } = pending.calendar
+    try {
+      if (await workspaceActions.removeCalendar(id, token))
+        toast.success(savedMessage(t("calendarList.removed", { name })))
+    } catch (error) {
+      if (!(error instanceof CalendarChangedError)) throw error
+      toast.error(t("missingCalendar.notRemoved"))
+    }
   }
 
   const hideInstead = (id: string) => {

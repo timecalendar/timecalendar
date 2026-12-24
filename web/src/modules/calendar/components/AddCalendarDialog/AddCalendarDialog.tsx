@@ -46,8 +46,19 @@ export function AddCalendarDialog({
   const limitReached =
     useWorkspaceStore(isCalendarLimitReached) && replaces === null
 
-  const done: CalendarAddedHandler = (calendar, synced) => {
-    toast.success(savedMessage(t("addCalendar.added", { name: calendar.name })))
+  const done: CalendarAddedHandler = (calendar, synced, undo) => {
+    toast.success(
+      savedMessage(t("addCalendar.added", { name: calendar.name })),
+      // The wrong link would lose the last classes of the missing one.
+      replaces && undo
+        ? {
+            action: {
+              label: t("missingCalendar.undo"),
+              onClick: () => void undo(),
+            },
+          }
+        : undefined,
+    )
     onAdded(calendar, synced)
     onClose()
   }

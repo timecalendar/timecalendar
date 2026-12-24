@@ -1,6 +1,7 @@
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
 import { createServerFn } from "@tanstack/react-start"
 import { createApiInstance } from "@/lib/api"
+import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
 import {
   createCalendarInput,
@@ -89,7 +90,11 @@ export const createCalendarFn = createServerFn({ method: "POST" })
           "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
         )
       })
-    if (!isRecord(created) || typeof created.token !== "string")
+    if (
+      !isRecord(created) ||
+      typeof created.token !== "string" ||
+      !isValidCalendarToken(created.token)
+    )
       throw new Error(
         "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
       )

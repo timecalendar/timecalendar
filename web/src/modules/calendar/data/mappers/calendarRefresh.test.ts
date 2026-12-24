@@ -57,7 +57,58 @@ describe("parseCalendarRefresh", () => {
     expect(parseCalendarRefresh(answer, ["one"])).toEqual({
       calendars: [],
       missing: [],
+      unread: ["one"],
     })
+  })
+
+  it("lets the others through when a calendar that is found is not there", () => {
+    const answer = refreshAnswer([rawCalendar("two")])
+    answer.statuses.push({ token: "one", status: "found" })
+    const refresh = parseCalendarRefresh(answer, ["one", "two"])
+    expect(tokensOf(refresh)).toEqual(["two"])
+    expect(refresh).toMatchObject({ missing: [], unread: ["one"] })
+  })
+
+  it("accepts the same status twice", () => {
+    const answer = refreshAnswer([], ["one", "one"])
+    expect(parseCalendarRefresh(answer, ["one"]).missing).toEqual(["one"])
+  })
+
+  it.each([
+    [
+      "a missing calendar that is there",
+      {
+        calendars: [rawCalendar("one")],
+        statuses: [{ token: "one", status: "not_found" }],
+      },
+    ],
+    [
+      "a missing calendar that is there and cannot be read",
+      {
+        calendars: [{ calendar: { token: "one" } }],
+        statuses: [{ token: "one", status: "not_found" }],
+      },
+    ],
+    [
+      "two statuses for one calendar",
+      {
+        calendars: [],
+        statuses: [
+          { token: "one", status: "found" },
+          { token: "one", status: "not_found" },
+        ],
+      },
+    ],
+    [
+      "a calendar that was not asked for",
+      refreshAnswer([rawCalendar("one"), rawCalendar("other")]),
+    ],
+    [
+      "two timetables for one calendar",
+      refreshAnswer([rawCalendar("one"), rawCalendar("one", [])]),
+    ],
+  ])("refuses an answer that contradicts itself: %s", (_, payload) => {
+    expect(() => parseCalendarRefresh(payload, ["one"])).toThrow()
   })
 
   it("keeps a timetable that is really empty", () => {
