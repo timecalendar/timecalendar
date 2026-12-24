@@ -1,4 +1,10 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from "@nestjs/swagger"
+import { Matches } from "class-validator"
+import {
+  ApiExtraModels,
+  ApiProperty,
+  getSchemaPath,
+  type ApiPropertyOptions,
+} from "@nestjs/swagger"
 
 export class AccountSummary {
   @ApiProperty({
@@ -11,6 +17,27 @@ export class AccountSummary {
 
   @ApiProperty({ type: String, format: "date-time" })
   createdAt: string
+}
+
+/**
+ * Says to a device whether two answers are about the same person, before an
+ * account exists: the first 32 hexadecimal digits of SHA-256 over the issuer, a
+ * line break and the subject. Never logged, never kept on a device after
+ * joining.
+ */
+const PERSON: ApiPropertyOptions = {
+  type: String,
+  pattern: "^[0-9a-f]{32}$",
+}
+
+export class StartAccountRequest {
+  @ApiProperty({
+    ...PERSON,
+    description:
+      "The person of the last answer of `GET /v1/account`. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read or created.",
+  })
+  @Matches(/^[0-9a-f]{32}$/u)
+  person: string
 }
 
 @ApiExtraModels(AccountSummary)
@@ -28,4 +55,11 @@ export class AccountState {
     description: "Null unless `status` is `open`.",
   })
   account: AccountSummary | null
+
+  @ApiProperty({
+    ...PERSON,
+    description:
+      "The person of the token, as an opaque text. Not kept on a device after joining.",
+  })
+  person: string
 }

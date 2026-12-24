@@ -1,9 +1,12 @@
 import { Controller, Get, HttpCode, Post } from "@nestjs/common"
-import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
 import { AccountException } from "modules/account/errors/account.exception"
 import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
-import { AccountState } from "modules/account/models/account-state.model"
+import {
+  AccountState,
+  StartAccountRequest,
+} from "modules/account/models/account-state.model"
 import { NotOffered } from "modules/account/not-offered.guard"
 
 @Controller("v1/account")
@@ -32,9 +35,12 @@ export class AccountController {
     description:
       "Called only when the student confirms. Repeating it gives the same account.",
   })
+  @ApiBody({ type: StartAccountRequest })
   @ApiOkResponse({ type: AccountState })
   @ApiAccountErrors(
+    "INVALID_REQUEST",
     "UNAUTHENTICATED",
+    "OTHER_ACCOUNT",
     "ACCOUNT_DELETED",
     "TOO_MANY_REQUESTS",
     "SYNC_PAUSED",

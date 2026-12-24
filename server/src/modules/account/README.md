@@ -19,7 +19,8 @@ design is in [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/d
 1. Remove `@NotOffered()` from its controller, and move its routes in `account/account-routes.test.ts`.
 2. `@SignedInRoute()` is already there. Take the person with `@SignedInPerson() person: AccountIdentity`.
 3. Find the account by `person.issuer` and `person.subject`, never by the id the request names. When the two differ, throw
-   `new AccountException("OTHER_ACCOUNT")` before reading anything.
+   `new AccountException("OTHER_ACCOUNT")` before reading anything. `POST /v1/account` names the `person` instead, because there is
+   no account yet.
 4. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
 
 A module with a signed-in route imports `AccountIdentityModule`.

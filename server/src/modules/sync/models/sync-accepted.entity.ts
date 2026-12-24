@@ -1,5 +1,6 @@
 import { Account } from "modules/account/models/account.entity"
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -14,6 +15,10 @@ import {
  * row also for each id the change replaced. Kept 180 days.
  */
 @Entity("sync_accepted")
+@Check(
+  "CHK_sync_accepted_written_has_record",
+  `"written" = '{}' OR ("kind" IS NOT NULL AND "recordId" IS NOT NULL)`,
+)
 export class SyncAccepted {
   @PrimaryColumn("uuid", { primaryKeyConstraintName: "PK_sync_accepted" })
   accountId: string
@@ -33,9 +38,19 @@ export class SyncAccepted {
   result: Record<string, unknown>
 
   /**
-   * The fields this change itself wrote, with the version it gave them. Only
-   * they count as seen when a later change replaces this one. Empty when it
-   * wrote nothing, and for an id that another change replaced.
+   * The item really written: for a merged calendar, the one that stays. Null
+   * when nothing was written, and for an id that another change replaced.
+   */
+  @Column("text", { nullable: true })
+  kind: string | null
+
+  @Column("text", { nullable: true })
+  recordId: string | null
+
+  /**
+   * The fields this change itself wrote on that item, with the version it gave
+   * them. They count as seen when a later change on the same item replaces this
+   * one: an event and a task both have a `title`.
    */
   @Column("jsonb", { default: {} })
   written: Record<string, number>

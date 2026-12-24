@@ -22,6 +22,7 @@ const dto: SchoolForSeo = {
   },
   exportGuide: {
     providerSlug: "ade",
+    catalogueVersion: "2026-09-07.1",
     requireProgramme: false,
     requireConnect: false,
   },

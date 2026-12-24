@@ -62,8 +62,8 @@ class SyncChangeBase {
 
   @ApiPropertyOptional({
     type: [String],
-    maxItems: 500,
-    description: "Ids of earlier changes this one replaces, the latest ones.",
+    description:
+      "Ids of earlier changes this one replaces, the oldest first. The server reads the last 500.",
   })
   replaces?: string[]
 }
@@ -172,7 +172,7 @@ export class SyncResult {
   @ApiPropertyOptional({
     type: [String],
     description:
-      "With `ok`, for a change of several fields: the names of those where the value of the account stays.",
+      "With `ok` and `merged`, for a change of several fields: the names of those where the value of the account stays.",
   })
   older?: string[]
 
@@ -182,7 +182,7 @@ export class SyncResult {
   @ApiPropertyOptional({
     type: [SyncRefusal],
     description:
-      "With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out.",
+      "With `refused`. Also with `ok`, `older` and `merged`, for the fields that were left out.",
   })
   refused?: SyncRefusal[]
 }
@@ -231,7 +231,7 @@ export class SyncDeletedRecord {
     type: "object",
     additionalProperties: true,
     description:
-      "The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days.",
+      "The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days.",
   })
   discarded?: Record<string, unknown>
 
@@ -277,7 +277,7 @@ export class SyncAnswer {
   @ApiProperty({
     type: [SyncResult],
     description:
-      "In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied.",
+      "In the order of the changes sent. Empty on a page that is not the last. When the last page is full it stops early, with `more`. A change without a result was not applied.",
   })
   results: SyncResult[]
 
@@ -291,8 +291,7 @@ export class SyncAnswer {
 
   @ApiProperty({
     ...POSITION,
-    description:
-      "Where the next request starts. A record that is there because of a change may have a higher version.",
+    description: "Where the next request starts.",
   })
   position: number
 

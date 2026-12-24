@@ -86,8 +86,12 @@ export class AddAccountsAndSync1795000000000 implements MigrationInterface {
         "accountId" uuid NOT NULL,
         "changeId" text NOT NULL,
         "result" jsonb NOT NULL,
+        "kind" text,
+        "recordId" text,
         "written" jsonb NOT NULL DEFAULT '{}',
         "acceptedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        CONSTRAINT "CHK_sync_accepted_written_has_record"
+          CHECK ("written" = '{}' OR ("kind" IS NOT NULL AND "recordId" IS NOT NULL)),
         CONSTRAINT "PK_sync_accepted" PRIMARY KEY ("accountId", "changeId"),
         CONSTRAINT "FK_sync_accepted_account" FOREIGN KEY ("accountId")
           REFERENCES "account"("id") ON DELETE CASCADE
