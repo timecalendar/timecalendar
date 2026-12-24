@@ -110,6 +110,7 @@ describe.each(["ios", "android"] as const)(
       ["upToDate", "Signed in"],
       ["waiting", "Signed in"],
       ["offline", "Signed in"],
+      ["joining", "In progress"],
       ["paused", "Paused"],
       ["sessionEnded", "Paused"],
       ["updateRequired", "Paused"],

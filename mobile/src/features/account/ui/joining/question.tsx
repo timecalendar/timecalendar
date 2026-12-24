@@ -29,12 +29,15 @@ export function JoiningQuestion({
   sheet,
   identity,
   device,
+  isSignedIn = false,
   onAnswer,
   onCancel,
 }: {
   sheet: JoiningSheet
   identity: SignInIdentity
   device: DeviceKind
+  /** The account has to start again: this student was not signed out before. */
+  isSignedIn?: boolean
   onAnswer: (choice: "add" | "doNotAdd") => void
   onCancel: () => void
 }) {
@@ -125,7 +128,11 @@ export function JoiningQuestion({
         <Choice
           variant="text"
           label={t("common.cancel")}
-          consequence={t("account.joining.cancelResult")}
+          consequence={t(
+            isSignedIn
+              ? "account.joining.cancelSignsOut"
+              : "account.joining.cancelResult",
+          )}
           onPress={onCancel}
           testID={`${ID}-cancel`}
         />

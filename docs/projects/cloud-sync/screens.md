@@ -146,8 +146,16 @@ device, and nothing in the account changes, before this is settled.**
 | The account does not exist yet and the device is empty | Title "Ce compte est vide" / "This account is empty". Buttons [Utiliser ce compte] [Essayer une autre connexion] / [Use this account] [Try another sign-in] |
 | This device's data belongs to another account | Title "Ces données viennent d'un autre compte" / "This data comes from another account" |
 | Apple's hidden address | "Apple (adresse masquée)" / "Apple (hidden address)" |
+| The student was still signed in ([Reprendre la synchronisation] / [Resume syncing]) | Under [Annuler] / [Cancel]: "Rien ne change ici et vous serez déconnecté." / "Nothing changes here and you will be signed out." |
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
+
+**Until T56 is on the phone**, a phone with data cannot join an account with data. In place of the
+sheet: "Rejoindre ce compte n'est pas encore possible." "Votre compte contient déjà des données, et ce
+téléphone aussi. Une prochaine version de l'application pourra les réunir. Rien ne change ici et vous
+serez déconnecté." [Fermer] / "Joining this account is not possible yet." "Your account already has
+data, and so does this phone. A later version of the app will be able to put them together. Nothing
+changes here and you will be signed out." [Close]. The sentences leave with T56.
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 

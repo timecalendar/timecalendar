@@ -5,9 +5,10 @@ import { NativeListRow } from "@/components/chrome"
 import { useAccount } from "@/features/account/data"
 
 // Being offline is no pause: the sync starts again by itself.
-const VALUES: Partial<Record<SyncStatus, "paused" | null>> = {
+const VALUES: Partial<Record<SyncStatus, "joining" | "paused" | null>> = {
   signedOut: null,
   accountDeleted: null,
+  joining: "joining",
   paused: "paused",
   sessionEnded: "paused",
   updateRequired: "paused",

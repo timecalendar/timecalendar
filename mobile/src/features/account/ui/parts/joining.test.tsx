@@ -27,9 +27,12 @@ const settle = () =>
   act(() => new Promise<void>((resolve) => setImmediate(resolve)))
 
 /** The student answered, closed the sheet, and the client then says `end`. */
-async function answerThenClose(end: JoinStep) {
+async function answerThenClose(
+  end: JoinStep,
+  after = end.step === "failed" ? STATES.signedOut : STATES.joining,
+) {
   const client = createStandInClient({
-    joinStep: { step: "ask", sheet: SHEETS.full },
+    joinStep: { step: "ask", sheet: SHEETS.empty },
   })
   const joining = getJoining(client)
   await render(
@@ -37,7 +40,7 @@ async function answerThenClose(end: JoinStep) {
       <AccountContent parts={[joiningFailedPart, joiningPart]} />
     </AccountProvider>,
   )
-  joining.begin(IDENTITIES.apple)
+  await act(() => joining.begin(IDENTITIES.apple))
   await settle()
   await act(() => client.show({ state: STATES.joining }))
   let finish = (_: JoinStep) => {}
@@ -49,9 +52,8 @@ async function answerThenClose(end: JoinStep) {
     joining.leave()
   })
   expect(screen.getByText("Your data is on its way")).toBeOnTheScreen()
-  const state = end.step === "failed" ? STATES.signedOut : STATES.joining
   await act(() => {
-    client.show({ state })
+    client.show({ state: after })
     finish(end)
   })
   return { client, joining }
@@ -72,6 +74,12 @@ describe("a failure after the sheet was closed", () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it("takes the place of the row while the joining is not over", async () => {
+    await answerThenClose(OFFLINE, STATES.joining)
+    expect(screen.getByText("You are offline.")).toBeOnTheScreen()
+    expect(screen.queryByTestId("account-joining")).toBeNull()
+  })
+
   it("opens the sheet when the student tries again", async () => {
     const { client } = await answerThenClose(OFFLINE)
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }))
@@ -81,12 +89,11 @@ describe("a failure after the sheet was closed", () => {
   })
 })
 
-it("names the question when it changed after the answer", async () => {
-  await answerThenClose({ step: "ask", sheet: SHEETS.otherAccount })
-  await fireEvent.press(
-    screen.getByRole("button", {
-      name: "Add this phone's data to your account?",
-    }),
-  )
+it.each([
+  [SHEETS.notStarted, "Add this phone's data to your account?"],
+  [SHEETS.full, "Joining this account is not possible yet."],
+])("names what waits when it changed after the answer", async (sheet, name) => {
+  await answerThenClose({ step: "ask", sheet })
+  await fireEvent.press(screen.getByRole("button", { name }))
   expect(router.push).toHaveBeenCalledWith("/account/joining")
 })

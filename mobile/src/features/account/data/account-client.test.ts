@@ -1,0 +1,545 @@
+/** @jest-environment ./jest/node-environment.js */
+import { onlineManager } from "@tanstack/react-query"
+import type { SyncRequest } from "@timecalendar/client-core/sync"
+import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
+
+import { syncStorage, writeStudentEdits } from "@/db"
+import {
+  type AppUnderTest,
+  type Disk,
+  openApp,
+  readDisk,
+  writeDisk,
+} from "@/test-support/account-phone"
+import {
+  type AccountServers,
+  createAccountServers,
+  type Student,
+  toResponse,
+} from "@/test-support/account-servers"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import { resetLoginServer, secureStoreMock } from "@/test-support/login-server"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+
+import { eraseIdentity } from "./session/identity"
+
+// The real session, engine, storage and calls of a phone, and a server that has two
+// students. The app is killed after each thing it writes and at each request: whatever
+// the moment, nobody's data reaches the account of somebody else.
+
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}))
+jest.mock(
+  "expo-secure-store",
+  () =>
+    jest.requireActual<typeof import("@/test-support/login-server")>(
+      "@/test-support/login-server",
+    ).secureStoreMock,
+)
+const mockStep = jest.fn()
+jest.mock("@/storage", () => {
+  const storage = jest.requireActual<typeof import("@/storage")>("@/storage")
+  return {
+    ...storage,
+    setString: (key: string, value: string) => {
+      storage.setString(key, value)
+      mockStep()
+    },
+    remove: (key: string) => {
+      storage.remove(key)
+      mockStep()
+    },
+  }
+})
+
+let database: NodeExpoDatabase
+let servers: AccountServers
+let lea: Student
+let tom: Student
+
+/** The phone at the moment of the kill. From then on, that app has no network. */
+let killed: Disk | null = null
+let steps = 0
+let killAt = Infinity
+
+/** Before the server has a request: another answer, or a throw for none. */
+let onRequest: (
+  path: string,
+) => Response | undefined | Promise<Response | undefined> = () => undefined
+
+/** Called at the step of the kill in place of it. */
+let touch: (() => void) | null = null
+
+mockStep.mockImplementation(() => {
+  steps += 1
+  if (steps === killAt && touch) return touch()
+  if (steps === killAt) killed = readDisk(database)
+})
+
+/** Lets all that can end without waiting end. */
+const settle = () => jest.advanceTimersByTimeAsync(10_000)
+
+const event = (record: string, title: string) =>
+  ({
+    do: "create",
+    kind: "personalEvent",
+    record,
+    fields: {
+      title,
+      color: "#112233",
+      time: {
+        startsAt: "2027-01-11T08:00:00Z",
+        endsAt: "2027-01-11T10:00:00Z",
+      },
+    },
+  }) as const
+
+const titlesHere = async () =>
+  (await syncStorage.read("all")).records
+    .map(({ fields }) => String(fields.title))
+    .toSorted()
+
+const titlesOf = ({ identity }: Student) =>
+  servers.model
+    .read(identity.person)
+    .map(({ fields }) => String((fields as { title: unknown }).title))
+    .toSorted()
+
+/** A test starts an app, and gives another one the same phone. */
+function begin(at = Infinity) {
+  killed = null
+  touch = null
+  steps = 0
+  killAt = at
+}
+
+async function restart(app: AppUnderTest): Promise<AppUnderTest> {
+  await settle()
+  app.stop()
+  if (killed) writeDisk(database, killed)
+  begin()
+  const next = await openApp()
+  await settle()
+  return next
+}
+
+/** The checks of the sync, as the runner of the app asks for them. */
+async function sync({ account }: AppUnderTest) {
+  const ran = account.client.syncNow()
+  await settle()
+  await ran
+}
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+  const { apply } = syncStorage
+  jest.spyOn(syncStorage, "apply").mockImplementation(async (...given) => {
+    const result = await apply(...given)
+    mockStep()
+    return result
+  })
+  for (const name of ["setItemAsync", "deleteItemAsync"] as const) {
+    const work = secureStoreMock[name].getMockImplementation() as unknown as (
+      ...given: string[]
+    ) => Promise<void>
+    secureStoreMock[name].mockImplementation(async (...given: unknown[]) => {
+      await work(...(given as string[]))
+      mockStep()
+    })
+  }
+})
+
+/** A new phone, and servers without any account. */
+function reset() {
+  begin()
+  clearAppDatabase(database)
+  resetLoginServer()
+  eraseIdentity()
+  onlineManager.setOnline(true)
+  servers = createAccountServers({ pageSize: 50 })
+  lea = servers.createStudent("lea", IDENTITIES.google)
+  tom = servers.createStudent("tom", IDENTITIES.email)
+}
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: new Date("2026-12-24T09:00:00Z") })
+  reset()
+  onRequest = () => undefined
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const other = await onRequest(new URL(String(input)).pathname)
+    if (other) return other
+    // One kill before the server reads the request, one before its answer arrives.
+    mockStep()
+    if (killed) throw new TypeError("Network request failed")
+    const answer = servers.serve(String(input), init)
+    mockStep()
+    if (killed) throw new TypeError("Network request failed")
+    return answer
+  })
+})
+
+afterEach(() => jest.useRealTimers())
+
+type Answer = "add" | "doNotAdd" | "cancel" | "cancelWhileReading"
+
+const BOTH = ["Dentiste", "Oral"]
+
+const answer = ({ joining }: AppUnderTest, how: Answer) => {
+  if (how === "add" || how === "doNotAdd") joining.answer(how)
+  else joining.leave()
+}
+
+const isCancelled = (how: Answer) => how.startsWith("cancel")
+
+/** The tables of the student, and what waits to leave. */
+const readTables = () => {
+  const { sync_state: _, ...tables } = readDisk(database).tables
+  return tables
+}
+
+/** Léa uses this phone, and has an event that has not left yet. */
+async function openPhoneOfLea(): Promise<AppUnderTest> {
+  writeStudentEdits([event("event-lea", "Dentiste")])
+  const app = await openApp()
+  await app.signIn(lea)
+  await settle()
+  app.joining.answer("add")
+  await settle()
+  expect(app.joining.getState().step).toBe("done")
+  app.joining.leave()
+  await sync(app)
+  writeStudentEdits([event("event-late", "Oral")])
+  expect(titlesOf(lea)).toEqual(["Dentiste"])
+  return app
+}
+
+async function openPhoneOfLeaEnded(): Promise<AppUnderTest> {
+  const app = await openPhoneOfLea()
+  servers.endSession((await app.session.read())!.refreshToken)
+  // Until then, the access token still works.
+  await jest.advanceTimersByTimeAsync(600_000)
+  await sync(app)
+  expect(app.session.getState().status).toBe("ended")
+  return app
+}
+
+/** What must be true at any moment, whoever is signed in. */
+async function checkNothingMixed(how: Answer) {
+  expect(servers.requests.filter(({ error }) => error !== null)).toEqual([])
+  // Tom asked for them, or never had them.
+  const ofTom = titlesOf(tom)
+  expect(ofTom).toEqual(how === "add" && ofTom.length > 0 ? BOTH : [])
+  expect([["Dentiste"], BOTH]).toContainEqual(titlesOf(lea))
+  if (how !== "doNotAdd") expect(await titlesHere()).toEqual(BOTH)
+}
+
+/** The app goes on after the kill, or after an end without any. */
+async function checkEnd({ session, account }: AppUnderTest, how: Answer) {
+  const { identity } = readDisk(database)
+  const { status } = session.getState()
+  // The kill came before the phone knew who signed in.
+  if (status === "signedOut" || isCancelled(how)) {
+    expect(status).not.toBe("signedIn")
+    expect(account.client.getState().status).toBe("sessionEnded")
+    expect(await titlesHere()).toEqual(BOTH)
+    expect(titlesOf(tom)).toEqual([])
+    return
+  }
+  expect(session.getState()).toMatchObject({
+    status: "signedIn",
+    identity: { method: tom.identity.method },
+  })
+  expect(identity).not.toContain(tom.identity.person)
+  expect(account.client.getState().status).toBe("upToDate")
+  const expected = how === "add" ? BOTH : []
+  expect(await titlesHere()).toEqual(expected)
+  expect(titlesOf(tom)).toEqual(expected)
+}
+
+describe.each([
+  ["is still signed in", openPhoneOfLea],
+  ["has a session that ended", openPhoneOfLeaEnded],
+])(
+  "Tom signs in on the phone of Léa, who %s, and the app is killed",
+  (_name, openPhone) => {
+    it.each<Answer>(["add", "doNotAdd", "cancel", "cancelWhileReading"])(
+      "at any moment, with the answer %s",
+      async (how) => {
+        const ends = new Set<string>()
+        for (let at = 1, isKilled = true; isKilled; at += 1) {
+          reset()
+          const app = await openPhone()
+          const before = readTables()
+          begin(at)
+          await app.signIn(tom)
+          if (how !== "cancelWhileReading") {
+            await settle()
+            if (!killed)
+              expect(app.joining.getState()).toMatchObject({
+                step: "ask",
+                sheet: { isFromOtherAccount: true },
+              })
+          }
+          if (!killed) answer(app, how)
+          await settle()
+          await checkNothingMixed(how)
+          isKilled = killed !== null
+
+          const next = await restart(app)
+          await sync(next)
+          await checkNothingMixed(how)
+          const { step } = next.joining.getState()
+          ends.add(`${next.session.getState().status} ${step}`)
+          if (step === "ask") {
+            // The question waits for its answer, and an earlier one is not used.
+            answer(next, how)
+            await settle()
+            await sync(next)
+          }
+          await checkNothingMixed(how)
+          await checkEnd(next, how)
+          if (isCancelled(how)) expect(readTables()).toEqual(before)
+          next.stop()
+        }
+        // The kills did reach each of these moments.
+        expect([...ends].toSorted()).toEqual(
+          isCancelled(how)
+            ? ["ended idle", "signedIn ask", "signedOut idle"]
+            : [
+                "signedIn ask",
+                "signedIn done",
+                "signedIn idle",
+                "signedOut idle",
+              ],
+        )
+      },
+    )
+  },
+)
+
+describe("Tom signs in on the phone of Léa", () => {
+  const syncsOf = ({ identity }: Student) =>
+    servers.requests.filter(
+      ({ person, route }) =>
+        person === identity.person && route === "POST /v1/sync",
+    )
+
+  it("syncs nothing while his joining fails, then goes on by itself", async () => {
+    const app = await openPhoneOfLeaEnded()
+    onRequest = (path) => {
+      if (path === "/v1/account") throw new TypeError("Network request failed")
+      return undefined
+    }
+    await app.signIn(tom)
+    await settle()
+    expect(app.joining.getState()).toMatchObject({
+      step: "failed",
+      reason: "unavailable",
+    })
+    // The sheet is still there, and [Try again] needs the session.
+    await sync(app)
+    expect(app.account.client.getState().status).toBe("joining")
+    expect(syncsOf(tom)).toEqual([])
+
+    const next = await restart(app)
+    expect(next.joining.getState()).toMatchObject({ step: "failed" })
+    await sync(next)
+    expect(syncsOf(tom)).toEqual([])
+
+    onRequest = () => undefined
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await settle()
+    expect(next.joining.getState().step).toBe("ask")
+    await checkNothingMixed("add")
+    next.stop()
+  })
+
+  it("does not lend his token to a sync that had left for Léa", async () => {
+    const app = await openPhoneOfLea()
+    let answer = () => {}
+    const isRefused = new Promise<Response>((resolve) => {
+      answer = () => resolve(toResponse(401, null))
+    })
+    onRequest = (path) => (path === "/v1/sync" ? isRefused : undefined)
+    const ran = app.account.client.syncNow()
+    await settle()
+    await app.signIn(tom)
+    onRequest = () => undefined
+    answer()
+    await settle()
+    await ran
+    expect(app.joining.getState().step).toBe("ask")
+    expect(syncsOf(tom)).toEqual([])
+    app.stop()
+  })
+})
+
+/** Tom has an account with this many events, from another device. */
+async function fillAccountOfTom(count: number) {
+  const { person } = tom.identity
+  servers.model.startAccount(person, { person })
+  const found = servers.model.readAccount(person)
+  const account = "answer" in found ? found.answer.account!.id : ""
+  const { epoch } = servers.model.getCourse(person)!
+  for (let from = 0; from < count; from += 20)
+    servers.model.sync(person, {
+      account,
+      epoch,
+      position: servers.model.getCourse(person)!.position,
+      sentAt: new Date().toISOString(),
+      format: 1,
+      changes: Array.from({ length: Math.min(20, count - from) }, (_, n) => {
+        const { kind, record, fields } = event(`tom-${from + n}`, "Judo")
+        const id = `change-${from + n}`
+        return { id, at: null, seen: 0, kind, record, set: fields }
+      }),
+    } as SyncRequest)
+  expect(titlesOf(tom)).toHaveLength(count)
+}
+
+describe("The first joining of a phone, killed", () => {
+  it("at any moment, with data and no account yet", async () => {
+    for (let at = 1, isKilled = true; isKilled; at += 1) {
+      reset()
+      writeStudentEdits([event("event-1", "Dentiste")])
+      const app = await openApp()
+      begin(at)
+      await app.signIn(tom)
+      await settle()
+      if (!killed) app.joining.answer("add")
+      await settle()
+      isKilled = killed !== null
+
+      const next = await restart(app)
+      if (next.joining.getState().step === "ask") next.joining.answer("add")
+      await settle()
+      await sync(next)
+      expect(await titlesHere()).toEqual(["Dentiste"])
+      const isIn = next.session.getState().status === "signedIn"
+      expect(titlesOf(tom)).toEqual(isIn ? ["Dentiste"] : [])
+      expect(readDisk(database).identity ?? "").not.toContain("person")
+      next.stop()
+    }
+  })
+
+  it("at any moment, empty, with an account of several pages", async () => {
+    const counts = new Set<number>()
+    for (let at = 1, isKilled = true; isKilled; at += 1) {
+      reset()
+      await fillAccountOfTom(120)
+      const app = await openApp()
+      begin(at)
+      await app.signIn(tom)
+      await settle()
+      isKilled = killed !== null
+
+      const next = await restart(app)
+      const { status } = next.session.getState()
+      // All of it, without a question, or nobody is signed in.
+      const here = (await titlesHere()).length
+      expect(here).toBe(status === "signedIn" ? 120 : 0)
+      counts.add(here)
+      await sync(next)
+      expect(titlesOf(tom)).toHaveLength(120)
+      expect(readDisk(database).identity ?? "").not.toContain("person")
+      next.stop()
+    }
+    expect([...counts]).toEqual([0, 120])
+  })
+})
+
+it("says that the account was deleted elsewhere until the student closes it, killed at any moment", async () => {
+  for (let at = 1, isKilled = true; isKilled; at += 1) {
+    reset()
+    const app = await openPhoneOfLea()
+    servers.model.deleteAccount(lea.identity.person)
+    begin(at)
+    await sync(app)
+    isKilled = killed !== null
+
+    const next = await restart(app)
+    await sync(next)
+    expect(next.account.client.getState().status).toBe("accountDeleted")
+    const last = await restart(next)
+    expect(last.account.client.getState().status).toBe("accountDeleted")
+    expect(last.session.getState().status).toBe("signedOut")
+    expect(await titlesHere()).toEqual(BOTH)
+
+    await last.account.client.closeAccountDeleted()
+    const closed = await restart(last)
+    expect(closed.account.client.getState().status).toBe("signedOut")
+    expect(await titlesHere()).toEqual(BOTH)
+    closed.stop()
+  }
+})
+
+describe("[Cancel], at each moment until the sheet says how it ended", () => {
+  const READS = ["GET /v1/account", "POST /v1/account/calendar-matches"]
+
+  it.each([
+    ["an empty phone and an account with data", 0, 120],
+    ["a phone with data and an empty account", 3, 0],
+  ])("changes nothing, or shows the end: %s", async (_n, here, there) => {
+    const seen = new Set<string>()
+    for (let at = 1, isTouched = true; isTouched; at += 1) {
+      reset()
+      if (there > 0) await fillAccountOfTom(there)
+      for (let n = 0; n < here; n += 1)
+        writeStudentEdits([event(`here-${n}`, "Oral")])
+      const app = await openApp()
+      const before = readDisk(database)
+      servers.requests.length = 0
+      const { session, tokens } = tom.open()
+      await app.session.save(session, tom.identity, tokens)
+
+      begin(at)
+      let isCancelled: boolean | null = null
+      touch = () => {
+        // The screen reads a finger between two tasks, never in the middle of a write.
+        setTimeout(() => (isCancelled = app.joining.cancel()))
+      }
+      const answered = jest.mocked(globalThis.fetch).getMockImplementation()!
+      jest.mocked(globalThis.fetch).mockImplementation(async (...asked) => {
+        const answer = await answered(...asked)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        return answer
+      })
+      app.joining.begin(tom.identity)
+      await settle()
+      isTouched = isCancelled !== null
+
+      if (isCancelled === false) {
+        expect(app.joining.getState()).toMatchObject({
+          step: "done",
+          isSilent: false,
+        })
+        expect(await titlesHere()).toHaveLength(there)
+        expect(app.session.getState().status).toBe("signedIn")
+        seen.add("end")
+      } else if (isCancelled) {
+        expect(app.joining.getState().step).toBe("idle")
+        expect(app.session.getState().status).toBe("signedOut")
+        expect(readDisk(database)).toEqual({ ...before, secrets: [] })
+        expect(servers.isOpen(session.refreshToken)).toBe(false)
+        for (const { route, body } of servers.requests)
+          if (!READS.includes(route))
+            expect(body).toMatchObject({ changes: [] })
+        seen.add("cancelled")
+      }
+      jest.mocked(globalThis.fetch).mockImplementation(answered)
+      app.stop()
+    }
+    expect(seen).toContain("cancelled")
+    if (there > 0) expect(seen).toContain("end")
+  })
+})

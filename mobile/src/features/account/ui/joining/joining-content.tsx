@@ -7,21 +7,28 @@ import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
 import {
   getJoining,
+  isBeforeAnswer,
+  isNotAvailableYet,
   type JoiningState,
   useJoiningState,
 } from "@/features/account/data/joining"
+import { hasJoined } from "@/features/account/data/session/identity"
 import { DEVICE_KIND } from "@/features/account/ui/shared/device"
 import { useSyncCalendars } from "@/features/calendar/data"
 import { getJoinedClasses } from "@/features/sync/data/arrivals"
 
 import { JoiningEnd } from "./end"
 import { JoiningFailed } from "./failure"
+import { JoiningNotYet } from "./not-yet"
 import { JoiningQuestion } from "./question"
 
-type DoneState = Extract<JoiningState, { step: "done" }>
+/**
+ * A long write blocks the app: a touch or a swipe made meanwhile arrives just after the
+ * end. It was meant for the page before, so the end stays, or comes back.
+ */
+const LATE_TOUCH_MS = 300
 
-const isBeforeAnswer = ({ step }: JoiningState) =>
-  step === "idle" || step === "reading" || step === "ask"
+type DoneState = Extract<JoiningState, { step: "done" }>
 
 /**
  * The sheet that opens after a sign-in: it begins the joining, asks, and tells
@@ -50,46 +57,71 @@ export function JoiningContent({
     else router.dismiss()
   }
   const cancel = () => {
-    joining.leave()
-    close()
+    if (joining.cancel()) close()
   }
   const finish = () => close(endsFirstLaunch ? "home" : "back")
 
   useEffect(() => {
     joining.begin(identity)
   }, [joining, identity])
-  useEffect(() => () => joining.leave(), [joining])
-
-  const hasNothingToShow =
-    (state.step === "idle" && identity === null) ||
-    (state.step === "done" && state.isSilent)
   const closeRef = useRef(close)
   useEffect(() => {
     closeRef.current = close
   })
+  const isEmptyPage = state.step === "idle" && identity === null
   useEffect(() => {
-    if (hasNothingToShow) closeRef.current()
-  }, [hasNothingToShow])
+    if (isEmptyPage) closeRef.current()
+  }, [isEmptyPage])
+
+  const isEnd = state.step === "done"
+  const isSilentEnd = isEnd && state.isSilent
+  const isEndSeen = useRef(false)
+  useEffect(() => {
+    isEndSeen.current = false
+    if (!isEnd) return
+    const timer = setTimeout(() => {
+      isEndSeen.current = true
+      if (isSilentEnd) closeRef.current()
+    }, LATE_TOUCH_MS)
+    return () => clearTimeout(timer)
+  }, [isEnd, isSilentEnd])
+  useEffect(
+    () => () => {
+      const isUnseenEnd =
+        !isClosed.current &&
+        !isEndSeen.current &&
+        joining.getState().step === "done"
+      if (isUnseenEnd && !joining.cancel()) router.push("/account/joining")
+      else joining.leave()
+    },
+    [joining],
+  )
 
   return (
     <>
       <Stack.Screen options={{ title: t("account.joining.header") }} />
       <SheetHeader
         cancel={
-          isBeforeAnswer(state)
+          isBeforeAnswer(state) || isSilentEnd
             ? { label: t("common.cancel"), onPress: cancel }
             : {
                 label: t("account.joining.close"),
-                onPress: state.step === "done" ? finish : () => close(),
+                onPress: () => {
+                  if (!isEnd) close()
+                  else if (isEndSeen.current) finish()
+                },
               }
         }
         testID="joining"
       />
-      {state.step === "ask" ? (
+      {state.step === "ask" && isNotAvailableYet(state.sheet) ? (
+        <JoiningNotYet device={DEVICE_KIND} onClose={cancel} />
+      ) : state.step === "ask" ? (
         <JoiningQuestion
           sheet={state.sheet}
           identity={state.identity}
           device={DEVICE_KIND}
+          isSignedIn={hasJoined(state.identity)}
           onAnswer={joining.answer}
           onCancel={cancel}
         />

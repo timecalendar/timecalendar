@@ -4,6 +4,7 @@ import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import type { LoginSession } from "@/api/login-server"
 import { ApiError } from "@/api/mutator"
+import { getString, STORAGE_KEYS } from "@/storage"
 import { SECURE_KEYS } from "@/storage/secure"
 import {
   answerNext,
@@ -35,12 +36,16 @@ jest.mock(
 const mockIssuer = jest.fn(() => "https://login.test/realms/one")
 jest.mock("./login-settings", () => ({ getIssuer: () => mockIssuer() }))
 
-const LEA = IDENTITIES.google
+/** She joined her account: this phone no longer has her fingerprint. */
+const LEA = { ...IDENTITIES.google, person: "" }
+/** The same student, just signed in. */
+const NEW_LEA = IDENTITIES.google
 const SESSION: LoginSession = {
   issuer: "https://login.test/realms/one",
   clientId: "timecalendar-mobile",
   refreshToken: "refresh-1",
 }
+const NEXT: LoginSession = { ...SESSION, refreshToken: "refresh-9" }
 const TOKENS = {
   accessToken: "access-1",
   refreshToken: "refresh-1",
@@ -54,6 +59,14 @@ const stored = () =>
       typeof SESSION
     >
   ).refreshToken
+
+/** What the login server will be told to end. */
+const toEnd = () =>
+  (
+    JSON.parse(secureItems.get(SECURE_KEYS.sessionsToEnd) ?? "[]") as Partial<
+      typeof SESSION
+    >[]
+  ).map(({ refreshToken }) => refreshToken)
 
 /** The next start of an app where Léa signed in before. */
 function restart() {
@@ -323,14 +336,15 @@ describe("a secure storage that cannot be read or written", () => {
 })
 
 describe("what an installation finds at its first start", () => {
-  it("erases the token that an iPhone kept after an uninstall", async () => {
+  it("ends the session that an iPhone kept after an uninstall", async () => {
     restart()
     eraseIdentity()
     const session = createPhoneSession()
     expect(session.getState()).toEqual({ status: "signedOut" })
     await session.start()
     expect(session.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(toEnd()).toEqual(["refresh-1"])
+    expect(stored()).toBeUndefined()
     expect(asked).toEqual([])
   })
 
@@ -348,7 +362,7 @@ describe("what an installation finds at its first start", () => {
     await session.start()
     expect(session.getState()).toEqual({ status: "signedOut" })
     expect(readIdentity()).toBeNull()
-    expect(secureItems.size).toBe(0)
+    expect(stored()).toBeUndefined()
     expect(asked).toEqual([])
   })
 
@@ -499,8 +513,11 @@ describe("signing in and out", () => {
   it("keeps the session for the next start, with its first access token", async () => {
     const session = createPhoneSession()
     await session.start()
-    expect(await session.save(SESSION, LEA, TOKENS)).toBe(true)
-    expect(session.getState()).toEqual({ status: "signedIn", identity: LEA })
+    expect(await session.save(SESSION, NEW_LEA, TOKENS)).toBe(true)
+    expect(session.getState()).toEqual({
+      status: "signedIn",
+      identity: NEW_LEA,
+    })
     expect(await session.getAccessToken()).toEqual({
       status: "token",
       token: "access-1",
@@ -525,7 +542,7 @@ describe("signing in and out", () => {
     const next = createPhoneSession()
     await next.start()
     expect(next.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(stored()).toBeUndefined()
     resume()
     await saving
   })
@@ -542,14 +559,94 @@ describe("signing in and out", () => {
     const before = session.getState()
     expect(before.status).toBe(hadEnded ? "ended" : "signedOut")
 
-    await session.save(SESSION, IDENTITIES.google, TOKENS)
-    await session.forget()
-    session.showEndedAgain()
-    expect(session.getState()).toEqual(before)
-    expect(stored()).toBeUndefined()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    // The app may be killed before the student cancels.
     const next = createPhoneSession()
     await next.start()
+    expect(next.getState()).toEqual({
+      status: "signedIn",
+      identity: IDENTITIES.apple,
+    })
+    const undone = next.undoSignIn()
+    // At once: a kill now finds nobody who has not joined.
     expect(next.getState()).toEqual(before)
+    const killed = createPhoneSession()
+    await killed.start()
+    expect(killed.getState()).toEqual(before)
+    await undone
+    expect(stored()).toBeUndefined()
+    expect(toEnd()).toContain("refresh-9")
+  })
+
+  it("drops the fingerprint once the student has joined", async () => {
+    const session = createPhoneSession()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    session.markJoined()
+    const joined = { ...IDENTITIES.apple, person: "" }
+    expect(session.getState()).toEqual({ status: "signedIn", identity: joined })
+    expect(getString(STORAGE_KEYS.phoneSessionIdentity)).not.toMatch(
+      IDENTITIES.apple.person,
+    )
+    const next = createPhoneSession()
+    await next.start()
+    expect(next.getState()).toEqual({ status: "signedIn", identity: joined })
+    // An account to start again is not a sign-in to undo.
+    await next.undoSignIn()
+    expect(stored()).toBe("refresh-9")
+  })
+
+  it("undoes a sign-in that joined nothing when its session is refused", async () => {
+    const session = createPhoneSession()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    answerNext(refusal("invalid_grant"))
+    await session.getAccessToken("access-1")
+    expect(session.getState()).toEqual({ status: "signedOut" })
+  })
+
+  it("does not touch a sign-in made while the one before leaves", async () => {
+    const session = restart()
+    await session.start()
+    const leaving = session.forget()
+    const saving = session.save(NEXT, IDENTITIES.apple, TOKENS)
+    await Promise.all([leaving, saving])
+    expect(session.getState()).toEqual({
+      status: "signedIn",
+      identity: IDENTITIES.apple,
+    })
+    expect(stored()).toBe("refresh-9")
+    expect(toEnd()).toEqual(["refresh-1"])
+  })
+
+  it("ends the session that another sign-in takes the place of", async () => {
+    const session = restart()
+    await session.start()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    await pass()
+    expect(toEnd()).toEqual(["refresh-1"])
+  })
+
+  it("signs out even when the token cannot be read", async () => {
+    const session = restart()
+    breakSecureStore("read")
+    await session.forget()
+    expect(session.getState()).toEqual({ status: "signedOut" })
+    expect(readIdentity()).toBeNull()
+    expect(stored()).toBeUndefined()
+  })
+
+  it("gives a call of the student before no token of the next one", async () => {
+    const session = restart()
+    let answer = (_: Error) => {}
+    const call = jest.fn(
+      () => new Promise<string>((_, reject) => (answer = reject)),
+    )
+    answerNext(refreshed("refresh-2"))
+    const first = session.withAccessToken(call)
+    await pass()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    answer(new ApiError(401, undefined))
+    expect(await first).toEqual({ status: "later" })
+    expect(call).toHaveBeenCalledTimes(1)
   })
 
   it("forgets everything, and drops a refresh under way", async () => {
@@ -568,7 +665,8 @@ describe("signing in and out", () => {
     } as Response)
     expect(await token).toEqual({ status: "later" })
     expect(session.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(stored()).toBeUndefined()
+    expect(toEnd()).toEqual(["refresh-1"])
     expect(readIdentity()).toBeNull()
     expect(await session.getAccessToken()).toEqual({ status: "none" })
   })
