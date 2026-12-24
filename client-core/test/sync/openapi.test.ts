@@ -114,6 +114,23 @@ describe("openapi/openapi.json", () => {
     ).toEqual([])
   })
 
+  it("accepts a calendar without a school, but not without a name", () => {
+    const calendar = {
+      id: "c1",
+      token: "token",
+      name: "Cours",
+      schoolName: null,
+      lastUpdatedAt: "2026-10-04T08:00:00Z",
+      createdAt: "2026-10-01T08:00:00Z",
+    }
+    const isCalendar = (value: unknown) =>
+      check("/components/schemas/CalendarForPublic", value)
+
+    expect(isCalendar(calendar)).toEqual([])
+    expect(isCalendar({ ...calendar, schoolId: null })).toEqual([])
+    expect(isCalendar({ ...calendar, name: null })).not.toEqual([])
+  })
+
   it("accepts the person that `getPerson` names, and no other form", () => {
     const person = getPerson("https://login.example.test/realm", "abc")
     const isStart = (body: unknown) =>

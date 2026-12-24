@@ -107,16 +107,6 @@ const ANSWER = {
   count: 865,
 }
 
-const CALENDAR = {
-  id: ACCOUNT,
-  token: "token",
-  name: "Cours",
-  schoolName: null,
-  schoolId: null as string | null | undefined,
-  lastUpdatedAt: "2026-10-04T08:00:00Z",
-  createdAt: "2026-10-01T08:00:00Z",
-}
-
 const answerWithCalendar = (calendar: unknown) => ({
   ...ANSWER,
   records: [
@@ -208,11 +198,6 @@ describe("the messages of POST /v1/sync", () => {
     ["the answer of the design", ANSWER],
     ["the answer after a restore", RESTART],
     ["a page with others behind it", { ...ANSWER, more: true, count: null }],
-    ["a calendar without a school", answerWithCalendar(CALENDAR)],
-    [
-      "a calendar whose school is absent",
-      answerWithCalendar({ ...CALENDAR, schoolId: undefined }),
-    ],
   ])("accept %s", (_name, answer) => {
     expect(check("SyncAnswer", answer)).toEqual([])
   })
@@ -227,10 +212,6 @@ describe("the messages of POST /v1/sync", () => {
     ],
     ["with an unknown status", { results: [{ id: "b7", status: "maybe" }] }],
     ["with a calendar that is a text", answerWithCalendar("token")],
-    [
-      "with a calendar without a name",
-      answerWithCalendar({ ...CALENDAR, name: null }),
-    ],
   ])("have no answer %s", (_name, change) => {
     expect(
       check("SyncAnswer", JSON.parse(JSON.stringify({ ...ANSWER, ...change }))),
