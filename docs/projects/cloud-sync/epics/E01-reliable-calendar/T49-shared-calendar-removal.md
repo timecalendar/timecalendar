@@ -22,8 +22,9 @@ last classes stay visible, and the four others refresh.
 *Removing*
 
 - `POST /v1/calendars/delete` checks the token, answers as today, and leaves the calendar in place.
-- A server command deletes one calendar on a written request to support. It asks for the token, and shows when the
-  calendar was last opened.
+- A server command deletes one calendar on a written request to support. It asks for the token or the id of the
+  calendar, and shows when it was last opened. The contact form sends the id. The server gives an id only to who sent
+  the token, so both show that the person holds the calendar.
 - The texts say it plainly: removing takes the calendar off this device, our copy goes after a year without use, or on
   request. This concerns the privacy policy in French and English, and `mobile/store/data-safety.md`, which today both
   promise an immediate deletion.
@@ -31,7 +32,9 @@ last classes stay visible, and the four others refresh.
 
 *Missing*
 
-- The answer of the calendar sync route gains a list with one status per token: found, or not found. Old clients ignore it.
+- `POST /v1/calendars/sync` answers `{ calendars, statuses }`: the calendars, and one status per token, found or not
+  found. A calendar whose school does not answer is found. A server fault is an error, never a status.
+- `POST /calendars/sync` keeps its bare array, the only answer that installed apps can read.
 - The phone replaces events only for calendars that came back. With a single missing calendar the refresh succeeds.
 - The phone and the website show "Ce calendrier n'est plus disponible" on the calendar, with actions to add it again and to remove it.
 - French and English, readable by a screen reader.
