@@ -23,7 +23,7 @@
   "onDevice": {
     "id": "donnees-appareil",
     "title": "Données stockées sur votre appareil",
-    "intro": "Les données suivantes sont enregistrées dans le stockage local de l’application. À part ce que décrit la section suivante, elles ne sont pas envoyées à nos serveurs. Elles sont supprimées quand vous désinstallez l’application :",
+    "intro": "Les données suivantes sont enregistrées dans le stockage local de l’application. À part ce que décrit la section suivante, elles ne sont pas envoyées à nos serveurs. Elles sont supprimées quand vous désinstallez l’application, mais la sauvegarde de votre téléphone (iCloud ou Google) peut en contenir une copie :",
     "titleWithoutAccount": "Sans compte : données stockées sur votre appareil",
     "introWithoutAccount": "Sans compte, les données suivantes sont enregistrées dans le stockage local de l’application, ou de votre navigateur si vous utilisez le calendrier du site. À part ce que décrit la section suivante, elles ne sont pas envoyées à nos serveurs :",
     "items": {
@@ -60,8 +60,8 @@
     },
     "logs": {
       "title": "Journaux des serveurs",
-      "body": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques conservés pour une durée limitée, à des fins de sécurité et de diagnostic. Nous comptons aussi les requêtes par version de l’application et par plateforme (iPhone, Android ou site web), sans aucun identifiant.",
-      "bodyWithAccount": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques, à des fins de sécurité et de diagnostic. Avec un compte, ils notent aussi le résultat de chaque synchronisation et une empreinte de l’identifiant du compte, jamais vos textes. Nous comptons aussi les requêtes par version de l’application et par plateforme (iPhone, Android ou site web), sans aucun identifiant."
+      "body": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques conservés pour une durée limitée, à des fins de sécurité et de diagnostic. Nous comptons aussi les requêtes par version de l’application et par plateforme (iPhone, Android ou site web), sans aucun identifiant. Quand l’application cherche une mise à jour, elle envoie à notre serveur un identifiant aléatoire de son installation. Il sert uniquement à choisir la version à envoyer, et nous ne l’enregistrons pas.",
+      "bodyWithAccount": "Comme tout service en ligne, nos serveurs enregistrent les requêtes reçues (adresse IP, date, adresse appelée) dans des journaux techniques, à des fins de sécurité et de diagnostic. Avec un compte, ils notent aussi le résultat de chaque synchronisation et une empreinte de l’identifiant du compte, jamais vos textes. Nous comptons aussi les requêtes par version de l’application et par plateforme (iPhone, Android ou site web), sans aucun identifiant. Quand l’application cherche une mise à jour, elle envoie à notre serveur un identifiant aléatoire de son installation. Il sert uniquement à choisir la version à envoyer, et nous ne l’enregistrons pas."
     }
   },
   "account": {
