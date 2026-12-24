@@ -114,6 +114,35 @@ const storedKeptCalendar = {
   calendar: INFO.id,
 }
 
+/** The server no longer has its calendar, and the student had hidden it. */
+const missingCalendar = {
+  kind: "calendar",
+  record: CALENDAR,
+  version: 30,
+  fields: {
+    name: field("Mon L3", 30),
+    visible: field(false, 30),
+    color: field("#0F766E", 30),
+  },
+  calendar: null,
+}
+/** The student imports its link again: the app also shows the calendar. */
+const addedAgain = {
+  id: id("c", 1),
+  kind: "calendar",
+  record: CALENDAR,
+  at: AT,
+  seen: 41,
+  link: INFO.token,
+  set: { visible: true },
+} as const
+const removedCalendar = {
+  kind: "calendar",
+  record: CALENDAR,
+  version: 41,
+  deleted: true,
+} as const
+
 /** The messages shown in design.md, "One sync". */
 const design: Exchange = {
   ...SYNC,
@@ -2087,6 +2116,153 @@ const deletions: Exchange[] = [
         { kind: "calendar", record: CALENDAR, version: 80, deleted: true },
       ],
       position: 90,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again",
+    about:
+      "The server no longer had this calendar. The student imports its link again, on a device that has the whole account: the new calendar takes its place, under the same id, with the same name and colour.",
+    before: server(41, [missingCalendar], { calendars: CALENDARS }),
+    request: request(41, [addedAgain]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "ok", version: 42 }],
+      records: [keptCalendar],
+      position: 42,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again, hidden later elsewhere",
+    about:
+      "Another device hid this calendar later, and this device had not seen it. The calendar stays hidden, and the link is used all the same: the record has a new version.",
+    before: server(
+      41,
+      [
+        {
+          ...missingCalendar,
+          version: 41,
+          fields: {
+            ...missingCalendar.fields,
+            visible: field(false, 41, LATER),
+          },
+        },
+      ],
+      { calendars: CALENDARS },
+    ),
+    request: request(40, [{ ...addedAgain, seen: 40 }]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "ok", version: 42, older: ["visible"] },
+      ],
+      records: [
+        { ...keptCalendar, fields: { ...keptCalendar.fields, visible: false } },
+      ],
+      position: 42,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again on a second device",
+    about:
+      "The first device added the calendar again, and the second one did it before it synced, with another link. The calendar of the account is alive, so this link is ignored, and the second device receives the calendar of the first.",
+    before: server(
+      42,
+      [
+        {
+          ...missingCalendar,
+          version: 42,
+          fields: {
+            ...missingCalendar.fields,
+            visible: field(true, 42, LATER),
+          },
+          calendar: INFO.id,
+        },
+      ],
+      { calendars: CALENDARS },
+    ),
+    request: request(41, [{ ...addedAgain, link: INFO_OTHER_SCHOOL.token }]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "older", version: 42 }],
+      records: [keptCalendar],
+      position: 42,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again with a link that finds nothing",
+    about:
+      "The new calendar disappeared too before the request arrived. The link is ignored and the field is applied. The device still shows that this calendar is missing.",
+    before: server(41, [missingCalendar], { calendars: CALENDARS }),
+    request: request(41, [{ ...addedAgain, link: "unknownTokenUnknownT" }]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "ok", version: 42 }],
+      records: [{ ...keptCalendar, calendar: null }],
+      position: 42,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again that the account has under another id",
+    about:
+      "The link leads to a calendar that the account has already. That one stays and takes the colour it never had, which the account knew for the missing one. The missing one becomes a marker.",
+    before: server(
+      41,
+      [
+        storedCalendar(
+          CALENDAR,
+          30,
+          { name: "Mon L3", visible: true },
+          INFO.id,
+        ),
+        storedCalendar(
+          OTHER_CALENDAR,
+          20,
+          { name: "L3 Info", visible: false, color: "#0F766E" },
+          null,
+        ),
+      ],
+      { calendars: CALENDARS },
+    ),
+    request: request(41, [
+      { ...addedAgain, record: OTHER_CALENDAR, link: INFO_AGAIN.token },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        {
+          id: id("c", 1),
+          status: "merged",
+          into: CALENDAR,
+          older: ["visible"],
+        },
+      ],
+      records: [keptCalendar, mergedMarker],
+      position: 43,
+      count: 1,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a calendar added again after its removal",
+    about:
+      "Another device removed this calendar in the meantime. The link does not bring it back.",
+    before: server(41, [removedCalendar], { calendars: CALENDARS }),
+    request: request(40, [{ ...addedAgain, seen: 40 }]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "gone", version: 41 }],
+      records: [removedCalendar],
+      position: 41,
       count: 0,
     },
   },

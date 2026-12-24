@@ -125,7 +125,9 @@ them works as before.
 - **Website**: `OIDC_ISSUER` and `OIDC_CLIENT_ID`, in `web/src/lib/oidc-env.ts`.
   A sign-in needs four more settings, in [web/README.md](../web/README.md#runtime-configuration).
 - **Phone**: the issuer follows the backend environment, and the client is
-  `timecalendar-mobile`, in `mobile/src/config/oidc.ts`.
+  `timecalendar-mobile`, in `mobile/src/config/oidc.ts`. For local work only,
+  `EXPO_PUBLIC_OIDC_ISSUER` names another local realm, read when the app is
+  bundled.
 
 Locally, `worker.config.mjs` sets them. The deployment sets the values of preprod
 and production, which are not there yet.

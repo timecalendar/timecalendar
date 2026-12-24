@@ -1,3 +1,4 @@
+export { AccountRow } from "./account-row"
 export { AccountScreen } from "./account-screen"
 export { DeleteSheet } from "./delete-sheet"
 export { DifferencesPage } from "./differences-page"

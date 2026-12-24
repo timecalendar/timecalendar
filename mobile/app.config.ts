@@ -353,10 +353,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // useFrameworks "static" set below — no new expo-build-properties (D8).
       // MMKV v4 autolinks with no plugin entry.
       "expo-sqlite",
-      // Secure storage for a later sign-in: no code uses it yet, but a native part
-      // has to be in the store build. ./plugins/with-android-backup.js keeps the
-      // backup rules (its allowlist leaves secure storage out), and no Face ID
-      // text is declared because nothing asks for biometrics.
+      // Secure storage of the sign-in (src/storage/secure.ts).
+      // ./plugins/with-android-backup.js keeps the backup rules (its allowlist
+      // leaves secure storage out), and no Face ID text is declared because nothing
+      // asks for biometrics.
       [
         "expo-secure-store",
         { configureAndroidBackup: false, faceIDPermission: false },

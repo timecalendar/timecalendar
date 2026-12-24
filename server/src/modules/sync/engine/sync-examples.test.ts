@@ -20,6 +20,12 @@ const WAITING_FOR_CALENDARS = [
   "a merged calendar deleted",
   "a copied phone repeats a merged calendar",
   "a merged calendar sent again after its removal",
+  "a calendar added again",
+  "a calendar added again, hidden later elsewhere",
+  "a calendar added again on a second device",
+  "a calendar added again with a link that finds nothing",
+  "a calendar added again that the account has under another id",
+  "a calendar added again after its removal",
   "calendar not found",
   "calendar not found, with a refused colour",
 ]

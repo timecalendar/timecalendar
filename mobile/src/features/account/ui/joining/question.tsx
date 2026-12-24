@@ -13,20 +13,13 @@ import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
+import { getIdentityText } from "@/features/account/ui/shared/identity-text"
 import { Spacing } from "@/theme"
 
 import { getContentsText } from "./contents-text"
 import { JoiningPage } from "./joining-page"
 
 const ID = "joining-question"
-
-function getIdentityText(
-  { method, address }: SignInIdentity,
-  t: TFunction,
-): string {
-  if (address === null) return t("account.joining.signedInHidden")
-  return t(`account.joining.signedIn.${method}`, { address })
-}
 
 const isEmpty = (contents: Contents, t: TFunction) =>
   getContentsText(contents, t) === ""
