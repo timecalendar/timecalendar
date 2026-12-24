@@ -1,18 +1,6 @@
 import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
 
-import {
-  and,
-  calendarEvents,
-  checklistItems,
-  db,
-  eq,
-  gt,
-  inArray,
-  newId,
-  personalEvents,
-  sql,
-  useLiveQuery,
-} from "@/db"
+import { and, calendarEvents, db, eq, gt, useLiveQuery } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   addDaysInZone,
@@ -26,12 +14,15 @@ import {
   useExamOverrides,
 } from "@/features/calendar/data"
 import {
-  add as addChecklistItem,
+  addTask as addTaskToEvent,
+  attachTask,
   type ChecklistItem,
-  findByEvent,
-  remove as removeChecklistItem,
-  rowToChecklistItem,
-  setChecked as setChecklistItemChecked,
+  removeTask as deleteTask,
+  setTaskDone,
+  setTaskText,
+  type TaskUndo,
+  undoTaskEdit,
+  useTasks,
 } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -50,74 +41,34 @@ import {
   selectAllUpcomingExams,
   selectDismissedUpcomingExams,
   selectPickerEvents,
+  selectTasksWithoutClass,
   summarizeTasks,
   type TaskGroups,
   type TasksSummary,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "./selectors"
 
 // How far ahead the exam strip and the quick-add class picker look.
 export const UPCOMING_WINDOW_DAYS = 30
 
-function ownerUidKey(uids: readonly string[]): string {
-  return uids.join("\u0000")
-}
-
-// The characters JS `String.prototype.trim` strips that a legacy uid could
-// carry; SQLite's one-argument trim() strips only spaces.
-const UID_PADDING = " \t\n\r"
-
-/**
- * The personal events owning `ownerUids`, matched on the TRIMMED uid: a legacy
- * row stored whitespace-padded ("  pers-1  ", before uids were trimmed on
- * write) still owns the tasks keyed to "pers-1", as useEventDetails resolves
- * it (the decoder trims the event id too).
- */
-export function selectOwnerPersonalEvents(ownerUids: readonly string[]) {
-  return db
-    .select()
-    .from(personalEvents)
-    .where(
-      ownerUids.length === 0
-        ? sql`0`
-        : inArray(sql`trim(${personalEvents.uid}, ${UID_PADDING})`, [
-            ...ownerUids,
-          ]),
-    )
-}
-
-// Every checklist item plus its owning event, read reactively. Items attach to
-// EITHER table by uid (a soft reference), so both are read by the uid set; the
-// expo-sqlite build's bound-variable cap (32766) is far above a realistic count
-// of events that carry a checklist.
+// Every task with the class or event it is on today. Both come from one read, so a
+// refresh never shows a task without its class for a moment.
 function useOwnedTasks(): {
   ready: boolean
   tasks: ReturnType<typeof joinTasks>
+  withoutClass: TaskWithoutClass[]
 } {
-  const items = useLiveQuery(db.select().from(checklistItems))
-  // The React Compiler memoizes these derivations; no manual useMemo.
-  const checklist = items.data.map(rowToChecklistItem)
-  // rowToChecklistItem trims a legacy padded owner uid.
-  const ownerUids = [...new Set(checklist.map((item) => item.eventUid))].sort()
-  const key = ownerUidKey(ownerUids)
-  const synced = useLiveQuery(
-    db
-      .select()
-      .from(calendarEvents)
-      .where(
-        ownerUids.length === 0
-          ? sql`0`
-          : inArray(calendarEvents.uid, ownerUids),
-      ),
-    [key],
-  )
-  const personal = useLiveQuery(selectOwnerPersonalEvents(ownerUids), [key])
+  const book = useTasks()
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendars = useUserCalendarsSnapshot()
   const subjects = useSubjectOverrideSnapshot()
 
+  // The React Compiler memoizes these derivations; no manual useMemo.
+  const calendarIds = new Set<string>()
   const visibleCalendarIds = new Set<string>()
   for (const calendar of calendars.calendars) {
+    calendarIds.add(calendar.id)
     if (calendar.visible) visibleCalendarIds.add(calendar.id)
   }
   const filter = {
@@ -125,29 +76,33 @@ function useOwnedTasks(): {
     hiddenNames: new Set(namedHiddenEvents),
     visibleCalendarIds,
   }
+  // A class of a calendar that is not in the list any more cannot be shown again.
+  const present = [
+    ...decodeSyncedEventRows(book.classRows).accepted.filter(
+      ({ userCalendarId }) =>
+        userCalendarId !== undefined && calendarIds.has(userCalendarId),
+    ),
+    ...decodePersonalEventRows(book.eventRows).accepted,
+  ]
   // Hide-by-name matches the feed title, so the filter runs first; the owner
   // rows then take the student's custom title and color like every other
   // surface (and keep the feed title for exam detection).
-  const visible = [
-    ...decodeSyncedEventRows(synced.data).accepted,
-    ...decodePersonalEventRows(personal.data).accepted,
-  ].filter((event) => isVisibleOwner(event, filter))
+  const visible = present.filter((event) => isVisibleOwner(event, filter))
   const owners = new Map<string, CalendarEvent>()
   for (const event of withSubjectOverrides(visible, subjects.map)) {
     owners.set(event.identity.uid, event)
   }
 
-  // The owner reads re-run whenever the uid set changes: until both have
-  // answered (or failed — an error degrades to "no owner" instead of an
-  // endless spinner) every task would join to nothing and read as orphaned.
-  const settled = (query: { updatedAt: unknown; error: unknown }) =>
-    query.updatedAt !== undefined || query.error !== undefined
-  const ownersReady =
-    ownerUids.length === 0 || (settled(synced) && settled(personal))
-
   return {
-    ready: settled(items) && calendars.ready && subjects.ready && ownersReady,
-    tasks: joinTasks(checklist, owners),
+    ready: book.ready && calendars.ready && subjects.ready,
+    tasks: joinTasks(
+      [...book.byEvent.values()].flat().map(({ item }) => item),
+      owners,
+    ),
+    withoutClass: selectTasksWithoutClass(
+      book.tasks,
+      new Set(present.map(({ identity }) => identity.uid)),
+    ),
   }
 }
 
@@ -204,7 +159,7 @@ export function useTasksHub({
   const examTypeUids = new Set(examRows.data.map((row) => row.uid))
   const examOverrides = toExamOverridesLookup(useExamOverrides())
 
-  const groups = groupTasks(owned.tasks, now, zone)
+  const groups = groupTasks(owned.tasks, now, zone, owned.withoutClass)
   const allUpcomingExams = selectAllUpcomingExams(
     upcoming.events,
     examTypeUids,
@@ -242,55 +197,62 @@ export function useTasksHub({
   }
 }
 
+/** One task, on a class or not. */
+export function useTask(uuid: string | undefined): ChecklistItem | undefined {
+  return useTasks().tasks.find(({ item }) => item.uuid === uuid)?.item
+}
+
+/** What the student changed on a task that has no class. */
+export interface TaskChange {
+  content?: string | undefined
+  /** The class or event to put it on. */
+  eventUid?: string | undefined
+}
+
 export interface TaskActions {
   /** Tick or untick a task; `true` when the write persisted. */
   setChecked: (uuid: string, isChecked: boolean) => Promise<boolean>
   /** Append a task to an event's checklist; `true` when it persisted. */
   addTask: (eventUid: string, content: string) => Promise<boolean>
-  /** Delete a task (a hard delete); `true` when it persisted. */
-  removeTask: (uuid: string) => Promise<boolean>
-  /**
-   * Put a deleted task back exactly as it was (same uuid, order and dates),
-   * the Undo of `removeTask`; `true` when it persisted.
-   */
-  restoreTask: (item: ChecklistItem) => Promise<boolean>
+  /** Change the text of a task, its class or both; what `undoEdit` needs. */
+  changeTask: (
+    uuid: string,
+    change: TaskChange,
+  ) => Promise<TaskUndo | undefined>
+  /** Delete a task; what `undoEdit` needs, nothing when the write failed. */
+  removeTask: (uuid: string) => Promise<TaskUndo | undefined>
+  /** Take an edit back, whole; `true` when it persisted. */
+  undoEdit: (undo: TaskUndo) => Promise<boolean>
   /** True after a write threw — the screen shows an accessible notice. */
   failed: boolean
 }
 
-// The hub's writes go through the event-checklists repository (the one owner of
-// checklist_items writes); a throw is recorded under "tasks-hub/<action>".
+// The hub's writes go through the event-checklists repository (the one owner of the
+// tasks); a throw is recorded under "tasks-hub/<action>".
 export function useTaskActions(): TaskActions {
   const { run, failed } = useRecordedAction("tasks-hub")
 
-  const setChecked = (uuid: string, isChecked: boolean) =>
-    run("setChecked", () => setChecklistItemChecked(uuid, isChecked))
-
-  const addTask = (eventUid: string, content: string) =>
-    run("add", async () => {
-      const existing = await findByEvent(eventUid)
-      const now = new Date()
-      await addChecklistItem({
-        uuid: newId(),
-        eventUid,
-        content: content.trim(),
-        isChecked: false,
-        // 1-based, appended after the event's current items.
-        order: existing.length + 1,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: undefined,
-      })
+  const runWithUndo = async (action: string, write: () => TaskUndo) => {
+    let undo: TaskUndo | undefined
+    await run(action, async () => {
+      undo = write()
     })
+    return undo
+  }
 
-  // The hub deletes one task at a time and offers Undo, so the remaining items
-  // keep their `order` (a gap is harmless: the event checklist sorts by it, and
-  // the restored item slots back into its own place).
-  const removeTask = (uuid: string) =>
-    run("remove", () => removeChecklistItem(uuid))
-
-  const restoreTask = (item: ChecklistItem) =>
-    run("restore", () => addChecklistItem(item))
-
-  return { setChecked, addTask, removeTask, restoreTask, failed }
+  return {
+    setChecked: (uuid, isChecked) =>
+      run("setChecked", async () => void setTaskDone(uuid, isChecked)),
+    addTask: (eventUid, content) =>
+      run("add", async () => void addTaskToEvent(eventUid, content.trim())),
+    changeTask: (uuid, { content, eventUid }) =>
+      runWithUndo("change", () =>
+        eventUid === undefined
+          ? setTaskText(uuid, content?.trim() ?? "")
+          : attachTask(uuid, eventUid, content?.trim()),
+      ),
+    removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
+    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),
+    failed,
+  }
 }

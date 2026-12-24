@@ -1,7 +1,10 @@
+/** @jest-environment ./jest/node-environment.js */
+
 import { act, renderHook } from "@testing-library/react-native"
 import { AppState, type AppStateStatus } from "react-native"
 
 import { customFetch } from "@/api/mutator"
+import { calendarEvents, db } from "@/db"
 import { findAll } from "@/features/calendar-sources/data"
 import {
   getInitialTap,
@@ -9,8 +12,13 @@ import {
   onNotificationTap,
   type RemoteMessage,
 } from "@/firebase"
-import { createFakeDb } from "@/test-support/fake-db"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { insertCalendars } from "@/test-support/task-database"
 
 // THE ACCEPTANCE CRITERION for TIM-399, proven where it actually lives: at the
 // WIRING. Every trigger runs for real — the real `useSyncCalendars`, the real
@@ -24,37 +32,14 @@ import { createTestQueryClient } from "@/test-support/query-client"
 // path, or an `await` inserted between two of these calls that serialises them
 // into two requests. The in-flight request is held open by a DEFERRED, never by
 // a timer, so "overlapping" is a fact of the test rather than a race.
-const mockFake = createFakeDb({
-  tables: {
-    activityLogs: {
-      columns: [
-        "id",
-        "calendarId",
-        "calendarName",
-        "changeJson",
-        "createdAt",
-        "updatedAt",
-      ],
-    },
-    activityState: { columns: ["id"] },
-    calendarEvents: { columns: ["uid"], pk: "uid" },
-    userCalendars: { columns: ["id"] },
-  },
-})
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
 
-const storedEvents = (): Promise<unknown[]> => {
-  const { db, calendarEvents } = mockFake.module as {
-    db: { select: () => { from: (table: unknown) => Promise<unknown[]> } }
-    calendarEvents: unknown
-  }
-  return db.select().from(calendarEvents)
-}
+const storedEvents = () => db.select().from(calendarEvents)
 
-jest.mock("@/db", () => ({
-  ...jest.requireActual<object>("@/db"),
-  ...mockFake.module,
-  ...jest.requireActual<object>("@/db/mappers"),
-}))
 jest.mock("@/firebase", () => ({
   recordUnknownError: jest.fn(),
   getInitialTap: jest.fn(),
@@ -81,8 +66,7 @@ jest.mock("@/api/mutator", () => ({
   customFetch: jest.fn(),
 }))
 
-// Lazily required for the same reason as lifecycle.test.tsx: an eager `@/db`
-// value import would fire the hoisted factory before `mockFake` is assigned.
+// Lazily required so that the mocks above are in place before the hooks load.
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { useStartupSync, useSyncCalendars } =
   require("@/features/calendar/data") as typeof import("@/features/calendar/data")
@@ -167,9 +151,15 @@ let syncResponder: () => Promise<unknown>
 const queryHarness = createTestQueryClient()
 const wrapper = queryHarness.wrapper
 
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+
 beforeEach(() => {
   jest.clearAllMocks()
-  mockFake.reset()
+  clearAppDatabase(database)
 
   appStateListeners = []
   jest
@@ -366,7 +356,7 @@ describe("a notification around a return to the app", () => {
   beforeEach(() => {
     clock = jest.spyOn(Date, "now").mockReturnValue(START)
     AppState.currentState = "active"
-    mockFake.seed("userCalendars", [{ id: "cal-1" }])
+    insertCalendars("cal-1")
   })
 
   afterEach(() => clock.mockRestore())
@@ -460,9 +450,9 @@ describe("a notification around a return to the app", () => {
     await flush()
 
     expect(requestsTo(SYNC_URL)).toHaveLength(3)
-    expect(
-      (await storedEvents()).map((row) => (row as { title: string }).title),
-    ).toEqual(["Algorithms, room moved"])
+    expect((await storedEvents()).map(({ title }) => title)).toEqual([
+      "Algorithms, room moved",
+    ])
   })
 
   it("asks again for a change pushed while an older answer is on its way", async () => {
@@ -490,8 +480,8 @@ describe("a notification around a return to the app", () => {
     await flush()
 
     expect(requestsTo(SYNC_URL)).toHaveLength(3)
-    expect(
-      (await storedEvents()).map((row) => (row as { title: string }).title),
-    ).toEqual(["Algorithms, room moved"])
+    expect((await storedEvents()).map(({ title }) => title)).toEqual([
+      "Algorithms, room moved",
+    ])
   })
 })

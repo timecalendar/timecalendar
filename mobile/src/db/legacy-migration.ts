@@ -9,6 +9,8 @@ import type {
 import { DATASETS, ERROR_CODES } from "@/features/legacy-migration/data/types"
 import { STORAGE_KEYS } from "@/storage"
 
+import type { Transaction } from "./write-records"
+
 const KNOWN_STORAGE_KEYS = new Set<string>(Object.values(STORAGE_KEYS))
 
 export type SqlValue = string | number | null
@@ -16,8 +18,9 @@ export interface MigrationSqlite {
   runSync(sql: string, ...params: SqlValue[]): unknown
   getFirstSync<T>(sql: string, ...params: SqlValue[]): T | null
   getAllSync<T>(sql: string, ...params: SqlValue[]): T[]
-  withTransactionSync(task: () => void): void
 }
+/** Runs a task in a transaction of the app's own driver, on the same database. */
+export type RunTransaction = (task: (tx: Transaction) => void) => void
 export type RunState =
   | "IN_PROGRESS"
   | "SETTLED_SUCCESS"
@@ -83,6 +86,11 @@ interface JournalRow {
 export function rowsEqual(actual: Row, expected: Row): boolean {
   return Object.keys(expected).every((key) => {
     const value = actual[key]
+    // The place of a task is made again with those of its list, and the id of its
+    // class or event is written without its padding.
+    if (key === "order") return true
+    if (key === "event_uid")
+      return String(value).trim() === String(expected[key]).trim()
     if (
       key.endsWith("_at") &&
       typeof value === "string" &&
@@ -98,7 +106,10 @@ export function rowsEqual(actual: Row, expected: Row): boolean {
   })
 }
 
-export function createMigrationRepository(sqlite: MigrationSqlite) {
+export function createMigrationRepository(
+  sqlite: MigrationSqlite,
+  transaction: RunTransaction,
+) {
   function getRun(): MigrationRun | null {
     const row = sqlite.getFirstSync<JournalRow>(
       "SELECT * FROM legacy_migration_run WHERE id = 1",
@@ -174,11 +185,14 @@ export function createMigrationRepository(sqlite: MigrationSqlite) {
   return {
     getRun,
     saveRun,
-    transaction: (task: () => void) => sqlite.withTransactionSync(task),
+    transaction,
     readEntity,
     applyEntity(
       candidate: EntityCandidate,
     ): "imported" | "already_present" | "id_conflict" | "token_conflict" {
+      // They go through the function that writes tasks (task-import.ts).
+      if (candidate.store === "checklist_items")
+        throw new Error("MIGRATION_TASK_PATH")
       const existing = readEntity(candidate)
       if (existing && !rowsEqual(existing, candidate.row)) return "id_conflict"
       if (

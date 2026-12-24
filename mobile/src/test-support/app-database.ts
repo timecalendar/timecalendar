@@ -46,9 +46,9 @@ export function dump(database: NodeExpoDatabase): Record<string, object[]> {
   )
 }
 
-/** Empties every table, so that one migrated database serves a whole file. */
+/** Empties every table, and says so, so that one database serves a whole file. */
 export function clearAppDatabase(database: NodeExpoDatabase): void {
   database.onExecute = undefined
   for (const table of Object.keys(dump(database)))
-    database.sqlite.exec(`DELETE FROM "${table}"`)
+    database.runSync(`DELETE FROM "${table}"`)
 }
