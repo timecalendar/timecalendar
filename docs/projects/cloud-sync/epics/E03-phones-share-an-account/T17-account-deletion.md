@@ -22,7 +22,7 @@ sessions of their other devices.
 *Deletion*
 
 - `DELETE /v1/account` in the order of [D10](../../decisions/D10-privacy-deletion-retention.md): Apple withdrawal with a time limit, one transaction that really deletes the row of the account, the deletion record, the answer, then a repeated job.
-- The second sign-in with Apple travels beside the session. When the two are not the same person, `409` and nothing is deleted.
+- The second sign-in with Apple travels beside the session. Its token passes every check of T16, and it is the one used to read the Apple token. When the two are not the same person, `409` and nothing is deleted.
 - `closed_account` answers `410 ACCOUNT_DELETED`, prevents a new start with an older token, loses issuer and subject after a day, and its rows after 400 days.
 - `GET /v1/closed-accounts/{id}`, public, yes or no, with a request limit.
 - Deletion record in the backup bucket, written before the answer: keyed hash, id and date. After 5 seconds without success the job takes over. A command replays the records on a restored database.

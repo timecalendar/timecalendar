@@ -188,6 +188,9 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   the edits in the commits after it
 - How the edit about sign-in on preprod is applied: the sign-in code of the phone, the website and the pages has one review
   together (R7), and T39 turns preprod on after it. Decided by the planning thread, 2026-12-24, inside the advisor's edit
+- D07, design and roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
 
 ## Owner constraints
 
