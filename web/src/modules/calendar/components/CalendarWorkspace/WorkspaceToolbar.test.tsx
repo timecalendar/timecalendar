@@ -42,7 +42,7 @@ let backend: WorkspaceBackend
 function Page() {
   return (
     <WorkspaceToolbar
-      hasCalendars
+      hasTimetable
       mobile={false}
       view="week"
       sidebarOpen
@@ -51,6 +51,7 @@ function Page() {
       onChangeView={vi.fn()}
       onShowShortcuts={vi.fn()}
       onSearch={vi.fn()}
+      onNewEvent={vi.fn()}
     />
   )
 }

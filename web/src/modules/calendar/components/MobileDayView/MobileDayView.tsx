@@ -72,7 +72,14 @@ export function MobileDayView({
       <Box
         onTouchStart={swipe.onTouchStart}
         onTouchEnd={swipe.onTouchEnd}
-        sx={{ flex: 1, overflowY: "auto", px: 4, py: 4, touchAction: "pan-y" }}
+        sx={{
+          flex: 1,
+          overflowY: "auto",
+          px: 4,
+          pt: 4,
+          pb: 22,
+          touchAction: "pan-y",
+        }}
       >
         <DayAgendaUI
           date={anchorDate}

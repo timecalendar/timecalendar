@@ -48,7 +48,7 @@ export function collectUpcomingExams(
     if (isExam) {
       active.push(event)
       const key = subjectKeyOfEvent(event)
-      if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+      if (key && !event.personalId) counts.set(key, (counts.get(key) ?? 0) + 1)
     } else if (resolution?.autoDetected) {
       hidden.push(event)
     }

@@ -26,7 +26,8 @@ export const EVENT_TYPES = [
   "class",
 ] as const
 
-export type CalendarEventType = (typeof EVENT_TYPES)[number]
+/** What the server sends, and the student's own events. */
+export type CalendarEventType = (typeof EVENT_TYPES)[number] | "personal"
 
 export type CalendarEventTag = {
   name: string
@@ -96,6 +97,8 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarId: string
   calendarName: string
   calendarColor: string
+  /** The row of an event of the student's own; absent on a class. */
+  personalId?: string
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */

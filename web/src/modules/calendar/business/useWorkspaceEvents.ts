@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { useShallow } from "zustand/react/shallow"
 import { useWorkspaceStore } from "../store/calendarStore"
 import { DEFAULT_CALENDAR_NAME } from "../store/workspaceDefaults"
@@ -11,6 +12,7 @@ import {
   type HiddenClasses,
   hiddenTest,
 } from "./hiddenClasses"
+import { withPersonalEvents } from "./personalEvents"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,
@@ -19,9 +21,11 @@ import {
 
 /**
  * The courses of the visible calendars (their cached events) without those the
- * student hid, restyled by the student's subject rules.
+ * student hid, restyled by the student's subject rules, and the events of the
+ * student's own. Nothing that hides or marks a class reads the second ones.
  */
 export function useWorkspaceEvents() {
+  const { t } = useTranslation("calendar")
   const {
     calendars,
     eventCache,
@@ -29,6 +33,7 @@ export function useWorkspaceEvents() {
     examOverrides,
     classMarks,
     hiddenSubjects,
+    personalEvents,
   } = useWorkspaceStore(
     useShallow((state) => ({
       calendars: state.calendars,
@@ -37,6 +42,7 @@ export function useWorkspaceEvents() {
       examOverrides: state.examOverrides,
       classMarks: state.classMarks,
       hiddenSubjects: state.hiddenSubjects,
+      personalEvents: state.personalEvents,
     })),
   )
   const eventsFor = useCallback(
@@ -62,10 +68,15 @@ export function useWorkspaceEvents() {
       ),
     [subjects, examOverrides, marks],
   )
-  const events = useMemo(() => {
+  const classes = useMemo(() => {
     const isHidden = hiddenTest(hiddenSubjects, marks)
     return restyle(rawEvents.filter((event) => !isHidden(event)))
   }, [rawEvents, hiddenSubjects, marks, restyle])
+  const groupName = t("personalEvents.groupName")
+  const events = useMemo(
+    () => withPersonalEvents(classes, personalEvents, groupName),
+    [classes, personalEvents, groupName],
+  )
   const distinctSubjects = useMemo(
     () => collectDistinctSubjects(rawEvents, subjects, examOverrides),
     [rawEvents, subjects, examOverrides],
@@ -89,6 +100,8 @@ export function useWorkspaceEvents() {
   return {
     calendars,
     events,
+    /** A calendar, or an event of the student's own: there is a timetable. */
+    hasTimetable: calendars.length > 0 || personalEvents.length > 0,
     distinctSubjects,
     hidden,
     marks,

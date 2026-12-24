@@ -4,7 +4,7 @@ import type { CalendarViewMode } from "../../types"
 import { CalendarToolbar } from "../CalendarToolbar/CalendarToolbar"
 
 export type WorkspaceToolbarProps = {
-  hasCalendars: boolean
+  hasTimetable: boolean
   mobile: boolean
   view: CalendarViewMode
   sidebarOpen: boolean
@@ -13,6 +13,7 @@ export type WorkspaceToolbarProps = {
   onChangeView: (view: CalendarViewMode) => void
   onShowShortcuts: () => void
   onSearch: () => void
+  onNewEvent: () => void
 }
 
 /** The workspace toolbar, with the background sync status of its calendars. */
