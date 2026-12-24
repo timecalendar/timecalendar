@@ -6,13 +6,13 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | six repairs done and read at `befa0500`. Took in #752 (one generator for the web client) at `23ed9a3d`, checks running | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
+| T51 | none | merged at `692bb9a0`, all 23 checks green | 1 | #745 | `b0d4eeb9` | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
 | T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
-| T20 | T50, T51 | waiting | | | | R2 |
-| T16 | T51, T53 | waiting | | | | R2 |
+| T20 | T50, T51 | building from `b0d4eeb9` | 1 | | | R2 |
+| T16 | T51, T53 | building from `b0d4eeb9` | 1 | | | R2 |
 | T17 | T51, T53 | waiting | | | | R2 |
 | T21 | T50, T51 | waiting | | | | R2 |
 | T36 | T51 | waiting | | | | R8. Its platform part before its merge |
@@ -20,8 +20,8 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** when T51 returns, check the merge with #752 and all its checks, merge, tell the three other threads, then start T20, T16 and T17 as
-places become free.
+**Next action:** as places become free, start T17, T21, then T36, and the half of T54 with the model once T19 is merged. R2 reads the group when
+its six tickets are merged. T16 and T20 are built side by side: whoever merges second puts the switch guard on `/v1/sync`.
 
 **Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document (#744). T49 reports that a complete
 regeneration of `openapi/javascript` does not compile, because `build.sh` breaks the type names of the export guide. T51 repairs the
@@ -47,6 +47,15 @@ the thread "Sign-in setup".
 
 | Setting needed | Purpose | Ticket | Sent to the setup thread |
 | --- | --- | --- | --- |
+| `ACCOUNT_SWITCHES_DEFAULT` | A switch without a row in the table. Absent until T39 | T16 | yes |
+| `OIDC_CLIENTS` | The client ids of our apps | T16 | yes |
+| `KEYCLOAK_ADMIN_CLIENT_ID`, `KEYCLOAK_ADMIN_CLIENT_SECRET` | Erase a login, end sessions | T17 | yes |
+| `APPLE_SIGN_IN_CLIENT_ID`, `APPLE_SIGN_IN_KEY` | Withdraw the consent at Apple | T17 | yes |
+| `ACCOUNT_KEPT_LOGINS` | Logins no job erases | T17 | yes |
+| `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL` | The deletion records | T17 | yes |
+| `ACCOUNT_SMTP_URL`, `ACCOUNT_SMTP_FROM` | The mail about an unused account | T17 | yes |
+| `ACCOUNT_DELETION_CRON`, `UNUSED_ACCOUNTS_CRON`, `UNUSED_LOGINS_CRON` | The jobs of deletion. Empty: never | T17 | yes |
+| `SYNC_CLEANUP_CRON` | The daily cleanup of sync. Empty: never | T20 | yes |
 
 ## Facts from other threads
 
