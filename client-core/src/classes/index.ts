@@ -1,4 +1,9 @@
-export { type ClassCopy, copyClass, type SavedClass } from "./copy"
+export {
+  type ClassCopy,
+  copyClass,
+  type SavedClass,
+  type ShownClass,
+} from "./copy"
 export { type ClassMatch, type ClassRule, findClass } from "./find"
 export {
   CLASS_ID_MAX_BYTES,

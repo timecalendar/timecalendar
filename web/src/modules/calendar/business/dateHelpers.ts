@@ -100,6 +100,12 @@ const toDuration = (minutes: number) => {
   return `${String(hours).padStart(2, "0")}:${String(rest).padStart(2, "0")}:00`
 }
 
+/**
+ * What the clock shows, in minutes. The grid places events by it, and on two days
+ * of the year it is not the time since midnight.
+ */
+const clockMinutes = (date: Date) => date.getHours() * 60 + date.getMinutes()
+
 export type SlotWindow = { slotMinTime: string; slotMaxTime: string }
 
 /**
@@ -122,12 +128,14 @@ export function computeSlotWindow(
       if (event.allDay) continue
       const interval = eventInterval(event)
       if (!overlaps(interval, dayRange)) continue
-      const segmentStart =
-        interval.start > dayRange.start ? interval.start : dayRange.start
-      const segmentEnd =
-        interval.end < dayRange.end ? interval.end : dayRange.end
-      min = Math.min(min, differenceInMinutes(segmentStart, day))
-      max = Math.max(max, differenceInMinutes(segmentEnd, day))
+      min = Math.min(
+        min,
+        interval.start > dayRange.start ? clockMinutes(interval.start) : 0,
+      )
+      max = Math.max(
+        max,
+        interval.end < dayRange.end ? clockMinutes(interval.end) : 24 * 60,
+      )
     }
   }
   min = Math.max(0, Math.floor(min / 30) * 30)

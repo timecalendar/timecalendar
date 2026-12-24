@@ -64,7 +64,7 @@ describe("mergeVisibleEvents", () => {
     ])
     expect(new Set(merged.map((e) => e.key)).size).toBe(3)
     expect(merged[0]).toMatchObject({
-      key: "id-A:evt-1:2026-12-14T08:30:00.000Z",
+      key: "id-A:evt-1:2026-12-14T08:30:00.000Z:réseaux",
       calendarColor: "#E91E63",
     })
   })

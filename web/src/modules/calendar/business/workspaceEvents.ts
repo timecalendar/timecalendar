@@ -154,7 +154,8 @@ export function collectDistinctSubjects(
 
 /**
  * The events of every visible calendar, each tagged with its calendar, without
- * duplicates (`${calendarId}:${uid}:${start}`), sorted by start.
+ * duplicates, sorted by start. Like for the shared rules, two events are one class
+ * when they have the same id, title and start.
  */
 export function mergeVisibleEvents(
   calendars: readonly SavedCalendar[],
@@ -165,7 +166,12 @@ export function mergeVisibleEvents(
   for (const calendar of calendars) {
     if (!calendar.visible) continue
     for (const event of eventsFor(calendar)) {
-      const key = `${calendar.id}:${event.uid}:${event.start}`
+      const key = [
+        calendar.id,
+        event.uid,
+        event.start,
+        subjectKeyOf(event.title),
+      ].join(":")
       if (seen.has(key)) continue
       seen.add(key)
       merged.push({
