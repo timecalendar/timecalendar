@@ -40,7 +40,7 @@ describe("intermediate certificates", () => {
   )(
     "$name is an intermediate signed by a root Node trusts, still valid in a month",
     ({ certificate }) => {
-      const { ca, subject, issuer, validTo } = certificate
+      const { ca, subject, issuer, validFrom, validTo } = certificate
       expect(ca).toBe(true)
       expect(subject).not.toBe(issuer)
       const roots = tls
@@ -51,6 +51,7 @@ describe("intermediate certificates", () => {
             certificate.checkIssued(root) && certificate.verify(root.publicKey),
         )
       expect(roots).toHaveLength(1)
+      expect(Date.parse(validFrom)).toBeLessThan(Date.now())
       const inAMonth = Date.now() + 30 * 24 * 60 * 60 * 1000
       expect(Date.parse(validTo)).toBeGreaterThan(inAMonth)
     },

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import https from "node:https"
 import { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import tls from "node:tls"
 import axios from "axios"
 
 const mockCertificates: string[] = []
@@ -14,17 +15,40 @@ jest.mock("modules/shared/http/intermediate-certificates", () => ({
 /** A root, an intermediate it signs, and a school that forgets to send it. */
 const createChain = (directory: string) => {
   const openssl = (...args: string[]) =>
-    execFileSync("openssl", args, { cwd: directory, stdio: "pipe" })
+    execFileSync("openssl", args, {
+      cwd: directory,
+      stdio: "pipe",
+      // The default file of a distribution makes every certificate an authority.
+      env: { ...process.env, OPENSSL_CONF: "openssl.cnf" },
+    })
+  writeFileSync(
+    join(directory, "openssl.cnf"),
+    "[req]\ndistinguished_name = name\n[name]\n",
+  )
   const curve = "ec_paramgen_curve:prime256v1"
-  const issue = (name: string, extension: string, issuer?: string) => {
+  const issue = (name: string, extensions: string[], issuer?: string) => {
     const files = `-keyout ${name}.key -out ${name}.pem -subj /CN=${name}`
     const signer = issuer ? ` -CA ${issuer}.pem -CAkey ${issuer}.key` : ""
-    const command = `req -x509 -newkey ec -pkeyopt ${curve} -nodes -days 2 ${files} -addext ${extension}${signer}`
-    openssl(...command.split(" "))
+    const command = `req -x509 -newkey ec -pkeyopt ${curve} -nodes -days 2 ${files}${signer}`
+    openssl(
+      ...command.split(" "),
+      ...extensions.reduce<string[]>(
+        (all, extension) => [...all, "-addext", extension],
+        [],
+      ),
+    )
   }
-  issue("root", "keyUsage=critical,keyCertSign")
-  issue("intermediate", "keyUsage=critical,keyCertSign", "root")
-  issue("school", "subjectAltName=DNS:localhost", "intermediate")
+  const authority = [
+    "basicConstraints=critical,CA:TRUE",
+    "keyUsage=critical,keyCertSign",
+  ]
+  issue("root", authority)
+  issue("intermediate", authority, "root")
+  issue(
+    "school",
+    ["basicConstraints=critical,CA:FALSE", "subjectAltName=DNS:localhost"],
+    "intermediate",
+  )
   return (file: string) => readFileSync(join(directory, file), "utf-8")
 }
 
@@ -47,12 +71,20 @@ describe("a school that does not send its intermediate certificate", () => {
   })
 
   afterAll(async () => {
+    jest.restoreAllMocks()
     rmSync(directory, { recursive: true, force: true })
     await new Promise((resolve) => server.close(resolve))
   })
 
   // The adapter reads the certificates once: each case loads its own.
-  const fetchSchool = async (host: string, certificates: string[]) => {
+  const fetchSchool = async (
+    host: string,
+    { trusted, shipped }: { trusted: string[]; shipped: string[] },
+  ) => {
+    jest
+      .spyOn(tls, "getCACertificates")
+      .mockReturnValue(trusted.map((name) => read(`${name}.pem`)))
+    const certificates = shipped.map((name) => read(`${name}.pem`))
     mockCertificates.splice(0, Infinity, ...certificates)
     let request: Promise<unknown> | undefined
     jest.isolateModules(() => {
@@ -70,25 +102,28 @@ describe("a school that does not send its intermediate certificate", () => {
   }
 
   it("is refused without the certificates we ship", async () => {
-    expect(await fetchSchool("localhost", [])).toBe(
-      "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-    )
+    expect(
+      await fetchSchool("localhost", { trusted: ["root"], shipped: [] }),
+    ).toBe("UNABLE_TO_VERIFY_LEAF_SIGNATURE")
   })
 
   it("is refused when only the intermediate is known: it brings no trust", async () => {
-    expect(await fetchSchool("localhost", [read("intermediate.pem")])).toBe(
-      "UNABLE_TO_GET_ISSUER_CERT",
-    )
+    expect(
+      await fetchSchool("localhost", {
+        trusted: [],
+        shipped: ["intermediate"],
+      }),
+    ).toBe("UNABLE_TO_GET_ISSUER_CERT")
   })
 
-  it("is opened when the intermediate leads to a trusted root", async () => {
-    const chain = [read("root.pem"), read("intermediate.pem")]
-    expect(await fetchSchool("localhost", chain)).toBe("calendar")
+  const known = { trusted: ["root"], shipped: ["intermediate"] }
+
+  it("is opened when the intermediate leads to a root Node trusts", async () => {
+    expect(await fetchSchool("localhost", known)).toBe("calendar")
   })
 
   it("is refused under another name", async () => {
-    const chain = [read("root.pem"), read("intermediate.pem")]
-    expect(await fetchSchool("127.0.0.1", chain)).toBe(
+    expect(await fetchSchool("127.0.0.1", known)).toBe(
       "ERR_TLS_CERT_ALTNAME_INVALID",
     )
   })
