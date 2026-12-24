@@ -1,15 +1,16 @@
 import { ApiProperty } from "@nestjs/swagger"
 import { ArrayMaxSize, IsArray, IsString } from "class-validator"
 import { AccountName } from "modules/account/models/account-name.model"
+import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 
 export class CalendarMatchesRequest extends AccountName {
   @ApiProperty({
     type: [String],
-    maxItems: 100,
+    maxItems: SYNC_LIMITS.calendarMatches,
     description: "The tokens of the calendars on this device. Not stored.",
   })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(SYNC_LIMITS.calendarMatches)
   @IsString({ each: true })
   tokens: string[]
 }
