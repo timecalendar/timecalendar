@@ -16,9 +16,9 @@ export interface ImportedTask {
   text: string
   done: boolean
   order: number
-  createdAt?: string | null | undefined
-  updatedAt?: string | null | undefined
-  deletedAt?: string | null | undefined
+  createdAt: string | null
+  updatedAt: string | null
+  deletedAt?: string | null
 }
 
 /**

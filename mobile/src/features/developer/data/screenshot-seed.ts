@@ -70,10 +70,14 @@ export async function seedScreenshotShowcase({
     }
     importTasks(
       tx,
-      dataset.checklistItems.map(({ content, isChecked, ...task }) => ({
-        ...task,
-        text: content,
-        done: isChecked,
+      dataset.checklistItems.map((task) => ({
+        uuid: task.uuid,
+        eventUid: task.eventUid,
+        text: task.content,
+        done: task.isChecked,
+        order: task.order,
+        createdAt: task.createdAt ?? null,
+        updatedAt: task.updatedAt ?? null,
       })),
     )
   })

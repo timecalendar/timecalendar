@@ -1,3 +1,5 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import { dateOnlyEvent, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
 import {
@@ -116,7 +118,7 @@ describe("savedClassWhen", () => {
       {
         uid: "C-1",
         title: "TD",
-        titleKey: "td",
+        titleKey: normalizeSubjectKey("TD"),
         start,
         end,
         location: null,

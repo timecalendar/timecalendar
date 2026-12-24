@@ -5,6 +5,7 @@ import {
   render,
   within,
 } from "@testing-library/react-native"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Alert, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
@@ -621,7 +622,7 @@ describe("TasksHubScreen", () => {
       {
         uid: "gone",
         title: "TD Algèbre",
-        titleKey: "td algebre",
+        titleKey: normalizeSubjectKey("TD Algèbre"),
         start: "2026-12-17T07:30:00Z",
         end: "2026-12-17T09:30:00Z",
         location: "A1",
