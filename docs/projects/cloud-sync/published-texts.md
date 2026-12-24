@@ -33,7 +33,7 @@ true.
 
 The policy and the code must say the same period. `retention.test.ts` compares them, in French and in English. It also fails
 when a text says a period that is not in its list, and when the server gets a new `RETENTION_*` constant that is not compared.
-So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by `constant` on the line.
+So T20 sees the test fail when it adds its own, and replaces `waitsFor` by `constant` on the line.
 
 | No. | What | Period | Compared with |
 | --- | --- | --- | --- |
@@ -45,15 +45,15 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE06 | Hash of a token turned off | 1 day | Compared today: `RETENTION_REVOKED_FCM_TOKENS_DAYS` |
 | RE07 | Crash report | 90 days | Outside, by hand: [Firebase](https://firebase.google.com/support/privacy) |
 | RE08 | Server logs | 15 days | D10 today. Outside, by hand: platform repository |
-| RE09 | Account and content, unused | 24 months | D10 today. Constant of T17 |
-| RE10 | Warning before that | 30 days | D10 today. Constant of T17 |
+| RE09 | Account and content, unused | 24 months | Compared today: `RETENTION_UNUSED_ACCOUNT_MONTHS` |
+| RE10 | Warning before that | 30 days | Compared today: `RETENTION_UNUSED_ACCOUNT_WARNING_DAYS` |
 | RE11 | Text of a deleted item | 30 days | D10 today. Constant of T20 |
 | RE12 | Memory of accepted changes | 180 days | D10 today. Constant of T20 |
-| RE13 | Random id of a deleted account | 400 days | D10 today. Constant of T17 |
+| RE13 | Random id of a deleted account | 400 days | Compared today: `RETENTION_CLOSED_ACCOUNT_DAYS` |
 | RE14 | Encrypted backups | 30 days | D10 today. Outside, by hand: platform repository (T37) |
 | RE15 | Proof of deletion | 40 days | D10 today. Outside, by hand: platform repository (T37) |
-| RE16 | Sign-in identifier of a deleted account | 1 day | D10 today. Constant of T17 |
-| RE17 | Sign-in that never started an account | 30 days | D04 today. Constant of T17 |
+| RE16 | Sign-in identifier of a deleted account | 1 day | Compared today: `RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS` |
+| RE17 | Sign-in that never started an account | 30 days | Compared today: `RETENTION_UNUSED_LOGINS_DAYS` |
 | RE18 | Data set aside on a device | 30 days | D04 today. Constant of T28 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
 | RE20 | Session in a browser, kept | 30 days | D08 today. Outside, by hand: sign-in service (T39) |

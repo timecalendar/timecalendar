@@ -111,15 +111,17 @@ which read them without one, cannot sign in there.
 None of these is secret. Nothing reads them at start, and an environment without
 them works as before.
 
-| Setting              | Local                                        | Preprod                                                      | Production                                                      |
-| -------------------- | -------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| `OIDC_ISSUER`        | `http://localhost:37293/realms/timecalendar` | `https://sso.timecalendar.app/realms/timecalendarpreprod` | `https://sso.timecalendar.app/realms/timecalendarproduction` |
-| `OIDC_AUDIENCE`      | `app`                                        | `app`                                                        | `app`                                                           |
-| `OIDC_CLIENTS`       | `app,timecalendar-mobile`                    | `app,timecalendar-mobile`                                    | `app,timecalendar-mobile`                                       |
-| `KEYCLOAK_ADMIN_URL` | `http://localhost:37293`                     | `https://sso.timecalendar.app`                               | `https://sso.timecalendar.app`                                  |
-| `OIDC_CLIENT_ID`     | `app`                                        | `app`                                                        | `app`                                                           |
+| Setting                    | Local                                        | Preprod                                                   | Production                                                   |
+| -------------------------- | -------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| `OIDC_ISSUER`              | `http://localhost:37293/realms/timecalendar` | `https://sso.timecalendar.app/realms/timecalendarpreprod` | `https://sso.timecalendar.app/realms/timecalendarproduction` |
+| `OIDC_AUDIENCE`            | `app`                                        | `app`                                                     | `app`                                                        |
+| `OIDC_CLIENTS`             | `app,timecalendar-mobile`                    | `app,timecalendar-mobile`                                 | `app,timecalendar-mobile`                                    |
+| `KEYCLOAK_ADMIN_URL`       | `http://localhost:37293`                     | `https://sso.timecalendar.app`                            | `https://sso.timecalendar.app`                               |
+| `KEYCLOAK_ADMIN_CLIENT_ID` | `account-deletion`                           | `account-deletion`                                        | `account-deletion`                                           |
+| `OIDC_CLIENT_ID`           | `app`                                        | `app`                                                     | `app`                                                        |
 
-- **Server**: the first four, in `src/config/constants.ts`.
+- **Server**: the first five, in `src/config/constants.ts`. The other settings of accounts, with their format, are in
+  [the README of accounts](src/modules/account/README.md#settings).
 - **Website**: `OIDC_ISSUER` and `OIDC_CLIENT_ID`, in `web/src/lib/oidc-env.ts`.
 - **Phone**: the issuer follows the backend environment, and the client is
   `timecalendar-mobile`, in `mobile/src/config/oidc.ts`.
@@ -193,6 +195,34 @@ bring them back. A device that still holds the calendar no longer receives its c
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
+
+## After restoring the database
+
+A restored copy brings back the accounts that were deleted after it was made. Delete them again **before** the server opens. Each
+deletion left a small record beside the backups, for 40 days.
+
+1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
+   `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`).
+2. Count. This changes nothing:
+
+   ```sh
+   npm run accounts:replay-deletions
+   ```
+
+3. Read the counts: the records, the accounts to delete again, and the deletions the copy does not know. More accounts to delete than
+   deletions since the copy was made means that something is wrong: stop there.
+4. Delete them:
+
+   ```sh
+   npm run accounts:replay-deletions -- --apply
+   ```
+
+5. Run the first command again. It must count 0 accounts and 0 deletions to remember.
+
+It can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
+it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
+
+The command prints counts, never an id.
 
 ## Installed versions
 

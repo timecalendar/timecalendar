@@ -12,17 +12,14 @@ import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
 /** A ticket that writes a route removes it from here. */
-const NOT_OFFERED = [
-  "delete /v1/account",
-  "get /v1/closed-accounts/{id}",
-  "post /v1/account/calendar-matches",
-  "post /v1/account/sign-out-others",
-  "post /v1/sync",
-]
+const NOT_OFFERED = ["post /v1/account/calendar-matches", "post /v1/sync"]
 const WRITTEN = [
+  "delete /v1/account",
   "get /v1/account",
   "get /v1/client-configuration",
+  "get /v1/closed-accounts/{id}",
   "post /v1/account",
+  "post /v1/account/sign-out-others",
 ]
 /** Comes with the module of the switches, and is about no account. */
 const FEATURE_FLAG_ROUTE = "get /feature-flags/evaluate"

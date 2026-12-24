@@ -48,12 +48,16 @@ export class AccountRepository {
     })
   }
 
-  /** Moves the date of last use, at most once a day. It takes no lock otherwise. */
+  /**
+   * Moves the date of last use, at most once a day. It takes no lock otherwise.
+   * An account that was warned is 23 months old, so its first use counts, and
+   * takes the warning back.
+   */
   async markUsed(id: string): Promise<void> {
     await this.accounts
       .createQueryBuilder()
       .update()
-      .set({ lastUsedAt: () => "now()" })
+      .set({ lastUsedAt: () => "now()", unusedWarningSentAt: null })
       .where({ id })
       .andWhere(`"lastUsedAt" < now() - interval '1 day'`)
       .execute()
