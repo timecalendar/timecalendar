@@ -1,5 +1,6 @@
 import { designLocales } from "@timecalendar/design/locales"
 import enAbout from "./en/about.json"
+import enAccountDeletion from "./en/accountDeletion.json"
 import enAssistant from "./en/assistant.json"
 import enCalendar from "./en/calendar.json"
 import enCommon from "./en/common.json"
@@ -9,6 +10,7 @@ import enPrivacyPolicy from "./en/privacyPolicy.json"
 import enSchool from "./en/school.json"
 import enSupport from "./en/support.json"
 import frAbout from "./fr/about.json"
+import frAccountDeletion from "./fr/accountDeletion.json"
 import frAssistant from "./fr/assistant.json"
 import frCalendar from "./fr/calendar.json"
 import frCommon from "./fr/common.json"
@@ -34,6 +36,7 @@ export type Language = (typeof SUPPORTED_LANGUAGES)[number]
 const fr = {
   common: frCommon,
   about: frAbout,
+  accountDeletion: frAccountDeletion,
   assistant: frAssistant,
   calendar: frCalendar,
   design: designLocales.fr,
@@ -49,6 +52,7 @@ export type Namespace = keyof typeof fr
 const en: Record<Namespace, object> = {
   common: enCommon,
   about: enAbout,
+  accountDeletion: enAccountDeletion,
   assistant: enAssistant,
   calendar: enCalendar,
   design: designLocales.en,
