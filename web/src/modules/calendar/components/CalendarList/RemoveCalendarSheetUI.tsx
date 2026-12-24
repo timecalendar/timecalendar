@@ -7,6 +7,8 @@ export type RemoveCalendarSheetUIProps = {
   open: boolean
   /** The calendar's name (kept while the sheet animates out). */
   name: string
+  /** The tasks on its classes, which no other calendar shows. */
+  taskCount?: number
   onCancel: () => void
   onConfirm: () => void
   /** Offered to a student with an account. Absent when it is hidden already. */
@@ -17,6 +19,7 @@ export type RemoveCalendarSheetUIProps = {
 export function RemoveCalendarSheetUI({
   open,
   name,
+  taskCount = 0,
   onCancel,
   onConfirm,
   onHide,
@@ -42,6 +45,7 @@ export function RemoveCalendarSheetUI({
     >
       <Typography sx={{ color: "text.secondary" }}>
         {t("calendarList.removeSheet.body", { name })}
+        {taskCount > 0 && ` ${t("tasks.ofCalendar", { count: taskCount })}`}
       </Typography>
     </ResponsiveSheet>
   )
@@ -50,6 +54,7 @@ export function RemoveCalendarSheetUI({
     <account.AccountRemoveCalendarSheet
       open={open}
       name={name}
+      taskCount={taskCount}
       onHide={onHide}
       onCancel={onCancel}
       onConfirm={onConfirm}

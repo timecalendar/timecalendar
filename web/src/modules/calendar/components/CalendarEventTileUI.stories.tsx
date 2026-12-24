@@ -75,6 +75,28 @@ export const Exam: Story = {
   },
 }
 
+/** Two of its five tasks are done. */
+export const WithTasks: Story = {
+  args: { event: storyEvent({ taskCount: { done: 2, total: 5 } }) },
+}
+
+export const WithTasksEnglishDark: Story = {
+  ...WithTasks,
+  globals: { scheme: "dark", language: "en" },
+}
+
+export const AllDayWithTasks: Story = {
+  args: {
+    ...AllDay.args,
+    event: storyEvent({
+      title: "Journée portes ouvertes",
+      allDay: true,
+      location: "Campus de la Doua",
+      taskCount: { done: 10, total: 12 },
+    }),
+  },
+}
+
 export const Past: Story = { args: { isPast: true } }
 
 const PALETTE = [
