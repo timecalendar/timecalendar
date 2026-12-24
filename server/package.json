@@ -150,6 +150,7 @@
     "rootDir": "src",
     "testRegex": ".*\\.(spec|test)\\.ts$",
     "transform": {
+      "/client-core/.+\\.ts$": "./test-utils/client-core-transform.js",
       "^.+\\.ts$": "ts-jest",
       "^.+\\.m?js$": [
         "babel-jest",

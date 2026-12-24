@@ -122,21 +122,13 @@ const PERIODS: Period[] = [
     items: ["deletedItems"],
     amount: 30,
     unit: "day",
-    source: {
-      waitsFor: "T20",
-      decision: D10,
-      written: "| Text of a deleted item | 30 days",
-    },
+    source: { constant: "RETENTION_DELETED_ITEM_TEXTS_DAYS" },
   },
   {
     items: ["acceptedChanges"],
     amount: 180,
     unit: "day",
-    source: {
-      waitsFor: "T20",
-      decision: D10,
-      written: "| Memory of accepted requests | 180 days",
-    },
+    source: { constant: "RETENTION_ACCEPTED_CHANGES_DAYS" },
   },
   {
     items: ["backups"],
@@ -339,7 +331,7 @@ describe("the retention periods of the privacy policy", () => {
   )
 
   it("cover every retention constant of the server", () => {
-    // T20 adds its own: each new one is compared here from its first day.
+    // Each new one is compared here from its first day.
     const declared = [
       ...serverConstants.matchAll(/^export const (RETENTION_\w+)/gm),
     ].map(([, name]) => name)

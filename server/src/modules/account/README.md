@@ -1,7 +1,8 @@
 # Accounts and sync
 
-The routes a signed-in student uses. An account can be read, started and deleted, and its other sessions ended. `POST /v1/sync` and
-`POST /v1/account/calendar-matches` exist, and answer `503 NOT_OFFERED` until the ticket that writes them. The design is in [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
+The routes a signed-in student uses. An account can be read, started and deleted, its other sessions ended, and `/v1/sync` is
+written. `POST /v1/account/calendar-matches` exists, and answers `503 NOT_OFFERED` until the ticket that writes it. The design is in
+[`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
 
 | Folder                            | Holds                                                                         |
 | --------------------------------- | ----------------------------------------------------------------------------- |
@@ -14,7 +15,10 @@ The routes a signed-in student uses. An account can be read, started and deleted
 | `account/errors`                  | The one shape of an error, and every code                                     |
 | `sync/controllers`, `sync/models` | `POST /v1/sync` and its messages                                              |
 | `sync/body`                       | The reader of the body of `/v1/sync`: 1 MB, and errors in our shape           |
-| `sync/kinds`                      | One file for each kind of data                                                |
+| `sync/engine`                     | One sync, from the request to the answer. `SyncService.sync` is the entry     |
+| `sync/kinds`                      | One model and one set of rules for each kind of data                          |
+| `sync/report`                     | The metrics and the log line of a request                                     |
+| `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                        |
 | `sync/calendars`                  | The link between an account and the calendars of the server                   |
 | `client-configuration`            | What an app may offer: `AccountSwitches`                                      |
 
@@ -33,6 +37,14 @@ The routes a signed-in student uses. An account can be read, started and deleted
 6. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
 
 A module with a signed-in route imports `AccountIdentityModule`.
+
+## Adding a kind of data
+
+Write its `KindRules` in `sync/kinds` and add them to `SYNC_RULES`. A kind that is not there is refused as `unknown_kind`, and the
+device keeps the change. What the kind does beside its fields goes in `open`, never in `sync/engine`.
+
+A text of a student never leaves the database except in the answer. An error of Postgres often repeats a whole row, so an error of
+a sync goes through `withoutContent`. `sync/report/sync-telemetry.test.ts` proves it.
 
 ## Starting and deleting
 
@@ -104,30 +116,40 @@ Flipt, the switches come from there: see [the flags](../feature-flag/README.md).
 All are in `config/constants.ts`. Empty means absent, and what depends on it stays off. The server says once at start which part of a
 deletion is off, and never a value. A part that cannot be read is off too.
 
-| Setting                        | Secret | Format                                                                           | Without it                                                                             |
-| ------------------------------ | ------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `ACCOUNT_SWITCHES_DEFAULT`     |        | `true`                                                                           | A switch without a row in `feature_flag` is off                                        |
-| `OIDC_ISSUER`                  |        | `https://HOST/realms/REALM`, without a slash at the end                          | Nobody is accepted, and no login is erased                                             |
-| `OIDC_AUDIENCE`                |        | One word                                                                         | Nobody is accepted                                                                     |
-| `OIDC_CLIENTS`                 |        | Client ids, separated by commas                                                  | Nobody is accepted                                                                     |
-| `KEYCLOAK_ADMIN_URL`           |        | `https://HOST`, without a realm                                                  | Logins stay, `sign-out-others` answers `NOT_OFFERED`, both cleanings and Apple are off |
-| `KEYCLOAK_ADMIN_CLIENT_ID`     |        | A client id                                                                      | The same                                                                               |
-| `KEYCLOAK_ADMIN_CLIENT_SECRET` | yes    | Text                                                                             | The same                                                                               |
-| `APPLE_SIGN_IN_CLIENT_ID`      |        | The Services ID, like `app.example.signin`                                       | Apple is not told: `apple: "failed"`                                                   |
-| `APPLE_SIGN_IN_KEY`            | yes    | `TEAM_ID:KEY_ID:KEY`, `KEY` being the base64 lines of the .p8 file joined in one | The same                                                                               |
-| `ACCOUNT_DELETION_HASH_KEY`    | yes    | Any long random text. Never change it: older records would name nobody           | No record is written, and the metric grows                                             |
-| `DELETION_RECORD_S3_URL`       | yes    | `https://KEY_ID:SECRET@HOST/BUCKET/PREFIX?region=REGION`                         | The same                                                                               |
-| `ACCOUNT_KEPT_LOGINS`          |        | Ids at the login server (UUID), separated by commas. Never an address            | Nobody is left out. One wrong id stops both cleanings                                  |
-| `ACCOUNT_SMTP_URL`             | yes    | `smtps://USER:PASSWORD@HOST:465` or `smtp://USER:PASSWORD@HOST:587`              | No email, so no unused account is deleted                                              |
-| `ACCOUNT_SMTP_FROM`            |        | `NAME <ADDRESS>`, a sender registered with Apple                                 | The same                                                                               |
-| `ACCOUNT_DELETION_CRON`        |        | A cron line, like `*/5 * * * *`                                                  | No deletion finishes by itself                                                         |
-| `UNUSED_ACCOUNTS_CRON`         |        | A cron line, like `0 9 * * *`                                                    | No email, and no unused account is deleted                                             |
-| `UNUSED_LOGINS_CRON`           |        | A cron line, like `0 4 * * *`                                                    | No unused login is erased                                                              |
-| `SYNC_CLEANUP_CRON`            |        | A cron line                                                                      | The cleaning of sync does not run                                                      |
+| Setting                                 | Secret | Format                                                                           | Without it                                                                             |
+| --------------------------------------- | ------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ACCOUNT_SWITCHES_DEFAULT`              |        | `true`                                                                           | A switch without a row in `feature_flag` is off                                        |
+| `OIDC_ISSUER`                           |        | `https://HOST/realms/REALM`, without a slash at the end                          | Nobody is accepted, and no login is erased                                             |
+| `OIDC_AUDIENCE`                         |        | One word                                                                         | Nobody is accepted                                                                     |
+| `OIDC_CLIENTS`                          |        | Client ids, separated by commas                                                  | Nobody is accepted                                                                     |
+| `KEYCLOAK_ADMIN_URL`                    |        | `https://HOST`, without a realm                                                  | Logins stay, `sign-out-others` answers `NOT_OFFERED`, both cleanings and Apple are off |
+| `KEYCLOAK_ADMIN_CLIENT_ID`              |        | A client id                                                                      | The same                                                                               |
+| `KEYCLOAK_ADMIN_CLIENT_SECRET`          | yes    | Text                                                                             | The same                                                                               |
+| `APPLE_SIGN_IN_CLIENT_ID`               |        | The Services ID, like `app.example.signin`                                       | Apple is not told: `apple: "failed"`                                                   |
+| `APPLE_SIGN_IN_KEY`                     | yes    | `TEAM_ID:KEY_ID:KEY`, `KEY` being the base64 lines of the .p8 file joined in one | The same                                                                               |
+| `ACCOUNT_DELETION_HASH_KEY`             | yes    | Any long random text. Never change it: older records would name nobody           | No record is written, and the metric grows                                             |
+| `DELETION_RECORD_S3_URL`                | yes    | `https://KEY_ID:SECRET@HOST/BUCKET/PREFIX?region=REGION`                         | The same                                                                               |
+| `ACCOUNT_KEPT_LOGINS`                   |        | Ids at the login server (UUID), separated by commas. Never an address            | Nobody is left out. One wrong id stops both cleanings                                  |
+| `ACCOUNT_SMTP_URL`                      | yes    | `smtps://USER:PASSWORD@HOST:465` or `smtp://USER:PASSWORD@HOST:587`              | No email, so no unused account is deleted                                              |
+| `ACCOUNT_SMTP_FROM`                     |        | `NAME <ADDRESS>`, a sender registered with Apple                                 | The same                                                                               |
+| `ACCOUNT_DELETION_CRON`                 |        | A cron line, like `*/5 * * * *`                                                  | No deletion finishes by itself                                                         |
+| `UNUSED_ACCOUNTS_CRON`                  |        | A cron line, like `0 9 * * *`                                                    | No email, and no unused account is deleted                                             |
+| `UNUSED_LOGINS_CRON`                    |        | A cron line, like `0 4 * * *`                                                    | No unused login is erased                                                              |
+| `SYNC_CLEANUP_CRON`                     |        | A cron line, like `20 3 * * *`                                                   | The daily cleanup of the sync does not run                                             |
+| `RETENTION_DELETED_ITEM_TEXTS_DAYS`     |        | A whole number of days                                                           | 30: the texts of a deleted item are erased after that                                  |
+| `RETENTION_ACCEPTED_CHANGES_DAYS`       |        | A whole number of days                                                           | 180: an accepted change is forgotten after that                                        |
+| `RETENTION_UNUSED_ACCOUNT_MONTHS`       |        | A whole number of months                                                         | 24: an unused account is deleted after that                                            |
+| `RETENTION_UNUSED_ACCOUNT_WARNING_DAYS` |        | A whole number of days                                                           | 30: the email leaves that long before                                                  |
+| `RETENTION_CLOSED_ACCOUNT_DAYS`         |        | A whole number of days                                                           | 400: the id of a deleted account is forgotten after that                               |
+| `RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS`   |        | A whole number of days                                                           | 1: the login of a deleted account is forgotten after that                              |
+| `RETENTION_UNUSED_LOGINS_DAYS`          |        | A whole number of days                                                           | 30: a login that never started an account is erased after that                         |
 
 In the two addresses with a secret, write a special character of a part as in any address: `/` is `%2F`, `@` is `%40`. `PREFIX` can be
 empty, and `region` is `auto` when it is not given. The records are `PREFIX/deletions/ACCOUNT_ID.json`. The storage must erase
 them after 40 days by itself: the server never does.
+
+The periods are promises of the privacy policy: leave them absent. Without its cron, nothing keeps a period. Set
+`SYNC_CLEANUP_CRON` before sync is switched on.
 
 The names of the metrics are in `config/observability/account-metrics.ts`.
 

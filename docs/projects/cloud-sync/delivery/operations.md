@@ -7,11 +7,11 @@ Run `cloud-sync-ops-1`, generation 1. Backend: T3 Code delegated tasks, at most 
 | --- | --- | --- | --- | --- | --- | --- |
 | T53 | none | done | 1 | #743, repairs #747 | R1, by another model: findings fixed in #747 | none |
 | T49, server | none | done | 1 | #744 | before the merge, by another model: changes needed, all settled. One of them by the advisor: a failed refresh of one calendar is logged and does not fail the answer | run over HTTP and in a terminal. The rest with the two other parts |
-| T49, phone | T52, T43, T09 | waits for T43 and T09 | | | before the merge | required, emulator |
-| T49, website | T11, T49 server | in progress | 1 | #759 | before the merge, by another model: changes needed, second round of repairs | required, browser |
+| T49, phone | T52, T43, T09 | waits for T43 | | | before the merge | required, emulator |
+| T49, website | T11, T49 server | done | 1 | #759 | before the merge, by another model, four rounds: all findings that lose data are fixed. The last small repair was read by the orchestrator only | passed in a browser on the second commit. Beside the phone: with the phone part |
 | T02 | none | done | 1 | #752 | R8, still to do | none |
 | T22 | T53 | done | 1 | #756, and the label of the first password | R7, with T25 and T34, still to do | passed on a local login server with the theme |
-| T35 | none | done | 2 | #763, corrections of the advisor #766, contact messages #771 and the pull request of their texts | R8, still to do | none |
+| T35 | none | done | 2 | #763, corrections of the advisor #766, contact messages #771 and their texts #781 | R8, still to do | none |
 | T37 | T51, T17, T36 | waiting | | | R8. Platform parts reviewed, then handed over, not merged here | none. The preprod run is done by the setup thread |
 
 #746 corrected the decision and the tickets about the token of Apple. Attempt 1 of T35 never started: its checkout timed out.
@@ -28,5 +28,4 @@ messages as shared. See point 5 of [published-texts.md](../published-texts.md#be
 
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 
-Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: when a worker finishes, check its proof. The website part of T49 is
-reviewed before its merge.
+Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: when a worker finishes, check its proof.

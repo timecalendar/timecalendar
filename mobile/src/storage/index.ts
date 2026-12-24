@@ -9,6 +9,7 @@ import {
   BACKEND_ENVIRONMENTS,
   type BackendEnvironment,
 } from "@/config/backend-environment"
+import { isRemovingData } from "@/config/data-removal"
 
 import {
   getMigrationEdit,
@@ -40,6 +41,7 @@ export const STORAGE_KEYS = {
   calendarZoomPixelsPerHourRegular:
     "settings.calendarZoomPixelsPerHour.regular",
   changelogSeenVersion: "changelogSeenVersion",
+  accountLeaving: "leavingAccount.step",
   selectedBackendEnvironment: "backendEnvironment.selected",
   backendResetJournal: "backendEnvironment.resetJournal",
   schoolId: "schoolSelection.schoolId",
@@ -54,6 +56,7 @@ export const STORAGE_KEYS = {
   notificationRegisteredToken: "notifications.registeredToken",
   notificationPendingNativeDelete: "notifications.pendingNativeDelete",
   notificationLegacyTokenCleanupDone: "notifications.legacyTokenCleanupDone",
+  notificationRegistrationToEnd: "notifications.registrationToEnd",
   notificationPermissionRequested: "notifications.permissionRequested",
   notificationPermissionRequestedInstallId:
     "notifications.permissionRequestedInstallId",
@@ -87,6 +90,7 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.calendarZoomPixelsPerHour]: "environment-independent",
   [STORAGE_KEYS.calendarZoomPixelsPerHourRegular]: "environment-independent",
   [STORAGE_KEYS.changelogSeenVersion]: "environment-independent",
+  [STORAGE_KEYS.accountLeaving]: "reset-control",
   [STORAGE_KEYS.selectedBackendEnvironment]: "reset-control",
   [STORAGE_KEYS.backendResetJournal]: "reset-control",
   [STORAGE_KEYS.schoolId]: "backend-bound",
@@ -101,6 +105,9 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.notificationRegisteredToken]: "backend-bound",
   [STORAGE_KEYS.notificationPendingNativeDelete]: "environment-independent",
   [STORAGE_KEYS.notificationLegacyTokenCleanupDone]: "environment-independent",
+  // Left by a removal of the data, until the server and the phone have both
+  // forgotten the push token.
+  [STORAGE_KEYS.notificationRegistrationToEnd]: "reset-control",
   [STORAGE_KEYS.notificationPermissionRequested]: "environment-independent",
   [STORAGE_KEYS.notificationPermissionRequestedInstallId]:
     "environment-independent",
@@ -187,7 +194,15 @@ export function getString(key: string): string | undefined {
   return storage.getString(key)
 }
 
+/** A removal of the data is over: work that finishes late writes nothing. */
+const isClosed = (key: string): boolean =>
+  isRemovingData() &&
+  (STORAGE_KEY_CLASSIFICATION as Record<string, StorageKeyClassification>)[
+    key
+  ] !== "reset-control"
+
 export function setString(key: string, value: string): void {
+  if (isClosed(key)) return
   storage.set(key, value)
   recordMigrationEdit(storage, key, value)
 }
@@ -197,6 +212,7 @@ export function getBoolean(key: string): boolean | undefined {
 }
 
 export function setBoolean(key: string, value: boolean): void {
+  if (isClosed(key)) return
   storage.set(key, value)
   recordMigrationEdit(storage, key, value)
 }
@@ -206,6 +222,7 @@ export function getNumber(key: string): number | undefined {
 }
 
 export function setNumber(key: string, value: number): void {
+  if (isClosed(key)) return
   storage.set(key, value)
   recordMigrationEdit(storage, key, value)
 }

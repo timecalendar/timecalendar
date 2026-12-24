@@ -1,4 +1,5 @@
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
+import { isRemovingData } from "@/config/data-removal"
 
 import { CLIENT_HEADER, readClientHeader } from "./client-header"
 import { getApiBaseUrl } from "./config"
@@ -123,6 +124,7 @@ const request = async (
   if (!isBackendRuntimeReady()) {
     throw new Error("Backend runtime is resetting")
   }
+  if (isRemovingData()) throw new Error("The data of the phone is going away")
   const fullUrl = `${getApiBaseUrl()}${url}`
   const method = options.method ?? "GET"
   const pathname = new URL(fullUrl).pathname

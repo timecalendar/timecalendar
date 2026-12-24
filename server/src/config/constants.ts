@@ -85,6 +85,15 @@ export const RETENTION_REVOKED_FCM_TOKENS_DAYS = parsePositiveInt(
   env.RETENTION_REVOKED_FCM_TOKENS_DAYS,
   1,
 )
+/** The two of the daily cleanup of the sync, which runs at SYNC_CLEANUP_CRON. */
+export const RETENTION_DELETED_ITEM_TEXTS_DAYS = parsePositiveInt(
+  env.RETENTION_DELETED_ITEM_TEXTS_DAYS,
+  30,
+)
+export const RETENTION_ACCEPTED_CHANGES_DAYS = parsePositiveInt(
+  env.RETENTION_ACCEPTED_CHANGES_DAYS,
+  180,
+)
 
 export const SMTP_URL = env.SMTP_URL ?? ""
 export const SMTP_FROM = env.SMTP_FROM ?? ""
