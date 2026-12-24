@@ -107,7 +107,10 @@ describe("installed versions", () => {
       const answer = await send(world.url, await renew(recording.request))
       for (const spy of accounts) expect(spy).not.toHaveBeenCalled()
 
-      const lines = judge(version.routes[route], recording.answer, answer)
+      const refused = version.refuses?.(route, answer)
+      const lines = refused
+        ? [refused]
+        : judge(version.routes[route], recording.answer, answer)
       if (lines.length > 0)
         throw new Error(
           [

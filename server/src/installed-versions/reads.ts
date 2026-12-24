@@ -1,15 +1,16 @@
-import { RecordedAnswer } from "./exchange"
+import { Answer, RecordedAnswer } from "./exchange"
 
 type Text = "text" | "yes or no" | "whole number" | "date"
 type OneOf = { oneOf: readonly (string | number)[] }
 type Maybe = { maybe: Shape; neverFilled?: boolean }
+type Identity = { identity: Text }
 type Fields = { fields: { [name: string]: Shape } }
 
 /**
  * What an old app reads in an answer. It holds only what the app reads, so a new
  * field in an answer changes nothing.
  */
-export type Shape = Text | OneOf | Maybe | Fields | readonly [Shape]
+export type Shape = Text | OneOf | Maybe | Identity | Fields | readonly [Shape]
 
 export const fields = (of: Fields["fields"]): Fields => ({ fields: of })
 export const oneOf = (...values: (string | number)[]): OneOf => ({
@@ -28,6 +29,13 @@ export const neverFilled = (shape: Shape): Maybe => ({
   neverFilled: true,
 })
 
+/**
+ * The app keeps something of its own under this value: notes, a hidden class, an
+ * exam mark. Each object of the recording must still be in the answer, with the
+ * values of all its identity fields together: the invented data is the same.
+ */
+export const identity = (text: Text): Identity => ({ identity: text })
+
 export type RouteReads = {
   /** Left out when the app reads nothing in the body. */
   answer?: Shape
@@ -39,6 +47,8 @@ export type RouteReads = {
 
 export type InstalledVersion = {
   name: string
+  /** Why the app refuses the answer before it reads a field, if it does. */
+  refuses?: (route: string, answer: Answer) => string | undefined
   /** Every route the version uses, as `METHOD /path/{parameter}`. */
   routes: { [route: string]: RouteReads }
 }
@@ -71,6 +81,7 @@ export const pathsOf = (shape: Shape, path = ""): string[] => {
   if (typeof shape === "string" || "oneOf" in shape) return [path]
   if ("maybe" in shape)
     return shape.neverFilled ? [] : pathsOf(shape.maybe, path)
+  if ("identity" in shape) return [path]
   if ("fields" in shape)
     return [
       path,
@@ -81,19 +92,37 @@ export const pathsOf = (shape: Shape, path = ""): string[] => {
   return [path, ...pathsOf(shape[0], `${path}[]`)]
 }
 
+/** `uid "a", startsAt "2030-09-02T08:00:00.000Z"`, or "" without identity. */
+const identityOf = ({ fields: shapes }: Fields, value: object) =>
+  Object.entries(shapes)
+    .filter(([, shape]) => typeof shape === "object" && "identity" in shape)
+    .map(([name]) => {
+      const text = (value as Record<string, unknown>)[name]
+      // One instant has several forms, and all are the same start for the app.
+      const same = matches("date", text)
+        ? new Date(text as string).toISOString()
+        : text
+      return `${name} ${JSON.stringify(same)}`
+    })
+    .join(", ")
+
 /**
  * Reads a body the way the app does. `seen` holds the paths that had a value,
- * `problems` one sentence for each path the app cannot read.
+ * `problems` one sentence for each path the app cannot read, and `identities`
+ * the path of each thing the app would find again, by its description.
  */
 export const readBody = (shape: Shape, body: unknown) => {
   const seen = new Set<string>()
   const problems = new Map<string, string>()
+  const identities = new Map<string, string>()
 
   const read = (child: Shape, value: unknown, path: string): void => {
     if (typeof child === "object" && "maybe" in child) {
       if (value === undefined || value === null) return
       return read(child.maybe, value, path)
     }
+    if (typeof child === "object" && "identity" in child)
+      return read(child.identity, value, path)
     const report = (problem: string) => {
       if (!problems.has(path)) problems.set(path, problem)
     }
@@ -111,6 +140,8 @@ export const readBody = (shape: Shape, body: unknown) => {
       if (typeof value !== "object" || Array.isArray(value))
         return report(`is ${kindOf(value)}, the app reads an object`)
       seen.add(path)
+      const named = identityOf(child, value)
+      if (named) identities.set(`${path || "the answer"} with ${named}`, path)
       for (const [name, field] of Object.entries(child.fields))
         read(
           field,
@@ -126,7 +157,7 @@ export const readBody = (shape: Shape, body: unknown) => {
   }
 
   read(shape, body, "")
-  return { seen, problems }
+  return { seen, problems, identities }
 }
 
 const isUnder = (parent: string, path: string) =>
@@ -185,6 +216,11 @@ export const judge = (
     if (reported.some((parent) => isUnder(parent, path))) continue
     reported.push(path)
     lines.push(`${path} is not filled any more, the recording has a value`)
+  }
+  for (const [thing, path] of before.identities) {
+    if (now.identities.has(thing)) continue
+    if (reported.some((parent) => isUnder(parent, path))) continue
+    lines.push(`${thing} is not in the answer any more`)
   }
   return lines
 }
