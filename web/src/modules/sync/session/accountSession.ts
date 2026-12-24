@@ -166,12 +166,18 @@ async function endHere(ended: Page) {
 
 /** Removes the account of a page. Each call goes on where the last one stopped. */
 function removalOf({ account: { person, id }, kept, store }: Page) {
+  const startedAt = new Date().toISOString()
   let ended: { kept: KeptAccount; ending: Ending } | null = null
+  /** Another page can keep what this one does not. A later one stays. */
+  const findTheirs = async () => {
+    const found = (await findKept())?.kept
+    const isTheirs = found?.person === person && found.since <= startedAt
+    return isTheirs ? found : null
+  }
   return async () => {
     await endPages((one) => one.person === person && one.id !== id)
-    // Another page of this student can keep what this one does not.
-    const inBrowser = kept ?? (await findKept())?.kept
-    if (!ended && inBrowser?.person === person)
+    const inBrowser = kept ?? (await findTheirs())
+    if (!ended && inBrowser)
       ended = { kept: inBrowser, ending: (await endKept(inBrowser))! }
     if (ended) await finish(ended.kept, ended.ending)
     if (store.storage.keeps !== "blocked") return
@@ -394,6 +400,7 @@ async function show(session: Session) {
     reportStoreError("open account", error)
     if (useWorkspaceStore.getState().status === "loading")
       await switchWorkspace((previous) => open({ status: "unknown" }, previous))
+    void tidyUp()
     throw error
   }
 }

@@ -25,6 +25,10 @@ test.describe.configure({ timeout: 90_000 })
 
 const LOCAL = "tc-local"
 
+/** Who is signed in on our server, in the browser of the test. */
+type Student = { person: string; keep: boolean }
+let session: Student | null
+
 const bundle = async () => {
   const built = (await build({
     configFile: false,
@@ -46,25 +50,42 @@ let script: Promise<string> | undefined
 
 test.beforeEach(async ({ context }) => {
   const body = await (script ??= bundle())
-  await context.route("**/account-page", (route) =>
+  session = null
+  await context.route(/\/account-page(\?.*)?$/, (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: '<!doctype html><script src="/account-page.js"></script>',
+      body: `<!doctype html>
+        <script>__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }</script>
+        <script src="/account-page.js"></script>`,
     }),
   )
+  await context.route("**/account-page/session", (route) => {
+    const isEnd = route.request().method() === "DELETE"
+    if (isEnd && route.request().postData() === session?.person) session = null
+    return route.fulfill({
+      json: session ? { status: "signedIn", ...session } : { status: "none" },
+    })
+  })
   await context.route("**/account-page.js", (route) =>
     route.fulfill({ contentType: "text/javascript", body }),
   )
 })
 
-/** Opens the page as a student who comes back. */
-async function visit(page: Page) {
-  await page.goto("/account-page")
-  await page.evaluate(() => {
+const open = (page: Page) =>
+  page.evaluate(() => {
     window.kept = {}
     return window.accountPage.open()
   })
+/** Opens the page as a student who comes back. */
+async function visit(page: Page) {
+  await page.goto("/account-page")
+  await open(page)
   return page
+}
+/** The page that the sign-in page sends back to, which did not start yet. */
+async function comeBackAs(page: Page, student: Partial<Student> = {}) {
+  session = { person: "student", keep: true, ...student }
+  await page.goto("/account-page?signedIn=1")
 }
 const newTab = async (context: BrowserContext) => visit(await context.newPage())
 
@@ -83,12 +104,15 @@ const fill = (page: Page) =>
     await window.accountPage.saveSubject({ note: "Note of before" })
   })
 
-const signIn = (page: Page, name = "Mine") =>
-  page.evaluate(async (calendar) => {
-    await window.accountPage.signIn(true)
+/** Signs in, joins the account, then adds a calendar to it. */
+async function signIn(page: Page, name = "Mine", student?: Partial<Student>) {
+  await comeBackAs(page, student)
+  await open(page)
+  await page.evaluate(async (calendar) => {
     await window.accountPage.join()
     await window.accountPage.addCalendar(calendar)
   }, name)
+}
 
 /** The page runs nothing at all for a while, as one that the browser froze. */
 async function sleep(page: Page, milliseconds: number) {
@@ -313,13 +337,13 @@ test.describe("a sign-out", () => {
       await window.accountPage.signOut()
       await window.accountPage.closeLeft()
     })
-    await signIn(page, "Second")
+    await signIn(page, "Second", { person: "another student" })
 
     await woken()
     await asleep.evaluate(() => window.accountPage.addCalendar("Late"))
     await expect
       .poll(() => shown(asleep))
-      .toMatchObject({ left: "signedOut", keeps: null })
+      .toMatchObject({ left: "otherAccount", keeps: null })
     expect((await shown(asleep)).calendars).toEqual([])
     expect((await shown(page)).calendars).toEqual(["Second"])
     const left = await storageOf(page)
@@ -327,28 +351,48 @@ test.describe("a sign-out", () => {
     expect(left).not.toMatch(/First|Late/)
   })
 
-  test("the session of another student closes the account until its owner is back", async ({
+  test("another student removes the account only after a question", async ({
     page,
     context,
   }) => {
     await visit(page)
     await signIn(page)
+    const other = await newTab(context)
+    const another = { person: "another student" }
+    // Our server answers a page of the first student.
+    session = { ...another, keep: true }
     await page.evaluate(() => window.accountPage.sync())
+    const asked = {
+      calendars: [],
+      subjects: [],
+      keeps: null,
+      question: { unsent: 1 },
+    }
+    expect(await shown(page)).toMatchObject(asked)
+
+    await page.evaluate(() => window.accountPage.cancel())
+    expect(session).toBeNull()
+    for (const tab of [page, await newTab(context)])
+      expect((await shown(tab)).calendars).toEqual(["Mine"])
+
+    await comeBackAs(page, another)
+    await open(page)
+    expect(await shown(page)).toMatchObject(asked)
+    await other.evaluate(() => window.accountPage.saveSubject({ note: "New" }))
+    const remove = (confirmed: number) =>
+      page.evaluate((count) => window.accountPage.remove(count), confirmed)
+    expect(await remove(1)).toEqual({ status: "ask", unsent: 2 })
+    expect(await storageOf(page)).toContain("Mine")
+    expect(await remove(2)).toEqual({ status: "done" })
     expect(await shown(page)).toMatchObject({
       calendars: [],
-      left: "otherAccount",
+      question: null,
+      keeps: "device",
     })
-    await page.evaluate(() => window.accountPage.closeLeft())
-    for (const tab of [page, await newTab(context)])
-      expect(await shown(tab)).toMatchObject({ calendars: [], keeps: null })
-    const signInAs = (person: string) =>
-      page.evaluate((who) => window.accountPage.signIn(true, who), person)
-    await signInAs("another student")
-    expect((await shown(page)).calendars).toEqual([])
-    await signInAs("student")
-    expect((await shown(page)).calendars).toEqual(["Mine"])
-    const { queue } = await page.evaluate(() => window.accountPage.read())
-    expect(queue).toHaveLength(1)
+    await expect
+      .poll(() => shown(other))
+      .toMatchObject({ calendars: [], left: "otherAccount" })
+    expect(await storageOf(page)).not.toMatch(/Mine|New/)
   })
 })
 
@@ -360,13 +404,12 @@ test.describe("signed in with the box unticked", () => {
     await visit(page)
     await fill(page)
     const before = await storageOf(page)
-    const useAccount = (tab: Page) =>
-      tab.evaluate(async () => {
-        await window.accountPage.signIn(false)
-        await window.accountPage.join()
-        await window.accountPage.addCalendar("Mine")
-        await window.accountPage.saveSubject({ note: "Mine too" })
-      })
+    const useAccount = async (tab: Page) => {
+      await signIn(tab, "Mine", { keep: false })
+      await tab.evaluate(() =>
+        window.accountPage.saveSubject({ note: "Mine too" }),
+      )
+    }
     await useAccount(page)
     expect(await shown(page)).toMatchObject({
       calendars: ["Mine"],
@@ -379,12 +422,15 @@ test.describe("signed in with the box unticked", () => {
     expect((await shown(page)).calendars).toEqual(["Before"])
     expect(await storageOf(page)).toBe(before)
 
-    // A tab that ends in the middle signs nobody out.
+    // A tab that ends in the middle leaves nothing either.
     const crashed = await newTab(context)
     await useAccount(crashed)
     await crashed.close()
     expect(await storageOf(page)).toBe(before)
-    await page.reload()
+    expect((await shown(await visit(page))).calendars).toEqual([])
+    expect(await storageOf(page)).toBe(before)
+    // The session of our server ends with the browser.
+    session = null
     expect((await shown(await visit(page))).calendars).toEqual(["Before"])
     expect(await storageOf(page)).toBe(before)
   })
@@ -392,11 +438,7 @@ test.describe("signed in with the box unticked", () => {
   test("a sign-out reaches the other tabs", async ({ page, context }) => {
     await visit(page)
     const other = await newTab(context)
-    for (const tab of [page, other])
-      await tab.evaluate(async () => {
-        await window.accountPage.signIn(false)
-        await window.accountPage.addCalendar("Mine")
-      })
+    for (const tab of [page, other]) await signIn(tab, "Mine", { keep: false })
     await page.evaluate(() => window.accountPage.signOut())
     await expect
       .poll(() => shown(other))
@@ -440,9 +482,10 @@ test.describe("a storage that is full", () => {
     await visit(page)
     await fill(page)
     const before = await storageOf(page)
+    await comeBackAs(page)
     await becomeFull(page)
     const refused = await page.evaluate(() =>
-      window.accountPage.signIn(true).then(
+      window.accountPage.open().then(
         () => false,
         () => true,
       ),

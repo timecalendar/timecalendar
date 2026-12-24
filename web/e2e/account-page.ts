@@ -15,17 +15,18 @@ import {
 import { engine } from "../src/modules/sync/engine"
 import {
   closeLeft,
-  openAccount,
+  followSession,
+  type SessionSource,
   useAccountSession,
 } from "../src/modules/sync/session/accountSession"
 import { createSender } from "../src/modules/sync/session/sender"
 import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
-import { JOINED } from "../src/modules/sync/testing/memory"
+import { join } from "../src/modules/sync/testing/memory"
 import { queueEdit } from "../src/modules/sync/testing/queueEdit"
 
 // The store of the site in a page without a screen: no screen signs in yet. The
-// tests drive it from `account-storage.spec.ts`.
+// tests drive it from `account-storage.spec.ts`, which also is our server.
 
 engine.queueEdit = queueEdit
 
@@ -44,6 +45,17 @@ const network: SyncNetwork = {
   matchCalendars: nothing,
 }
 
+const SESSION = "/account-page/session"
+const source: SessionSource = {
+  read: async () =>
+    (await (await fetch(SESSION)).json()) as Awaited<
+      ReturnType<SessionSource["read"]>
+    >,
+  end: async (person) => {
+    await fetch(SESSION, { method: "DELETE", body: person })
+  },
+}
+
 const account = () => {
   const open = useAccountSession.getState().account
   if (!open) throw new Error("No account")
@@ -52,25 +64,31 @@ const account = () => {
 const storage = () => account().storage
 
 const accountPage = {
-  open: () => openWorkspace().then(() => {}),
-  signIn: (keep: boolean, person = "student") => openAccount({ keep, person }),
-  signOut: (before: "erase" | "putBack" = "erase") =>
-    account().leave({ before }),
-  closeLeft,
-  /** What the engine does once the account is joined. */
-  join: async () => {
-    const { revision } = await storage().read([])
-    await storage().apply([{ do: "remember", memory: JOINED }], revision)
+  open: async () => {
+    await openWorkspace()
+    await followSession(source)
   },
+  signOut: async () => {
+    const ending = account()
+    await source.end(ending.person)
+    await ending.leave()
+  },
+  closeLeft,
+  join: () => join(storage()),
+  /** Answers the question about the account of somebody else. */
+  cancel: () => useAccountSession.getState().question!.cancel(),
+  remove: (confirmed: number) =>
+    useAccountSession.getState().question!.remove(confirmed),
   /** What the page shows. */
   shown: () => {
     const { calendars, subjects, eventCache } = useWorkspaceStore.getState()
-    const { left, account: open } = useAccountSession.getState()
+    const { left, account: open, question } = useAccountSession.getState()
     return {
       calendars: calendars.map(({ name }) => name),
       subjects: Object.values(subjects),
       timetables: Object.keys(eventCache).length,
-      left,
+      left: left?.because ?? null,
+      question: question && { unsent: question.unsent },
       keeps: open?.storage.keeps ?? null,
     }
   },

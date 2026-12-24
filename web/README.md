@@ -125,26 +125,48 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
 - In memory, nothing of the account is written in the browser, preferences
   included.
-- There is one `OpenAccount` per opened session (`session/accountSession.ts`):
-  its person, its database, its storage. Everything started for a session acts on
-  that one alone, so an answer or a sign-out that comes late does nothing to the
-  account of somebody else.
-- Without Web Locks no account can be opened (`canOpenAccount`): two tabs would
-  erase or send the same data. The calendar without an account works as before.
-- When the browser's own workspace is given to an account, a row of its `meta`
-  table says so in the transaction of the copy (`givenToAccount`). From then on
-  every write there is refused, and the tab that tried makes its edit in the
-  account. The way back takes the place of what was given and of nothing newer.
+- **A browser keeps one account at most.** `whatToShow`
+  (`session/whatToShow.ts`) alone decides what a page shows, from the account
+  kept here and who is signed in on our server:
+
+  | Kept here              | Nobody signed in, or no answer | Its student | Somebody else              |
+  | ---------------------- | ------------------------------ | ----------- | -------------------------- |
+  | Nothing                | The local calendar             | -           | Their account              |
+  | An account, joined     | That account                   | That one    | A question, to remove it   |
+  | An account, not joined | The local calendar (\*)        | That one    | Their account, no question |
+
+  (\*) The account without an answer, for example offline. A page that comes back
+  from the sign-in (`?signedIn`) shows nothing until our server answers once.
+
+- Which account is kept is a row in the `meta` table of the browser's own database
+  (`givenToAccount`), and nowhere else. `tc_web_account_v1` only says to look, and
+  its value means nothing. A database that cannot be read is an error, never "no
+  account".
+- What the browser held before the account stays in its own database, closed: no
+  page writes there, and the account starts with a copy, to read only until the
+  student says whether to add it. A sign-out, a
+  cancelled sign-in or an account never joined opens it again as it was. What was
+  added to the account is erased with it, and everything after 30 days.
+- `followSession({ read, end })` is how the website says who is signed in. When
+  the kept account is of somebody else, `useAccountSession` has a `question`:
+  `cancel` ends the new session, `remove(confirmed)` removes the kept account.
+  Nothing about the question is stored, so each page asks for itself.
+- **An edit belongs to the calendar on screen when its form opened.** A form takes
+  its actions from `useFormActions()`, or `tieActions()` when it opens from an
+  event. Once the page shows another calendar they refuse (`outdated`), the form
+  stays open with its text, and nothing is replayed elsewhere.
+- One session has one `id`. What was started for another id does nothing, however
+  late it ends. A removal checks the confirmed revision in the transaction that
+  ends the account, and asks again when it changed.
 - How an account ends is written in its own database, in the transaction that
   erases it: no edit is accepted after that. A page that closes in the middle
-  leaves a sign-out that the next one finishes, before it shows anything. `leave`
-  answers `notCleaned` when some data is still there, and can be called again.
-- When the server says that the session is of somebody else, the account is put
-  on hold: closed to every page, with its edits not sent, until its owner signs
-  in again. One that was never joined gives back what it had received.
-- An account in memory holds a Web Lock with the number of its items not sent.
-  Another page counts them before a sign-out, and ends the page by taking its
-  lock (`session/memoryPages.ts`).
+  leaves a sign-out that the next one finishes, before it shows anything.
+- Without Web Locks no account can be opened (`canOpenAccount`). Opening and ending
+  an account wait for no lock. A page whose account is in memory holds a lock of
+  its own (`session/memoryPages.ts`): another page ends it by taking that lock.
+  Only the lock of `createSender` is taken from a page that sleeps.
+- A page that keeps nothing moves to the account that another page of the same
+  student keeps, once all its own edits are sent.
 - `createSender` lets one tab at a time talk to the server. The others show what
   it saves.
 - `store/workspaceRecords.ts` has the names and values that differ between a row

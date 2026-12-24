@@ -246,6 +246,19 @@ describe("pages that keep nothing of the account", () => {
     },
   )
 
+  it("leave alone the account of a later sign-in", async () => {
+    const { asleep, wake } = sleepAt(first, (step) => step === "open")
+    const leaving = first.signOut()
+    await asleep
+    await second.signIn("A")
+    await second.join()
+    await second.note("Algo", "Of the later one")
+    wake()
+    await leaving
+    await second.reload()
+    expect(await second.notes()).toContain("Of the later one")
+  })
+
   it("are empty when they wake after a sign-out that they missed", async () => {
     await second.note("Algo", "Asleep")
     // What the browser does to a page that sleeps: no code of it runs, and the
