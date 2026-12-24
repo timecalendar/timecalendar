@@ -107,6 +107,8 @@ all. A task deleted for itself is offered alone.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
+7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
+   stays. If the two links were different, the second is lost.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -146,3 +148,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (only an edit that wrote the field counts as seen, and an event is offered with all its tasks): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D02, amendment (a seventh loss, two links for one missing calendar): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789

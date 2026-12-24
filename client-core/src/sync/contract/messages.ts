@@ -36,7 +36,11 @@ export type SetChange<K extends KindName = KindName> = {
   [Kind in K]: ChangeHead<Kind> & {
     readonly set: Partial<Readonly<FieldsByKind[Kind]>>
     readonly delete?: never
-    /** Creating a calendar: its token. A proof, never stored in the record. */
+    /**
+     * Creating a calendar, or adding again one that the server no longer has:
+     * its token. A proof, never stored in the record. Ignored when the account
+     * has a living calendar here, or when the token finds none.
+     */
     readonly link?: Kind extends "calendar" ? string : never
   }
 }[K]
@@ -167,9 +171,9 @@ export type ChangeResult = { readonly id: string } & (
   /** Deleted: `version` is the one of the deletion. */
   | { readonly status: "gone"; readonly version: number }
   /**
-   * This calendar is already in the account, under the id `into`. A creation is
-   * finished. An edit was not applied: it is sent again for `into`, with the id of that creation in
-   * `replaces`.
+   * This calendar is already in the account, under the id `into`. A change with
+   * a link is finished. An edit was not applied: it is sent again for `into`,
+   * with the id of the finished change in `replaces`.
    */
   | {
       readonly status: "merged"

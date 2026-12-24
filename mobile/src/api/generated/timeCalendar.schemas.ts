@@ -883,7 +883,7 @@ export interface SyncSetChange {
   replaces?: string[]
   /** One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
   set: SyncSetChangeSet
-  /** Only for the creation of a calendar: the token of the school calendar. Checked, never stored. */
+  /** Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored. */
   link?: string
 }
 

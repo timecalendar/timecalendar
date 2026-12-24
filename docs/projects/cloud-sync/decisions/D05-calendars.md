@@ -31,7 +31,7 @@ plus a link to the server calendar.**
 - The link is a row in `account_calendar` with a foreign key to `calendar`. It is created only by
   showing a valid token for that calendar: the change that creates a subscription carries it as `link`, also when a
   device repairs a subscription after a restore. The token is never stored in a record. If the server no longer has
-  that calendar, the change is refused, and the calendar stays on this device with the sentence for a calendar that
+  that calendar, the creation is refused, and the calendar stays on this device with the sentence for a calendar that
   no longer exists.
 - **The student's name for a calendar belongs to the subscription.** Signed in, a rename works offline and follows
   the student. Without an account a rename still changes the shared name, as today.
@@ -42,6 +42,13 @@ plus a link to the server calendar.**
   a year later cannot bring a removed calendar back. Accounts are never compared with each other.
   An edit of the merged id is sent again for the one that stays, and counts as seen what the merge wrote there. A deletion of it is not: removing the second of two equal
   calendars never removes the first.
+- **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
+  imports the link again, and the change carries the new token. The first device that does it wins: the others receive
+  its calendar, and a second link is ignored. A living calendar is never replaced this way, so an old request cannot
+  bring an older one back. The name and the colour stay, and the calendar is shown. If the account already has that
+  calendar under another subscription, this one is merged into it. In an account this action has no undo, because the
+  old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
+  still has: the student adds it again.
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
 
 **Removing a calendar never deletes it for others.** The server cannot know who else holds it, so it never deletes one
@@ -97,3 +104,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, clarification (an edit and a deletion of a merged calendar): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D05, amendment (adding again a calendar that the server no longer has): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789

@@ -13,7 +13,12 @@ import type {
   SyncRequest,
 } from "../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../src/sync/contract"
-import type { ServerState, StoredRecord, Written } from "./examples"
+import type {
+  ServerState,
+  StoredField,
+  StoredRecord,
+  Written,
+} from "./examples"
 
 // The rules of design.md and D02, in memory and without a page limit. It proves
 // that the answers of the examples are the ones the rules give. The server has
@@ -168,8 +173,8 @@ class Server {
     return Math.max(change.seen, ...versions)
   }
 
-  /** Writes the fields that win. The version is null when none does. */
-  #write(change: AnyChange, fields: Fields, record: LiveRecord) {
+  /** The fields of the change that win, as they are stored, and the others. */
+  #decide(change: AnyChange, fields: Fields, record: LiveRecord) {
     const now = time(this.#state.now)
     const typed =
       change.at === null
@@ -186,25 +191,49 @@ class Server {
       )
     }
     const older = Object.keys(fields).filter((name) => !isWinning(name))
-    const winning = Object.entries(fields).filter(([name]) => isWinning(name))
-    if (winning.length === 0) return { version: null, older }
+    const winning = Object.entries(fields)
+      .filter(([name]) => isWinning(name))
+      .map(([name, value]) => {
+        const present = record.fields[name]
+        const least = present ? time(present.typed) + 1 : 0
+        return [
+          name,
+          { value, typed: instant(Math.max(typed, least)) },
+        ] as const
+      })
+    return { winning: Object.fromEntries(winning), older }
+  }
+
+  /** `ofChange` names the fields whose value comes from the change. */
+  #writeFields(
+    record: LiveRecord,
+    fields: Record<string, Omit<StoredField, "version">>,
+    ofChange: readonly string[],
+  ): number {
     const version = ++this.#state.account.version
-    const written = winning.map(([name, value]) => {
-      const present = record.fields[name]
-      const least = present ? time(present.typed) + 1 : 0
-      const saved = { value, version, typed: instant(Math.max(typed, least)) }
-      return [name, saved] as const
-    })
+    const written = Object.entries(fields).map(
+      ([name, { value, typed }]) => [name, { value, version, typed }] as const,
+    )
     this.#store({
       ...record,
       version,
       fields: { ...record.fields, ...Object.fromEntries(written) },
     })
-    this.#written.push({
-      kind: record.kind,
-      record: record.record,
-      versions: Object.fromEntries(winning.map(([name]) => [name, version])),
-    })
+    if (ofChange.length > 0)
+      this.#written.push({
+        kind: record.kind,
+        record: record.record,
+        versions: Object.fromEntries(ofChange.map((name) => [name, version])),
+      })
+    return version
+  }
+
+  /** Writes the fields that win. The version is null when none does. */
+  #write(change: AnyChange, fields: Fields, record: LiveRecord) {
+    const { winning, older } = this.#decide(change, fields, record)
+    const names = Object.keys(winning)
+    const version =
+      names.length > 0 ? this.#writeFields(record, winning, names) : null
     return { version, older }
   }
 
@@ -262,8 +291,16 @@ class Server {
     return { status: "ok", version }
   }
 
-  /** Null when the calendar is a new one for this account. */
-  #merge(change: AnyChange, fields: Fields, calendar: string): Outcome | null {
+  /**
+   * Null when the calendar is a new one for this account. The one that stays
+   * receives what it never had from `own`, once the change is applied to it.
+   */
+  #merge(
+    change: AnyChange,
+    fields: Fields,
+    own: LiveRecord,
+    calendar: string,
+  ): Outcome | null {
     const kept = this.#state.records.find(
       (record): record is LiveRecord =>
         isLive(record) &&
@@ -271,10 +308,14 @@ class Server {
         this.#sourceOf(record.calendar) === this.#sourceOf(calendar),
     )
     if (!kept) return null
-    const missing = Object.entries(fields).filter(
-      ([name]) => !(name in kept.fields),
+    const { winning } = this.#decide(change, fields, own)
+    const missing = Object.fromEntries(
+      Object.entries({ ...own.fields, ...winning }).filter(
+        ([name]) => !(name in kept.fields),
+      ),
     )
-    this.#write(change, Object.fromEntries(missing), kept)
+    const taken = Object.keys(missing).filter((name) => name in winning)
+    if (Object.keys(missing).length > 0) this.#writeFields(kept, missing, taken)
     this.#store({
       kind: "calendar",
       record: change.record,
@@ -282,7 +323,7 @@ class Server {
       deleted: true,
       mergedInto: kept.record,
     })
-    const older = Object.keys(fields).filter((name) => name in kept.fields)
+    const older = Object.keys(fields).filter((name) => !taken.includes(name))
     return {
       status: "merged",
       into: kept.record,
@@ -301,7 +342,7 @@ class Server {
       const known = this.#calendarOf(change)
       if (!known) throw new Error("The link was checked before")
       created.calendar = known.calendar.id
-      const merged = this.#merge(change, fields, known.calendar.id)
+      const merged = this.#merge(change, fields, created, known.calendar.id)
       if (merged) return merged
     }
     const event = this.#find("personalEvent", ownerEventOf(fields) ?? "")
@@ -360,7 +401,34 @@ class Server {
       : outcome
   }
 
+  /** Null when the link is ignored: a living calendar, or a dead link. */
+  #addAgain(
+    change: AnyChange,
+    fields: Fields,
+    present: LiveRecord,
+  ): Outcome | null {
+    if (present.kind !== "calendar") return null
+    const { calendars, account } = this.#state
+    const isAlive = calendars.some(
+      ({ calendar }) => calendar.id === present.calendar,
+    )
+    const calendar = this.#calendarOf(change)?.calendar.id
+    if (isAlive || calendar === undefined) return null
+    const merged = this.#merge(change, fields, present, calendar)
+    if (merged) return merged
+    const linked = { ...present, calendar }
+    const { version, older } = this.#write(change, fields, linked)
+    if (version === null) this.#store({ ...linked, version: ++account.version })
+    return {
+      status: "ok",
+      version: account.version,
+      ...(older.length > 0 && { older }),
+    }
+  }
+
   #change(change: AnyChange, fields: Fields, present: LiveRecord): Outcome {
+    const added = this.#addAgain(change, fields, present)
+    if (added) return added
     const { version, older } = this.#write(change, fields, present)
     if (version !== null)
       return { status: "ok", version, ...(older.length > 0 && { older }) }
