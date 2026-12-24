@@ -33,12 +33,42 @@ describe("UpdateSchoolAddresses1796000000000", () => {
     }
   }
 
+  const create = (row: {
+    code: string
+    intranetUrl: string | null
+    assistant: string
+    updatedAt?: Date
+  }) =>
+    schoolFactory().create({ updatedAt: new Date("2026-11-01T12:00Z"), ...row })
+
   const read = async ({ id }: School) => {
     const { intranetUrl, assistant } = await dataSource
       .getRepository(School)
       .findOneByOrFail({ id })
     return { intranetUrl, assistant }
   }
+
+  it("changes these schools only, to these guides", () => {
+    expect(
+      Object.fromEntries(
+        SCHOOL_CHANGES.map(({ code, guide }) => [code, guide?.to ?? null]),
+      ),
+    ).toEqual({
+      univsmb: null,
+      insastrasbourg: null,
+      esiee: null,
+      univeiffel: null,
+      univparisdiderot: "ade",
+      univangers: "generic",
+      univrennes2: "generic",
+      univlille: "ade",
+      univtoulon: null,
+      uca: "ade",
+      unistra: null,
+      univorleans: "ade",
+      umontpellier: null,
+    })
+  })
 
   it.each(SCHOOL_CHANGES)(
     "changes the address and the guide of $code",
@@ -49,7 +79,7 @@ describe("UpdateSchoolAddresses1796000000000", () => {
           : "https://ent.school.example/",
         assistant: guide?.from ?? "ade",
       }
-      const school = await schoolFactory().create({ code, ...before })
+      const school = await create({ code, ...before })
 
       await up()
       const after = {
@@ -66,7 +96,7 @@ describe("UpdateSchoolAddresses1796000000000", () => {
   )
 
   it("changes an address without a slash at the end", async () => {
-    const school = await schoolFactory().create({
+    const school = await create({
       code: "uca",
       intranetUrl: "https://ent.uca.fr",
       assistant: "generic",
@@ -78,17 +108,21 @@ describe("UpdateSchoolAddresses1796000000000", () => {
   })
 
   it("leaves other schools and changed rows alone", async () => {
+    const uca = {
+      code: "uca",
+      intranetUrl: "https://ent.uca.fr/",
+      assistant: "generic",
+    }
     const rows = [
-      { code: "other", intranetUrl: "https://ent.uca.fr/", assistant: "ade" },
-      {
-        code: "uca",
-        intranetUrl: "https://new.uca.fr/?from=https://ent.uca.fr/",
-        assistant: "select",
-      },
+      { ...uca, code: "other" },
+      { ...uca, intranetUrl: "https://new.uca.fr/?from=https://ent.uca.fr/" },
+      { ...uca, intranetUrl: "https://ent.uca.fr.school.example/" },
+      { ...uca, assistant: "select" },
+      { ...uca, updatedAt: new Date("2026-12-26T12:00Z") },
       { code: "esiee", intranetUrl: null, assistant: "ade" },
     ]
     for (const row of rows) {
-      const school = await schoolFactory().create(row)
+      const school = await create(row)
       await up()
       expect(await read(school)).toEqual({
         intranetUrl: row.intranetUrl,

@@ -98,27 +98,36 @@ export const SCHOOL_CHANGES: Change[] = [
   },
 ]
 
+/** The rows were read before this day. */
+export const READ_BEFORE = "2026-12-25"
+
 /**
  * Opens the page where students find their timetable today, with the guide that
- * matches it. A row that no longer holds what we saw is left alone: somebody
- * changed it since.
+ * matches it. A row that no longer holds what we saw, or that somebody changed
+ * since, is left alone as a whole.
  */
 export class UpdateSchoolAddresses1796000000000 implements MigrationInterface {
   name = "UpdateSchoolAddresses1796000000000"
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    for (const { code, address, guide } of SCHOOL_CHANGES) {
-      if (address)
-        await queryRunner.query(
-          `UPDATE "school" SET "intranetUrl" = $1 WHERE "code" = $2 AND starts_with(rtrim("intranetUrl", '/') || '/', $3)`,
-          [address.to, code, address.from],
-        )
-      if (guide)
-        await queryRunner.query(
-          `UPDATE "school" SET "assistant" = $1 WHERE "code" = $2 AND "assistant" = $3`,
-          [guide.to, code, guide.from],
-        )
-    }
+    for (const { code, address, guide } of SCHOOL_CHANGES)
+      await queryRunner.query(
+        `UPDATE "school"
+        SET "intranetUrl" = COALESCE($2, "intranetUrl"),
+          "assistant" = COALESCE($3, "assistant")
+        WHERE "code" = $1
+          AND "updatedAt" < $6
+          AND ($4::text IS NULL OR starts_with(rtrim("intranetUrl", '/') || '/', $4))
+          AND ($5::text IS NULL OR "assistant" = $5)`,
+        [
+          code,
+          address?.to ?? null,
+          guide?.to ?? null,
+          address?.from ?? null,
+          guide?.from ?? null,
+          READ_BEFORE,
+        ],
+      )
   }
 
   /**
