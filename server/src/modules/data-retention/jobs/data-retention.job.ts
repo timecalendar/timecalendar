@@ -4,6 +4,7 @@ import { DATA_RETENTION_CRON } from "config/constants"
 import { DEFAULT_QUEUE } from "config/queues"
 import { DATA_RETENTION_JOB } from "modules/data-retention/data-retention.constants"
 import { DataRetentionService } from "modules/data-retention/services/data-retention.service"
+import { runWhileScheduled } from "modules/shared/helpers/run-while-scheduled"
 
 @Injectable()
 @JobProcessor({
@@ -15,6 +16,8 @@ export class DataRetentionJob implements JobProcessorInterface {
   constructor(private readonly dataRetentionService: DataRetentionService) {}
 
   async process() {
-    await this.dataRetentionService.runAll()
+    await runWhileScheduled(DATA_RETENTION_JOB, DATA_RETENTION_CRON, () =>
+      this.dataRetentionService.runAll(),
+    )
   }
 }

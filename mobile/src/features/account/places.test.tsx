@@ -10,18 +10,31 @@ import en from "@/i18n/locales/en.json"
 import fr from "@/i18n/locales/fr.json"
 
 // Decision D12: the places that may mention the account, and no other. Each one is
-// absent unless our server offers the account to this version of the app. T30 adds the
-// line of Home and the dialog that deletes a calendar.
+// absent unless our server offers the account to this version of the app, or the
+// phone already has one.
 const PLACES = [
   // Receives the return of a sign-in. Shows nothing.
   "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
+  // Removing or renaming a calendar of an account sends nothing. Without an account the
+  // requests and the names are as before: `requests.test.tsx`.
+  "features/calendar-sources/data/user-calendars/actions.ts",
+  "features/calendar-sources/data/user-calendars/rename.ts",
+  // The question before it is deleted. Without an account it does not speak of one:
+  // tested beside the screen.
+  "features/calendar-sources/ui/user-calendar-detail-screen.tsx",
   // For developers only, tested below.
   "features/developer/ui/gallery-entries.ts",
+  // On the item itself: too long for the account.
+  "features/event-checklists/ui/event-checklist.tsx",
+  // Sync is paused, or a deletion threw away a text.
+  "features/home/ui/home-screen.tsx",
+  "features/personal-events/ui/personal-event-editor.tsx",
   // The line of the first launch and the row of Settings, tested beside each screen.
   "features/school-selection/ui/school-picker-screen.tsx",
   "features/settings/ui/settings-screen.tsx",
+  "features/subject-customization/ui/subject-editor.tsx",
   // Shows nothing, and starts nothing without an account.
   "features/sync/data/runtime.tsx",
 ]
@@ -39,13 +52,16 @@ jest.mock("expo-router", () => ({
 }))
 
 const SRC = path.join(__dirname, "../..")
-const OWN = /^(features|app)\/account\//
+// Its own files, and the helpers of the tests, which no student receives.
+const OWN = /^(features\/account|app\/account|test-support)\//
 
 // A route, a translation key or an import of the feature.
 const MENTION = /["'`](\/?account["'`./?]|@\/features\/account["'`/])/
 
 // The texts of `onboarding.connect` are about the website of the school.
 const OWN_KEYS = /^(gallery\.account|account|onboarding\.connect)\./
+// Only said in an account, tested beside the screen.
+const SAID_IN_AN_ACCOUNT = ["userCalendars.delete.everywhere"]
 
 const setVariant = (appVariant: string) => {
   Constants.expoConfig!.extra = { appVariant }
@@ -69,8 +85,12 @@ it("is mentioned in no text of another screen", () => {
     Object.keys(catalog).filter(
       (key) => !OWN_KEYS.test(key) && words.test(catalog[key] ?? ""),
     )
-  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual([])
-  expect(others(fr, /(un|votre) compte\b|compte timecalendar/i)).toEqual([])
+  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
+  expect(others(fr, /(un|votre|ce) compte\b|compte timecalendar/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
 })
 
 describe("the routes of the account", () => {
@@ -111,5 +131,10 @@ it("is absent from the gallery of the preview app", () => {
   setVariant("production")
   expect(shown()).toEqual([])
   setVariant("development")
-  expect(shown()).toEqual(["account", "account-joining", "account-leaving"])
+  expect(shown()).toEqual([
+    "account",
+    "account-joining",
+    "account-leaving",
+    "account-trouble",
+  ])
 })

@@ -191,6 +191,10 @@ describe("a deployed server", () => {
       join("test-utils", "account", "deletion-app.ts"),
       join("test-utils", "account", "test-account-tokens.ts"),
     ])
-    expect(findSources(/account\/deletion-app"/)).toEqual([])
+    // Each helper built on them is named here, and only tests may use it.
+    expect(findSources(/account\/deletion-app"/)).toEqual([
+      join("test-utils", "support", "support-app.ts"),
+    ])
+    expect(findSources(/support\/support-app"/)).toEqual([])
   })
 })

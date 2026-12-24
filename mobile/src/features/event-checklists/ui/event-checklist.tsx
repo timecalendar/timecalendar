@@ -25,6 +25,7 @@ import {
   SwipeableRow,
   ThemedText,
 } from "@/design"
+import { AccountItemNotice } from "@/features/account/ui/trouble/item-notice"
 import {
   type ChecklistItem,
   useChecklist,
@@ -386,6 +387,10 @@ function ChecklistRow({
               </ThemedText>
             </TextInput>
           </View>
+          <AccountItemNotice
+            item={{ kind: "task", id: item.uuid }}
+            style={styles.accountNotice}
+          />
         </ListCell>
       </SwipeableRow>
     </ReorderableRow>
@@ -461,6 +466,9 @@ const styles = StyleSheet.create({
     padding: 0,
     paddingTop: Platform.OS === "ios" ? Spacing.half : 0,
     ...TypeRamp.body.style,
+  },
+  accountNotice: {
+    marginStart: CHECK_SIZE + ListGeometry.leadingGap - Spacing.one,
   },
   checkedText: { textDecorationLine: "line-through" },
   addRow: {
