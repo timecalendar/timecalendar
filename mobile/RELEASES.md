@@ -38,7 +38,7 @@ OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-update
 **GitHub Actions: Mobile release** (`workflow_dispatch`). Inputs: `profile` (`preview` | `production`), `platform` (`all` | `ios` | `android`), `ref`, `submit` (default `false`), `artifact_run_id`, `ios_runner` (else `vars.MOBILE_IOS_RUNNER`, else `xcode-27`). Runs are serialized.
 
 1. Dispatch with `submit: false`: builds, signs, writes the manifest, keeps one artifact per platform for 7 days.
-2. Verify those artifacts on physical devices.
+2. Verify those artifacts on physical devices. For Android, also read the manifest of the production artifact: `bundletool dump manifest --bundle <file>.aab --xpath /manifest/application/@android:gwpAsanMode` must print `never` or `0`; an empty line means the attribute is missing.
 3. Dispatch with `submit: true`, `artifact_run_id: <build run id>`, same `profile` and `platform`: uploads the exact artifacts.
 
 `submit: true` alone builds and uploads in one run.
@@ -96,7 +96,7 @@ No code enforces this; keep it true.
 2. Set the EU Digital Services Act trader status in both consoles.
 3. Create the Play internal tester list and attach it to the `internal` track.
 4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`.
-5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, and tap one.
+5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, then tap one and check that it opens that class. On a real Android phone, after Android has stopped the app with the app still in recents, check that a widget tap and a push tap open the right screen. With a phone in USB debugging, `adb shell am kill <app id>` while the app is in the background does what Android does: check that the process is gone (`adb shell pidof <app id>` prints nothing) and that the app is still in recents, then tap.
 6. Verify Crashlytics, Analytics and the migration report on that build; rehearse a production OTA publish and rollback.
 7. Send that exact build to App Review; promote that same Play release from `internal` to production. Start a small staged rollout, watch, widen.
 

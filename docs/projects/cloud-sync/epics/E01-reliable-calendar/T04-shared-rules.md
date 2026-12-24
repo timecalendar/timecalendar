@@ -2,7 +2,7 @@
 kind: ticket
 id: T04
 epic: E01
-status: in-progress
+status: done
 traces-to: [P07, P08, D09]
 depends-on: []
 size: M
@@ -17,7 +17,7 @@ confidence: high
 
 ## Scope
 
-- New workspace package `client-core/` with subject keys, text cleaning, exam detection and limits, written from the phone's rules. The website uses it and its copy is deleted. The phone keeps its own copy until version 4 is out.
+- New workspace package `client-core/` with subject keys, text cleaning, exam detection and limits, written from the phone's rules. The website uses it and its copy is deleted. The phone changes over in T58.
 - A test fails when the package gains React, a storage library, a schema library, or a regular expression with Unicode classes.
 - One table of examples runs in the package, on the website, and against the phone's files, read from `client-core/`.
 - Every workflow that builds the website watches the folder. The table also runs when the phone's rules change.
@@ -31,15 +31,6 @@ confidence: high
 
 - Tests of the package and of the website.
 - The image of the website builds.
-
-## Remaining step: the phone
-
-Waits for the owner to say that version 4 is out. The ticket is complete only after it.
-
-- The phone uses the package and its copy is deleted, in `normalize.ts`, `exam-detection.ts` and `exam-overrides.ts`.
-- `ci-mobile.yml`, `ci-mobile-e2e.yml` and `mobile-ota.yaml` watch `client-core/`, with a dry run of the update workflow for
-  a commit that touches only that folder.
-- The table of examples runs in the phone's own tests.
 
 ## Product QA
 

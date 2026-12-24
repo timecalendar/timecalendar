@@ -1,0 +1,28 @@
+# From My calendars: open the name form, type NAME and leave the form open.
+appId: fr.samuelprak.timecalendar.dev
+---
+- tapOn:
+    id: "user-calendar-row-e2e0e2e0-0000-4000-8000-000000000002"
+- tapOn:
+    id: "user-calendar-rename"
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-rename-input"
+    timeout: 30000
+# The form takes the focus and moves up for the keyboard a moment after it shows.
+# That puts the cursor back before the text, where there is nothing to erase.
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "user-calendar-rename-input"
+        text: "${NAME}"
+    commands:
+      - tapOn:
+          id: "user-calendar-rename-input"
+          point: "95%,50%"
+      - eraseText: 60
+      - inputText: ${NAME}
+- assertVisible:
+    id: "user-calendar-rename-input"
+    text: "${NAME}"

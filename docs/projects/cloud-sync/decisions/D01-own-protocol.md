@@ -9,7 +9,7 @@ traces-to: [P01, P02, P06, P09]
 
 ## Context and evidence
 
-Sync carries six kinds of small text records for one person on two or three devices: typically a few
+Sync carries five kinds of small text records for one person on two or three devices: typically a few
 hundred records, 42 kB on the first download and about 0.5 MB stored per student
 ([X01](../research/X01-protocol-spike.md)). There is no sharing between people and no live update.
 The backend is NestJS with TypeORM and Postgres. The phone stores its data in SQLite through Drizzle.
@@ -59,7 +59,7 @@ answer.** It lives in the existing NestJS server.
 | **CloudKit and Google Drive** | Free and private, but nothing crosses between iPhone, Android and web |
 | **CRDT library (Yjs, Automerge)** | Solves several people typing in one text. One student on two devices does not have that problem |
 | **One document per account** | Simplest. A lost answer or an edit on two devices drops a whole block of changes. Tested as a variant in X01 |
-| **One table per kind on the server** | Six times the server code for the same merge. The kinds are already checked by their definitions |
+| **One table per kind on the server** | Five times the server code for the same merge. The kinds are already checked by their definitions |
 
 ## Tradeoffs and consequences
 

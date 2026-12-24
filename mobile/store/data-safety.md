@@ -7,7 +7,7 @@ Answers for Play Console → App content → Data safety, written from the code 
 - Does your app collect or share any of the required user data types: Yes.
 - Is all of the user data collected by your app encrypted in transit: Yes. The app talks to the TimeCalendar API and to Firebase over HTTPS only (the production build has no cleartext exception).
 - Which of the following methods of account creation does your app support: None. The app has no account and no sign-in, so Google's account deletion requirement does not apply and no account deletion URL is entered.
-- Do you provide a way for users to request that their data is deleted: Yes. Users write to hello@timecalendar.app about their notification token, their synced calendar link or a message they sent; they can also remove calendars in the app (which deletes them from our servers), turn notifications off (which deletes the token from both server and device), or uninstall the app, which removes everything stored on the device.
+- Do you provide a way for users to request that their data is deleted: Yes. Users write to hello@timecalendar.app about their notification token, their synced calendar link or a message they sent; they can also remove calendars in the app (which takes them off this device; our copy is deleted after a year without use, or when they write to us), turn notifications off (which deletes the token from both server and device), or uninstall the app, which removes everything stored on the device.
 
 ## Sharing
 

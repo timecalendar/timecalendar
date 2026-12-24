@@ -4,7 +4,7 @@ id: T48
 epic: E04
 status: planned
 traces-to: [P09, D08]
-depends-on: [T44]
+depends-on: []
 size: S
 confidence: medium
 ---
@@ -20,15 +20,13 @@ The website runs only our own scripts, and reports attempts without personal dat
 - Strict content security policy, enforced at once. Playwright is the proof, not a period of reports. TanStack Start adds inline scripts, so the policy uses a nonce.
 - Reports counted, without addresses or content.
 
-**Depends on:** it protects the session of T44.
-
 ## Definition of done
 
 - No page of the website is broken with the policy enforced.
 
 ## Acceptance and verification
 
-- Playwright over every public page with the policy on: no violation.
+- Playwright over every public page with the policy on: no violation. The nightly run keeps the check for pages added later.
 - An injected script in a test page is blocked.
 
 ## Product QA

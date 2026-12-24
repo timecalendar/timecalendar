@@ -1,5 +1,6 @@
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import DriveFileRenameOutlineRounded from "@mui/icons-material/DriveFileRenameOutlineRounded"
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import ListItemIcon from "@mui/material/ListItemIcon"
 import ListItemText from "@mui/material/ListItemText"
 import Menu from "@mui/material/Menu"
@@ -11,15 +12,17 @@ export type CalendarMenuUIProps = {
   open: boolean
   onClose: () => void
   onRename: () => void
+  onRecolor: () => void
   onRemove: () => void
 }
 
-/** A calendar's actions: rename and remove. */
+/** A calendar's actions: rename, colour and remove. */
 export function CalendarMenuUI({
   anchor,
   open,
   onClose,
   onRename,
+  onRecolor,
   onRemove,
 }: CalendarMenuUIProps) {
   const { t } = useTranslation("calendar")
@@ -30,6 +33,12 @@ export function CalendarMenuUI({
           <DriveFileRenameOutlineRounded fontSize="small" />
         </ListItemIcon>
         <ListItemText>{t("calendarList.menu.rename")}</ListItemText>
+      </MenuItem>
+      <MenuItem onClick={onRecolor}>
+        <ListItemIcon>
+          <PaletteOutlined fontSize="small" />
+        </ListItemIcon>
+        <ListItemText>{t("calendarList.menu.color")}</ListItemText>
       </MenuItem>
       <MenuItem onClick={onRemove} sx={{ color: "error.main" }}>
         <ListItemIcon sx={{ color: "inherit" }}>

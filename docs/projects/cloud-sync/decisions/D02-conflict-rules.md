@@ -46,10 +46,16 @@ starts.
   that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
   version. A device that had seen a value, or had written it itself, always replaces it, whatever the clocks say.
 
+**What counts as seen, for one field of one record.** The server takes the highest of `seen` and the versions really written on
+that field by the edits this change replaces, and by the changes before it in the same request, new or repeated. An edit answered
+`older`, a field that lost in a creation, and an id known only because another change replaced it wrote nothing: they do not
+count. An edit never names a waiting creation among those it replaces: the creation comes first in the same request.
+A deletion compares each text in the same way, so the student's own text never counts as unseen.
+
 ```ts
 // typed: when the change was made, in server time. A repair has no time, so it only fills.
 const typed = change.at === null ? 0 : Math.min(now, now - (request.sentAt - change.at))
-const newerHere = stored !== undefined && stored.version > change.seen
+const newerHere = stored !== undefined && stored.version > seenOfField(change)
 if (newerHere && (change.at === null || stored.typed > typed)) return "older"
 save({ value, typed: Math.max(typed, (stored?.typed ?? -1) + 1), version: ++account.version })
 ```
@@ -69,8 +75,12 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 
 So the device where the text was typed offers it, whichever way it happened. After 30 days only the first row of the
 table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
-new ids computed from the old ones. Two devices that both restore therefore write the same item, and a device that
-receives it closes its own line.
+new ids computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
+so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
+offers exists there.
+
+**An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
+all. A task deleted for itself is offered alone.
 
 **Other rules**
 
@@ -133,3 +143,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D02-conflict-rules.md` body sha256 `b4a5074b3572`
+- D02, amendment (only an edit that wrote the field counts as seen, and an event is offered with all its tasks): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`

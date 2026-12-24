@@ -8,14 +8,14 @@ import RadioGroup from "@mui/material/RadioGroup"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import type { ExamScope } from "../store/subjectReducers"
+import type { SessionScope } from "../store/workspaceEdits"
 
 export type SessionScopeDialogUIProps = {
   open: boolean
   /** The action being applied, e.g. "Marquer comme examen". */
   title: string
   onCancel: () => void
-  onConfirm: (scope: ExamScope) => void
+  onConfirm: (scope: SessionScope) => void
 }
 
 /**
@@ -31,7 +31,7 @@ export function SessionScopeDialogUI({
 }: SessionScopeDialogUIProps) {
   const { t } = useTranslation("calendar")
   const titleId = useId()
-  const [scope, setScope] = useState<ExamScope>("occurrence")
+  const [scope, setScope] = useState<SessionScope>("occurrence")
   // "Cette séance" is selected again on every opening.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -59,7 +59,7 @@ export function SessionScopeDialogUI({
             aria-labelledby={titleId}
             name="session-scope"
             value={scope}
-            onChange={(_, value) => setScope(value as ExamScope)}
+            onChange={(_, value) => setScope(value as SessionScope)}
             onKeyDown={(event) => {
               // Radios do not submit on Enter in every browser.
               if (event.key !== "Enter") return

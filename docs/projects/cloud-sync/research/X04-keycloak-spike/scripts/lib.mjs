@@ -2,13 +2,16 @@
 import crypto from "node:crypto"
 import fs from "node:fs"
 
-export const KC = "http://localhost:38180"
-export const MAIL = "http://127.0.0.1:38125"
-export const IDP = "http://127.0.0.1:38190"
+// `LOGIN_SERVER=local` runs a script against the login server of `pnpm worker up`
+// (server/README.md) and its realm file, instead of the containers of this spike.
+const local = process.env.LOGIN_SERVER === "local" ? await import("../../../../../../server/keycloak/tokens.mjs") : null
+export const KC = local?.KEYCLOAK_URL ?? "http://localhost:38180"
+export const MAIL = local?.MAILBOX_URL ?? "http://127.0.0.1:38125"
+export const IDP = local?.STAND_INS_URL ?? "http://127.0.0.1:38190"
 const IDP_INTERNAL = "http://cloud-sync-spike-kc-idp:38190"
 export const MOBILE_REDIRECT = "fr.samuelprak.timecalendar://oauth/callback"
 export const WEB_REDIRECT = "http://localhost:39999/auth/callback"
-export const WEB_SECRET = "spike-web-secret"
+export const WEB_SECRET = local ? "timecalendar-local-web-secret" : "spike-web-secret"
 export const PASSWORD = "Spike-Password-1234"
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const claims = (jwt) => JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString())
@@ -91,12 +94,24 @@ export function realmTemplate(realm, overrides = {}) {
     ...overrides,
   }
 }
+// The realm of server/keycloak without its students. 04b gives the role `manage-account-links` itself, to compare.
+function localRealm(realm, overrides) {
+  const file = local.realmFile()
+  delete file.clientScopeMappings.account
+  return { ...file, realm, users: file.users.filter((u) => u.serviceAccountClientId), ...overrides }
+}
 const mine = [] // realms created by this process: the mock provider keys its next user by realm
+if (local) {
+  const dropMine = async () => { for (const realm of mine.splice(0)) await admin("DELETE", `/${realm}`) }
+  process.on("beforeExit", dropMine)
+  process.on("uncaughtException", async (error) => { console.error(error); await dropMine().catch(console.error); process.exit(1) })
+}
 export async function createRealm(realm, overrides, { profile = PROFILE_HIDDEN_NAMES } = {}) {
+  if (local) realm += `-${crypto.randomUUID().slice(0, 8)}` // another checkout may run the same script
   mine.push(realm)
-  await admin("DELETE", `/${realm}`).catch(() => {})
-  await admin("POST", "", realmTemplate(realm, overrides))
-  if (profile) await admin("PUT", `/${realm}/users/profile`, profile)
+  if (!local) await admin("DELETE", `/${realm}`).catch(() => {})
+  await admin("POST", "", local ? localRealm(realm, overrides) : realmTemplate(realm, overrides))
+  if (profile && !local) await admin("PUT", `/${realm}/users/profile`, profile)
   return realm
 }
 export const updateRealm = async (realm, patch) => admin("PUT", `/${realm}`, { ...(await admin("GET", `/${realm}`)), ...patch })
@@ -165,9 +180,17 @@ export class Browser {
       }
       const loc = res.headers.get("location")
       if (res.status >= 300 && res.status < 400 && loc) { url = new URL(loc, url).href; method = "GET"; form = undefined; continue }
-      return new Page(url, res.status, await res.text())
+      const page = new Page(url, res.status, await res.text())
+      return local && url.startsWith(`${IDP}/`) ? this.answerStandIn(page) : page
     }
     throw new Error("too many redirects: " + url)
+  }
+  // The local stand-ins ask who signs in, the mock provider of this spike is told before.
+  answerStandIn(page) {
+    const form = page.forms.find((f) => f.id === "other")
+    const hidden = form.inputs.filter((i) => i.type === "hidden").map((i) => [i.name, i.value])
+    const { sub, email, email_verified = "absent" } = nextUser
+    return this.go(new URL(form.action, page.url).href, { ...Object.fromEntries(hidden), sub, email, email_verified })
   }
   // Submit the first form that has every named field (or form index 0), keeping hidden inputs.
   submit(page, values = {}, pick) {
@@ -227,7 +250,8 @@ export async function mailTo(email, { after = 0, tries = 40 } = {}) {
   }
   return null
 }
-export const nextSocialUser = (u) => Promise.all(mine.map((m) => fetch(`${IDP}/_next?realm=${m}`, { method: "POST", body: JSON.stringify(u) })))
+let nextUser
+export const nextSocialUser = (u) => local ? void (nextUser = u) : Promise.all(mine.map((m) => fetch(`${IDP}/_next?realm=${m}`, { method: "POST", body: JSON.stringify(u) })))
 export const socialLog = async () => (await fetch(`${IDP}/_log?${mine.map((m) => `realm=${m}`).join("&")}`)).json()
 
 // ---------- report ----------

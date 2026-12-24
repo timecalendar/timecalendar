@@ -194,6 +194,18 @@ jobs:
     - name: Install dependencies
       run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
 
+    # openapi/javascript is generated from openapi/openapi.json, like the client
+    # of the phone app in ci-mobile.yml.
+    - name: Check the web API client is up to date
+      run: |
+        ./openapi/generate-web-client.sh > /dev/null
+        if [ -n "$(git status --porcelain openapi/javascript/src)" ]; then
+          git status --short openapi/javascript/src
+          git diff openapi/javascript/src/api.ts
+          echo "::error::openapi/javascript/src is out of date with openapi/openapi.json. Run './openapi/generate-web-client.sh' from the root of the repository and commit the result"
+          exit 1
+        fi
+
     # web imports the generated @timecalendar/api-client, whose types live in
     # its gitignored dist/. Compile it from the committed sources.
     - name: Build the API client types
@@ -309,12 +321,12 @@ jobs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox-webkit
 
     # With a cache hit the browser download is skipped; the system
     # dependencies are not cached and always install.
-    - name: Install Playwright Chromium
-      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium
+    - name: Install Playwright browsers
+      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
 
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e
@@ -612,6 +624,9 @@ jobs:
           echo "::error::openapi/openapi.json is out of date with the server code — run 'pnpm run generate:openapi' in server/ and commit the result"
           exit 1
         }
+
+    - name: Check the API still works for the released apps
+      run: ./openapi/check-released.sh
 
   # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
   # deploys without waiting for tests or other CI checks.

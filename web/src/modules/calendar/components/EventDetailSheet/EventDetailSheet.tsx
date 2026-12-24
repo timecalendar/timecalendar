@@ -1,5 +1,5 @@
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import { subjectKeyOfEvent } from "../../business/longTitles"
 import type { WorkspaceEvent } from "../../types"
 import { EventDetailBody } from "./EventDetailBody"
 import { EventDetailTitleUI } from "./EventDetailTitleUI"
@@ -16,6 +16,8 @@ export type EventDetailSheetProps = {
   occurrenceCount?: number
   /** Opens the subject editor for this event's subject. */
   onCustomizeSubject?: (event: WorkspaceEvent) => void
+  /** Called once the course is hidden; without it the menu has no Hide. */
+  onHidden?: () => void
 }
 
 /** The details of one course, a dialog on desktop and a bottom sheet on phones. */
@@ -26,18 +28,16 @@ export function EventDetailSheet({
   editable = false,
   occurrenceCount = 1,
   onCustomizeSubject,
+  onHidden,
 }: EventDetailSheetProps) {
   // An untitled course has no subject to customize.
   const customizeSubject =
-    editable &&
-    event &&
-    onCustomizeSubject &&
-    normalizeSubjectKey(event.originalTitle ?? event.title) !== ""
+    editable && event && onCustomizeSubject && subjectKeyOfEvent(event) !== ""
       ? () => onCustomizeSubject(event)
       : undefined
   const hasOptions =
     event !== null &&
-    ((editable && event.examResolution !== undefined) ||
+    ((editable && (event.examResolution ?? onHidden) !== undefined) ||
       customizeSubject !== undefined)
   return (
     <ResponsiveSheet
@@ -51,6 +51,7 @@ export function EventDetailSheet({
             resolution={editable ? event.examResolution : undefined}
             occurrenceCount={occurrenceCount}
             onCustomizeSubject={customizeSubject}
+            onHidden={editable ? onHidden : undefined}
           />
         ) : undefined
       }

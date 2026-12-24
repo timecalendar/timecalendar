@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 23, 2026",
+    "updated": "Last updated: December 24, 2026",
     "switchLanguage": "Lire en français"
   },
   "summary": {
@@ -92,7 +92,7 @@
     "title": "Retention",
     "items": {
       "local": "On-device data: until you delete it or uninstall the app.",
-      "identifiers": "Calendars, change logs and notification tokens: deleting a calendar in the app deletes it from our servers; inactive calendars and calendar change logs are deleted automatically after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
+      "identifiers": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device. Our copy is deleted automatically after 1 year without use, or on request. Change logs are deleted after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
       "messages": "Messages sent through the contact form: as long as needed to handle your request.",
       "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics."
     }

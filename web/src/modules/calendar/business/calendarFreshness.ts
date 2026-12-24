@@ -16,9 +16,9 @@ const toPastTime = (instant: string | undefined, now: number): number => {
 
 export type RefreshHistory = {
   /**
-   * The saved calendars. Each one carries the time of its own last success, so
-   * a success of one calendar (an import) never makes the others look fresh.
-   * Every tab reads and writes these times, whatever started the refresh.
+   * The time of the timetable shown for each saved calendar, whatever tab
+   * fetched it. Each has its own, so a success of one calendar (an import)
+   * never makes the others look fresh.
    */
   calendars: readonly Pick<SavedCalendar, "lastSyncedAt">[]
   /**

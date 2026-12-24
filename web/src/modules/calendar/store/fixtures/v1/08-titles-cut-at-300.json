@@ -1,0 +1,208 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"e63ed2d1-63c5-4218-a515-aacb2d5e3b86\",\"token\":\"tok_long\",\"name\":\"Master Europe\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{\"tok_long\":{\"events\":[{\"uid\":\"l-1\",\"title\":\"UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"l-2\",\"title\":\"UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"l-3\",\"title\":\"Séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …\",\"start\":\"2026-11-05T08:00:00.000Z\",\"end\":\"2026-11-05T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"l-4\",\"title\":\"Droit\",\"start\":\"2026-11-06T08:00:00.000Z\",\"end\":\"2026-11-06T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{\"ue 5.2 approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, ap…\":{\"rawTitle\":\"UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…\",\"customColor\":\"#6A1B9A\",\"note\":\"Vaut pour les deux groupes\"},\"séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …\":{\"rawTitle\":\"Séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …\",\"customTitle\":\"Séminaire\"}},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[\"séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …\"],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86",
+        "token": "tok_long",
+        "name": "Master Europe",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_long": {
+        "events": [
+          {
+            "uid": "l-1",
+            "title": "UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "l-2",
+            "title": "UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "l-3",
+            "title": "Séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …",
+            "start": "2026-11-05T08:00:00.000Z",
+            "end": "2026-11-05T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "l-4",
+            "title": "Droit",
+            "start": "2026-11-06T08:00:00.000Z",
+            "end": "2026-11-06T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {
+      "ue 5.2 approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, approches comparées des politiques publiques européennes, ap…": {
+        "rawTitle": "UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…",
+        "customColor": "#6A1B9A",
+        "note": "Vaut pour les deux groupes"
+      },
+      "séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …": {
+        "rawTitle": "Séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …",
+        "customTitle": "Séminaire"
+      }
+    },
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [
+        "séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …"
+      ],
+      "dismissedSubjects": []
+    }
+  },
+  "events": [
+    {
+      "uid": "l-1",
+      "title": "UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#6A1B9A",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86:l-1:2026-11-03T08:00:00.000Z",
+      "calendarId": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86",
+      "calendarName": "Master Europe",
+      "calendarColor": "#E91E63",
+      "subjectNote": "Vaut pour les deux groupes",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "l-2",
+      "title": "UE 5.2 Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Approches comparées des politiques publiques européennes, Ap…",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#6A1B9A",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86:l-2:2026-11-04T08:00:00.000Z",
+      "calendarId": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86",
+      "calendarName": "Master Europe",
+      "calendarColor": "#E91E63",
+      "subjectNote": "Vaut pour les deux groupes",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "l-3",
+      "title": "Séminaire",
+      "start": "2026-11-05T08:00:00.000Z",
+      "end": "2026-11-05T10:00:00.000Z",
+      "allDay": false,
+      "type": "exam",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86:l-3:2026-11-05T08:00:00.000Z",
+      "calendarId": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86",
+      "calendarName": "Master Europe",
+      "calendarColor": "#E91E63",
+      "originalTitle": "Séminaire de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche en sciences sociales et méthodes de recherche …",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": true,
+        "source": "manual-subject",
+        "autoDetected": false,
+        "isOverridden": true
+      }
+    },
+    {
+      "uid": "l-4",
+      "title": "Droit",
+      "start": "2026-11-06T08:00:00.000Z",
+      "end": "2026-11-06T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86:l-4:2026-11-06T08:00:00.000Z",
+      "calendarId": "e63ed2d1-63c5-4218-a515-aacb2d5e3b86",
+      "calendarName": "Master Europe",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    }
+  ]
+}

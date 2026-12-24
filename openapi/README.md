@@ -1,18 +1,27 @@
 # TimeCalendar OpenAPI
 
-This folder contains all TimeCalendar REST API clients, for Dart and JavaScript.
+`openapi.json` describes the API of the server. The server writes it, and the API
+clients are generated from it.
 
-## Generate
+| Folder        | What                                            | Written by                            | Checked in CI |
+| ------------- | ----------------------------------------------- | ------------------------------------- | ------------- |
+| `openapi.json` | The API of this commit                         | `pnpm run generate:openapi` in `server/` | Yes        |
+| `javascript/` | The client of the website                       | `./openapi/generate-web-client.sh`    | Yes           |
+| `../mobile/src/api/generated/` | The client of the phone app    | `pnpm run generate` in `mobile/`      | Yes           |
+| `dart/`       | The client of the Flutter app, which is retired | `generate-openapi-client.sh -t dart`  | No            |
+| `released/`   | The API that installed apps talk to today       | By hand, see [its page](released/README.md) | Yes     |
 
-Install Java and dependencies.
+After a change of the API, run the first three in this order and commit the
+result. `generate-web-client.sh` needs Docker and nothing else.
 
-```
-brew install maven
-brew install jq
-```
+`./openapi/check-released.sh` says whether `openapi.json` still works for the
+apps that are installed. It needs Docker too, and takes a few seconds.
 
-Generate the OpenAPI client.
+## The Dart client
 
-```
-./generate-openapi-client.sh
+It reads the document of a running server, at `API_URL`. It needs Java, `jq`,
+Maven and Flutter:
+
+```sh
+cd openapi && ./generate-openapi-client.sh -t dart
 ```

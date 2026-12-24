@@ -1,0 +1,383 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"3774720b-670f-4368-bc3f-4cd25cc6bf6f\",\"token\":\"tok_five_0\",\"name\":\"L3 Info\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"3bb1159f-fa5a-4ae0-92e8-071cd2567eb7\",\"token\":\"tok_five_1\",\"name\":\"Groupe TD 2\",\"color\":\"#3B82F6\",\"visible\":false,\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"cf759b1d-6647-4553-9f87-e2f0aef07439\",\"token\":\"tok_five_2\",\"name\":\"Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraîne\",\"color\":\"#10B981\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"df327214-6508-4e9f-8fca-1af6a5a06bc2\",\"token\":\"tok_five_3\",\"name\":\"Option langues\",\"color\":\"#06B6D4\",\"visible\":true,\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"},{\"id\":\"231e7e60-8d77-4052-b109-5b8beff06e61\",\"token\":\"tok_five_4\",\"name\":\"Associatif\",\"color\":\"#F59E0B\",\"visible\":false,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"week\",\"sidebarOpen\":true},\"eventCache\":{\"tok_five_0\":{\"events\":[{\"uid\":\"f0-1\",\"title\":\"Cours 0\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"f0-2\",\"title\":\"Cours 0\",\"start\":\"2026-11-10T08:00:00.000Z\",\"end\":\"2026-11-10T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_five_1\":{\"events\":[{\"uid\":\"f1-1\",\"title\":\"Cours 1\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"f1-2\",\"title\":\"Cours 1\",\"start\":\"2026-11-11T08:00:00.000Z\",\"end\":\"2026-11-11T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_five_2\":{\"events\":[{\"uid\":\"f2-1\",\"title\":\"Cours 2\",\"start\":\"2026-11-05T08:00:00.000Z\",\"end\":\"2026-11-05T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"f2-2\",\"title\":\"Cours 2\",\"start\":\"2026-11-12T08:00:00.000Z\",\"end\":\"2026-11-12T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_five_3\":{\"events\":[{\"uid\":\"f3-1\",\"title\":\"Cours 3\",\"start\":\"2026-11-06T08:00:00.000Z\",\"end\":\"2026-11-06T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"f3-2\",\"title\":\"Cours 3\",\"start\":\"2026-11-13T08:00:00.000Z\",\"end\":\"2026-11-13T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"},\"tok_five_4\":{\"events\":[{\"uid\":\"f4-1\",\"title\":\"Cours 4\",\"start\":\"2026-11-07T08:00:00.000Z\",\"end\":\"2026-11-07T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"f4-2\",\"title\":\"Cours 4\",\"start\":\"2026-11-14T08:00:00.000Z\",\"end\":\"2026-11-14T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "3774720b-670f-4368-bc3f-4cd25cc6bf6f",
+        "token": "tok_five_0",
+        "name": "L3 Info",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "3bb1159f-fa5a-4ae0-92e8-071cd2567eb7",
+        "token": "tok_five_1",
+        "name": "Groupe TD 2",
+        "color": "#3B82F6",
+        "visible": false,
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "cf759b1d-6647-4553-9f87-e2f0aef07439",
+        "token": "tok_five_2",
+        "name": "Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraîne",
+        "color": "#10B981",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "df327214-6508-4e9f-8fca-1af6a5a06bc2",
+        "token": "tok_five_3",
+        "name": "Option langues",
+        "color": "#06B6D4",
+        "visible": true,
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      {
+        "id": "231e7e60-8d77-4052-b109-5b8beff06e61",
+        "token": "tok_five_4",
+        "name": "Associatif",
+        "color": "#F59E0B",
+        "visible": false,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "week",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_five_0": {
+        "events": [
+          {
+            "uid": "f0-1",
+            "title": "Cours 0",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "f0-2",
+            "title": "Cours 0",
+            "start": "2026-11-10T08:00:00.000Z",
+            "end": "2026-11-10T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_five_1": {
+        "events": [
+          {
+            "uid": "f1-1",
+            "title": "Cours 1",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "f1-2",
+            "title": "Cours 1",
+            "start": "2026-11-11T08:00:00.000Z",
+            "end": "2026-11-11T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_five_2": {
+        "events": [
+          {
+            "uid": "f2-1",
+            "title": "Cours 2",
+            "start": "2026-11-05T08:00:00.000Z",
+            "end": "2026-11-05T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "f2-2",
+            "title": "Cours 2",
+            "start": "2026-11-12T08:00:00.000Z",
+            "end": "2026-11-12T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_five_3": {
+        "events": [
+          {
+            "uid": "f3-1",
+            "title": "Cours 3",
+            "start": "2026-11-06T08:00:00.000Z",
+            "end": "2026-11-06T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "f3-2",
+            "title": "Cours 3",
+            "start": "2026-11-13T08:00:00.000Z",
+            "end": "2026-11-13T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      },
+      "tok_five_4": {
+        "events": [
+          {
+            "uid": "f4-1",
+            "title": "Cours 4",
+            "start": "2026-11-07T08:00:00.000Z",
+            "end": "2026-11-07T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "f4-2",
+            "title": "Cours 4",
+            "start": "2026-11-14T08:00:00.000Z",
+            "end": "2026-11-14T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {},
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": [
+    {
+      "uid": "f0-1",
+      "title": "Cours 0",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "3774720b-670f-4368-bc3f-4cd25cc6bf6f:f0-1:2026-11-03T08:00:00.000Z",
+      "calendarId": "3774720b-670f-4368-bc3f-4cd25cc6bf6f",
+      "calendarName": "L3 Info",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "f2-1",
+      "title": "Cours 2",
+      "start": "2026-11-05T08:00:00.000Z",
+      "end": "2026-11-05T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "cf759b1d-6647-4553-9f87-e2f0aef07439:f2-1:2026-11-05T08:00:00.000Z",
+      "calendarId": "cf759b1d-6647-4553-9f87-e2f0aef07439",
+      "calendarName": "Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraîne",
+      "calendarColor": "#10B981",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "f3-1",
+      "title": "Cours 3",
+      "start": "2026-11-06T08:00:00.000Z",
+      "end": "2026-11-06T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "df327214-6508-4e9f-8fca-1af6a5a06bc2:f3-1:2026-11-06T08:00:00.000Z",
+      "calendarId": "df327214-6508-4e9f-8fca-1af6a5a06bc2",
+      "calendarName": "Option langues",
+      "calendarColor": "#06B6D4",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "f0-2",
+      "title": "Cours 0",
+      "start": "2026-11-10T08:00:00.000Z",
+      "end": "2026-11-10T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "3774720b-670f-4368-bc3f-4cd25cc6bf6f:f0-2:2026-11-10T08:00:00.000Z",
+      "calendarId": "3774720b-670f-4368-bc3f-4cd25cc6bf6f",
+      "calendarName": "L3 Info",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "f2-2",
+      "title": "Cours 2",
+      "start": "2026-11-12T08:00:00.000Z",
+      "end": "2026-11-12T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "cf759b1d-6647-4553-9f87-e2f0aef07439:f2-2:2026-11-12T08:00:00.000Z",
+      "calendarId": "cf759b1d-6647-4553-9f87-e2f0aef07439",
+      "calendarName": "Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraînements Entraîne",
+      "calendarColor": "#10B981",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "f3-2",
+      "title": "Cours 3",
+      "start": "2026-11-13T08:00:00.000Z",
+      "end": "2026-11-13T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "df327214-6508-4e9f-8fca-1af6a5a06bc2:f3-2:2026-11-13T08:00:00.000Z",
+      "calendarId": "df327214-6508-4e9f-8fca-1af6a5a06bc2",
+      "calendarName": "Option langues",
+      "calendarColor": "#06B6D4",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    }
+  ]
+}

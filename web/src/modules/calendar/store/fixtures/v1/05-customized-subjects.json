@@ -1,0 +1,344 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"d93b1b8b-3bc0-48c4-998f-61b45fa0258a\",\"token\":\"tok_subjects\",\"name\":\"M1 Gestion\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{\"tok_subjects\":{\"events\":[{\"uid\":\"s-0\",\"title\":\"Contrôle  de gestion\",\"start\":\"2026-11-03T08:00:00.000Z\",\"end\":\"2026-11-03T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-1\",\"title\":\"E​conomie\",\"start\":\"2026-11-04T08:00:00.000Z\",\"end\":\"2026-11-04T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-2\",\"title\":\"Atelier 👩‍💻 web\",\"start\":\"2026-11-05T08:00:00.000Z\",\"end\":\"2026-11-05T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-3\",\"title\":\"İstanbul tarihi\",\"start\":\"2026-11-06T08:00:00.000Z\",\"end\":\"2026-11-06T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-4\",\"title\":\"STRASSE Straße\",\"start\":\"2026-11-07T08:00:00.000Z\",\"end\":\"2026-11-07T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-5\",\"title\":\"INF_GR1_CM\",\"start\":\"2026-11-08T08:00:00.000Z\",\"end\":\"2026-11-08T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false},{\"uid\":\"s-6\",\"title\":\"INF_GR2_CM\",\"start\":\"2026-11-09T08:00:00.000Z\",\"end\":\"2026-11-09T10:00:00.000Z\",\"allDay\":false,\"type\":\"cm\",\"color\":\"#3F51B5\",\"location\":\"Amphi A\",\"description\":null,\"teachers\":[\"Mme Martin\"],\"tags\":[],\"canceled\":false}],\"syncedAt\":\"2026-11-02T07:00:00.000Z\"}},\"subjects\":{\"contrôle de gestion\":{\"rawTitle\":\"Contrôle  de gestion\",\"customTitle\":\"Gestion\",\"customColor\":\"#C62828\",\"emoji\":\"📊\",\"note\":\"Salle 12\\nApporter la calculatrice\"},\"economie\":{\"rawTitle\":\"E​conomie\",\"customColor\":\"#1565C0\"},\"atelier 👩‍💻 web\":{\"rawTitle\":\"Atelier 👩‍💻 web\",\"emoji\":\"👩‍💻\"},\"i̇stanbul tarihi\":{\"rawTitle\":\"İstanbul tarihi\",\"note\":\"Note turque\"},\"strasse straße\":{\"rawTitle\":\"STRASSE Straße\",\"customTitle\":\"Allemand\"},\"inf_gr1_cm\":{\"rawTitle\":\"INF_GR1_CM\",\"customTitle\":\"Groupe 1\"}},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[\"inf_gr1_cm\"]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+        "token": "tok_subjects",
+        "name": "M1 Gestion",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {
+      "tok_subjects": {
+        "events": [
+          {
+            "uid": "s-0",
+            "title": "Contrôle  de gestion",
+            "start": "2026-11-03T08:00:00.000Z",
+            "end": "2026-11-03T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-1",
+            "title": "E​conomie",
+            "start": "2026-11-04T08:00:00.000Z",
+            "end": "2026-11-04T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-2",
+            "title": "Atelier 👩‍💻 web",
+            "start": "2026-11-05T08:00:00.000Z",
+            "end": "2026-11-05T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-3",
+            "title": "İstanbul tarihi",
+            "start": "2026-11-06T08:00:00.000Z",
+            "end": "2026-11-06T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-4",
+            "title": "STRASSE Straße",
+            "start": "2026-11-07T08:00:00.000Z",
+            "end": "2026-11-07T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-5",
+            "title": "INF_GR1_CM",
+            "start": "2026-11-08T08:00:00.000Z",
+            "end": "2026-11-08T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          },
+          {
+            "uid": "s-6",
+            "title": "INF_GR2_CM",
+            "start": "2026-11-09T08:00:00.000Z",
+            "end": "2026-11-09T10:00:00.000Z",
+            "allDay": false,
+            "type": "cm",
+            "color": "#3F51B5",
+            "location": "Amphi A",
+            "description": null,
+            "teachers": ["Mme Martin"],
+            "tags": [],
+            "canceled": false
+          }
+        ],
+        "syncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    },
+    "subjects": {
+      "contrôle de gestion": {
+        "rawTitle": "Contrôle  de gestion",
+        "customTitle": "Gestion",
+        "customColor": "#C62828",
+        "emoji": "📊",
+        "note": "Salle 12\nApporter la calculatrice"
+      },
+      "economie": {
+        "rawTitle": "E​conomie",
+        "customColor": "#1565C0"
+      },
+      "atelier 👩‍💻 web": {
+        "rawTitle": "Atelier 👩‍💻 web",
+        "emoji": "👩‍💻"
+      },
+      "i̇stanbul tarihi": {
+        "rawTitle": "İstanbul tarihi",
+        "note": "Note turque"
+      },
+      "strasse straße": {
+        "rawTitle": "STRASSE Straße",
+        "customTitle": "Allemand"
+      },
+      "inf_gr1_cm": {
+        "rawTitle": "INF_GR1_CM",
+        "customTitle": "Groupe 1"
+      }
+    },
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": ["inf_gr1_cm"]
+    }
+  },
+  "events": [
+    {
+      "uid": "s-0",
+      "title": "📊 Gestion",
+      "start": "2026-11-03T08:00:00.000Z",
+      "end": "2026-11-03T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#C62828",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-0:2026-11-03T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "originalTitle": "Contrôle  de gestion",
+      "subjectNote": "Salle 12\nApporter la calculatrice",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "s-1",
+      "title": "E​conomie",
+      "start": "2026-11-04T08:00:00.000Z",
+      "end": "2026-11-04T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#1565C0",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-1:2026-11-04T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "s-2",
+      "title": "👩‍💻 Atelier 👩‍💻 web",
+      "start": "2026-11-05T08:00:00.000Z",
+      "end": "2026-11-05T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-2:2026-11-05T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "originalTitle": "Atelier 👩‍💻 web",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "s-3",
+      "title": "İstanbul tarihi",
+      "start": "2026-11-06T08:00:00.000Z",
+      "end": "2026-11-06T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-3:2026-11-06T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "subjectNote": "Note turque",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "s-4",
+      "title": "Allemand",
+      "start": "2026-11-07T08:00:00.000Z",
+      "end": "2026-11-07T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-4:2026-11-07T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "originalTitle": "STRASSE Straße",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    },
+    {
+      "uid": "s-5",
+      "title": "Groupe 1",
+      "start": "2026-11-08T08:00:00.000Z",
+      "end": "2026-11-08T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-5:2026-11-08T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "originalTitle": "INF_GR1_CM",
+      "isCustomized": true,
+      "examResolution": {
+        "isExam": false,
+        "source": "dismissed-subject",
+        "autoDetected": false,
+        "isOverridden": true
+      }
+    },
+    {
+      "uid": "s-6",
+      "title": "INF_GR2_CM",
+      "start": "2026-11-09T08:00:00.000Z",
+      "end": "2026-11-09T10:00:00.000Z",
+      "allDay": false,
+      "type": "cm",
+      "color": "#3F51B5",
+      "location": "Amphi A",
+      "description": null,
+      "teachers": ["Mme Martin"],
+      "tags": [],
+      "canceled": false,
+      "key": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a:s-6:2026-11-09T08:00:00.000Z",
+      "calendarId": "d93b1b8b-3bc0-48c4-998f-61b45fa0258a",
+      "calendarName": "M1 Gestion",
+      "calendarColor": "#E91E63",
+      "isCustomized": false,
+      "examResolution": {
+        "isExam": false,
+        "source": "none",
+        "autoDetected": false,
+        "isOverridden": false
+      }
+    }
+  ]
+}

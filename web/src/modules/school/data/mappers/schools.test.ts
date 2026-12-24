@@ -9,6 +9,7 @@ const dto: SchoolForSeo = {
   seoUrl: "/ecoles/insa-lyon",
   siteUrl: "https://example.com",
   imageUrl: "https://example.com/logo.png",
+  imageUrlDark: null,
   intranetUrl: null,
   visible: true,
   createdAt: "2024-01-01T00:00:00.000Z",
@@ -18,6 +19,12 @@ const dto: SchoolForSeo = {
     requireIntranetAccess: false,
     requireCalendarName: false,
     isNative: false,
+  },
+  exportGuide: {
+    providerSlug: "ade",
+    requireProgramme: false,
+    requireConnect: false,
+    catalogueVersion: "2026-09-07.1",
   },
 }
 

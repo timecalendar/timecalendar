@@ -106,11 +106,13 @@ describe("the phone's copy and the shared rules", () => {
     expect(differences).toEqual([])
   })
 
-  it("have the same limits", () => {
+  it("have the same limits on the screens", () => {
+    // The phone's own rules know nothing of an account.
+    const { ACCOUNT_LIMITS: _, ...screens } = limits
     expect({
       SUBJECT_TITLE_MAX_LENGTH: subjects.SUBJECT_TITLE_MAX_LENGTH,
       SUBJECT_NOTE_MAX_LENGTH: subjects.SUBJECT_NOTE_MAX_LENGTH,
       CALENDAR_NAME_MAX_LENGTH: draft.NAME_MAX_LENGTH,
-    }).toEqual({ ...limits })
+    }).toEqual(screens)
   })
 })

@@ -13,7 +13,8 @@ depends-on: [E02, E03]
 A student signs in on `timecalendar.app/calendar` and finds what they have on the phone, edits it, and
 leaves nothing behind on a computer that is not theirs.
 
-The owner can open accounts on phones first and add the website later.
+The owner can open accounts on phones first and add the website later. The epic is built next to E03: only T57 needs the
+finished server.
 
 ## Demonstration
 
@@ -28,12 +29,12 @@ QA: required, on this epic, after all its tickets and repairs are merged.
 
 | Journey | Covered by |
 | --- | --- |
-| Sign in with each method, box ticked and unticked, cancel | T44 |
-| Browser with data, account with data | T46 |
-| Edits in two tabs and on a phone, offline, then online | T45 |
-| Shared computer: close, restore the tabs, 12 hours, a sleeping tab that wakes up under another student | T44, T45 |
-| Sign out with unsent edits, deletion seen from the browser, pause, session ended | T47 |
-| A deletion against an edit, seen in the browser | T47 |
+| Sign in with each method, box ticked and unticked, cancel | T34, T44, T57 |
+| Browser with data, account with data | T44, T57 |
+| Edits in two tabs and on a phone, offline, then online | T45, T57 |
+| Shared computer: close, restore the tabs, 12 hours, a sleeping tab that wakes up under another student | T34, T45, T57 |
+| Sign out with unsent edits, deletion seen from the browser, pause, session ended | T44, T57 |
+| A deletion against an edit, seen in the browser | T44, T57 |
 | An injected script cannot reach the account | T48 |
 
 Run on the production build in Chromium, Firefox and WebKit against preprod, with a phone on the same account.
@@ -47,8 +48,7 @@ Pause and session ended run on a local environment.
 
 ## Tickets
 
-- T44: Sign in on the web calendar, on my computer or a shared one ([T44](T44-web-sign-in.md))
-- T45: The browser shows and changes what the phone has ([T45](T45-web-sync.md))
-- T46: A browser with data joins an account with data ([T46](T46-web-joining.md))
-- T47: Paused, ended, deleted: the website says it and keeps edits safe ([T47](T47-web-states.md))
+- T44: Every account screen of the website ([T44](T44-web-sign-in.md))
+- T45: The browser remembers what has not been sent, or keeps nothing ([T45](T45-web-sync.md))
 - T48: An injected script cannot reach the account ([T48](T48-web-policy.md))
+- T57: Joining the website: the browser shows and changes what the account has ([T57](T57-join-website.md))

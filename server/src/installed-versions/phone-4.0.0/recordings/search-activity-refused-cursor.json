@@ -1,0 +1,30 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/calendar-logs/search",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "tokens": [
+        "invented-token-of-a-school"
+      ],
+      "limit": 50,
+      "cursor": "not-a-cursor"
+    }
+  },
+  "answer": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"43-8e67RuvH2+nptY1xAjatXHZB8+k\""
+    },
+    "body": {
+      "message": "Invalid cursor",
+      "error": "Bad Request",
+      "statusCode": 400
+    }
+  }
+}

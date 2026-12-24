@@ -4,12 +4,20 @@
 
 const postgresPort = process.env.TIMECALENDAR_POSTGRES_PORT ?? "37291"
 const redisPort = process.env.TIMECALENDAR_REDIS_PORT ?? "37292"
+const keycloakUrl = `http://localhost:${process.env.TIMECALENDAR_KEYCLOAK_PORT ?? "37293"}`
+const issuer = `${keycloakUrl}/realms/timecalendar`
+
+// The login server is a profile of the shared compose file. A checkout without
+// these lines never starts it, and `TIMECALENDAR_LOGIN=off` leaves it out.
+if (process.env.TIMECALENDAR_LOGIN !== "off")
+  process.env.COMPOSE_PROFILES = "login"
 
 export default {
   name: "timecalendar",
   install: ["pnpm install --frozen-lockfile --prefer-offline"],
-  // Postgres and Redis only. When server/docker-compose.yml already serves
-  // their ports, worker-env starts nothing.
+  // Postgres, Redis and the login server. worker-env starts only what nobody
+  // serves: when server/docker-compose.yml already serves Postgres and Redis,
+  // it leaves them alone and starts the login server beside them.
   stack: { compose: "server/docker-compose.worker.yml" },
   resources: {
     db: {
@@ -58,6 +66,9 @@ export default {
         // Feature flags come from this env's feature_flag table, never from a
         // Flipt server a server/.env may name.
         FLIPT_URL: "",
+        OIDC_ISSUER: issuer,
+        OIDC_AUDIENCE: "app",
+        KEYCLOAK_ADMIN_URL: keycloakUrl,
       },
       health: "/health",
     },
@@ -68,6 +79,8 @@ export default {
       env: {
         VITE_BACKEND_URL: "${backend.url}",
         VITE_FRONTEND_URL: "${frontend.origin}",
+        OIDC_ISSUER: issuer,
+        OIDC_CLIENT_ID: "app",
       },
       health: "/",
       browser: true,

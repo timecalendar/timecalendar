@@ -23,7 +23,11 @@ export default defineConfig(({ mode }) => {
   // NEXT_PUBLIC_* ones): the server reads them from process.env at request
   // time, exactly like the container does in Kubernetes, so the dev server
   // copies them there.
-  const fileEnv = loadEnv(mode, import.meta.dirname, ["VITE_", "NEXT_PUBLIC_"])
+  const fileEnv = loadEnv(mode, import.meta.dirname, [
+    "VITE_",
+    "NEXT_PUBLIC_",
+    "OIDC_",
+  ])
   for (const [key, value] of Object.entries(fileEnv)) process.env[key] ??= value
 
   return {
