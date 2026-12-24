@@ -248,6 +248,7 @@ describe("the fields of each kind", () => {
       },
       location: null,
       description: null,
+      exam: "yes",
     },
     task: {
       owner: { class: CLASS },
@@ -263,12 +264,16 @@ describe("the fields of each kind", () => {
     expect(
       check("SyncFieldsByKind", { task: { owner: { personalEvent: "e1" } } }),
     ).toEqual([])
+    expect(
+      check("SyncFieldsByKind", { personalEvent: { exam: null } }),
+    ).toEqual([])
   })
 
   it.each([
     { calendar: { name: null } },
     { subject: { color: "blue" } },
     { subject: { exam: true } },
+    { personalEvent: { exam: "maybe" } },
     { classMark: { class: { uid: "class-1" } } },
     { personalEvent: { time: { startsAt: "2026-12-15T08:00:00Z" } } },
     { task: { owner: {} } },

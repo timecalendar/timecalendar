@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger"
-import { COLOR, INSTANT } from "modules/sync/kinds/field-options"
+import {
+  COLOR,
+  EXAM,
+  INSTANT,
+  type Exam,
+} from "modules/sync/kinds/field-options"
 import type { SyncKind } from "modules/sync/kinds/sync-kind"
 
 /** One field, so that an event never ends before it starts. */
@@ -26,6 +31,9 @@ export class PersonalEventFields {
 
   @ApiPropertyOptional({ type: String, nullable: true })
   description?: string | null
+
+  @ApiPropertyOptional(EXAM)
+  exam?: Exam | null
 }
 
 export const personalEventKind: SyncKind<PersonalEventFields> = {
