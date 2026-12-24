@@ -47,6 +47,7 @@ import {
   useExamTypeUids,
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { checkAccount } from "@/features/sync/data/pull"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { useWorkspaceNavigation } from "@/workspace"
 
@@ -166,6 +167,7 @@ export function useHomeScreenController() {
   const refresh = () => {
     haptics.selection()
     sync()
+    checkAccount()
   }
   const openEvent = (event: CalendarEvent) =>
     workspaceNav.openEvent(event.id, {
