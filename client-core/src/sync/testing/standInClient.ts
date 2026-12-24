@@ -5,6 +5,8 @@ import type {
   NotInAccount,
   RecordRef,
   RefusedItem,
+  SignOutList,
+  SignOutStep,
   SyncClient,
   SyncState,
 } from "../contract"
@@ -43,6 +45,7 @@ const isSame = (a: RecordRef, b: RecordRef) =>
  * A sync client that sends nothing and stores nothing, for the screens. It does
  * what it is told with `show`. By itself it only follows a button to its result:
  * a sign-out ends signed out, a closed line closes, a restored text goes away.
+ * After `prepareSignOut`, showing another `notInAccount` makes `remove` ask again.
  */
 export function createStandInClient(
   initial: Partial<StandInScene> = {},
@@ -59,16 +62,23 @@ export function createStandInClient(
     offers: [],
     ...initial,
   }
+  let revision = 0
   const listeners = new Set<() => void>()
   const calls: [name: string, ...unknown[]][] = []
 
   const show = (change: Partial<StandInScene>) => {
     scene = { ...scene, ...change }
+    if (change.notInAccount) revision += 1
     for (const listener of listeners) listener()
   }
   const call = (name: string, ...args: unknown[]) => {
     calls.push([name, ...args])
   }
+  /** The new list, when what was shown before erasing is no longer true. */
+  const askAgain = (shown?: SignOutList["revision"]): SignOutStep | null =>
+    shown === revision || scene.notInAccount.count === 0
+      ? null
+      : { step: "ask", list: { ...scene.notInAccount, revision } }
 
   return {
     calls,
@@ -83,8 +93,8 @@ export function createStandInClient(
       call("syncNow")
       return { state: scene.state, retryAfterMs: null }
     }),
-    beginJoin: later(() => {
-      call("beginJoin")
+    beginJoin: later((identity) => {
+      call("beginJoin", identity)
       return scene.joinStep
     }),
     answerJoin: later((choice) => {
@@ -97,19 +107,30 @@ export function createStandInClient(
     }),
     prepareSignOut: later(() => {
       call("prepareSignOut")
-      return scene.notInAccount
+      return { ...scene.notInAccount, revision }
     }),
-    signOut: later((choice) => {
-      call("signOut", choice)
-      const setAside =
-        choice === "keep" && "setAside" in scene.state
-          ? scene.state.setAside
-          : null
-      show({ state: { ...SIGNED_OUT, setAside } })
-    }),
-    putBack: later(() => {
+    signOut: later(
+      (
+        choice: "keep" | "remove",
+        shown?: SignOutList["revision"],
+      ): SignOutStep => {
+        call("signOut", choice)
+        const again = choice === "remove" ? askAgain(shown) : null
+        if (again) return again
+        const setAside =
+          choice === "keep" && "setAside" in scene.state
+            ? scene.state.setAside
+            : null
+        show({ state: { ...SIGNED_OUT, setAside } })
+        return { step: "done" }
+      },
+    ),
+    putBack: later((shown): SignOutStep => {
       call("putBack")
+      const again = askAgain(shown)
+      if (again) return again
       show({ state: SIGNED_OUT })
+      return { step: "done" }
     }),
     listRefused: later(() => scene.refused),
     listOffers: later(() => scene.offers),

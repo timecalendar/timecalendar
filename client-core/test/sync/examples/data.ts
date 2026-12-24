@@ -21,6 +21,8 @@ export const id = (letter: string, number: number) => {
   return `${letter.repeat(4)}${digits}-0000-4000-8000-00000000${digits}`
 }
 
+/** `getPerson` of the student, and of somebody else. */
+export const PERSON = "156e7866245aa14cc6aeed675f26185a"
 export const ACCOUNT = "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02"
 export const EPOCH = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
 export const FORMER_EPOCH = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d"
@@ -42,25 +44,50 @@ const calendarOnServer = (
   number: number,
   name: string,
   schoolName: string | null,
+  school = number,
 ): CalendarOnServer => ({
   id: id("d", number),
   token: `aB3dE5gH7jK9mN2pQ4r${number}`,
   name,
   schoolName,
-  schoolId: schoolName === null ? null : id("f", number),
+  schoolId: schoolName === null ? null : id("f", school),
   lastUpdatedAt: "2026-10-04T06:00:00.000Z",
   createdAt: "2026-09-02T08:00:00.000Z",
 })
 
 export const INFO = calendarOnServer(1, "L3 Info", "Université de Rennes")
 /** The same school link, imported a second time. */
-export const INFO_AGAIN = calendarOnServer(2, "L3 Info", "Université de Rennes")
+export const INFO_AGAIN = calendarOnServer(
+  2,
+  "L3 Info",
+  "Université de Rennes",
+  1,
+)
 export const ENGLISH = calendarOnServer(3, "Anglais B2", null)
+/** The same address, read with the rules of another school. */
+export const INFO_OTHER_SCHOOL = calendarOnServer(
+  4,
+  "L3 Info",
+  "Université de Nantes",
+)
+/** The same address and school, imported with a sign-in. */
+export const INFO_OTHER_SETTINGS = calendarOnServer(
+  5,
+  "L3 Info",
+  "Université de Rennes",
+  1,
+)
 
 export const CALENDARS: ServerState["calendars"] = [
-  { address: "l3-info", calendar: INFO },
-  { address: "l3-info", calendar: INFO_AGAIN },
-  { address: "anglais-b2", calendar: ENGLISH },
+  { address: "l3-info", customData: null, calendar: INFO },
+  { address: "l3-info", customData: null, calendar: INFO_AGAIN },
+  { address: "anglais-b2", customData: null, calendar: ENGLISH },
+  { address: "l3-info", customData: null, calendar: INFO_OTHER_SCHOOL },
+  {
+    address: "l3-info",
+    customData: { auth: { username: "example", password: "example" } },
+    calendar: INFO_OTHER_SETTINGS,
+  },
 ]
 
 export const ALGEBRA = "Algèbre linéaire"
@@ -84,9 +111,11 @@ export const classCopy = (title: string): ClassCopy => ({
   calendarId: INFO.id,
   hadTwin: false,
 })
+/** The id of a class, written before copies existed. */
+export const CLASS_ID = "ADE60504c"
 export const ALGEBRA_CLASS = classCopy("Algèbre linéaire TD")
 export const classMarkId = (copy: ClassCopy) => markId(getClassMarkKey(copy))
-export const OLD_MARK = markId(getIdOnlyMarkKey("ADE60504c"))
+export const OLD_MARK = markId(getIdOnlyMarkKey(CLASS_ID))
 
 /** 1,258 characters, the longest title seen in a real school. */
 export const LONG_TITLE = "Séminaire de méthodologie, groupe élargi. "
@@ -133,12 +162,13 @@ export function stored(
   version: number,
   fields: Fields,
   later: Record<string, StoredField> = {},
+  typed = MONDAY,
 ): StoredRecord {
   const all = {
     ...Object.fromEntries(
       Object.entries(fields).map(([name, value]) => [
         name,
-        field(value, version),
+        field(value, version, typed),
       ]),
     ),
     ...later,

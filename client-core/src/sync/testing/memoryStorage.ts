@@ -27,6 +27,16 @@ type Stored = {
 
 const keyOf = ({ kind, record }: RecordRef) => JSON.stringify([kind, record])
 
+/** The item of an edit and, when an event is deleted, its tasks. */
+function itemsOf(stored: Stored, edit: Edit): readonly RecordRef[] {
+  if (edit.do !== "delete" || edit.kind !== "personalEvent") return [edit]
+  const tasks = [...stored.records.values()].filter(({ kind, fields }) => {
+    const { owner } = fields as { owner?: { personalEvent?: string } }
+    return kind === "task" && owner?.personalEvent === edit.record
+  })
+  return [edit, ...tasks]
+}
+
 const empty = (): Stored => ({
   records: new Map(),
   queue: [],
@@ -150,18 +160,23 @@ export type MemoryStorage = SyncStorage & {
   save: (edits: readonly Edit[]) => Promise<void>
 }
 
+/** Rows need ids of their own, so `newId` comes with `queueEdit`. */
+type Queueing =
+  | { queueEdit: QueueEdit; newId: () => string }
+  | { queueEdit?: undefined; newId?: undefined }
+
 /** The storage of the simulator, of tests, and of a page that keeps nothing. */
 export function createMemoryStorage({
   keeps = "nothing",
-  queueEdit = () => [],
   now = () => new Date().toISOString(),
-  newId = () => "",
+  beforeWrite = () => undefined,
+  ...queueing
 }: {
   keeps?: SyncStorage["keeps"]
-  queueEdit?: QueueEdit
   now?: () => string
-  newId?: () => string
-} = {}): MemoryStorage {
+  /** For tests. What it throws makes the whole transaction fail. */
+  beforeWrite?: (operation: SyncOperation) => void
+} & Queueing = {}): MemoryStorage {
   let stored = empty()
   let revision = 0
 
@@ -170,6 +185,12 @@ export function createMemoryStorage({
     change(draft)
     stored = draft
     revision += 1
+  }
+  const run = (draft: Stored, operations: readonly SyncOperation[]) => {
+    for (const operation of operations) {
+      beforeWrite(operation)
+      write(draft, operation)
+    }
   }
 
   return {
@@ -189,19 +210,21 @@ export function createMemoryStorage({
     readDownload: later(() => [...stored.downloaded.values()]),
     apply: later((operations, expected) => {
       if (expected !== revision) return "stale"
-      commit((draft) => {
-        for (const operation of operations) write(draft, operation)
-      })
+      commit((draft) => run(draft, operations))
       return "applied"
     }),
     save: later((edits) => {
       commit((draft) => {
         for (const edit of edits) {
-          const rows = draft.queue.filter((row) => keyOf(row) === keyOf(edit))
-          const context = { memory: draft.memory, rows, now: now(), newId }
-          for (const operation of queueEdit(edit, context))
-            write(draft, operation)
-          if (edit.do === "delete") draft.records.delete(keyOf(edit))
+          const items = new Set(itemsOf(draft, edit).map(keyOf))
+          if (queueing.queueEdit) {
+            const { queueEdit, newId } = queueing
+            const rows = draft.queue.filter((row) => items.has(keyOf(row)))
+            const context = { memory: draft.memory, rows, now: now(), newId }
+            run(draft, queueEdit(edit, context))
+          }
+          if (edit.do === "delete")
+            for (const key of items) draft.records.delete(key)
           else put(draft, edit)
         }
       })

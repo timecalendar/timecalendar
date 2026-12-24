@@ -1,3 +1,4 @@
+import { sha256Hex } from "../../classes/sha256"
 import type { Instant } from "./kinds"
 
 // The other routes of an account, and the errors of all of them.
@@ -7,7 +8,7 @@ export const ERROR_STATUS = {
   INVALID_REQUEST: 400,
   UNAUTHENTICATED: 401,
   ACCOUNT_NOT_STARTED: 404,
-  /** The account named is not the one of the token. */
+  /** The account or the person named is not the one of the token. */
   OTHER_ACCOUNT: 409,
   /** Deletion: Apple confirmed for somebody else. */
   OTHER_PERSON: 409,
@@ -50,10 +51,20 @@ export type ClientConfiguration = {
 export type Account = { readonly id: string; readonly createdAt: Instant }
 
 /** `GET /v1/account`, and `POST /v1/account`, which answers `open`. */
-export type AccountAnswer =
+export type AccountAnswer = {
+  /** `getPerson` of the token. */
+  readonly person: string
+} & (
   | { readonly status: "none"; readonly account: null }
   | { readonly status: "open"; readonly account: Account }
   | { readonly status: "closed"; readonly account: null }
+)
+
+/**
+ * `POST /v1/account`. The person of the sheet the student confirmed. Another one
+ * is `OTHER_ACCOUNT`, before anything is read or created.
+ */
+export type StartAccountRequest = { readonly person: string }
 
 /** `POST /v1/account/calendar-matches`. Stores nothing. */
 export type CalendarMatchesRequest = {
@@ -89,6 +100,13 @@ export type DeleteAccountAnswer = {
 
 /** `GET /v1/closed-accounts/{id}`. Also false for an id that never existed. */
 export type ClosedAccountAnswer = { readonly closed: boolean }
+
+/**
+ * Who signed in, without saying who: made from the `iss` and `sub` of the token.
+ * Never logged, and never kept on a device after joining.
+ */
+export const getPerson = (issuer: string, subject: string): string =>
+  sha256Hex(`${issuer}\n${subject}`).slice(0, 32)
 
 /** What a student reads to support: "0D52-1F3A", the start of the account id. */
 export function getSupportCode(accountId: string): string {

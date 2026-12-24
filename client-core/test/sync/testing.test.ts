@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import type { QueueRow, SyncStatus } from "../../src/sync/contract"
+import type { QueueEdit, QueueRow, SyncStatus } from "../../src/sync/contract"
 import {
   createMemoryStorage,
   createStandInClient,
   DIFFERENCES,
+  IDENTITIES,
   NOT_IN_ACCOUNT,
   OFFERS,
   REFUSED,
@@ -11,11 +12,44 @@ import {
   STATES,
   STORAGE_CASES,
 } from "../../src/sync/testing"
+import { queueEdit as leastQueueEdit } from "./queueEdit"
+
+/** A storage in memory as `STORAGE_CASES` need it, closed and opened again. */
+function openStorage(
+  keeps: "device" | "nothing",
+  queueEdit: QueueEdit = leastQueueEdit,
+) {
+  let isFailing = false
+  const storage = createMemoryStorage({
+    keeps,
+    queueEdit,
+    newId: () => crypto.randomUUID(),
+    beforeWrite: (operation) => {
+      if (isFailing && operation.do === "queue") throw new Error("Disk full")
+    },
+  })
+  return {
+    storage,
+    save: storage.save,
+    failQueueWrites: (fails: boolean) => {
+      isFailing = fails
+      return Promise.resolve()
+    },
+    reopen: () => Promise.resolve(storage),
+  }
+}
+
+const failuresOf = async (open: () => ReturnType<typeof openStorage>) => {
+  const failed: string[] = []
+  for (const { name, run } of STORAGE_CASES)
+    await run(open()).catch(() => failed.push(name))
+  return failed
+}
 
 describe("the storage in memory", () => {
   it.each(STORAGE_CASES)("$name", async ({ run }) => {
-    const storage = createMemoryStorage()
-    await expect(run({ storage, save: storage.save })).resolves.toBeUndefined()
+    await expect(run(openStorage("nothing"))).resolves.toBeUndefined()
+    await expect(run(openStorage("device"))).resolves.toBeUndefined()
   })
 
   it("writes the rows of an edit with the edit", async () => {
@@ -52,6 +86,28 @@ describe("the storage in memory", () => {
   })
 })
 
+describe("the cases of a storage", () => {
+  it("fail for a storage that never queues an edit", async () => {
+    const failed = await failuresOf(() => openStorage("nothing", () => []))
+    expect(failed).toEqual(
+      expect.arrayContaining([
+        "saves an edit and its row together, or neither",
+        "queues a new item as one row, and a later edit as its own",
+      ]),
+    )
+  })
+
+  it("fail for a storage that says it keeps, and loses everything", async () => {
+    const failed = await failuresOf(() => ({
+      ...openStorage("device"),
+      reopen: () => Promise.resolve(openStorage("device").storage),
+    }))
+    expect(failed).toEqual([
+      "finds everything again once reopened, when it keeps anything",
+    ])
+  })
+})
+
 describe("the stand-in client", () => {
   const statuses = Object.keys(STATES) as SyncStatus[]
 
@@ -83,12 +139,15 @@ describe("the stand-in client", () => {
       joinStep: { step: "ask", sheet: SHEETS.full },
       joinResult: result,
     })
-    expect(await client.beginJoin()).toEqual({
+    expect(await client.beginJoin(IDENTITIES.apple)).toEqual({
       step: "ask",
       sheet: SHEETS.full,
     })
     expect(await client.answerJoin("add")).toEqual({ step: "done", result })
-    expect(client.calls).toEqual([["beginJoin"], ["answerJoin", "add"]])
+    expect(client.calls).toEqual([
+      ["beginJoin", IDENTITIES.apple],
+      ["answerJoin", "add"],
+    ])
     await client.cancelJoin()
     expect(client.getState().status).toBe("signedOut")
   })
@@ -99,10 +158,24 @@ describe("the stand-in client", () => {
       state: { ...STATES.upToDate, setAside },
       notInAccount: NOT_IN_ACCOUNT,
     })
-    expect((await client.prepareSignOut()).count).toBe(3)
-    await client.signOut("keep")
+    const { count, revision } = await client.prepareSignOut()
+    expect(count).toBe(3)
+    expect(await client.signOut("keep")).toEqual({ step: "done" })
     expect(client.getState()).toEqual({ ...STATES.signedOut, setAside })
-    await client.putBack()
+    expect(await client.putBack(revision)).toEqual({ step: "done" })
+    expect(client.getState()).toEqual(STATES.signedOut)
+  })
+
+  it("asks again before erasing what the sheet did not show", async () => {
+    const client = createStandInClient({ state: STATES.upToDate })
+    const { revision } = await client.prepareSignOut()
+    client.show({ notInAccount: NOT_IN_ACCOUNT })
+    const asked = await client.signOut("remove", revision)
+    expect(asked).toMatchObject({ step: "ask", list: NOT_IN_ACCOUNT })
+    expect(await client.putBack(revision)).toEqual(asked)
+    expect(client.getState()).toEqual(STATES.upToDate)
+    if (asked.step !== "ask") throw new Error("It must ask")
+    await client.signOut("remove", asked.list.revision)
     expect(client.getState()).toEqual(STATES.signedOut)
   })
 

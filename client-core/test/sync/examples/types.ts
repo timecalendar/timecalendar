@@ -10,6 +10,7 @@ import type {
   KnownRecord,
   Restore,
   SignOutOthersRequest,
+  StartAccountRequest,
   SyncAnswer,
   SyncRequest,
 } from "../../../src/sync/contract"
@@ -35,6 +36,21 @@ export type StoredRecord = {
   | { deleted: true; discarded?: Fields; mergedInto?: string }
 )
 
+/** The version a change gave to each field, on the record it really wrote. */
+export type Written = {
+  kind: string
+  /** For a merged calendar, the one that stays. */
+  record: string
+  versions: Record<string, number>
+}
+
+export type AcceptedChange = {
+  /** The first result, returned again when the change is repeated. */
+  result: ChangeResult
+  /** Null when no field was written, and for an id that another one replaced. */
+  written: Written | null
+}
+
 /** What the server holds before the request. */
 export type ServerState = {
   /** The server's clock when the request arrives. */
@@ -48,11 +64,18 @@ export type ServerState = {
   }
   /** The epoch the server draws when it meets a restore nobody declared. */
   nextEpoch?: string
-  /** Two calendars with the same `address` show the same school link. */
-  calendars: { address: string; calendar: CalendarOnServer }[]
+  /**
+   * Two calendars are the same when `address`, `calendar.schoolId` and
+   * `customData`, the import settings, are all equal.
+   */
+  calendars: {
+    address: string
+    customData: Fields | null
+    calendar: CalendarOnServer
+  }[]
   records: StoredRecord[]
-  /** The changes already accepted, with their first result. */
-  accepted: ChangeResult[]
+  /** The changes already accepted, and the ids they replaced. */
+  accepted: AcceptedChange[]
 }
 
 type About = {
@@ -101,7 +124,10 @@ export type SyncExample =
   | Exchange
   | SyncPair
   | RoutePair<
-      CalendarMatchesRequest | SignOutOthersRequest | DeleteAccountRequest,
+      | StartAccountRequest
+      | CalendarMatchesRequest
+      | SignOutOthersRequest
+      | DeleteAccountRequest,
       object
     >
   | AnswerOnly<object | ErrorAnswer>

@@ -6,12 +6,14 @@ import type {
   CalendarMatchesAnswer,
   CalendarMatchesRequest,
   ErrorCode,
+  StartAccountRequest,
 } from "./routes"
 import type {
   NotInAccount,
   OfferedText,
   RecordRef,
   SetAside,
+  Snapshot,
   SyncMemory,
   SyncStorage,
 } from "./storage"
@@ -42,7 +44,9 @@ export type SyncNetwork = {
   /** `GET /v1/account`. */
   readAccount: () => Promise<NetworkAnswer<AccountAnswer>>
   /** `POST /v1/account`, only when the student confirms. */
-  startAccount: () => Promise<NetworkAnswer<AccountAnswer>>
+  startAccount: (
+    request: StartAccountRequest,
+  ) => Promise<NetworkAnswer<AccountAnswer>>
   matchCalendars: (
     request: CalendarMatchesRequest,
   ) => Promise<NetworkAnswer<CalendarMatchesAnswer>>
@@ -59,6 +63,11 @@ export type SyncPlatform = {
 
 /** From the session of each app, for the first line of the account screen. */
 export type SignInIdentity = {
+  /**
+   * `getPerson` of this session, read together with the address: the person
+   * named on the sheet is the one whose account is joined.
+   */
+  readonly person: string
   readonly method: "apple" | "google" | "email"
   /** Null when Apple hides it: "Apple (hidden address)". */
   readonly address: string | null
@@ -129,7 +138,22 @@ export type JoinStep =
         | "unavailable"
         | "newAccountsPaused"
         | "noSpace"
+        /**
+         * Somebody else signed in meanwhile. Nothing is erased here, and the
+         * session is not ended: it is the other person's.
+         */
+        | "otherAccount"
     }
+
+/** What signing out would lose, and the moment it was read. */
+export type SignOutList = NotInAccount & {
+  readonly revision: Snapshot["revision"]
+}
+
+export type SignOutStep =
+  /** Something changed since the list was shown. Nothing was erased. */
+  | { readonly step: "ask"; readonly list: SignOutList }
+  | { readonly step: "done" }
 
 /** An item the account refused, for the list behind [View]. */
 export type RefusedItem = RecordRef & {
@@ -162,27 +186,45 @@ export type SyncClient = {
 
   /**
    * After every sign-in, and to start again an account that is `notStarted`:
-   * reads the account, compares, and asks when needed.
+   * reads the account, compares, and asks when needed. An answer about another
+   * person than `identity` stops it, also when the account exists. An account
+   * just started is downloaded and compared too: it may not be empty.
    */
-  beginJoin: () => Promise<JoinStep>
+  beginJoin: (identity: SignInIdentity) => Promise<JoinStep>
   /** The answer to `ask`. `cancel` leaves both sides as they were. */
   answerJoin: (choice: "add" | "doNotAdd") => Promise<JoinStep>
   cancelJoin: () => Promise<void>
 
   /** Sends what waits, then says what is still not in the account. */
-  prepareSignOut: () => Promise<NotInAccount>
+  prepareSignOut: () => Promise<SignOutList>
   /**
    * `keep` changes nothing here. `remove` erases all that the storage holds; the
    * app erases the rest. Work started before cannot write after it.
+   *
+   * `remove` takes the revision of the list that was shown. When it differs from
+   * the present one and something is not in the account, the answer is `ask` with
+   * the new list. The erase uses the revision just read, and `stale` means start
+   * again.
    */
-  signOut: (choice: "keep" | "remove") => Promise<void>
-  /** Puts back the copy set aside. The device then never had an account. */
-  putBack: () => Promise<void>
+  signOut: (
+    ...choice:
+      | [choice: "keep"]
+      | [choice: "remove", revision: Snapshot["revision"]]
+  ) => Promise<SignOutStep>
+  /**
+   * Puts back the copy set aside. The device then never had an account. It
+   * erases the queue too, so it asks again as `remove` does.
+   */
+  putBack: (revision: Snapshot["revision"]) => Promise<SignOutStep>
 
   listRefused: () => Promise<readonly RefusedItem[]>
   /** The oldest first. A line shows those that are not `closed`. */
   listOffers: () => Promise<readonly NamedOffer[]>
-  /** Creates the item again, with its tasks, under ids made from the old ones. */
+  /**
+   * Creates the item again, with its tasks, under ids made from the old ones.
+   * With `at` null and `seen` 0, it only fills: what another device restored and
+   * edited stays.
+   */
   restoreOffer: (offer: RecordRef) => Promise<void>
   closeOffer: (offer: RecordRef) => Promise<void>
 

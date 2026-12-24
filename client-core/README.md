@@ -66,22 +66,29 @@ writes the list in one transaction, or nothing.
   database, because every tab writes.
 - **The student's edits** do not go through `apply`. The write function of each
   app saves the item and the rows given by `QueueEdit` in one transaction, and
-  changes the revision.
+  changes the revision. Deleting an event is one edit: the function deletes its
+  tasks too, and gives `QueueEdit` their rows with those of the event.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.
 
-Run the same cases on every storage, with Jest or Vitest:
+Run the same cases on every storage, with Jest or Vitest. `save` is the write
+function of the app with the `QueueEdit` of the engine, `failQueueWrites` makes the
+database refuse the rows of the queue, and `reopen` opens what a closed app left. A
+storage that keeps nothing has no `reopen`:
 
 ```ts
 import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
 
 for (const { name, run } of STORAGE_CASES)
   it(name, async () => {
-    const { storage, save } = await openEmptyStorage()
-    await run({ storage, save })
+    const { storage, save, failQueueWrites, reopen } = await openEmptyStorage()
+    await run({ storage, save, failQueueWrites, reopen })
   })
 ```
+
+`createMemoryStorage` needs `newId` as soon as it is given `queueEdit`. The least a
+`QueueEdit` must do is in `test/sync/queueEdit.ts`, until the engine is there.
 
 ### A screen
 
@@ -109,9 +116,12 @@ shows (`about`), a `route` and a `status`, and says what it is:
 - `answer`: an answer alone, sometimes with `headers`.
 
 In `before`, each field has its value, its version and the time it was typed (1970
-for a repair). `accepted` lists the changes already known, `calendars` those of the
-server: two with one `address` show the same school link. `newer: true` marks an
-example that holds something this version does not know.
+for a repair). `accepted` lists the changes already known: the `result` of each, and
+what it `written`, null when it wrote nothing. `calendars` lists those of the server:
+two are the same when their `address`, their `schoolId` and their `customData` (the
+import settings) are all equal. `newer: true` marks an example that holds something
+this version does not know. `results` may be shorter than `changes` when `more` is
+true: a change without a result was not applied.
 
 The examples are written in `test/sync/examples/`, where the compiler checks them.
 Change them there, then run `pnpm run examples`. The tests run each exchange on a

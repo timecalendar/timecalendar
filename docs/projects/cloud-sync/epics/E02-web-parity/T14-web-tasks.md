@@ -28,6 +28,7 @@ A student writes tasks on a class or on a personal event, ticks them, orders the
 
 - Tasks by date, then "Tâches sans cours" with the old name and date.
 - Tick, open the class, attach to another class, undo. No filter and no quick add.
+- A task whose `owner` is `{ "classId" }` ([design.md](../../design.md)) is listed without a name, and attaching it replaces the whole `owner`.
 
 **Depends on:** tasks are rows of the store of T11, attached to the class copy of T08. It starts after T12, which changes the same details view, and is written beside T13: the second of T13 and T14 to merge connects tasks to personal events.
 

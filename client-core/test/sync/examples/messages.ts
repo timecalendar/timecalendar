@@ -11,6 +11,7 @@ import {
   type ErrorCode,
   type SignOutOthersAnswer,
   type SignOutOthersRequest,
+  type StartAccountRequest,
 } from "../../../src/sync/contract"
 import {
   ACCOUNT,
@@ -24,6 +25,7 @@ import {
   FORMER_EPOCH,
   id,
   INFO,
+  PERSON,
   request,
   subjectId,
   VITALE,
@@ -40,6 +42,15 @@ const page = {
   restart: false,
   restores: null,
   results: [],
+} as const
+
+const editOfTitle = {
+  id: id("c", 1),
+  kind: "personalEvent",
+  record: EVENT,
+  at: AT,
+  seen: 370,
+  set: { title: "Dentiste, contrôle" },
 } as const
 
 const PAIRS: SyncPair[] = [
@@ -113,16 +124,107 @@ const PAIRS: SyncPair[] = [
   },
   {
     ...SYNC,
+    name: "an edit that waits for the last page",
+    about:
+      "This device is several pages behind. A page that is not the last applies nothing: no result, and the change stays in the queue.",
+    request: request(370, [editOfTitle]),
+    answer: {
+      ...page,
+      records: [
+        { kind: "task", record: EVENT_TASK, version: 655, fields: VITALE },
+        { kind: "task", record: id("a", 9), version: 702, deleted: true },
+      ],
+      position: 702,
+      more: true,
+      count: null,
+    },
+  },
+  {
+    ...SYNC,
+    name: "an edit applied with the last page",
+    about: "The same change, sent again as it was, from the new position.",
+    request: request(702, [editOfTitle]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "ok", version: 711 }],
+      records: [
+        {
+          kind: "subject",
+          record: subjectId(ALGEBRA),
+          version: 710,
+          fields: { rawTitle: ALGEBRA, color: "#2F6FED" },
+        },
+        {
+          kind: "personalEvent",
+          record: EVENT,
+          version: 711,
+          fields: { ...DENTIST, title: "Dentiste, contrôle" },
+        },
+      ],
+      position: 711,
+      more: false,
+      count: 4,
+    },
+  },
+  {
+    ...SYNC,
+    name: "results that stop early",
+    about:
+      "The page is full after the record of the event. The two last changes have no result: they were not applied, and are sent again.",
+    request: request(711, [
+      {
+        id: id("c", 2),
+        kind: "personalEvent",
+        record: id("e", 2),
+        at: AT,
+        seen: 711,
+        set: DENTIST,
+      },
+      {
+        id: id("c", 3),
+        kind: "personalEvent",
+        record: id("e", 2),
+        at: AT,
+        seen: 711,
+        set: { location: DENTIST.location },
+      },
+      {
+        id: id("c", 4),
+        kind: "task",
+        record: id("a", 2),
+        at: AT,
+        seen: 711,
+        set: { ...VITALE, owner: { personalEvent: id("e", 2) } },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 2), status: "ok", version: 712 }],
+      records: [
+        {
+          kind: "personalEvent",
+          record: id("e", 2),
+          version: 712,
+          fields: DENTIST,
+        },
+      ],
+      position: 712,
+      more: true,
+      count: null,
+    },
+  },
+  {
+    ...SYNC,
     name: "refused by the size of the account",
     about:
       "A 31st calendar, one item more than the account can hold, and a record above 64 kB.",
-    request: request(9000, [
+    request: request(12_400, [
       {
         id: id("c", 1),
         kind: "calendar",
         record: id("5", 31),
         at: AT,
-        seen: 9000,
+        seen: 12_400,
         link: ENGLISH.token,
         set: { name: "Anglais B2", visible: true },
       },
@@ -131,7 +233,7 @@ const PAIRS: SyncPair[] = [
         kind: "task",
         record: id("a", 1),
         at: AT,
-        seen: 9000,
+        seen: 12_400,
         set: VITALE,
       },
       {
@@ -139,7 +241,7 @@ const PAIRS: SyncPair[] = [
         kind: "personalEvent",
         record: EVENT,
         at: AT,
-        seen: 9000,
+        seen: 12_400,
         set: { description: "Deuxième étage" },
       },
     ]),
@@ -163,7 +265,7 @@ const PAIRS: SyncPair[] = [
         },
       ],
       records: [],
-      position: 9000,
+      position: 12_400,
       more: false,
       count: 10_000,
     },
@@ -219,6 +321,7 @@ const START = "POST /v1/account"
 const DELETE = "DELETE /v1/account"
 
 const open: AccountAnswer = {
+  person: PERSON,
   status: "open",
   account: { id: ACCOUNT, createdAt: "2026-09-02T08:00:00.000Z" },
 }
@@ -248,21 +351,25 @@ const ROUTES: SyncExample[] = [
     READ,
     "account, none",
     "This sign-in has no account yet. Nothing is created by asking.",
-    { status: "none", account: null },
+    { person: PERSON, status: "none", account: null },
   ),
   answer<AccountAnswer>(READ, "account, open", "The account exists.", open),
   answer<AccountAnswer>(
     READ,
     "account, closed",
     "The account was deleted, and the login is being erased.",
-    { status: "closed", account: null },
+    { person: PERSON, status: "closed", account: null },
   ),
-  answer<AccountAnswer>(
-    START,
-    "account started",
-    "The request has an empty body. Repeating it gives the same account.",
-    open,
-  ),
+  {
+    name: "account started",
+    about:
+      "The request names the person the sheet showed. Repeating it gives the same account, which another device may already have filled.",
+    route: START,
+    is: "pair",
+    status: 200,
+    request: { person: PERSON },
+    answer: open,
+  } satisfies RoutePair<StartAccountRequest, AccountAnswer>,
   {
     name: "calendar matches",
     about:
@@ -340,19 +447,34 @@ const ERRORS: Record<ErrorCode, [route: string, about: string]> = {
   NOT_OFFERED: [READ, "The route has no code yet. It changes nothing."],
 }
 
-const errors = Object.entries(ERRORS).map(
-  ([name, [route, about]]): AnswerOnly<ErrorAnswer> => {
-    const code = name as ErrorCode
-    return {
-      name: `error ${code}`,
-      about,
-      route,
-      is: "answer",
-      status: ERROR_STATUS[code],
-      ...(code === "TOO_MANY_REQUESTS" && { headers: { "Retry-After": "30" } }),
-      answer: { statusCode: ERROR_STATUS[code], code, message: about },
-    }
-  },
+const errorAnswer = (
+  name: string,
+  route: string,
+  code: ErrorCode,
+  about: string,
+): AnswerOnly<ErrorAnswer> => ({
+  name,
+  about,
+  route,
+  is: "answer",
+  status: ERROR_STATUS[code],
+  ...(code === "TOO_MANY_REQUESTS" && { headers: { "Retry-After": "30" } }),
+  answer: { statusCode: ERROR_STATUS[code], code, message: about },
+})
+
+const errors = Object.entries(ERRORS).map(([name, [route, about]]) =>
+  errorAnswer(`error ${name}`, route, name as ErrorCode, about),
+)
+const otherPerson = errorAnswer(
+  "account not started, another person",
+  START,
+  "OTHER_ACCOUNT",
+  "Somebody else signed in while the sheet was open. Nothing was read or created, and joining stops.",
 )
 
-export const MESSAGES: SyncExample[] = [...PAIRS, ...ROUTES, ...errors]
+export const MESSAGES: SyncExample[] = [
+  ...PAIRS,
+  ...ROUTES,
+  ...errors,
+  otherPerson,
+]
