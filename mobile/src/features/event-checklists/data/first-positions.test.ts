@@ -438,6 +438,27 @@ it("reads the table a few times at the first start, whatever the number of class
   ).toBeLessThan(10)
 })
 
+it("asks for the events a few times, whatever the number of tasks without an owner", () => {
+  for (let index = 0; index < 30; index += 1) {
+    insertPersonalEvent(`pers-${index}`)
+    for (const order of [1, 2])
+      insertOldTask(`t${index}-${order}`, `pers-${index}`, order)
+  }
+  const queries: string[] = []
+  database.onExecute = (source) => queries.push(source)
+  start()
+  database.onExecute = undefined
+  expect(
+    queries.filter((query) =>
+      /from "(personal_events|calendar_events)"/iu.test(query),
+    ).length,
+  ).toBeLessThan(10)
+  const rows = [...readTaskRows().values()]
+  expect(rows.map(({ position }) => position)).not.toContain(null)
+  // The task still waits for its owner.
+  expect(new Set(rows.map(({ owner }) => owner))).toEqual(new Set([null]))
+})
+
 it("reads the tasks no more at the starts after the update", async () => {
   await commitSync(classes("C"))
   insertOldTask("a", "C-0")

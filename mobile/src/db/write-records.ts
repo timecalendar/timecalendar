@@ -292,7 +292,13 @@ function diff(
   shown: Fields = {},
 ) {
   const { fields: columns, neverCleared } = KIND_TABLES[kind]
-  const known = row ? fieldsOf(context, kind, row) : {}
+  // The owner of a task that has none yet costs a search among the events: only when
+  // the edit names it.
+  const known = !row
+    ? {}
+    : "owner" in fields
+      ? fieldsOf(context, kind, row)
+      : readFields(kind, row, () => false)
   const nextStates = { ...states }
   const patch: Row = {}
   const before: Fields = {}
