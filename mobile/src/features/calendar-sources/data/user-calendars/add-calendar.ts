@@ -12,7 +12,7 @@ import {
 } from "@/features/calendar-sources/data/create"
 
 import { cancelPendingServerCalendarDelete } from "./pending-deletes"
-import { addAgain, getById, upsert } from "./repository"
+import { addAgain, nameToShare, upsert } from "./repository"
 import { fromCalendarForPublic } from "./types"
 
 // The SHARED persist seam (design D6) — the ONE persistence code path both the QR
@@ -31,8 +31,11 @@ import { fromCalendarForPublic } from "./types"
 // fail, unlike the infallible ephemeral holder this replaces). The promise still
 // rejects so the screen records via @/firebase + surfaces an accessible failure.
 
-/** "availableAgain": the server has the missing calendar again. Nothing was replaced. */
-export type AddOutcome = "added" | "availableAgain"
+export type AddOutcome =
+  /** The id of the calendar that came. */
+  | { outcome: "added"; calendarId: string }
+  /** The missing calendar is there again. Nothing was replaced. */
+  | { outcome: "availableAgain" }
 
 export interface UseAddCalendar {
   addCalendarFromUrl: (
@@ -46,8 +49,8 @@ export interface UseAddCalendar {
 
 type AddCalendarStatus = "idle" | "pending" | "error"
 
-/** `missingId`: the calendar that the server no longer has, and that is added again. */
-export function useAddCalendar(missingId?: string): UseAddCalendar {
+/** `missing`: the subscription of a calendar that the server no longer has. */
+export function useAddCalendar(missing?: string): UseAddCalendar {
   const { createCalendar, reset: resetCreate } = useCreateCalendar()
   const [status, setStatus] = useState<AddCalendarStatus>("idle")
   const mountedRef = useRef(true)
@@ -100,11 +103,9 @@ export function useAddCalendar(missingId?: string): UseAddCalendar {
 
     const work = Promise.resolve().then(async () => {
       if (checkpoint.token === undefined) {
-        const missing = missingId ? await getById(missingId) : undefined
-        // Without an account, the next refresh shows the name the server has.
+        const shared = missing ? await nameToShare(missing) : undefined
         const name =
-          missing?.name.slice(0, CALENDAR_NAME_MAX_LENGTH) ??
-          checkpoint.fields.name
+          shared?.slice(0, CALENDAR_NAME_MAX_LENGTH) ?? checkpoint.fields.name
         const created = await createCalendar(checkpoint.url, {
           ...checkpoint.fields,
           name,
@@ -118,11 +119,14 @@ export function useAddCalendar(missingId?: string): UseAddCalendar {
       }
       cancelPendingServerCalendarDelete(checkpoint.dto.token)
       const calendar = fromCalendarForPublic(checkpoint.dto)
-      let outcome: AddOutcome = "added"
-      if (missingId) outcome = await addAgain(missingId, calendar)
+      let result: "added" | "availableAgain" = "added"
+      if (missing) result = await addAgain(missing, calendar)
       else await upsert(calendar)
-      checkpoint.outcome = outcome
-      return outcome
+      checkpoint.outcome =
+        result === "added"
+          ? { outcome: result, calendarId: calendar.id }
+          : { outcome: result }
+      return checkpoint.outcome
     })
     const settle = (nextStatus: AddCalendarStatus) => {
       inFlightRef.current = null

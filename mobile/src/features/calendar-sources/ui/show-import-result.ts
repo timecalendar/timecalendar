@@ -11,10 +11,12 @@ import type { AddOutcome } from "@/features/calendar-sources/data"
 // screen, so the spent journey is gone rather than parked underneath: Back from
 // the result can never land on a scanner frozen in its "completed" phase or on
 // the manual-import step with a draft that was already used.
-export function showImportResult(outcome: AddOutcome): void {
-  router.replace(
-    outcome === "availableAgain"
-      ? { pathname: "/calendar-import-result", params: { outcome } }
-      : "/calendar-import-result",
-  )
+export function showImportResult(result: AddOutcome): void {
+  router.replace({
+    pathname: "/calendar-import-result",
+    params:
+      result.outcome === "added"
+        ? { calendar: result.calendarId }
+        : { outcome: result.outcome },
+  })
 }

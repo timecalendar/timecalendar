@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react-native"
 import type { BarcodeScanningResult } from "expo-camera"
 
-import type { CalendarImportFields } from "@/features/calendar-sources/data"
+import type {
+  AddOutcome,
+  CalendarImportFields,
+} from "@/features/calendar-sources/data"
 
 import {
   type QrImportController,
@@ -22,6 +25,7 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
+const ADDED: AddOutcome = { outcome: "added", calendarId: "srv-id" }
 const addCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 const complete = jest.fn()
 const openMethodChooser = jest.fn()
@@ -76,7 +80,7 @@ describe("useQrImportController", () => {
     })
     expect(addCalendarFromUrl).toHaveBeenCalledTimes(1)
 
-    await act(async () => invocation.resolve("added"))
+    await act(async () => invocation.resolve(ADDED))
 
     expect(result.current.phase).toBe("completed")
     expect(complete).toHaveBeenCalledTimes(1)
@@ -85,7 +89,7 @@ describe("useQrImportController", () => {
   })
 
   it("re-arms immediately after invalid input without recording", async () => {
-    addCalendarFromUrl.mockResolvedValueOnce("added")
+    addCalendarFromUrl.mockResolvedValueOnce(ADDED)
     const { result } = await renderController()
 
     await act(async () => {
@@ -184,7 +188,7 @@ describe("useQrImportController", () => {
         await unmount()
 
         await act(async () => {
-          if (settlement === "resolve") invocation.resolve("added")
+          if (settlement === "resolve") invocation.resolve(ADDED)
           else invocation.reject(new Error("late"))
         })
 

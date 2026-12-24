@@ -47,14 +47,14 @@ function useMissingSchoolAction(): StatusAction {
 export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { source, missingCalendar } = useLocalSearchParams<{
+  const { source, missingSubscription } = useLocalSearchParams<{
     source?: string
-    missingCalendar?: string
+    missingSubscription?: string
   }>()
-  const { setMissingCalendarId } = useImportDraft()
+  const { setMissingSubscriptionId } = useImportDraft()
   useEffect(() => {
-    if (missingCalendar) setMissingCalendarId(missingCalendar)
-  }, [missingCalendar, setMissingCalendarId])
+    if (missingSubscription) setMissingSubscriptionId(missingSubscription)
+  }, [missingSubscription, setMissingSubscriptionId])
   // Opened as the first screen of the onboarding Stack from outside the
   // welcome journey: calendar management's Add, Home's import callout or the
   // Calendar's import prompt. It is then a presented flow, closed (not popped)

@@ -100,6 +100,24 @@ function saveMissing(
 }
 
 /**
+ * The classes that the student sees through these calendars. When a hidden calendar
+ * comes with one of them, taking it would remove it from the screen.
+ */
+const readClassesShownBy = (
+  tx: Transaction,
+  calendars: readonly { id: string; visible: boolean }[],
+): ReadonlySet<string> => {
+  const shown = calendars.flatMap(({ id, visible }) => (visible ? [id] : []))
+  if (shown.length === 0) return new Set()
+  const rows = tx
+    .select({ uid: calendarEvents.uid })
+    .from(calendarEvents)
+    .where(inArray(calendarEvents.userCalendarId, shown))
+    .all()
+  return new Set(rows.map(({ uid }) => uid))
+}
+
+/**
  * The sync's local commit. The classes of the calendars that came back replace those
  * of the phone, and every other calendar keeps its own: no answer can empty a calendar
  * that is not in it. Without `answer`, the rows are the whole timetable.
@@ -118,19 +136,22 @@ export async function commitSync(
         id: userCalendars.id,
         token: userCalendars.token,
         unavailableSince: userCalendars.unavailableSince,
+        visible: userCalendars.visible,
       })
       .from(userCalendars)
       .all()
-    const active = new Set(held.map((calendar) => calendar.id))
-    const kept = answer
-      ? [...active].filter((id) => !answer.received.has(id))
-      : []
+    const isShown = new Map(held.map(({ id, visible }) => [id, visible]))
+    const kept = answer ? held.filter(({ id }) => !answer.received.has(id)) : []
     if (answer) saveMissing(tx, held, answer)
+    const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
-        rows.filter((row) => active.has(row.userCalendarId)),
-        kept,
+        rows.filter(({ userCalendarId, uid }) => {
+          const shown = isShown.get(userCalendarId)
+          return shown !== undefined && (shown || !shownClasses.has(uid))
+        }),
+        kept.map(({ id }) => id),
       ),
     }
   })
@@ -189,7 +210,7 @@ function replaceRows(
     .run()
   for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
     const chunk = unique.slice(i, i + INSERT_CHUNK_SIZE)
-    // A class that a kept calendar shares with one that came: the new one wins.
+    // A class that a kept calendar still shares with one that came: the new one wins.
     if (keptCalendars.length > 0)
       tx.delete(calendarEvents)
         .where(

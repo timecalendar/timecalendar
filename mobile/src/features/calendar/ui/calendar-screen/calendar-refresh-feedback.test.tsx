@@ -158,7 +158,11 @@ describe("useManualCalendarRefresh", () => {
     expect(sync).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      resolveSync({ status: "events-ready", metadata: "current" })
+      resolveSync({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(),
+      })
     })
     expect(result.current.isRefreshing).toBe(false)
     expect(result.current.updatedNoticeKey).toBe(1)

@@ -37,8 +37,11 @@ const SYMBOL_SIZE = 72
 export default function CalendarImportResultScreen() {
   useHoldOtaReload()
   const { t } = useTranslation()
-  const { phase: loadPhase, retry } = useCalendarImportResult()
-  const { outcome } = useLocalSearchParams<{ outcome?: string }>()
+  const { outcome, calendar } = useLocalSearchParams<{
+    outcome?: string
+    calendar?: string
+  }>()
+  const { phase: loadPhase, retry } = useCalendarImportResult(calendar)
   // The missing calendar came back by itself, with its classes: nothing was added, and
   // nothing failed for the student when this refresh does.
   const availableAgain = outcome === "availableAgain"

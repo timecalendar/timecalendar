@@ -5,6 +5,7 @@ import { AppState } from "react-native"
 
 import {
   addAgain,
+  getById,
   type UserCalendar,
   upsert,
 } from "@/features/calendar-sources/data/user-calendars"
@@ -85,7 +86,8 @@ it("a calendar added again gets its change alerts under its new id", async () =>
     found: new Set(["token-other"]),
     missing: new Set(["token-missing"]),
   })
-  await addAgain("missing", calendar("new"))
+  const { subscriptionId } = (await getById("missing"))!
+  await addAgain(subscriptionId!, calendar("new"))
   await settle()
   expect(registered.at(-1)?.toSorted()).toEqual(["new", "other"])
   await unmount()

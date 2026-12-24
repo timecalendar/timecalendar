@@ -524,7 +524,7 @@ describe("UserCalendarDetailScreen", () => {
   describe("of a calendar that the server no longer has", () => {
     const missing = () =>
       mockUseUserCalendars.mockReturnValue([
-        calendar({ unavailableSince: new Date() }),
+        calendar({ subscriptionId: "sub-1", unavailableSince: new Date() }),
       ])
     afterEach(async () => {
       await act(() => i18n.changeLanguage("en"))
@@ -575,8 +575,23 @@ describe("UserCalendarDetailScreen", () => {
       await fireEvent.press(screen.getByTestId("user-calendar-add-again"))
       expect(mockPush).toHaveBeenCalledWith({
         pathname: "/onboarding/school",
-        params: { source: "calendar-management", missingCalendar: "cal-1" },
+        params: {
+          source: "calendar-management",
+          missingSubscription: "sub-1",
+        },
       })
+    })
+
+    it("shows its name without a way to change it", async () => {
+      missing()
+      await render(<UserCalendarDetailScreen />)
+      expect(screen.queryByTestId("user-calendar-rename")).toBeNull()
+      const row = screen.getByTestId("user-calendar-name")
+      expect(row.props).toMatchObject({
+        accessibilityValue: { text: "ENSEEIHT" },
+      })
+      await fireEvent.press(row)
+      expect(screen.queryByTestId("user-calendar-rename-dialog")).toBeNull()
     })
 
     it("deletes it from this device", async () => {

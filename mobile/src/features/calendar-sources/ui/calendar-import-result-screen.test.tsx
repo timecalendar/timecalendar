@@ -9,7 +9,7 @@ import { hasActiveReloadHold } from "@/updates"
 import CalendarImportResultScreen from "./calendar-import-result-screen"
 import { useCalendarImportResult } from "./use-calendar-import-result"
 
-let mockParams: { outcome?: string } = {}
+let mockParams: { outcome?: string; calendar?: string } = {}
 jest.mock("expo-router", () => ({
   router: { dismissTo: jest.fn() },
   Stack: { Screen: jest.fn(() => null) },
@@ -41,6 +41,13 @@ describe("CalendarImportResultScreen", () => {
     expect(queryByRole("button")).toBeNull()
     expect(haptics.success).not.toHaveBeenCalled()
     expect(haptics.warning).not.toHaveBeenCalled()
+  })
+
+  it("waits for the calendar that was imported", async () => {
+    mockParams = { calendar: "imported" }
+    mockController.mockReturnValue({ phase: "loading", retry: jest.fn() })
+    await render(<CalendarImportResultScreen />)
+    expect(mockController).toHaveBeenLastCalledWith("imported")
   })
 
   it("is a terminal, headerless screen with the swipe back disabled", async () => {

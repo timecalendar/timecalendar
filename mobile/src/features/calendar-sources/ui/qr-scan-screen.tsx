@@ -64,8 +64,8 @@ export default function QrScanScreen() {
   const { t } = useTranslation()
   const camera = useLiveCameraPermission()
   const { permission, requestPermission } = camera
-  const { missingCalendarId } = useImportDraft()
-  const { addCalendarFromUrl } = useAddCalendar(missingCalendarId)
+  const { missingSubscriptionId } = useImportDraft()
+  const { addCalendarFromUrl } = useAddCalendar(missingSubscriptionId)
   const fields = useImportCreateFields()
   const legal = useProtectedImportRoute("qr", "/onboarding/qr-scan")
   const controller = useQrImportController({

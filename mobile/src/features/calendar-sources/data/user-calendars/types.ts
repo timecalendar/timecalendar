@@ -21,10 +21,12 @@ import {
 type UserCalendarRow = Omit<
   typeof userCalendars.$inferSelect,
   "color" | "fieldStates" | "serverName" | "subscriptionId" | "unavailableSince"
-> & { unavailableSince?: string | null }
+> & { subscriptionId?: string | null; unavailableSince?: string | null }
 
 export interface UserCalendar {
   id: string
+  /** Stays the same when the server gives the calendar another id. */
+  subscriptionId?: string | undefined
   token: string
   name: string
   schoolName: string | undefined
@@ -49,6 +51,7 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
     lastUpdatedAt: isoToDate(row.lastUpdatedAt),
     createdAt: isoToDate(row.createdAt),
     visible: row.visible,
+    ...(row.subscriptionId && { subscriptionId: row.subscriptionId }),
     ...(row.unavailableSince && {
       unavailableSince: isoToDate(row.unavailableSince),
     }),
@@ -59,6 +62,7 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
 export function calendarOnServer({
   visible: _visible,
   unavailableSince: _unavailableSince,
+  subscriptionId: _subscriptionId,
   ...calendar
 }: UserCalendar): CalendarOnServer {
   return {

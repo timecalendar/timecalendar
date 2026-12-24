@@ -11,12 +11,14 @@ import {
   eq,
   personalEvents,
   syncState,
+  syncStorage,
   userCalendars,
   writeStudentEdits,
 } from "@/db"
 import {
   addAgain,
   findAll,
+  nameToShare,
   remove,
   setVisible,
   upsert,
@@ -29,6 +31,7 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
+import { signIn } from "@/test-support/sync-memory"
 import {
   insertOldTask,
   insertPersonalEvent,
@@ -142,6 +145,8 @@ const missingIds = async () =>
     .filter(({ unavailableSince }) => unavailableSince)
     .map(({ id }) => id)
 
+const subscriptionOf = (id: string) => rowOf(id).subscriptionId!
+
 /** The phone holds these calendars, each with the class "<id>-old". */
 async function hold(...ids: string[]) {
   for (const id of ids) await upsert(calendar(id))
@@ -160,7 +165,7 @@ describe("a refresh that lacks a calendar", () => {
     await hold("a")
     await expect(
       refresh(refreshAnswer([], { missing: ["token-a"] })),
-    ).resolves.toEqual(READY)
+    ).resolves.toMatchObject(READY)
     expect(await missingIds()).toEqual(["a"])
     expect(classes()).toEqual({ a: ["a-old"] })
   })
@@ -174,7 +179,7 @@ describe("a refresh that lacks a calendar", () => {
           { missing: ["token-c"] },
         ),
       ),
-    ).resolves.toEqual(READY)
+    ).resolves.toMatchObject(READY)
     expect(await missingIds()).toEqual(["c"])
     expect(classes()).toEqual({
       a: ["a-new"],
@@ -202,7 +207,7 @@ describe("a refresh that lacks a calendar", () => {
     await hold("a", "b")
     await expect(
       refresh(refreshAnswer([sent("b", ["b-new"])], { unsaved: ["token-a"] })),
-    ).resolves.toEqual(READY)
+    ).resolves.toMatchObject(READY)
     expect(await missingIds()).toEqual([])
     expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
   })
@@ -213,13 +218,22 @@ describe("a refresh that lacks a calendar", () => {
     expect(classes()).toEqual({ b: ["b-new"] })
   })
 
-  it("classes that cannot be read are not an empty timetable", async () => {
-    await hold("a", "b")
-    const broken = sent("a", ["a-new"])
-    broken.events[0]!.startsAt = "nonsense"
-    await refresh(refreshAnswer([broken, sent("b", ["b-new"])]))
-    expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
-  })
+  it.each([
+    ["without a date", { startsAt: "nonsense" }],
+    ["that end before they start", { endsAt: "2027-01-12T08:00:00.000Z" }],
+    ["of a whole day that start at noon", { allDay: true }],
+  ])(
+    "classes %s are not an empty timetable, and one among others is left out",
+    async (_, fault) => {
+      await hold("a", "b")
+      const allBad = sent("a", ["a-new"])
+      const oneBad = sent("b", ["b-bad", "b-new"])
+      Object.assign(allBad.events[0]!, fault)
+      Object.assign(oneBad.events[0]!, fault)
+      await refresh(refreshAnswer([allBad, oneBad]))
+      expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+    },
+  )
 
   it.each([
     ["a request that fails", new Error("offline")],
@@ -242,6 +256,26 @@ describe("a refresh that lacks a calendar", () => {
     [
       "an answer with a calendar nobody asked for",
       refreshAnswer([sent("a", []), sent("b", []), sent("c", [])]),
+    ],
+    [
+      "an answer that gives a calendar the id of another",
+      refreshAnswer([
+        sent("a", []),
+        {
+          ...sent("b", []),
+          calendar: { ...sent("a", []).calendar, token: "token-b" },
+        },
+      ]),
+    ],
+    [
+      "an answer that gives a calendar an id the phone does not know",
+      refreshAnswer([
+        sent("a", []),
+        {
+          ...sent("b", []),
+          calendar: { ...sent("c", []).calendar, token: "token-b" },
+        },
+      ]),
     ],
   ])("%s marks and changes nothing", async (_, answer) => {
     await hold("a", "b")
@@ -268,18 +302,53 @@ describe("a refresh that lacks a calendar", () => {
     expect(classes()).toEqual({ a: ["a-old"], b: ["b-old"] })
   })
 
-  it("a class shared with a calendar that came is stored once, as it came", async () => {
-    await upsert(calendar("a"))
-    await upsert(calendar("b"))
-    await refresh(
-      refreshAnswer([sent("a", ["holiday", "a-old"]), sent("b", [])]),
-    )
+  // [is "a" shown, is "b" shown, who has the shared class]. "a" is missing, "b" came.
+  it.each([
+    [true, true, { a: ["a-old"], b: ["b-new", "shared"] }],
+    [true, false, { a: ["a-old", "shared"], b: ["b-new"] }],
+    [false, true, { a: ["a-old"], b: ["b-new", "shared"] }],
+    [false, false, { a: ["a-old"], b: ["b-new", "shared"] }],
+  ])(
+    "a class shared with one that came is stored once, where the student sees it (%s, %s)",
+    async (isAShown, isBShown, expected) => {
+      await upsert(calendar("a"))
+      await upsert(calendar("b"))
+      await refresh(
+        refreshAnswer([sent("a", ["shared", "a-old"]), sent("b", [])]),
+      )
+      await setVisible("a", isAShown)
+      await setVisible("b", isBShown)
+      await expect(
+        refresh(
+          refreshAnswer([sent("b", ["shared", "b-new"])], {
+            missing: ["token-a"],
+          }),
+        ),
+      ).resolves.toMatchObject(READY)
+      expect(classes()).toEqual(expected)
+    },
+  )
+
+  it("says which calendars came with their classes", async () => {
+    await hold("a", "b", "c", "d")
+    const broken = sent("b", ["b-new"])
+    broken.events[0]!.startsAt = "nonsense"
     await expect(
       refresh(
-        refreshAnswer([sent("b", ["holiday"])], { missing: ["token-a"] }),
+        refreshAnswer([sent("a", []), broken], {
+          missing: ["token-c"],
+          unsaved: ["token-d"],
+        }),
       ),
-    ).resolves.toEqual(READY)
-    expect(classes()).toEqual({ a: ["a-old"], b: ["holiday"] })
+    ).resolves.toEqual({ ...READY, received: new Set(["a"]) })
+  })
+
+  it("ignores what the answer says of a calendar nobody asked for", async () => {
+    await hold("a")
+    const answer = refreshAnswer([sent("a", ["a-new"])], { missing: ["other"] })
+    answer.statuses.push({ token: "another", status: "paused" })
+    await expect(refresh(answer)).resolves.toMatchObject(READY)
+    expect(classes()).toEqual({ a: ["a-new"] })
   })
 })
 
@@ -295,9 +364,9 @@ describe("a missing calendar added again", () => {
     await setVisible("a", false)
     const { subscriptionId } = rowOf("a")
 
-    await expect(addAgain("a", calendar("new", "Server name"))).resolves.toBe(
-      "added",
-    )
+    await expect(
+      addAgain(subscriptionId!, calendar("new", "Server name")),
+    ).resolves.toBe("added")
     expect(db.select().from(userCalendars).all()).toHaveLength(1)
     expect(rowOf("new")).toMatchObject({
       subscriptionId,
@@ -334,7 +403,7 @@ describe("a missing calendar added again", () => {
         details: { classUid: "a-old" },
       },
     ])
-    await addAgain("a", calendar("new"))
+    await addAgain(subscriptionOf("a"), calendar("new"))
     // The school uses other ids now: the class is found again through its copy.
     await refresh(refreshAnswer([sent("new", ["a-new"])]))
 
@@ -351,7 +420,7 @@ describe("a missing calendar added again", () => {
   it("ignores a late answer about the calendar it replaced", async () => {
     await lose("a")
     mockFetch.mockImplementationOnce(async () => {
-      await addAgain("a", calendar("new"))
+      await addAgain(subscriptionOf("a"), calendar("new"))
       return refreshAnswer([], { missing: ["token-a"] })
     })
     const { result } = await renderHook(() => useSyncCalendars(), {
@@ -365,16 +434,45 @@ describe("a missing calendar added again", () => {
   it("replaces nothing when the server has it again", async () => {
     await lose("a")
     await refresh(refreshAnswer([sent("a", ["a-new"])]))
-    await expect(addAgain("a", calendar("new"))).resolves.toBe("availableAgain")
+    await expect(addAgain(subscriptionOf("a"), calendar("new"))).resolves.toBe(
+      "availableAgain",
+    )
     expect((await findAll()).map(({ id }) => id)).toEqual(["a"])
     expect(classes()).toEqual({ a: ["a-new"] })
+  })
+
+  it("is one calendar when an old page imports it a second time", async () => {
+    await lose("a")
+    const subscriptionId = subscriptionOf("a")
+    await addAgain(subscriptionId, calendar("new"))
+    await expect(addAgain(subscriptionId, calendar("newer"))).resolves.toBe(
+      "availableAgain",
+    )
+    expect((await findAll()).map(({ id }) => id)).toEqual(["new"])
+  })
+
+  it("with an account, is one edit that waits, with the new calendar", async () => {
+    await lose("a")
+    await signIn()
+    await addAgain(subscriptionOf("a"), calendar("new", "Name a"))
+    const { queue, records } = await syncStorage.read("all")
+    const record = subscriptionOf("new")
+    expect(queue).toMatchObject([
+      { action: "create", kind: "calendar", record, fields: ["visible"] },
+    ])
+    // The link is read from here when the edit is sent.
+    expect(records).toMatchObject([
+      { record, calendar: { id: "new", token: "token-new" } },
+    ])
   })
 
   it("is a new calendar when the missing one was removed meanwhile", async () => {
     await lose("a")
     const { subscriptionId } = rowOf("a")
     await remove("a")
-    await expect(addAgain("a", calendar("new"))).resolves.toBe("added")
+    await expect(addAgain(subscriptionId!, calendar("new"))).resolves.toBe(
+      "added",
+    )
     expect(rowOf("new").subscriptionId).not.toBe(subscriptionId)
     expect(classes()).toEqual({})
   })
@@ -385,7 +483,7 @@ describe("a missing calendar added again", () => {
       refreshAnswer([sent("b", ["b-old"])], { missing: ["token-a"] }),
     )
     const before = rowOf("b").subscriptionId
-    await addAgain("a", calendar("b"))
+    await addAgain(subscriptionOf("a"), calendar("b"))
     expect(rowOf("b").subscriptionId).toBe(before)
     expect(await missingIds()).toEqual(["a"])
     expect(classes()).toEqual({ a: ["a-old"], b: ["b-old"] })
@@ -437,6 +535,47 @@ describe("the name of a calendar", () => {
       })
     },
   )
+
+  it.each(["on", "kept"] as const)(
+    "stays on the phone when the calendar is added again, with an account (%s)",
+    async (status) => {
+      await hold("a")
+      joinAccount(status)
+      rename()
+      await refresh(refreshAnswer([sent("a", [], "Server name")]))
+      await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(
+        "Server name",
+      )
+    },
+  )
+
+  it("is not sent when the name of the server is not known", async () => {
+    await hold("a")
+    joinAccount()
+    rename()
+    db.update(userCalendars).set({ serverName: null }).run()
+    await expect(nameToShare(subscriptionOf("a"))).resolves.toBeUndefined()
+  })
+
+  it("is sent without an account, where everyone has the same", async () => {
+    await hold("a")
+    rename()
+    await expect(nameToShare(subscriptionOf("a"))).resolves.toBe(nameOnPhone)
+  })
+
+  it("is not that of a refresh from before the calendar was added anew", async () => {
+    await hold("a")
+    mockFetch.mockImplementationOnce(async () => {
+      await remove("a")
+      await upsert(calendar("a", "New name"))
+      return refreshAnswer([sent("a", [], "Older name")])
+    })
+    const { result } = await renderHook(() => useSyncCalendars(), {
+      wrapper: queries.wrapper,
+    })
+    await act(async () => void (await result.current.sync()))
+    expect(rowOf("a").name).toBe("New name")
+  })
 
   it("is written once with an account, not at each refresh", async () => {
     await hold("a")

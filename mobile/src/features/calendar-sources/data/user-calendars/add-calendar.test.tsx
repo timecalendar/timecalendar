@@ -6,7 +6,6 @@ import { createTestQueryClient } from "@/test-support/query-client"
 
 import { type AddOutcome, useAddCalendar } from "./add-calendar"
 import * as repository from "./repository"
-import type { UserCalendar } from "./types"
 
 // The persist-wiring proof (D9): the token → resolve → upsert chain. Mocks at the
 // customFetch mutator seam (the designed seam — never the network; testing.md /
@@ -116,19 +115,19 @@ describe("useAddCalendar", () => {
   })
 
   it.each(["added", "availableAgain"] as const)(
-    "adds a missing calendar again under the name it has here: %s",
+    "adds a missing calendar again under the name that can be shared: %s",
     async (outcome) => {
       const name = "x".repeat(CALENDAR_NAME_MAX_LENGTH)
       jest
-        .spyOn(repository, "getById")
-        .mockResolvedValue({ name: `${name} too long` } as UserCalendar)
+        .spyOn(repository, "nameToShare")
+        .mockResolvedValue(`${name} too long`)
       const addAgain = jest
         .spyOn(repository, "addAgain")
         .mockResolvedValue(outcome)
       mockFetch
         .mockResolvedValueOnce({ token: "tok_123" })
         .mockResolvedValueOnce(dto)
-      const { result } = await renderHook(() => useAddCalendar("missing-id"), {
+      const { result } = await renderHook(() => useAddCalendar("sub-1"), {
         wrapper,
       })
 
@@ -140,13 +139,15 @@ describe("useAddCalendar", () => {
         )
       })
 
-      expect(added).toBe(outcome)
+      expect(added).toEqual(
+        outcome === "added" ? { outcome, calendarId: "srv-id" } : { outcome },
+      )
       const body = JSON.parse(
         mockFetch.mock.calls[0]?.[1].body as string,
       ) as Record<string, unknown>
       expect(body).toMatchObject({ name, schoolId: "school-1" })
       expect(addAgain).toHaveBeenCalledWith(
-        "missing-id",
+        "sub-1",
         expect.objectContaining({ id: "srv-id", token: "tok_123" }),
       )
       expect(mockUpsert).not.toHaveBeenCalled()

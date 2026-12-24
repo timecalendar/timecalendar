@@ -26,9 +26,9 @@ export interface ImportDraftValue {
   readonly setUnlistedInstitution: (schoolName: string) => void
   readonly setCalendarName: (name: string) => void
   readonly clearDraft: () => void
-  /** The calendar that the server no longer has, when this journey adds it again. */
-  readonly missingCalendarId?: string | undefined
-  readonly setMissingCalendarId: (id: string) => void
+  /** The subscription of a calendar that the server no longer has, when this journey adds it again. */
+  readonly missingSubscriptionId?: string | undefined
+  readonly setMissingSubscriptionId: (subscriptionId: string) => void
   readonly seedDevelopmentCompletion: (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -44,7 +44,7 @@ const NO_DRAFT: ImportDraftValue = {
   setUnlistedInstitution: noop,
   setCalendarName: noop,
   clearDraft: noop,
-  setMissingCalendarId: noop,
+  setMissingSubscriptionId: noop,
   seedDevelopmentCompletion: () => false,
 }
 
@@ -58,7 +58,7 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     initialImportJourneyState,
   )
   // Set by the first screen, for as long as this journey lasts.
-  const [missingCalendarId, setMissingCalendarId] = useState<string>()
+  const [missingSubscriptionId, setMissingSubscriptionId] = useState<string>()
   const setListedInstitution = (school: SchoolListItem) =>
     dispatch({ type: "set-listed", school })
   const setUnlistedInstitution = (schoolName: string) =>
@@ -82,8 +82,8 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     setUnlistedInstitution,
     setCalendarName,
     clearDraft,
-    missingCalendarId,
-    setMissingCalendarId,
+    missingSubscriptionId,
+    setMissingSubscriptionId,
     seedDevelopmentCompletion,
   }
   return (

@@ -57,9 +57,10 @@ interface FailedIcalAttempt {
 // already pastes into the field.
 export default function IcalUrlScreen() {
   const { t } = useTranslation()
-  const { missingCalendarId } = useImportDraft()
-  const { addCalendarFromUrl, isPending, isError } =
-    useAddCalendar(missingCalendarId)
+  const { missingSubscriptionId } = useImportDraft()
+  const { addCalendarFromUrl, isPending, isError } = useAddCalendar(
+    missingSubscriptionId,
+  )
   // Institution + programme come from the ephemeral journey draft, not from the
   // persisted school selection: a durable selection would attribute an import
   // made weeks later to a school the student is no longer importing from. The

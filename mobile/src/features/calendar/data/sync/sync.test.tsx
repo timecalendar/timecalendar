@@ -142,7 +142,10 @@ describe("useSyncCalendars", () => {
       { name: "CM", color: "#FF0000", icon: "book" },
     ])
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
-    expect(outcome).toEqual({ status: "events-ready", metadata: "current" })
+    expect(outcome).toMatchObject({
+      status: "events-ready",
+      metadata: "current",
+    })
   })
 
   it("is a no-op (no request) when there are no tokens", async () => {
@@ -288,7 +291,10 @@ describe("useSyncCalendars", () => {
       outcome = await result.current.sync()
     })
 
-    expect(outcome).toEqual({ status: "events-ready", metadata: "current" })
+    expect(outcome).toMatchObject({
+      status: "events-ready",
+      metadata: "current",
+    })
     expect(result.current.isError).toBe(false)
     const written = mockReplaceAll.mock.calls[0]?.[0]
     expect(written.map((row: { uid: string }) => row.uid)).toEqual(["ev-1"])
@@ -371,6 +377,7 @@ describe("useSyncCalendars", () => {
       expect(Object.keys(mockUpdateNames.mock.calls[0]?.[0][0])).toEqual([
         "id",
         "name",
+        "subscriptionId",
       ])
     })
 
@@ -394,7 +401,10 @@ describe("useSyncCalendars", () => {
       expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe(
         "calendar/sync-names",
       )
-      expect(outcome).toEqual({ status: "events-ready", metadata: "stale" })
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        metadata: "stale",
+      })
     })
   })
 

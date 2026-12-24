@@ -50,13 +50,13 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 // onboarding/draft).
 const mockSetListedInstitution = jest.fn()
 const mockSetCalendarName = jest.fn()
-const mockSetMissingCalendarId = jest.fn()
+const mockSetMissingSubscriptionId = jest.fn()
 jest.mock("@/features/onboarding", () => ({
   ...jest.requireActual("@/features/onboarding"),
   useImportDraft: () => ({
     setListedInstitution: mockSetListedInstitution,
     setCalendarName: mockSetCalendarName,
-    setMissingCalendarId: mockSetMissingCalendarId,
+    setMissingSubscriptionId: mockSetMissingSubscriptionId,
   }),
 }))
 jest.mock("expo-router", () => ({
@@ -133,7 +133,7 @@ beforeEach(() => {
   mockOffersSignIn.mockReturnValue(false)
   mockPush.mockClear()
   mockDismiss.mockClear()
-  mockSetMissingCalendarId.mockClear()
+  mockSetMissingSubscriptionId.mockClear()
   mockUseLocalSearchParams.mockReturnValue({})
   stackToolbarMock.reset()
 })
@@ -234,14 +234,14 @@ describe("SchoolPickerScreen", () => {
   it("remembers the missing calendar that this import adds again", async () => {
     mockUseSchools.mockReturnValue(ready([]))
     const { rerender } = await render(<SchoolPickerScreen />)
-    expect(mockSetMissingCalendarId).not.toHaveBeenCalled()
+    expect(mockSetMissingSubscriptionId).not.toHaveBeenCalled()
 
     mockUseLocalSearchParams.mockReturnValue({
       source: "calendar-management",
-      missingCalendar: "cal-1",
+      missingSubscription: "sub-1",
     })
     await rerender(<SchoolPickerScreen />)
-    expect(mockSetMissingCalendarId).toHaveBeenCalledWith("cal-1")
+    expect(mockSetMissingSubscriptionId).toHaveBeenCalledWith("sub-1")
   })
 
   it("renders a row per school with the subtitle context line", async () => {

@@ -127,7 +127,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 }))
 let mockImportFields: { name: string; schoolId?: string; schoolName?: string }
 let mockGuardState: ImportJourneyState | null = null
-let mockMissingCalendarId: string | undefined
+let mockMissingSubscriptionId: string | undefined
 const mockClearDraft = jest.fn()
 const mockDispatch = jest.fn()
 const mockImportDraftValue = () => {
@@ -180,7 +180,7 @@ const mockImportDraftValue = () => {
     state,
     draft: state.phase === "empty" ? null : state.draft,
     clearDraft: mockClearDraft,
-    missingCalendarId: mockMissingCalendarId,
+    missingSubscriptionId: mockMissingSubscriptionId,
     dispatch: mockDispatch,
   }
 }
@@ -197,6 +197,7 @@ const mockReplace = router.replace as jest.Mock
 const mockUseIsFocused = useIsFocused as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
+const ADDED: AddOutcome = { outcome: "added", calendarId: "srv-id" }
 const mockAddCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 
 function deferred<T>() {
@@ -211,12 +212,12 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks()
-  mockMissingCalendarId = undefined
+  mockMissingSubscriptionId = undefined
   mockGuardState = null
   mockImportFields = { name: "L3 Informatique", schoolId: "univeiffel" }
   mockCanDismiss.mockReturnValue(true)
   mockUseIsFocused.mockReturnValue(true)
-  mockAddCalendarFromUrl.mockResolvedValue("added")
+  mockAddCalendarFromUrl.mockResolvedValue(ADDED)
   mockUseAddCalendar.mockReturnValue({
     addCalendarFromUrl: mockAddCalendarFromUrl,
     reset: jest.fn(),
@@ -468,7 +469,10 @@ describe("QrScanScreen", () => {
     // Back can never return to this scanner (G3-C7). The onboarding provider
     // clears the draft when that unmounts it.
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
-    expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result")
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: "/calendar-import-result",
+      params: { calendar: "srv-id" },
+    })
     expect(queryByTestId("qr-scan-camera")).toBeNull()
     expect(mockClearDraft).not.toHaveBeenCalled()
     expect(mockBack).not.toHaveBeenCalled()
@@ -493,7 +497,10 @@ describe("QrScanScreen", () => {
       { name: "", schoolName: "" },
     )
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
-    expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result")
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: "/calendar-import-result",
+      params: { calendar: "srv-id" },
+    })
   })
 
   it("toggles the torch from the glass control with a selection haptic", async () => {
@@ -656,7 +663,7 @@ describe("QrScanScreen", () => {
       { name: "L3 Informatique", schoolId: "univeiffel" },
     )
 
-    await act(async () => retryAttempt.resolve("added"))
+    await act(async () => retryAttempt.resolve(ADDED))
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1))
     expect(mockClearDraft).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
@@ -709,7 +716,7 @@ describe("QrScanScreen", () => {
   it("starts a fresh scanner when returning from the method chooser", async () => {
     mockAddCalendarFromUrl
       .mockRejectedValueOnce(new Error("initial failure"))
-      .mockResolvedValueOnce("added")
+      .mockResolvedValueOnce(ADDED)
     const first = await render(<QrScanScreen />)
     await fireEvent.press(first.getByTestId("qr-scan-camera-simulate-scan"))
     await waitFor(() =>
@@ -794,7 +801,7 @@ describe("QrScanScreen", () => {
         await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
         await unmount()
         await act(async () => {
-          if (settlement === "resolve") attempt.resolve("added")
+          if (settlement === "resolve") attempt.resolve(ADDED)
           else attempt.reject(new Error("late failure"))
         })
 

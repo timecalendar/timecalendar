@@ -20,7 +20,12 @@ import { commitSync } from "./repository"
 import { tryDtoToRow } from "./types"
 
 export type CalendarSyncOutcome =
-  | { status: "events-ready"; metadata: "current" | "stale" }
+  | {
+      status: "events-ready"
+      metadata: "current" | "stale"
+      /** The ids of the calendars whose classes came. The others kept theirs. */
+      received: ReadonlySet<string>
+    }
   | { status: "no-calendars" }
   | { status: "failed"; reason: "remote-read" | "event-write" }
 
@@ -113,7 +118,11 @@ export function useSyncCalendars(): UseSyncCalendars {
 
   const runPass = async (): Promise<CalendarSyncOutcome> => {
     if (isScreenshotDemoActive()) {
-      return { status: "events-ready", metadata: "current" }
+      return {
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(),
+      }
     }
     try {
       const calendars = await findAllWithToken()
@@ -122,13 +131,13 @@ export function useSyncCalendars(): UseSyncCalendars {
 
       const answer = readRefreshAnswer(
         await mutateAsync({ data: { tokens } }),
-        tokens,
+        new Map(calendars.map(({ id, token }) => [token, id])),
       )
 
+      // Those whose classes can replace the ones of the phone.
+      const received = new Set<string>()
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
-        // Those whose classes can replace the ones of the phone.
-        const received = new Set<string>()
         let skipped = 0
         for (const { calendar, events } of answer.calendars) {
           const before = rows.length
@@ -158,24 +167,29 @@ export function useSyncCalendars(): UseSyncCalendars {
       void refreshNewestPage({ force: true })
 
       try {
-        const localNames = new Map(
-          calendars.map((calendar) => [calendar.id, calendar.name]),
+        const held = new Map(
+          calendars.map((calendar) => [calendar.id, calendar]),
         )
         // Every changed name in ONE transaction, after (and separate from) the
         // event commit: a failed rename never rolls the user's events back.
-        const renamed = answer.calendars
-          .map(({ calendar }) => ({ id: calendar.id, name: calendar.name }))
-          .filter(({ id, name }) => localNames.get(id) !== name)
+        const renamed = answer.calendars.flatMap(
+          ({ calendar: { id, name } }) => {
+            const asked = held.get(id)
+            return asked?.name === name
+              ? []
+              : [{ id, name, subscriptionId: asked?.subscriptionId }]
+          },
+        )
         if (renamed.length > 0) await updateUserCalendarNames(renamed)
       } catch (error) {
         recordUnknownError(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         recordRefreshFailure()
-        return { status: "events-ready", metadata: "stale" }
+        return { status: "events-ready", metadata: "stale", received }
       }
 
       recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-      return { status: "events-ready", metadata: "current" }
+      return { status: "events-ready", metadata: "current", received }
     } catch {
       // Token reads, remote fetches and unclear answers are recoverable. They never
       // enter the transactional replacement, so last-good offline rows remain intact.

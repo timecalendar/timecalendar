@@ -78,7 +78,10 @@ export function UserCalendarDetailScreen() {
   const addAgain = () =>
     router.push({
       pathname: "/onboarding/school",
-      params: { source: "calendar-management", missingCalendar: calendar.id },
+      params: {
+        source: "calendar-management",
+        missingSubscription: calendar.subscriptionId,
+      },
     })
   const deleteRow = (
     <NativeListRow
@@ -127,17 +130,27 @@ export function UserCalendarDetailScreen() {
           </>
         ) : null}
         <NativeListSection testID="user-calendar-details">
-          <NativeListRow
-            kind="action"
-            label={t("userCalendars.detail.name")}
-            value={name}
-            hint={t("userCalendars.rename.title")}
-            // A pencil marks the one editable row, apart from the read-only
-            // School value below it.
-            accessory="edit"
-            onPress={() => setRenaming(true)}
-            testID="user-calendar-rename"
-          />
+          {isMissing ? (
+            // A rename goes through the server, which no longer has it.
+            <NativeListRow
+              kind="value"
+              label={t("userCalendars.detail.name")}
+              value={name}
+              testID="user-calendar-name"
+            />
+          ) : (
+            <NativeListRow
+              kind="action"
+              label={t("userCalendars.detail.name")}
+              value={name}
+              hint={t("userCalendars.rename.title")}
+              // A pencil marks the one editable row, apart from the read-only
+              // School value below it.
+              accessory="edit"
+              onPress={() => setRenaming(true)}
+              testID="user-calendar-rename"
+            />
+          )}
           {calendar.schoolName ? (
             <NativeListRow
               kind="value"
