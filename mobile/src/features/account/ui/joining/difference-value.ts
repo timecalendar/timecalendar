@@ -1,0 +1,125 @@
+import type {
+  FieldDifference,
+  FieldsByKind,
+  Json,
+} from "@timecalendar/client-core/sync"
+import type { ParseKeys, TFunction } from "i18next"
+
+import {
+  type AppLocale,
+  formatEventDateRange,
+  formatFullDateTime,
+} from "@/features/calendar/data"
+import { SWATCH_NAME_KEYS } from "@/features/personal-events/ui/color-swatch-presets"
+import { SUBJECT_SWATCH_NAME_KEYS } from "@/features/subject-customization/ui/subject-palette"
+
+type FieldName = {
+  [K in keyof FieldsByKind]: keyof FieldsByKind[K]
+}[keyof FieldsByKind]
+
+/** The school's own title, the copy of a class and an order are never told. */
+const FIELD_KEYS: Readonly<
+  Record<Exclude<FieldName, "rawTitle" | "class" | "position">, ParseKeys>
+> = {
+  name: "account.joining.field.name",
+  visible: "account.joining.field.visible",
+  title: "account.joining.field.title",
+  color: "account.joining.field.color",
+  emoji: "account.joining.field.emoji",
+  note: "account.joining.field.note",
+  exam: "account.joining.field.exam",
+  hidden: "account.joining.field.hidden",
+  time: "account.joining.field.time",
+  location: "account.joining.field.location",
+  description: "account.joining.field.description",
+  text: "account.joining.field.text",
+  done: "account.joining.field.done",
+  owner: "account.joining.field.owner",
+}
+
+const COLOR_KEYS: Readonly<Record<string, ParseKeys>> = {
+  ...SWATCH_NAME_KEYS,
+  ...SUBJECT_SWATCH_NAME_KEYS,
+}
+
+export type ValueFormat = {
+  readonly t: TFunction
+  readonly locale: AppLocale
+  readonly zone: string
+  readonly uses24HourClock: boolean | null
+}
+
+export function getFieldName(field: string, t: TFunction): string {
+  const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
+  return t(names[field] ?? "account.joining.field.other")
+}
+
+type JsonObject = { readonly [name: string]: Json }
+
+const isObject = (value: Json | undefined): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+function readDate(value: Json | undefined): Date | null {
+  const date = new Date(typeof value === "string" ? value : Number.NaN)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function getTimeText(
+  time: JsonObject,
+  { locale, zone, uses24HourClock }: ValueFormat,
+): string | null {
+  const start = readDate(time["startsAt"])
+  const end = readDate(time["endsAt"])
+  if (!start || !end) return null
+  return formatEventDateRange(start, end, locale, false, zone, uses24HourClock)
+}
+
+/** The class a task belongs to. The name of an event is not in the value. */
+function getOwnerText(
+  { class: copy }: JsonObject,
+  { locale, zone, uses24HourClock }: ValueFormat,
+): string | null {
+  if (!isObject(copy) || typeof copy["title"] !== "string") return null
+  const start = readDate(copy["start"])
+  if (!start) return copy["title"]
+  const date = formatFullDateTime(start, locale, zone, uses24HourClock)
+  return `${copy["title"]}, ${date}`
+}
+
+/** One value as the student knows it from the other screens. */
+export function getValueText(
+  { field }: Pick<FieldDifference, "field">,
+  value: Json,
+  format: ValueFormat,
+): string {
+  const { t } = format
+  const other = t("account.joining.value.other")
+  if (value === null || value === "") return t("account.joining.value.empty")
+  if (field === "exam")
+    return value === "yes"
+      ? t("account.joining.value.exam")
+      : t("account.joining.value.notExam")
+  if (field === "color" && typeof value === "string") {
+    const name = COLOR_KEYS[value.toUpperCase()]
+    return name
+      ? t(name)
+      : t("account.joining.value.otherColor", { color: value })
+  }
+  if (typeof value === "boolean") {
+    if (field === "done")
+      return value
+        ? t("account.joining.value.done")
+        : t("account.joining.value.toDo")
+    return value === (field === "visible")
+      ? t("account.joining.value.shown")
+      : t("account.joining.value.hidden")
+  }
+  if (isObject(value)) {
+    const text =
+      field === "time"
+        ? getTimeText(value, format)
+        : getOwnerText(value, format)
+    return text ?? other
+  }
+  return typeof value === "string" ? value : other
+}

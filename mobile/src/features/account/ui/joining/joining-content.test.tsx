@@ -1,0 +1,239 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import type { JoinStep, SignInIdentity } from "@timecalendar/client-core/sync"
+import {
+  createStandInClient,
+  DIFFERENCES,
+  IDENTITIES,
+  SHEETS,
+  type StandInClient,
+} from "@timecalendar/client-core/sync/testing"
+import { router } from "expo-router"
+
+import { getJoining } from "@/features/account/data/joining"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
+
+import { DifferencesContent } from "./differences-content"
+import { JoiningContent } from "./joining-content"
+
+jest.mock("expo-router", () => ({
+  router: {
+    canDismiss: jest.fn(() => true),
+    dismiss: jest.fn(),
+    dismissTo: jest.fn(),
+    push: jest.fn(),
+    replace: jest.fn(),
+  },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+jest.mock("@/features/legacy-migration", () => ({
+  isLegacyMigrationPending: () => false,
+}))
+const mockSync = jest.fn()
+jest.mock("@/features/calendar/data", () => ({
+  ...jest.requireActual("@/features/calendar/data/format"),
+  useSyncCalendars: () => ({ sync: mockSync }),
+}))
+
+const mockRouter = jest.mocked(router)
+const RESULT = { contents: SHEETS.full.inAccount, differences: DIFFERENCES }
+const ASK = { step: "ask", sheet: SHEETS.full } as const satisfies JoinStep
+const COUNTS = "L3 Info, Anglais B2 · 14 personal events, 22 tasks"
+
+const namesOf = (client: StandInClient) => client.calls.map(([name]) => name)
+const settle = () =>
+  act(() => new Promise<void>((resolve) => setImmediate(resolve)))
+
+async function open({
+  joinStep = ASK,
+  identity = IDENTITIES.apple,
+  endsFirstLaunch = false,
+}: {
+  joinStep?: JoinStep
+  identity?: SignInIdentity | null
+  endsFirstLaunch?: boolean
+} = {}) {
+  const client = createStandInClient({ joinStep, joinResult: RESULT })
+  const view = await render(
+    <JoiningContent
+      client={client}
+      identity={identity}
+      endsFirstLaunch={endsFirstLaunch}
+    />,
+  )
+  return { client, view }
+}
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockRouter.canDismiss.mockReturnValue(true)
+  mockSync.mockResolvedValue({ status: "events-ready", metadata: "current" })
+})
+afterEach(() => stackToolbarMock.reset())
+
+describe("before the answer", () => {
+  it("only begins: it answers nothing and refreshes nothing", async () => {
+    const { client } = await open()
+    await settle()
+    expect(screen.getByTestId("joining-question-title")).toBeOnTheScreen()
+    expect(client.calls).toEqual([["beginJoin", IDENTITIES.apple]])
+    expect(mockSync).not.toHaveBeenCalled()
+  })
+
+  it("cancels with the button, then closes once", async () => {
+    const { client, view } = await open()
+    await settle()
+    await fireEvent.press(screen.getByTestId("joining-question-cancel"))
+    await view.unmount()
+    expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    expect(mockSync).not.toHaveBeenCalled()
+  })
+
+  it("cancels with the cross while the account is read", async () => {
+    const client = createStandInClient()
+    jest.spyOn(client, "beginJoin").mockReturnValue(new Promise(() => {}))
+    await render(<JoiningContent client={client} identity={IDENTITIES.apple} />)
+    expect(screen.getByTestId("joining-wait")).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }))
+    expect(namesOf(client)).toEqual(["cancelJoin"])
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("cancels when the sheet is swiped away", async () => {
+    const { client, view } = await open()
+    await settle()
+    await view.unmount()
+    expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
+  })
+
+  it("closes when nobody is signed in", async () => {
+    const { client } = await open({ identity: null })
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    expect(client.calls).toEqual([])
+  })
+})
+
+describe("after the answer", () => {
+  it("goes on when the sheet closes", async () => {
+    const { client, view } = await open()
+    await settle()
+    jest.spyOn(client, "answerJoin").mockReturnValue(new Promise(() => {}))
+    await fireEvent.press(screen.getByTestId("joining-question-add"))
+    expect(screen.getByTestId("joining-wait")).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+    await view.unmount()
+    expect(namesOf(client)).toEqual(["beginJoin"])
+    expect(getJoining(client).getState().step).toBe("answering")
+  })
+
+  it("counts only once the classes are here", async () => {
+    let finish = (_: { status: string }) => {}
+    mockSync.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { client } = await open()
+    await settle()
+    await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+    await settle()
+    expect(client.calls[1]).toEqual(["answerJoin", "doNotAdd"])
+    expect(screen.getByTestId("joining-end-loading")).toBeOnTheScreen()
+    expect(screen.queryByText(COUNTS)).toBeNull()
+
+    await act(() => finish({ status: "events-ready" }))
+    expect(screen.getByText(COUNTS)).toBeOnTheScreen()
+    expect(screen.queryByTestId("joining-end-loading")).toBeNull()
+    expect(mockSync).toHaveBeenCalledTimes(1)
+  })
+
+  it("gives no count when the school does not answer", async () => {
+    mockSync.mockResolvedValue({ status: "failed", reason: "remote-read" })
+    await open({ joinStep: { step: "done", result: RESULT } })
+    await settle()
+    expect(screen.getByTestId("joining-end-title")).toBeOnTheScreen()
+    expect(screen.queryByText(COUNTS)).toBeNull()
+    expect(screen.queryByTestId("joining-end-loading")).toBeNull()
+  })
+
+  it.each([
+    [false, "dismiss"],
+    [true, "dismissTo"],
+  ] as const)(
+    "leaves at the end (first launch: %s) with %s",
+    async (endsFirstLaunch, method) => {
+      await open({
+        joinStep: { step: "done", result: RESULT },
+        endsFirstLaunch,
+      })
+      await settle()
+      await fireEvent.press(screen.getByTestId("joining-end-done"))
+      expect(mockRouter[method]).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("opens the notifications in place of the sheet", async () => {
+    await open({ joinStep: { step: "done", result: RESULT } })
+    await settle()
+    await fireEvent.press(screen.getByTestId("joining-end-notifications"))
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    expect(mockRouter.push).toHaveBeenCalledWith("/notification-settings")
+  })
+
+  it("closes alone when there is nothing to tell", async () => {
+    const contents = SHEETS.bothEmpty.onDevice
+    await open({
+      joinStep: { step: "done", result: { contents, differences: [] } },
+    })
+    await settle()
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    expect(mockSync).not.toHaveBeenCalled()
+  })
+})
+
+it("tries again after a failure, also when the session was dropped", async () => {
+  const client = createStandInClient({
+    joinStep: { step: "failed", reason: "noSpace" },
+  })
+  const view = await render(
+    <JoiningContent client={client} identity={IDENTITIES.apple} />,
+  )
+  await settle()
+  await view.rerender(<JoiningContent client={client} identity={null} />)
+  expect(mockRouter.dismiss).not.toHaveBeenCalled()
+  await fireEvent.press(screen.getByTestId("joining-failed-retry"))
+  await settle()
+  expect(client.calls).toEqual([
+    ["beginJoin", IDENTITIES.apple],
+    ["beginJoin", IDENTITIES.apple],
+  ])
+})
+
+it("keeps the question when the session was dropped", async () => {
+  const { view, client } = await open()
+  await settle()
+  await view.rerender(<JoiningContent client={client} identity={null} />)
+  expect(screen.getByTestId("joining-question-title")).toBeOnTheScreen()
+})
+
+describe("the list of differences", () => {
+  it("shows both values of each field", async () => {
+    const { client } = await open({
+      joinStep: { step: "done", result: RESULT },
+    })
+    await settle()
+    await fireEvent.press(screen.getByTestId("joining-end-compare"))
+    expect(mockRouter.push).toHaveBeenCalledWith("/account/differences")
+
+    await render(<DifferencesContent client={client} />)
+    for (const text of [
+      "On this phone: Algèbre",
+      "In your account: Maths",
+      "On this phone: Other colour (#C2410C)",
+      "In your account: Other colour (#2F6FED)",
+    ])
+      expect(screen.getByText(text)).toBeOnTheScreen()
+  })
+
+  it("leaves when it opens alone", async () => {
+    mockRouter.canDismiss.mockReturnValue(false)
+    await render(<DifferencesContent client={createStandInClient()} />)
+    expect(mockRouter.replace).toHaveBeenCalledWith("/")
+  })
+})

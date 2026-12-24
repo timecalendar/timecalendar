@@ -26,17 +26,17 @@ const STOPPED = ["identity", "syncStopped", "lastSync", ...ALWAYS_LAST]
 
 it.each(
   Object.entries({
-    signedOut: ["signedOut"],
+    signedOut: ["joiningFailed", "signedOut"],
     joining: ["identity", "joining"],
     upToDate: RUNNING,
     waiting: RUNNING,
     offline: STOPPED,
     paused: STOPPED,
-    sessionEnded: STOPPED,
+    sessionEnded: ["joiningFailed", ...STOPPED],
     updateRequired: STOPPED,
-    notStarted: STOPPED,
+    notStarted: ["joiningFailed", ...STOPPED],
     itemsRefused: STOPPED,
-    accountDeleted: ["accountDeleted", "signedOut"],
+    accountDeleted: ["accountDeleted", "joiningFailed", "signedOut"],
     // An old browser tab. A phone has one session only.
     otherAccount: [],
   } satisfies Record<SyncStatus, string[]>),
@@ -54,7 +54,7 @@ it("counts as signed in every state that has the details of the sync", () => {
   )
 })
 
-it("shows a title and nothing else while the parts are empty", async () => {
+it("shows a title and the joining, while the other parts are empty", async () => {
   const client = createStandInClient()
   const view = await render(
     <AccountProvider
@@ -66,7 +66,11 @@ it("shows a title and nothing else while the parts are empty", async () => {
   expect(stackToolbarMock.screenOptions.title).toBe("Account and sync")
   for (const state of Object.values(STATES)) {
     await act(() => client.show({ state }))
-    expect(view.queryAllByText(/./)).toEqual([])
+    const isJoining = state.status === "joining"
+    expect(view.queryAllByText(/./)).toHaveLength(isJoining ? 1 : 0)
+    expect(view.queryAllByText("Your data is on its way")).toHaveLength(
+      isJoining ? 1 : 0,
+    )
   }
 })
 

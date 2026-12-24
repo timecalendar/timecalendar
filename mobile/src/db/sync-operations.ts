@@ -336,7 +336,9 @@ export function createSyncOperationWriter({
       // are on their way to the event that this one became.
       const { table, id } = KIND_TABLES[kind]
       tx.delete(table)
-        .where(eq(kind === "personalEvent" ? trimmedId(id) : id, record))
+        .where(
+          kind === "personalEvent" ? eq(trimmedId(id), record) : eq(id, record),
+        )
         .run()
     }
     tx.delete(syncUnknown).where(isUnknown(ref)).run()
