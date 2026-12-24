@@ -76,14 +76,14 @@ It is never sent to our server and never merged by itself. It can be part of the
 phone. The app erases it at the first start after 30 days, also
 on a phone restored from a backup. The sign-out screen offers to put it back. Putting it back happens after signing
 out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
-question again. It never changes the account.
+question again. It never changes the account. It ends the offers of this device, so it asks like "remove".
 
 ### Leaving
 
 | Action | On this device | In the account and elsewhere |
 | --- | --- | --- |
-| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back | Nothing changes |
-| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
+| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back. A text thrown away stays offered on this device and is not counted. | Nothing changes |
+| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting, refused, or a text thrown away by a deletion that this device still offers,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
 | Session ended by us or by Keycloak, on a phone or in a browser that keeps the account | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
 | The same, in a browser page that keeps nothing | The page empties itself and says how many edits were not sent ([D08](D08-web-session-and-storage.md)) | Nothing changes |
@@ -127,3 +127,6 @@ registration cannot write into the next session.
   task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
   [receipt](../delivery-receipt.md)
+- D04, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`

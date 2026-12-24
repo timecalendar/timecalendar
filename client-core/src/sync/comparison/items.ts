@@ -145,7 +145,14 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
     const own = known.filter((name) => has(item.fields, name))
     const required = requiredFieldsOf(item.kind)
     const creation = rows.find(isCreation)
-    if (!creation) {
+    // A creation that was refused waits for the student.
+    if (creation && creation.refused.length > 0) continue
+    // Added again, or accepted before a restore, it names only what it wrote. The
+    // rest was not typed then, so it goes without that time.
+    const isPart = required.some(
+      (name) => own.includes(name) && !creation?.fields.includes(name),
+    )
+    if (!creation || isPart) {
       const held = getHeldFields(rows)
       const names = own.filter(
         (name) => !held.has(name) || required.includes(name),
@@ -155,21 +162,11 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
         : []
       // Before the edits that wait: alone, they would be `incomplete`.
       const repair = plan.makeRepair(item, "create", names, refused)
-      plan.rows.set(key, [repair, ...rows])
-      continue
-    }
-    if (creation.refused.length > 0) continue
-    // An accepted creation names only what it wrote. The account that lost it
-    // needs the rest too, which this creation did not type.
-    const lacked = own.filter(
-      (name) => required.includes(name) && !creation.fields.includes(name),
-    )
-    if (lacked.length > 0) {
-      const fields = [...creation.fields, ...lacked]
-      plan.rows.set(
-        key,
-        rows.map((row) => (row === creation ? { ...row, fields } : row)),
+      const edits = rows.map((row) =>
+        row === creation ? { ...row, action: "set" as const } : row,
       )
+      plan.rows.set(key, [repair, ...edits])
+      continue
     }
     const held = getHeldFields(plan.rowsOf(key))
     for (const name of own)
