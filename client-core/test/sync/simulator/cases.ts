@@ -36,6 +36,8 @@ const SUBJECT = 5
 const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
+/** Of an event. */
+const exam = 4
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
@@ -1725,7 +1727,7 @@ const RULES: readonly Case[] = [
     },
   ),
   define(
-    "contract 7: the line of the task was closed: it stays readable, and restoring it loses nothing",
+    "contract 7: the line of the task was closed, and nothing is left of its event: the task comes back alone",
     script([EVENT, TASK], 2, [
       { ...type(1, "unseen"), kind: 1 },
       sync(1),
@@ -1738,7 +1740,7 @@ const RULES: readonly Case[] = [
       { a: "restoreOffer", d: 1, n: 0, closed: true },
       sync(1),
     ]),
-    { check: all(offersNothing(1), canRead(1, "unseen")) },
+    { check: all(offersNothing(1), holds("task", { text: "unseen" })) },
   ),
   define(
     "contract 7: the closed line of a task comes back with the event, when that one is offered",
@@ -3521,6 +3523,81 @@ const ADDED_AGAIN: readonly Case[] = [
   ),
 ]
 
+/** What the review of the finished engine found. */
+const REVIEWED: readonly Case[] = [
+  define(
+    "review: an account is deleted, and the answer comes after another tab joined the next one",
+    script(
+      [EVENT],
+      0,
+      [signIn(0), { a: "deleteAccount", d: 0, account: 1 }, sync(0)],
+      { signedIn: false, accounts: 2 },
+    ),
+    {
+      check: ({ accounts: [, next = []] }) =>
+        demand(next.length === 1, "the item in the next account", next),
+    },
+  ),
+  define(
+    "review: an answer is lost, then 501 edits offline, and the clock is changed before they leave",
+    script([EVENT], 1, [
+      type(0, "old"),
+      step(0, "loseAnswer"),
+      ...Array.from({ length: 501 }, () => edit(0)),
+      type(0, "last"),
+      clock(0, DAY),
+      sync(0),
+      sync(1),
+    ]),
+    { check: ends("personalEvent", "last") },
+  ),
+  define(
+    "review: the exam of an event goes back to automatic, on both devices",
+    script([EVENT], 1, [
+      edit(0, exam),
+      sync(0),
+      sync(1),
+      { a: "clear", d: 1, kind: 0, n: 0, field: exam },
+      sync(1),
+      sync(0),
+    ]),
+    { check: holds("personalEvent", { exam: null }) },
+  ),
+  define(
+    "restored: a text had lost to a slow request, a restore brings it back, and its item is deleted",
+    script([EVENT], 1, [
+      type(1, "wins, five minutes on the way"),
+      type(0, "loses"),
+      sync(0),
+      backUpServer,
+      slow(1, 1, 5, color),
+      sync(0),
+      remove(0),
+      restoreServer,
+    ]),
+    { accepts: ["delay"], check: offersNothing(0) },
+  ),
+  define(
+    "restored: a text had won over an earlier one, a restore takes it, and its item is deleted",
+    script(
+      [EVENT],
+      1,
+      [
+        type(1, "loses"),
+        type(0, "wins"),
+        backUpServer,
+        sync(0),
+        sync(1),
+        remove(2),
+        restoreServer,
+        sync(2),
+      ],
+      { devices: 3 },
+    ),
+    { check: offers(0, "personalEvent", 0, "wins") },
+  ),
+]
+
 /** Every script written by hand, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3530,4 +3607,5 @@ export const CASES: readonly Case[] = [
   ...GUARDS,
   ...FROM_RANDOM,
   ...ADDED_AGAIN,
+  ...REVIEWED,
 ]
