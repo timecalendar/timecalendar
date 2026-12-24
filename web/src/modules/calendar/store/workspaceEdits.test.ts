@@ -159,9 +159,11 @@ describe("refresh", () => {
 })
 
 describe("exam marks", () => {
+  // Without a date that can be read, a class is marked by its id alone.
   const course = (autoDetected: boolean) => ({
     uid: "ev-1",
     title: "Réseaux",
+    start: "",
     examResolution: { autoDetected },
   })
   const NONE = {
