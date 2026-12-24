@@ -29,8 +29,7 @@ const CLIENTS = {
     redirect_uri: "http://timecalendar.localhost/auth/callback",
   },
 }
-const TEST_REALM = /^timecalendar-test-(\d+)-/
-const DAY_MS = 86_400_000
+const TEST_REALM = /^timecalendar-test-/
 
 export const claims = (jwt) =>
   JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString())
@@ -77,12 +76,7 @@ export function realmFile() {
 
 /** A realm of your own with the same settings, without students. Remove it with `dropRealm`. */
 export async function createRealm({ accessSeconds, idleSeconds } = {}) {
-  for (const { realm } of await admin("GET", "?briefRepresentation=true")) {
-    const created = Number(TEST_REALM.exec(realm)?.[1])
-    // Left behind by a test that never finished.
-    if (Date.now() - created > DAY_MS) await dropRealm(realm).catch(() => {})
-  }
-  const realm = `timecalendar-test-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`
+  const realm = `timecalendar-test-${crypto.randomUUID().slice(0, 13)}`
   const file = realmFile()
   await admin("POST", "", {
     ...file,
@@ -106,9 +100,14 @@ export async function resetSharedRealm() {
   await admin("POST", "", realmFile())
 }
 
-/** A new student with a verified address and a password. */
+export const newAddress = () => `student-${crypto.randomUUID()}@example.test`
+
+/**
+ * A new student with a verified address and a password. A new student of Google
+ * or Apple needs none of this: `signIn` with a `newAddress()` makes the account.
+ */
 export async function createStudent({ realm = SHARED_REALM, email } = {}) {
-  const address = email ?? `student-${crypto.randomUUID()}@example.test`
+  const address = email ?? newAddress()
   const location = await admin("POST", `/${realm}/users`, {
     username: address,
     email: address,
@@ -304,11 +303,12 @@ async function main() {
     accessSeconds || idleSeconds
       ? await createRealm({ accessSeconds, idleSeconds })
       : SHARED_REALM
-  const email =
-    options.new || realm !== SHARED_REALM
-      ? (await createStudent({ realm, email: options.email })).email
-      : options.email
   const { password, method, client } = options
+  let { email } = options
+  if (options.new || realm !== SHARED_REALM) {
+    email ??= newAddress()
+    if (method === "password") await createStudent({ realm, email })
+  }
   const tokens = await signIn({ realm, email, password, method, client })
   console.log(JSON.stringify(tokens, null, 2))
 }

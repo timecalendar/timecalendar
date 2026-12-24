@@ -35,7 +35,7 @@ Results are written to `out/`. The ones in `results/` are from 2026-12-23.
 
 `04-linking`, `04b-idp-link` and `04c-attacker` also run against the local login
 server of `pnpm worker up`, with its own realm file. Run them from the repository.
-They write `out/` in the current folder:
+They write `out/` in the current folder, and remove their realms at the end:
 
 ```sh
 LOGIN_SERVER=local node docs/projects/cloud-sync/research/X04-keycloak-spike/scripts/04-linking.mjs
