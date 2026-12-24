@@ -83,6 +83,11 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
+After a restore of the server, one item can have two texts to offer: one that was thrown away before, or that the restore
+took and a device still shows, and the one of a new deletion. Nothing says which was typed last, so the device offers both,
+each in a line of its own with its own 30 days, and never one text in two lines. [Restaurer] on the earlier line creates
+an item of its own, the same on every device.
+
 Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
 ([D04](D04-joining-and-leaving.md)).
 
