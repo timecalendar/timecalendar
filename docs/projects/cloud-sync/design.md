@@ -443,7 +443,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - **Deletion is enforced by the schema:** the row of `account` is really deleted, and every table with an account
   column is erased by the foreign key. A test lists the tables and fails for a new one without it.
 - **A request names its account.** A browser tab or a phone that still holds the data of one person can never write
-  it into the account of the next one, nor receive that person's data.
+  it into the account of the next one, nor receive that person's data. Beside the account, the device keeps the
+  fingerprint of the login that joined it, only on the device, to say whose data it holds. It is erased with the memory
+  of the account.
 - **Addresses given for import** are checked before connecting and at each redirect. Private and internal
   addresses are refused, and the size is capped. This flaw exists today and is corrected before any
   account exists.

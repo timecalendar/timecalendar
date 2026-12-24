@@ -35,6 +35,7 @@ import {
   task,
   TASK,
 } from "./device"
+import { compare as realCompare } from "../../../src/sync/comparison"
 import { standInCompare } from "../simulator/compare"
 
 // Answers that come late, two tabs, and what an account does to a device when it
@@ -53,6 +54,12 @@ const readAccount =
     answers = others.length > 0 ? others : [first]
     return Promise.resolve(first)
   }
+
+const askStep = async (step: Promise<JoinStep>) => {
+  const answer = await step
+  if (answer.step !== "ask") throw new Error(`No sheet: ${answer.step}`)
+  return answer.sheet
+}
 
 const getDownload = async ({
   read,
@@ -670,11 +677,6 @@ describe("joining an account", () => {
     records: [live(task("of the account"), 3)],
     position: 3,
   })
-  const askStep = async (step: Promise<JoinStep>) => {
-    const answer = await step
-    if (answer.step !== "ask") throw new Error(`No sheet: ${answer.step}`)
-    return answer.sheet
-  }
 
   it("changes nothing until the answer, and nothing when it is cancelled", async () => {
     const device = await alone()
@@ -956,6 +958,84 @@ function makeSlow(storage: SyncStorage, steps: number): void {
 }
 
 // The website closes its database for the account on these.
+describe("whose data an erased account leaves", () => {
+  const SOMEBODY_ELSE = "b".repeat(32)
+  const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+
+  /** A restore erased the account that `PERSON` joined, and the device knows. */
+  const erased = async (person: string) => {
+    const device = await createDevice(joined({}, [event()]), {
+      compare: realCompare,
+      network: {
+        readAccount: readAccount(ok({ person, status: "none", account: null })),
+        startAccount: () =>
+          Promise.resolve(ok({ person, status: "open", account: again })),
+      },
+    })
+    device.answer(() => ({
+      status: "error",
+      code: "ACCOUNT_NOT_STARTED",
+      retryAfter: null,
+    }))
+    await device.client.syncNow()
+    expect(device.client.getState().status).toBe("notStarted")
+    return device
+  }
+
+  it("says it to somebody else, although the end of the session was never written", async () => {
+    const { client } = await erased(SOMEBODY_ELSE)
+    const sheet = await askStep(
+      client.beginJoin({ ...IDENTITY, person: SOMEBODY_ELSE }),
+    )
+    expect(sheet.isFromOtherAccount).toBe(true)
+  })
+
+  it.each([
+    ["who is still signed in", false],
+    ["who signed out and kept the data", true],
+  ])("does not say it to the student %s", async (_, isSignedOut) => {
+    const { client } = await erased(PERSON)
+    if (isSignedOut) await client.signOut("keep")
+    const sheet = await askStep(client.beginJoin(IDENTITY))
+    expect(sheet.isFromOtherAccount).toBe(false)
+  })
+
+  it("remembers who joins the next account", async () => {
+    const { answer, client, read } = await erased(SOMEBODY_ELSE)
+    await askStep(client.beginJoin({ ...IDENTITY, person: SOMEBODY_ELSE }))
+    expect((await read()).memory?.person).toBe(PERSON)
+    answer(page({ restores: [], position: 0, count: 0 }))
+    expect((await client.answerJoin("add")).step).toBe("done")
+    expect((await read()).memory).toMatchObject({
+      account: OTHER_ACCOUNT,
+      person: SOMEBODY_ELSE,
+    })
+  })
+
+  it("keeps the person after a restore, and forgets it with the data", async () => {
+    const { answer, client, read } = await createDevice(joined({}, [event()]), {
+      compare: realCompare,
+    })
+    answer(restart(EPOCH_B, []))
+    answer(
+      page({
+        epoch: EPOCH_B,
+        restores: [],
+        records: [live(event(), 5)],
+        position: 5,
+      }),
+    )
+    await client.syncNow()
+    expect((await read()).memory).toMatchObject({
+      epoch: EPOCH_B,
+      person: PERSON,
+    })
+    const { revision } = await client.prepareSignOut()
+    await client.signOut("remove", revision)
+    expect((await read()).memory).toBeNull()
+  })
+})
+
 describe("putting back what was there before the account", () => {
   const BEFORE = event({ title: "Before the account" })
   const createJoined = async (

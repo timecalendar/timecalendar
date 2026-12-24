@@ -42,6 +42,10 @@ this account only. Nothing is stored.
 A field that has another value on the device is a difference, not something the account lacks. It opens no sheet, and the
 last screen says it.
 
+"Another account" means another person: beside the account, the device keeps the fingerprint of the login that joined
+it, because a restore can give the same student an account with another number. This copy stays on the device and is
+erased with what the device remembers of the account.
+
 The account row is created by an explicit call when the student confirms, never by signing in and
 never by a sync. **That call names the person of the sheet,** by a fingerprint of the login. If somebody else signed in
 meanwhile, in another tab for example, nothing is read or created, joining stops, and the device keeps its data. The same
