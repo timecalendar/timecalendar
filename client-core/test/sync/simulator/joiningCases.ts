@@ -922,6 +922,21 @@ const offersThenErased: readonly Action[] = [
   restoreServer,
   sync(0),
 ]
+/** The account is erased, and a phone has nothing left but the text it offers. */
+const onlyAnOffer: readonly Action[] = [
+  add(0),
+  type(0, "v1"),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  sync(1),
+  type(1, "only in the offer"),
+  remove(0),
+  sync(0),
+  sync(1),
+  restoreServer,
+  sync(1),
+]
 
 export const OFFERS: readonly Case[] = [
   define(
@@ -984,6 +999,22 @@ export const OFFERS: readonly Case[] = [
     {
       accepts: ["restore"],
       check: all(ends("personalEvent", "left"), offersOnly(0, "open")),
+    },
+  ),
+  define(
+    "offers: a phone with nothing but an offer starts the erased account again",
+    apart([EVENT], [...onlyAnOffer, join(1, "add"), sync(1)]),
+    {
+      accepts: ["restore"],
+      check: all(isEmpty(0), offersOnly(1, "only in the offer")),
+    },
+  ),
+  define(
+    "offers: a phone with nothing but an offer joins the account started again",
+    apart([EVENT], [...onlyAnOffer, join(0, "add"), join(1, "add"), sync(1)]),
+    {
+      accepts: ["restore"],
+      check: all(isEmpty(0), offersOnly(1, "only in the offer")),
     },
   ),
   define(
