@@ -628,6 +628,19 @@ describe("[Do not add]", () => {
     expect(sent.count).toBe(1)
   })
 
+  it("is known without a sheet too, for a refusal given on an earlier one", async () => {
+    const emptied = item("subject", "emptied", { rawTitle: "Chimie" })
+    const { result, after } = await compareWith(
+      { records: [emptied] },
+      account(50, records),
+      { choice: "doNotAdd" },
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])
+    expect(after.setAside).toEqual({ savedAt: NOW })
+    expect(after.queue).toEqual([])
+  })
+
   it("leaves an empty phone before a new account", async () => {
     const { after } = await compareWith({ records: FULL_PHONE }, null, {
       choice: "doNotAdd",

@@ -115,6 +115,44 @@ describe("an item that the account deleted", () => {
     ])
   })
 
+  it("offers the last text of the account over one that is only sent back", async () => {
+    const compareRow = async (at: string | null) => {
+      const { after, result } = await compareWith(
+        {
+          records: [item("personalEvent", EVENT, DENTIST)],
+          queue: [row(event, "sent", ["title"], { at })],
+          memory: memory(),
+        },
+        account(55, [marker(event, 55, { ...DENTIST, title: "Kiné" })]),
+      )
+      expect(result.differences).toEqual([])
+      return after.offers.map(({ fields }) => fields["title"])
+    }
+    expect(await compareRow(null)).toEqual(["Kiné"])
+    expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
+  })
+
+  it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
+    const texts = [
+      marker(event, 45, DENTIST),
+      marker(task, 55, REPORT),
+      marker(eventTask, 56),
+    ]
+    const { after } = await compareWith(
+      { memory: memory({ position: 50 }) },
+      account(56, texts),
+    )
+    expect(after.offers).toEqual([offer(task, REPORT)])
+  })
+
+  it("offers nothing of the account to a phone that joins empty", async () => {
+    const { after } = await compareWith(
+      {},
+      account(56, [marker(task, 55, REPORT)]),
+    )
+    expect(after.offers).toEqual([])
+  })
+
   it("offers the text that the deletion had not seen", async () => {
     const other = { ...VITALE, text: "Demander une facture" }
     const { after } = await compareWith(

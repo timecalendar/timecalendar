@@ -98,7 +98,7 @@ const saveForm = (
   field,
   mode,
 })
-const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
+export const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,

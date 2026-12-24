@@ -653,6 +653,33 @@ describe("joining an account", () => {
     expect((await device.read()).queue).toHaveLength(2)
   })
 
+  it("keeps a refusal when the account changes and no sheet comes again", async () => {
+    const emptied = {
+      kind: "subject",
+      record: "emptied",
+      fields: { rawTitle: "Chimie" },
+    }
+    const device = await createDevice(
+      [
+        { do: "put", ...event() },
+        { do: "put", ...emptied },
+      ],
+      { network: { readAccount: readAccount(ok(OPEN)) } },
+    )
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    // Another device brought the same event meanwhile.
+    device.answer(
+      page({ restores: [], records: [live(event(), 41)], count: 1 }),
+    )
+    const step = await device.client.answerJoin("doNotAdd")
+    expect(step.step).toBe("done")
+    const { records, queue, setAside } = await device.read()
+    expect(records).toEqual([event()])
+    expect(queue).toEqual([])
+    expect(setAside).not.toBeNull()
+  })
+
   it("sets the data aside, and puts it back", async () => {
     const device = await alone()
     device.answer(inAccount)
