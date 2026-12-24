@@ -14,6 +14,9 @@ export type RecordedAnswer = {
   body?: unknown
 }
 
+/** An answer of today, with its body as it came. */
+export type Answer = RecordedAnswer & { text: string }
+
 /** One request an installed app sent, and the answer it got at that time. */
 export type Recording = { request: RecordedRequest; answer: RecordedAnswer }
 
@@ -28,14 +31,17 @@ const parse = (text: string): unknown => {
   }
 }
 
+const textOf = (headers: IncomingHttpHeaders, bytes: Buffer) =>
+  (headers["content-encoding"] === "gzip" ? gunzipSync(bytes) : bytes).toString(
+    "utf8",
+  )
+
 export const readAnswer = (
   status: number,
   headers: IncomingHttpHeaders,
   bytes: Buffer,
 ): RecordedAnswer => {
-  const text = (
-    headers["content-encoding"] === "gzip" ? gunzipSync(bytes) : bytes
-  ).toString("utf8")
+  const text = textOf(headers, bytes)
   return {
     status,
     headers: Object.fromEntries(
@@ -85,10 +91,13 @@ export const sendRaw = (
 export const send = async (
   url: string,
   request: RecordedRequest,
-): Promise<RecordedAnswer> => {
+): Promise<Answer> => {
   const body = Buffer.from(
     request.body === undefined ? "" : JSON.stringify(request.body),
   )
   const answer = await sendRaw(url, request, body)
-  return readAnswer(answer.status, answer.headers, answer.body)
+  return {
+    ...readAnswer(answer.status, answer.headers, answer.body),
+    text: textOf(answer.headers, answer.body),
+  }
 }

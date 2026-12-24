@@ -1,5 +1,6 @@
 import {
   fields,
+  identity,
   InstalledVersion,
   maybe,
   neverFilled,
@@ -11,9 +12,9 @@ import {
  * holds only the fields its code uses.
  */
 const changedLesson = fields({
-  uid: "text",
-  title: "text",
-  startsAt: "date",
+  uid: identity("text"),
+  title: identity("text"),
+  startsAt: identity("date"),
   endsAt: "date",
   location: maybe("text"),
 })
@@ -28,8 +29,32 @@ const guideImage = fields({
   caption: neverFilled("text"),
 })
 
+const GUIDES = "GET /v1/export-guides"
+const LONGEST_GUIDES = 512 * 1024
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const phone400: InstalledVersion = {
   name: "phone-4.0.0",
+  // `parseBody` of `mobile/src/api/mutator.ts`, for every route.
+  refuses: (route, { status, headers, text }) => {
+    const isSuccess = status >= 200 && status < 300
+    if (isSuccess && /\btext\/html\b/i.test(headers["content-type"] ?? ""))
+      return `the answer is HTML (header Content-Type): ${text.slice(0, 80)}`
+    if (text === "") return undefined
+    if (route === GUIDES && Buffer.byteLength(text) > LONGEST_GUIDES)
+      return `the body is longer than ${LONGEST_GUIDES} bytes`
+    if ((isSuccess || route === GUIDES) && !isJson(text))
+      return `the body is neither empty nor JSON: ${text.slice(0, 80)}`
+    return undefined
+  },
   routes: {
     "GET /schools": {
       answer: fields({
@@ -69,7 +94,7 @@ const phone400: InstalledVersion = {
         ],
       }),
     },
-    "GET /v1/export-guides": {
+    [GUIDES]: {
       exactStatus: true,
       headers: { etag: "strong", "content-language": "same" },
       answer: fields({
@@ -101,7 +126,7 @@ const phone400: InstalledVersion = {
     "POST /calendars": { answer: fields({ token: "text" }) },
     "GET /calendars/by-token/{token}": {
       answer: fields({
-        id: "text",
+        id: identity("text"),
         token: "text",
         name: "text",
         schoolName: maybe("text"),
@@ -115,16 +140,16 @@ const phone400: InstalledVersion = {
     "POST /calendars/sync": {
       answer: [
         fields({
-          calendar: fields({ id: "text", name: "text" }),
+          calendar: fields({ id: identity("text"), name: "text" }),
           events: [
             fields({
-              uid: "text",
-              title: "text",
+              uid: identity("text"),
+              title: identity("text"),
               // Kept as it comes: a new type does not break this version.
               type: "text",
               color: "text",
               groupColor: "text",
-              startsAt: "date",
+              startsAt: identity("date"),
               endsAt: "date",
               exportedAt: "date",
               allDay: "yes or no",

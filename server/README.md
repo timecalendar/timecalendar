@@ -214,7 +214,9 @@ version, the requests that the app's own code sent and the answers it got. The
 test `installed-versions.test.ts` sends the requests again to the server of each
 commit, and reads the answers like the app does. A field that the app needs fails
 when it is gone, null or of another type, and the failure names it. A new field
-is fine.
+is fine. An app keeps notes, hidden classes and exam marks under the id, the title
+and the start of a class: the test also fails when a class of the recording is not
+in the answer any more under the same three values.
 
 | Version         | App                  | Its code       |
 | --------------- | -------------------- | -------------- |
@@ -241,8 +243,10 @@ comparison of the documents: see [the released API](../openapi/released/README.m
 
 ### Add the recordings of a new version
 
-Do it before each release of the phone app, on the commit you release. When the
-version was already recorded but not released yet, record it again.
+Do it before each release of the phone app, on the commit you release. The
+recorder refuses a version that already has recordings, because they are the proof
+of what a released app got. When that version is not released yet, record it again
+with `RECORD_AGAIN=1`.
 
 1. Start the recorder, with the test database (`docker compose up -d postgres redis`,
    then as for the other tests of the server). The name is `phone-` and the
@@ -268,7 +272,9 @@ version was already recorded but not released yet, record it again.
 
 3. Copy `reads.ts` of the version before to the new folder. Change its name, and
    its fields when the app reads others: follow the answer in the code of the app.
-   `maybe` is a field that may be null or absent. `neverFilled` is one that the
+   `identity` is a field under which the app keeps something of its own, and
+   `refuses` is what the app does with a body before it reads a field. `maybe` is
+   a field that may be null or absent. `neverFilled` is one that the
    invented data never fills. Prefer to fill it in `world.ts`.
 4. Add the version to the list in `installed-versions.test.ts`, and run it:
 
@@ -280,7 +286,7 @@ version was already recorded but not released yet, record it again.
 5. Read the new files before you commit them: no real name, address, key or token.
 
 The Flutter app gets no new version. To record it again, start the recorder with
-`INSTALLED_VERSION=flutter-3.1.0`, then, from the root of the repository:
+`INSTALLED_VERSION=flutter-3.1.0` and `RECORD_AGAIN=1`, then, from the root of the repository:
 
 ```sh
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/repo \
