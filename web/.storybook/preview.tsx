@@ -17,8 +17,20 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    language: {
+      description: "Language",
+      toolbar: {
+        title: "Language",
+        icon: "globe",
+        items: [
+          { value: "fr", title: "Français" },
+          { value: "en", title: "English" },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { scheme: "light" },
+  initialGlobals: { scheme: "light", language: "fr" },
   parameters: {
     layout: "centered",
     a11y: { test: "error" },

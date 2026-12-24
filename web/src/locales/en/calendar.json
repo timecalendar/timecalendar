@@ -116,7 +116,8 @@
     "tp2": "Lab",
     "project": "Project",
     "exam": "Exam",
-    "class": "Class"
+    "class": "Class",
+    "personal": "Personal"
   },
   "event": {
     "canceled": "Canceled",
@@ -233,6 +234,57 @@
     "forward": "Go to the week of {date}"
   },
   "nextCourse": "Next class",
+  "personalEvents": {
+    "groupName": "Personal events",
+    "new": "New event",
+    "next": "Next event",
+    "noCalendar": "Your timetable only has your personal events.",
+    "addCalendar": "Add a calendar",
+    "copyPlace": "Copy the location",
+    "copyPlaceLabel": "Copy the location {place}",
+    "placeCopied": "Location copied",
+    "edit": "Edit",
+    "remove": "Delete",
+    "undo": "Undo",
+    "added": "Event added",
+    "changed": "Event changed",
+    "removed": "Event deleted",
+    "form": {
+      "newTitle": "New event",
+      "editTitle": "Edit event",
+      "title": "Title",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "color": "Color",
+      "currentColor": "Current color",
+      "location": "Location",
+      "description": "Notes",
+      "cancel": "Cancel",
+      "save": "Save",
+      "titleRequired": "A title is required.",
+      "endBeforeStart": "The end must be after the start.",
+      "dateMissing": "Enter a date and a time.",
+      "goneHelp": "This event no longer exists. Save it to add it again."
+    },
+    "discard": {
+      "title": "Discard changes?",
+      "body": "Your changes to this event will be lost.",
+      "keep": "Keep editing",
+      "confirm": "Discard changes"
+    },
+    "colors": {
+      "pink": "Pink",
+      "purple": "Purple",
+      "indigo": "Indigo",
+      "lightBlue": "Light blue",
+      "teal": "Teal",
+      "green": "Green",
+      "orange": "Orange",
+      "brown": "Brown"
+    }
+  },
   "miniMonth": {
     "previous": "Previous month",
     "next": "Next month"
@@ -386,6 +438,10 @@
     "ical": {
       "title": "Import an iCal link",
       "description": "Paste the .ics link exported from your student portal."
+    },
+    "event": {
+      "title": "Create an event",
+      "description": "Note a study session or an appointment, even without a calendar."
     },
     "preview": {
       "algorithms": {

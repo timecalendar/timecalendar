@@ -1,0 +1,115 @@
+import type { EventFields } from "@timecalendar/client-core/events"
+import { beforeEach, describe, expect, it } from "vitest"
+import { openTestWorkspace } from "../testing/workspace"
+import { useWorkspaceStore, workspaceActions } from "./calendarStore"
+import type { WorkspaceBackend } from "./workspaceBackend"
+import { changePersonalEvent, removePersonalEvent } from "./workspaceEdits"
+import { writeWorkspace } from "./workspaceWriter"
+
+const fields: EventFields = {
+  title: "Dentiste",
+  color: "#E91E63",
+  time: {
+    startsAt: new Date("2026-12-14T08:30:00.000Z"),
+    endsAt: new Date("2026-12-14T09:00:00.000Z"),
+  },
+  location: "Centre-ville",
+  description: null,
+}
+
+let otherTab: WorkspaceBackend
+beforeEach(async () => {
+  otherTab = await openTestWorkspace()
+})
+
+const rows = () => useWorkspaceStore.getState().personalEvents
+const add = async () => {
+  const saved = await workspaceActions.addPersonalEvent(fields)
+  if (!saved) throw new Error("Not saved")
+  return { id: saved.value, undo: saved.undo }
+}
+
+describe("the student's own events", () => {
+  it("are added without a calendar, and an undo takes them back", async () => {
+    const { id, undo } = await add()
+    expect(rows()).toEqual([
+      {
+        id,
+        title: "Dentiste",
+        color: "#E91E63",
+        time: {
+          start: "2026-12-14T08:30:00.000Z",
+          end: "2026-12-14T09:00:00.000Z",
+        },
+        location: "Centre-ville",
+      },
+    ])
+    await undo()
+    expect(rows()).toEqual([])
+  })
+
+  it("change in the given fields only, in two tabs at once", async () => {
+    const { id } = await add()
+    const changed = await workspaceActions.changePersonalEvent(id, {
+      title: "Orthodontiste",
+      location: null,
+    })
+    await writeWorkspace(
+      otherTab,
+      changePersonalEvent(id, { color: "#4CAF50", description: "À jeun" }),
+    )
+    expect(changed?.value).toBe(true)
+    expect(rows()).toMatchObject([
+      {
+        title: "Orthodontiste",
+        location: null,
+        color: "#4CAF50",
+        description: "À jeun",
+      },
+    ])
+    await changed?.undo()
+    expect(rows()).toMatchObject([
+      {
+        title: "Dentiste",
+        location: "Centre-ville",
+        color: "#4CAF50",
+        description: "À jeun",
+      },
+    ])
+  })
+
+  it("come back as the other tab left them when a removal is undone", async () => {
+    const { id } = await add()
+    await writeWorkspace(
+      otherTab,
+      changePersonalEvent(id, { title: "Orthodontiste" }),
+    )
+    const removed = await workspaceActions.removePersonalEvent(id)
+    expect(rows()).toEqual([])
+    await removed?.undo()
+    expect(rows()).toMatchObject([
+      { id, title: "Orthodontiste", location: "Centre-ville" },
+    ])
+  })
+
+  it("stay when their addition is undone after an edit elsewhere", async () => {
+    const { id, undo } = await add()
+    await writeWorkspace(
+      otherTab,
+      changePersonalEvent(id, { title: "Orthodontiste" }),
+    )
+    await undo()
+    expect(rows()).toMatchObject([{ id, title: "Orthodontiste" }])
+  })
+
+  it("say so when another tab removed them", async () => {
+    const { id } = await add()
+    await writeWorkspace(otherTab, removePersonalEvent(id))
+    const changed = await workspaceActions.changePersonalEvent(id, {
+      title: "Orthodontiste",
+    })
+    const removed = await workspaceActions.removePersonalEvent(id)
+    expect([changed?.value, removed?.value]).toEqual([false, false])
+    expect(rows()).toEqual([])
+  })
+})

@@ -40,14 +40,17 @@ export function WorkspaceDialogs({
   onHidden,
 }: WorkspaceDialogsProps) {
   const { addDialog } = dialogs
+  const selectedClass = selection.selectedEvent?.personalId
+    ? null
+    : selection.selectedEvent
   return (
     <>
       <EventDetailSheet
         editable
-        event={selection.selectedEvent}
+        event={selectedClass}
         open={selection.open}
         onClose={selection.closeEvent}
-        occurrenceCount={subjects.occurrencesOf(selection.selectedEvent)}
+        occurrenceCount={subjects.occurrencesOf(selectedClass)}
         onCustomizeSubject={subjects.editSubjectOf}
         onHidden={onHidden}
       />

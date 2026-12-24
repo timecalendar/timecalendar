@@ -1,0 +1,291 @@
+{
+  "forms": [
+    {
+      "name": "a title and one hour",
+      "values": { "title": "Dentiste" },
+      "errors": [],
+      "saved": { "title": "Dentiste" }
+    },
+    {
+      "name": "every field, trimmed",
+      "values": {
+        "title": "  Révisions  ",
+        "color": "#3F51B5",
+        "location": "\tBibliothèque ",
+        "description": "\n Chapitres 1 à 3\n\nApporter les fiches \n"
+      },
+      "errors": [],
+      "saved": {
+        "title": "Révisions",
+        "color": "#3F51B5",
+        "location": "Bibliothèque",
+        "description": "Chapitres 1 à 3\n\nApporter les fiches"
+      }
+    },
+    {
+      "name": "a blank place and blank notes, saved as nothing",
+      "values": { "title": "Sport", "location": "   ", "description": "\n" },
+      "errors": [],
+      "saved": { "title": "Sport", "location": null, "description": null }
+    },
+    {
+      "name": "no title",
+      "values": { "title": "" },
+      "errors": ["titleRequired"]
+    },
+    {
+      "name": "a title of spaces",
+      "values": { "title": " \t " },
+      "errors": ["titleRequired"]
+    },
+    {
+      "name": "a title of a no-break space",
+      "values": { "title": "\u00a0" },
+      "errors": ["titleRequired"]
+    },
+    {
+      "name": "a title of an invisible character, which trimming keeps",
+      "values": { "title": "\u200b" },
+      "errors": [],
+      "saved": { "title": "\u200b" }
+    },
+    {
+      "name": "an end at the start",
+      "values": {
+        "title": "Train",
+        "startsAt": "2026-12-15T09:00:00.000Z",
+        "endsAt": "2026-12-15T09:00:00.000Z"
+      },
+      "errors": ["endBeforeStart"]
+    },
+    {
+      "name": "an end before the start",
+      "values": {
+        "title": "Train",
+        "startsAt": "2026-12-15T09:00:00.000Z",
+        "endsAt": "2026-12-15T08:00:00.000Z"
+      },
+      "errors": ["endBeforeStart"]
+    },
+    {
+      "name": "both errors at once",
+      "values": {
+        "title": " ",
+        "startsAt": "2026-12-15T09:00:00.000Z",
+        "endsAt": "2026-12-14T10:00:00.000Z"
+      },
+      "errors": ["titleRequired", "endBeforeStart"]
+    },
+    {
+      "name": "one minute",
+      "values": {
+        "title": "Appel",
+        "startsAt": "2026-12-15T09:00:00.000Z",
+        "endsAt": "2026-12-15T09:01:00.000Z"
+      },
+      "errors": [],
+      "saved": { "title": "Appel" }
+    },
+    {
+      "name": "past midnight in Paris",
+      "values": {
+        "title": "Soirée",
+        "startsAt": "2026-12-15T21:00:00.000Z",
+        "endsAt": "2026-12-16T01:00:00.000Z"
+      },
+      "errors": [],
+      "saved": { "title": "Soirée" }
+    },
+    {
+      "name": "two weeks",
+      "values": {
+        "title": "Stage",
+        "startsAt": "2026-12-14T08:00:00.000Z",
+        "endsAt": "2026-12-28T16:00:00.000Z"
+      },
+      "errors": [],
+      "saved": { "title": "Stage" }
+    },
+    {
+      "name": "over the hour that Paris skips in March",
+      "values": {
+        "title": "Garde",
+        "startsAt": "2026-03-29T00:30:00.000Z",
+        "endsAt": "2026-03-29T01:30:00.000Z"
+      },
+      "errors": [],
+      "saved": { "title": "Garde" }
+    },
+    {
+      "name": "over the hour that Paris repeats in October",
+      "values": {
+        "title": "Garde",
+        "startsAt": "2026-10-25T00:30:00.000Z",
+        "endsAt": "2026-10-25T01:30:00.000Z"
+      },
+      "errors": [],
+      "saved": { "title": "Garde" }
+    },
+    {
+      "name": "a colour that is not offered",
+      "values": { "title": "Club", "color": "#123ABC" },
+      "errors": [],
+      "saved": { "title": "Club", "color": "#123ABC" }
+    }
+  ],
+  "longTexts": [
+    { "field": "title", "length": 501 },
+    { "field": "location", "length": 501 },
+    { "field": "description", "length": 10001 }
+  ],
+  "newEvents": [
+    {
+      "name": "to the next half hour",
+      "now": "2026-12-15T13:37:12.345Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 60,
+      "startsAt": "2026-12-15T14:00:00.000Z",
+      "endsAt": "2026-12-15T15:00:00.000Z"
+    },
+    {
+      "name": "a half hour as it is",
+      "now": "2026-12-15T13:30:00.000Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 60,
+      "startsAt": "2026-12-15T13:30:00.000Z",
+      "endsAt": "2026-12-15T14:30:00.000Z"
+    },
+    {
+      "name": "one millisecond after a half hour",
+      "now": "2026-12-15T13:30:00.001Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 60,
+      "startsAt": "2026-12-15T14:00:00.000Z",
+      "endsAt": "2026-12-15T15:00:00.000Z"
+    },
+    {
+      "name": "past midnight in Paris",
+      "now": "2026-12-15T22:45:00.000Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 60,
+      "startsAt": "2026-12-15T23:00:00.000Z",
+      "endsAt": "2026-12-16T00:00:00.000Z"
+    },
+    {
+      "name": "on a clock that is 45 minutes off",
+      "now": "2026-12-15T08:20:00.000Z",
+      "zone": "Asia/Kathmandu",
+      "offsetMinutes": 345,
+      "startsAt": "2026-12-15T08:45:00.000Z",
+      "endsAt": "2026-12-15T09:45:00.000Z"
+    },
+    {
+      "name": "just before Paris skips an hour",
+      "now": "2026-03-29T00:40:00.000Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 60,
+      "startsAt": "2026-03-29T01:00:00.000Z",
+      "endsAt": "2026-03-29T02:00:00.000Z"
+    },
+    {
+      "name": "just before Paris repeats an hour",
+      "now": "2026-10-25T00:40:00.000Z",
+      "zone": "Europe/Paris",
+      "offsetMinutes": 120,
+      "startsAt": "2026-10-25T01:00:00.000Z",
+      "endsAt": "2026-10-25T02:00:00.000Z"
+    }
+  ],
+  "startMoves": [
+    {
+      "name": "the end follows, and keeps the duration",
+      "startsAt": "2026-12-15T09:00:00.000Z",
+      "endsAt": "2026-12-15T10:30:00.000Z",
+      "movedTo": "2026-12-17T14:00:00.000Z",
+      "newEndsAt": "2026-12-17T15:30:00.000Z"
+    },
+    {
+      "name": "the end follows to an earlier start",
+      "startsAt": "2026-12-15T09:00:00.000Z",
+      "endsAt": "2026-12-15T10:00:00.000Z",
+      "movedTo": "2026-12-15T07:00:00.000Z",
+      "newEndsAt": "2026-12-15T08:00:00.000Z"
+    },
+    {
+      "name": "the duration is real time when Paris skips an hour",
+      "startsAt": "2026-03-28T00:30:00.000Z",
+      "endsAt": "2026-03-28T02:30:00.000Z",
+      "movedTo": "2026-03-29T00:30:00.000Z",
+      "newEndsAt": "2026-03-29T02:30:00.000Z"
+    },
+    {
+      "name": "an end before the start stays",
+      "startsAt": "2026-12-15T09:00:00.000Z",
+      "endsAt": "2026-12-15T08:00:00.000Z",
+      "movedTo": "2026-12-15T07:00:00.000Z",
+      "newEndsAt": "2026-12-15T08:00:00.000Z"
+    },
+    {
+      "name": "an end at the start stays",
+      "startsAt": "2026-12-15T09:00:00.000Z",
+      "endsAt": "2026-12-15T09:00:00.000Z",
+      "movedTo": "2026-12-15T10:00:00.000Z",
+      "newEndsAt": "2026-12-15T09:00:00.000Z"
+    }
+  ],
+  "colors": [
+    { "hex": "#E91E63", "name": "pink" },
+    { "hex": "#9C27B0", "name": "purple" },
+    { "hex": "#3F51B5", "name": "indigo" },
+    { "hex": "#03A9F4", "name": "lightBlue" },
+    { "hex": "#009688", "name": "teal" },
+    { "hex": "#4CAF50", "name": "green" },
+    { "hex": "#FF9800", "name": "orange" },
+    { "hex": "#795548", "name": "brown" }
+  ],
+  "changes": [
+    { "name": "nothing", "typed": {}, "isDirty": false, "saved": [] },
+    {
+      "name": "a title",
+      "typed": { "title": "Oral" },
+      "isDirty": true,
+      "saved": ["title"]
+    },
+    {
+      "name": "spaces after the title, which are typed but change nothing",
+      "typed": { "title": "Révisions " },
+      "isDirty": true,
+      "saved": []
+    },
+    {
+      "name": "a colour",
+      "typed": { "color": "#4CAF50" },
+      "isDirty": true,
+      "saved": ["color"]
+    },
+    {
+      "name": "the end, saved with the start",
+      "typed": { "endsAt": "2026-12-15T11:00:00.000Z" },
+      "isDirty": true,
+      "saved": ["time"]
+    },
+    {
+      "name": "the start, saved with the end",
+      "typed": { "startsAt": "2026-12-15T08:30:00.000Z" },
+      "isDirty": true,
+      "saved": ["time"]
+    },
+    {
+      "name": "a place that is emptied",
+      "typed": { "location": "" },
+      "isDirty": true,
+      "saved": ["location"]
+    },
+    {
+      "name": "notes",
+      "typed": { "description": "Chapitre 4" },
+      "isDirty": true,
+      "saved": ["description"]
+    }
+  ]
+}

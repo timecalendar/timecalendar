@@ -98,7 +98,10 @@ export function UpcomingExamsPanel({
               event={event}
               now={now}
               onOpen={() => onOpenEvent(event)}
-              onDismiss={() => handleDismissClick(event)}
+              // Its title makes it an exam: the student can change it.
+              onDismiss={
+                event.personalId ? undefined : () => handleDismissClick(event)
+              }
             />
           ))}
         </Stack>

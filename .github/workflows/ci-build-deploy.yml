@@ -109,8 +109,8 @@ jobs:
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
         server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         web="$(touches "^(web/|design/|client-core/|openapi/)|$shared")"
-        # The phone's files that client-core/test/phone.test.ts reads.
-        phone_rules='mobile/src/features/(calendar/data/(exam-detection|exam-overrides)|subject-customization/data/(normalize|types|emojis)|onboarding/draft/types)\.ts$'
+        # The phone's files that client-core/test/{phone,events}.test.ts read.
+        phone_rules='mobile/src/features/(calendar/data/(exam-detection|exam-overrides)|subject-customization/data/(normalize|types|emojis)|onboarding/draft/types|personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets))\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then

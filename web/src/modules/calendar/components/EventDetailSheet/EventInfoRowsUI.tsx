@@ -39,6 +39,18 @@ export function EventInfoRowsUI({
   const { t } = useTranslation("calendar")
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
+  const place = event.location ?? ""
+  const copy = event.personalId
+    ? {
+        tooltip: t("personalEvents.copyPlace"),
+        label: t("personalEvents.copyPlaceLabel", { place }),
+        done: t("personalEvents.placeCopied"),
+      }
+    : {
+        tooltip: t("details.copyRoom"),
+        label: t("details.copyRoomLabel", { room: place }),
+        done: t("details.roomCopied"),
+      }
   const multiDay = start.toDateString() !== lastDay.toDateString()
   return (
     <>
@@ -61,15 +73,13 @@ export function EventInfoRowsUI({
             <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
               {event.location}
             </Typography>
-            <Tooltip title={t("details.copyRoom")}>
+            <Tooltip title={copy.tooltip}>
               <IconButton
                 size="small"
-                aria-label={t("details.copyRoomLabel", {
-                  room: event.location,
-                })}
+                aria-label={copy.label}
                 onClick={() =>
-                  void copyToClipboard(event.location ?? "", {
-                    success: t("details.roomCopied"),
+                  void copyToClipboard(place, {
+                    success: copy.done,
                     error: t("details.copyFailed"),
                   })
                 }

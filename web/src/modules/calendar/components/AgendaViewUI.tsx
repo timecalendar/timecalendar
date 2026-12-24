@@ -76,7 +76,9 @@ export function AgendaViewUI({
         height: "100%",
         overflowY: "auto",
         px: { xs: 4, md: 8 },
-        py: { xs: 4, md: 6 },
+        pt: { xs: 4, md: 6 },
+        // Phones: room for the "New event" button over the last row.
+        pb: { xs: 22, md: 6 },
       }}
     >
       <Stack spacing={6} sx={{ maxWidth: 760, mx: "auto" }}>

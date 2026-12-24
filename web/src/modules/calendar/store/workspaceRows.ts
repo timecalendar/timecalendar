@@ -59,7 +59,7 @@ export type ClassMarkRow = {
   hidden?: boolean | null
 }
 
-/** An event of the student's own. No screen writes one yet. */
+/** An event of the student's own. */
 export type PersonalEventRow = {
   id: string
   title: string

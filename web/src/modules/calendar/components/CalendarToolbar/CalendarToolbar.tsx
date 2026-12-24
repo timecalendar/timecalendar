@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { BrandMark } from "@timecalendar/design/components"
 import type { CalendarViewMode } from "../../types"
+import { NewEventButtonUI } from "../PersonalEvents/NewEventButtonUI"
 import { SearchButtonUI } from "../SearchButtonUI"
 import { ViewSwitcherUI } from "../ViewSwitcherUI"
 import { SyncButtonUI } from "./SyncButtonUI"
@@ -17,7 +18,7 @@ import type { ToolbarSyncState } from "./types"
 
 export type CalendarToolbarProps = {
   /** Hides navigation when the workspace is empty. */
-  hasCalendars: boolean
+  hasTimetable: boolean
   mobile: boolean
   title: string
   view: CalendarViewMode
@@ -30,6 +31,7 @@ export type CalendarToolbarProps = {
   onShowShortcuts: () => void
   /** Opens the course search (⌘K). */
   onSearch: () => void
+  onNewEvent: () => void
   onPrint: () => void
   sync: ToolbarSyncState
 }
@@ -37,7 +39,7 @@ export type CalendarToolbarProps = {
 /** The workspace header: brand, navigation, title, views and actions. */
 export function CalendarToolbar(props: CalendarToolbarProps) {
   const { t } = useTranslation(["calendar", "common"])
-  const { hasCalendars, mobile, sidebarOpen, sync } = props
+  const { hasTimetable, mobile, sidebarOpen, sync } = props
   return (
     <Box
       component="header"
@@ -55,7 +57,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
         "& .MuiIconButton-root": { padding: { xs: "6px", md: "8px" } },
       }}
     >
-      {hasCalendars && (
+      {hasTimetable && (
         <Tooltip
           title={sidebarOpen ? t("toolbar.hidePanel") : t("toolbar.showPanel")}
         >
@@ -78,7 +80,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
         aria-label={t("common:navigation.homeLink")}
         sx={{
           display: {
-            xs: hasCalendars ? "none" : "inline-flex",
+            xs: hasTimetable ? "none" : "inline-flex",
             sm: "inline-flex",
           },
           textDecoration: "none",
@@ -89,7 +91,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
         <BrandMark size="sm" glyphOnly={mobile} />
       </Box>
 
-      {hasCalendars ? (
+      {hasTimetable ? (
         <>
           {!mobile && (
             <ToolbarNavigationUI
@@ -116,13 +118,14 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
           />
           {sync.visible && !mobile && <SyncButtonUI sync={sync} />}
           <SearchButtonUI compact={mobile} onClick={props.onSearch} />
+          {!mobile && <NewEventButtonUI onClick={props.onNewEvent} />}
         </>
       ) : (
         <Box sx={{ flex: 1 }} />
       )}
 
       <ToolbarMoreMenu
-        hasCalendars={hasCalendars}
+        hasTimetable={hasTimetable}
         mobile={mobile}
         sync={sync}
         onShowShortcuts={props.onShowShortcuts}
