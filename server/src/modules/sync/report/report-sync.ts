@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { Logger } from "@nestjs/common"
 import type { NextFunction, Request, Response } from "express"
 import { ACCOUNT_METRICS } from "config/observability/account-metrics"
@@ -13,6 +13,7 @@ import type {
   SyncAnswer,
   SyncRequest,
 } from "modules/sync/models/sync-message.model"
+import { logNameOf } from "modules/sync/report/log-name"
 import { kindLabel } from "modules/sync/report/sync-metrics.service"
 
 /** "task=2 subject=1", the most frequent first. */
@@ -35,12 +36,8 @@ export const describeSync = (
   { account, changes }: SyncRequest,
   { results, records, more, restart }: SyncAnswer,
 ) => {
-  const hash = createHash("sha256")
-    .update(account.toLowerCase())
-    .digest("hex")
-    .slice(0, 12)
   res.locals[LOCAL] = [
-    `account ${hash}`,
+    `account ${logNameOf(account)}`,
     `changes ${count(changes.map(({ kind }) => kindLabel(kind)))}`,
     `results ${count(results.map(({ status }) => status))}`,
     `records ${records.length}`,

@@ -1,5 +1,6 @@
 import { QueueService } from "@lyrolab/nest-shared/queue"
 import { Logger } from "@nestjs/common"
+import * as constants from "config/constants"
 import { addDays, subDays, subHours } from "date-fns"
 import { AccountDeletionJob } from "modules/account/deletion/jobs/deletion.jobs"
 import { DeletionRecords } from "modules/account/deletion/outside/deletion-records"
@@ -87,6 +88,7 @@ describe("deleting an account", () => {
     ])
     expect(test.queued).toEqual([["account_deletion", {}, expect.anything()]])
 
+    jest.replaceProperty(constants, "ACCOUNT_DELETION_CRON", "*/5 * * * *")
     await test.app.get(AccountDeletionJob).process()
 
     expect([...outside.logins.keys()]).toEqual([bob])

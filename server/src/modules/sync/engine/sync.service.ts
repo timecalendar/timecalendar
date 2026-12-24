@@ -39,8 +39,9 @@ interface Done {
 }
 
 /**
- * One sync, in the eight steps of docs/projects/cloud-sync/design.md. Nothing
- * else writes `sync_record` and `sync_accepted`, except the daily cleanup.
+ * One sync, in the eight steps of docs/projects/cloud-sync/design.md. Only the
+ * daily cleanup, and support when it brings an item back, write `sync_record`
+ * and `sync_accepted` besides it.
  */
 @Injectable()
 export class SyncService {
