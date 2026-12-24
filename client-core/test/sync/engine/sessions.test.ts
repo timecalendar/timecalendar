@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import type {
   AccountAnswer,
+  Edit,
   ErrorCode,
+  Fields,
   JoinStep,
   NetworkAnswer,
   OfferedText,
@@ -9,9 +11,9 @@ import type {
   SyncAnswer,
   SyncMemory,
   SyncOperation,
+  SyncRequest,
   SyncStorage,
 } from "../../../src/sync/contract"
-import { compare } from "../../../src/sync/comparison"
 import {
   ACCOUNT,
   createDevice,
@@ -36,12 +38,14 @@ import {
   task,
   TASK,
 } from "./device"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { compare as realCompare } from "../../../src/sync/comparison"
 import { standInCompare } from "../simulator/compare"
 
 // Answers that come late, two tabs, and what an account does to a device when it
 // is joined or left (the review of T50, points 2 and 3, and script 10).
 
+const DAY = 24 * 60 * 60 * 1000
 const IDENTITY = { person: PERSON, method: "email", address: null } as const
 const OPEN: AccountAnswer = {
   person: PERSON,
@@ -369,6 +373,260 @@ describe("signing out", () => {
   })
 })
 
+describe("signing out with a text that a deletion threw away", () => {
+  const RESTORED = getRestoredId({ kind: "personalEvent", record: EVENT })
+  type Device = Awaited<ReturnType<typeof createDevice>>
+  type List = Awaited<ReturnType<Device["client"]["prepareSignOut"]>>
+
+  const offer = (more: Partial<OfferedText> = {}): OfferedText => ({
+    ...event({ title: "Thrown away" }),
+    tasks: [],
+    deletedHere: false,
+    offeredAt: iso(NOW),
+    closed: false,
+    ...more,
+  })
+  const withOffer = (...stored: readonly SyncOperation[]) =>
+    createDevice([
+      { do: "put", ...event({ title: "Of before joining" }) },
+      { do: "setAside", savedAt: iso(NOW) },
+      { do: "erase", parts: ["records"] },
+      ...joined({}, []),
+      { do: "offer", offer: offer() },
+      ...stored,
+    ])
+  /** The account deleted these items before what is sent now reached it. */
+  const deletedThere =
+    (...records: readonly (typeof EVENT)[]) =>
+    ({ changes }: SyncRequest) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({
+            id,
+            status: "gone",
+            version: 42,
+          })),
+          records: records.map((record) => ({
+            kind: record === TASK ? "task" : "personalEvent",
+            record,
+            version: 42,
+            deleted: true,
+          })),
+          position: 42,
+          count: 0,
+        }),
+      )
+  const OFFERED = {
+    waiting: [],
+    refused: [],
+    offered: [{ kind: "personalEvent", record: EVENT }],
+    count: 1,
+  }
+  /** It asks with this list, erases nothing, and then erases at once. */
+  const expectQuestion = async (
+    { client, read }: Device,
+    list: List,
+    expected: object = OFFERED,
+  ) => {
+    expect(list).toMatchObject(expected)
+    expect(list.offered).toEqual(await client.listOffers())
+    const before = await read()
+    expect(await client.signOut("remove", "old")).toEqual({ step: "ask", list })
+    expect(await read()).toEqual(before)
+    expect(await client.signOut("remove", list.revision)).toEqual({
+      step: "done",
+    })
+    expect((await read()).offers).toEqual([])
+  }
+  const expectNoQuestion = async ({ client }: Device) => {
+    const { offered, count } = await client.prepareSignOut()
+    expect([offered, count]).toEqual([[], 0])
+    expect(await client.signOut("remove", "old")).toEqual({ step: "done" })
+  }
+
+  it("lists a new task whose event was deleted, found by the last sync", async () => {
+    const device = await createDevice(joined())
+    await device.save([{ do: "create", ...task("New") }])
+    device.answer(deletedThere(EVENT))
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list)
+    expect(list.offered).toMatchObject([
+      { name: "Dentist", tasks: [{ record: TASK, fields: { text: "New" } }] },
+    ])
+  })
+
+  it.each<[string, Edit, object]>([
+    [
+      "the title of an event",
+      setTitle("Typed"),
+      { kind: "personalEvent", record: EVENT, name: "Typed" },
+    ],
+    [
+      "the text of a task",
+      { do: "change", kind: "task", record: TASK, fields: { text: "Typed" } },
+      { kind: "task", record: TASK, name: "Typed" },
+    ],
+  ])("lists %s, typed for a deleted item", async (_, edit, offered) => {
+    const device = await createDevice(joined({}, [event(), task("Call")]))
+    await device.save([edit])
+    device.answer(
+      deletedThere(...(edit.kind === "task" ? [TASK] : [EVENT, TASK])),
+    )
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, { ...OFFERED, offered: [offered] })
+  })
+
+  it("lists it after an ordinary sync, and each time it is asked", async () => {
+    const device = await createDevice(joined())
+    await device.save([setTitle("Typed")])
+    device.answer(deletedThere(EVENT), page({ position: 42, count: 0 }))
+    await device.client.syncNow()
+    expect(device.client.getState()).toMatchObject({
+      status: "upToDate",
+    })
+    const first = await device.client.prepareSignOut()
+    expect(first).toMatchObject(OFFERED)
+    await expectQuestion(device, await device.client.prepareSignOut())
+  })
+
+  it("lists one that the same sync closed, because its text is not shown", async () => {
+    const device = await withOffer()
+    const restored = event({ title: "Typed since elsewhere" }, RESTORED)
+    device.answer(page({ records: [live(restored, 42)], position: 42 }))
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, {
+      ...OFFERED,
+      offered: [{ record: EVENT, name: "Thrown away", closed: true }],
+    })
+  })
+
+  it("lists one that the student closed", async () => {
+    const device = await withOffer({
+      do: "offer",
+      offer: offer({ closed: true }),
+    })
+    await expectQuestion(device, await device.client.prepareSignOut())
+  })
+
+  it.each([
+    ["signed in", false],
+    ["signed out with `keep`", true],
+  ])("asks before it puts the copy back, %s", async (_, isKept) => {
+    const device = await withOffer()
+    if (isKept) await device.client.signOut("keep")
+    const before = await device.read()
+    expect(before.offers).toHaveLength(1)
+    const { revision } = before
+    const step = await device.client.putBack("old")
+    expect(step).toMatchObject({ step: "ask", list: { ...OFFERED, revision } })
+    expect(await device.read()).toEqual(before)
+    expect(await device.client.putBack(revision)).toEqual({ step: "done" })
+    const { records, offers } = await device.read()
+    expect(records).toEqual([event({ title: "Of before joining" })])
+    expect(offers).toEqual([])
+  })
+
+  it("asks again when another tab turned an edit into an offer", async () => {
+    const device = await createDevice(joined())
+    await device.save([setTitle("Typed")])
+    const shown = await device.client.prepareSignOut()
+    expect(shown).toMatchObject({ offered: [], count: 1 })
+    device.answer(deletedThere(EVENT))
+    await device.openTab().syncNow()
+    expect(await device.client.signOut("remove", shown.revision)).toMatchObject(
+      { step: "ask", list: OFFERED },
+    )
+  })
+
+  it.each<[string, () => NetworkAnswer<SyncAnswer>]>([
+    [
+      "the account was erased",
+      () => ({
+        status: "error",
+        code: "ACCOUNT_NOT_STARTED",
+        retryAfter: null,
+      }),
+    ],
+    ["a restore is not read yet", () => ok(restart(EPOCH_B, []))],
+  ])("lists it beside every item when %s", async (_, answer) => {
+    const device = await withOffer({ do: "put", ...task("Call") })
+    device.answer(answer)
+    await expectQuestion(device, await device.client.prepareSignOut(), {
+      ...OFFERED,
+      waiting: [{ kind: "task", record: TASK }],
+      count: 2,
+    })
+  })
+
+  it("counts an item once when it waits and is offered", async () => {
+    const device = await withOffer(
+      { do: "put", ...event() },
+      { do: "queue", row: row({}) },
+    )
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      ...OFFERED,
+      waiting: [{ kind: "personalEvent", record: EVENT }],
+      count: 1,
+    })
+  })
+
+  it("asks nothing when nothing is left", async () => {
+    const device = await createDevice(joined())
+    device.answer(page())
+    await expectNoQuestion(device)
+  })
+
+  it.each<[string, Edit["kind"], Fields]>([
+    ["a colour", "personalEvent", { color: "#445566" }],
+    ["an exam mark", "personalEvent", { exam: "exam" }],
+    ["a task that is done", "task", { done: true }],
+    ["the place of a task", "task", { position: "b0" }],
+  ])("asks nothing for %s of a deleted item", async (_, kind, fields) => {
+    const device = await createDevice(joined({}, [event(), task("Call")]))
+    const record = kind === "task" ? TASK : EVENT
+    await device.save([{ do: "change", kind, record, fields }])
+    device.answer(deletedThere(EVENT, TASK))
+    await expectNoQuestion(device)
+    expect(device.requests[0]?.changes).toMatchObject([{ set: fields }])
+  })
+
+  it("asks nothing once the text is restored and in the account", async () => {
+    const device = await withOffer()
+    await device.client.restoreOffer(offer())
+    device.answer(({ changes }) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({ id, status: "ok", version: 42 })),
+          records: [live(event({ title: "Thrown away" }, RESTORED), 42)],
+          position: 42,
+        }),
+      ),
+    )
+    await expectNoQuestion(device)
+  })
+
+  it("asks nothing for a text that expired", async () => {
+    const device = await withOffer()
+    device.setNow(NOW + 30 * DAY + 1)
+    await device.client.start()
+    device.answer(page({ count: 0 }))
+    await expectNoQuestion(device)
+  })
+
+  it("does not count it among the changes that wait to be sent", async () => {
+    const device = await withOffer(
+      { do: "put", ...task("Call") },
+      {
+        do: "queue",
+        row: row({ kind: "task", record: TASK, fields: ["text"] }),
+      },
+    )
+    await device.client.syncNow()
+    expect(device.client.getState()).toMatchObject({ waiting: 1 })
+    expect(await device.client.prepareSignOut()).toMatchObject({ count: 2 })
+  })
+})
+
 describe("leaving an account that a restore of the server erased", () => {
   const EVENT_REF = { kind: "personalEvent", record: EVENT }
   const TASK_REF = { kind: "task", record: TASK }
@@ -421,6 +679,7 @@ describe("leaving an account that a restore of the server erased", () => {
       list: {
         waiting: [EVENT_REF, TASK_REF],
         refused: [],
+        offered: [],
         count: 2,
         revision: before.revision,
       },
@@ -742,7 +1001,7 @@ describe("joining an account", () => {
       account: { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" },
     }
     const device = await createDevice(joined({ stopped }), {
-      compare,
+      compare: realCompare,
       network: { readAccount: readAccount(ok(again)) },
     })
     const before = await device.read()
