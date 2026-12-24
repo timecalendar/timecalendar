@@ -213,6 +213,18 @@ describe("user-calendars repository", () => {
     expect(rows()).toMatchObject([{ name: "Mine", serverName: calendar.name }])
   })
 
+  it.each<[string, () => Promise<unknown>]>([
+    ["an import", () => upsert({ ...calendar, name: "Shared" })],
+    ["a rename without an account", () => updateName("cal-1", "Shared")],
+    ["a refresh", () => updateNames([{ id: "cal-1", name: "Shared" }])],
+  ])("%s writes the name and the shared one together", async (_, write) => {
+    seed()
+    await write()
+    await upsert(calendar)
+    await write()
+    expect(rows()[0]).toMatchObject({ name: "Shared", serverName: "Shared" })
+  })
+
   it("saveSubscriptionsAtStart gives one to each calendar that has none, once", () => {
     seed()
     const before = rows()
