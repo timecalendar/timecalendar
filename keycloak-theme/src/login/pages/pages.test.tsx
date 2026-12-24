@@ -8,7 +8,10 @@ import { renderPage } from "../testing/renderPage"
 import { states, type StateName } from "../testing/states"
 import * as stories from "../testing/pages.stories"
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.history.replaceState(null, "", "/")
+})
 
 const submitted = () => {
   const onSubmit = vi.fn((event: Event) => event.preventDefault())
@@ -225,6 +228,38 @@ describe("an error", () => {
       "href",
       "fr.samuelprak.timecalendar://oauth/callback?error=access_denied&state=abc",
     )
+  })
+
+  const clientData = btoa(
+    JSON.stringify({ ru: "https://timecalendar.app/auth/callback", st: "s3" }),
+  )
+
+  it("leads back when the sign-in started at Apple, without a page before", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/realms/x/login-actions/first-broker-login?client_data=${clientData}`,
+    )
+    await renderPage("otherStudent")
+    expect(screen.getByText(/^Déconnectez-le, puis recommencez/)).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining(
+        "https://timecalendar.app/auth/callback?error=access_denied&state=s3",
+      ),
+    )
+  })
+
+  it("does not promise the app after a dead link of an email", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/realms/x/login-actions/action-token?client_data=${clientData}`,
+    )
+    await renderPage("linkExpired")
+    expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
   })
 
   it("says what to do when it does not know the app", async () => {
