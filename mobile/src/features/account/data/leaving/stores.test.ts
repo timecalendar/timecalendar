@@ -1,5 +1,8 @@
 /** @jest-environment ./jest/node-environment.js */
 
+// It gives the session of the phone to leaving.
+import "@/features/account/data/session"
+
 import fs from "node:fs"
 import path from "node:path"
 
@@ -299,7 +302,6 @@ it("knows every library with native code, and every place that opens a store", (
 
 it("has a session to end as soon as the phone keeps a token (T25)", () => {
   const keepsTokens = Object.values(SECURE_KEYS_AT_REMOVAL).includes("erased")
-  // T25: import the module that calls `setPhoneSession` in this file.
   expect(hasPhoneSession()).toBe(keepsTokens)
 })
 

@@ -9,6 +9,7 @@ import {
   PaneHeader,
 } from "@/components/chrome"
 import { usePaneContext } from "@/design"
+import { AccountRow, useIsAccountOffered } from "@/features/account"
 import { formatUnreadBadge, useActivityState } from "@/features/activity"
 import {
   useUserCalendars,
@@ -129,6 +130,7 @@ export function SettingsView({
   const calendars = useUserCalendars()
   const loaded = useUserCalendarsLoaded()
   const { unreadCount } = useActivityState()
+  const isAccountOffered = useIsAccountOffered() === true
   const { showWeekends, setShowWeekends } = useShowWeekendsPreference()
   const summary = deriveCalendarSummary(calendars, loaded)
   const showDeveloperTools = isDeveloperSurfaceEnabled()
@@ -175,6 +177,7 @@ export function SettingsView({
           testID="settings-show-weekends-row"
           switchTestID="settings-show-weekends-switch"
         />
+        {isAccountOffered ? <AccountRow /> : null}
       </NativeListSection>
       {sections.map((section) => (
         <NativeListSection

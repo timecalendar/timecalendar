@@ -81,7 +81,7 @@ export class SyncSetChange extends SyncChangeBase {
   @ApiPropertyOptional({
     type: String,
     description:
-      "Only for the creation of a calendar: the token of the school calendar. Checked, never stored.",
+      "Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored.",
   })
   link?: string
 }

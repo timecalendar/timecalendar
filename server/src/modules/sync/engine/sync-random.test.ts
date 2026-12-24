@@ -15,7 +15,8 @@ jest.setTimeout(120_000)
 
 const ACCOUNTS = 25
 const REQUESTS = 15
-const SUPPORT_TURN = 9
+/** Support deletes a calendar of the account at each of these turns. */
+const SUPPORT_TURNS = [4, 6, 8, 10]
 
 const HOUR = 3_600_000
 const START = Date.parse("2026-10-04T08:00:00Z")
@@ -29,17 +30,14 @@ const randomFrom = (seed: number) => () => {
 }
 
 /**
- * What one student can add. The first four show the same classes, and each of
+ * What one student can add. The first eight show the same classes, and each of
  * the others differs from them in one way.
  */
 const createCalendars = (): StoredCalendar[] => {
   const [school, otherSchool] = [randomUUID(), randomUUID()]
   const settings = { auth: { username: "example", password: "example" } }
   return [
-    ["l3-info", school, null],
-    ["l3-info", school, null],
-    ["l3-info", school, null],
-    ["l3-info", school, null],
+    ...Array.from({ length: 8 }, () => ["l3-info", school, null]),
     ["l3-info", otherSchool, null],
     ["l3-info", null, null],
     ["l3-info", school, settings],
@@ -202,6 +200,8 @@ class Student {
   request(
     { id, epoch, version }: { id: string; epoch: string; version: number },
     now: number,
+    missing: readonly string[],
+    held: readonly string[],
   ): SyncRequest {
     // A clock may be wrong: only the time between the two texts counts.
     const sentAt = now + this.one(0, 0, -5 * HOUR, 48 * HOUR)
@@ -210,6 +210,19 @@ class Student {
         ? this.one(...this.sent)
         : this.newChange(version, sentAt),
     )
+    // The student sees that a calendar is gone, and imports a link again.
+    if (missing.length > 0 && this.often(0.8))
+      changes.push({
+        ...this.newChange(version, sentAt),
+        kind: "calendar",
+        record: this.one(...missing),
+        delete: undefined,
+        // Often one that the account has already.
+        link: this.often(0.5)
+          ? this.one(...held, "unknown")
+          : this.one(...this.links, "unknown"),
+        set: { visible: true, ...this.some(this.fieldsOf("calendar"), 0.3) },
+      })
     this.sent.push(...changes)
     return {
       account: id,
@@ -233,6 +246,15 @@ describe("random students", () => {
     dataSource = module.get(DataSource)
   })
 
+  /** Its first calendar, deleted for good or only marked. */
+  const loseCalendar = async (accountId: string, now: Date, turn: number) => {
+    const { records } = await readState(dataSource, accountId, now)
+    const calendar = records.find((record) => record.calendar)?.calendar
+    if (!calendar) return
+    if (turn % 4 === 0) await dataSource.manager.delete(Calendar, calendar)
+    else await dataSource.manager.softDelete(Calendar, calendar)
+  }
+
   it("get the answers of the model of client-core", async () => {
     const counts: Record<string, number> = {}
     for (let seed = 1; seed <= ACCOUNTS; seed++) {
@@ -255,12 +277,22 @@ describe("random students", () => {
         person.subject,
       )
       for (let turn = 1; turn <= REQUESTS; turn++) {
-        // Support deletes one. The account may have it, or another copy of it.
-        if (turn === SUPPORT_TURN)
-          await dataSource.manager.delete(Calendar, calendars[0].calendar.id)
         const now = new Date(START + turn * 7 * HOUR)
+        if (SUPPORT_TURNS.includes(turn)) await loseCalendar(id, now, turn)
         const before = await readState(dataSource, id, now)
-        const request = student.request(before.account, now.getTime())
+        const missing = before.records.filter(
+          ({ calendar }) => calendar === null,
+        )
+        const request = student.request(
+          before.account,
+          now.getTime(),
+          missing.map(({ record }) => record),
+          before.calendars
+            .filter(({ calendar }) =>
+              before.records.some((record) => record.calendar === calendar.id),
+            )
+            .map(({ calendar }) => calendar.token),
+        )
         const answer = JSON.parse(
           JSON.stringify(await service.sync(person, request, now)),
         ) as SyncAnswer
@@ -274,7 +306,23 @@ describe("random students", () => {
         const goneCalendars = answer.records.filter(
           (record) => "calendar" in record && record.calendar === null,
         )
+        const isAlive = (id: string) =>
+          answer.records.some(
+            (record) =>
+              record.record === id && "calendar" in record && record.calendar,
+          )
+        const isMergedNow = (id: string) =>
+          answer.records.some(
+            (record) => record.record === id && "mergedInto" in record,
+          )
         for (const name of [
+          ...missing.flatMap(({ record }) =>
+            isAlive(record)
+              ? "added again"
+              : isMergedNow(record)
+                ? "added again, merged"
+                : [],
+          ),
           ...answer.results.map(({ status }) => status),
           ...goneCalendars.map(() => "calendar gone"),
         ])
@@ -288,5 +336,7 @@ describe("random students", () => {
     expect(counts.refused).toBeGreaterThan(10)
     expect(counts.merged).toBeGreaterThan(10)
     expect(counts["calendar gone"]).toBeGreaterThan(0)
+    expect(counts["added again"]).toBeGreaterThan(5)
+    expect(counts["added again, merged"]).toBeGreaterThan(5)
   })
 })

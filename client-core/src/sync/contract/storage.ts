@@ -22,7 +22,8 @@ export type QueueRow = RecordRef & {
   readonly id: string
   readonly action: "create" | "set" | "delete"
   /**
-   * One name for `set`, every field of a new item for `create`, else none. An
+   * One name for `set`, every field of a new item for `create`, else none. A
+   * calendar added again is a `create` too: the row that sends the link. An
    * accepted `create` keeps only the fields really written: those of `older`
    * leave it, and each refused one becomes a refused `set` row with a new id.
    */

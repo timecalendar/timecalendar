@@ -42,6 +42,8 @@ export const STORAGE_KEYS = {
     "settings.calendarZoomPixelsPerHour.regular",
   changelogSeenVersion: "changelogSeenVersion",
   accountLeaving: "leavingAccount.step",
+  phoneSessionIdentity: "phoneSession.identity",
+  clientConfiguration: "clientConfiguration.lastAnswer",
   selectedBackendEnvironment: "backendEnvironment.selected",
   backendResetJournal: "backendEnvironment.resetJournal",
   schoolId: "schoolSelection.schoolId",
@@ -91,6 +93,9 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.calendarZoomPixelsPerHourRegular]: "environment-independent",
   [STORAGE_KEYS.changelogSeenVersion]: "environment-independent",
   [STORAGE_KEYS.accountLeaving]: "reset-control",
+  // Its tokens are in secure storage (./secure.ts).
+  [STORAGE_KEYS.phoneSessionIdentity]: "backend-bound",
+  [STORAGE_KEYS.clientConfiguration]: "backend-bound",
   [STORAGE_KEYS.selectedBackendEnvironment]: "reset-control",
   [STORAGE_KEYS.backendResetJournal]: "reset-control",
   [STORAGE_KEYS.schoolId]: "backend-bound",

@@ -87,7 +87,7 @@ the import settings, so no copy of a school address enters an account table.
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
 | `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
@@ -246,6 +246,13 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 - `at` is always there, null for a repair. `replaces` is optional and lists the oldest ids first. An edit never names a
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
+- A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
+  the server no longer has. The server uses it only when it no longer has the calendar behind this subscription and the token
+  finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
+  `ok`, with `older` for the fields where the value of the account stays. In every other case the link is ignored and the
+  fields are decided as usual. It is never a reason to refuse the change.
+- If the account already has the new calendar under another subscription, the answer is `merged`, as for a creation. This
+  subscription ends, and its marker names the one that stays, which receives the fields it never had.
 - A creation is a `set` with the needed fields, for a record the server does not know. Without them it is refused as
   `incomplete`: the device sends the whole item, and shows nothing.
 
@@ -292,7 +299,7 @@ The server, in one transaction:
 | `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation |
 | `older` | Changed later elsewhere, and that value stays | `version` of that value. `refused`, if any |
 | `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
-| `merged` | This calendar is already in the account. When it was created, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
+| `merged` | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
 | `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 
 | `reason` | Meaning |
@@ -301,12 +308,12 @@ The server, in one transaction:
 | `unknown_field`, `unknown_kind` | From an app newer than the server |
 | `not_deletable` | A subject or a class mark |
 | `incomplete` | A record the server does not know, without the needed fields |
-| `calendar_not_found` | The link is wrong, or the server no longer has the calendar |
+| `calendar_not_found` | Creation only. The link is wrong, or the server no longer has the calendar |
 | `too_many_calendars`, `account_full`, `record_too_large` | A limit above |
 
 One change carries one field. Only the creation of an item carries several: its valid fields are applied, and the
 others are refused by name. When the item exists already, each field is decided alone, and the result is `older` only if
-none was applied. The fields applied by one change share one version.
+none was applied and no link was used. The fields applied by one change share one version.
 
 A repeated change receives its first result, with `older` and `refused`, and the item as it is now. The ids that a change
 replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them, never `ok`. A
@@ -351,6 +358,8 @@ work as follows.
    the downloaded value is stored. A row still waiting, or refused, keeps the student's text on screen. An accepted
    row is dropped when the position has passed its version. The accepted row of a creation keeps only the fields really
    written: those in `older` leave it, and each refused field becomes a refused row of its own, with a new id.
+   While a change with a link waits, the device keeps its own calendar behind the subscription, whatever it downloads.
+   Once the change is applied, it takes the calendar of the account.
 5. **Downloading everything** starts from position zero, beside the current data. When the last page is there, the
    device compares, item by item and field by field:
    - an item the server does not have, and has no deletion marker for, is sent again whole;
@@ -359,7 +368,8 @@ work as follows.
      ([D11](decisions/D11-restore-pause-versions.md)).
 
    These are repairs, changes without `at`: the server keeps anything written since. Everything else is taken from
-   the server. **Absence never deletes, on either side.**
+   the server. **Absence never deletes, on either side.** The calendar of a waiting link is kept here too. A repair never
+   carries a link for a subscription that the account has.
 
 **A text thrown away** is offered as one line for an event with all its tasks:
 
@@ -452,7 +462,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
 | Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
 | Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket | Encrypted dumps, deletion records | Terraform | No |
-| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays offline with the owner | Yes |
+| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster | Yes |
 | App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
 
 Locally, `pnpm worker up` starts a Keycloak from an exported realm with a seeded student and a stand-in for
@@ -605,3 +615,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the messages and rules of the sync contract, after its review): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789

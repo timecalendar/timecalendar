@@ -1,4 +1,5 @@
 import type { SFSymbol } from "expo-symbols"
+import type { ReactElement } from "react"
 import {
   ActivityIndicator,
   Platform,
@@ -34,6 +35,14 @@ export type ButtonSize = "small" | "medium" | "large"
 export type ButtonShape = "rounded" | "capsule"
 
 export type ButtonIcon = { ios: SFSymbol; android: MaterialGlyph }
+
+/** Opens the service of another company: its colours and its logo, not ours. */
+export type ButtonBrand = {
+  background: string
+  border: string
+  text: string
+  logo: ReactElement
+}
 
 export type ButtonLayoutStyle = Pick<
   ViewStyle,
@@ -74,6 +83,7 @@ export type ButtonProps = {
   accessibilityHint?: string
   accessibilityRole?: "button" | "link"
   icon?: ButtonIcon
+  brand?: ButtonBrand
   iconPosition?: "leading" | "trailing"
   disabled?: boolean
   busy?: boolean
@@ -132,6 +142,7 @@ export function Button({
   accessibilityHint,
   accessibilityRole = "button",
   icon,
+  brand,
   iconPosition = "leading",
   disabled = false,
   busy = false,
@@ -142,7 +153,7 @@ export function Button({
   const blocked = disabled || busy
   const spec = variants[variant]
   const metrics = sizes[size]
-  const labelColor = theme[spec.label]
+  const labelColor = brand?.text ?? theme[spec.label]
   const ios = Platform.OS === "ios"
 
   const glyph =
@@ -177,6 +188,13 @@ export function Button({
           },
           spec.fill ? { backgroundColor: theme[spec.fill] } : null,
           spec.outline ? { borderWidth: 1, borderColor: theme.outline } : null,
+          brand
+            ? {
+                backgroundColor: brand.background,
+                borderWidth: 1,
+                borderColor: brand.border,
+              }
+            : null,
           {
             opacity: blocked
               ? StateOpacity.disabled
@@ -200,12 +218,20 @@ export function Button({
           />
         </View>
       ) : null}
+      {brand && !busy ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {brand.logo}
+        </View>
+      ) : null}
       {iconPosition === "leading" ? glyph : null}
       <ThemedText
         type={metrics.type}
         themeColor={spec.label}
         numberOfLines={16}
-        style={styles.label}
+        style={brand ? [styles.label, { color: brand.text }] : styles.label}
       >
         {label}
       </ThemedText>

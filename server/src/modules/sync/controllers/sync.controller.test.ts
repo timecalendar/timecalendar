@@ -197,6 +197,8 @@ describe("POST /v1/sync", () => {
       requestOf(account, [eventChange("one", "event")]),
     )
     const { port } = app.getHttpServer().address() as AddressInfo
+    // The server reads the body from this moment on.
+    const arrived = once(app.getHttpServer(), "request")
     const sent = httpRequest({
       port,
       host: "127.0.0.1",
@@ -209,14 +211,16 @@ describe("POST /v1/sync", () => {
       },
     })
     sent.write(whole.slice(0, 100))
-    await once(sent, "socket")
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await arrived
     const closed = once(sent, "error")
     sent.destroy(new Error("The phone lost its network"))
     await closed
 
-    // Not an error of the server: the alerts count those.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Not an error of the server: the alerts count those. The server learns
+    // that the phone is gone a little after the phone.
+    const end = Date.now() + 5000
+    while ((await lines()).length === 0 && Date.now() < end)
+      await new Promise((resolve) => setTimeout(resolve, 10))
     expect(await lines()).toEqual([expect.stringContaining(": refused (400)")])
 
     // The device sends it again, and it is a first time.
