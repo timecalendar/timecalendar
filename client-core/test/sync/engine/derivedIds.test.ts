@@ -24,6 +24,16 @@ const VECTORS = [
     origin: ["moved", CHANGE, CALENDAR],
     id: "2d743e94-8cf7-88b5-a06d-38b4cb5fd475",
   },
+  {
+    name: "a text offered back before a newer one",
+    origin: [
+      "earlier",
+      "personalEvent",
+      EVENT,
+      '["Dentist",[["endsAt",2],["startsAt",1]],null,null]',
+    ],
+    id: "79ae00b3-92fb-8f0c-b203-506aff49ac2d",
+  },
 ] as const
 
 describe("getDerivedId", () => {

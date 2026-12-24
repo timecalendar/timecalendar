@@ -9,6 +9,7 @@ import type {
   Snapshot,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import { offerOver } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
 import { getEventOf, has, keyOf, textsOf } from "./values"
 
@@ -174,10 +175,11 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
   const offerItem = (
     item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
     tasks: readonly LocalRecord[],
+    joined: readonly OfferedText[] = [],
   ) => {
     const { kind, record, fields } = item
     const old = offers.get(keyOf(item))
-    plan.offer({
+    const next = {
       kind,
       record,
       fields: { ...old?.fields, ...fields },
@@ -185,7 +187,9 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
       deletedHere: item.deletedHere || old?.deletedHere === true,
       offeredAt: old?.offeredAt ?? now,
       closed: old?.closed ?? false,
-    })
+    }
+    const olds = old ? [old, ...joined] : joined
+    for (const offer of offerOver(olds, next, now)) plan.offer(offer)
   }
 
   const offered = new Set<string>()
@@ -194,14 +198,18 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     const old: OfferedText | undefined = offers.get(eventKey(event))
     const own = events.get(event)
     const marker = account.deleted.get(eventKey(event))
-    const fields = own?.fields ?? old?.fields ?? marker?.discarded
+    // Nobody misses a text that was seen: what was offered before it stays.
+    const fields = own?.isUnseen
+      ? own.fields
+      : (old?.fields ?? own?.fields ?? marker?.discarded)
     if (!fields || !marker) return false
     offered.add(event)
     const tasks = new Map<string, LocalRecord>()
     const add = ({ kind, record }: RecordRef, content: Fields) =>
       tasks.set(keyOf({ kind, record }), { kind, record, fields: content })
     for (const task of old?.tasks ?? []) add(task, task.fields)
-    for (const offer of openTaskOffers.get(event) ?? []) {
+    const joined = openTaskOffers.get(event) ?? []
+    for (const offer of joined) {
       add(offer, offer.fields)
       plan.dropOffer(offer)
     }
@@ -213,10 +221,11 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     for (const task of tasksThrownAway.get(event) ?? [])
       if (isPartOfIt(task)) add(task, task.discarded ?? {})
     for (const task of tasksHere.get(event) ?? [])
-      if (task.isUnseen || isPartOfIt(task)) add(task, task.fields)
+      if (task.isUnseen || (isPartOfIt(task) && !tasks.has(keyOf(task))))
+        add(task, task.fields)
     const deletedHere = own?.deletedHere === true
     const item = { kind: "personalEvent", record: event, fields, deletedHere }
-    offerItem(item, [...tasks.values()])
+    offerItem(item, [...tasks.values()], joined)
     return true
   }
 

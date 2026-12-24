@@ -391,6 +391,9 @@ work as follows.
   dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
+- A line never loses its text to a newer one. After a restore of the server, an item that is offered may live again, then be
+  deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, under an
+  id made from its text, the same on every device. The earlier text of a task stays in the line of its event, as one more task.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the student closed the line instead, it joins the closed entry.
 

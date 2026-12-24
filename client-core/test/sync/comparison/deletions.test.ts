@@ -269,6 +269,53 @@ describe("an item that the account deleted", () => {
     expect(after.offers).toEqual([offer(task, REPORT)])
   })
 
+  it("keeps a text that only a line holds beside the one of the account", async () => {
+    const mine = { ...DENTIST, title: "Dentiste, typed here" }
+    const { after } = await compareWith(
+      {
+        records: [],
+        offers: [
+          offer(event, mine, {
+            tasks: [item("task", EVENT_TASK, { ...VITALE, text: "mine" })],
+            offeredAt: "2026-10-01T08:00:00Z",
+          }),
+        ],
+        memory: memory(),
+      },
+      account(56, [marker(event, 55, DENTIST), marker(eventTask, 56, VITALE)]),
+    )
+    const [line, earlier] = after.offers
+    expect(after.offers).toHaveLength(2)
+    expect(line).toMatchObject({ ...event, fields: DENTIST, offeredAt: NOW })
+    expect(line?.tasks.map(({ fields }) => fields["text"])).toEqual([
+      VITALE["text"],
+      "mine",
+    ])
+    expect(earlier).toEqual(
+      offer({ kind: "personalEvent", record: earlier?.record ?? "" }, mine, {
+        offeredAt: "2026-10-01T08:00:00Z",
+      }),
+    )
+    expect(earlier?.record).not.toBe(EVENT)
+  })
+
+  it("opens a new line for a new text when the line was closed", async () => {
+    const closed = offer(task, REPORT, { closed: true })
+    const { after } = await compareWith(
+      { records: [], offers: [closed], memory: memory() },
+      account(55, [marker(task, 55, { ...REPORT, text: "Rendre le TP 2" })]),
+    )
+    expect(
+      after.offers.map(({ fields, closed: isClosed }) => [
+        fields["text"],
+        isClosed,
+      ]),
+    ).toEqual([
+      ["Rendre le TP 2", false],
+      [REPORT["text"], true],
+    ])
+  })
+
   it("leaves a line that was closed closed", async () => {
     const closed = offer(task, REPORT, {
       closed: true,
