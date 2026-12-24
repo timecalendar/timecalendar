@@ -1,0 +1,19 @@
+{
+  "realm": "e2e",
+  "enabled": true,
+  "sslRequired": "none",
+  "users": [
+    {
+      "username": "alice", "email": "alice@example.test", "emailVerified": true, "enabled": true,
+      "firstName": "Alice", "lastName": "Example",
+      "credentials": [{ "type": "password", "value": "alice", "temporary": false }]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "phone", "enabled": true, "publicClient": true,
+      "standardFlowEnabled": true, "directAccessGrantsEnabled": true,
+      "redirectUris": ["timecalendar-dev://*"]
+    }
+  ]
+}

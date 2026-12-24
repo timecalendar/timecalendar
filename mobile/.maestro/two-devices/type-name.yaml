@@ -1,0 +1,18 @@
+# From My calendars: open the name form, type NAME and leave the form open.
+appId: fr.samuelprak.timecalendar.dev
+---
+- tapOn:
+    id: "user-calendar-row-e2e0e2e0-0000-4000-8000-000000000002"
+- tapOn:
+    id: "user-calendar-rename"
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-rename-input"
+    timeout: 30000
+- eraseText: 60
+- inputText: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-rename-input"
+      text: ".*${NAME}.*"
+    timeout: 15000
