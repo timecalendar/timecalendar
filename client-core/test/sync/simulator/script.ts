@@ -49,8 +49,8 @@ export type Action =
       a: "slow"
       d: number
       e: number
-      /** Or deletes. */
-      does?: "delete"
+      /** Or deletes, or adds a missing calendar again. */
+      does?: "delete" | "addAgain"
       minutes: number
       kind: number
       n: number
@@ -81,6 +81,14 @@ export type Action =
   | { a: "wait"; hours: number }
   | { a: "backUpServer" }
   | { a: "restoreServer" }
+  /**
+   * The server no longer has the calendars of an address. A script written by
+   * hand may do it although the address has several subscriptions, which merge
+   * when the student adds one of them again.
+   */
+  | { a: "loseCalendar"; n: number; several?: boolean }
+  /** The student imports the link of a missing calendar again. */
+  | { a: "addAgain"; d: number; n: number }
   /** 180 days pass for the memory of the changes. */
   | { a: "forget" }
 
@@ -212,7 +220,9 @@ const DRAWS: {
         e: random.upTo(3),
         minutes: random.pick([0, 1, 5]),
         fate: random.pick(FATES),
-        ...(random.isTrue(0.2) && { does: "delete" as const }),
+        ...(random.isTrue(0.2) && {
+          does: random.pick(["delete", "addAgain"] as const),
+        }),
       }),
     ],
     replay: [2, (random) => ({ n: random.upTo(5) })],
@@ -253,6 +263,8 @@ const DRAWS: {
     wait: [2, (random) => ({ hours: random.pick([0.1, 1, 24, 400]) })],
     backUpServer: [2, nothing],
     restoreServer: [2, nothing],
+    loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
+    addAgain: [3, some],
     forget: [1, nothing],
   }
 })()

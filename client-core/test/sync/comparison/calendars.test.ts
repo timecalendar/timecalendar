@@ -11,7 +11,7 @@ import {
   storedCalendar,
 } from "../examples/data"
 import type { ServerState, StoredRecord } from "../examples"
-import type { LocalRecord } from "../../../src/sync/contract"
+import type { LocalRecord, QueueRow } from "../../../src/sync/contract"
 import {
   account,
   BEFORE,
@@ -409,5 +409,33 @@ describe("joining with calendars on both sides", () => {
     ])
     expect(names(after.records)).toEqual([CALENDAR, OTHER_CALENDAR])
     expect(sent.count).toBe(1)
+  })
+})
+
+describe("a calendar that the server lost, added again here", () => {
+  const linkWith = (queue: readonly QueueRow[]) =>
+    compareWith(
+      {
+        memory: memory(),
+        records: [here(CALENDAR, FIELDS, INFO_AGAIN)],
+        queue,
+      },
+      account(50, [inAccount(CALENDAR, FIELDS, null)]),
+    )
+
+  it("keeps the calendar whose link waits", async () => {
+    const { after } = await linkWith([
+      row(first, "link", ["visible"], { action: "create" }),
+    ])
+    expect(find(after.records, first)?.calendar).toEqual(INFO_AGAIN)
+    expect(rowsOf(after)).toMatchObject([
+      { action: "create", fields: ["visible"] },
+    ])
+  })
+
+  it("takes what the account says when no link waits, and sends none", async () => {
+    const { after } = await linkWith([])
+    expect(find(after.records, first)?.calendar).toBeNull()
+    expect(rowsOf(after)).toEqual([])
   })
 })

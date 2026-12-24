@@ -164,3 +164,98 @@ describe("queueEdit", () => {
     },
   )
 })
+
+describe("queueEdit, for a calendar that is added again", () => {
+  const RECORD = "c"
+  const TYPED = iso(NOW - 1000)
+  const waiting = (more: Partial<QueueRow>) =>
+    row({ kind: "calendar", record: RECORD, at: TYPED, seen: 7, ...more })
+  const add = (rows: readonly QueueRow[]) =>
+    queueEdit(
+      {
+        do: "create",
+        kind: "calendar",
+        record: RECORD,
+        fields: { visible: true },
+      },
+      withContext({
+        rows,
+        records: [
+          {
+            kind: "calendar",
+            record: RECORD,
+            fields: { name: "Mine", visible: false },
+            calendar: null,
+          },
+        ],
+      }),
+    )
+  const again = waiting({
+    id: "new-1",
+    action: "create",
+    fields: ["visible"],
+    at: iso(NOW),
+    seen: 41,
+  })
+  const notFound = [{ field: null, reason: "calendar_not_found" }] as const
+
+  it("leaves the edits of the other fields in their rows, with their time", () => {
+    const rows = [
+      waiting({ id: "name", fields: ["name"] }),
+      waiting({ id: "hidden", fields: ["visible"] }),
+    ]
+    expect(add(rows)).toEqual([
+      { do: "unqueue", ids: ["hidden"] },
+      { do: "queue", row: { ...again, replaces: ["hidden"] } },
+    ])
+  })
+
+  it("leaves what was refused for its own value, until the student edits it", () => {
+    const refused = [{ field: "color", reason: "invalid" }] as const
+    const rows = [waiting({ id: "color", fields: ["color"], refused })]
+    expect(add(rows)).toEqual([{ do: "queue", row: again }])
+  })
+
+  it("sends a refused creation again, whole and with its time", () => {
+    const rows = [
+      waiting({
+        id: "creation",
+        action: "create",
+        fields: ["name", "visible"],
+        refused: notFound,
+      }),
+      waiting({ id: "color", fields: ["color"], refused: notFound }),
+    ]
+    expect(rowsOf(add(rows))).toEqual([
+      waiting({
+        id: "new-1",
+        action: "create",
+        fields: ["name", "visible"],
+        replaces: expect.any(Array) as string[],
+      }),
+      waiting({
+        id: "new-2",
+        fields: ["color"],
+        replaces: expect.any(Array) as string[],
+      }),
+      waiting({ id: "new-3", fields: ["visible"], at: iso(NOW), seen: 41 }),
+    ])
+  })
+
+  it("gives a creation that waits a new id, because the link is another one", () => {
+    const rows = [
+      waiting({
+        id: "creation",
+        action: "create",
+        fields: ["name", "visible"],
+      }),
+    ]
+    const operations = add(rows)
+    expect(operations[0]).toEqual({ do: "unqueue", ids: ["creation"] })
+    expect(rowsOf(operations)[0]).toMatchObject({
+      id: "new-1",
+      action: "create",
+      at: TYPED,
+    })
+  })
+})

@@ -290,7 +290,9 @@ class Engine {
     return isSyncing ? memory : null
   }
 
+  /** One sync is about one session: it stops when the student leaves or joins. */
   async #run(): Promise<SyncRun> {
+    const session = this.#session
     let isUpToDate = false
     let count: number | null = null
     let hasCompared = false
@@ -299,7 +301,8 @@ class Engine {
     for (;;) {
       const snapshot = await this.#read(({ queue }) => getRefsToSend(queue))
       const memory = this.#getSyncing(snapshot)
-      if (!memory) return this.#end()
+      // The student may have left while this was read.
+      if (!memory || session !== this.#session) return this.#end()
       const { account } = memory
 
       const held =
@@ -347,7 +350,6 @@ class Engine {
       // A server that answers a change without settling it is asked later.
       if (changes.some(({ id }) => answered.has(id))) return this.#tryLater()
 
-      const session = this.#session
       const pages = this.#getPages(memory)
       const request = this.#toRequest(
         { ...memory, position: pages?.position ?? memory.position },
@@ -479,7 +481,9 @@ class Engine {
     hasCompared: boolean,
   ): Promise<boolean> {
     if (!this.#isCountDue || inAccount === null) return true
+    const session = this.#session
     const snapshot = await this.#options.storage.read("all")
+    if (session !== this.#session) return true
     const { memory, queue, records } = snapshot
     const isMoved = memory?.account !== account || memory.position !== position
     // Edited meanwhile: counted at the end of the next sync. An edit that waits

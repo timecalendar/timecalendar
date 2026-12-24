@@ -32,6 +32,8 @@ type LiveItem = AnyRecord & { readonly fields: Fields }
 
 const isDeletion = ({ action }: QueueRow) => action === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
+const isLinkWaiting = (row: QueueRow) =>
+  isCreation(row) && row.accepted === null && row.refused.length === 0
 
 /** The fields left to a row that waits or was refused. */
 const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
@@ -49,7 +51,10 @@ function mergeItem(
   rule: Rule,
 ): boolean {
   const { kind } = here
-  const held = getHeldFields(plan.rowsOf(keyOf(here)))
+  const rows = plan.rowsOf(keyOf(here))
+  const held = getHeldFields(rows)
+  // Added again here with a link that waits: the server may still take it.
+  const taking = rows.some(isLinkWaiting) ? undefined : calendar
   const known = knownFieldsOf(kind)
   const taken: Record<string, Json> = {}
   let isSomethingAdded = false
@@ -76,11 +81,11 @@ function mergeItem(
     isSomethingAdded ||= isTyped(name, here.fields[name])
   }
   // Most items are the same on both sides: nothing is copied for them.
-  if (Object.keys(taken).length > 0 || calendar !== undefined)
+  if (Object.keys(taken).length > 0 || taking !== undefined)
     plan.put({
       ...here,
       fields: { ...here.fields, ...taken },
-      ...(calendar !== undefined && { calendar }),
+      ...(taking !== undefined && { calendar: taking }),
     })
   return isSomethingAdded
 }
