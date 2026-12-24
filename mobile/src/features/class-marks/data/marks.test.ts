@@ -11,6 +11,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
+import { copyPresentClass } from "@/features/event-checklists/data/timetable"
 import { change, remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
@@ -33,6 +34,7 @@ import {
 import {
   hideClass,
   hideSubject,
+  removeLostExam,
   setClassExam,
   setSubjectExam,
   showAgain,
@@ -47,6 +49,12 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 jest.mock("@/db", () => {
   const actual = jest.requireActual<Record<string, () => void>>("@/db")
   return { ...actual, writeStudentEdits: jest.fn(actual.writeStudentEdits) }
+})
+jest.mock("@/features/event-checklists/data/timetable", () => {
+  const actual = jest.requireActual<Record<string, () => void>>(
+    "@/features/event-checklists/data/timetable",
+  )
+  return { ...actual, copyPresentClass: jest.fn(actual.copyPresentClass) }
 })
 
 let database: NodeExpoDatabase
@@ -95,6 +103,14 @@ describe("a mark of a class", () => {
     expect(readMarkTable()).toHaveLength(1)
     expect(hidden()).toEqual(["C-1"])
     expect(exams()).toEqual(["C-1"])
+  })
+
+  it("makes one copy, whatever the student marked before", () => {
+    setClassExam("C-1", "forced")
+    jest.mocked(copyPresentClass).mockClear()
+    setClassExam("C-2", "forced")
+    expect(exams()).toEqual(["C-1", "C-2"])
+    expect(copyPresentClass).toHaveBeenCalledTimes(1)
   })
 
   it("removed, never comes back from an older record", async () => {
@@ -190,6 +206,58 @@ describe("a class that is not found", () => {
     expect(hidden()).toEqual(["C-1"])
     expect(exams()).toEqual(["C-1"])
   })
+
+  it("is listed as an exam when it was marked, the first one first", async () => {
+    setClassExam("C-2", "forced")
+    setClassExam("C-1", "forced")
+    await commitSync([])
+    expect(getMarkBook().lostExams).toMatchObject([
+      { savedClass: { title: "Algèbre TD", start: "2026-10-05T06:00:00Z" } },
+      { savedClass: { title: "Droit", start: "2026-10-06T06:00:00Z" } },
+    ])
+  })
+
+  it("is not listed as an exam when it was dismissed, or when it is hidden", async () => {
+    setClassExam("C-1", "dismissed")
+    setClassExam("C-2", "forced")
+    hideClass("C-2")
+    await commitSync([])
+    expect(readMarkTable()).toHaveLength(2)
+    expect(getMarkBook().lostExams).toEqual([])
+    expect(getMarkBook().lostHides).toHaveLength(1)
+  })
+
+  it("is kept and not listed as an exam when only its id is known", () => {
+    saveOldTexts({ forcedUids: ["GONE"] })
+    marksOfToday()
+    expect(readMarkTable()).toMatchObject([
+      { classUid: "GONE", class: null, exam: "forced" },
+    ])
+    expect(getMarkBook().lostExams).toEqual([])
+  })
+
+  it.each([true, false])(
+    "removed from the exams, keeps hidden = %s on its record, and an undo restores the mark",
+    async (hidden) => {
+      setClassExam("C-1", "forced")
+      setClassExam("C-2", "forced")
+      db.update(classMarks).set({ hidden }).run()
+      await commitSync(HOLIDAY)
+      const { key } = readMarkTable().find(
+        ({ class: saved }) => saved?.includes("Algèbre TD") === true,
+      )!
+      const mark = () => readMarkTable().find((row) => row.key === key)
+
+      const undo = removeLostExam(key)
+      expect(mark()).toMatchObject({ exam: null, hidden })
+      expect(getMarkBook().lostExams).toEqual([])
+      undoMarks(undo)
+      expect(mark()).toMatchObject({ exam: "forced", hidden })
+      expect(getMarkBook().lostExams).toHaveLength(hidden ? 0 : 1)
+      // The other class of the student kept its own mark all along.
+      expect(exams()).toEqual(["C-2"])
+    },
+  )
 
   it("keeps its mark for a list that still shows it while the refresh ends", async () => {
     hideClass("C-1")

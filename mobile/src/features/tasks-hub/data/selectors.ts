@@ -14,6 +14,7 @@ import {
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
+import type { LostExam } from "@/features/class-marks/data"
 import type { ChecklistItem, Task } from "@/features/event-checklists/data"
 
 import { resolveExamEvent } from "./exam-detection"
@@ -290,6 +291,17 @@ export function selectDismissedUpcomingExams(
       countdown: countdownFor(event, now, zone),
       source,
     }))
+}
+
+/** The marked exams whose class is gone, until their date. The website has the same rule. */
+export function selectExamsWithoutClass(
+  lostExams: readonly LostExam[],
+  now: Date,
+): LostExam[] {
+  return lostExams.filter(
+    ({ savedClass: { start, end } }) =>
+      Date.parse(end ?? start) > now.getTime(),
+  )
 }
 
 /** Counts how many upcoming exams share each normalized feed title. */

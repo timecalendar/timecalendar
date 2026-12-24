@@ -7,12 +7,14 @@ export {
   isExamEvent,
   resolveExamEvent,
 } from "./exam-detection"
+export type { LostExam } from "@/features/class-marks/data"
 export {
   type TaskActions,
   type TaskChange,
   type TasksHub,
   type TasksHubOptions,
   UPCOMING_WINDOW_DAYS,
+  useExamsWithoutClass,
   useTask,
   useTaskActions,
   useTasksHub,
@@ -31,6 +33,7 @@ export {
   MAX_EXAMS,
   MAX_PICKER_EVENTS,
   selectDismissedUpcomingExams,
+  selectExamsWithoutClass,
   selectPickerEvents,
   selectTasksWithoutClass,
   selectUpcomingExams,

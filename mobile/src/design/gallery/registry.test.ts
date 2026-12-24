@@ -3,7 +3,10 @@ import { createElement, type ReactNode } from "react"
 import type { TestInstance } from "test-renderer"
 
 import { galleryEntries as designEntries } from "@/design/gallery"
-import { unreleasedGalleryEntries } from "@/features/developer/ui/gallery-entries"
+import {
+  featureGalleryEntries,
+  unreleasedGalleryEntries,
+} from "@/features/developer/ui/gallery-entries"
 import { usePlatform } from "@/test-support/platform"
 
 import { knownA11yViolations } from "./known-a11y-violations"
@@ -11,7 +14,11 @@ import { galleryModules } from "./registry"
 import { isGalleryEntryAvailable } from "./stories"
 import { GalleryStoryContent } from "./story-content"
 
-const galleryEntries = [...designEntries, ...unreleasedGalleryEntries]
+const galleryEntries = [
+  ...designEntries,
+  ...featureGalleryEntries,
+  ...unreleasedGalleryEntries,
+]
 
 type HeaderSlot = ((props: object) => ReactNode) | undefined
 

@@ -2,9 +2,16 @@
 
 import { act, renderHook } from "@testing-library/react-native"
 
-import { calendarEvents, checklistItems, db, eq, userCalendars } from "@/db"
+import {
+  calendarEvents,
+  checklistItems,
+  classMarks,
+  db,
+  eq,
+  userCalendars,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
-import { hideClass } from "@/features/class-marks/data"
+import { hideClass, setClassExam } from "@/features/class-marks/data"
 import {
   addTask,
   saveTaskOwnersAtStart,
@@ -24,7 +31,7 @@ import {
   screensToFollow,
 } from "@/test-support/task-database"
 
-import { useTasksHub } from "./hooks"
+import { useExamsWithoutClass, useTasksHub } from "./hooks"
 
 // No task may be out of reach. Each one is in the task list, or on the screen of a
 // class or event that the student can open or show again. Nothing is mocked but the
@@ -207,4 +214,77 @@ it("follows a refresh while the task list is open", async () => {
   })
   expect(screens.inHub()).toEqual(["a", "b"])
   expect(screens.withoutClass()).toEqual([])
+})
+
+describe("a marked exam whose class is gone", () => {
+  const OTHER = classRow({ uid: "C-2", title: "Droit", start: START, end: END })
+
+  async function openPage(at = mockNow) {
+    const { result } = await renderHook(() => ({
+      hub: useTasksHub(),
+      lost: useExamsWithoutClass(at),
+    }))
+    return {
+      upcoming: () => result.current.hub.exams.map(({ event }) => event.id),
+      next: () => result.current.hub.summary.nextExam?.event.id,
+      lost: () => result.current.lost.map(({ savedClass }) => savedClass.title),
+    }
+  }
+  const refresh = (rows: Parameters<typeof commitSync>[0]) =>
+    act(async () => {
+      await commitSync(rows)
+      await screensToFollow()
+    })
+
+  beforeEach(async () => {
+    insertCalendars("cal-1")
+    await commitSync([classOf("C-1"), OTHER])
+    setClassExam("C-1", "forced")
+  })
+
+  it("is listed apart, never as the next exam, and goes back when the class returns", async () => {
+    const page = await openPage()
+    expect(page.upcoming()).toEqual(["C-1"])
+    expect(page.lost()).toEqual([])
+
+    await refresh([OTHER])
+    expect(page.lost()).toEqual(["Class C-1"])
+    expect(page.upcoming()).toEqual([])
+    expect(page.next()).toBeUndefined()
+
+    // The school often gives a new id to a class that comes back.
+    await refresh([{ ...classOf("C-1"), uid: "NEW" }, OTHER])
+    expect(page.lost()).toEqual([])
+    expect(page.upcoming()).toEqual(["NEW"])
+    expect(page.next()).toBe("NEW")
+  })
+
+  it("leaves the page at its end", async () => {
+    await commitSync([OTHER])
+    const during = await openPage(new Date("2026-12-15T09:59:59Z"))
+    expect(during.lost()).toEqual(["Class C-1"])
+    const after = await openPage(new Date(END))
+    expect(after.lost()).toEqual([])
+  })
+
+  it("leaves at its start when the school gave no end, and has no limit of 30 days", async () => {
+    const far = classRow({
+      uid: "far",
+      title: "Partiel",
+      start: "2027-06-01T08:00:00.000Z",
+    })
+    await commitSync([far])
+    setClassExam("far", "forced")
+    const [row] = db.select().from(classMarks).all().slice(-1)
+    db.update(classMarks)
+      .set({ class: JSON.stringify({ ...JSON.parse(row!.class!), end: null }) })
+      .where(eq(classMarks.key, row!.key))
+      .run()
+    await commitSync([])
+    const before = await openPage(new Date("2027-06-01T07:59:59Z"))
+    expect(before.lost()).toEqual(["Partiel"])
+    expect((await openPage()).lost()).toEqual(["Class C-1", "Partiel"])
+    const after = await openPage(new Date("2027-06-01T08:00:00Z"))
+    expect(after.lost()).toEqual([])
+  })
 })

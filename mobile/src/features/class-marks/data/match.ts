@@ -70,9 +70,12 @@ export function placeMarks(
       row,
       () => false,
     )
-    // The key of the title in a copy comes from the shared rules, like SubjectKey.
+    // Only for a mark without a copy: with many marks, one for each is half of the time
+    // of an edit. The key of its title comes from the shared rules, like SubjectKey.
     const present = (
-      row.classUid === null ? null : copyPresentClass(timetable, row.classUid)
+      fields.class || row.classUid === null
+        ? null
+        : copyPresentClass(timetable, row.classUid)
     ) as MarkRecord["class"]
     return {
       ...fields,
