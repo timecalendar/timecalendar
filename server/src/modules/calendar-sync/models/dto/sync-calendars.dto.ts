@@ -1,6 +1,7 @@
-import { IsString } from "class-validator"
+import { IsArray, IsString } from "class-validator"
 
 export class SyncCalendarsDto {
+  @IsArray()
   @IsString({ each: true })
   tokens: string[]
 }

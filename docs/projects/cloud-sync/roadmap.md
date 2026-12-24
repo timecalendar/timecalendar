@@ -64,7 +64,7 @@ About ten agents are useful at once. With more, the computer and the longest cha
 | Phone database schema and migrations | T52 only |
 | The write function of the phone | T52 creates it, T26 changes its inside, the others only call it |
 | `client-core/` | T50 the types and stand-ins, T19 the engine, T42 the comparison, T16 the configuration, T13 the event rules, T14 the task rules. One folder each |
-| Server tables, OpenAPI document and generated clients | T51 only. T49 adds one list to an old route: the second to merge generates the clients again |
+| Server tables, OpenAPI document and generated clients | T51 only. T49 adds a second sync route: the second to merge generates the clients again |
 | Server `sync/` | T20 the route and five kinds, T21 its own file for calendars |
 | Account screen on the phone | T25 begins with a small pull request that creates the list and its empty parts. T27, T28, T29 and T30 each fill theirs |
 | Phone: `personal-events/data/repository.ts` | T09 first, for its tasks. Then T43, for the events |

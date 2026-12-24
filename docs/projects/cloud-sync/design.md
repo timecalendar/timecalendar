@@ -150,6 +150,7 @@ fingerprint. Only a class whose own id is longer than 512 bytes cannot be marked
 | `POST /v1/account/sign-out-others` | Ends every other session of this student in Keycloak, one by one. Phones and browsers stop at their next token renewal, within 5 minutes |
 | `GET /v1/closed-accounts/{id}` | Public. Answers yes or no: was this account deleted? A device asks when its session was refused |
 | `DELETE /v1/account` | Deletes ([D10](decisions/D10-privacy-deletion-retention.md)). The confirmation with Apple travels beside the session, and both must name the same person |
+| `POST /v1/calendars/sync` | Public. Refreshes the calendars of the tokens it receives, and says for each token whether the server has its calendar. `POST /calendars/sync` answers the same calendars as a bare array, the only answer that installed apps can read |
 | `POST /v1/calendars/delete` | Exists today. Answers as before, and leaves the shared calendar in place ([D05](decisions/D05-calendars.md)) |
 
 All are in the OpenAPI document, and both apps call them through the generated clients.
