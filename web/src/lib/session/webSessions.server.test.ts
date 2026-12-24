@@ -159,12 +159,41 @@ describe("the confirmation with Apple", () => {
     expect(loginServer.revoke).toHaveBeenCalledExactlyOnceWith("refresh-bob-2")
   })
 
+  it("leaves no token behind once it is used or cancelled", async () => {
+    const { sessions, loginServer, signedIn } = sessionFixtures()
+    const id = await sessions.start(signedIn(), false, null)
+    await sessions.confirmWithApple(id, signedIn(ALICE, "apple"))
+    await sessions.forgetApple(id)
+    expect(await sessions.read(id)).toMatchObject({
+      tokens: { access: "access-alice-1" },
+      apple: null,
+    })
+    expect(loginServer.revoke).toHaveBeenCalledExactlyOnceWith(
+      "refresh-apple-2",
+    )
+  })
+
+  it("is not copied by a renewal once it is over", async () => {
+    const { sessions, loginServer, signedIn, wait } = sessionFixtures()
+    const id = await sessions.start(signedIn(), false, null)
+    wait(4 * MINUTE)
+    await sessions.confirmWithApple(id, signedIn(ALICE, "apple"))
+    wait(MINUTE)
+    await sessions.accessToken(id)
+    expect((await sessions.read(id))?.apple).not.toBeNull()
+    expect(loginServer.revoke).not.toHaveBeenCalled()
+    wait(5 * MINUTE)
+    await sessions.accessToken(id)
+    expect((await sessions.read(id))?.apple).toBeNull()
+    expect(loginServer.revoke).toHaveBeenCalledExactlyOnceWith(
+      "refresh-apple-2",
+    )
+  })
+
   it("signs nobody in", async () => {
     const { sessions, loginServer, signedIn, fake } = sessionFixtures()
-    expect(await sessions.confirmWithApple(null, signedIn())).toBe("signedOut")
-    expect(await sessions.confirmWithApple("ended", signedIn())).toBe(
-      "signedOut",
-    )
+    expect(await sessions.confirmWithApple(null, signedIn())).toBe("changed")
+    expect(await sessions.confirmWithApple("ended", signedIn())).toBe("changed")
     expect(loginServer.revoke).toHaveBeenCalledTimes(2)
     expect(fake.keys()).toEqual([])
   })

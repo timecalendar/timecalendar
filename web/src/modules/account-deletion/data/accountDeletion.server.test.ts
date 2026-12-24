@@ -8,7 +8,9 @@ import {
 } from "@/lib/session/testing/sessionFixtures"
 import { UnavailableError } from "@/lib/session/unavailable"
 import { server } from "@/test/msw"
+import { fingerprint } from "@/lib/session/sealing.server"
 import {
+  cancelDeletion,
   deleteAccount,
   readDeletionState,
   signOut,
@@ -80,6 +82,7 @@ describe("the state of the page", () => {
     expect(state).toEqual({
       status: "signedIn",
       person: ALICE,
+      session: fingerprint(id),
       account: { status: "open", id: ACCOUNT },
       isAppleConfirmed: false,
     })
@@ -123,6 +126,9 @@ describe("the state of the page", () => {
       "an open account without its id",
       () => HttpResponse.json({ person: ALICE, status: "open", account: null }),
     ],
+    ["a status that nobody knows", () => HttpResponse.json({ status: "new" })],
+    ["a page of a proxy", () => HttpResponse.html("<html>")],
+    ["an answer of nothing", () => HttpResponse.json(null)],
   ])("does not guess after %s, and keeps the session", async (_, answer) => {
     const { sessions, loginServer, id } = await setUp()
     server.use(http.get(URL, answer))
@@ -180,24 +186,6 @@ describe("a deletion", () => {
     ])
     expect(await sessions.read(id)).toBeNull()
     expect(loginServer.revoke).toHaveBeenCalledWith("refresh-alice-1")
-  })
-
-  it("gives the confirmation of Apple", async () => {
-    const { sessions, signedIn, id } = await setUp()
-    const { calls } = accountRoutes()
-    await sessions.confirmWithApple(id, {
-      ...signedIn(ALICE, "apple"),
-      tokens: {
-        access: "access-apple",
-        accessUntil: Date.now() + 300_000,
-        refresh: "refresh-apple",
-      },
-    })
-    await deleteAccount(sessions, id, { ...request, withApple: true })
-    expect(calls[0]?.body).toEqual({
-      account: ACCOUNT,
-      appleConfirmation: "access-apple",
-    })
   })
 
   it("asks nothing for a page that shows somebody else", async () => {
@@ -279,6 +267,98 @@ describe("a deletion", () => {
       status: "failed",
     })
     expect(calls).toEqual([])
+  })
+})
+
+describe("the answer of a deletion", () => {
+  it.each([
+    ["a page of a proxy", () => HttpResponse.html("<html>")],
+    ["nothing", () => new HttpResponse(null, { status: 204 })],
+    ["null", () => HttpResponse.json(null)],
+    ["a word that nobody knows", () => HttpResponse.json({ apple: "later" })],
+  ])("is not believed when the answer is %s", async (_, answer) => {
+    const { sessions, id } = await setUp()
+    accountRoutes()
+    server.use(http.delete(URL, answer))
+    expect(await deleteAccount(sessions, id, request)).toEqual({
+      status: "failed",
+    })
+    server.use(http.get(URL, answer))
+    expect(await deleteAccount(sessions, id, request)).toEqual({
+      status: "unknown",
+    })
+    expect(await sessions.read(id)).not.toBeNull()
+  })
+
+  it.each(["withdrawn", "failed", "skipped"] as const)(
+    "says what happened at Apple: %s",
+    async (apple) => {
+      const { sessions, id } = await setUp()
+      server.use(http.delete(URL, () => HttpResponse.json({ apple })))
+      expect(await deleteAccount(sessions, id, request)).toEqual({
+        status: "deleted",
+        apple,
+      })
+    },
+  )
+})
+
+describe("the confirmation of Apple", () => {
+  it("gives the confirmation of Apple", async () => {
+    const { sessions, signedIn, id } = await setUp()
+    const { calls } = accountRoutes()
+    await sessions.confirmWithApple(id, {
+      ...signedIn(ALICE, "apple"),
+      tokens: {
+        access: "access-apple",
+        accessUntil: Date.now() + 300_000,
+        refresh: "refresh-apple",
+      },
+    })
+    await deleteAccount(sessions, id, { ...request, withApple: true })
+    expect(calls[0]?.body).toEqual({
+      account: ACCOUNT,
+      appleConfirmation: "access-apple",
+    })
+  })
+
+  it.each([
+    ["after a refusal", () => errorAnswer("TOO_MANY_REQUESTS")],
+    ["after a lost answer", () => HttpResponse.error()],
+    ["while the login server is away", null],
+  ])("keeps no token of Apple %s", async (_, answer) => {
+    const { sessions, loginServer, signedIn, id, wait } = await setUp()
+    accountRoutes()
+    await sessions.confirmWithApple(id, signedIn(ALICE, "apple"))
+    if (answer) server.use(http.delete(URL, answer))
+    else {
+      wait(300_000)
+      loginServer.refresh.mockRejectedValue(
+        new UnavailableError("login server"),
+      )
+    }
+    expect(
+      await deleteAccount(sessions, id, { ...request, withApple: true }),
+    ).toEqual({ status: "failed" })
+    expect(await sessions.read(id)).toMatchObject({ apple: null })
+    expect(loginServer.revoke).toHaveBeenCalledExactlyOnceWith(
+      "refresh-apple-2",
+    )
+  })
+
+  it("that the student cancels keeps no token of Apple, and no other tab does it", async () => {
+    const { sessions, signedIn, id, fake } = await setUp()
+    await sessions.confirmWithApple(id, signedIn(ALICE, "apple"))
+    await cancelDeletion(sessions, id, BOB)
+    expect((await sessions.read(id))?.apple).not.toBeNull()
+    fake.leave()
+    await cancelDeletion(sessions, id, ALICE)
+    fake.comeBack()
+    await cancelDeletion(sessions, id, ALICE)
+    expect(await sessions.read(id)).toMatchObject({
+      person: ALICE,
+      apple: null,
+    })
   })
 })
 

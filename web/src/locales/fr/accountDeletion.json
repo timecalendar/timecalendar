@@ -27,7 +27,7 @@
     "none": "Vous êtes connecté, mais vous n’avez pas de compte TimeCalendar. Il n’y a rien à supprimer.",
     "closed": "Ce compte a déjà été supprimé.",
     "notOffered": "La suppression n’est pas encore possible depuis cette page. Écrivez-nous, comme indiqué plus bas.",
-    "unreadable": "Votre compte ne peut pas être affiché pour le moment. Rien n’a été supprimé. Réessayez plus tard."
+    "unreadable": "Votre compte ne peut pas être affiché pour le moment. Réessayez plus tard."
   },
   "dialog": {
     "title": "Supprimer votre compte ?",

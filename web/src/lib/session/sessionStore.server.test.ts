@@ -42,7 +42,8 @@ describe("the session store", () => {
     ]
     const [from = "", to = ""] = fake.keys()
     const sealed = (await fake.redis.get(from)) ?? ""
-    await fake.redis.set(to, sealed, "PX", HOUR, "XX")
+    const before = (await fake.redis.get(to)) ?? ""
+    await fake.redis.eval("", 1, to, before, sealed, String(HOUR))
     expect(await store.read(mine)).not.toBeNull()
     expect(await store.read(other)).toBeNull()
   })
@@ -101,6 +102,27 @@ describe("the session store", () => {
     expect(await store.read(id)).toBeNull()
     expect(fake.keys()).toEqual([])
   })
+
+  it.each([
+    ["write over", (late: Session) => ({ ...late, person: "late" })],
+    ["end", () => null],
+  ])(
+    "does not let work that outlived its lock %s the newer session",
+    async (_, late) => {
+      const { store, session, wait } = setUp()
+      const id = await store.create(session())
+      const seen: string[] = []
+      await store.change(id, async (current) => {
+        seen.push(current.person)
+        if (current.person !== ALICE) return current
+        wait(25_000)
+        await store.change(id, (free) => ({ ...free, person: "newer" }))
+        return late(current)
+      })
+      expect(seen).toEqual([ALICE, "newer"])
+      expect((await store.read(id))?.person).toBe("newer")
+    },
+  )
 
   it("frees the session when the work fails", async () => {
     const { store, session } = setUp()

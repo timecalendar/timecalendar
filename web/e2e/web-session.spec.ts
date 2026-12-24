@@ -72,6 +72,31 @@ const signIn = async (page: Page, email: string) => {
   await expect(signOutButton(page)).toBeVisible()
 }
 
+/** A new student, who signs in with Apple and has an account. */
+const signInWithApple = async (page: Page, site: Site) => {
+  const email = newAddress()
+  await page.goto("/account-deletion")
+  await signInLink(page).click()
+  await page.locator("a[href*='/broker/apple/']").click()
+  await answerAsApple(page, email)
+  await expect(
+    page.getByText("vous n’avez pas de compte TimeCalendar"),
+  ).toBeVisible()
+  const token = [...site.accounts.tokens].at(-1) ?? ""
+  const person = site.accounts.personOf(token)
+  const account = site.accounts.open(person)
+  await page.reload()
+  return { email, person, account }
+}
+
+/** From the page to the step with Apple, not yet answered. */
+const continueWithApple = async (page: Page) => {
+  await deleteButton(page).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
+  await dialog.getByRole("link", { name: "Continuer avec Apple" }).click()
+}
+
 /** The answer of the stand-in for Apple, as this student. */
 const answerAsApple = async (page: Page, email: string) => {
   const form = page.locator("form#other")
@@ -236,24 +261,10 @@ test("asks Apple, then waits for the student before deleting", async ({
   page,
   site,
 }) => {
-  const email = newAddress()
-  await page.goto("/account-deletion")
-  await signInLink(page).click()
-  await page.locator("a[href*='/broker/apple/']").click()
+  const { email, person, account } = await signInWithApple(page, site)
+  await continueWithApple(page)
   await answerAsApple(page, email)
-  await expect(
-    page.getByText("vous n’avez pas de compte TimeCalendar"),
-  ).toBeVisible()
-  const token = [...site.accounts.tokens].at(-1) ?? ""
-  const person = site.accounts.personOf(token)
-  const account = site.accounts.open(person)
-  await page.reload()
-
-  await deleteButton(page).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
-  await dialog.getByRole("link", { name: "Continuer avec Apple" }).click()
-  await answerAsApple(page, email)
   await expect(dialog.getByText(/Apple a confirmé/)).toBeVisible()
   expect(site.accounts.deletions).not.toContainEqual(
     expect.objectContaining({ person }),
@@ -265,6 +276,81 @@ test("asks Apple, then waits for the student before deleting", async ({
     account,
     confirmedBy: person,
   })
+})
+
+for (const [when, isBobFirst] of [
+  ["during the step with Apple", false],
+  ["before an old tab asks Apple", true],
+] as const)
+  test(`never deletes for the next student, who signs in ${when}`, async ({
+    page,
+    context,
+    site,
+    student: bob,
+  }) => {
+    const alice = await signInWithApple(page, site)
+    const deletions = site.accounts.deletions.length
+    const bobSignsIn = async () => {
+      const tab = await context.newPage()
+      await tab.goto("/account-deletion")
+      await signOutButton(tab).click()
+      await expect(tab.getByText("Vous êtes déconnecté.")).toBeVisible()
+      await signIn(tab, bob.email)
+      return tab
+    }
+
+    let tab: Page
+    if (isBobFirst) {
+      tab = await bobSignsIn()
+      await continueWithApple(page)
+    } else {
+      await continueWithApple(page)
+      await expect(page.locator("form#other")).toBeVisible()
+      tab = await bobSignsIn()
+      await answerAsApple(page, alice.email)
+      // The login server begins again, because Bob signed in meanwhile.
+      await page.locator("a[href*='/broker/apple/']").click()
+      await answerAsApple(page, alice.email)
+    }
+    await expect(
+      page.getByText("ou une autre personne s’est connectée"),
+    ).toBeVisible()
+    await expect(page.getByText("Rien n’a été supprimé.")).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    // The page now shows Bob, and a reload opens nothing either.
+    await page.reload()
+    await expect(signOutButton(page)).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    expect(site.accounts.deletions).toHaveLength(deletions)
+    await tab.reload()
+    await expect(signOutButton(tab)).toBeVisible()
+  })
+
+test("a deletion or a sign-out without network never goes by itself later", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await signIn(page, student.email)
+  const deletions = site.accounts.deletions.length
+  const sent: string[] = []
+  context.on("request", (request) => {
+    if (request.method() === "POST") sent.push(request.url())
+  })
+  await context.setOffline(true)
+  await deleteWithoutApple(page)
+  await expect(page.getByText("Nous ne savons pas")).toBeVisible()
+  await signOutButton(page).click()
+  await expect(page.getByText("La déconnexion n’a pas abouti")).toBeVisible()
+
+  sent.length = 0
+  await context.setOffline(false)
+  await page.waitForTimeout(1500)
+  expect(sent).toEqual([])
+  expect(site.accounts.deletions).toHaveLength(deletions)
+  await page.reload()
+  await expect(signOutButton(page)).toBeVisible()
 })
 
 test("refuses the requests of another site", async ({

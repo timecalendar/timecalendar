@@ -11,6 +11,8 @@ export type DeletionProblem = "failed" | "otherPerson"
 
 export type DeletionDialogUIProps = {
   lang: DeletionLanguage
+  /** Whose account it is, for the step with Apple. */
+  session: string
   isOpen: boolean
   step: DeletionStep
   isAppleConfirmed: boolean
@@ -25,6 +27,7 @@ export type DeletionDialogUIProps = {
 /** Asks before deleting, then offers the confirmation with Apple. */
 export function DeletionDialogUI({
   lang,
+  session,
   isOpen,
   step,
   isAppleConfirmed,
@@ -81,7 +84,7 @@ export function DeletionDialogUI({
           </AppButton>
           {isApple && (
             <AppButton
-              href={signInAddress(lang, { withApple: true })}
+              href={signInAddress(lang, session)}
               disabled={isDeleting}
             >
               {t("dialog.appleContinue")}

@@ -186,15 +186,15 @@ from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser.
 Values: [server/README.md](../server/README.md).
 
 A sign-in also needs the settings below (`src/lib/session/settings.server.ts`).
-When one of them, or `VITE_FRONTEND_URL`, is missing, the website has no sign-in
-and `/account-deletion` only says where to write.
+When one of them, or `VITE_FRONTEND_URL`, is missing or cannot be read, the
+website has no sign-in and `/account-deletion` only says where to write.
 
-| Setting                         | Secret | What it is for                                                                        |
-| ------------------------------- | ------ | ------------------------------------------------------------------------------------- |
-| `OIDC_CLIENT_SECRET`            | yes    | Proves to the login server that the client `app` is our server                        |
-| `WEB_SESSION_KEY`               | yes    | Seals the sessions in Redis: 32 random bytes in base64. A new one signs everybody out |
-| `REDIS_URL` or `REDIS_URL_FILE` | yes    | The Redis of the sessions, as a value or as the path of a file                        |
-| `REDIS_KEY_PREFIX`              | no     | Keeps the sessions of several environments apart in one Redis                         |
+| Setting              | Secret | What it is for                                                                                                |
+| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `OIDC_CLIENT_SECRET` | yes    | Proves to the login server that the client `app` is our server                                                |
+| `WEB_SESSION_KEY`    | yes    | Seals the sessions in Redis: 32 random bytes in base64. A new one signs everybody out                         |
+| `REDIS_URL`          | yes    | The Redis of the sessions: `redis://` or `rediss://`, special characters of the password written as `%` codes |
+| `REDIS_KEY_PREFIX`   | no     | Keeps the sessions of several environments apart in one Redis                                                 |
 
 ## Signing in
 
@@ -208,7 +208,15 @@ mentions an account.
   login server. `to` accepts only a path of this site. `/auth/callback` ends it.
 - **Two lengths**, both decided by our server: 12 hours after the sign-in, or 30
   days without use with `&stay=1` ("Rester connecté sur cet ordinateur"). A
-  sign-in for `/account-deletion` is always the first.
+  sign-in for `/account-deletion` is always the first. `&stay=1` counts only when
+  the browser says that the link is on this site (`Sec-Fetch-Site: same-origin`).
+- **Confirm with Apple** with `&with=apple&session=<session>`, where `session` is
+  the one of the page (`DeletionState`). It confirms the student of that session
+  and of no other: when somebody else signed in meanwhile, the page comes back
+  with `?notice=changed`. The confirmation serves once: `sessions.forgetApple(id)`
+  after its use, or when the student cancels.
+- **No address opens a dialog that deletes.** A tab can be loaded again after
+  another student signed in, with the same address.
 - **Call an account route** with `callAccountApi(sessions, id, call)`, on the web
   server only. It adds the access token and renews it when needed, once for the
   requests that arrive together: the login server ends a session whose renewal

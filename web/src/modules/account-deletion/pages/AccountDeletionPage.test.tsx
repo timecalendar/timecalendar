@@ -1,13 +1,27 @@
+import { onlineManager } from "@tanstack/react-query"
 import { act, screen, waitFor, within } from "@testing-library/react"
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  useLoaderData,
+} from "@tanstack/react-router"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SignInNotice } from "@/lib/session/returnPath"
 import { renderWithProviders } from "@/test/render"
-import { deleteAccountFn, signOutFn } from "../data/accountDeletionServerFns"
+import {
+  cancelDeletionFn,
+  deleteAccountFn,
+  signOutFn,
+} from "../data/accountDeletionServerFns"
 import type { DeletionState } from "../types/deletion"
 import { AccountDeletionPage } from "./AccountDeletionPage"
 
 vi.mock("../data/accountDeletionServerFns", () => ({
+  cancelDeletionFn: vi.fn(),
   deleteAccountFn: vi.fn(),
   signOutFn: vi.fn(),
 }))
@@ -24,6 +38,7 @@ const signedIn = (
 ): DeletionState => ({
   status: "signedIn",
   person: PERSON,
+  session: "the-session",
   account,
   isAppleConfirmed,
 })
@@ -48,9 +63,11 @@ const afterDoublePress = () =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, 550)))
 
 beforeEach(() => {
+  vi.mocked(cancelDeletionFn).mockReset().mockResolvedValue(undefined)
   vi.mocked(deleteAccountFn).mockReset()
   vi.mocked(signOutFn).mockReset()
 })
+afterEach(() => onlineManager.setOnline(true))
 
 describe("AccountDeletionPage", () => {
   it.each([
@@ -99,7 +116,7 @@ describe("AccountDeletionPage", () => {
     expect(deleteAccountFn).not.toHaveBeenCalled()
     expect(dialog().getByText("Continuer avec Apple")).toHaveAttribute(
       "href",
-      "/auth/sign-in?to=%2Faccount-deletion&lang=fr&with=apple",
+      "/auth/sign-in?to=%2Faccount-deletion&lang=fr&with=apple&session=the-session",
     )
     await afterDoublePress()
     await user.click(dialog().getByText("Supprimer sans cette étape"))
@@ -135,11 +152,20 @@ describe("AccountDeletionPage", () => {
     expect(screen.queryByText(/Si vous avez utilisé Apple/)).toBeNull()
   })
 
-  it("says that Apple answered for somebody else, and still lets delete", async () => {
-    await open(signedIn(), { notice: "otherPerson" })
-    expect(dialog().getByText(/pour un autre compte/)).toBeInTheDocument()
-    expect(dialog().getByText("Supprimer sans cette étape")).toBeEnabled()
-  })
+  it.each([
+    ["otherPerson", "Apple a répondu pour un autre compte"],
+    ["changed", "ou une autre personne s’est connectée"],
+    ["failed", "La connexion n’a pas abouti"],
+  ] as const)(
+    "opens no dialog after %s, even for a student whom Apple confirmed",
+    async (notice, text) => {
+      // Another student can have signed in since: the page shows that one.
+      await open(signedIn(undefined, true), { notice })
+      expect(screen.getByRole("alert")).toHaveTextContent(text)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(button("Supprimer mon compte")).toBeEnabled()
+    },
+  )
 
   it("keeps the dialog open when the deletion fails", async () => {
     vi.mocked(deleteAccountFn).mockResolvedValue({ status: "failed" })
@@ -211,7 +237,103 @@ describe("AccountDeletionPage", () => {
   })
 })
 
+describe("Without an answer", () => {
+  it.each(["fr", "en"] as const)(
+    "never says in %s that nothing was deleted when nobody knows",
+    async (lang) => {
+      vi.mocked(deleteAccountFn).mockResolvedValue({ status: "unknown" })
+      const user = userEvent.setup()
+      let state = signedIn(undefined, true)
+      const Page = () => (
+        <AccountDeletionPage lang={lang} state={useLoaderData({ from: "/" })} />
+      )
+      const root = createRootRoute()
+      const page = createRoute({
+        getParentRoute: () => root,
+        path: "/",
+        loader: () => state,
+        component: Page,
+      })
+      renderWithProviders(
+        <RouterProvider
+          router={createRouter({
+            routeTree: root.addChildren([page]),
+            history: createMemoryHistory(),
+          })}
+        />,
+      )
+      await screen.findByRole("dialog")
+      // The reading after the deletion fails too.
+      state = signedIn({ status: "unreadable" })
+      await user.click(
+        dialog().getByText(/^(Supprimer mon compte|Delete my account)$/),
+      )
+      expect(
+        await screen.findByText(
+          /^(Votre compte ne peut pas|Your account cannot)/,
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/^(Nous ne savons pas|We do not know)/),
+      ).toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(
+        /Rien n’a été supprimé|Nothing was deleted/,
+      )
+    },
+  )
+
+  it("sends a deletion or a sign-out without network at once, and never later", async () => {
+    for (const send of [deleteAccountFn, signOutFn])
+      vi.mocked(send).mockRejectedValue(new TypeError("Failed to fetch"))
+    const user = await open(signedIn(undefined, true))
+    act(() => onlineManager.setOnline(false))
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    expect(await screen.findByText(/Nous ne savons pas/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    )
+    await user.click(button("Se déconnecter"))
+    expect(
+      await screen.findByText(/La déconnexion n’a pas abouti/),
+    ).toBeInTheDocument()
+
+    act(() => onlineManager.setOnline(true))
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+    expect(deleteAccountFn).toHaveBeenCalledOnce()
+    expect(signOutFn).toHaveBeenCalledOnce()
+  })
+})
+
 describe("The step about Apple", () => {
+  it("asks Apple again after a confirmation that is used or cancelled", async () => {
+    vi.mocked(deleteAccountFn).mockResolvedValue({ status: "failed" })
+    const user = await open(signedIn(undefined, true))
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    await dialog().findByText(/Votre compte existe toujours/)
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    expect(dialog().getByText("Continuer avec Apple")).toBeInTheDocument()
+    expect(deleteAccountFn).toHaveBeenCalledOnce()
+    // Its use already made the server forget it.
+    await user.click(dialog().getByText("Annuler"))
+    expect(cancelDeletionFn).not.toHaveBeenCalled()
+  })
+
+  it("forgets the confirmation of Apple when the student cancels", async () => {
+    const user = await open(signedIn(undefined, true))
+    await user.click(dialog().getByText("Annuler"))
+    expect(cancelDeletionFn).toHaveBeenCalledExactlyOnceWith({
+      data: { person: PERSON },
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    )
+    await user.click(button("Supprimer mon compte"))
+    expect(dialog().queryByText(/Apple a confirmé/)).not.toBeInTheDocument()
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    expect(dialog().getByText("Continuer avec Apple")).toBeInTheDocument()
+    expect(deleteAccountFn).not.toHaveBeenCalled()
+  })
+
   it("is not skipped by a key held down", async () => {
     const user = await open(signedIn())
     await user.click(button("Supprimer mon compte"))

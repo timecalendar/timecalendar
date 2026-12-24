@@ -11,10 +11,11 @@ export const DELETION_PATHS = {
  */
 export const signInAddress = (
   lang: DeletionLanguage,
-  { withApple = false } = {},
+  /** The session whose student confirms with Apple. */
+  session?: string,
 ) =>
   `/auth/sign-in?${new URLSearchParams({
     to: DELETION_PATHS[lang],
     lang,
-    ...(withApple && { with: "apple" }),
+    ...(session !== undefined && { with: "apple", session }),
   })}`

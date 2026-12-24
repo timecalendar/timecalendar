@@ -7,6 +7,7 @@ const meta = {
   component: DeletionDialogUI,
   args: {
     lang: "fr",
+    session: "the-session",
     isOpen: true,
     step: "confirm",
     isAppleConfirmed: false,

@@ -14,7 +14,14 @@ export function toReturnPath(value: string | null): string {
 }
 
 /** Why a sign-in came back without a session, for the page to say. */
-export const SIGN_IN_NOTICES = ["failed", "unavailable", "otherPerson"] as const
+export const SIGN_IN_NOTICES = [
+  "failed",
+  "unavailable",
+  /** Apple answered for somebody else than the student of the session. */
+  "otherPerson",
+  /** The session that asked for Apple is over, or is somebody else's. */
+  "changed",
+] as const
 
 export type SignInNotice = (typeof SIGN_IN_NOTICES)[number]
 

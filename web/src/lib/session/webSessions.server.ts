@@ -83,8 +83,10 @@ export function createWebSessions({
       const change = await store.change(id, async (current) => {
         if (isUsable(current.tokens, refused)) return current
         const tokens = await loginServer.refresh(current.tokens.refresh)
-        return tokens && { ...current, tokens, lastUsedAt: now() }
+        const apple = appleConfirmation(current, now()) ? current.apple : null
+        return tokens && { ...current, tokens, apple, lastUsedAt: now() }
       })
+      if (!change?.after?.apple) await revoke([change?.before.apple])
       return change?.after?.tokens.access ?? null
     },
 
@@ -92,7 +94,7 @@ export function createWebSessions({
     async confirmWithApple(
       id: string | null,
       { person, tokens }: SignedIn,
-    ): Promise<"confirmed" | "otherPerson" | "signedOut"> {
+    ): Promise<"confirmed" | "otherPerson" | "changed"> {
       let isOtherPerson = false
       const change = id
         ? await store.change(id, (session) => {
@@ -102,8 +104,16 @@ export function createWebSessions({
         : null
       if (!change || isOtherPerson) await revoke([tokens])
       else await revoke([change.before.apple])
-      if (!change) return "signedOut"
+      if (!change) return "changed"
       return isOtherPerson ? "otherPerson" : "confirmed"
+    },
+
+    /** Once the confirmation is used or cancelled, nothing keeps its tokens. */
+    async forgetApple(id: string): Promise<void> {
+      const change = await store.change(id, (session) =>
+        session.apple ? { ...session, apple: null } : session,
+      )
+      await revoke([change?.before.apple])
     },
 
     /**

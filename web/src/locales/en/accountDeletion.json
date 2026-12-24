@@ -27,7 +27,7 @@
     "none": "You are signed in, but you have no TimeCalendar account. There is nothing to delete.",
     "closed": "This account was already deleted.",
     "notOffered": "Deleting from this page is not possible yet. Write to us, as explained below.",
-    "unreadable": "Your account cannot be shown right now. Nothing was deleted. Try again later."
+    "unreadable": "Your account cannot be shown right now. Try again later."
   },
   "dialog": {
     "title": "Delete your account?",
