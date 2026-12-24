@@ -3807,6 +3807,31 @@ const COPIED_PHONE: readonly Case[] = [
 ]
 
 /**
+ * A phone holds a calendar and the copy that a restore brought back. Its own copy
+ * phone tells the account that they are one. Then the phone renames both, and
+ * downloads everything again.
+ */
+const comparedCopies = (...edits: readonly Action[]): Script =>
+  script([CALENDAR], 0, [
+    add(0),
+    sync(0),
+    sync(1),
+    backUpServer,
+    remove(0),
+    add(0),
+    sync(0),
+    sync(1),
+    restoreServer,
+    step(1),
+    step(1),
+    clone(1),
+    sync(2),
+    ...edits,
+    downgrade(1),
+    sync(1),
+  ])
+
+/**
  * A phone was damaged and its student added the calendar again, so it shows two
  * copies. The account has merged them, and the answer that says so is lost.
  */
@@ -3828,6 +3853,22 @@ const rename = (copy: "again" | "stays", value: string, d = 1): Action => ({
   n: copy === "again" ? 0 : 1,
 })
 const COPIED_CALENDAR: readonly Case[] = [
+  define(
+    "two copies, compared with the account: both are renamed, the one that stays first",
+    comparedCopies(rename("stays", "first name"), rename("again", "last name")),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "last name" }),
+    },
+  ),
+  define(
+    "two copies, compared with the account: both are renamed, the one that stays last",
+    comparedCopies(rename("again", "first name"), rename("stays", "last name")),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "last name" }),
+    },
+  ),
   define(
     "two copies: both are renamed, the one that stays first",
     twoCopies(rename("stays", "first name"), rename("again", "last name")),
