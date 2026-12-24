@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { collectHiddenNames } from "../business/hiddenClasses"
 import { useWorkspaceSubjects } from "../business/useWorkspaceSubjects"
@@ -18,6 +18,7 @@ import {
 } from "./calendarStore"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
+import type { SaveSubjectInput } from "./workspaceEdits"
 
 // The versions before cut titles and class ids at 300 characters. Timetables now
 // hold them whole. A mark on a class keeps the key of the cut id. A subject has
@@ -293,6 +294,140 @@ describe("the block, an open editor, an undo and an old tab all reach", () => {
     const dismissed = { ...NONE, dismissedUids: [CUT] }
     await oldTabSaves({ ...block, examOverrides: dismissed })
     expect(state().examOverrides).toEqual(dismissed)
+  })
+})
+
+describe("a timetable that the full storage did not save shows", () => {
+  /** What no longer fits: the timetables, or any row at all. */
+  let full: "timetables" | "all" | null
+  const show = (saved: object = {}) => {
+    const { transaction } = backend
+    backend.transaction = (work) =>
+      transaction((tables) =>
+        work({
+          ...tables,
+          save: async (writes, history) => {
+            const added = [...writes].filter(([, rows]) =>
+              [...rows.values()].some((row) => row !== null),
+            )
+            if (added.some(([table]) => full === "all" || full === table))
+              throw new DOMException("full", "QuotaExceededError")
+            await tables.save(writes, history)
+          },
+        }),
+      )
+    return visit({ ...block, subjects: {}, examOverrides: NONE, ...saved })
+  }
+  const notes = () => events().map(({ subjectNote }) => subjectNote)
+  const listed = () => subjects().map(({ key, rule }) => [key, rule?.note])
+
+  beforeEach(() => {
+    full = null
+    vi.spyOn(console, "error").mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("the first note of a subject, until it is taken back", async () => {
+    await show()
+    const [opened] = subjects()
+    full = "timetables"
+    await refresh(FIRST, SECOND)
+    const { key, rawTitle } = opened!
+    const input = { key, rawTitle, note: "Tablette" }
+    const saved = await workspaceActions.saveSubject(input)
+    expect(notes()).toEqual(["Tablette", "Tablette"])
+    expect(listed()).toEqual([
+      [FIRST_KEY, "Tablette"],
+      [SECOND_KEY, "Tablette"],
+    ])
+    await saved?.undo()
+    expect(notes()).toEqual([undefined, undefined])
+
+    await workspaceActions.saveSubject(input)
+    await visit()
+    full = null
+    await refresh(FIRST, SECOND)
+    expect(notes()).toEqual(["Tablette", "Tablette"])
+  })
+
+  const save = (fields: Partial<SaveSubjectInput>) => () =>
+    workspaceActions.saveSubject({ rawTitle: CUT, ...fields })
+  const isHidden = () =>
+    collectHiddenNames(state().hiddenSubjects, subjects()).map(({ key }) => key)
+  it.each([
+    ["colour", save({ customColor: "#2E7D32" }), { color: "#2E7D32" }],
+    ["name", save({ customTitle: "Réseaux" }), { title: "Réseaux" }],
+    ["exam mark", save({ examRule: "forced" }), { type: "exam" }],
+  ])("the first %s of a subject, and its undo", async (_, edit, shown) => {
+    await show()
+    full = "timetables"
+    await refresh(FIRST)
+    const before = events()
+    const saved = await edit()
+    expect(events()).toMatchObject([shown])
+    await saved?.undo()
+    expect(events()).toEqual(before)
+  })
+
+  it("the exam mark and the hiding of a class still shown cut", async () => {
+    await show()
+    const [seen] = events()
+    full = "timetables"
+    await refresh(FIRST)
+    const marked = await workspaceActions.setEventExamStatus(
+      seen!,
+      true,
+      "subject",
+    )
+    expect(events()).toMatchObject([{ type: "exam" }])
+    await marked?.undo()
+    expect(events()).toMatchObject([{ type: "cm" }])
+    const hidden = await workspaceActions.hideClass(seen!, "subject")
+    expect(isHidden()).toEqual([FIRST_KEY])
+    await hidden?.undo()
+    expect(isHidden()).toEqual([])
+  })
+
+  it("the edits made before, from the next one that is saved", async () => {
+    await show({
+      subjects: { [CUT_KEY]: RULE },
+      examOverrides: { ...NONE, forcedSubjects: [CUT_KEY] },
+    })
+    full = "all"
+    await refresh(FIRST, SECOND)
+    full = "timetables"
+    // The color of one subject: the note and the exam mark come with it.
+    const input = { rawTitle: FIRST, customColor: "#B71C1C" }
+    const saved = await workspaceActions.saveSubject(input)
+    const kept = { subjectNote: "PC", type: "exam" }
+    expect(events()).toMatchObject([
+      { ...kept, color: "#B71C1C" },
+      { ...kept, color: "#2E7D32" },
+    ])
+    await saved?.undo()
+    expect(notes()).toEqual(["PC", "PC"])
+  })
+
+  it("what comes back after a reset that is taken back", async () => {
+    await show({ subjects: { [CUT_KEY]: RULE } })
+    const [opened] = subjects()
+    const reset = await workspaceActions.resetSubject(opened!.key)
+    full = "all"
+    await refresh(FIRST)
+    full = "timetables"
+    await reset?.undo()
+    expect(notes()).toEqual(["PC"])
+  })
+
+  it("nothing of a subject cleared since on its whole title", async () => {
+    await show({ subjects: { [CUT_KEY]: RULE } })
+    full = "timetables"
+    await refresh(FIRST, SECOND)
+    await workspaceActions.saveSubject({ rawTitle: FIRST, note: "" })
+    await workspaceActions.renameCalendar(state().calendars[0]!.id, "M1")
+    expect(notes()).toEqual([undefined, "PC"])
   })
 })
 

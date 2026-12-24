@@ -6,6 +6,7 @@ import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
 import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
@@ -237,6 +238,95 @@ describe("CalendarSyncV1Controller", () => {
       expect(body).not.toHaveProperty("calendars")
     },
   )
+
+  describe("when the classes of a calendar were never saved", () => {
+    let calendar: Calendar
+    let bare: Calendar
+
+    beforeEach(async () => {
+      calendar = await createCalendar()
+      bare = await createCalendar()
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: bare.id } })
+    })
+
+    it("says found and leaves it out, so that the device keeps its classes", async () => {
+      const { body } = await sync([bare.token, calendar.token]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [withItsClass(calendar)],
+        statuses: [
+          { token: bare.token, status: "found" },
+          { token: calendar.token, status: "found" },
+        ],
+      })
+    })
+
+    it("says found when it is the only one", async () => {
+      const { body } = await sync([bare.token]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [],
+        statuses: [{ token: bare.token, status: "found" }],
+      })
+    })
+
+    it("stays found when another calendar is deleted during the read", async () => {
+      const deleted = await createCalendar()
+      const repository = app.get(CalendarRepository)
+      const readContent =
+        repository.findRawContentAndSubjectsByIds.bind(repository)
+      jest
+        .spyOn(repository, "findRawContentAndSubjectsByIds")
+        .mockImplementationOnce(async (ids) => {
+          await dataSource.getRepository(Calendar).delete({ id: deleted.id })
+          return readContent(ids)
+        })
+
+      const { body } = await sync([
+        bare.token,
+        deleted.token,
+        calendar.token,
+      ]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [withItsClass(calendar)],
+        statuses: [
+          { token: bare.token, status: "found" },
+          { token: deleted.token, status: "not_found" },
+          { token: calendar.token, status: "found" },
+        ],
+      })
+    })
+
+    it("gives the classes once the school answers", async () => {
+      await dataSource
+        .getRepository(Calendar)
+        .update(bare.id, { syncPlannedAt: subMinutes(new Date(), 1) })
+      fetchEvents.mockResolvedValue([
+        fetcherCalendarEventFactory.build({ uid: "class-1" }),
+      ])
+
+      const { body } = await sync([bare.token]).expect(200)
+
+      expect(body.calendars).toEqual([withItsClass(bare)])
+    })
+
+    it("still sends it empty on the first route", async () => {
+      const { body } = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [bare.token] })
+        .expect(201)
+
+      expect(body).toEqual([
+        {
+          calendar: expect.objectContaining({ token: bare.token }),
+          events: [],
+        },
+      ])
+    })
+  })
 
   it("fails the request when only the classes of a calendar disappear", async () => {
     const calendar = await createCalendar()

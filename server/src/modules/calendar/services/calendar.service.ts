@@ -173,13 +173,20 @@ export class CalendarService {
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     const wantsGzip = options.wantsGzip ?? false
-    const metadata =
+    const found =
       options.preloadedMetadata ??
       (await this.repository.findMetadataForSync(tokens))
 
     const statuses = options.withStatuses
-      ? JSON.stringify(buildStatuses(tokens, metadata))
+      ? JSON.stringify(buildStatuses(tokens, found))
       : undefined
+
+    // A calendar whose classes were never saved: an answer without events would
+    // clear the timetable on the device. The bare array has no other way to say
+    // that the calendar exists, so it keeps sending it empty.
+    const metadata = options.withStatuses
+      ? found.filter((row) => row.contentCtid !== null)
+      : found
 
     if (metadata.length === 0) {
       return this.getOrBuildBatch("EMPTY", [], statuses, wantsGzip)
@@ -227,7 +234,7 @@ export class CalendarService {
         }
         return this.findCalendarsForPublicSerialized(tokens, {
           ...options,
-          preloadedMetadata: stillThere,
+          preloadedMetadata: found.filter(({ id }) => !missing.includes(id)),
         })
       }
 
