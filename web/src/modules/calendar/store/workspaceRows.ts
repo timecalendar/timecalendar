@@ -1,6 +1,7 @@
 import {
-  getIdOnlyMarkKey,
+  type ClassCopy,
   type ExamMark,
+  getIdOnlyMarkKey,
 } from "@timecalendar/client-core/classes"
 import { cutClassId } from "../business/classId"
 import type { CalendarEventData } from "../types"
@@ -46,6 +47,27 @@ export type ClassMarkRow = {
   exam?: ExamMark | null
 }
 
+/** An event of the student's own. No screen writes one yet. */
+export type PersonalEventRow = {
+  id: string
+  title: string
+  color: string
+  /** One field: a start never goes with the end of another edit. */
+  time: { start: string; end: string }
+  location?: string | null
+  description?: string | null
+}
+
+/** No screen writes one yet. */
+export type TaskRow = {
+  id: string
+  /** A copy of its class, or the id of its personal event. */
+  owner: ClassCopy | string
+  text: string
+  done: boolean
+  position: number
+}
+
 /**
  * What the server last returned for a calendar. It can be fetched again. The id
  * and the title of a class are kept as received.
@@ -64,6 +86,8 @@ export type WorkspaceRows = {
   calendars: CalendarRow
   subjects: SubjectRow
   classMarks: ClassMarkRow
+  personalEvents: PersonalEventRow
+  tasks: TaskRow
   timetables: TimetableRow
   meta: MetaRow
 }
@@ -78,9 +102,13 @@ export const TABLE_KEYS = {
   calendars: "id",
   subjects: "key",
   classMarks: "key",
+  personalEvents: "id",
+  tasks: "id",
   timetables: "token",
   meta: "key",
 } as const satisfies Record<WorkspaceTable, string>
+
+export const WORKSPACE_TABLES = Object.keys(TABLE_KEYS) as WorkspaceTable[]
 
 export const keyOf = (table: WorkspaceTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string

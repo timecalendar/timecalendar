@@ -7,7 +7,7 @@ import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { failureOf } from "./storeErrors"
 import type { WorkspaceBackend } from "./workspaceBackend"
 import { resetAllSubjects } from "./workspaceEdits"
-import type { CalendarRow } from "./workspaceRows"
+import type { CalendarRow, PersonalEventRow, TaskRow } from "./workspaceRows"
 import { undoWork, writeWorkspace } from "./workspaceWriter"
 
 const calendar: CalendarRow = {
@@ -91,6 +91,23 @@ describe("openLocalDatabase", () => {
     const subjects = await later.transaction((tables) => tables.all("subjects"))
     expect(subjects).toHaveLength(80)
     expect(await rowsOf(later)).toEqual([{ ...calendar, position: 80 }])
+  })
+
+  it("tells a tab the personal events and tasks of another one", async () => {
+    const [a, b] = [await openTab(), await openTab()]
+    const [onEvents, onTasks] = [vi.fn(), vi.fn()]
+    b.watch("personalEvents", onEvents, fail)
+    b.watch("tasks", onTasks, fail)
+    const event = { id: "event-1", title: "Dentiste" } as PersonalEventRow
+    const task = { id: "task-1", owner: "event-1", text: "Bring" } as TaskRow
+    await writeWorkspace(a, async (tx) => {
+      await tx.add("personalEvents", event)
+      await tx.add("tasks", task)
+    })
+    await vi.waitFor(() => {
+      expect(onEvents).toHaveBeenLastCalledWith([event])
+      expect(onTasks).toHaveBeenLastCalledWith([task])
+    })
   })
 
   it("tells a tab what another one saved", async () => {

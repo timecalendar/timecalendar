@@ -31,7 +31,9 @@ import { EMPTY_WORKSPACE } from "./workspaceDefaults"
 import * as edits from "./workspaceEdits"
 import {
   keyOf,
-  TABLE_KEYS,
+  WORKSPACE_TABLES,
+  type PersonalEventRow,
+  type TaskRow,
   type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
@@ -52,6 +54,9 @@ import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
 export type StorageMode = "saved" | "blocked" | "full"
 
 export type WorkspaceStore = WorkspaceState & {
+  /** In no order, and on no screen yet, like the tasks. */
+  personalEvents: PersonalEventRow[]
+  tasks: TaskRow[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
   storage: StorageMode
@@ -67,6 +72,8 @@ export type WorkspaceStore = WorkspaceState & {
 
 const INITIAL: WorkspaceStore = {
   ...EMPTY_WORKSPACE,
+  personalEvents: [],
+  tasks: [],
   status: "loading",
   storage: "saved",
   outdated: false,
@@ -84,15 +91,22 @@ type OpenWorkspace = { backend: WorkspaceBackend; close: () => void }
 
 let opened: Promise<OpenWorkspace> | null = null
 
+type AllRows = { [T in ShownTable]: WorkspaceRows[T][] }
+type ShownTable = Exclude<WorkspaceTable, "meta">
+const SHOWN_TABLES = WORKSPACE_TABLES.filter((table) => table !== "meta")
+
+const hasAll = (rows: Partial<AllRows>): rows is AllRows =>
+  SHOWN_TABLES.every((table) => rows[table])
+
 /** Reads the rows and follows every change; `show` lets them into the store. */
 function mirror(backend: WorkspaceBackend) {
-  const rows: Partial<{ [T in WorkspaceTable]: WorkspaceRows[T][] }> = {}
+  const rows: Partial<AllRows> = {}
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
   let shown = false
-  const publish = (changed: WorkspaceTable | null) => {
+  const publish = (changed: ShownTable | null) => {
+    if (!hasAll(rows)) return
     const { calendars, subjects, classMarks, timetables } = rows
-    if (!calendars || !subjects || !classMarks || !timetables) return
     const all = changed === null
     setState((state) => {
       const next: Partial<WorkspaceStore> = {
@@ -105,6 +119,9 @@ function mirror(backend: WorkspaceBackend) {
         next.subjects = toSubjectRules(subjects)
       if (all || changed === "subjects" || changed === "classMarks")
         next.examOverrides = toExamOverrides(subjects, classMarks)
+      if (all || changed === "personalEvents")
+        next.personalEvents = rows.personalEvents
+      if (all || changed === "tasks") next.tasks = rows.tasks
       if (all || changed === "timetables")
         next.eventCache = mergeTimetables(
           timetables,
@@ -116,7 +133,7 @@ function mirror(backend: WorkspaceBackend) {
   }
   /** Once everything is read: whether there is a calendar. */
   const loaded = new Promise<boolean>((resolve, reject) => {
-    const watch = <T extends WorkspaceTable>(table: T) =>
+    for (const table of SHOWN_TABLES)
       stops.push(
         backend.watch(
           table,
@@ -124,9 +141,7 @@ function mirror(backend: WorkspaceBackend) {
             Object.assign(rows, { [table]: next })
             unread.delete(table)
             if (shown) publish(table)
-            const { calendars, subjects, classMarks, timetables } = rows
-            if (calendars && subjects && classMarks && timetables)
-              resolve(calendars.length > 0)
+            if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
             reject(error)
@@ -139,10 +154,6 @@ function mirror(backend: WorkspaceBackend) {
           },
         ),
       )
-    watch("calendars")
-    watch("subjects")
-    watch("classMarks")
-    watch("timetables")
   })
   // Nobody waits for a view that another one replaced.
   loaded.catch(() => undefined)
@@ -208,9 +219,8 @@ async function openBackend(): Promise<WorkspaceBackend> {
  */
 async function copyInMemory(saved: WorkspaceBackend) {
   const memory = createMemoryBackend()
-  const tables = Object.keys(TABLE_KEYS) as WorkspaceTable[]
   const copy: TableWrites = new Map()
-  for (const table of tables) {
+  for (const table of WORKSPACE_TABLES) {
     const rows = await saved.transaction((from) => from.all(table))
     copy.set(table, new Map(rows.map((row) => [keyOf(table, row), row])))
   }

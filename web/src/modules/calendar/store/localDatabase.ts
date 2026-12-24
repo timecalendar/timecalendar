@@ -7,7 +7,11 @@ import {
 } from "dexie"
 import { OutdatedPageError } from "./storeErrors"
 import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
-import type { WorkspaceRows, WorkspaceTable } from "./workspaceRows"
+import {
+  WORKSPACE_TABLES,
+  type WorkspaceRows,
+  type WorkspaceTable,
+} from "./workspaceRows"
 
 // The only file that knows Dexie. A change of `SCHEMA_VERSION` makes every tab
 // still running older code read-only until it is reloaded. A later version may
@@ -17,14 +21,6 @@ export const DATABASE_NAME = "tc-local"
 const SCHEMA_VERSION = 1
 /** Dexie multiplies its versions by ten in the browser's database. */
 const NATIVE_VERSION = SCHEMA_VERSION * 10
-
-const TABLES: readonly WorkspaceTable[] = [
-  "calendars",
-  "subjects",
-  "classMarks",
-  "timetables",
-  "meta",
-]
 
 type RowTable<T extends WorkspaceTable> = Table<WorkspaceRows[T], string>
 
@@ -37,7 +33,7 @@ const createDatabase = () => {
     classMarks: "key",
     timetables: "token",
     meta: "key",
-    // Still empty. Declared now so that adding the screens does not change the
+    // Still empty. Here already so that adding the screens does not change the
     // version, which would ask every open tab to reload.
     personalEvents: "id",
     tasks: "id",
@@ -119,18 +115,22 @@ export async function openLocalDatabase(
       // the browser was still deleting the site data.
       if (!left) await db.open()
       let abort = () => {}
-      const run = db.transaction("rw", TABLES as string[], (transaction) => {
-        // A browser can save half of what a closing page was writing.
-        abort = () => transaction.abort()
-        window.addEventListener("pagehide", abort)
-        // The connection of the transaction itself: nothing can have replaced
-        // it since the check. Rows of the old shape never reach a newer schema.
-        if (isNewer(transaction.idbtrans.db)) {
-          onOutdated()
-          throw new OutdatedPageError()
-        }
-        return work(tableAccess(transaction))
-      })
+      const run = db.transaction(
+        "rw",
+        WORKSPACE_TABLES as string[],
+        (transaction) => {
+          // A browser can save half of what a closing page was writing.
+          abort = () => transaction.abort()
+          window.addEventListener("pagehide", abort)
+          // The connection of the transaction itself: nothing can have replaced
+          // it since the check. Rows of the old shape never reach a newer schema.
+          if (isNewer(transaction.idbtrans.db)) {
+            onOutdated()
+            throw new OutdatedPageError()
+          }
+          return work(tableAccess(transaction))
+        },
+      )
       return run.finally(() => window.removeEventListener("pagehide", abort))
     },
     watch: (name, onRows, onError) => {

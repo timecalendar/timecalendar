@@ -22,6 +22,7 @@ import {
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { requestPersistentStorage } from "./persistentStorage"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
+import type { PersonalEventRow, TaskRow } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
 const state = () => useWorkspaceStore.getState()
@@ -219,6 +220,63 @@ describe("the first comparison with the old block", () => {
       return Promise.resolve(createMemoryBackend())
     })
     expect(state()).toMatchObject({ status: "loading", outdated: true })
+  })
+})
+
+describe("a personal event and its tasks", () => {
+  const personalEvent: PersonalEventRow = {
+    id: "event-1",
+    title: "Dentiste",
+    color: "#E91E63",
+    time: {
+      start: "2026-12-14T08:30:00.000Z",
+      end: "2026-12-14T09:00:00.000Z",
+    },
+  }
+  const task = (position: number): TaskRow => ({
+    id: `task-${position}`,
+    owner: "event-1",
+    text: `Task ${position}`,
+    done: false,
+    position,
+  })
+  const tasks = [task(0), task(1)]
+  const saveAll = () =>
+    saveEdit(async (tx) => {
+      await tx.add("personalEvents", personalEvent)
+      for (const row of tasks) await tx.add("tasks", row)
+    })
+
+  it("are removed, and brought back, in one edit", async () => {
+    await openTestWorkspace()
+    await saveAll()
+    expect(state()).toMatchObject({ personalEvents: [personalEvent], tasks })
+    const removed = await saveEdit((tx) =>
+      Promise.all([
+        tx.remove("personalEvents", "event-1"),
+        ...tasks.map(({ id }) => tx.remove("tasks", id)),
+      ]),
+    )
+    expect(state()).toMatchObject({ personalEvents: [], tasks: [] })
+    await removed?.undo()
+    expect(state().personalEvents).toEqual([personalEvent])
+    expect(state().tasks).toHaveLength(2)
+    expect(state().tasks).toEqual(expect.arrayContaining(tasks))
+  })
+
+  it("are shown in a visit that cannot save", async () => {
+    let full = false
+    const backend = fullStorage(() => full)
+    await reopen(backend)
+    await saveAll()
+    full = true
+    leave({ calendars: [calendar] })
+    await reopen(backend)
+    expect(state()).toMatchObject({
+      storage: "full",
+      personalEvents: [personalEvent],
+      tasks,
+    })
   })
 })
 

@@ -39,6 +39,12 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A field that is absent was never set; `null` means that the student cleared
   it. An exam mark is `"forced"` or `"dismissed"`, as in
   `@timecalendar/client-core/classes`.
+- Personal events and tasks have their tables, and reach the store of the
+  screens, but no screen shows or writes them yet. What a student removes
+  together, such as an event and its tasks, goes in one `work`, so that one undo
+  brings all of it back. Give `tx.add` the whole item: an undo does not remove
+  one that the same `work` changed afterwards. A workspace that has personal
+  events and no calendar still opens on the welcome page.
 - A later version of the database may add tables, and never remove one: a tab
   of the previous version can still be open.
 - `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It

@@ -10,7 +10,7 @@ import {
   type TableWrites,
   type WorkspaceBackend,
 } from "./workspaceBackend"
-import { keyOf, type WorkspaceTable } from "./workspaceRows"
+import { keyOf, WORKSPACE_TABLES, type WorkspaceTable } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
 // Two tabs of this version and one of the version before, at random, with a
@@ -31,14 +31,6 @@ const MARK = "ev-1"
 const CALENDAR_FIELDS = ["exists", "name", "color", "visible"]
 const TEXTS = { title: "customTitle", note: "note", emoji: "emoji" } as const
 type TextField = keyof typeof TEXTS
-
-const TABLES: WorkspaceTable[] = [
-  "calendars",
-  "subjects",
-  "classMarks",
-  "timetables",
-  "meta",
-]
 
 type OldSubject = Partial<Record<"rawTitle" | "customTitle" | "note", unknown>>
 /** What the old version keeps in memory, and saves whole each time. */
@@ -131,9 +123,9 @@ const ACTIONS =
 
 const readRows = async () => {
   const db = await new Dexie(DATABASE_NAME).open()
-  const rows = await db.transaction("r", TABLES, async () => {
+  const rows = await db.transaction("r", WORKSPACE_TABLES, async () => {
     const all: [WorkspaceTable, object[]][] = []
-    for (const table of TABLES)
+    for (const table of WORKSPACE_TABLES)
       all.push([table, await db.table<object>(table).toArray()])
     return all
   })
@@ -199,7 +191,7 @@ async function nextVisit() {
   await copy.transaction((tables) => tables.save(writes))
   await writeWorkspace(copy, () => Promise.resolve())
   const after = new Map<WorkspaceTable, object[]>()
-  for (const table of TABLES)
+  for (const table of WORKSPACE_TABLES)
     after.set(table, await copy.transaction((tables) => tables.all(table)))
   return { saved: valuesOf(rows), shown: valuesOf(after), rows }
 }
