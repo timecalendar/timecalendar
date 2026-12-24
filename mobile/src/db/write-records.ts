@@ -95,6 +95,9 @@ type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
  *
  * - "create" of an id that is already there changes that item: a gesture made
  *   twice writes one item.
+ * - "create" of a calendar that is already there, with another calendar of the
+ *   server, adds it again: the server no longer had the first one. Its name, its
+ *   colour and its classes stay, it is shown, and nothing takes this back (D05).
  * - "change" writes a subject or a class mark that has no row yet. It never
  *   brings back an item that was deleted: the result says "missing".
  * - `null` on a mark (`hidden`, `exam`) empties it even when nobody had set it: it
@@ -404,6 +407,17 @@ function announce(
   if (byStudent) hooks.beforeEdit?.(edit, { tx, now, rows })
 }
 
+/**
+ * The student imports the link of a calendar that the server no longer had. An
+ * account needs the new link even when no field changes.
+ */
+const isAddedAgain = ({ byStudent }: Context, edit: Save, row: Row): boolean =>
+  byStudent &&
+  edit.do === "create" &&
+  edit.kind === "calendar" &&
+  edit.calendar !== null &&
+  edit.calendar.id !== row.id
+
 function save(context: Context, edit: Save): Outcome {
   const { tx, now, byStudent, moved } = context
   const { kind } = edit
@@ -471,14 +485,21 @@ function save(context: Context, edit: Save): Outcome {
   const record =
     kind === "calendar" && byStudent ? ((row[idName] as string) ?? id) : id
   const states = readFieldStates(kind, row)
+  const isAgain = isAddedAgain(context, edit, row)
+  // An old name with the time of now would win over a newer one in the account.
+  const shownAgain = { visible: true }
   const { changed, patch, before } = diff(
     context,
     kind,
     { row, states },
-    fields,
+    isAgain ? shownAgain : fields,
     shown,
   )
-  if (changed)
+  if (isAgain)
+    announce(context, { ...reduce("create", record, {}), fields: shownAgain }, [
+      { kind, row },
+    ])
+  else if (changed)
     announce(context, reduce("change", record, before), [{ kind, row }])
   for (const double of doubles)
     tx.delete(table).where(eq(idColumn, double[idName])).run()
@@ -516,15 +537,16 @@ function save(context: Context, edit: Save): Outcome {
       .run()
   return {
     record,
-    outcome: changed ? "saved" : "unchanged",
-    undo: changed
-      ? undoChange(
-          edit,
-          record,
-          before,
-          isTaskMoved ? placeOf(context, row) : undefined,
-        )
-      : [],
+    outcome: changed || isAgain ? "saved" : "unchanged",
+    undo:
+      changed && !isAgain
+        ? undoChange(
+            edit,
+            record,
+            before,
+            isTaskMoved ? placeOf(context, row) : undefined,
+          )
+        : [],
   }
 }
 

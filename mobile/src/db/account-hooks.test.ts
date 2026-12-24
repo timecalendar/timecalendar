@@ -384,6 +384,62 @@ describe("with an account", () => {
   })
 })
 
+describe("a calendar that the server lost, added again", () => {
+  const addAgain: StudentEdit = {
+    ...newCalendar,
+    calendar: { ...onServer, id: "server-2", token: "token-2" },
+  }
+  const missing: DeviceWrite = {
+    do: "describeCalendar",
+    calendarId: "server-1",
+    unavailableSince: NOW.toISOString(),
+  }
+  const change = (fields: {
+    name?: string
+    visible?: boolean
+  }): StudentEdit => ({
+    do: "change",
+    kind: "calendar",
+    record: "sub-1",
+    fields,
+  })
+
+  it("is one row, which sends the link and never the old name", async () => {
+    writeDeviceData([newCalendar, { ...change({ visible: false }) }, missing])
+    await signIn()
+    student(addAgain)
+    expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
+  })
+
+  it("is one row also when the calendar was shown already", async () => {
+    writeDeviceData([newCalendar, missing])
+    await signIn()
+    student(addAgain)
+    expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
+  })
+
+  // The engine keeps it from the second part of T19 on. Then `failing` goes.
+  it.failing("leaves a rename that waits, with its own time", async () => {
+    writeDeviceData([newCalendar, missing])
+    await signIn()
+    student(change({ name: "Mon L3" }))
+    writeStudentEdits([addAgain], { now: LATER })
+    const { queue } = await syncStorage.read([])
+    expect(
+      queue.map(({ action, fields, at }) => ({ action, fields, at })),
+    ).toEqual([
+      { action: "set", fields: ["name"], at: NOW.toISOString() },
+      { action: "create", fields: ["visible"], at: LATER.toISOString() },
+    ])
+  })
+
+  it("records nothing without an account", () => {
+    writeDeviceData([newCalendar, missing])
+    student(addAgain)
+    expect(syncRows()).toEqual([])
+  })
+})
+
 describe("a repair of the device", () => {
   const move = (position: string, isRepair?: true): StudentEdit => ({
     do: "change",

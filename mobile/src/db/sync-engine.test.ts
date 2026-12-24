@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 import type {
+  CalendarOnServer,
   Change,
   LiveRecord,
   SyncAnswer,
@@ -54,25 +55,46 @@ const event = (record: string, title = "Dentiste") =>
     },
   }) satisfies StudentEdit
 
-/** An account in memory, and what each request asked. */
-function openAccount(content: readonly LiveRecord[]) {
+const onServer = (id: string): CalendarOnServer => ({
+  id,
+  token: `token-${id}`,
+  name: "L3 Info",
+  schoolName: null,
+  lastUpdatedAt: "2026-12-01T00:00:00.000Z",
+  createdAt: "2026-09-01T00:00:00.000Z",
+})
+
+/**
+ * An account in memory, and what each request asked. `whileAsked` runs while the
+ * device waits for the first answer. The next requests then find no network.
+ */
+function openAccount(
+  content: readonly LiveRecord[],
+  { whileAsked }: { whileAsked?: () => void } = {},
+) {
   const requests: SyncRequest[] = []
   const records = new Map(content.map((item) => [item.record, item]))
   let position = SIGNED_IN.position
 
-  const write = ({ id, kind, record, set }: Change) => {
+  const write = ({ id, kind, record, set, ...change }: Change) => {
     position += 1
-    const fields = { ...records.get(record)?.fields, ...set }
+    const present = records.get(record)
+    const link = "link" in change ? change.link : undefined
     records.set(record, {
+      ...present,
       kind,
       record,
-      fields,
+      fields: { ...present?.fields, ...set },
       version: position,
+      ...(link && { calendar: onServer(link.replace("token-", "")) }),
     } as LiveRecord)
     return { id, status: "ok" as const, version: position }
   }
+  const offline = async () => ({ status: "none", isOffline: true }) as const
   const sync = async (request: SyncRequest) => {
     requests.push(request)
+    if (whileAsked && requests.length > 1) return offline()
+    whileAsked?.()
     const results = request.changes.map(write)
     const answer: SyncAnswer = {
       epoch: SIGNED_IN.epoch,
@@ -88,7 +110,6 @@ function openAccount(content: readonly LiveRecord[]) {
     }
     return { status: "ok", answer } as const
   }
-  const offline = async () => ({ status: "none", isOffline: true }) as const
   const network: SyncNetwork = {
     sync,
     readAccount: offline,
@@ -164,4 +185,62 @@ it("sends nothing to another server than the one of the queue", async () => {
   await (await account.open("https://preview.example.org")).syncNow()
   expect(account.requests).toEqual([])
   expect(await readQueue()).toHaveLength(1)
+})
+
+describe("a calendar that the server lost, added again", () => {
+  const calendar = {
+    do: "create",
+    kind: "calendar",
+    record: "sub-1",
+    fields: { name: "Mon L3", visible: true },
+    calendar: onServer("1"),
+  } satisfies StudentEdit
+  const addAgain = () => {
+    writeStudentEdits([{ ...calendar, calendar: onServer("2") }])
+  }
+  const lost = (version: number) =>
+    ({
+      kind: "calendar",
+      record: "sub-1",
+      fields: calendar.fields,
+      calendar: null,
+      version,
+    }) as LiveRecord
+  const readCalendar = async () =>
+    (await syncStorage.read("all")).records[0]?.calendar
+  beforeEach(async () => {
+    writeDeviceData([
+      calendar,
+      { ...calendar, do: "change", fields: {}, calendar: null },
+    ])
+    await signIn()
+  })
+
+  it("sends the new link once, and keeps the calendar that it gives", async () => {
+    addAgain()
+    const account = openAccount([lost(5)])
+    await (await account.open()).syncNow()
+    expect(account.changes()).toEqual([
+      expect.objectContaining({
+        record: "sub-1",
+        link: "token-2",
+        set: { visible: true },
+      }),
+    ])
+    expect(await readQueue()).toEqual([])
+    expect(await readCalendar()).toEqual(onServer("2"))
+  })
+
+  // The engine keeps it from the second part of T19 on. Then `failing` goes.
+  it.failing(
+    "stays when an older answer says that there is no calendar",
+    async () => {
+      const account = openAccount([lost(SIGNED_IN.position + 1)], {
+        whileAsked: addAgain,
+      })
+      await (await account.open()).syncNow()
+      expect(await readQueue()).toEqual(["create calendar sub-1 visible"])
+      expect(await readCalendar()).toEqual(onServer("2"))
+    },
+  )
 })
