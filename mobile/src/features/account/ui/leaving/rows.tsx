@@ -5,6 +5,7 @@ import { AccessibilityInfo, Alert } from "react-native"
 
 import { ErrorNotice, ListRow, ListSection, pageBlockStyle } from "@/design"
 import { type AccountServer, toProblem } from "@/features/account/data/leaving"
+import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { useDeviceName } from "@/features/account/ui/shared/device"
 import { recordUnknownError } from "@/firebase"
 
@@ -116,12 +117,6 @@ export function AccountDeletedNotice({ client }: { client: SyncClient }) {
   const { t } = useTranslation()
   const device = useDeviceName()
   const removeData = useConfirmRemoval()
-  const close = () =>
-    client
-      .closeAccountDeleted()
-      .catch((error: unknown) =>
-        recordUnknownError(error, "account/close-deleted"),
-      )
   return (
     <ListSection>
       <ListRow
@@ -136,7 +131,7 @@ export function AccountDeletedNotice({ client }: { client: SyncClient }) {
       />
       <ListRow
         label={t("account.leaving.close")}
-        onPress={() => void close()}
+        onPress={() => closeDeleted(client)}
         testID="account-deleted-close"
       />
     </ListSection>

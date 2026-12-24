@@ -6,7 +6,7 @@ import {
 } from "@testing-library/react-native"
 import { type LayoutChangeEvent, StyleSheet, Text } from "react-native"
 
-import { resolveResponsiveLayout, ResponsiveContentWidths } from "@/theme"
+import { ResponsiveContentWidths } from "@/theme"
 
 import { AdaptiveContent, useAdaptiveLayout } from "./adaptive-content"
 
@@ -25,9 +25,6 @@ describe("useAdaptiveLayout", () => {
   it("renders a visible compact lane before measuring", async () => {
     const { result } = await renderHook(() => useAdaptiveLayout("readable"))
 
-    expect(result.current.metrics).toEqual(
-      resolveResponsiveLayout(0, "readable"),
-    )
     expect(result.current.laneStyle).toEqual({
       alignSelf: "center",
       width: "100%",
@@ -41,11 +38,6 @@ describe("useAdaptiveLayout", () => {
 
     await act(() => result.current.onLayout(layoutEvent(599)))
 
-    expect(result.current.metrics).toEqual(
-      resolveResponsiveLayout(599, "standard"),
-    )
-    expect(result.current.metrics.sizeClass).toBe("compact")
-    expect(result.current.metrics.isColumnEligible).toBe(false)
     expect(result.current.laneStyle).toEqual({
       alignSelf: "center",
       width: "100%",
@@ -54,18 +46,40 @@ describe("useAdaptiveLayout", () => {
     })
   })
 
-  it("ignores invalid measurements and fills a full-bleed owner", async () => {
-    const { result } = await renderHook(() => useAdaptiveLayout("fullBleed"))
+  it("draws a page again only when it crosses the width of a tablet", async () => {
+    const draws = jest.fn()
+    const { result } = await renderHook(() => {
+      draws()
+      return useAdaptiveLayout("standard")
+    })
+    const measure = (width: number) =>
+      act(() => result.current.onLayout(layoutEvent(width)))
+    const gutter = () => result.current.laneStyle.paddingHorizontal
+
+    await measure(402)
+    await measure(599)
+    expect(draws).toHaveBeenCalledTimes(1)
+
+    await measure(600)
+    expect(gutter()).toBe(64)
+    expect(draws).toHaveBeenCalledTimes(2)
+
+    await measure(402)
+    expect(gutter()).toBe(24)
+  })
+
+  it("ignores an invalid measurement", async () => {
+    const { result } = await renderHook(() => useAdaptiveLayout("standard"))
+    await act(() => result.current.onLayout(layoutEvent(834)))
 
     await act(() => result.current.onLayout(layoutEvent(Number.NaN)))
-    expect(result.current.metrics).toEqual(
-      resolveResponsiveLayout(0, "fullBleed"),
-    )
+    await act(() => result.current.onLayout(layoutEvent(0)))
+    expect(result.current.laneStyle.paddingHorizontal).toBe(64)
+  })
 
+  it("fills a full-bleed owner", async () => {
+    const { result } = await renderHook(() => useAdaptiveLayout("fullBleed"))
     await act(() => result.current.onLayout(layoutEvent(834)))
-    expect(result.current.metrics).toEqual(
-      resolveResponsiveLayout(834, "fullBleed"),
-    )
     expect(result.current.laneStyle).toEqual({ width: "100%" })
   })
 })

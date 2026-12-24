@@ -3,32 +3,17 @@ import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet, View } from "react-native"
 
 import { ErrorNotice, ThemedText } from "@/design"
-import {
-  type SignInMethod,
-  type SignInResult,
-  useAccount,
-} from "@/features/account/data"
+import { type SignInMethod, useAccount } from "@/features/account/data"
 import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import { Spacing } from "@/theme"
 
 import { SignInButton } from "./sign-in-button"
+import { isProblem, PROBLEMS } from "./sign-in-problem"
 
 const METHODS: readonly SignInMethod[] =
   Platform.OS === "ios"
     ? ["apple", "google", "email"]
     : ["google", "apple", "email"]
-
-/** The others need no word: the page was closed, or the next screen is open. */
-const PROBLEMS = {
-  offline: "account.session.problem.offline",
-  wrongClock: "account.session.problem.wrongClock",
-  unavailable: "account.session.problem.unavailable",
-  failed: "account.session.problem.failed",
-} as const satisfies Partial<Record<SignInResult, string>>
-
-const isProblem = (
-  result: SignInResult | null,
-): result is keyof typeof PROBLEMS => result !== null && result in PROBLEMS
 
 export function SignInButtons() {
   const { t } = useTranslation()

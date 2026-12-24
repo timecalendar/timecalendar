@@ -791,6 +791,44 @@ describe("joining an account", () => {
     expect(setAside).not.toBeNull()
   })
 
+  it("asks when another device started the account again after a restore", async () => {
+    const stopped = { reason: "notStarted", since: iso(NOW) } as const
+    const again = {
+      ...OPEN,
+      account: { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" },
+    }
+    const device = await createDevice(joined({ stopped }), {
+      compare: realCompare,
+      network: { readAccount: readAccount(ok(again)) },
+    })
+    const before = await device.read()
+    device.answer(inAccount)
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet).toMatchObject({
+      account: "full",
+      isFromOtherAccount: false,
+      inAccount: { tasks: 1 },
+      added: { personalEvents: 1 },
+    })
+    const shown = await device.read()
+    expect([shown.records, shown.queue, shown.memory]).toEqual([
+      before.records,
+      [],
+      before.memory,
+    ])
+    expect(device.requests.flatMap(({ changes }) => changes)).toEqual([])
+
+    device.answer(inAccount)
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    const after = await device.read()
+    expect(after.memory).toMatchObject({ account: OTHER_ACCOUNT })
+    expect(after.records).toEqual(
+      expect.arrayContaining([event(), task("of the account")]),
+    )
+  })
+
   it("sets the data aside, and puts it back", async () => {
     const device = await alone()
     device.answer(inAccount)
