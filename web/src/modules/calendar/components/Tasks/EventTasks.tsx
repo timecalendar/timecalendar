@@ -30,17 +30,18 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const { t } = useTranslation("calendar")
   const titleId = useId()
   const sectionRef = useRef<HTMLElement>(null)
-  const [moved, setMoved] = useState<string | null>(null)
+  /** What a screen reader hears after a move, once it is saved. */
+  const [newPlace, setNewPlace] = useState("")
   const count = taskCountOf(tasks)
   const canAdd = event.personalId !== undefined || canCopy(asSchoolGives(event))
-  const movedRank = tasks.findIndex(({ id }) => id === moved)
 
   const { offerUndo, undoNotice } = useTaskUndo(sectionRef)
   useLeaveTasks(editing, event)
 
-  const move = (id: string, direction: "down" | "up") => {
-    setMoved(id)
-    void workspaceActions.moveTask(event, id, direction)
+  const move = async ({ id, text }: Task, direction: "down" | "up") => {
+    const saved = await workspaceActions.moveTask(event, id, direction)
+    if (saved?.value)
+      setNewPlace(t("tasks.moved", { text: shortText(text), ...saved.value }))
   }
 
   return (
@@ -79,7 +80,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
                   text={task.text}
                   rank={rank}
                   count={tasks.length}
-                  onMove={(direction) => move(task.id, direction)}
+                  onMove={(direction) => void move(task, direction)}
                 />
               }
             />
@@ -87,12 +88,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
         </Box>
       )}
       <Box role="status" sx={visuallyHidden}>
-        {movedRank >= 0 &&
-          t("tasks.moved", {
-            text: shortText(tasks[movedRank]!.text),
-            rank: movedRank + 1,
-            total: tasks.length,
-          })}
+        {newPlace}
       </Box>
       <Box sx={{ mt: 2 }}>
         {canAdd ? (
