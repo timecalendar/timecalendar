@@ -1,0 +1,11 @@
+# Cold start, which asks the server, then the calendar shows NAME.
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://user-calendars
+- runFlow: ../helpers/confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-row-e2e0e2e0-0000-4000-8000-000000000002"
+      text: ".*${NAME}.*"
+    timeout: 60000

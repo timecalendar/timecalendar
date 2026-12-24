@@ -1,3 +1,4 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -22,14 +23,13 @@ import {
 } from "@/design"
 import {
   displayEventTitle,
-  type ExamOverridesSet,
-  normalizeExamSubjectKey,
+  type MarkUndo,
   resolveLocale,
   useExamOverrideActions,
-  useExamOverrides,
 } from "@/features/calendar/data"
+import type { TaskUndo } from "@/features/event-checklists/data"
 import {
-  type HubTask,
+  type TaskWithoutClass,
   type UpcomingExam,
   useTaskActions,
   useTasksHub,
@@ -37,16 +37,18 @@ import {
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
+import { useAttachedTask } from "./attached-task"
 import { streamState } from "./deadline-stream"
 import { LedgerDismissedExamRow, type LedgerFormat } from "./ledger-rows"
-import { LedgerStream } from "./ledger-stream"
+import { LedgerStream, type TaskWithItem } from "./ledger-stream"
 
 // The Tasks screen as a Deadline Ledger: ONE chronological stream of what is
 // due. Open tasks and the exams of the next 30 days share the Overdue / Today /
 // This week / Later buckets and one row grammar; a native segmented control
 // (All, Tasks, Exams) filters the stream when both kinds exist; ticked tasks
 // fold into a Completed row at the end. Overdue shows only its latest few
-// tasks, so a backlog never pushes Today off screen.
+// tasks, so a backlog never pushes Today off screen. The tasks whose class is gone
+// close the list, each with the way to attach it to another class.
 //
 // States: A (tasks and exams) adds the filter. B (no exams) closes on one quiet
 // line. C (exams, no task) leads with the exams and one inline Add row. C′ (all
@@ -58,8 +60,9 @@ export const UNDO_TIMEOUT_MS = 5000
 const addIcon = { ios: "plus", android: "add" } as const
 
 type Undo =
-  | { kind: "completed" | "deleted"; item: HubTask["item"] }
-  | { kind: "exam-dismissed"; id: string; snapshot: ExamOverridesSet }
+  | { kind: "completed"; uuid: string }
+  | { kind: "deleted" | "attached"; uuid: string; edits: TaskUndo }
+  | { kind: "exam-dismissed"; id: string; edits: MarkUndo }
 
 export type TasksHubViewProps = {
   onClose?: (() => void) | undefined
@@ -78,8 +81,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const uses24HourClock = useUses24HourClock()
   const accessibilityTextSize = useIsAccessibilityTextSize()
   const hub = useTasksHub()
-  const { setChecked, removeTask, restoreTask, failed } = useTaskActions()
-  const examOverrides = useExamOverrides()
+  const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
   const [showEmptyIgnored, setShowEmptyIgnored] = useState(false)
@@ -90,7 +92,13 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     return () => clearTimeout(timer)
   }, [undo])
 
+  useAttachedTask(({ uuid, undo: edits }) =>
+    setUndo({ kind: "attached", uuid, edits }),
+  )
+
   const openAdd = () => router.push("/task-add")
+  const openEdit = ({ item }: TaskWithoutClass) =>
+    router.push({ pathname: "/task-add", params: { task: item.uuid } })
   const headerActions = useHeaderActions({
     right: [
       {
@@ -103,7 +111,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     ],
   })
 
-  const toggle = async (task: HubTask) => {
+  const toggle = async (task: TaskWithItem) => {
     const next = !task.item.isChecked
     haptics.selection()
     const ok = await setChecked(task.item.uuid, next)
@@ -111,33 +119,32 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       haptics.error()
       return
     }
-    setUndo(next ? { kind: "completed", item: task.item } : null)
+    setUndo(next ? { kind: "completed", uuid: task.item.uuid } : null)
   }
 
-  const remove = async (task: HubTask) => {
+  const remove = async (task: TaskWithItem) => {
     haptics.impactMedium()
-    const ok = await removeTask(task.item.uuid)
-    if (!ok) {
+    const edits = await removeTask(task.item.uuid)
+    if (!edits) {
       haptics.error()
       return
     }
-    setUndo({ kind: "deleted", item: task.item })
+    setUndo({ kind: "deleted", uuid: task.item.uuid, edits })
   }
 
   const dismissExam = (exam: UpcomingExam) => {
-    const snapshot = examOverrides
     const { event, source, autoDetected } = exam
     const rawTitle =
       event.identity.source === "synced"
         ? (event.originalTitle ?? event.title)
         : undefined
-    const applyDismiss = (ok: boolean) => {
-      if (!ok) {
+    const applyDismiss = (edits: MarkUndo | undefined) => {
+      if (!edits) {
         haptics.error()
         return
       }
       haptics.selection()
-      setUndo({ kind: "exam-dismissed", id: event.id, snapshot })
+      setUndo({ kind: "exam-dismissed", id: event.id, edits })
     }
 
     if (source === "manual-occurrence") {
@@ -149,7 +156,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       return
     }
 
-    const subjectKey = normalizeExamSubjectKey(rawTitle)
+    const subjectKey = normalizeSubjectKey(rawTitle)
     const count =
       subjectKey.length > 0 ? (hub.examSubjectCounts?.get(subjectKey) ?? 0) : 0
     if (rawTitle !== undefined && count > 1) {
@@ -168,8 +175,8 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
             onPress: () =>
               applyDismiss(
                 source === "manual-subject" && autoDetected !== true
-                  ? examActions.clearBySubject(rawTitle, event.id)
-                  : examActions.dismissBySubject(rawTitle, event.id),
+                  ? examActions.clearBySubject(subjectKey, event.id)
+                  : examActions.dismissBySubject(subjectKey, event.id),
               ),
           },
           { text: t("common.cancel"), style: "cancel" },
@@ -186,21 +193,20 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     const { event, source } = exam
     // Per-row restore always targets just this session (markByUid overrides a
     // subject-wide dismissal without silently clearing the subject rule).
-    const ok =
+    const saved =
       source === "dismissed-subject"
         ? examActions.markByUid(event.id)
         : examActions.clearByUid(event.id)
-    if (ok) haptics.selection()
+    if (saved) haptics.selection()
     else haptics.error()
   }
 
   const undoLast = () => {
     if (undo === null) return
     haptics.selection()
-    if (undo.kind === "completed") void setChecked(undo.item.uuid, false)
-    else if (undo.kind === "deleted") void restoreTask(undo.item)
-    else if (undo.kind === "exam-dismissed")
-      examActions.restoreSnapshot(undo.snapshot)
+    if (undo.kind === "completed") void setChecked(undo.uuid, false)
+    else if (undo.kind === "exam-dismissed") examActions.undo(undo.edits)
+    else void undoEdit(undo.edits)
     setUndo(null)
   }
 
@@ -334,6 +340,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
                   format={format}
                   onToggle={(task) => void toggle(task)}
                   onDelete={(task) => void remove(task)}
+                  onEdit={openEdit}
                   onDismissExam={dismissExam}
                   onRestoreExam={restoreExam}
                   onAdd={openAdd}
@@ -357,14 +364,16 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
                 key={
                   undo.kind === "exam-dismissed"
                     ? `exam-dismissed-${undo.id}`
-                    : `${undo.kind}-${undo.item.uuid}`
+                    : `${undo.kind}-${undo.uuid}`
                 }
                 message={
                   undo.kind === "completed"
                     ? t("tasksHub.undo.message")
                     : undo.kind === "deleted"
                       ? t("tasksHub.undo.deleted")
-                      : t("tasksHub.undo.examDismissed")
+                      : undo.kind === "attached"
+                        ? t("tasksHub.undo.attached")
+                        : t("tasksHub.undo.examDismissed")
                 }
                 action={{ label: t("tasksHub.undo.action"), onPress: undoLast }}
                 testID="tasks-hub-undo"

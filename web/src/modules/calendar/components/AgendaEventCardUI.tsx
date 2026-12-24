@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { formatTime } from "../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
+import { TaskCountUI } from "./Tasks/TaskCountUI"
 
 export type AgendaEventCardUIProps = {
   event: WorkspaceEvent
@@ -149,6 +150,11 @@ export function AgendaEventCardUI({
           <span className="tc-agenda-secondary">
             {t(`eventTypes.${event.type}`)}
           </span>
+          {event.taskCount && (
+            <span className="tc-agenda-secondary">
+              <TaskCountUI count={event.taskCount} />
+            </span>
+          )}
         </Box>
         <div className="tc-agenda-title">{event.title}</div>
         {(event.location || event.teachers.length > 0) && (

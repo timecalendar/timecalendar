@@ -23,7 +23,7 @@ A task stays on its class when the school moves or recreates it. When the class 
 - Every edit of a task goes through the write function, also those made from the repository of personal events. Positions
   allow an insertion between two tasks. A run of equal positions is spread when needed.
 - "Tâches sans cours" in the task list, with a way to attach a task to a class and to undo it. Texts from [screens.md](../../screens.md).
-- Tasks saved earlier whose class is already gone appear there without a name.
+- Tasks saved earlier whose class is already gone appear there without a name. Their `owner` is `{ "classId" }`, the third form of [design.md](../../design.md).
 - Counts of tasks found by each rule and not found, in the existing local diagnostics. Nothing leaves the phone.
 
 **Depends on:** the columns and the write function of T52, and the function of T08 on the phone (T58). Its product QA uses the

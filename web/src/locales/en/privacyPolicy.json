@@ -1,7 +1,8 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 23, 2026",
+    "updated": "Last updated: December 24, 2026",
+    "updatedOn": "Last updated: {date}",
     "switchLanguage": "Lire en français"
   },
   "summary": {
@@ -11,45 +12,81 @@
     "points": {
       "noAccount": "No account: the app never asks for your name or a password.",
       "noAds": "No ads, no advertising tracking, no sale of data.",
-      "onDevice": "Your personal events, checklists, hidden events and preferences stay on your device.",
-      "serverMinimum": "Our servers only receive what they need to refresh your calendars and send you notifications."
+      "onDevice": "Your personal events, checklists and hidden events stay on your device.",
+      "serverMinimum": "Our servers only receive what they need to refresh your calendars, send you notifications, answer your messages and fix the app.",
+      "accountOptional": "The account is optional: everything works without one. To create one, we only ask for your email address, and a password if you use neither Apple nor Google.",
+      "onDeviceUnlessAccount": "Your personal events, tasks, subject notes and hidden events stay on your device, unless you choose to sync them with an account.",
+      "serverMinimumWithoutAccount": "Without an account, our servers only receive what they need to refresh your calendars, send you notifications, answer your messages and fix the app."
     },
     "scope": "This policy covers the TimeCalendar app (iPhone, iPad and Android) and the timecalendar.app website."
   },
   "onDevice": {
     "id": "on-device",
     "title": "Data stored on your device",
-    "intro": "The following data is saved only in the app’s local storage. It is not sent to our servers and is deleted when you uninstall the app:",
+    "intro": "The following data is saved in the app’s local storage. Apart from what the next section describes, it is not sent to our servers. It is deleted when you uninstall the app, but your phone’s backup (iCloud or Google) may hold a copy:",
+    "titleWithoutAccount": "Without an account: data stored on your device",
+    "introWithoutAccount": "Without an account, the following data is saved in the app’s local storage, or in your browser’s if you use the calendar on the website. Apart from what the next section describes, it is not sent to our servers:",
     "items": {
       "school": "the school and groups you picked, and your list of calendars;",
       "offlineCopy": "a copy of your timetable, so you can read it offline;",
       "personalEvents": "your personal events, event checklists and the events you hid;",
+      "personalEventsAndSubjects": "your personal events, your tasks, the names, colours and notes of your subjects, your marked exams and the events you hid;",
       "preferences": "your preferences: theme, language, time zone, notification settings;",
       "contactEmail": "the email address you typed in the contact form, if you used it, so you don’t have to type it again."
-    }
+    },
+    "removalWithoutAccount": "It is deleted when you uninstall the app, or when you clear the site’s data in your browser. Your phone’s backup (iCloud or Google) may hold a copy."
   },
   "server": {
     "id": "server",
     "title": "Data processed by our servers",
+    "titleWithAccount": "Data processed by our servers, with or without an account",
     "calendars": {
       "title": "Your calendars",
-      "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
+      "body": "When you pick your school and groups, or import an iCal link (pasted or scanned from a QR code), that link is sent to our servers. They keep it with a calendar identifier (token) to fetch your timetable regularly, detect changes and pass them on to you. They also keep the calendar’s name, which you can type yourself, and the school you picked. An iCal link can contain a personal identifier issued by your school: we only use it to read that calendar."
     },
     "notifications": {
       "title": "Notifications",
-      "body": "Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings and your calendar identifiers. The token is not linked to any identity: it is used only to tell you when a class is added, changed or cancelled. If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device."
+      "body": "Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings, your language, your time zone and your calendar identifiers. The token is used only to tell you when a class is added, changed or cancelled. If you write to us with the contact form, your message carries the same calendar identifiers: the token can therefore be linked to your email address. A notification can contain the title, time and place of a class. It goes through Google, and through Apple on iPhone and iPad. If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device the next time the app is open and online.",
+      "bodyWithAccount": "Only if you allow notifications, the app generates and sends our servers your device’s notification token (a Firebase Cloud Messaging token), your notification settings, your language, your time zone and your calendar identifiers. The token is not stored in your account: it is used only to tell you when a class is added, changed or cancelled. If you write to us with the contact form, your message carries the same calendar identifiers: the token can therefore be linked to your email address. A notification can contain the title, time and place of a class. It goes through Google, and through Apple on iPhone and iPad. If you turn notifications off in the app or revoke permission in your device settings, the token is deleted from our servers and from your device the next time the app is open and online."
     },
     "contactForm": {
       "title": "Contact form",
-      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link and the school name may be attached to help us fix it."
+      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link, the school and the programme are sent too. We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. This tool receives your message as you wrote it, your email address and a name made from that address. For an import that fails, it receives the name of the calendar’s site and a reference, not the full link. It has an AI analyse the text of the message and the attached information, to group similar requests. Your email address is not given to the AI, unless you write it in the message. Please do not write health or other sensitive details there. A link that you paste in the message reaches this tool in full: do not paste a private calendar link."
     },
     "migration": {
       "title": "Version 4 migration report",
-      "body": "The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a single anonymous technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. The report contains no event content, no name and no email address."
+      "body": "The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. If a later check finds a problem, it sends a second report, without calendar identifiers. The reports contain no event content, no name and no email address. If you write to us with the contact form, your message carries the same calendar identifiers: the first report can therefore be linked to your email address.",
+      "bodyWithAccount": "The first time version 4 starts, the app carries over the data of the previous version found on the device, then sends a technical report: how many items were carried over or skipped per category, duration, outcome, platform, app and system versions, and calendar identifiers. If a later check finds a problem, it sends a second report, without calendar identifiers. The reports contain no event content, no name and no email address, and they are not stored in your account. If you write to us with the contact form, your message carries the same calendar identifiers: the first report can therefore be linked to your email address."
     },
     "logs": {
       "title": "Server logs",
-      "body": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs kept for a limited time, for security and troubleshooting. We also count requests by app version and platform (iPhone, Android or website), without any identifier."
+      "body": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs kept for a limited time, for security and troubleshooting. We also count requests by app version and platform (iPhone, Android or website), without any identifier. When the app looks for an update, it sends our server a random identifier of its installation. It is used only to choose the version to send, and we do not store it.",
+      "bodyWithAccount": "Like any online service, our servers record the requests they receive (IP address, date, requested address) in technical logs, for security and troubleshooting. With an account, they also note the outcome of each sync and a hash of the account’s identifier, never your texts. We also count requests by app version and platform (iPhone, Android or website), without any identifier. When the app looks for an update, it sends our server a random identifier of its installation. It is used only to choose the version to send, and we do not store it."
+    }
+  },
+  "account": {
+    "id": "with-account",
+    "title": "With an account: data stored on our servers",
+    "intro": "This section applies to you only if you sign in or create a TimeCalendar account.",
+    "content": {
+      "title": "What the account holds",
+      "body": "The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. We add a random identifier, the creation date and the date of last use. Notifications, reminders, theme and display stay set on each device. The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account."
+    },
+    "signIn": {
+      "title": "Your sign-in",
+      "body": "You sign in with Apple, with Google, or with an email address and a password. Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. We do not ask for your name, a photo or your date of birth. With Apple, you can hide your address."
+    },
+    "reading": {
+      "title": "Who can read this data",
+      "body": "This data is stored in Germany, without end-to-end encryption: our servers can read it. We do not read your texts, we do not analyse them and we train no model with them. Avoid writing health or other sensitive details."
+    },
+    "browser": {
+      "title": "In a browser",
+      "body": "On the website, the account’s data is removed from the browser when you sign out. If you do not tick “Stay signed in on this computer”, it is not saved there."
+    },
+    "deletion": {
+      "title": "Deleting your account",
+      "body": "You can delete your account in the app, from <strong>Settings → Account and sync</strong>, or at <deletion>timecalendar.app/account-deletion</deletion>. The account and everything in it are then erased from our servers, and backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy. If you can no longer sign in, write to <contact/>."
     }
   },
   "diagnostics": {
@@ -58,49 +95,77 @@
     "items": {
       "crashlytics": "<strong>Firebase Crashlytics</strong> receives a report when the app crashes or hits an error: device model, system and app versions, the error’s stack trace and technical context. These reports are used only to fix bugs."
     },
-    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers."
+    "notLinked": "None of this data is linked to your identity, and none of it is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers.",
+    "notLinkedWithAccount": "These reports hold neither your account’s identifier nor your email address, and none is used to track you for advertising. The app does not include any third-party usage analytics SDK; our servers only compute aggregate active-usage counts from calendar refresh requests using ephemeral rotating salts, without storing device or personal identifiers."
   },
   "camera": {
     "id": "camera",
     "title": "Camera",
-    "body": "The app asks for camera access only to scan a calendar’s QR code. The image is neither saved nor sent: only the link inside the QR code is used. The app asks for no other permission (location, contacts, photos, microphone)."
+    "body": "The app asks for camera access only to scan a calendar’s QR code. The image is neither saved nor sent: only the link inside the QR code is used. The only other permission the app asks for is to send you notifications. It does not ask for your location, contacts, photos or microphone."
   },
   "hosting": {
     "id": "hosting",
     "title": "Hosting and service providers",
-    "intro": "We do not sell or share your data. It is processed on our behalf by the following providers:",
+    "intro": "We do not sell your data. These providers receive all or part of it, for the following reasons:",
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong>: hosting of our servers and database in the European Union (Frankfurt data center, Germany). <external>Privacy policy</external>",
-      "cloudflare": "<strong>Cloudflare (R2)</strong>: delivery of app updates. <external>Privacy policy</external>",
+      "cloudflare": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website and our servers, and delivery of app updates. <external>Privacy policy</external>",
       "firebase": "<strong>Google Firebase</strong>: Cloud Messaging (notification delivery, only with your permission) and Crashlytics (crash reports). <external>Privacy and security in Firebase</external>",
-      "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>"
+      "feedbackTool": "<strong>Publisher of our feedback tracking tool</strong> (a separate company that belongs to the publisher of TimeCalendar): storage of contact form messages in the European Union (Frankfurt, Germany). Write to us to know its name.",
+      "openRouter": "<strong>OpenRouter</strong> (United States): passes the text of these messages to the AI models the tool uses. <external>Privacy policy</external>",
+      "anthropic": "<strong>Anthropic</strong>: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). <external>Privacy policy</external>",
+      "openAi": "<strong>OpenAI</strong>: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. <external>Privacy policy</external>",
+      "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>",
+      "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. <external>Privacy policy</external>",
+      "amazon": "<strong>Amazon Web Services (SES)</strong>: sending the emails about your account, from the European Union (Frankfurt, Germany). <external>Privacy policy</external>",
+      "googleSignIn": "<strong>Google</strong>: sign-in, only if you choose “Continue with Google”. <external>Privacy policy</external>",
+      "appleSignIn": "<strong>Apple</strong>: sign-in, only if you choose “Continue with Apple”. <external>Privacy policy</external>"
     },
     "appleHref": "https://www.apple.com/legal/privacy/",
-    "transfers": "Google and Apple may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework)."
+    "transfers": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework). The messages you send with the contact form may also be processed in the United States by OpenRouter and by the companies that run the AI models. OpenRouter’s public terms provide for standard contractual clauses.",
+    "transfersWithAccount": "Google, Apple and Cloudflare may process some data outside the European Union, including in the United States, under the safeguards the GDPR provides (standard contractual clauses or the Data Privacy Framework). The messages you send with the contact form may also be processed in the United States by OpenRouter and by the companies that run the AI models. OpenRouter’s public terms provide for standard contractual clauses."
   },
   "legalBases": {
     "id": "legal-bases",
     "title": "Purposes and legal bases",
     "items": {
       "sync": "Refreshing your calendars and sending notifications: performing the service you ask for. Notifications are sent only with your permission.",
-      "messages": "Answering your messages: your request, through the contact form.",
-      "diagnostics": "Diagnostics and the migration report: legitimate interest in running and fixing the app."
+      "messages": "Answering your messages: your request, through the contact form. Grouping similar requests with an AI: our legitimate interest in handling feedback and improving the app.",
+      "diagnostics": "Diagnostics and the migration report: legitimate interest in running and fixing the app.",
+      "account": "Keeping your data in an account and syncing it between your devices: performing the service you ask for when you create the account."
     }
   },
   "retention": {
     "id": "retention",
     "title": "Retention",
+    "groups": {
+      "everyone": "With or without an account",
+      "account": "With an account"
+    },
     "items": {
       "local": "On-device data: until you delete it or uninstall the app.",
-      "identifiers": "Calendars, change logs and notification tokens: deleting a calendar in the app deletes it from our servers; inactive calendars and calendar change logs are deleted automatically after 1 year. Refresh failure diagnostics and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. Version 4 migration reports are deleted after 180 days.",
-      "messages": "Messages sent through the contact form: as long as needed to handle your request.",
-      "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics."
+      "identifiers": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device. Our copy is deleted automatically after 1 year without use, or on request. Change logs are deleted after 1 year. Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. The hash of a token you turned off is kept for 1 day. A notification that could not be sent is kept with its token for 24 hours, then deleted at the next cleanup. Version 4 migration reports are deleted after 180 days.",
+      "messages": "Messages sent through the contact form: until they are handled and used to improve the app, or until you ask us to delete them. AI providers may keep a temporary copy under their own rules.",
+      "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics.",
+      "identifiersWithAccount": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. Our copy is deleted automatically after 1 year without use, or on request. While a calendar is in an account, this copy is kept. Change logs are deleted after 1 year. Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. The hash of a token you turned off is kept for 1 day. A notification that could not be sent is kept with its token for 24 hours, then deleted at the next cleanup. Version 4 migration reports are deleted after 180 days.",
+      "logs": "Server logs: 15 days.",
+      "account": "Account and content: until you delete the account, or 24 months after its last use. In that case we write to you 30 days before.",
+      "deletedItems": "Text of a deleted item: 30 days, so that a mistake can be repaired. Its identifier, without text, stays while the account exists.",
+      "acceptedChanges": "Technical list of the changes received, without their text: 180 days.",
+      "backups": "Encrypted backup copies: 30 days.",
+      "deletionProof": "Proof that an account was deleted, stored with the backup copies: 40 days. It holds a hash of your sign-in identifier, the account’s random identifier and the date. If we have to restore a copy, it lets us delete the account again.",
+      "closedAccount": "Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. The sign-in identifier is removed from it 1 day after the sign-in is deleted. Only the proof above can then still link this number to you, until it is deleted too.",
+      "unusedSignIn": "Sign-in never used to create an account: 30 days.",
+      "setAside": "Data set aside on your device when you join an account: 30 days, on this device only.",
+      "sessions": "Open sign-in on a phone or tablet: 400 days without use. In a browser: 30 days without use if you tick “Stay signed in on this computer”, otherwise 12 hours at most."
     }
   },
   "rights": {
     "id": "rights",
     "title": "Your rights",
     "body": "Under the GDPR, you have the right to access, correct, erase, restrict and port your data, and to object to its processing. Because the app has no account, we cannot identify you without your help: write to <contact/> with the email address you used in the contact form or the calendar concerned. You can also turn notifications off, remove your calendars in the app or uninstall it.",
+    "bodyWithAccount": "Under the GDPR, you have the right to access, correct, erase, restrict and port your data, and to object to its processing. With an account, you can change your data and delete the account yourself. To receive a copy of your data, write to <contact/> with the account’s email address: we answer within one month at most.",
+    "withoutAccount": "Without an account, we cannot identify you without your help: write to <contact/> with the email address you used in the contact form or the calendar concerned. You can also turn notifications off or uninstall the app.",
     "complaint": "You can lodge a complaint with your data protection authority, in France the <external>CNIL</external>.",
     "cnilHref": "https://www.cnil.fr/en/home"
   },
@@ -112,12 +177,14 @@
   "cookies": {
     "id": "cookies",
     "title": "Cookies and external links",
-    "body": "The app uses no cookies. It can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies."
+    "body": "The app uses no cookies. It can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies.",
+    "bodyWithAccount": "The app uses no cookies. If you sign in on the website, a cookie keeps your session open, and the sign-in page uses the cookies it needs to work. None is used for advertising. The app and the website can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies."
   },
   "children": {
     "id": "children",
     "title": "Children",
-    "body": "TimeCalendar is meant for pupils and students. We do not knowingly collect personally identifiable data from children under 15. If you are a parent or guardian and believe your child sent us some, contact us and we will delete it."
+    "body": "TimeCalendar is meant for pupils and students. We do not knowingly collect personally identifiable data from children under 15. If you are a parent or guardian and believe your child sent us some, contact us and we will delete it.",
+    "bodyWithAccount": "TimeCalendar is meant for pupils and students. To create an account, you must be 15 or older, or have a parent’s agreement. If you are a parent or guardian and believe your child sent us data without your agreement, contact us and we will delete it."
   },
   "changes": {
     "id": "changes",

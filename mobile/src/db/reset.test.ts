@@ -1,107 +1,101 @@
-import { createFakeDb } from "@/test-support/fake-db"
+/** @jest-environment ./jest/node-environment.js */
 
-import { resetBackendDatabaseWith } from "./reset"
+import { sql } from "drizzle-orm"
 
-const mockFake = createFakeDb({
-  tables: {
-    checklistItems: { columns: ["uuid"], pk: "uuid" },
-    activityLogs: { columns: ["id"] },
-    activityState: { columns: ["id"] },
-    calendarEvents: { columns: ["uid"], pk: "uid" },
-    userCalendars: { columns: ["id"] },
-    subjectOverrides: { columns: ["normalizedKey"], pk: "normalizedKey" },
-    personalEvents: { columns: ["uid"], pk: "uid" },
-  },
-})
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
-const tables = {
-  checklistItems: mockFake.module.checklistItems,
-  activityLogs: mockFake.module.activityLogs,
-  activityState: mockFake.module.activityState,
-  calendarEvents: mockFake.module.calendarEvents,
-  userCalendars: mockFake.module.userCalendars,
-  subjectOverrides: mockFake.module.subjectOverrides,
-  personalEvents: mockFake.module.personalEvents,
+import { db, resetBackendDatabase, writeDeviceData } from "./index"
+
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+// The import from the old app happens once per phone, whatever the environment.
+const TABLES_THAT_STAY = [
+  "legacy_migration_report_outbox",
+  "legacy_migration_run",
+]
+
+let database: NodeExpoDatabase
+
+/** One row in every table, made from its own columns. */
+function seedEveryTable(): void {
+  for (const table of Object.keys(dump(database))) {
+    const columns = database.sqlite
+      .prepare(`PRAGMA table_info("${table}")`)
+      .all() as { name: string }[]
+    database.sqlite.exec(
+      `INSERT INTO "${table}" (${columns.map(({ name }) => `"${name}"`).join()})
+       VALUES (${columns.map(() => "1").join()})`,
+    )
+  }
 }
+
+const filledTables = () =>
+  Object.entries(dump(database))
+    .filter(([, rows]) => rows.length > 0)
+    .map(([name]) => name)
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
 
 beforeEach(() => {
-  mockFake.reset()
-  mockFake.seed("checklistItems", [{ uuid: "item" }])
-  mockFake.seed("activityLogs", [{ id: "log" }])
-  mockFake.seed("activityState", [{ id: 1 }])
-  mockFake.seed("calendarEvents", [{ uid: "synced" }])
-  mockFake.seed("userCalendars", [{ id: "calendar" }])
-  mockFake.seed("subjectOverrides", [{ normalizedKey: "inf3042" }])
-  mockFake.seed("personalEvents", [{ uid: "personal" }])
+  clearAppDatabase(database)
+  seedEveryTable()
 })
 
-const runReset = () =>
-  resetBackendDatabaseWith(
-    mockFake.module.db as unknown as Parameters<
-      typeof resetBackendDatabaseWith
-    >[0],
-    tables,
-    (mockFake.module.sql as (parts: TemplateStringsArray) => unknown)`1 = 1`,
-  )
-
-const readAll = async (table: unknown): Promise<unknown[]> => {
-  const db = mockFake.module.db as {
-    select: () => { from: (t: unknown) => Promise<unknown[]> }
-  }
-  return db.select().from(table)
-}
-
-it("wipes every backend-owned table in one synchronous transaction", () => {
-  runReset()
-
-  expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-  const callback = mockFake.spies.transaction.mock.calls[0]?.[0] as Function
-  expect(callback.constructor.name).not.toBe("AsyncFunction")
-  expect(mockFake.spies.delete.mock.calls.map(([table]) => table)).toEqual([
-    tables.checklistItems,
-    tables.activityLogs,
-    tables.activityState,
-    tables.calendarEvents,
-    tables.userCalendars,
-    tables.subjectOverrides,
-    tables.personalEvents,
-  ])
-})
-
-// The environment-switch proof: a table missing here leaves another
+// The environment-switch proof: a table missing from the list leaves another
 // environment's private schedule data on the device. `switch.ts` calls
-// resetBackendDatabase(), which calls this — there is exactly ONE list, so this
-// assertion covers the environment switch too.
-it("leaves every seeded backend-owned table empty, Activity included", async () => {
-  runReset()
+// resetBackendDatabase(). A new table fails here until somebody decides.
+it("empties every table that belongs to one server, and only those", () => {
+  expect(filledTables().length).toBeGreaterThan(TABLES_THAT_STAY.length)
 
-  for (const table of Object.values(tables)) {
-    await expect(readAll(table)).resolves.toEqual([])
-  }
+  resetBackendDatabase()
+
+  expect(filledTables()).toEqual(TABLES_THAT_STAY)
 })
 
 it("filters every DELETE so SQLite cannot truncate past the update hook", () => {
-  runReset()
-
-  expect(mockFake.spies.where).toHaveBeenCalledTimes(7)
-  for (const [condition] of mockFake.spies.where.mock.calls)
-    expect(condition).toEqual({ op: "alwaysTrue" })
-})
-
-it("deletes child/cache tables before identity and local event tables", () => {
-  runReset()
-
-  expect(mockFake.spies.delete).toHaveBeenCalledTimes(7)
-  const orders = mockFake.spies.delete.mock.invocationCallOrder
-  for (let i = 1; i < orders.length; i += 1) {
-    expect(orders[i - 1]).toBeLessThan(orders[i]!)
+  const deletes: string[] = []
+  database.onExecute = (source) => {
+    if (/^delete/iu.test(source)) deletes.push(source)
   }
+
+  resetBackendDatabase()
+
+  expect(deletes.length).toBeGreaterThan(0)
+  for (const source of deletes) expect(source).toMatch(/where 1 = 1$/iu)
 })
 
-it("propagates a transaction failure", () => {
-  mockFake.spies.transaction.mockImplementationOnce(() => {
-    throw new Error("transaction failed")
-  })
+it("leaves everything in place when one table fails", () => {
+  const before = dump(database)
+  database.onExecute = (source) => {
+    if (/^delete from "personal_events"/iu.test(source))
+      throw new Error("disk full")
+  }
 
-  expect(() => runReset()).toThrow("transaction failed")
+  expect(() => resetBackendDatabase()).toThrow("disk full")
+
+  expect(dump(database)).toEqual(before)
+})
+
+it("joins a transaction, so that demo data replaces everything or nothing", () => {
+  const before = dump(database)
+
+  expect(() =>
+    db.transaction((tx) => {
+      writeDeviceData([{ do: "empty" }], { tx })
+      tx.run(sql`insert into no_such_table values (1)`)
+    }),
+  ).toThrow()
+
+  expect(dump(database)).toEqual(before)
 })

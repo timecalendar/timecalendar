@@ -1,0 +1,382 @@
+import { Logger } from "@nestjs/common"
+import { NestExpressApplication } from "@nestjs/platform-express"
+import { subMinutes } from "date-fns"
+import request from "lib/supertest"
+import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
+import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
+import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
+import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
+import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
+import { FetchService } from "modules/fetch/services/fetch.service"
+import createTestApp from "test-utils/create-test-app"
+import { DataSource } from "typeorm"
+
+describe("CalendarSyncV1Controller", () => {
+  let app: NestExpressApplication
+  let dataSource: DataSource
+  const fetchEvents = jest.fn()
+
+  beforeAll(async () => {
+    app = await createTestApp(
+      { imports: [CalendarSyncModule] },
+      {
+        overrides: [
+          {
+            provide: FetchService,
+            useValue: {
+              fetchEvents,
+              getMinSyncIntervalMinutes: () =>
+                DEFAULT_MIN_SYNC_INTERVAL_MINUTES,
+            },
+          },
+        ],
+      },
+    )
+    dataSource = app.get(DataSource)
+  })
+
+  beforeEach(() => {
+    fetchEvents.mockReset().mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  const createCalendar = (params: Partial<Calendar> = {}) =>
+    calendarFactory()
+      .transient({ events: [calendarEventFactory.build({ uid: "class-1" })] })
+      .create(params)
+
+  const sync = (tokens: unknown) =>
+    request(app).post("/v1/calendars/sync").send({ tokens })
+
+  const withItsClass = (calendar: Calendar) => ({
+    calendar: expect.objectContaining({ token: calendar.token }),
+    events: [expect.objectContaining({ uid: "class-1" })],
+  })
+
+  it("says that every calendar is found", async () => {
+    const first = await createCalendar()
+    const second = await createCalendar()
+
+    const { body } = await sync([first.token, second.token]).expect(200)
+
+    expect(body.calendars).toHaveLength(2)
+    expect(body.calendars).toEqual(
+      expect.arrayContaining([withItsClass(first), withItsClass(second)]),
+    )
+    expect(body.statuses).toEqual([
+      { token: first.token, status: "found" },
+      { token: second.token, status: "found" },
+    ])
+  })
+
+  it("names the missing calendars and still answers the others", async () => {
+    const calendar = await createCalendar()
+
+    const { body } = await sync(["gone-1", calendar.token, "gone-2"]).expect(
+      200,
+    )
+
+    expect(body).toEqual({
+      calendars: [withItsClass(calendar)],
+      statuses: [
+        { token: "gone-1", status: "not_found" },
+        { token: calendar.token, status: "found" },
+        { token: "gone-2", status: "not_found" },
+      ],
+    })
+  })
+
+  it("answers when every calendar is missing", async () => {
+    const first = await sync(["gone-1"]).expect(200)
+    // The body of an answer is cached, and must not serve other tokens.
+    const second = await sync(["gone-2"]).expect(200)
+
+    expect(first.body).toEqual({
+      calendars: [],
+      statuses: [{ token: "gone-1", status: "not_found" }],
+    })
+    expect(second.body).toEqual({
+      calendars: [],
+      statuses: [{ token: "gone-2", status: "not_found" }],
+    })
+  })
+
+  it("gives one status for a token sent several times", async () => {
+    const calendar = await createCalendar()
+
+    const { body } = await sync([
+      calendar.token,
+      "gone",
+      calendar.token,
+      "gone",
+    ]).expect(200)
+
+    expect(body).toEqual({
+      calendars: [withItsClass(calendar)],
+      statuses: [
+        { token: calendar.token, status: "found" },
+        { token: "gone", status: "not_found" },
+      ],
+    })
+  })
+
+  it("answers empty lists for no token", async () => {
+    const { body } = await sync([]).expect(200)
+
+    expect(body).toEqual({ calendars: [], statuses: [] })
+  })
+
+  it.each([
+    ["missing tokens", undefined],
+    ["a token that is not a string", [42]],
+    ["one token without a list", "abc"],
+  ])("rejects %s", async (_case, tokens) => {
+    await sync(tokens).expect(400)
+  })
+
+  it("compresses the answer like the first route", async () => {
+    const calendar = await createCalendar()
+
+    const plain = await sync([calendar.token])
+      .set("Accept-Encoding", "identity")
+      .expect(200)
+    const gzipped = await sync([calendar.token])
+      .set("Accept-Encoding", "gzip")
+      .expect(200)
+
+    expect(plain.headers["content-encoding"]).toBeUndefined()
+    expect(gzipped.headers["content-encoding"]).toBe("gzip")
+    expect(gzipped.body).toEqual(plain.body)
+  })
+
+  it("keeps the two routes apart in the cache", async () => {
+    const calendar = await createCalendar()
+    const tokens = [calendar.token]
+
+    for (let round = 0; round < 2; round++) {
+      const { body } = await sync(tokens).expect(200)
+      const old = await request(app).post("/calendars/sync").send({ tokens })
+
+      expect(old.body).toEqual([withItsClass(calendar)])
+      expect(body.calendars).toEqual(old.body)
+    }
+  })
+
+  it("says found, with the last classes, when one refresh fails on our side", async () => {
+    const syncPlannedAt = subMinutes(new Date(), 1)
+    const broken = await createCalendar({ syncPlannedAt })
+    const working = await createCalendar({ syncPlannedAt })
+    fetchEvents.mockResolvedValue([
+      fetcherCalendarEventFactory.build({ uid: "class-2" }),
+    ])
+    const contents = app.get(CalendarContentRepository)
+    const save = contents.saveWithTransaction.bind(contents)
+    jest
+      .spyOn(contents, "saveWithTransaction")
+      .mockImplementation(async (id, ...rest) => {
+        if (id === broken.id) throw new TypeError("quotes a class")
+        return save(id, ...rest)
+      })
+    const log = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+
+    const { body } = await sync([broken.token, working.token]).expect(200)
+
+    expect(body.calendars).toHaveLength(2)
+    expect(body.calendars).toEqual(
+      expect.arrayContaining([
+        withItsClass(broken),
+        {
+          calendar: expect.objectContaining({ token: working.token }),
+          events: [expect.objectContaining({ uid: "class-2" })],
+        },
+      ]),
+    )
+    expect(body.statuses).toEqual([
+      { token: broken.token, status: "found" },
+      { token: working.token, status: "found" },
+    ])
+    expect(log.mock.calls).toEqual([
+      ["Refresh of a calendar failed: TypeError"],
+    ])
+  })
+
+  it("says found, with the last classes, when the school does not answer", async () => {
+    const log = jest.spyOn(Logger.prototype, "error")
+    const calendar = await createCalendar({
+      syncPlannedAt: subMinutes(new Date(), 1),
+    })
+    fetchEvents.mockRejectedValue(new Error("the school does not answer"))
+
+    const { body } = await sync([calendar.token]).expect(200)
+
+    expect(fetchEvents).toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+    expect(body).toEqual({
+      calendars: [withItsClass(calendar)],
+      statuses: [{ token: calendar.token, status: "found" }],
+    })
+  })
+
+  it.each(["findMetadataForSync", "findRawContentAndSubjectsByIds"] as const)(
+    "fails the request when the database fails in %s",
+    async (query) => {
+      const calendar = await createCalendar()
+      jest
+        .spyOn(app.get(CalendarRepository), query)
+        .mockRejectedValue(new Error("the database does not answer"))
+
+      const { body } = await sync([calendar.token, "gone"]).expect(500)
+
+      expect(body).not.toHaveProperty("statuses")
+      expect(body).not.toHaveProperty("calendars")
+    },
+  )
+
+  describe("when the classes of a calendar were never saved", () => {
+    let calendar: Calendar
+    let bare: Calendar
+
+    beforeEach(async () => {
+      calendar = await createCalendar()
+      bare = await createCalendar()
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: bare.id } })
+    })
+
+    it("says found and leaves it out, so that the device keeps its classes", async () => {
+      const { body } = await sync([bare.token, calendar.token]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [withItsClass(calendar)],
+        statuses: [
+          { token: bare.token, status: "found" },
+          { token: calendar.token, status: "found" },
+        ],
+      })
+    })
+
+    it("says found when it is the only one", async () => {
+      const { body } = await sync([bare.token]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [],
+        statuses: [{ token: bare.token, status: "found" }],
+      })
+    })
+
+    it("stays found when another calendar is deleted during the read", async () => {
+      const deleted = await createCalendar()
+      const repository = app.get(CalendarRepository)
+      const readContent =
+        repository.findRawContentAndSubjectsByIds.bind(repository)
+      jest
+        .spyOn(repository, "findRawContentAndSubjectsByIds")
+        .mockImplementationOnce(async (ids) => {
+          await dataSource.getRepository(Calendar).delete({ id: deleted.id })
+          return readContent(ids)
+        })
+
+      const { body } = await sync([
+        bare.token,
+        deleted.token,
+        calendar.token,
+      ]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [withItsClass(calendar)],
+        statuses: [
+          { token: bare.token, status: "found" },
+          { token: deleted.token, status: "not_found" },
+          { token: calendar.token, status: "found" },
+        ],
+      })
+    })
+
+    it("gives the classes once the school answers", async () => {
+      await dataSource
+        .getRepository(Calendar)
+        .update(bare.id, { syncPlannedAt: subMinutes(new Date(), 1) })
+      fetchEvents.mockResolvedValue([
+        fetcherCalendarEventFactory.build({ uid: "class-1" }),
+      ])
+
+      const { body } = await sync([bare.token]).expect(200)
+
+      expect(body.calendars).toEqual([withItsClass(bare)])
+    })
+
+    it("still sends it empty on the first route", async () => {
+      const { body } = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [bare.token] })
+        .expect(201)
+
+      expect(body).toEqual([
+        {
+          calendar: expect.objectContaining({ token: bare.token }),
+          events: [],
+        },
+      ])
+    })
+  })
+
+  it("fails the request when only the classes of a calendar disappear", async () => {
+    const calendar = await createCalendar()
+    const repository = app.get(CalendarRepository)
+    jest
+      .spyOn(repository, "findRawContentAndSubjectsByIds")
+      .mockResolvedValueOnce([])
+
+    const { body } = await sync([calendar.token]).expect(500)
+
+    expect(body).not.toHaveProperty("statuses")
+  })
+
+  describe("when a calendar is deleted while the server reads it", () => {
+    let kept: Calendar
+    let deleted: Calendar
+
+    beforeEach(async () => {
+      kept = await createCalendar()
+      deleted = await createCalendar()
+      const repository = app.get(CalendarRepository)
+      const readContent =
+        repository.findRawContentAndSubjectsByIds.bind(repository)
+      jest
+        .spyOn(repository, "findRawContentAndSubjectsByIds")
+        .mockImplementationOnce(async (ids) => {
+          await dataSource.getRepository(Calendar).delete({ id: deleted.id })
+          return readContent(ids)
+        })
+    })
+
+    it("is not found, and never comes back without its classes", async () => {
+      const { body } = await sync([deleted.token, kept.token]).expect(200)
+
+      expect(body).toEqual({
+        calendars: [withItsClass(kept)],
+        statuses: [
+          { token: deleted.token, status: "not_found" },
+          { token: kept.token, status: "found" },
+        ],
+      })
+    })
+
+    it("is left out of the bare array", async () => {
+      const { body } = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: [deleted.token, kept.token] })
+        .expect(201)
+
+      expect(body).toEqual([withItsClass(kept)])
+    })
+  })
+})

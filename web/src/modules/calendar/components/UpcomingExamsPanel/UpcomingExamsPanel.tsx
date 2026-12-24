@@ -2,21 +2,24 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
-import {
-  useWorkspaceActions,
-  useWorkspaceStore,
-} from "../../store/calendarStore"
-import type { ExamScope } from "../../store/subjectReducers"
+import type { ClassCopy } from "@timecalendar/client-core/classes"
+import { subjectKeyOfEvent } from "../../business/longTitles"
+import { useSavedMessage } from "../../business/useSavedMessage"
+import { workspaceActions } from "../../store/calendarStore"
+import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
+import { GoneExamsUI } from "./GoneExamsUI"
 import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
-import { collectUpcomingExams, subjectKeyOf } from "./upcomingExams"
+import { collectUpcomingExams } from "./upcomingExams"
 import { useTranslation } from "react-i18next"
 
 export type UpcomingExamsPanelProps = {
   events: readonly WorkspaceEvent[]
+  /** Marked by the student, and no longer in the timetable. */
+  goneExams: readonly ClassCopy[]
   now: Date
   onOpenEvent: (event: WorkspaceEvent) => void
 }
@@ -27,38 +30,40 @@ export type UpcomingExamsPanelProps = {
  */
 export function UpcomingExamsPanel({
   events,
+  goneExams,
   now,
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
   const { t } = useTranslation("calendar")
-  const examOverrides = useWorkspaceStore((state) => state.examOverrides)
-  const actions = useWorkspaceActions()
+  const savedMessage = useSavedMessage()
   const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(
     () => collectUpcomingExams(events, now),
     [events, now],
   )
 
-  if (upcoming.length === 0 && dismissed.length === 0) return null
+  if (upcoming.length + dismissed.length + goneExams.length === 0) return null
 
   const countOf = (event: WorkspaceEvent) =>
-    subjectCounts.get(subjectKeyOf(event)) ?? 0
+    subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
   const scopeTarget = scopeTargetKey
     ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
     : null
 
-  const dismissWithUndo = (event: WorkspaceEvent, scope: ExamScope) => {
-    const snapshot = examOverrides
-    actions.setEventExamStatus(event, false, scope)
+  const dismissWithUndo = async (
+    event: WorkspaceEvent | ClassCopy,
+    scope: SessionScope,
+  ) => {
     setScopeTargetKey(null)
+    const saved = await workspaceActions.setEventExamStatus(event, false, scope)
+    if (!saved) return
     toast(
-      scope === "subject" ? t("examMenu.toast.allRemoved") : t("exams.removed"),
-      {
-        action: {
-          label: t("exams.undo"),
-          onClick: () => actions.restoreExamOverrides(snapshot),
-        },
-      },
+      savedMessage(
+        scope === "subject"
+          ? t("examMenu.toast.allRemoved")
+          : t("exams.removed"),
+      ),
+      { action: { label: t("exams.undo"), onClick: () => void saved.undo() } },
     )
   }
 
@@ -68,16 +73,18 @@ export function UpcomingExamsPanel({
       countOf(event) > 1
     )
       setScopeTargetKey(event.key)
-    else dismissWithUndo(event, "occurrence")
+    else void dismissWithUndo(event, "occurrence")
   }
 
-  const handleRestore = (event: WorkspaceEvent) => {
+  const handleRestore = async (event: WorkspaceEvent) => {
     // Restoring a single row of a subject-wide dismissal adds an occurrence
     // override without silently clearing the rule for other sessions.
-    if (event.examResolution?.source === "dismissed-subject")
-      actions.markExamByUid(event.uid)
-    else actions.clearExamByUid(event.uid)
-    toast.success(t("exams.restoredOccurrence"))
+    const saved = await workspaceActions.setEventExamStatus(
+      event,
+      true,
+      "occurrence",
+    )
+    if (saved) toast.success(savedMessage(t("exams.restoredOccurrence")))
   }
 
   return (
@@ -91,7 +98,10 @@ export function UpcomingExamsPanel({
               event={event}
               now={now}
               onOpen={() => onOpenEvent(event)}
-              onDismiss={() => handleDismissClick(event)}
+              // Its title makes it an exam: the student can change it.
+              onDismiss={
+                event.personalId ? undefined : () => handleDismissClick(event)
+              }
             />
           ))}
         </Stack>
@@ -101,11 +111,20 @@ export function UpcomingExamsPanel({
         title={t("examMenu.notAnExam")}
         onCancel={() => setScopeTargetKey(null)}
         onConfirm={(scope) => {
-          if (scopeTarget) dismissWithUndo(scopeTarget, scope)
+          if (scopeTarget) void dismissWithUndo(scopeTarget, scope)
         }}
       />
+      {goneExams.length > 0 && (
+        <GoneExamsUI
+          exams={goneExams}
+          onRemove={(exam) => void dismissWithUndo(exam, "occurrence")}
+        />
+      )}
       {dismissed.length > 0 && (
-        <IgnoredExamsDrawer events={dismissed} onRestore={handleRestore} />
+        <IgnoredExamsDrawer
+          events={dismissed}
+          onRestore={(event) => void handleRestore(event)}
+        />
       )}
     </Box>
   )

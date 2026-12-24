@@ -27,6 +27,9 @@ import { testFeedModules } from "e2e/test-feed/test-feed.module"
 import { ExportGuideModule } from "modules/export-guide/export-guide.module"
 import { MigrationReportModule } from "modules/migration-report/migration-report.module"
 import { DataRetentionModule } from "modules/data-retention/data-retention.module"
+import { AccountModule } from "modules/account/account.module"
+import { ClientConfigurationModule } from "modules/client-configuration/client-configuration.module"
+import { SyncModule } from "modules/sync/sync.module"
 
 export const e2eFixtureControllers = (
   environment: string = NODE_ENV,
@@ -69,6 +72,9 @@ export const e2eFixtureControllers = (
     ExportGuideModule,
     MigrationReportModule,
     DataRetentionModule,
+    AccountModule,
+    ClientConfigurationModule,
+    SyncModule,
     ...testFeedModules(),
   ],
   controllers: [LivenessController, ...e2eFixtureControllers()],

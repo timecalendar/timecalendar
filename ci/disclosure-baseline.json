@@ -21,15 +21,6 @@
     { "path": "mobile/src/i18n/locales/en.json", "id": "derived-identity", "count": 3 },
     { "path": "mobile/src/i18n/locales/fr.json", "id": "derived-identity", "count": 3 },
     { "path": "server/.env.sample", "id": "configured-pattern", "count": 1 },
-    { "path": "server/src/config/constants.ts", "id": "configured-pattern", "count": 1 },
-    { "path": "server/src/config/observability/fetch-telemetry.fixture.ts", "id": "configured-pattern", "count": 2 },
-    { "path": "server/src/config/observability/fetch-telemetry.test.ts", "id": "configured-pattern", "count": 2 },
-    { "path": "server/src/config/observability/instrumentations.ts", "id": "configured-pattern", "count": 1 },
-    { "path": "server/src/modules/contact/config/feedback-provider.config.test.ts", "id": "configured-pattern", "count": 1 },
-    { "path": "server/src/modules/contact/config/feedback-provider.config.ts", "id": "configured-pattern", "count": 2 },
-    { "path": "server/src/modules/contact/contact.module.test.ts", "id": "configured-pattern", "count": 5 },
-    { "path": "server/src/modules/contact/providers/create-feedback-provider.ts", "id": "configured-pattern", "count": 2 },
-    { "path": "server/src/modules/contact/services/contact.service.test.ts", "id": "configured-pattern", "count": 3 },
     { "path": "server/src/modules/feature-flag/providers/flipt.provider.test.ts", "id": "configured-pattern", "count": 11 },
     { "path": "server/src/modules/feature-flag/services/feature-flag.service.test.ts", "id": "configured-pattern", "count": 5 }
   ]

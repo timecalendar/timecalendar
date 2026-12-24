@@ -1,17 +1,20 @@
+import type {
+  ExamOverridesInput,
+  ExamResolutionSource,
+} from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import {
   addDaysInZone,
   type CalendarEvent,
   type CalendarVisibilityFilter,
   dayKey,
   epochDayOfKey,
-  type ExamOverridesInput,
-  type ExamResolutionSource,
   isShownByUser,
-  normalizeExamSubjectKey,
   startOfDayInZone,
   utcDayKey,
 } from "@/features/calendar/data"
-import type { ChecklistItem } from "@/features/event-checklists/data"
+import type { ChecklistItem, Task } from "@/features/event-checklists/data"
 
 import { resolveExamEvent } from "./exam-detection"
 
@@ -26,6 +29,9 @@ export interface HubTask {
   item: ChecklistItem
   owner: CalendarEvent
 }
+
+/** A task whose class or event is not in the timetable any more. */
+export type TaskWithoutClass = Pick<Task, "item" | "savedClass">
 
 export type TaskBucketKey = "overdue" | "today" | "thisWeek" | "later"
 
@@ -46,6 +52,9 @@ export interface TaskGroups {
   open: TaskBucket[]
   /** Ticked tasks, most recent owning event first. */
   completed: HubTask[]
+  /** Every task without a class, ticked and blank ones too: no other screen has them. */
+  withoutClass: TaskWithoutClass[]
+  /** Those without a class included. */
   openCount: number
 }
 
@@ -64,7 +73,7 @@ export function isVisibleOwner(
   return isShownByUser(event, filter)
 }
 
-/** Items whose owner is not in `owners` (deleted or hidden) are dropped. */
+/** The tasks of the classes and events of `owners`: those that are shown. */
 export function joinTasks(
   items: readonly ChecklistItem[],
   owners: ReadonlyMap<string, CalendarEvent>,
@@ -75,6 +84,32 @@ export function joinTasks(
     if (owner === undefined || item.content.trim().length === 0) return []
     return [{ item, owner }]
   })
+}
+
+/**
+ * The tasks that no class or event of `present` owns. `present` holds the hidden ones
+ * too: their tasks come back with them.
+ */
+export function selectTasksWithoutClass(
+  tasks: readonly Task[],
+  present: ReadonlySet<string>,
+): TaskWithoutClass[] {
+  return tasks.filter(
+    ({ item, place }) => place === "notFound" || !present.has(item.eventUid),
+  )
+}
+
+/** What is left to do first, then the oldest class first, then those with no date. */
+function byStateThenDate(a: TaskWithoutClass, b: TaskWithoutClass): number {
+  const byState = Number(a.item.isChecked) - Number(b.item.isChecked)
+  if (byState !== 0) return byState
+  const startOf = ({ savedClass }: TaskWithoutClass) => savedClass?.start ?? ""
+  return (
+    Number(startOf(a) === "") - Number(startOf(b) === "") ||
+    startOf(a).localeCompare(startOf(b)) ||
+    a.item.order - b.item.order ||
+    a.item.uuid.localeCompare(b.item.uuid)
+  )
 }
 
 function startKey(event: CalendarEvent, zone: string): string {
@@ -112,6 +147,7 @@ export function groupTasks(
   tasks: readonly HubTask[],
   now: Date,
   zone: string,
+  withoutClass: readonly TaskWithoutClass[] = [],
 ): TaskGroups {
   const buckets = new Map<TaskBucketKey, HubTask[]>(
     TASK_BUCKET_ORDER.map((key) => [key, []]),
@@ -128,7 +164,11 @@ export function groupTasks(
   return {
     open,
     completed: completed.sort((a, b) => byOwnerThenOrder(b, a)),
-    openCount: open.reduce((sum, bucket) => sum + bucket.tasks.length, 0),
+    withoutClass: [...withoutClass].sort(byStateThenDate),
+    openCount: open.reduce(
+      (sum, bucket) => sum + bucket.tasks.length,
+      withoutClass.filter(({ item }) => !item.isChecked).length,
+    ),
   }
 }
 
@@ -259,7 +299,7 @@ export function countUpcomingExamSubjects(
   const counts = new Map<string, number>()
   for (const { event } of exams) {
     if (event.identity.source !== "synced") continue
-    const key = normalizeExamSubjectKey(event.originalTitle ?? event.title)
+    const key = normalizeSubjectKey(event.originalTitle ?? event.title)
     if (key.length === 0) continue
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }

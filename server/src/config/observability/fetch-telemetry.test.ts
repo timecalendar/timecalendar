@@ -58,7 +58,7 @@ const runFetchTelemetryProof = () =>
 describe("outgoing fetch span sanitization", () => {
   it.each([
     ["https://ade.ensea.fr", "https://ensea.fr/", "ensea.fr"],
-    ["https://cotto.example.test:8443", "https://custom/", "custom"],
+    ["https://feedback.example.test:8443", "https://custom/", "custom"],
     ["not a url", "https://invalid/", "invalid"],
   ])(
     "bounds the URL of a fetch to %s to its upstream",
@@ -73,7 +73,7 @@ describe("outgoing fetch span sanitization", () => {
     },
   )
 
-  it("exports the Cotto webhook request with production instrumentation and no token, board or path", async () => {
+  it("exports the feedback webhook request with production instrumentation and no token, board or path", async () => {
     const proof = await runFetchTelemetryProof()
 
     const client = proof.spans.filter(

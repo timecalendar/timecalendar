@@ -1,0 +1,25 @@
+{
+  "raw": "{\"calendars\":[],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{},\"subjects\":{\"algorithmique\":{\"rawTitle\":\"Algorithmique\",\"customTitle\":\"Algo\",\"note\":\"Réviser les graphes\"}},\"examOverrides\":{\"forcedUids\":[\"a-2\"],\"dismissedUids\":[],\"forcedSubjects\":[\"algorithmique\"],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {},
+    "subjects": {
+      "algorithmique": {
+        "rawTitle": "Algorithmique",
+        "customTitle": "Algo",
+        "note": "Réviser les graphes"
+      }
+    },
+    "examOverrides": {
+      "forcedUids": ["a-2"],
+      "dismissedUids": [],
+      "forcedSubjects": ["algorithmique"],
+      "dismissedSubjects": []
+    }
+  },
+  "events": []
+}

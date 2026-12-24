@@ -18,6 +18,7 @@ const sources = globSync("src/**/*.*", { cwd: root }).map((path) => ({
 const TOOLS = [
   "@lyrolab/frontend-shared",
   "@types/node",
+  "ajv",
   "lint-staged",
   "oxfmt",
   "oxlint",

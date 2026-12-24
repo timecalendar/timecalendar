@@ -3,6 +3,7 @@ import {
   TASK_BUCKET_ORDER,
   type TaskBucketKey,
   type TaskGroups,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
 
@@ -31,6 +32,8 @@ export interface DeadlineStream {
   exams: UpcomingExam[]
   /** Non-empty open task sections, in bucket order (empty under Exams filter). */
   sections: StreamSection[]
+  /** The tasks without a class, the last group (empty under Exams filter). */
+  withoutClass: TaskWithoutClass[]
   /** Ticked tasks for the collapsed Completed row (empty under Exams filter). */
   completed: HubTask[]
 }
@@ -52,7 +55,10 @@ export function streamState(
   exams: readonly UpcomingExam[],
 ): StreamState {
   const hasExams = exams.length > 0
-  const hasTasks = groups.openCount > 0 || groups.completed.length > 0
+  const hasTasks =
+    groups.openCount > 0 ||
+    groups.completed.length > 0 ||
+    groups.withoutClass.length > 0
   return {
     hasTasks,
     hasExams,
@@ -128,6 +134,7 @@ export function buildDeadlineStream({
   return {
     exams: upcomingExams,
     sections,
+    withoutClass: withTasks ? groups.withoutClass : [],
     completed: withTasks ? groups.completed : [],
   }
 }

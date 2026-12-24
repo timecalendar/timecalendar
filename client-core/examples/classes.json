@@ -216,6 +216,41 @@
       "title": "Algèbre TD",
       "start": "Mon, 05 Oct 2026 06:00:00 GMT",
       "key": null
+    },
+    {
+      "name": "the first second of the year 1000",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "1000-01-01T00:00:00Z",
+      "key": "4624591ac29fcdc429969a638bc35539e33cd9a3fe40a366724180fc2783b0a0"
+    },
+    {
+      "name": "the year 999 there, the year 1000 in UTC",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "0999-12-31T23:30:00-01:00",
+      "key": "46209ad0b4c534424af98dd3b9e2d1ecbc696d910e9c7010629d9fb5d57e30fe"
+    },
+    {
+      "name": "the year 1000 there, the year 999 in UTC",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "1000-01-01T00:30:00+01:00",
+      "key": null
+    },
+    {
+      "name": "the last second of the year 9999",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "9999-12-31T23:59:59Z",
+      "key": "07b619bb7a5f090aa728c29ae4b388c214db388e918ef7ca03d855921de505fa"
+    },
+    {
+      "name": "the year 9999 there, the year 10000 in UTC",
+      "uid": "C-1",
+      "title": "Algèbre TD",
+      "start": "9999-12-31T23:30:00-01:00",
+      "key": null
     }
   ],
   "idOnlyKeys": [
@@ -1439,7 +1474,40 @@
       "expected": null
     },
     { "name": "empty", "copy": {}, "timetable": ["C-1"], "expected": null },
-    { "name": "null", "copy": null, "timetable": ["C-1"], "expected": null }
+    { "name": "null", "copy": null, "timetable": ["C-1"], "expected": null },
+    {
+      "name": "with a line break in the title key",
+      "copy": {
+        "uid": "C-1",
+        "title": "Algèbre TD",
+        "titleKey": "algèbre td\nx",
+        "start": "2026-10-05T06:00:00Z",
+        "location": "C3",
+        "calendarId": "cal-1",
+        "hadTwin": false
+      },
+      "timetable": ["C-1"],
+      "expected": {
+        "rule": 1,
+        "found": [0]
+      }
+    },
+    {
+      "name": "with a line break in the title key, without title",
+      "copy": {
+        "uid": "C-1",
+        "titleKey": "algèbre td\nx",
+        "start": "2026-10-05T06:00:00Z",
+        "location": "C3",
+        "calendarId": "cal-1",
+        "hadTwin": false
+      },
+      "timetable": ["C-1"],
+      "expected": {
+        "rule": 4,
+        "found": [0]
+      }
+    }
   ],
   "copies": [
     {

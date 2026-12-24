@@ -24,14 +24,12 @@ export {
   useSubjectOverrides,
   useSubjectOverrideSnapshot,
 } from "./hooks"
-export { normalizeSubjectKey } from "./normalize"
 export {
   deleteSubjectOverride,
   listSubjectOccurrences,
   listSubjectOverrides,
   resetAllSubjectOverrides,
   saveSubjectOverride,
-  upsertSubjectOverride,
 } from "./repository"
 export {
   buildSubjectList,
@@ -42,11 +40,8 @@ export {
 export {
   buildSubjectOverride,
   hasCustomization,
-  normalizeHexColor,
   rowToSubjectOverride,
-  SUBJECT_NOTE_MAX_LENGTH,
-  SUBJECT_TITLE_MAX_LENGTH,
+  type SubjectEdit,
   type SubjectOverride,
   type SubjectOverrideInput,
-  subjectOverrideToRow,
 } from "./types"

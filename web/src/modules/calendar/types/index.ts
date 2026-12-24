@@ -1,4 +1,5 @@
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
@@ -26,7 +27,8 @@ export const EVENT_TYPES = [
   "class",
 ] as const
 
-export type CalendarEventType = (typeof EVENT_TYPES)[number]
+/** What the server sends, and the student's own events. */
+export type CalendarEventType = (typeof EVENT_TYPES)[number] | "personal"
 
 export type CalendarEventTag = {
   name: string
@@ -68,6 +70,19 @@ export type SyncedCalendar = {
   events: CalendarEventData[]
 }
 
+/** What the server said of the saved calendars. */
+export type CalendarRefresh = {
+  calendars: SyncedCalendar[]
+  /** The tokens of those it no longer has. */
+  missing: string[]
+}
+
+/** A calendar just created by the server, with its first sync. */
+export type CreatedCalendar = {
+  token: string
+  synced: SyncedCalendar[]
+}
+
 /** A calendar the student added to the workspace. */
 export type SavedCalendar = {
   /** Local id, stable across renames. */
@@ -81,6 +96,8 @@ export type SavedCalendar = {
   visible: boolean
   /** ISO 8601 instant of the last successful sync. */
   lastSyncedAt?: string
+  /** When the server last said that it no longer has this calendar. */
+  missingAt?: string
 }
 
 /** An event merged from a visible calendar, carrying that calendar's identity. */
@@ -90,6 +107,8 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarId: string
   calendarName: string
   calendarColor: string
+  /** The row of an event of the student's own; absent on a class. */
+  personalId?: string
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */
@@ -98,6 +117,10 @@ export type WorkspaceEvent = CalendarEventData & {
   isCustomized?: boolean
   /** Tri-state local exam resolution (occurrence > subject > auto). */
   examResolution?: ExamResolution
+  /** The timetable leaves it out: it is hidden, or its calendar is. */
+  isHidden?: boolean
+  /** Its tasks; absent without any. */
+  taskCount?: TaskCount
 }
 
 export type * from "./workspace"

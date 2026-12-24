@@ -10,7 +10,7 @@ import { z } from "zod"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { AppButton } from "@timecalendar/design/components"
 import { normalizeIcalUrl } from "../../business/icalUrl"
-import { CALENDAR_COLORS } from "../../store/workspaceReducers"
+import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 import type { FormHelpers } from "../../types"
 import { ColorSwatchesUI } from "./ColorSwatchesUI"
 
@@ -40,6 +40,8 @@ export type IcalFormFields = z.input<Schema>
 export type IcalFormProps = {
   pending: boolean
   autoFocus?: boolean
+  /** A calendar added again keeps its name and its colour. */
+  linkOnly?: boolean
   onSubmit: (
     values: IcalFormValues,
     helpers: FormHelpers<IcalFormFields>,
@@ -50,6 +52,7 @@ export type IcalFormProps = {
 export function IcalForm({
   pending,
   autoFocus = true,
+  linkOnly = false,
   onSubmit,
 }: IcalFormProps) {
   const { t } = useTranslation("calendar")
@@ -100,28 +103,34 @@ export function IcalForm({
           />
         )}
       />
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <TextField
-            {...field}
-            fullWidth
-            label={t("addCalendar.ical.nameLabel")}
-            placeholder={t("addCalendar.ical.namePlaceholder")}
-            error={fieldState.invalid}
-            helperText={fieldState.error?.message}
-            slotProps={{ htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH } }}
+      {!linkOnly && (
+        <>
+          <Controller
+            control={control}
+            name="name"
+            render={({ field, fieldState }) => (
+              <TextField
+                {...field}
+                fullWidth
+                label={t("addCalendar.ical.nameLabel")}
+                placeholder={t("addCalendar.ical.namePlaceholder")}
+                error={fieldState.invalid}
+                helperText={fieldState.error?.message}
+                slotProps={{
+                  htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH },
+                }}
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        control={control}
-        name="color"
-        render={({ field }) => (
-          <ColorSwatchesUI value={field.value} onChange={field.onChange} />
-        )}
-      />
+          <Controller
+            control={control}
+            name="color"
+            render={({ field }) => (
+              <ColorSwatchesUI value={field.value} onChange={field.onChange} />
+            )}
+          />
+        </>
+      )}
       {formState.errors.root && (
         <Alert severity="error">{formState.errors.root.message}</Alert>
       )}

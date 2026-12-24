@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/notification-subscription/unsubscribe",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "fcmToken": "invented-fcm-token",
+      "clientGeneration": 2
+    }
+  },
+  "answer": {
+    "status": 204,
+    "headers": {}
+  }
+}

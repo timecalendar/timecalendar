@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query"
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { toast } from "sonner"
@@ -8,9 +8,13 @@ import { server } from "@/test/msw"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { calendarKeys } from "../../data/queries/calendars"
-import { useWorkspaceStore } from "../../store/calendarStore"
-import { EMPTY_WORKSPACE } from "../../store/workspaceReducers"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
+import {
+  makeEventData,
+  makeSynced,
+  openTestWorkspace,
+} from "../../testing/workspace"
 import { CalendarList } from "./CalendarList"
 
 vi.mock(
@@ -20,17 +24,20 @@ vi.mock(
 
 const TOKEN = "token-one"
 
-const addCalendar = (name = "L3 Info") =>
-  useWorkspaceStore.getState().actions.addCalendar({ token: TOKEN, name })
+const addCalendar = async (name = "L3 Info") => {
+  const saved = await workspaceActions.addCalendar({ token: TOKEN, name })
+  return saved!.value
+}
+
+function SavedCalendarList() {
+  const calendars = useWorkspaceStore((state) => state.calendars)
+  return (
+    <CalendarList calendars={calendars} onAdd={vi.fn()} onAddAgain={vi.fn()} />
+  )
+}
 
 const renderList = (queryClient = createTestQueryClient()) => {
-  renderWithProviders(
-    <CalendarList
-      calendars={useWorkspaceStore.getState().calendars}
-      onAdd={vi.fn()}
-    />,
-    { queryClient },
-  )
+  renderWithProviders(<SavedCalendarList />, { queryClient })
   return { user: userEvent.setup(), queryClient }
 }
 
@@ -45,9 +52,8 @@ const openRenameSheet = async (
   return screen.findByRole("textbox", { name: "Nom" })
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+beforeEach(async () => {
+  await openTestWorkspace()
   pointApiAtTestServer()
   vi.restoreAllMocks()
 })
@@ -61,7 +67,7 @@ describe("CalendarList — renaming", () => {
     const patchSpy = vi.fn()
     server.use(http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, patchSpy))
     const overlong = "a".repeat(CALENDAR_NAME_MAX_LENGTH + 5)
-    addCalendar(overlong)
+    await addCalendar(overlong)
     const { user } = renderList()
 
     const field = await openRenameSheet(user, overlong)
@@ -80,6 +86,21 @@ describe("CalendarList — renaming", () => {
     ).toBeInTheDocument()
 
     expect(patchSpy).not.toHaveBeenCalled()
+  })
+
+  it("keeps what is typed when the calendar changes elsewhere", async () => {
+    const { id } = await addCalendar()
+    const { user } = renderList()
+    const field = await openRenameSheet(user)
+    await user.clear(field)
+    await user.type(field, "My ye")
+    await act(async () => {
+      await workspaceActions.renameCalendar(id, "Elsewhere")
+      await workspaceActions.removeCalendar(id)
+    })
+    expect(field).toBeInTheDocument()
+    await user.type(field, "ar")
+    expect(field).toHaveValue("My year")
   })
 
   it("shows pending state while saving, then persists the server-normalized name, updates sync cache and shows a toast", async () => {
@@ -105,10 +126,10 @@ describe("CalendarList — renaming", () => {
       ),
     )
 
-    const calendar = addCalendar()
+    const calendar = await addCalendar()
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(calendarKeys.sync([TOKEN]), {
-      results: [
+      calendars: [
         {
           calendar: {
             id: "srv-1",
@@ -121,6 +142,7 @@ describe("CalendarList — renaming", () => {
           events: [],
         },
       ],
+      missing: [],
       syncedAt: "2026-12-11T10:00:00.000Z",
     })
     const { user } = renderList(queryClient)
@@ -158,8 +180,8 @@ describe("CalendarList — renaming", () => {
     )
     expect(
       queryClient.getQueryData<{
-        results: Array<{ calendar: { name: string } }>
-      }>(calendarKeys.sync([TOKEN]))?.results[0]?.calendar.name,
+        calendars: Array<{ calendar: { name: string } }>
+      }>(calendarKeys.sync([TOKEN]))?.calendars[0]?.calendar.name,
     ).toBe("Master 1 · Serveur")
   })
 })
@@ -181,7 +203,7 @@ describe("CalendarList — rename errors", () => {
       }),
     )
 
-    const calendar = addCalendar()
+    const calendar = await addCalendar()
     const { user } = renderList()
 
     const field = await openRenameSheet(user)
@@ -220,7 +242,7 @@ describe("CalendarList — rename errors", () => {
       ),
     )
 
-    addCalendar()
+    await addCalendar()
     const { user } = renderList()
 
     const field = await openRenameSheet(user)
@@ -249,7 +271,7 @@ describe("CalendarList — rename errors", () => {
       ),
     )
 
-    addCalendar()
+    await addCalendar()
     onlineManager.setOnline(false)
     const { user } = renderList()
 
@@ -283,7 +305,7 @@ describe("CalendarList — rename errors", () => {
       }),
     )
 
-    addCalendar()
+    await addCalendar()
     const { user } = renderList()
 
     const field = await openRenameSheet(user)
@@ -307,9 +329,46 @@ describe("CalendarList — rename errors", () => {
   })
 })
 
+describe("CalendarList: renaming on a page that cannot save", () => {
+  it.each([
+    ["blocked", { storage: "blocked" as const }, 1],
+    ["out of date", { outdated: true }, 0],
+  ])("says what the server knows when it is %s", async (_, page, sent) => {
+    const success = vi.spyOn(toast, "success")
+    const patched = vi.fn()
+    server.use(
+      http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
+        patched()
+        return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
+      }),
+    )
+    await addCalendar()
+    const { user } = renderList()
+    const field = await openRenameSheet(user)
+    // It can happen while the name is typed.
+    act(() => useWorkspaceStore.setState(page))
+    await user.clear(field)
+    await user.type(field, "M1")
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+    await waitFor(() =>
+      expect(
+        success.mock.calls.length +
+          Number(useWorkspaceStore.getState().failure !== null),
+      ).toBe(1),
+    )
+    expect(patched).toHaveBeenCalledTimes(sent)
+    expect(success.mock.calls).toEqual(
+      sent ? [["Calendrier renommé en « M1 »"]] : [],
+    )
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe(
+      sent ? "M1" : "L3 Info",
+    )
+  })
+})
+
 describe("CalendarList: visibility and menu", () => {
   it("toggles a calendar's visibility", async () => {
-    addCalendar()
+    await addCalendar()
     const { user } = renderList()
 
     await user.click(screen.getByRole("checkbox", { name: "Afficher L3 Info" }))
@@ -317,14 +376,72 @@ describe("CalendarList: visibility and menu", () => {
     expect(useWorkspaceStore.getState().calendars[0]?.visible).toBe(false)
   })
 
+  it("changes a calendar's colour with the keyboard, and gives the focus back", async () => {
+    await addCalendar()
+    const { user } = renderList()
+
+    const options = screen.getByRole("button", { name: "Options de L3 Info" })
+    options.focus()
+    await user.keyboard("{Enter}{ArrowDown}{Enter}")
+    const sheet = await screen.findByRole("dialog", {
+      name: "Couleur de « L3 Info »",
+    })
+    const colors = within(sheet).getByRole("radiogroup", { name: "Couleur" })
+    const second = within(colors).getByRole("radio", { name: "Couleur 2" })
+    within(colors).getByRole("radio", { name: "Couleur 1" }).focus()
+    await user.keyboard("{ArrowRight}")
+    expect(second).toHaveFocus()
+
+    await waitFor(() => expect(second).toBeChecked())
+    expect(useWorkspaceStore.getState().calendars[0]?.color).toBe("#3B82F6")
+    await user.click(screen.getByRole("button", { name: "Terminé" }))
+    await waitFor(() => expect(options).toHaveFocus())
+  })
+
+  it("does not claim that a removal is saved when it only lasts for the visit", async () => {
+    const success = vi.spyOn(toast, "success")
+    await addCalendar()
+    useWorkspaceStore.setState({ storage: "blocked" })
+    const { user } = renderList()
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    await user.click(screen.getByRole("menuitem", { name: "Supprimer" }))
+    const sheet = await screen.findByRole("dialog")
+    await user.click(within(sheet).getByRole("button", { name: "Supprimer" }))
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "Modification gardée jusqu’à la fermeture de la page.",
+      ),
+    )
+  })
+
+  it("says how many tasks lose their class before a calendar is removed", async () => {
+    await addCalendar()
+    const algo = makeEventData({ title: "Algo TD" })
+    await workspaceActions.applySyncResults(
+      [makeSynced(TOKEN, "L3 Info", [algo])],
+      "2026-12-14T06:00:00.000Z",
+    )
+    for (const text of ["Lire", "Rendre le TP"])
+      await workspaceActions.addTask({ ...algo, calendarId: TOKEN }, text)
+    const { user } = renderList()
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    await user.click(screen.getByRole("menuitem", { name: "Supprimer" }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "2 tâches liées à ses cours resteront dans « Tâches sans cours ».",
+    )
+  })
+
   it("does not expose a share link action in the calendar menu", async () => {
-    addCalendar()
+    await addCalendar()
     const { user } = renderList()
 
     await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
 
     expect(
       screen.getByRole("menuitem", { name: "Renommer" }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("menuitem", { name: "Couleur" }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("menuitem", { name: "Supprimer" }),

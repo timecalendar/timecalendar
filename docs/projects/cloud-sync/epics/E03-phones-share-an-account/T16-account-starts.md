@@ -20,8 +20,9 @@ request can reach another person's account. Three switches pause sync, hide sign
 
 *The account*
 
-- Token check: signature, issuer, audience, `typ`, `azp`. An account is found by issuer and subject.
+- Token check: signature, issuer, `app` in the audience list, `typ`, `azp`. An account is found by issuer and subject.
 - `GET /v1/account` and `POST /v1/account`. Both answers give the random id of the account. The app calls the first at each sign-in, and it moves the date of last use, at most once a day. T17 erases accounts by that date.
+- Both answers carry `person`, and `POST` needs it: absent is 400, another person is `409 OTHER_ACCOUNT` before `410`, with nothing read or created ([design.md](../../design.md)).
 - A guard for routes that name an account in the request: `409 OTHER_ACCOUNT` when it is not the one of the token, before anything is read.
 - A test built from the list of routes calls every account route with another person's token, and fails when a new route is not covered.
 - Request and duration metrics by outcome.

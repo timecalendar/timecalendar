@@ -438,6 +438,27 @@ describe("CalendarSyncService", () => {
       expect(logs[0].calendarChange.oldItems[0].title).toBe("Initial Event")
     })
 
+    it("writes no CalendarLog for the first classes of a calendar that has none saved", async () => {
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: calendar.id } })
+      icalFetcher.fetch.mockImplementation(async () => [
+        fetcherCalendarEventFactory.build({
+          uid: "first-event",
+          start: new Date("2022-01-02T07:00:00.000Z"),
+          end: new Date("2022-01-02T08:00:00.000Z"),
+        }),
+      ])
+
+      await service.sync(calendar)
+
+      const content = await dataSource
+        .getRepository(CalendarContent)
+        .findOneByOrFail({ calendar: { id: calendar.id } })
+      expect(content.events).toHaveLength(1)
+      expect(await findCalendarLogs(calendar.id)).toHaveLength(0)
+    })
+
     it("writes no CalendarLog when an update produces identical events", async () => {
       const sameEvents = [
         fetcherCalendarEventFactory.build({

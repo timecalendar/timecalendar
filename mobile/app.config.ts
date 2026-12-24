@@ -1,3 +1,4 @@
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 
 import { PERF_APPLICATION_ID, withPerfBuild } from "./perf/with-perf-build"
@@ -61,30 +62,55 @@ export const BLOCKED_ANDROID_PERMISSIONS = [
 
 type CollectedDataPurpose = "AppFunctionality"
 
-// What TimeCalendar v4 actually collects. There is no user account, so nothing
-// is linked to an identity, nothing is used for tracking, and Firebase Analytics
-// is not bundled.
-const COLLECTED_DATA_TYPES: [string, CollectedDataPurpose[]][] = [
+type CollectedDataType = [
+  type: string,
+  purposes: CollectedDataPurpose[],
+  linked?: "linked",
+]
+
+// What TimeCalendar v4 collects without an account. A contact message carries
+// the address of the student and the ids of their calendars, so all that carries
+// these ids is linked too. Only crash data is not. Nothing is used for tracking,
+// and Firebase Analytics is not bundled.
+const COLLECTED_DATA_TYPES: CollectedDataType[] = [
   // FCM registration token (schedule-change push, only after notification consent).
-  ["DeviceID", ["AppFunctionality"]],
+  ["DeviceID", ["AppFunctionality"], "linked"],
   // Firebase Crashlytics.
   ["CrashData", ["AppFunctionality"]],
   // Optional feedback form: a reply-to email and the message itself.
-  ["EmailAddress", ["AppFunctionality"]],
-  ["CustomerSupport", ["AppFunctionality"]],
-  // Anonymous v3 → v4 migration report.
-  ["OtherDiagnosticData", ["AppFunctionality"]],
+  ["EmailAddress", ["AppFunctionality"], "linked"],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
+  // The link, the name and the school of each calendar.
+  ["OtherUserContent", ["AppFunctionality"], "linked"],
+  // v3 → v4 migration report.
+  ["OtherDiagnosticData", ["AppFunctionality"], "linked"],
+]
+
+// The optional account adds an identity: its address, its id, and what the
+// student saves in it. What carries a calendar
+// identifier can be joined to it. Only crash data cannot.
+const COLLECTED_DATA_TYPES_WITH_ACCOUNT: CollectedDataType[] = [
+  ["DeviceID", ["AppFunctionality"], "linked"],
+  ["CrashData", ["AppFunctionality"]],
+  ["EmailAddress", ["AppFunctionality"], "linked"],
+  ["UserID", ["AppFunctionality"], "linked"],
+  ["OtherUserContent", ["AppFunctionality"], "linked"],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
+  ["OtherDiagnosticData", ["AppFunctionality"], "linked"],
 ]
 
 // iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024). The
 // Required Reason APIs cover React Native core, Expo modules, expo-sqlite,
 // MMKV and Firebase; the reason codes are the ones those SDKs document.
-export const IOS_PRIVACY_MANIFESTS = {
+export const iosPrivacyManifests = (withAccount: boolean) => ({
   NSPrivacyTracking: false,
   NSPrivacyTrackingDomains: [],
-  NSPrivacyCollectedDataTypes: COLLECTED_DATA_TYPES.map(([type, purposes]) => ({
+  NSPrivacyCollectedDataTypes: (withAccount
+    ? COLLECTED_DATA_TYPES_WITH_ACCOUNT
+    : COLLECTED_DATA_TYPES
+  ).map(([type, purposes, linked]) => ({
     NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
-    NSPrivacyCollectedDataTypeLinked: false,
+    NSPrivacyCollectedDataTypeLinked: linked === "linked",
     NSPrivacyCollectedDataTypeTracking: false,
     NSPrivacyCollectedDataTypePurposes: purposes.map(
       (purpose) => `NSPrivacyCollectedDataTypePurpose${purpose}`,
@@ -108,7 +134,7 @@ export const IOS_PRIVACY_MANIFESTS = {
       NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"],
     },
   ],
-}
+})
 
 // Native launch-screen colours: the @/theme `background` tokens (tokens.ts),
 // pure white and pure black. The launch screen follows the system appearance,
@@ -214,7 +240,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // iOS excludes from backup. No extra Info.plist key or PrivacyInfo.xcprivacy
       // entry is needed.
       config: { usesNonExemptEncryption: false },
-      privacyManifests: IOS_PRIVACY_MANIFESTS,
+      privacyManifests: iosPrivacyManifests(accountTextsArePublic()),
       // APNs push entitlement (ADR 026). The RNFB messaging plugin does NOT inject
       // aps-environment (it only wires the Android notification icon). Set it per
       // build identity so Fastlane app-store exports match the distribution
@@ -298,6 +324,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         { ios: process.env.SCHEDULE_WIDGET_IOS !== "0" },
       ],
       "./plugins/with-android-release-signing.js",
+      // Android's sampled memory checker can freeze a cold start on x86_64.
+      "./plugins/with-android-gwp-asan-off.js",
       // Notification small icon + tint + the `schedule_changes` default channel
       // (created natively in MainApplication.kt). Flutter parity.
       "./plugins/with-android-notifications.js",
@@ -328,10 +356,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // useFrameworks "static" set below — no new expo-build-properties (D8).
       // MMKV v4 autolinks with no plugin entry.
       "expo-sqlite",
-      // Secure storage for a later sign-in: no code uses it yet, but a native part
-      // has to be in the store build. ./plugins/with-android-backup.js keeps the
-      // backup rules (its allowlist leaves secure storage out), and no Face ID
-      // text is declared because nothing asks for biometrics.
+      // Secure storage of the sign-in (src/storage/secure.ts).
+      // ./plugins/with-android-backup.js keeps the backup rules (its allowlist
+      // leaves secure storage out), and no Face ID text is declared because nothing
+      // asks for biometrics.
       [
         "expo-secure-store",
         { configureAndroidBackup: false, faceIDPermission: false },

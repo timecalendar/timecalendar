@@ -7,6 +7,7 @@ import {
   dayKey,
   formatClockTime,
 } from "@/features/calendar/data"
+import type { Task } from "@/features/event-checklists/data"
 
 import type { Countdown } from "./selectors"
 
@@ -67,6 +68,42 @@ export function eventWhen(
     time: event.allDay
       ? undefined
       : formatClockTime(event.startsAt, locale, zone, uses24HourClock),
+  }
+}
+
+/**
+ * The day and the time a task's class had: "Jeu 17 déc.", "08:30". The year is there
+ * when it is another one, and a class of the whole day has no time.
+ */
+export function savedClassWhen(
+  savedClass: Task["savedClass"],
+  now: Date,
+  locale: AppLocale,
+  zone: string,
+  uses24HourClock: boolean | null,
+): WhenParts {
+  const startsAt = new Date(savedClass?.start ?? "")
+  if (Number.isNaN(startsAt.getTime()))
+    return { day: undefined, time: undefined }
+  // The copy does not say it, but a whole day is stored from midnight to midnight.
+  const allDay = [savedClass?.start, savedClass?.end].every((instant) =>
+    instant?.endsWith("T00:00:00Z"),
+  )
+  const dayZone = allDay ? "UTC" : zone
+  const sameYear =
+    formatInTimeZone(startsAt, dayZone, "yyyy") ===
+    dayKey(now, zone).slice(0, 4)
+  const day = formatInTimeZone(
+    startsAt,
+    dayZone,
+    sameYear ? "EEE d MMM" : "EEE d MMM yyyy",
+    { locale: LOCALES[locale] },
+  ).replace(".", "")
+  return {
+    day: day.charAt(0).toUpperCase() + day.slice(1),
+    time: allDay
+      ? undefined
+      : formatClockTime(startsAt, locale, zone, uses24HourClock),
   }
 }
 

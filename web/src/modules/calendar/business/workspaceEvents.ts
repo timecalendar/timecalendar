@@ -1,15 +1,17 @@
+import type { ExamMark } from "@timecalendar/client-core/classes"
 import {
+  type ExamOverridesLookup,
   type ExamOverridesSet,
   getSubjectExamOverride,
   resolveExamStatus,
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
-import {
-  normalizeSubjectKey,
-  type SubjectKey,
-} from "@timecalendar/client-core/subjects"
-import { CALENDAR_COLORS } from "../store/workspaceReducers"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
+import { cutClassId } from "./classId"
+import type { ExamOfClass } from "./classMarks"
+import { cutKeyOf, cutTitle, subjectKeyOf } from "./longTitles"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -19,6 +21,22 @@ import {
 // Derived, pure views of the workspace: the merged events of the visible
 // calendars, restyled by the student's local subject rules.
 
+const NO_CLASS: ReadonlySet<string> = new Set()
+
+/** The mark of the class itself, a cleared one too, replaces those of its id. */
+const withExamOfClass = (
+  lookup: ExamOverridesLookup,
+  exam: ExamMark | null | undefined,
+  uid: string,
+): ExamOverridesLookup =>
+  exam === undefined
+    ? lookup
+    : {
+        ...lookup,
+        forcedUids: exam === "forced" ? new Set([uid]) : NO_CLASS,
+        dismissedUids: exam === "dismissed" ? new Set([uid]) : NO_CLASS,
+      }
+
 /**
  * Applies local subject rules (custom title, OKLCH color, emoji, note) and
  * tri-state exam overrides onto merged workspace events. Pure and instant.
@@ -27,22 +45,26 @@ export function applyWorkspaceOverrides(
   events: readonly WorkspaceEvent[],
   subjects: Readonly<Record<string, SubjectRule>>,
   examOverrides: ExamOverridesSet,
+  examOfClass: ExamOfClass = () => undefined,
 ): WorkspaceEvent[] {
   const lookup = toExamOverridesLookup(examOverrides)
   return events.map((event) => {
     const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const key = subjectKeyOf(rawTitle)
     const rule = key ? subjects[key] : undefined
-    const displayTitle = formatSubjectDisplayTitle(rawTitle, rule)
+    const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
+    // Looked up in what the student saved, which is cut.
+    const uid = cutClassId(event.uid)
+    const exam = examOfClass({ ...event, title: rawTitle })
     const resolution = resolveExamStatus(
       {
-        uid: event.uid,
+        uid,
+        originalTitle: rawTitle,
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
-        originalTitle: rawTitle,
         tags: event.tags.map((tag) => tag.name),
       },
-      lookup,
+      withExamOfClass(lookup, exam, uid),
     )
     const effectiveType = resolution.isExam
       ? "exam"
@@ -77,7 +99,7 @@ export function collectDistinctSubjects(
   >()
   for (const event of rawEvents) {
     const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const key = subjectKeyOf(rawTitle)
     if (!key) continue
     const existing = byKey.get(key)
     if (existing) {
@@ -90,9 +112,15 @@ export function collectDistinctSubjects(
       })
     }
   }
+  // A subject saved under a cut title is shown as its whole titles.
+  const replaced = new Set(
+    [...byKey.values(), ...Object.values(subjects)].map(({ rawTitle }) =>
+      cutKeyOf(rawTitle),
+    ),
+  )
   for (const [storedKey, rule] of Object.entries(subjects)) {
     const key = storedKey as SubjectKey
-    if (!byKey.has(key)) {
+    if (!byKey.has(key) && !replaced.has(key)) {
       byKey.set(key, {
         rawTitle: rule.rawTitle,
         feedColor: rule.customColor ?? CALENDAR_COLORS[0],
@@ -108,7 +136,7 @@ export function collectDistinctSubjects(
       return {
         key,
         rawTitle: info.rawTitle,
-        displayTitle: formatSubjectDisplayTitle(info.rawTitle, rule),
+        displayTitle: formatSubjectDisplayTitle(cutTitle(info.rawTitle), rule),
         feedColor: info.feedColor,
         effectiveColor: rule?.customColor ?? info.feedColor,
         occurrences: info.occurrences,

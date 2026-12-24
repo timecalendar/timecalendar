@@ -17,6 +17,7 @@ import {
   isLegacyTokenCleanupDone,
   isPendingNativeTokenDelete,
 } from "./prefs"
+import { hasRegistrationToEnd } from "./registration-to-end"
 import { notificationSyncRuntime } from "./runtime-instance"
 
 // The app-lifetime owner of the notification sync runtime (mounted once by the
@@ -138,6 +139,7 @@ export function useNotificationSyncRuntime(): void {
     notificationSyncRuntime.updatePermission(permission)
     if (permission === "unknown") return
     const hasPendingCleanup =
+      hasRegistrationToEnd() ||
       getRegisteredFcmTokens().length > 0 ||
       isPendingNativeTokenDelete() ||
       !isLegacyTokenCleanupDone()

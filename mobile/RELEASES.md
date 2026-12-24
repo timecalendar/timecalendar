@@ -24,6 +24,7 @@ Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastf
 4. **Build numbers come from the stores** (latest TestFlight build, Play version codes) plus one. Never set them by hand.
 5. **Store submission, review and starting or widening a production rollout are human acts.**
 6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
+7. **Production needs the phone checks of the exact commit.** A production update, build or submission stops when "CI mobile checks" failed, still runs or never ran on it. A commit that changes nothing of the phone has no run: choose the last one that has, or start the checks on a tag at this commit. The preview channel and a production rollback do not wait for them.
 
 ## Fingerprint runtime policy
 
@@ -38,12 +39,12 @@ OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-update
 **GitHub Actions: Mobile release** (`workflow_dispatch`). Inputs: `profile` (`preview` | `production`), `platform` (`all` | `ios` | `android`), `ref`, `submit` (default `false`), `artifact_run_id`, `ios_runner` (else `vars.MOBILE_IOS_RUNNER`, else `xcode-27`). Runs are serialized.
 
 1. Dispatch with `submit: false`: builds, signs, writes the manifest, keeps one artifact per platform for 7 days.
-2. Verify those artifacts on physical devices.
+2. Verify those artifacts on physical devices. For Android, also read the manifest of the production artifact: `bundletool dump manifest --bundle <file>.aab --xpath /manifest/application/@android:gwpAsanMode` must print `never` or `0`; an empty line means the attribute is missing.
 3. Dispatch with `submit: true`, `artifact_run_id: <build run id>`, same `profile` and `platform`: uploads the exact artifacts.
 
 `submit: true` alone builds and uploads in one run.
 
-**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` touching `mobile/**` (not `*.md`) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
+**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` that publishes a preview update (see [OTA updates](#ota-updates)) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
 
 **Local** (iOS needs macOS), from `mobile/`:
 
@@ -66,7 +67,7 @@ Without `ANDROID_KEYSTORE_PATH`, Gradle signs with the debug keystore (dev and E
 
 The client checks on launch without blocking, downloads in the background and applies silently on the next return to foreground. On a device, background and reopen the app to pick an update up.
 
-**Preview.** Pushes to `main` touching `mobile/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
+**Preview.** Pushes to `main` touching `mobile/**` or `client-core/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). A document, `client-core/test/**` and `client-core/examples/**` do not count. Neither does a change of `pnpm-lock.yaml` alone: it leaves with the next change of the phone. To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
 
 **Production.** Dispatch **Mobile updates** with `channel=production` and either `action=publish` (`ref` on `main`, default the last successful preview publish; `rollout` 1 to 100, default 10) or `action=rollback`.
 
@@ -90,13 +91,43 @@ No code enforces this; keep it true.
 - **Never commit** keystores, `.p8`/`.p12` files, service-account JSON, the match URL or passphrase, or xprem tokens. A local Play key goes in the gitignored repo-root `ci/keys/`. Secret names are in the two workflow files.
 - **Recovery inventory**, in the owner's password manager with a recovery owner: App Store Connect API key, match repository and passphrase, upload key, Play service account, xprem tokens.
 
+## Volunteers (owner-only)
+
+50 to 200 students try the version with accounts for two weeks, before everyone. When to invite them, and when to stop: [after delivery](../docs/projects/cloud-sync/roadmap.md#after-delivery). A volunteer's phone gets the store app itself, with real data, so the build is a **production-channel** one, never a preview one.
+
+Before both stores:
+
+1. Set `ACCOUNT_TEXTS_DATE`, then build: [published-texts.md](../docs/projects/cloud-sync/published-texts.md#before-setting-the-date). The date changes the build fingerprint, so a build made before it gets no more updates over the air.
+2. Follow [With the optional account](store/README.md#with-the-optional-account) for the forms. Google's Data safety form covers closed tests ([page](https://support.google.com/googleplay/android-developer/answer/10787469)).
+3. Submit the production build as usual. It lands in TestFlight and on the Play `internal` track.
+
+**iPhone and iPad: an external TestFlight group** ([invite external testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)).
+
+1. App Store Connect > the app > TestFlight. An internal group must exist first.
+2. Test Information: a beta description, a feedback address (hello@timecalendar.app), and the review account with the notes of `store/with-account/review-notes.md` ([page](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information)).
+3. Next to External Testing, add a group named `Volunteers`. Add the build, write What to Test, and submit it for review.
+4. Apple reviews the first build of a version in full. Later builds of the same version may not need it, so keep the version number during the two weeks.
+5. Once it is approved, create the public link of the group and set its tester limit to 200. Send the link to the volunteers, who install TestFlight first.
+6. A build works 90 days in TestFlight. Remove the group's link when the two weeks end.
+
+**Android: a closed test track** ([set up a closed test](https://support.google.com/googleplay/android-developer/answer/9845334)).
+
+1. Play Console > Test and release > Testing > Closed testing > Create track, named `volunteers`.
+2. Testers: an email list, or a Google Group that volunteers join themselves. Add hello@timecalendar.app for the feedback.
+3. Create a release on this track with the build that is already on `internal` (Add from library, [page](https://support.google.com/googleplay/android-developer/answer/9859348)), and send it for review. This stays inside the production lane, so rule 1 holds.
+4. When the release says Published, copy the opt-in link and send it. The link can take some hours to work. Each volunteer opens it, accepts, then installs or updates from Google Play.
+5. Somebody on the internal test leaves it before joining this one. Volunteers cannot leave a public review.
+6. For everyone, release the same build to production. A volunteer who stays on the track gets whichever version has the highest version code.
+
+To stop a test: expire the build in TestFlight, which stops new installs ([page](https://developer.apple.com/help/app-store-connect/test-a-beta-version/stop-testing-a-build/)), and pause the track in Play Console, which leaves the app on the phones without updates. To switch accounts off for everybody at once, use the switches of [D11](../docs/projects/cloud-sync/decisions/D11-restore-pause-versions.md), not a release.
+
 ## v4 cutover (owner-only)
 
 1. Capture and frame store screenshots, then enter the `store/` listings, privacy answers and graphics in both consoles (`store/README.md`).
 2. Set the EU Digital Services Act trader status in both consoles.
 3. Create the Play internal tester list and attach it to the `internal` track.
 4. Build a **production-channel** candidate from a tagged commit on `main` and submit it to TestFlight and Play `internal`.
-5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, and tap one.
+5. On one iPhone and one Android phone: install the live Flutter app, add representative data, update to the candidate, confirm it all carried over. Check the installed Android signer against the app-signing certificate in Play Console > App integrity. On Android, add the home screen widget, check that it shows classes, then tap one and check that it opens that class. On a real Android phone, after Android has stopped the app with the app still in recents, check that a widget tap and a push tap open the right screen. With a phone in USB debugging, `adb shell am kill <app id>` while the app is in the background does what Android does: check that the process is gone (`adb shell pidof <app id>` prints nothing) and that the app is still in recents, then tap.
 6. Verify Crashlytics, Analytics and the migration report on that build; rehearse a production OTA publish and rollback.
 7. Send that exact build to App Review; promote that same Play release from `internal` to production. Start a small staged rollout, watch, widen.
 

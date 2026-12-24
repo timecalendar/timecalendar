@@ -169,6 +169,7 @@
       "highlights": {
         "free": "Free",
         "noAccount": "No account needed",
+        "optionalAccount": "Optional account",
         "adFree": "Ad-free",
         "platforms": "iOS, Android & Web"
       }

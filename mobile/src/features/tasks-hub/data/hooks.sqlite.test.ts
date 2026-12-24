@@ -1,132 +1,210 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { act, renderHook } from "@testing-library/react-native"
 
-// The read runs against a REAL SQLite database (the committed migrations on an
-// in-memory `node:sqlite` database, the SQL Drizzle builds run through the
-// sqlite-proxy driver), as in calendar/data/sync/hooks.test.ts.
+import { calendarEvents, checklistItems, db, eq, userCalendars } from "@/db"
+import { commitSync } from "@/features/calendar/data/sync/repository"
+import { hideClass } from "@/features/class-marks/data"
+import {
+  addTask,
+  saveTaskOwnersAtStart,
+  useChecklist,
+} from "@/features/event-checklists/data"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  classRow,
+  insertCalendars,
+  insertOldTask,
+  insertPersonalEvent,
+  readTaskRows,
+  screensToFollow,
+} from "@/test-support/task-database"
 
-let mockSqlite: DatabaseSync
+import { useTasksHub } from "./hooks"
 
-jest.mock("@/db", () => {
-  const actual = jest.requireActual<object>("@/db")
-  const { drizzle } = jest.requireActual<{
-    drizzle: (
-      callback: (
-        sql: string,
-        params: unknown[],
-        method: string,
-      ) => Promise<{ rows: unknown[] }>,
-    ) => unknown
-  }>("drizzle-orm/sqlite-proxy")
-  return {
-    ...actual,
-    db: drizzle(async (sql, params, method) => {
-      const statement = mockSqlite.prepare(sql)
-      if (method === "run") {
-        statement.run(...(params as never[]))
-        return { rows: [] }
-      }
-      const rows = statement
-        .all(...(params as never[]))
-        .map((row) => Object.values(row as object))
-      return { rows: method === "get" ? (rows[0] ?? []) : rows }
-    }),
-  }
+// No task may be out of reach. Each one is in the task list, or on the screen of a
+// class or event that the student can open or show again. Nothing is mocked but the
+// clock.
+
+const mockNow = new Date("2026-12-14T09:00:00Z")
+jest.mock("@/features/calendar/data", () => ({
+  ...jest.requireActual<object>("@/features/calendar/data"),
+  useCalendarClock: () => mockNow,
+}))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
 })
-
-// Required after the mock so the selector binds the proxy `db`.
-/* eslint-disable @typescript-eslint/no-require-imports */
-const { selectOwnerPersonalEvents } =
-  require("./hooks") as typeof import("./hooks")
-const { findByEvent, readChecklistProgress, setChecked } =
-  require("@/features/event-checklists/data") as typeof import("@/features/event-checklists/data")
-/* eslint-enable @typescript-eslint/no-require-imports */
-
-const MIGRATIONS_DIR = join(__dirname, "..", "..", "..", "db", "migrations")
-
-function migrate(database: DatabaseSync): void {
-  const journal = JSON.parse(
-    readFileSync(join(MIGRATIONS_DIR, "meta", "_journal.json"), "utf8"),
-  ) as { entries: { idx: number; tag: string }[] }
-  for (const entry of [...journal.entries].sort((a, b) => a.idx - b.idx)) {
-    const sql = readFileSync(join(MIGRATIONS_DIR, `${entry.tag}.sql`), "utf8")
-    for (const statement of sql.split("--> statement-breakpoint")) {
-      if (statement.trim() !== "") database.exec(statement)
-    }
-  }
-}
-
-function insertPersonalEvent(uid: string): void {
-  mockSqlite
-    .prepare(
-      `INSERT INTO personal_events (uid, title, color, starts_at, ends_at, exported_at, location, description)
-       VALUES (?, 'Mine', '#E91E63', '2026-12-15T10:00:00.000Z', '2026-12-15T11:00:00.000Z', '2026-06-01T00:00:00.000Z', NULL, NULL)`,
-    )
-    .run(uid)
-}
-
-function insertChecklistItem(uuid: string, eventUid: string, order = 1): void {
-  mockSqlite
-    .prepare(
-      `INSERT INTO checklist_items (uuid, event_uid, content, is_checked, "order", created_at, updated_at, deleted_at)
-       VALUES (?, ?, 'Task', 0, ?, NULL, NULL, NULL)`,
-    )
-    .run(uuid, eventUid, order)
-}
-
-async function ownerUids(owners: readonly string[]): Promise<string[]> {
-  const rows = (await selectOwnerPersonalEvents(owners)) as { uid: string }[]
-  return rows.map((row) => row.uid).sort()
-}
 
 beforeEach(() => {
-  mockSqlite = new DatabaseSync(":memory:")
-  migrate(mockSqlite)
+  clearAppDatabase(database)
 })
 
-afterEach(() => {
-  mockSqlite.close()
+const START = "2026-12-15T08:00:00.000Z"
+const END = "2026-12-15T10:00:00.000Z"
+const classOf = (uid: string, calendarId = "cal-1") =>
+  classRow({ uid, title: `Class ${uid}`, start: START, end: END, calendarId })
+
+/** The task list, and the list of the class or event of each task. */
+async function openScreens(eventUids: readonly string[]) {
+  const hub = await renderHook(() => useTasksHub())
+  const lists = new Map<string, () => string[]>()
+  for (const uid of eventUids) {
+    const { result } = await renderHook(() => useChecklist(uid))
+    lists.set(uid, () => result.current.map(({ uuid }) => uuid))
+  }
+  return {
+    inHub: () => {
+      const { open, completed } = hub.result.current.groups
+      return [...open.flatMap(({ tasks }) => tasks), ...completed]
+        .map(({ item }) => item.uuid)
+        .sort()
+    },
+    withoutClass: () =>
+      hub.result.current.groups.withoutClass
+        .map(({ item }) => item.uuid)
+        .sort(),
+    onScreenOf: (uid: string) => lists.get(uid)!(),
+  }
+}
+
+const setOwner = (uuid: string, owner: string | null) =>
+  void db
+    .update(checklistItems)
+    .set({ owner })
+    .where(eq(checklistItems.uuid, uuid))
+    .run()
+
+it("reaches every task of the database, whatever its owner", async () => {
+  insertCalendars("cal-1", "cal-off", "cal-gone")
+  db.update(userCalendars)
+    .set({ visible: false })
+    .where(eq(userCalendars.id, "cal-off"))
+    .run()
+  insertPersonalEvent("pers-1")
+  insertPersonalEvent(" pers-2 ")
+  await commitSync([
+    classOf("C-1"),
+    classOf("hidden"),
+    classOf("moved"),
+    classOf("removed"),
+    classOf("broken"),
+    classOf("off", "cal-off"),
+    classOf("old-calendar", "cal-gone"),
+  ])
+  hideClass("hidden")
+
+  for (const uid of [
+    "C-1",
+    " C-1 ",
+    "hidden",
+    "moved",
+    "removed",
+    "broken",
+    "off",
+    "old-calendar",
+    "pers-1",
+    "pers-2",
+    "pers-gone",
+    "",
+  ])
+    insertOldTask(`on ${uid}`, uid)
+  insertOldTask("blank on C-1", "C-1", 9, " ")
+  insertOldTask("blank on removed", "removed", 9, "")
+  saveTaskOwnersAtStart()
+  insertOldTask("written by an older version", "C-1", 10)
+  insertOldTask("id alone, class back", "C-1", 11)
+  setOwner("id alone, class back", '{"classId":"C-1"}')
+  insertOldTask("unreadable owner", "nowhere")
+  setOwner("unreadable owner", "{")
+  addTask("C-1", "new")
+  addTask("pers-1", "new")
+
+  // The school moves a class, drops another one and sends one that cannot be read. A
+  // calendar leaves the list, while its rows are still there.
+  await commitSync([
+    classOf("C-1"),
+    classOf("hidden"),
+    {
+      ...classOf("moved"),
+      startsAt: "2026-12-16T08:00:00.000Z",
+      endsAt: "2026-12-16T10:00:00.000Z",
+    },
+    { ...classOf("broken"), endsAt: "2026-12-01T10:00:00.000Z" },
+    classOf("off", "cal-off"),
+    classOf("old-calendar", "cal-gone"),
+  ])
+  db.delete(userCalendars).where(eq(userCalendars.id, "cal-gone")).run()
+
+  const screens = await openScreens(["C-1", "hidden", "off", "pers-1"])
+  const everyTask = [...readTaskRows().keys()]
+  const reached = new Set([
+    ...screens.inHub(),
+    ...screens.withoutClass(),
+    ...["C-1", "hidden", "off", "pers-1"].flatMap(screens.onScreenOf),
+  ])
+  expect(everyTask.filter((uuid) => !reached.has(uuid))).toEqual([])
+  expect(everyTask).toHaveLength(19)
+
+  // Hidden by the student: not in the list, back with the class.
+  expect(screens.inHub()).not.toContain("on hidden")
+  expect(screens.withoutClass()).not.toContain("on hidden")
+  expect(screens.onScreenOf("hidden")).toEqual(["on hidden"])
+  expect(screens.withoutClass()).toEqual(
+    [
+      "on ",
+      "on removed",
+      "blank on removed",
+      "on broken",
+      "on old-calendar",
+      "on pers-gone",
+      "id alone, class back",
+      "unreadable owner",
+    ].sort(),
+  )
+  // Nothing twice.
+  expect(
+    screens.inHub().filter((uuid) => screens.withoutClass().includes(uuid)),
+  ).toEqual([])
 })
 
-describe("selectOwnerPersonalEvents on real SQLite", () => {
-  it("matches a legacy whitespace-padded uid by its trimmed value", async () => {
-    insertPersonalEvent("  pers-1  ")
-    insertPersonalEvent("\tpers-2\n")
-    insertPersonalEvent("pers-3")
-    insertPersonalEvent("other")
-    await expect(ownerUids(["pers-1", "pers-2", "pers-3"])).resolves.toEqual([
-      "\tpers-2\n",
-      "  pers-1  ",
-      "pers-3",
-    ])
+it("follows a refresh while the task list is open", async () => {
+  insertCalendars("cal-1")
+  await commitSync([classOf("C-1"), classOf("C-2")])
+  insertOldTask("a", "C-1")
+  insertOldTask("b", "C-2")
+  saveTaskOwnersAtStart()
+  const screens = await openScreens([])
+  expect(screens.inHub()).toEqual(["a", "b"])
+
+  await act(async () => {
+    await commitSync([{ ...classOf("C-1"), uid: "NEW" }])
+    await screensToFollow()
   })
+  expect(screens.inHub()).toEqual(["a"])
+  expect(screens.withoutClass()).toEqual(["b"])
 
-  it("reads nothing without an owner uid", async () => {
-    insertPersonalEvent("pers-1")
-    await expect(ownerUids([])).resolves.toEqual([])
+  await act(async () => {
+    db.insert(calendarEvents).values(classOf("C-2")).run()
+    await screensToFollow()
   })
-})
-
-describe("checklist reads on real SQLite", () => {
-  it("join a legacy whitespace-padded checklist owner uid by its trimmed value", async () => {
-    insertChecklistItem("padded", "  pers-1  ", 1)
-    insertChecklistItem("clean", "pers-1", 2)
-    insertChecklistItem("other", "pers-10", 1)
-
-    const items = await findByEvent("pers-1")
-    expect(items.map((item) => [item.uuid, item.eventUid])).toEqual([
-      ["padded", "pers-1"],
-      ["clean", "pers-1"],
-    ])
-
-    // A write by uuid still reaches the padded row.
-    await setChecked("padded", true)
-    const progress = await readChecklistProgress(["pers-1"])
-    expect([...progress]).toEqual([
-      ["pers-1", { completed: 1, total: 2, isComplete: false }],
-    ])
-  })
+  expect(screens.inHub()).toEqual(["a", "b"])
+  expect(screens.withoutClass()).toEqual([])
 })

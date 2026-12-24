@@ -1,0 +1,356 @@
+import { describe, expect, it } from "vitest"
+import {
+  PENDING_APPLE_COOKIE,
+  PENDING_COOKIE,
+  SESSION_COOKIE,
+} from "./cookies.server"
+import { fingerprint } from "./sealing.server"
+import { beginSignIn, finishSignIn } from "./signIn.server"
+import {
+  ALICE,
+  BOB,
+  DAY,
+  HOUR,
+  sessionFixtures,
+} from "./testing/sessionFixtures"
+import { UnavailableError } from "./unavailable"
+
+const SITE = "https://site.example.test"
+
+const setUp = () => {
+  const fixtures = sessionFixtures()
+  const cookies = new Map<string, string>()
+
+  const open = async (path: string, headers: Record<string, string> = {}) => {
+    const request = new Request(`${SITE}${path}`, {
+      headers: {
+        ...headers,
+        cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
+      },
+    })
+    const answer = path.startsWith("/auth/sign-in")
+      ? await beginSignIn(request, fixtures.services)
+      : await finishSignIn(request, fixtures.services)
+    const lines = answer.headers.getSetCookie()
+    for (const line of lines) {
+      const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(line) ?? []
+      if (value) cookies.set(name, value)
+      else cookies.delete(name)
+    }
+    return {
+      status: answer.status,
+      location: answer.headers.get("location"),
+      headers: answer.headers,
+      cookies: lines,
+    }
+  }
+  const sessionId = () => cookies.get(SESSION_COOKIE) ?? null
+  /** Begins a sign-in, in a tab of its own: its answer has this state. */
+  const begin = (state: string, path = "/auth/sign-in") => {
+    fixtures.loginServer.begin.mockResolvedValueOnce({
+      url: `https://login.example.test/auth?state=${state}`,
+      pending: { state, nonce: "the-nonce", verifier: "the-verifier" },
+    })
+    return open(path)
+  }
+  /** The link to Apple, on a page that shows this session. */
+  const appleLink = (id = sessionId()) =>
+    `/auth/sign-in?with=apple&session=${fingerprint(id ?? "")}`
+  const signIn = async (person = ALICE, name?: string) => {
+    fixtures.loginServer.finish.mockResolvedValueOnce(
+      fixtures.signedIn(person, name),
+    )
+    await begin(`${person}-signs-in`)
+    await open(`/auth/callback?code=the-code&state=${person}-signs-in`)
+    return sessionId() ?? ""
+  }
+  return { ...fixtures, cookies, open, sessionId, begin, appleLink, signIn }
+}
+
+const CALLBACK = "/auth/callback?code=the-code&state=the-state"
+
+describe("a sign-in", () => {
+  it("goes to the login server, then returns to the page with a session", async () => {
+    const { open, sessionId, sessions, loginServer, cookies } = setUp()
+    const begin = await open("/auth/sign-in?to=/account-deletion/en&lang=en")
+    expect(begin.status).toBe(303)
+    expect(begin.location).toBe(
+      "https://login.example.test/auth?state=the-state",
+    )
+    expect(loginServer.begin).toHaveBeenCalledWith({
+      lang: "en",
+      withApple: false,
+    })
+    // The browser keeps the pending sign-in, and cannot read it.
+    expect(cookies.get(PENDING_COOKIE)).toBeTruthy()
+    expect(cookies.get(PENDING_COOKIE)).not.toContain("the-")
+
+    const end = await open(CALLBACK)
+    expect(end.status).toBe(303)
+    expect(end.location).toBe("/account-deletion/en")
+    expect(cookies.has(PENDING_COOKIE)).toBe(false)
+    const id = sessionId()
+    expect(id && (await sessions.read(id))?.person).toBe(ALICE)
+    for (const { headers } of [begin, end])
+      expect(headers.get("cache-control")).toBe("no-store")
+  })
+
+  it("sets a cookie that no script reads and that ends with the browser", async () => {
+    const { open } = setUp()
+    await open("/auth/sign-in")
+    const { cookies } = await open(CALLBACK)
+    const cookie = cookies.find((line) => line.startsWith(SESSION_COOKIE))
+    expect(cookie).toMatch(/^__Host-tc_session=[\w-]{43}; Path=\/; /)
+    expect(cookie).toContain("; HttpOnly; Secure; SameSite=Lax")
+    expect(cookie).not.toContain("Max-Age")
+    expect(cookies.join()).not.toMatch(/access-|refresh-/)
+  })
+
+  it("lasts 30 days without use only when a link of this site asks for it", async () => {
+    const long = setUp()
+    await long.open("/auth/sign-in?to=/app&stay=1", {
+      "sec-fetch-site": "same-origin",
+    })
+    const { cookies } = await long.open(CALLBACK)
+    expect(cookies.join()).toMatch(/__Host-tc_session=[^,]*Max-Age=34560000/)
+    long.wait(29 * DAY)
+    expect(await long.sessions.read(long.sessionId() ?? "")).not.toBeNull()
+
+    for (const [path, site] of [
+      ["/auth/sign-in?to=/app&stay=1", "cross-site"],
+      ["/auth/sign-in?to=/app&stay=1", "same-site"],
+      // A link in a mail or in a chat, then an old browser.
+      ["/auth/sign-in?to=/app&stay=1", "none"],
+      ["/auth/sign-in?to=/app&stay=1", undefined],
+      ["/auth/sign-in?to=/%61ccount-deletion&stay=1", "none"],
+      ["/auth/sign-in?to=/account-deletion&stay=1", "same-origin"],
+      ["/auth/sign-in?to=/account-deletion/en&stay=1", "same-origin"],
+    ] as const) {
+      const short = setUp()
+      await short.open(path, site && { "sec-fetch-site": site })
+      await short.open(CALLBACK)
+      short.wait(12 * HOUR)
+      expect(await short.sessions.read(short.sessionId() ?? "")).toBeNull()
+    }
+  })
+
+  it("that the student cancels returns to the page, without a word", async () => {
+    const { open, sessionId, loginServer } = setUp()
+    await open("/auth/sign-in?to=/account-deletion/en")
+    const { location } = await open(
+      "/auth/callback?error=access_denied&state=the-state",
+    )
+    expect(location).toBe("/account-deletion/en")
+    expect(sessionId()).toBeNull()
+    expect(loginServer.finish).not.toHaveBeenCalled()
+  })
+
+  it("cancelled leaves a session that was already open", async () => {
+    const { open, signIn, appleLink, sessionId, sessions } = setUp()
+    await signIn()
+    await open(appleLink())
+    const { location } = await open(
+      "/auth/callback?error=access_denied&state=the-state",
+    )
+    expect(location).toBe("/account-deletion")
+    expect(await sessions.read(sessionId() ?? "")).not.toBeNull()
+  })
+
+  it("that this browser did not start is refused", async () => {
+    const { open, sessionId, loginServer } = setUp()
+    expect((await open(CALLBACK)).location).toBe(
+      "/account-deletion?notice=failed",
+    )
+    await open("/auth/sign-in")
+    expect(
+      (await open("/auth/callback?code=the-code&state=another")).location,
+    ).toBe("/account-deletion?notice=failed")
+    expect(loginServer.finish).not.toHaveBeenCalled()
+    expect(sessionId()).toBeNull()
+  })
+
+  it("with a cookie that somebody changed is refused", async () => {
+    const { open, cookies, loginServer } = setUp()
+    await open("/auth/sign-in")
+    cookies.set(PENDING_COOKIE, `${cookies.get(PENDING_COOKIE)?.slice(4)}AAAA`)
+    expect((await open(CALLBACK)).location).toContain("notice=failed")
+    expect(loginServer.finish).not.toHaveBeenCalled()
+  })
+
+  it("that the login server refuses says so", async () => {
+    const { open, loginServer, sessionId } = setUp()
+    loginServer.finish.mockResolvedValue(null)
+    await open("/auth/sign-in")
+    expect((await open(CALLBACK)).location).toBe(
+      "/account-deletion?notice=failed",
+    )
+    expect(sessionId()).toBeNull()
+  })
+
+  it("says that Redis or the login server is away", async () => {
+    const { open, fake, loginServer } = setUp()
+    const notice = "/account-deletion?notice=unavailable"
+    fake.leave()
+    expect((await open("/auth/sign-in")).location).toBe(notice)
+    expect(loginServer.begin).not.toHaveBeenCalled()
+
+    fake.comeBack()
+    loginServer.begin.mockRejectedValueOnce(
+      new UnavailableError("login server"),
+    )
+    expect((await open("/auth/sign-in")).location).toBe(notice)
+
+    await open("/auth/sign-in")
+    fake.leave()
+    expect((await open(CALLBACK)).location).toBe(notice)
+  })
+})
+
+describe("sign-ins in two tabs", () => {
+  it("lets the last one end, whatever the first one answers", async () => {
+    for (const first of [
+      "error=access_denied&state=first",
+      "code=the-code&state=first",
+    ]) {
+      const { open, begin, sessionId, loginServer } = setUp()
+      await begin("first", "/auth/sign-in?to=/app")
+      await begin("last", "/auth/sign-in?to=/app")
+      expect((await open(`/auth/callback?${first}`)).location).toBe(
+        "/app?notice=failed",
+      )
+      expect(loginServer.finish).not.toHaveBeenCalled()
+      expect(
+        (await open("/auth/callback?code=the-code&state=last")).location,
+      ).toBe("/app")
+      expect(sessionId()).not.toBeNull()
+    }
+  })
+
+  it("leaves the one that waits when the next one cannot begin", async () => {
+    const { open, begin, fake, sessionId } = setUp()
+    await begin("first")
+    fake.leave()
+    await open("/auth/sign-in")
+    fake.comeBack()
+    await open("/auth/callback?code=the-code&state=first")
+    expect(sessionId()).not.toBeNull()
+  })
+
+  it("keeps none for more than an hour, whatever the browser does", async () => {
+    const { open, loginServer, sessionId, wait } = setUp()
+    await open("/auth/sign-in")
+    wait(HOUR)
+    expect((await open(CALLBACK)).location).toContain("notice=failed")
+    expect(loginServer.finish).not.toHaveBeenCalled()
+    expect(sessionId()).toBeNull()
+  })
+})
+
+describe("the second sign-in, with Apple", () => {
+  it("confirms the person of the session", async () => {
+    const { open, signIn, appleLink, ...rest } = setUp()
+    const { sessionId, sessions, loginServer, signedIn } = rest
+    const id = await signIn()
+    loginServer.finish.mockResolvedValue(signedIn(ALICE, "apple"))
+    await open(appleLink())
+    expect(loginServer.begin).toHaveBeenLastCalledWith({
+      lang: "fr",
+      withApple: true,
+    })
+    expect((await open(CALLBACK)).location).toBe("/account-deletion")
+    expect(sessionId()).toBe(id)
+    expect((await sessions.read(id))?.apple).not.toBeNull()
+  })
+
+  it("says that Apple answered for another account", async () => {
+    const { open, signIn, appleLink, ...rest } = setUp()
+    const { sessionId, sessions, loginServer, signedIn } = rest
+    const id = await signIn()
+    loginServer.finish.mockResolvedValue(signedIn(BOB, "bob"))
+    await open(appleLink())
+    expect((await open(CALLBACK)).location).toBe(
+      "/account-deletion?notice=otherPerson",
+    )
+    expect(sessionId()).toBe(id)
+    expect(await sessions.read(id)).toMatchObject({
+      person: ALICE,
+      apple: null,
+    })
+  })
+
+  it("does not start without the session of the page", async () => {
+    const { open, signIn, appleLink, cookies, loginServer } = setUp()
+    const changed = "/account-deletion?notice=changed"
+    expect((await open("/auth/sign-in?with=apple")).location).toBe(changed)
+    expect((await open(appleLink("ended"))).location).toBe(changed)
+
+    // Alice's old tab, after Bob signed in.
+    const alice = await signIn()
+    await signIn(BOB, "bob")
+    loginServer.begin.mockClear()
+    expect((await open(appleLink(alice))).location).toBe(changed)
+    expect((await open("/auth/sign-in?with=apple")).location).toBe(changed)
+    expect(loginServer.begin).not.toHaveBeenCalled()
+    expect(cookies.has(PENDING_APPLE_COOKIE)).toBe(false)
+  })
+
+  it.each([
+    ["answers", "code=the-code", ["refresh-apple-3"]],
+    ["is cancelled", "error=access_denied", []],
+    ["is refused", "code=refused", []],
+  ])(
+    "confirms nothing when Bob signed in before Apple %s for Alice",
+    async (_, answer, revoked) => {
+      const { open, begin, signIn, appleLink, ...rest } = setUp()
+      const { sessionId, sessions, loginServer, signedIn } = rest
+      await signIn()
+      await begin("apple", appleLink())
+      const bob = await signIn(BOB, "bob")
+      loginServer.revoke.mockClear()
+
+      loginServer.finish.mockResolvedValue(
+        answer === "code=refused" ? null : signedIn(ALICE, "apple"),
+      )
+      expect(
+        (await open(`/auth/callback?${answer}&state=apple`)).location,
+      ).toBe("/account-deletion?notice=changed")
+      expect(sessionId()).toBe(bob)
+      expect(await sessions.read(bob)).toMatchObject({
+        person: BOB,
+        apple: null,
+      })
+      expect(loginServer.revoke.mock.calls.flat()).toEqual(revoked)
+    },
+  )
+
+  it("says that nothing was deleted when Alice returns with the state of Bob", async () => {
+    const { open, begin, signIn, appleLink, cookies, sessionId } = setUp()
+    await signIn()
+    await begin("apple", appleLink())
+    const bob = await signIn(BOB, "bob")
+    const late = `/auth/callback?code=the-code&state=${BOB}-signs-in`
+    expect((await open(late)).location).toBe("/account-deletion?notice=changed")
+    expect(cookies.has(PENDING_APPLE_COOKIE)).toBe(false)
+    expect(sessionId()).toBe(bob)
+    expect((await open(late)).location).toBe("/account-deletion?notice=failed")
+  })
+
+  it("waits while another tab of the same student ends", async () => {
+    const { open, begin, signIn, appleLink, sessions, sessionId } = setUp()
+    await signIn()
+    await begin("apple", appleLink())
+    expect((await open(CALLBACK)).location).toContain("notice=failed")
+    await open("/auth/callback?code=the-code&state=apple")
+    expect((await sessions.read(sessionId() ?? ""))?.apple).not.toBeNull()
+  })
+
+  it("confirms nothing when Alice signed out meanwhile", async () => {
+    const { open, signIn, appleLink, sessions, sessionId, fake } = setUp()
+    const id = await signIn()
+    await open(appleLink())
+    await sessions.end(id)
+    expect((await open(CALLBACK)).location).toContain("notice=changed")
+    expect(sessionId()).toBe(id)
+    expect(fake.keys()).toEqual([])
+  })
+})

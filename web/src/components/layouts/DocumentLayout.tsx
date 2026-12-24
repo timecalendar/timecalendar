@@ -9,6 +9,8 @@ import { PageHeader, SurfaceCard } from "@timecalendar/design/components"
 import { TextLink } from "@/components/RouterLink"
 
 type DocumentPath =
+  | "/account-deletion"
+  | "/account-deletion/en"
   | "/privacy-policy"
   | "/privacy-policy/en"
   | "/support"

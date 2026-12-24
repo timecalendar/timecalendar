@@ -1,8 +1,9 @@
 name: CI mobile checks
 
 # Fast mobile feedback: generated-client drift, typecheck, lint, Jest. Runs on
-# every push that touches mobile sources or the shared OpenAPI spec. The slow
-# native E2E jobs live in ci-mobile-e2e as a daily/manual health signal.
+# every push that touches mobile sources, the rules shared with the website
+# (client-core/) or the shared OpenAPI spec. The slow native E2E jobs live in
+# ci-mobile-e2e as a daily/manual health signal.
 on:
   # Keep the required mobile gate runnable when a follow-up commit only changes
   # paths outside the push filter (for example, a docs-only change).
@@ -10,6 +11,7 @@ on:
   push:
     paths:
       - "mobile/**"
+      - "client-core/**"
       - "openapi/**"
       # The root pnpm workspace: one lockfile and one settings file for every app.
       - "package.json"
@@ -21,6 +23,10 @@ on:
       # Jobs do not run for pull requests, so a PR touching only that
       # file still receives fast structural proof here.
       - ".github/workflows/ci-mobile-e2e.yml"
+      # mobile/workflows.test.ts checks what starts an update, and what a release
+      # needs.
+      - ".github/workflows/mobile-ota.yaml"
+      - ".github/workflows/mobile-release.yaml"
 
 # A newer push to a branch supersedes its running check. Pushes to main never
 # cancel each other: each commit gets its own group and a complete run.
@@ -66,18 +72,20 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       # These proofs are pure bash + node against files in the repo — no device, no
-      # emulator, no Maestro (test_run_e2e.sh drives a fake one on PATH, and
-      # test_quiesce_ios_simulator.sh drives a fake xcrun). They live here, not only
-      # in the scheduled/manual native jobs, so that a change to ci-mobile-e2e.yml or
-      # to the E2E harness is checked by a gate that actually runs on the pull request.
+      # emulator, no Maestro (test_run_e2e.sh and test_run_two_devices.sh drive a fake
+      # one on PATH, test_quiesce_ios_simulator.sh drives a fake xcrun). They live
+      # here, not only in the scheduled/manual native jobs, so that a change to
+      # ci-mobile-e2e.yml or to the E2E harness is checked by a gate that actually
+      # runs on the pull request.
       - name: Check the native E2E harness
         run: |
           ./mobile/e2e/test_run_e2e.sh
           ./mobile/e2e/test_quiesce_ios_simulator.sh
+          ./mobile/e2e/test_run_two_devices.sh
 
       # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
+        run: pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
 
       - name: Test performance accounting without a device
         working-directory: ./mobile
@@ -162,7 +170,7 @@ jobs:
 
       # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
+        run: pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
 
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is
@@ -228,7 +236,7 @@ jobs:
 
       # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
+        run: pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
 
       - name: Download shard coverage
         uses: actions/download-artifact@v8
@@ -264,7 +272,7 @@ jobs:
 
       # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline --filter mobile
+        run: pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
 
       # Jest's transform cache (default /tmp/jest_<uid>) halves the suite's
       # wall clock when warm. Entries are content-hashed, so a stale cache is

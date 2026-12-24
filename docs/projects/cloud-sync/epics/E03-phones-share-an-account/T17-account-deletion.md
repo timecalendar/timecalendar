@@ -22,10 +22,10 @@ sessions of their other devices.
 *Deletion*
 
 - `DELETE /v1/account` in the order of [D10](../../decisions/D10-privacy-deletion-retention.md): Apple withdrawal with a time limit, one transaction that really deletes the row of the account, the deletion record, the answer, then a repeated job.
-- The second sign-in with Apple travels beside the session. When the two are not the same person, `409` and nothing is deleted.
+- The second sign-in with Apple travels beside the session. Its token passes every check of T16, and it is the one used to read the Apple token. When the two are not the same person, `409` and nothing is deleted.
 - `closed_account` answers `410 ACCOUNT_DELETED`, prevents a new start with an older token, loses issuer and subject after a day, and its rows after 400 days.
 - `GET /v1/closed-accounts/{id}`, public, yes or no, with a request limit.
-- Deletion record in the backup bucket, written before the answer: keyed hash, id and date. After 5 seconds without success the job takes over. A command replays the records on a restored database.
+- Deletion record in the deletions bucket, which has its own key and holds no backup, written before the answer: keyed hash, id and date. After 5 seconds without success the job takes over. A command replays the records on a restored database.
 - Metric: age of the oldest unfinished deletion.
 
 *Unused accounts*
@@ -47,7 +47,7 @@ sessions of their other devices.
 
 ## Acceptance and verification
 
-- Each step failing then succeeding, two deletions at once, start again after it, start again while the job is stuck, Apple token of another person, backup bucket unavailable.
+- Each step failing then succeeding, two deletions at once, start again after it, start again while the job is stuck, Apple token of another person, deletions bucket unavailable.
 - After a day, no table links the random id to a person. A search of the whole database for marked text after a deletion.
 - With a false clock: 22, 23 and 24 months, email failing, login service unavailable, return in the last month. Login of 29, 30 and 31 days, an account started between the count and the erasure, a login of the list.
 - Three sessions on the local login server, two phones and a browser: two end, the caller renews its token.

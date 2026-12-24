@@ -1,6 +1,5 @@
 import { Fragment } from "react"
-import { Trans, useTranslation } from "react-i18next"
-import { ListUI } from "@/modules/privacy-policy/components/ListUI"
+import { useTranslation } from "react-i18next"
 import { SectionUI } from "@/modules/privacy-policy/components/SectionUI"
 import { SubHeadingUI } from "@/modules/privacy-policy/components/SubHeadingUI"
 import type { PrivacyPolicyLanguage } from "@/modules/privacy-policy/constants"
@@ -13,42 +12,33 @@ const SERVER_TOPICS = [
   "logs",
 ] as const
 
-const DIAGNOSTICS = ["crashlytics"] as const
+type Topic = (typeof SERVER_TOPICS)[number]
 
-export type ServerDataUIProps = { lang: PrivacyPolicyLanguage }
+const bodyOf = (topic: Topic, withAccount: boolean) =>
+  !withAccount || topic === "calendars" || topic === "contactForm"
+    ? (`server.${topic}.body` as const)
+    : (`server.${topic}.bodyWithAccount` as const)
 
-/** What the servers, diagnostics and camera handle. */
-export function ServerDataUI({ lang }: ServerDataUIProps) {
+export type ServerDataUIProps = {
+  lang: PrivacyPolicyLanguage
+  /** Whether the policy describes the optional account. */
+  withAccount: boolean
+}
+
+/** What the servers handle. */
+export function ServerDataUI({ lang, withAccount }: ServerDataUIProps) {
   const { t } = useTranslation("privacyPolicy", { lng: lang })
   return (
-    <>
-      <SectionUI id={t("server.id")} title={t("server.title")}>
-        {SERVER_TOPICS.map((topic) => (
-          <Fragment key={topic}>
-            <SubHeadingUI>{t(`server.${topic}.title`)}</SubHeadingUI>
-            <p>{t(`server.${topic}.body`)}</p>
-          </Fragment>
-        ))}
-      </SectionUI>
-
-      <SectionUI id={t("diagnostics.id")} title={t("diagnostics.title")}>
-        <ListUI>
-          {DIAGNOSTICS.map((item) => (
-            <li key={item}>
-              <Trans
-                t={t}
-                i18nKey={`diagnostics.items.${item}`}
-                components={{ strong: <strong /> }}
-              />
-            </li>
-          ))}
-        </ListUI>
-        <p>{t("diagnostics.notLinked")}</p>
-      </SectionUI>
-
-      <SectionUI id={t("camera.id")} title={t("camera.title")}>
-        <p>{t("camera.body")}</p>
-      </SectionUI>
-    </>
+    <SectionUI
+      id={t("server.id")}
+      title={t(withAccount ? "server.titleWithAccount" : "server.title")}
+    >
+      {SERVER_TOPICS.map((topic) => (
+        <Fragment key={topic}>
+          <SubHeadingUI>{t(`server.${topic}.title`)}</SubHeadingUI>
+          <p>{t(bodyOf(topic, withAccount))}</p>
+        </Fragment>
+      ))}
+    </SectionUI>
   )
 }

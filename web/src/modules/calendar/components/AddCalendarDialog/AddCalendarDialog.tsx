@@ -2,18 +2,21 @@ import Alert from "@mui/material/Alert"
 import Box from "@mui/material/Box"
 import Tab from "@mui/material/Tab"
 import Tabs from "@mui/material/Tabs"
+import Typography from "@mui/material/Typography"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useSavedMessage } from "../../business/useSavedMessage"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import {
   isCalendarLimitReached,
   MAX_CALENDARS,
-} from "../../store/workspaceReducers"
-import type { AddCalendarTab } from "../../types"
+} from "../../store/workspaceDefaults"
+import type { AddCalendarTab, SavedCalendar } from "../../types"
 import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalImport } from "./IcalImport"
+import { ReplacedCalendarContext } from "./replacedCalendar"
 import { SchoolTab } from "./SchoolTab"
 
 export type AddCalendarDialogProps = {
@@ -21,6 +24,8 @@ export type AddCalendarDialogProps = {
   onClose: () => void
   onAdded: CalendarAddedHandler
   initialTab?: AddCalendarTab
+  /** The missing calendar to add again, instead of a new one. */
+  replaces?: SavedCalendar | null
 }
 
 const TABS: readonly AddCalendarTab[] = ["school", "ical"]
@@ -31,14 +36,29 @@ export function AddCalendarDialog({
   onClose,
   onAdded,
   initialTab = "school",
+  replaces = null,
 }: AddCalendarDialogProps) {
   const { t } = useTranslation("calendar")
+  const savedMessage = useSavedMessage()
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()
-  const limitReached = useWorkspaceStore(isCalendarLimitReached)
+  // One added again takes the place of the old one.
+  const limitReached =
+    useWorkspaceStore(isCalendarLimitReached) && replaces === null
 
-  const done: CalendarAddedHandler = (calendar, synced) => {
-    toast.success(t("addCalendar.added", { name: calendar.name }))
+  const done: CalendarAddedHandler = (calendar, synced, undo) => {
+    toast.success(
+      savedMessage(t("addCalendar.added", { name: calendar.name })),
+      // The wrong link would lose the last classes of the missing one.
+      replaces && undo
+        ? {
+            action: {
+              label: t("missingCalendar.undo"),
+              onClick: () => void undo(),
+            },
+          }
+        : undefined,
+    )
     onAdded(calendar, synced)
     onClose()
   }
@@ -47,7 +67,11 @@ export function AddCalendarDialog({
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title={t("addCalendar.title")}
+      title={
+        replaces
+          ? t("missingCalendar.dialogTitle", { name: replaces.name })
+          : t("addCalendar.title")
+      }
       width={560}
     >
       {limitReached ? (
@@ -55,7 +79,12 @@ export function AddCalendarDialog({
           {t("addCalendar.limitReached", { max: MAX_CALENDARS })}
         </Alert>
       ) : (
-        <>
+        <ReplacedCalendarContext value={replaces}>
+          {replaces && (
+            <Typography variant="body2" sx={{ color: "text.secondary", mb: 3 }}>
+              {t("missingCalendar.dialogBody")}
+            </Typography>
+          )}
           <Tabs
             value={tab}
             onChange={(_, value: AddCalendarTab) => setTab(value)}
@@ -82,7 +111,7 @@ export function AddCalendarDialog({
             {tab === "school" && <SchoolTab onDone={done} />}
             {tab === "ical" && <IcalImport onDone={done} />}
           </Box>
-        </>
+        </ReplacedCalendarContext>
       )}
     </ResponsiveSheet>
   )

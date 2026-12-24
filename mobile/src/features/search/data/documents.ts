@@ -1,12 +1,16 @@
-import type { calendarEvents, checklistItems, personalEvents } from "@/db"
+import {
+  type ExamOverridesInput,
+  toExamOverridesLookup,
+} from "@timecalendar/client-core/exams"
+
+import type { calendarEvents, personalEvents } from "@/db"
 import {
   type CalendarEvent,
   decodePersonalEventRows,
   decodeSyncedEventRows,
-  type ExamOverridesInput,
   isVisibleCalendarEvent,
-  toExamOverridesLookup,
 } from "@/features/calendar/data"
+import type { ChecklistItem } from "@/features/event-checklists/data"
 import {
   applySubjectOverride,
   subjectDisplayTitle,
@@ -19,7 +23,7 @@ import { type FoldedText, foldText } from "./fold"
 export type SyncedEventRow = typeof calendarEvents.$inferSelect
 export type PersonalEventRow = typeof personalEvents.$inferSelect
 export type ChecklistRow = Pick<
-  typeof checklistItems.$inferSelect,
+  ChecklistItem,
   "eventUid" | "content" | "isChecked" | "order"
 >
 

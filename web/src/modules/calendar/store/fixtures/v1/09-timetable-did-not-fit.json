@@ -1,0 +1,36 @@
+{
+  "raw": "{\"calendars\":[{\"id\":\"7369ff31-cc5c-434a-9a3c-f19098895d2c\",\"token\":\"tok_full\",\"name\":\"L1 Droit\",\"color\":\"#E91E63\",\"visible\":true,\"schoolId\":\"univ-exemple\",\"schoolName\":\"Université Exemple\",\"lastSyncedAt\":\"2026-11-02T07:00:00.000Z\"}],\"preferences\":{\"view\":\"workWeek\",\"sidebarOpen\":true},\"eventCache\":{},\"subjects\":{\"droit civil\":{\"rawTitle\":\"Droit civil\",\"customTitle\":\"Civil\",\"customColor\":\"#00695C\"}},\"examOverrides\":{\"forcedUids\":[],\"dismissedUids\":[],\"forcedSubjects\":[],\"dismissedSubjects\":[]}}",
+  "shown": {
+    "calendars": [
+      {
+        "id": "7369ff31-cc5c-434a-9a3c-f19098895d2c",
+        "token": "tok_full",
+        "name": "L1 Droit",
+        "color": "#E91E63",
+        "visible": true,
+        "schoolId": "univ-exemple",
+        "schoolName": "Université Exemple",
+        "lastSyncedAt": "2026-11-02T07:00:00.000Z"
+      }
+    ],
+    "preferences": {
+      "view": "workWeek",
+      "sidebarOpen": true
+    },
+    "eventCache": {},
+    "subjects": {
+      "droit civil": {
+        "rawTitle": "Droit civil",
+        "customTitle": "Civil",
+        "customColor": "#00695C"
+      }
+    },
+    "examOverrides": {
+      "forcedUids": [],
+      "dismissedUids": [],
+      "forcedSubjects": [],
+      "dismissedSubjects": []
+    }
+  },
+  "events": []
+}

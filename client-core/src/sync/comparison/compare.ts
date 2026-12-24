@@ -1,0 +1,189 @@
+import type {
+  Compare,
+  Comparison,
+  ComparisonInput,
+  Download,
+  LocalRecord,
+  QueueRow,
+  Snapshot,
+  SyncMemory,
+  SyncOperation,
+} from "../contract"
+import { followMergedCalendars, joinSameCalendars } from "./calendars"
+import { countContents } from "./contents"
+import { applyDeletions } from "./deletions"
+import { joinEqualEvents } from "./events"
+import { readHistory, settleRow } from "./history"
+import { isWorthAsking, mergeAccount, sendMissing } from "./items"
+import { type InAccount, Plan, readAccount } from "./plan"
+import { comparePositions, isPosition, placeAfter } from "./positions"
+import { has, keyOf } from "./values"
+
+/**
+ * A device against a full download. The data of this device either belongs to
+ * the account, and each side gets back what it lost (D11), or it joins the
+ * account, and nothing leaves before the student agrees (D04).
+ */
+export const compare: Compare = (input) => {
+  const { memory } = input.device
+  const { download } = input
+  const isSameAccount =
+    memory !== null &&
+    memory.status !== "deleted" &&
+    memory.account === download?.account
+  return isSameAccount ? resume(input, memory, download) : join(input)
+}
+
+function resume(
+  { device, downloaded, now, newId }: ComparisonInput,
+  memory: SyncMemory,
+  download: Download,
+): Comparison {
+  const history = readHistory(memory, download)
+  const { commonPoint, isRestored, isAhead, isUnknown } = history
+  const account = readAccount(downloaded)
+  const queue = getReadableRows(device).flatMap(
+    (row) => settleRow(row, history) ?? [],
+  )
+  const plan = new Plan(device, queue, commonPoint, newId)
+  followMergedCalendars(plan, account)
+  applyDeletions({
+    plan,
+    account,
+    device,
+    now,
+    isUnseenAt: (version) =>
+      isRestored && version > commonPoint && (isAhead || isUnknown),
+  })
+  mergeAccount(plan, account, {
+    isValueSentBack: isAhead,
+    isDifferenceSaid: isUnknown,
+  })
+  sendMissing(plan, account)
+  return {
+    sheet: null,
+    differences: plan.differences,
+    add: plan.getOperations(),
+    doNotAdd: [],
+  }
+}
+
+/**
+ * The queue holds names only. When the item is not there, or not the field, the
+ * tables were emptied: the edit cannot be read any more, and sending it would
+ * erase the value of the account.
+ */
+function getReadableRows({ queue, records }: Snapshot): readonly QueueRow[] {
+  const present = new Map(records.map((item) => [keyOf(item), item]))
+  return queue.filter((row) => {
+    const { action, fields } = row
+    const item = present.get(keyOf(row))
+    return (
+      action === "delete" ||
+      (item !== undefined &&
+        (action === "create" || fields.every((name) => has(item.fields, name))))
+    )
+  })
+}
+
+function join({
+  device,
+  download,
+  downloaded,
+  account: status,
+  calendarMatches,
+  now,
+  newId,
+}: ComparisonInput): Comparison {
+  const { memory, records } = device
+  const account = readAccount(download ? downloaded : [])
+  const { live } = account
+  // Rows of another account, or of a deleted one, are never sent to this one.
+  const plan = new Plan(device, [], download?.position ?? 0, newId)
+  joinSameCalendars(plan, account, calendarMatches)
+  followMergedCalendars(plan, account)
+  joinEqualEvents(plan, account)
+  applyDeletions({ plan, account, device, now, isUnseenAt: () => true })
+  const completed = mergeAccount(plan, account, {
+    isValueSentBack: false,
+    isDifferenceSaid: true,
+  })
+  placeTasksLast(plan, account)
+  const missing = sendMissing(plan, account)
+
+  const lacked = missing.filter(({ item }) => isWorthAsking(item))
+  const isStarted = download !== null && status === "open"
+  const isAsked = !isStarted || lacked.length > 0 || completed.length > 0
+  const added = [
+    ...lacked.filter(({ isSent }) => isSent).map(({ item }) => item),
+    ...completed,
+  ]
+  const isFull = live.size > 0
+  const copy: SyncOperation[] =
+    records.length > 0 ? [{ do: "setAside", savedAt: now }] : []
+  return {
+    sheet: isAsked
+      ? {
+          account: !isStarted ? "notStarted" : isFull ? "full" : "empty",
+          isFromOtherAccount: isFromOther(memory),
+          onDevice: countContents(records),
+          inAccount: countContents(live.values()),
+          added: countContents(added),
+        }
+      : null,
+    differences: plan.differences,
+    add: [...(isFull ? copy : []), ...plan.getOperations()],
+    doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
+  }
+}
+
+/** An account that a restore erased starts again: it is the same student's. */
+const isFromOther = (memory: SyncMemory | null) =>
+  memory !== null &&
+  memory.status !== "deleted" &&
+  memory.stopped?.reason !== "notStarted"
+
+const replaceBy = ({ live }: InAccount): SyncOperation[] => [
+  { do: "erase", parts: ["records", "queue", "offers"] },
+  ...[...live.values()].map(({ kind, record, fields, calendar }) => ({
+    do: "put" as const,
+    kind,
+    record,
+    fields,
+    ...(calendar !== undefined && { calendar }),
+  })),
+]
+
+/** Tasks only this device had go after those of the account, in their order. */
+function placeTasksLast(plan: Plan, account: InAccount) {
+  let last = ""
+  for (const { kind, fields } of account.live.values()) {
+    const position = fields["position"]
+    if (kind === "task" && isPosition(position) && position > last)
+      last = position
+  }
+  if (last === "") return
+  const own = plan
+    .listRecords()
+    .filter((item) => item.kind === "task" && !account.live.has(keyOf(item)))
+  const isAfter = own.every(({ fields }) => {
+    const position = fields["position"]
+    return isPosition(position) && position > last
+  })
+  const places = isAfter ? null : placeAfter(last, own.length)
+  own.toSorted(compareTasks).forEach((task, rank) => {
+    const position = places?.[rank]
+    if (position === undefined) return
+    plan.put({ ...task, fields: { ...task.fields, position } })
+  })
+}
+
+/** By position, then by id. A task that has none comes last. */
+function compareTasks(a: LocalRecord, b: LocalRecord) {
+  const [first, second] = [a.fields["position"], b.fields["position"]]
+  if (isPosition(first) && isPosition(second) && first !== second)
+    return comparePositions(first, second)
+  if (isPosition(first) !== isPosition(second))
+    return isPosition(first) ? -1 : 1
+  return comparePositions(a.record, b.record)
+}

@@ -1,0 +1,108 @@
+import type {
+  SyncNetwork,
+  Snapshot,
+  SyncOperation,
+} from "@timecalendar/client-core/sync"
+import {
+  openWorkspace,
+  useWorkspaceStore,
+  workspaceActions,
+} from "../src/modules/calendar/store/calendarStore"
+import {
+  makeEventData,
+  makeSynced,
+} from "../src/modules/calendar/testing/workspace"
+import { engine } from "../src/modules/sync/engine"
+import {
+  closeLeft,
+  leaveAccount,
+  openAccount,
+  useAccountSession,
+} from "../src/modules/sync/session/accountSession"
+import { createSender } from "../src/modules/sync/session/sender"
+import { withLock } from "../src/modules/sync/session/withLock"
+import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
+import { JOINED } from "../src/modules/sync/testing/memory"
+import { queueEdit } from "../src/modules/sync/testing/queueEdit"
+
+// The store of the site in a page without a screen: no screen signs in yet. The
+// tests drive it from `account-storage.spec.ts`.
+
+engine.queueEdit = queueEdit
+
+const nothing = () =>
+  Promise.resolve({ status: "none", isOffline: false } as const)
+/** A server where the session belongs to another student. */
+const network: SyncNetwork = {
+  sync: () =>
+    Promise.resolve({
+      status: "error",
+      code: "OTHER_ACCOUNT",
+      retryAfter: null,
+    }),
+  readAccount: nothing,
+  startAccount: nothing,
+  matchCalendars: nothing,
+}
+const sender = createSender(network)
+
+const storage = () => {
+  const open = useAccountSession.getState().storage
+  if (!open) throw new Error("No account")
+  return open
+}
+
+const accountPage = {
+  open: () => openWorkspace().then(() => {}),
+  signIn: (keep: boolean) => openAccount({ keep }),
+  signOut: (before: "erase" | "putBack" = "erase") => leaveAccount({ before }),
+  closeLeft,
+  /** What the engine does once the account is joined. */
+  join: async () => {
+    const { revision } = await storage().read([])
+    await storage().apply([{ do: "remember", memory: JOINED }], revision)
+  },
+  /** What the page shows. */
+  shown: () => {
+    const { calendars, subjects, eventCache } = useWorkspaceStore.getState()
+    const { left, storage: open } = useAccountSession.getState()
+    return {
+      calendars: calendars.map(({ name }) => name),
+      subjects: Object.values(subjects),
+      timetables: Object.keys(eventCache).length,
+      left,
+      keeps: open?.keeps ?? null,
+    }
+  },
+  addCalendar: async (name: string) => {
+    const token = `token-${name}`
+    const result = makeSynced(token, name, [makeEventData()])
+    const syncedAt = "2026-12-14T08:00:00.000Z"
+    const saved = await workspaceActions.addCalendar(
+      { token, name },
+      { result, syncedAt },
+    )
+    return saved !== null
+  },
+  saveSubject: async (fields: { note?: string; emoji?: string }) => {
+    const saved = await workspaceActions.saveSubject({
+      rawTitle: "Réseaux",
+      ...fields,
+    })
+    return saved !== null
+  },
+  read: async () => {
+    const { revision, queue, records } = await storage().read("all")
+    return { revision, records, queue }
+  },
+  apply: (operations: SyncOperation[], revision: Snapshot["revision"]) =>
+    storage().apply(operations, revision),
+  /** Runs `work` once no other page sends. */
+  send: sender.run,
+  sync: () => sender.run(() => sender.network.sync({} as never)),
+  withLock,
+  storage: readBrowserStorage,
+}
+
+export type AccountPage = typeof accountPage
+Object.assign(window, { accountPage })

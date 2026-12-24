@@ -1,0 +1,3 @@
+# Breaks that are wanted. One line each: the method, the path and the sentence
+# that check-released.sh prints for it. Say why in a comment above the line.
+# Empty this list when openapi.json here is replaced: see README.md.

@@ -5,12 +5,16 @@ import Typography from "@mui/material/Typography"
 import { startOfMonth } from "date-fns"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import type { ClassCopy } from "@timecalendar/client-core/classes"
 import { AppButton } from "@timecalendar/design/components"
 import type { SavedCalendar, WorkspaceEvent } from "../../types"
 import { CalendarList } from "../CalendarList/CalendarList"
+import { HiddenClassesButtonUI } from "../HiddenClasses/HiddenClassesButtonUI"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
 import { findNextCourse } from "../../business/nextCourse"
 import { NextCourseCardUI } from "../NextCourseCardUI"
+import { TasksButtonUI } from "../Tasks/TasksButtonUI"
+import { StorageStatus } from "../StorageStatus"
 import { UpcomingExamsPanel } from "../UpcomingExamsPanel/UpcomingExamsPanel"
 import { SIDEBAR_WIDTH } from "./sidebarWidth"
 
@@ -22,11 +26,18 @@ export type CalendarSidebarContentProps = {
   now: Date
   events: readonly WorkspaceEvent[]
   calendars: readonly SavedCalendar[]
+  goneExams: readonly ClassCopy[]
   customizedSubjectCount: number
+  hiddenCount: number
+  /** The tasks that are not done yet. */
+  taskCount: number
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
+  onAddAgain: (calendar: SavedCalendar) => void
   onOpenSubjects: () => void
+  onOpenHidden: () => void
+  onOpenTasks: () => void
 }
 
 /** Mini month, "Mes calendriers", subjects, upcoming exams and the next course. */
@@ -37,11 +48,17 @@ export function CalendarSidebarContent({
   now,
   events,
   calendars,
+  goneExams,
   customizedSubjectCount,
+  hiddenCount,
+  taskCount,
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
+  onAddAgain,
   onOpenSubjects,
+  onOpenHidden,
+  onOpenTasks,
 }: CalendarSidebarContentProps) {
   const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
@@ -75,7 +92,11 @@ export function CalendarSidebarContent({
         onSelectDate={closing(onSelectDate)}
       />
       <Divider />
-      <CalendarList calendars={calendars} onAdd={closing(onAddCalendar)} />
+      <CalendarList
+        calendars={calendars}
+        onAdd={closing(onAddCalendar)}
+        onAddAgain={closing(onAddAgain)}
+      />
       <AppButton
         variant="soft"
         size="small"
@@ -86,8 +107,14 @@ export function CalendarSidebarContent({
       >
         {t("sidebar.subjects", { count: customizedSubjectCount })}
       </AppButton>
+      <HiddenClassesButtonUI
+        count={hiddenCount}
+        onOpen={closing(onOpenHidden)}
+      />
+      <TasksButtonUI count={taskCount} onOpen={closing(onOpenTasks)} />
       <UpcomingExamsPanel
         events={events}
+        goneExams={goneExams}
         now={now}
         onOpenEvent={closing(onOpenEvent)}
       />
@@ -110,7 +137,7 @@ export function CalendarSidebarContent({
           borderColor: "divider",
         }}
       >
-        {t("storage.browserOnly")}
+        <StorageStatus />
       </Typography>
     </Box>
   )

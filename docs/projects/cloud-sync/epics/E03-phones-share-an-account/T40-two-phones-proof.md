@@ -42,6 +42,7 @@ QA: none. It is itself a check of the product.
 
 - `mobile/.maestro/`, `mobile/e2e/README.md:117` (five journeys at most)
 - [R11](../../research/R11-testing-rollout.md) sections 3.6 and 9
+- [X07](../../research/X07-two-devices.md): the first half day, done on 2026-12-24, with the script and the design to use
 
 ## Size and confidence drivers
 

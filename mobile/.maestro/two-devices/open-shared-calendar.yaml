@@ -1,0 +1,12 @@
+# New install, then the shared calendar TOKEN, then My calendars.
+appId: fr.samuelprak.timecalendar.dev
+---
+- launchApp:
+    clearState: true
+- stopApp
+- openLink: timecalendar-dev://dev-import?token=${TOKEN}
+- runFlow: ../helpers/confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible: "Calendar"
+    timeout: 60000
+- runFlow: see-name.yaml

@@ -1,0 +1,481 @@
+{
+  "orders": [
+    {
+      "name": "by position, compared byte by byte",
+      "tasks": {
+        "a": "b",
+        "b": "Z",
+        "c": "9V",
+        "d": "a",
+        "e": "A"
+      },
+      "order": ["c", "e", "b", "d", "a"]
+    },
+    {
+      "name": "a position before a longer one that starts with it",
+      "tasks": {
+        "a": "VV",
+        "b": "V",
+        "c": "V1"
+      },
+      "order": ["b", "c", "a"]
+    },
+    {
+      "name": "equal positions, by id",
+      "tasks": {
+        "c": "V",
+        "a": "V",
+        "b": "V",
+        "d": "1V"
+      },
+      "order": ["d", "a", "b", "c"]
+    }
+  ],
+  "places": [
+    {
+      "name": "the first task",
+      "tasks": {},
+      "index": 0,
+      "saved": {
+        "new": "V0V"
+      }
+    },
+    {
+      "name": "at the end",
+      "tasks": {
+        "a": "1V",
+        "b": "2V"
+      },
+      "index": 2,
+      "saved": {
+        "new": "30V"
+      }
+    },
+    {
+      "name": "at the end, after a position that holds only the last digit",
+      "tasks": {
+        "a": "zz"
+      },
+      "index": 1,
+      "saved": {
+        "new": "zzV0V"
+      }
+    },
+    {
+      "name": "before the first",
+      "tasks": {
+        "a": "1V",
+        "b": "2V"
+      },
+      "index": 0,
+      "saved": {
+        "new": "0V"
+      }
+    },
+    {
+      "name": "between two tasks",
+      "tasks": {
+        "a": "1V",
+        "b": "8V"
+      },
+      "index": 1,
+      "saved": {
+        "new": "4"
+      }
+    },
+    {
+      "name": "between two digits that follow each other",
+      "tasks": {
+        "a": "1V",
+        "b": "2V"
+      },
+      "index": 1,
+      "saved": {
+        "new": "1k"
+      }
+    },
+    {
+      "name": "between a position and a longer one",
+      "tasks": {
+        "a": "V",
+        "b": "V1"
+      },
+      "index": 1,
+      "saved": {
+        "new": "V0V"
+      }
+    },
+    {
+      "name": "right after the last digit",
+      "tasks": {
+        "a": "1zz",
+        "b": "2"
+      },
+      "index": 1,
+      "saved": {
+        "new": "1zzV"
+      }
+    },
+    {
+      "name": "between two equal positions: the second one is spread too",
+      "tasks": {
+        "a": "V",
+        "b": "V",
+        "c": "Z"
+      },
+      "index": 1,
+      "saved": {
+        "new": "W",
+        "b": "X"
+      }
+    },
+    {
+      "name": "where nothing fits, because of a zero at the end",
+      "tasks": {
+        "a": "V",
+        "b": "V0",
+        "c": "X"
+      },
+      "index": 1,
+      "saved": {
+        "new": "VV",
+        "b": "W"
+      }
+    },
+    {
+      "name": "among equal positions until the end",
+      "tasks": {
+        "a": "V",
+        "b": "V",
+        "c": "V"
+      },
+      "index": 1,
+      "saved": {
+        "new": "W0V",
+        "b": "W1V",
+        "c": "W2V"
+      }
+    }
+  ],
+  "moves": [
+    {
+      "name": "one place up",
+      "tasks": ["a", "b", "c"],
+      "moved": "c",
+      "direction": "up",
+      "order": ["a", "c", "b"]
+    },
+    {
+      "name": "one place down",
+      "tasks": ["a", "b", "c"],
+      "moved": "a",
+      "direction": "down",
+      "order": ["b", "a", "c"]
+    },
+    {
+      "name": "to the top",
+      "tasks": ["a", "b"],
+      "moved": "b",
+      "direction": "up",
+      "order": ["b", "a"]
+    },
+    {
+      "name": "to the bottom",
+      "tasks": ["a", "b"],
+      "moved": "a",
+      "direction": "down",
+      "order": ["b", "a"]
+    },
+    {
+      "name": "the first one, which stays",
+      "tasks": ["a", "b"],
+      "moved": "a",
+      "direction": "up",
+      "order": ["a", "b"]
+    },
+    {
+      "name": "the last one, which stays",
+      "tasks": ["a", "b"],
+      "moved": "b",
+      "direction": "down",
+      "order": ["a", "b"]
+    }
+  ],
+  "texts": [
+    {
+      "name": "a text",
+      "typed": "Lire le chapitre 3",
+      "saved": "Lire le chapitre 3"
+    },
+    {
+      "name": "a text with spaces around",
+      "typed": "  Rendre le TP \n",
+      "saved": "Rendre le TP"
+    },
+    {
+      "name": "nothing",
+      "typed": "",
+      "error": "textRequired"
+    },
+    {
+      "name": "spaces",
+      "typed": " \t\n ",
+      "error": "textRequired"
+    }
+  ],
+  "longTexts": [
+    {
+      "name": "the longest text",
+      "character": "é",
+      "count": 2000
+    },
+    {
+      "name": "the longest text, in emojis",
+      "character": "😀",
+      "count": 2000
+    },
+    {
+      "name": "one character more",
+      "character": "é",
+      "count": 2001,
+      "error": "textTooLong"
+    },
+    {
+      "name": "one emoji more",
+      "character": "😀",
+      "count": 2001,
+      "error": "textTooLong"
+    }
+  ],
+  "owners": [
+    {
+      "name": "two classes, each with its tasks",
+      "before": ["C-1", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "after": ["C-1", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        },
+        "b": {
+          "class": "C-9, droit cm, 2026-10-06T06:00, room A1"
+        },
+        "c": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-1": ["a", "c"],
+          "C-9, droit cm, 2026-10-06T06:00, room A1": ["b"]
+        },
+        "personalEvents": {},
+        "withoutOwner": []
+      },
+      "opened": {
+        "C-1": ["a", "c"],
+        "C-9, droit cm, 2026-10-06T06:00, room A1": ["b"]
+      }
+    },
+    {
+      "name": "a class that moves takes its tasks",
+      "before": ["C-1", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "after": [
+        "C-1, 2026-10-05T07:00",
+        "C-9, droit cm, 2026-10-06T06:00, room A1"
+      ],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        },
+        "b": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-1, 2026-10-05T07:00": ["a", "b"]
+        },
+        "personalEvents": {},
+        "withoutOwner": []
+      },
+      "opened": {
+        "C-1": ["a", "b"],
+        "C-1, 2026-10-05T07:00": ["a", "b"]
+      }
+    },
+    {
+      "name": "a class that disappears leaves its tasks without a class",
+      "before": ["C-1", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "after": ["C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        },
+        "b": {
+          "class": "C-9, droit cm, 2026-10-06T06:00, room A1"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-9, droit cm, 2026-10-06T06:00, room A1": ["b"]
+        },
+        "personalEvents": {},
+        "withoutOwner": ["a"]
+      },
+      "opened": {
+        "C-1": ["a"],
+        "C-9, droit cm, 2026-10-06T06:00, room A1": ["b"]
+      }
+    },
+    {
+      "name": "a class that comes back with a new id takes them again",
+      "before": ["C-1", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "after": ["C-7", "C-9, droit cm, 2026-10-06T06:00, room A1"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-7": ["a"]
+        },
+        "personalEvents": {},
+        "withoutOwner": []
+      },
+      "opened": {
+        "C-1": ["a"]
+      }
+    },
+    {
+      "name": "two classes could be the one: neither takes the tasks",
+      "before": ["C-1"],
+      "after": ["C-2, room C3", "C-3, room C4"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {},
+        "personalEvents": {},
+        "withoutOwner": ["a"]
+      },
+      "opened": {
+        "C-1": ["a"],
+        "C-2, room C3": []
+      }
+    },
+    {
+      "name": "the same class in two calendars has one list",
+      "before": ["C-1", "C-1, cal-2"],
+      "after": ["C-1", "C-1, cal-2"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        },
+        "b": {
+          "class": "C-1, cal-2"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-1": ["a", "b"]
+        },
+        "personalEvents": {},
+        "withoutOwner": []
+      },
+      "opened": {
+        "C-1, cal-2": ["a", "b"]
+      }
+    },
+    {
+      "name": "the calendar was removed",
+      "before": ["C-1", "1, anglais, room L2, cal-2"],
+      "after": ["1, anglais, room L2, cal-2"],
+      "calendars": ["cal-2"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {},
+        "personalEvents": {},
+        "withoutOwner": ["a"]
+      }
+    },
+    {
+      "name": "the calendar was removed, and another one has the class",
+      "before": ["C-1"],
+      "after": ["C-1, cal-3"],
+      "calendars": ["cal-3"],
+      "tasks": {
+        "a": {
+          "class": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {
+          "C-1, cal-3": ["a"]
+        },
+        "personalEvents": {},
+        "withoutOwner": []
+      }
+    },
+    {
+      "name": "a personal event, and one that is gone",
+      "before": ["C-1"],
+      "after": ["C-1"],
+      "personalEvents": ["event-1"],
+      "tasks": {
+        "a": {
+          "personalEvent": "event-1"
+        },
+        "b": {
+          "personalEvent": "event-2"
+        }
+      },
+      "expected": {
+        "classes": {},
+        "personalEvents": {
+          "event-1": ["a"]
+        },
+        "withoutOwner": ["b"]
+      }
+    },
+    {
+      "name": "an id alone finds no class, not even one with this id",
+      "before": ["C-1"],
+      "after": ["C-1"],
+      "tasks": {
+        "a": {
+          "classId": "C-1"
+        }
+      },
+      "expected": {
+        "classes": {},
+        "personalEvents": {},
+        "withoutOwner": ["a"]
+      },
+      "opened": {
+        "C-1": []
+      }
+    },
+    {
+      "name": "an owner of a later version",
+      "before": ["C-1"],
+      "after": ["C-1"],
+      "tasks": {
+        "a": {
+          "group": "g-1"
+        }
+      },
+      "expected": {
+        "classes": {},
+        "personalEvents": {},
+        "withoutOwner": ["a"]
+      }
+    }
+  ]
+}

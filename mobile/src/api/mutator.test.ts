@@ -70,6 +70,42 @@ it("never logs private report payloads or echoed calendar IDs", async () => {
   }
 })
 
+it.each([
+  ["POST", "/v1/sync", "/v1/sync"],
+  ["GET", "/v1/account", "/v1/account"],
+  ["DELETE", "/v1/account", "/v1/account"],
+  [
+    "POST",
+    "/v1/account/calendar-matches?from=MARKER",
+    "/v1/account/calendar-matches",
+  ],
+  ["POST", "/v1/account/sign-out-others", "/v1/account/sign-out-others"],
+  ["GET", "/v1/closed-accounts/MARKER", "/v1/closed-accounts/{id}"],
+])(
+  "logs only the route of %s %s, in both directions",
+  async (method, url, route) => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {})
+    try {
+      for (const status of [200, 409]) {
+        log.mockClear()
+        fetchMock.mockResolvedValueOnce(
+          jsonResponse(status, { note: "MARKER", MARKER: true }),
+        )
+        await customFetchResponse(url, {
+          method,
+          body: JSON.stringify({ appleConfirmation: "MARKER" }),
+        })
+        expect(log.mock.calls).toEqual([
+          [`[api] → ${method} ${route}`],
+          [`[api] ← ${status} ${method} ${route}`],
+        ])
+      }
+    } finally {
+      log.mockRestore()
+    }
+  },
+)
+
 // Oxlint lets only the mutator call `fetch`, so this covers every API request.
 it.each([
   ["customFetch", customFetch],

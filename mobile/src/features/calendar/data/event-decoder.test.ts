@@ -36,6 +36,8 @@ function personal(overrides: Partial<PersonalRow> = {}): PersonalRow {
     exportedAt: "2026-09-13T08:00:00.000Z",
     location: " ",
     description: " Notes ",
+    exam: null,
+    fieldStates: null,
     ...overrides,
   }
 }

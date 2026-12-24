@@ -21,6 +21,7 @@ answers that the service is not offered until its own ticket fills it.
 - One migration with the tables of [design.md](../../design.md): `account`, `closed_account`, `sync_record`,
   `account_calendar`, `sync_accepted`, `client_version_limit`. The foreign keys erase everything with the account. The dates are
   all there from the start: last use, warning sent, blocked, deletion record written, login erased.
+- `sync_accepted` holds, with the result, what the change really wrote: `kind`, `record` and the version of each field.
 - All the routes in the OpenAPI document with their inputs, answers and error codes. `GET /v1/client-configuration`
   answers that nothing is offered. The others answer `503` and change nothing.
 - The folders `account/`, `sync/` and `client-configuration/`, with one file per kind of data in `sync/`, so that two

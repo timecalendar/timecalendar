@@ -7,7 +7,9 @@ const BASE_URL = `http://127.0.0.1:${APP_PORT}`
 
 // The shared preset owns the CI defaults (retries, reporters, trace,
 // screenshots, timezone). This site has no sign-in setup project, so the
-// chromium project drops the preset's `setup` dependency.
+// chromium project drops the preset's `setup` dependency. Firefox and WebKit
+// run what each browser does its own way: keeping the student's data, and the
+// cookies of a session.
 export default defineConfig(lyrolabPlaywright, {
   testDir: "./e2e",
   use: {
@@ -27,6 +29,19 @@ export default defineConfig(lyrolabPlaywright, {
       use: { viewport: { width: 1440, height: 900 } },
       dependencies: [],
     },
+    ...(["firefox", "webkit"] as const).map((name) => ({
+      name,
+      testMatch: [
+        "workspace-storage.spec.ts",
+        "account-storage.spec.ts",
+        "web-session.spec.ts",
+      ],
+      use: {
+        browserName: name,
+        viewport: { width: 1440, height: 900 },
+        launchOptions: {},
+      },
+    })),
   ],
   webServer: [
     {

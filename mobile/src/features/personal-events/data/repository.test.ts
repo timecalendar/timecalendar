@@ -1,47 +1,33 @@
-// Prove each repository function against the @/db seam, mocked (D8): real
-// expo-sqlite has no off-device JS, so we assert the Drizzle query SHAPE and the
-// row→domain mapping rather than a real round-trip (that is on-device — the
-// Maestro launch runs the real CREATE TABLE). The shared createFakeDb fake
-// overrides the seam with a stateful, spy-instrumented query builder; the tests
-// read its `spies` for the shape assertions and `seed()` for the read rows. The
-// fake instance is `mock`-prefixed so the hoisted jest.mock factory may reference it.
+/** @jest-environment ./jest/node-environment.js */
 
-import { createFakeDb } from "@/test-support/fake-db"
+import { checklistItems, db, personalEvents } from "@/db"
+import { readTasks } from "@/features/event-checklists/data"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
+import { change, create, findAll, getById, remove } from "./repository"
 import type { PersonalEvent } from "./types"
 
-const mockFake = createFakeDb({
-  tables: {
-    personalEvents: { columns: ["uid"], pk: "uid" },
-    checklistItems: { columns: ["uuid", "eventUid"], pk: "uuid" },
-  },
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
 })
 
-// The row↔domain mappers now live on the @/db seam — the fake stubs the query
-// surface, so spread the real mapper impls back in (they are pure; stubbing them
-// would destroy the no-behavior-change oracle).
-jest.mock("@/db", () => ({
-  ...mockFake.module,
-  ...jest.requireActual<object>("@/db/mappers"),
-}))
+beforeEach(() => {
+  clearAppDatabase(database)
+})
 
-// require() the SUT lazily (not a top-level import) so the eager `@/db` value
-// import inside repository.ts can't fire the hoisted jest.mock factory before
-// `mockFake` is assigned. The table token comes from the mocked module.
-const { personalEvents, checklistItems, db } = mockFake.module as unknown as {
-  personalEvents: { uid: string }
-  checklistItems: { eventUid: string }
-  db: { select: () => { from: (table: unknown) => Promise<unknown[]> } }
-}
-const { findAll, getById, remove, upsert } =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./repository") as typeof import("./repository")
-// Required lazily (not a top-level value import) for the same reason as the SUT:
-// `./types`' `@/db` mapper imports would otherwise fire the mock factory before
-// `mockFake` is assigned.
-const { eventToRow } =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./types") as typeof import("./types")
+const NOW = new Date("2026-06-20T08:00:00.000Z")
 
 const event: PersonalEvent = {
   uid: "uid-1",
@@ -54,180 +40,198 @@ const event: PersonalEvent = {
   description: undefined,
 }
 
-beforeEach(() => {
-  mockFake.reset()
-})
+const row = {
+  uid: "uid-1",
+  title: "Lecture",
+  color: "#E91E63",
+  startsAt: "2026-06-14T09:00:00.000Z",
+  endsAt: "2026-06-14T10:30:00.000Z",
+  exportedAt: "2026-06-14T08:00:00.000Z",
+  location: "Room 12",
+  description: null,
+}
+
+const seedEvents = (...uids: string[]) =>
+  db
+    .insert(personalEvents)
+    .values(uids.map((uid) => ({ ...row, uid })))
+    .run()
+
+const rows = () => db.select().from(personalEvents).all()
+
+/** Tasks as [uuid, owner]. */
+const seedTasks = (...tasks: [string, string][]) =>
+  db
+    .insert(checklistItems)
+    .values(
+      tasks.map(([uuid, eventUid]) => ({
+        uuid,
+        eventUid,
+        content: uuid,
+        isChecked: false,
+        order: 1,
+      })),
+    )
+    .run()
+
+const tasks = () =>
+  db
+    .select()
+    .from(checklistItems)
+    .all()
+    .map(({ uuid, eventUid }) => [uuid, eventUid])
+
+const tasksOf = (eventUid: string) =>
+  readTasks()
+    .byEvent.get(eventUid)
+    ?.map(({ item }) => item.uuid)
+
+const events = async () =>
+  (await findAll()).map(({ uid, title }) => [uid, title])
 
 describe("personal-events repository", () => {
-  it("findAll selects all rows and maps them to domain", async () => {
-    mockFake.seed("personalEvents", [eventToRow(event)])
+  it("findAll maps every row to domain", async () => {
+    seedEvents("uid-1", "uid-2")
     const result = await findAll()
-    expect(mockFake.spies.select).toHaveBeenCalled()
-    expect(mockFake.spies.from).toHaveBeenCalledWith(personalEvents)
-    expect(result).toHaveLength(1)
-    expect(result[0]?.uid).toBe("uid-1")
+    expect(result.map(({ uid }) => uid)).toEqual(["uid-1", "uid-2"])
     expect(result[0]?.startsAt).toBeInstanceOf(Date)
   })
 
-  it("getById selects by uid and maps the row, or returns undefined", async () => {
-    mockFake.seed("personalEvents", [eventToRow(event)])
-    const found = await getById("uid-1")
-    expect(mockFake.spies.eq).toHaveBeenCalledWith(personalEvents.uid, "uid-1")
-    expect(mockFake.spies.where).toHaveBeenCalled()
-    expect(found?.uid).toBe("uid-1")
-
+  it("getById finds one event, or returns undefined", async () => {
+    seedEvents("uid-1", "uid-2")
+    expect((await getById("uid-2"))?.uid).toBe("uid-2")
     expect(await getById("missing")).toBeUndefined()
   })
 
-  it("upsert inserts with onConflictDoUpdate by uid using the mapped row", async () => {
-    await upsert(event)
-    expect(mockFake.spies.insert).toHaveBeenCalledWith(personalEvents)
-    expect(mockFake.spies.values).toHaveBeenCalledWith(eventToRow(event))
-    // Pin concrete literal fields so the assertion cannot pass on a wrong/stubbed
-    // mapper (the `eventToRow(event)` match alone is tautological); prove the row
-    // carries the uid verbatim and the Date→ISO conversion actually happened.
-    expect(mockFake.spies.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        uid: "uid-1",
-        startsAt: "2026-06-14T09:00:00.000Z",
-      }),
-    )
-    expect(mockFake.spies.onConflictDoUpdate).toHaveBeenCalledWith({
-      target: personalEvents.uid,
-      set: eventToRow(event),
-    })
-  })
-
   it("getById trims the lookup uid and still finds a legacy padded row", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " legacy " })])
+    seedEvents(" legacy ")
     expect((await getById("legacy"))?.title).toBe("Lecture")
     expect((await getById(" legacy "))?.title).toBe("Lecture")
     expect(await getById("   ")).toBeUndefined()
   })
 
-  it("upsert stores a trimmed uid and replaces a legacy padded row", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " uid-1 " })])
-    await upsert({ ...event, uid: " uid-1 ", title: "Edited" })
-    const rows = (await db.select().from(personalEvents)) as {
-      uid: string
-      title: string
-    }[]
-    expect(rows.map((r) => [r.uid, r.title])).toEqual([["uid-1", "Edited"]])
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
+  it("create stores a new event, with its dates as ISO text", async () => {
+    await create({ ...event, uid: " uid-1 " })
+    expect(await getById("uid-1")).toEqual(event)
+    expect(rows()).toEqual([expect.objectContaining(row)])
   })
 
-  it("upsert rejects a blank uid", async () => {
-    await expect(upsert({ ...event, uid: "  " })).rejects.toThrow(TypeError)
-    expect(mockFake.spies.insert).not.toHaveBeenCalled()
+  it("create rejects a blank uid", async () => {
+    await expect(create({ ...event, uid: "  " })).rejects.toThrow(TypeError)
+    expect(rows()).toEqual([])
   })
 
-  it("remove deletes the event and purges only its checklist items", async () => {
-    mockFake.seed("personalEvents", [eventToRow(event)])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-1", eventUid: "uid-1" },
-      { uuid: "item-2", eventUid: "uid-1" },
-      { uuid: "item-other", eventUid: "uid-2" },
+  it("change saves only the fields it names, and when", async () => {
+    seedEvents("uid-1", "uid-2")
+    await change("uid-1", { title: "Edited", location: null }, NOW)
+    expect(rows()).toMatchObject([
+      {
+        ...row,
+        title: "Edited",
+        location: null,
+        exportedAt: NOW.toISOString(),
+      },
+      { ...row, uid: "uid-2" },
     ])
+  })
+
+  it("change saves the start and the end together", async () => {
+    seedEvents("uid-1")
+    const time = {
+      startsAt: new Date("2026-06-15T09:00:00.000Z"),
+      endsAt: new Date("2026-06-15T10:00:00.000Z"),
+    }
+    await change("uid-1", { time }, NOW)
+    expect(await getById("uid-1")).toEqual({
+      ...event,
+      ...time,
+      exportedAt: NOW,
+    })
+  })
+
+  it("change writes nothing when no field changed", async () => {
+    seedEvents("uid-1")
+    const statements: string[] = []
+    database.onExecute = (source) => void statements.push(source)
+    await change("uid-1", {}, NOW)
+    expect(statements).toEqual([])
+  })
+
+  it("change fails for an event deleted meanwhile, and does not bring it back", async () => {
+    await expect(change("uid-1", { title: "Edited" })).rejects.toThrow(
+      "no longer there",
+    )
+    expect(rows()).toEqual([])
+  })
+
+  it.each([
+    ["a clean event", "uid-1"],
+    ["an event stored with blanks around its uid", " uid-1 "],
+  ])("change keeps the exam mark of %s", async (_, stored) => {
+    seedEvents(stored)
+    db.update(personalEvents).set({ exam: "forced" }).run()
+    await change("uid-1", { title: "Edited" }, NOW)
+    expect(rows()).toMatchObject([
+      { uid: "uid-1", title: "Edited", exam: "forced" },
+    ])
+  })
+
+  it.each([
+    ["a padded event", " pers-1 ", " pers-1 "],
+    ["an event already stored trimmed", "pers-1", "  pers-1  "],
+    ["an event padded differently", " pers-1 ", "  pers-1  "],
+  ])("change keeps the tasks of %s on it", async (_, stored, owner) => {
+    seedEvents(stored)
+    seedTasks(["padded", owner], ["trimmed", "pers-1"], ["other", "pers-10"])
+    await change("pers-1", { title: "Edited" }, NOW)
+    expect(await events()).toEqual([["pers-1", "Edited"]])
+    expect(tasksOf("pers-1")).toEqual(["padded", "trimmed"])
+    expect(readTasks().tasks).toHaveLength(3)
+  })
+
+  it("change keeps the padded event and its tasks when the write fails", async () => {
+    seedEvents(" uid-1 ")
+    seedTasks(["padded", " uid-1 "])
+    const before = [rows(), tasks()]
+    database.onExecute = (source) => {
+      if (/^(insert into|update) "personal_events"/iu.test(source))
+        throw new Error("disk full")
+    }
+    await expect(change("uid-1", { title: "Edited" })).rejects.toThrow(
+      "disk full",
+    )
+    database.onExecute = undefined
+    expect([rows(), tasks()]).toEqual(before)
+  })
+
+  it.each([
+    ["a clean event", "uid-1"],
+    ["a legacy padded event", " uid-1 "],
+  ])("remove deletes %s and only its tasks", async (_, stored) => {
+    seedEvents(stored, "uid-2")
+    seedTasks(["padded", "  uid-1  "], ["trimmed", "uid-1"], ["other", "uid-2"])
     await remove("uid-1")
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    // Matched on the trimmed owner column, so legacy padding is purged too.
-    expect(mockFake.spies.eq).toHaveBeenCalledWith("trim(eventUid)", "uid-1")
-    expect(await findAll()).toEqual([])
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-other", eventUid: "uid-2" },
-    ])
+    expect(await events()).toEqual([["uid-2", "Lecture"]])
+    expect(tasks()).toEqual([["other", "uid-2"]])
   })
 
-  it("remove purges a legacy padded event and its checklist items by trimmed uid", async () => {
-    mockFake.seed("personalEvents", [
-      eventToRow({ ...event, uid: " uid-1 " }),
-      eventToRow({ ...event, uid: "uid-2" }),
-    ])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-padded", eventUid: " uid-1 " },
-      { uuid: "item-trimmed", eventUid: "uid-1" },
-      { uuid: "item-other", eventUid: "uid-2" },
-    ])
-    await remove("uid-1")
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect((await findAll()).map((e) => e.uid)).toEqual(["uid-2"])
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-other", eventUid: "uid-2" },
-    ])
+  it("remove keeps the tasks when the event cannot be deleted", async () => {
+    seedEvents("uid-1")
+    seedTasks(["task-1", "uid-1"])
+    database.onExecute = (source) => {
+      if (/^delete from "personal_events"/iu.test(source))
+        throw new Error("disk full")
+    }
+    await expect(remove("uid-1")).rejects.toThrow("disk full")
+    expect(await findAll()).toHaveLength(1)
+    expect(tasks()).toEqual([["task-1", "uid-1"]])
   })
 
   it("remove ignores a blank uid", async () => {
-    mockFake.seed("personalEvents", [eventToRow(event)])
+    seedEvents("uid-1")
+    seedTasks(["task-1", " "])
     await remove("   ")
-    expect(mockFake.spies.transaction).not.toHaveBeenCalled()
     expect(await findAll()).toHaveLength(1)
-  })
-
-  it("upsert migrates a legacy padded event's checklist items to the trimmed uid", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " uid-1 " })])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-1", eventUid: " uid-1 " },
-      { uuid: "item-other", eventUid: "uid-2" },
-    ])
-    await upsert({ ...event, uid: " uid-1 ", title: "Edited" })
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect(mockFake.spies.set).toHaveBeenCalledWith({ eventUid: "uid-1" })
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-1", eventUid: "uid-1" },
-      { uuid: "item-other", eventUid: "uid-2" },
-    ])
-  })
-
-  it("remove purges padded checklist items of an event already stored trimmed", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: "pers-1" })])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-padded", eventUid: "  pers-1  " },
-      { uuid: "item-trimmed", eventUid: "pers-1" },
-      { uuid: "item-other", eventUid: "pers-2" },
-    ])
-    await remove("pers-1")
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect(await findAll()).toEqual([])
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-other", eventUid: "pers-2" },
-    ])
-  })
-
-  it("upsert re-keys padded checklist items of an event already stored trimmed", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: "pers-1" })])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-padded", eventUid: "  pers-1  " },
-      { uuid: "item-trimmed", eventUid: "pers-1" },
-      { uuid: "item-other", eventUid: "pers-2" },
-    ])
-    await upsert({ ...event, uid: "pers-1", title: "Edited" })
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect(mockFake.spies.set).toHaveBeenCalledWith({ eventUid: "pers-1" })
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-padded", eventUid: "pers-1" },
-      { uuid: "item-trimmed", eventUid: "pers-1" },
-      { uuid: "item-other", eventUid: "pers-2" },
-    ])
-    expect((await findAll()).map((saved) => [saved.uid, saved.title])).toEqual([
-      ["pers-1", "Edited"],
-    ])
-  })
-
-  it("upsert re-keys checklist items padded differently from a padded event", async () => {
-    mockFake.seed("personalEvents", [eventToRow({ ...event, uid: " pers-1 " })])
-    mockFake.seed("checklistItems", [
-      { uuid: "item-padded", eventUid: "  pers-1  " },
-    ])
-    await upsert({ ...event, uid: " pers-1 " })
-    expect(await db.select().from(checklistItems)).toEqual([
-      { uuid: "item-padded", eventUid: "pers-1" },
-    ])
-    expect((await findAll()).map((saved) => saved.uid)).toEqual(["pers-1"])
-  })
-
-  it("upsert skips the transaction when nothing needs re-keying", async () => {
-    mockFake.seed("checklistItems", [{ uuid: "item-1", eventUid: "uid-1" }])
-    await upsert(event)
-    expect(mockFake.spies.transaction).not.toHaveBeenCalled()
+    expect(tasks()).toHaveLength(1)
   })
 })

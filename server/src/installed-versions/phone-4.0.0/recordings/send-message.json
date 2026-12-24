@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/contact",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "email": "someone@example.com",
+      "message": "Bonjour",
+      "calendarIds": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "deviceInfo": "Invented phone (iOS 26.0) · TimeCalendar 4.0.0 (1) · production · environment: production"
+    }
+  },
+  "answer": {
+    "status": 201,
+    "headers": {}
+  }
+}

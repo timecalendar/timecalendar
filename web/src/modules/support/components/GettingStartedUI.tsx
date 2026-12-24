@@ -11,14 +11,18 @@ const NOT_LISTED_STEPS = ["notFound", "guide", "importLink"] as const
 
 const components = { app: <AppLabelUI />, code: <code /> }
 
-export type GettingStartedUIProps = { lang: SupportLanguage }
+export type GettingStartedUIProps = {
+  lang: SupportLanguage
+  /** Whether the page describes the optional account. */
+  withAccount: boolean
+}
 
 /** Importing a timetable. */
-export function GettingStartedUI({ lang }: GettingStartedUIProps) {
+export function GettingStartedUI({ lang, withAccount }: GettingStartedUIProps) {
   const { t } = useTranslation("support", { lng: lang })
   return (
     <SupportSectionUI lang={lang} section="import">
-      <p>{t("import.intro")}</p>
+      <p>{t(withAccount ? "import.introWithAccount" : "import.intro")}</p>
       <SubHeadingUI>{t("import.listed.title")}</SubHeadingUI>
       <StepsUI>
         {LISTED_STEPS.map((step) => (

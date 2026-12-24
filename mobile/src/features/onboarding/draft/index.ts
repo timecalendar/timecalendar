@@ -29,7 +29,6 @@ export {
   type ImportJourneyState,
   initialImportJourneyState,
   isImportNameWithinLimit,
-  NAME_MAX_LENGTH,
   normalizeImportName,
   type SafeIntranetDecision,
   safeIntranetUrl,

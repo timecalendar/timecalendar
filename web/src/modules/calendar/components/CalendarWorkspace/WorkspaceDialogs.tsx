@@ -1,24 +1,36 @@
+import type { HiddenClasses } from "../../business/hiddenClasses"
 import type { DistinctSubject } from "../../business/subjectOverrides"
+import type { WorkspaceTasks } from "../../business/tasks"
 import type { EventSelection } from "../../business/useEventSelection"
+import type { TaskEditing } from "../../business/useTaskEditing"
 import type { WorkspaceDialogsState } from "../../business/useWorkspaceDialogs"
 import type { WorkspaceSubjects } from "../../business/useWorkspaceSubjects"
 import type { SavedCalendar, SyncedCalendar, WorkspaceEvent } from "../../types"
 import { AddCalendarDialog } from "../AddCalendarDialog/AddCalendarDialog"
 import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
 import { EventDetailSheet } from "../EventDetailSheet/EventDetailSheet"
+import { HiddenClassesSheet } from "../HiddenClasses/HiddenClassesSheet"
 import { ShortcutsDialogUI } from "../ShortcutsDialogUI"
 import { SubjectEditorSheet } from "../SubjectEditorSheet/SubjectEditorSheet"
 import { SubjectsManagerSheet } from "../SubjectsManagerSheet/SubjectsManagerSheet"
+import { EventTasks } from "../Tasks/EventTasks"
+import { TasksSheet } from "../Tasks/TasksSheet"
 
 export type WorkspaceDialogsProps = {
   dialogs: WorkspaceDialogsState
   selection: EventSelection
   subjects: WorkspaceSubjects
   distinctSubjects: readonly DistinctSubject[]
+  hidden: HiddenClasses
   events: readonly WorkspaceEvent[]
+  tasks: WorkspaceTasks
+  taskEvents: readonly WorkspaceEvent[]
+  taskEditing: TaskEditing
   now: Date
   showCalendarNames: boolean
   onAdded: (calendar: SavedCalendar, synced: SyncedCalendar | null) => void
+  /** The event of the open details was hidden. */
+  onHidden: () => void
 }
 
 /** The workspace's sheets and dialogs, open or closed. */
@@ -27,21 +39,58 @@ export function WorkspaceDialogs({
   selection,
   subjects,
   distinctSubjects,
+  hidden,
   events,
+  tasks,
+  taskEvents,
+  taskEditing,
   now,
   showCalendarNames,
   onAdded,
+  onHidden,
 }: WorkspaceDialogsProps) {
   const { addDialog } = dialogs
+  const selectedClass = selection.selectedEvent?.personalId
+    ? null
+    : selection.selectedEvent
   return (
     <>
       <EventDetailSheet
         editable
-        event={selection.selectedEvent}
+        event={selectedClass}
         open={selection.open}
         onClose={selection.closeEvent}
-        occurrenceCount={subjects.occurrencesOf(selection.selectedEvent)}
+        occurrenceCount={subjects.occurrencesOf(selectedClass)}
         onCustomizeSubject={subjects.editSubjectOf}
+        onHidden={onHidden}
+        tasks={
+          selectedClass && (
+            <EventTasks
+              event={selectedClass}
+              tasks={tasks.tasksOf(selectedClass)}
+              editing={taskEditing}
+            />
+          )
+        }
+      />
+      <TasksSheet
+        open={dialogs.tasksOpen}
+        onClose={dialogs.closeTasks}
+        tasks={tasks}
+        taskEvents={taskEvents}
+        events={events}
+        now={now}
+        showCalendarNames={showCalendarNames}
+        editing={taskEditing}
+        onOpenEvent={(event) => {
+          dialogs.closeTasks()
+          selection.revealEvent(event)
+        }}
+      />
+      <HiddenClassesSheet
+        open={dialogs.hiddenOpen}
+        hidden={hidden}
+        onClose={dialogs.closeHidden}
       />
       <SubjectsManagerSheet
         open={dialogs.subjectsOpen}
@@ -62,6 +111,7 @@ export function WorkspaceDialogs({
         key={addDialog.session}
         open={addDialog.open}
         initialTab={addDialog.tab}
+        replaces={addDialog.replaces}
         onClose={dialogs.closeAddDialog}
         onAdded={onAdded}
       />

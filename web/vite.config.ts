@@ -2,6 +2,13 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import { defineConfig, loadEnv } from "vite"
+import { NO_STORE } from "./src/lib/session/noStore.ts"
+
+/** The pages and routes about an account: never stored, never indexed. */
+const ACCOUNT_HEADERS = {
+  ...NO_STORE,
+  "X-Robots-Tag": "noindex, nofollow, noarchive",
+}
 
 /**
  * Packages the app and @timecalendar/design must share one copy of: a second
@@ -23,7 +30,13 @@ export default defineConfig(({ mode }) => {
   // NEXT_PUBLIC_* ones): the server reads them from process.env at request
   // time, exactly like the container does in Kubernetes, so the dev server
   // copies them there.
-  const fileEnv = loadEnv(mode, import.meta.dirname, ["VITE_", "NEXT_PUBLIC_"])
+  const fileEnv = loadEnv(mode, import.meta.dirname, [
+    "VITE_",
+    "NEXT_PUBLIC_",
+    "OIDC_",
+    "WEB_SESSION_KEY",
+    "REDIS_",
+  ])
   for (const [key, value] of Object.entries(fileEnv)) process.env[key] ??= value
 
   return {
@@ -63,6 +76,8 @@ export default defineConfig(({ mode }) => {
               "X-Robots-Tag": "noindex, nofollow, noarchive",
             },
           },
+          "/account-deletion/**": { headers: ACCOUNT_HEADERS },
+          "/auth/**": { headers: ACCOUNT_HEADERS },
         },
       }),
       viteReact(),

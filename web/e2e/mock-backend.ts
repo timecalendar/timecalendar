@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs"
 import { createServer } from "node:http"
 
 const PORT = Number(process.env.PORT || 4199)
@@ -27,6 +28,59 @@ const calendarNames = new Map<string, string>([
   [SHARED_TOKEN, INITIAL_CALENDAR_NAME],
 ])
 const tokensByUrl = new Map<string, string>([[DEFAULT_ICAL_URL, SHARED_TOKEN]])
+/** What the school changed since, by the url of the calendar and its classes. */
+type Change = "gone" | "moved"
+const changesByUrl = new Map<string, Record<string, Change>>()
+
+type Recording = {
+  shown: {
+    calendars: { token: string; name: string }[]
+    eventCache: Record<
+      string,
+      { events: ({ start: string; end: string } & Record<string, unknown>)[] }
+    >
+  }
+}
+const RECORDINGS = new URL(
+  "../src/modules/calendar/store/fixtures/v1/",
+  import.meta.url,
+)
+/**
+ * The calendars of the recordings are still on the server, with the classes that
+ * the student saved, except the one that it forgot there. Every other unknown
+ * one is gone.
+ */
+const recorded = new Map(
+  readdirSync(RECORDINGS)
+    .map(
+      (file) =>
+        JSON.parse(
+          readFileSync(new URL(file, RECORDINGS), "utf8"),
+        ) as Recording,
+    )
+    .flatMap(({ shown }) =>
+      shown.calendars.map(({ token, name }) => ({
+        calendar: {
+          id: `cal-${token}`,
+          token,
+          name,
+          schoolId: null,
+          schoolName: null,
+          lastUpdatedAt: null,
+        },
+        events: (shown.eventCache[token]?.events ?? []).map(
+          ({ start, end, canceled, ...event }) => ({
+            ...event,
+            startsAt: start,
+            endsAt: end,
+            fields: { canceled },
+          }),
+        ),
+      })),
+    )
+    .filter(({ calendar }) => calendar.token !== "tok_server_forgot")
+    .map((answer) => [answer.calendar.token, answer] as const),
+)
 const requestedSyncTokens = new Set<string>()
 let nextUrlTokenId = 1
 
@@ -131,6 +185,25 @@ const sharedEvents = [
   },
 ]
 
+/** The classes of a calendar as the school gives them now. */
+function eventsOf(token: string) {
+  const [url = ""] = [...tokensByUrl].find(([, saved]) => saved === token) ?? []
+  const changes = changesByUrl.get(url) ?? {}
+  const later = (date: string) =>
+    new Date(Date.parse(date) + 2 * 60 * 60_000).toISOString()
+  return sharedEvents
+    .filter(({ uid }) => changes[uid] !== "gone")
+    .map((event) =>
+      changes[event.uid] === "moved"
+        ? {
+            ...event,
+            startsAt: later(event.startsAt),
+            endsAt: later(event.endsAt),
+          }
+        : event,
+    )
+}
+
 function parseJsonRecord(raw: string): Record<string, unknown> {
   const value: unknown = JSON.parse(raw || "{}")
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -151,6 +224,12 @@ const server = createServer((req, res) => {
     }
     if (req.method === "GET" && req.url === "/__test/sync-tokens") {
       res.end(JSON.stringify({ tokens: [...requestedSyncTokens] }))
+      return
+    }
+    if (req.method === "POST" && req.url === "/__test/changes") {
+      const { url, changes } = parseJsonRecord(raw)
+      changesByUrl.set(url as string, changes as Record<string, Change>)
+      res.end(JSON.stringify({ ok: true }))
       return
     }
     if (req.method === "GET" && req.url === "/schools") {
@@ -186,7 +265,7 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify({ token }))
       return
     }
-    if (req.method === "POST" && req.url === "/calendars/sync") {
+    if (req.method === "POST" && req.url === "/v1/calendars/sync") {
       const parsed = parseJsonRecord(raw)
       const tokens = Array.isArray(parsed.tokens)
         ? parsed.tokens.filter((t): t is string => typeof t === "string")
@@ -207,9 +286,18 @@ const server = createServer((req, res) => {
             schoolName: "Université Claude Bernard Lyon 1",
             lastUpdatedAt: new Date().toISOString(),
           },
-          events: sharedEvents,
+          events: eventsOf(token),
         }))
-      res.end(JSON.stringify(matched))
+      const calendars = [
+        ...matched,
+        ...tokens.flatMap((token) => recorded.get(token) ?? []),
+      ]
+      const found = new Set(calendars.map(({ calendar }) => calendar.token))
+      const statuses = tokens.map((token) => ({
+        token,
+        status: found.has(token) ? "found" : "not_found",
+      }))
+      res.end(JSON.stringify({ calendars, statuses }))
       return
     }
     if (req.method === "PATCH" && req.url?.startsWith("/v1/calendars/")) {

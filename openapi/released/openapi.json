@@ -1,0 +1,2045 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/notification-subscription": {
+      "put": {
+        "operationId": "NotificationSubscriptionController_createOrUpdateSubscription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Create or update notification subscription",
+        "tags": [
+          "notification-subscription"
+        ]
+      }
+    },
+    "/notification-subscription/unsubscribe": {
+      "post": {
+        "description": "Idempotently removes the device's FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.",
+        "operationId": "NotificationSubscriptionController_unsubscribe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionUnsubscribe"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Delete notification subscription and FCM token",
+        "tags": [
+          "notification-subscription"
+        ]
+      }
+    },
+    "/calendars/by-token/{token}": {
+      "get": {
+        "operationId": "CalendarController_findCalendarByToken",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The calendar token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarForPublic"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find a calendar by its token",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/v1/calendars/{token}": {
+      "patch": {
+        "description": "Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.",
+        "operationId": "CalendarV1Controller_renameCalendar",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The calendar token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarForPublic"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is missing, not a string, or too long once trimmed"
+          },
+          "404": {
+            "description": "No calendar matches this token"
+          }
+        },
+        "summary": "Rename a calendar",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/v1/calendars/delete": {
+      "post": {
+        "description": "Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.",
+        "operationId": "CalendarV1Controller_deleteCalendar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Calendar deleted (or already absent)"
+          },
+          "400": {
+            "description": "The token is missing or not a non-empty string"
+          }
+        },
+        "summary": "Delete a calendar",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/schools": {
+      "get": {
+        "operationId": "SchoolController_findSchools",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindSchoolsRepDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find list of schools",
+        "tags": [
+          "Schools"
+        ]
+      }
+    },
+    "/schools/{schoolId}": {
+      "get": {
+        "operationId": "SchoolController_findSchool",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "required": true,
+            "in": "path",
+            "description": "The school id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolForList"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find a school",
+        "tags": [
+          "Schools"
+        ]
+      }
+    },
+    "/schools/search": {
+      "post": {
+        "operationId": "SchoolController_searchSchools",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchSchoolsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SchoolForSeo"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find a school by SEO URL",
+        "tags": [
+          "Schools"
+        ]
+      }
+    },
+    "/v1/export-guides": {
+      "get": {
+        "operationId": "ExportGuideV1Controller_findCatalogue",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fr",
+                "en"
+              ]
+            }
+          },
+          {
+            "name": "clientSchema",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": 1,
+              "type": "number",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "catalogueVersion",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "headers": {
+              "ETag": {
+                "description": "Strong validator for the exact representation",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Language": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "fr",
+                    "en"
+                  ]
+                }
+              }
+            },
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportGuideCatalogueV1Dto"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The exact strong validator matched; response has no body",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Language": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "fr",
+                    "en"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportGuideErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportGuideErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportGuideErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an active or retained export-guide catalogue",
+        "tags": [
+          "Export Guides"
+        ]
+      }
+    },
+    "/calendar-logs/search": {
+      "post": {
+        "operationId": "CalendarLogController_getCalendarLogs",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetCalendarLogsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarLogGet"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get calendar logs for given tokens",
+        "tags": [
+          "Calendar Logs"
+        ]
+      }
+    },
+    "/v1/calendar-logs/search": {
+      "post": {
+        "operationId": "CalendarLogV1Controller_searchCalendarLogs",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCalendarLogsV1Dto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarLogSearchV1Response"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search calendar logs for given tokens, newest first",
+        "tags": [
+          "Calendar Logs"
+        ]
+      }
+    },
+    "/calendars": {
+      "post": {
+        "operationId": "CalendarSyncController_createCalendar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateCalendarRepDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create a calendar",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/calendars/sync": {
+      "post": {
+        "operationId": "CalendarSyncController_syncCalendars",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCalendarsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarWithContent"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sync calendars",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/schools/{schoolId}/school-group": {
+      "get": {
+        "operationId": "SchoolGroupController_findSchoolGroups",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "required": true,
+            "in": "path",
+            "description": "The school id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindSchoolGroupsRepDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Find school groups",
+        "tags": [
+          "Schools"
+        ]
+      },
+      "put": {
+        "operationId": "SchoolGroupController_setSchoolGroups",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "required": true,
+            "in": "path",
+            "description": "The school id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSchoolGroupDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set school groups",
+        "tags": [
+          "Schools"
+        ]
+      }
+    },
+    "/schools/{schoolId}/school-group/ical": {
+      "post": {
+        "operationId": "SchoolGroupController_getSchoolGroupsIcalUrl",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "required": true,
+            "in": "path",
+            "description": "The school id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetSchoolGroupsIcalUrlDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetSchoolGroupsIcalUrlRepDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get school groups ICal URL",
+        "tags": [
+          "Schools"
+        ]
+      }
+    },
+    "/contact": {
+      "post": {
+        "operationId": "ContactController_sendMessage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid contact submission"
+          },
+          "503": {
+            "description": "Contact service is temporarily unavailable. Please try again."
+          }
+        },
+        "summary": "Contact the developers",
+        "tags": [
+          "Contact"
+        ]
+      }
+    },
+    "/feature-flags/evaluate": {
+      "get": {
+        "operationId": "FeatureFlagController_evaluateFlags",
+        "parameters": [
+          {
+            "name": "keys",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagEvaluationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Evaluate multiple feature flags",
+        "tags": [
+          "feature-flags"
+        ]
+      }
+    },
+    "/v1/migration-reports": {
+      "post": {
+        "operationId": "MigrationReportController_accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMigrationReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateMigrationReportRepDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Submit a data migration report",
+        "tags": [
+          "Migration reports"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "TimeCalendar",
+    "description": "TimeCalendar API",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "NotificationSubscriptionCreate": {
+        "type": "object",
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "immediately",
+              "hourly",
+              "daily"
+            ]
+          },
+          "nbDaysAhead": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "calendarIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "fcmToken": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "description": "Language used for notification texts. Defaults to `fr`.",
+            "enum": [
+              "fr",
+              "en"
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone used to render event times. Defaults to `Europe/Paris`."
+          },
+          "clientGeneration": {
+            "type": "number",
+            "description": "Monotonic client intent generation used as an ordering fence so a delayed\nor timed-out PUT cannot recreate a subscription after a newer unsubscribe.",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "frequency",
+          "nbDaysAhead",
+          "isActive",
+          "calendarIds",
+          "fcmToken"
+        ]
+      },
+      "NotificationSubscriptionUnsubscribe": {
+        "type": "object",
+        "properties": {
+          "fcmToken": {
+            "type": "string"
+          },
+          "clientGeneration": {
+            "type": "number",
+            "description": "Monotonic client intent generation paired with PUT so an older in-flight\nregistration cannot resurrect a subscription after revocation.",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "fcmToken"
+        ]
+      },
+      "CalendarForPublic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string",
+            "nullable": true
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "lastUpdatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "name",
+          "schoolName",
+          "lastUpdatedAt",
+          "createdAt"
+        ]
+      },
+      "UpdateCalendarDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The new calendar name. Required, but an empty result after trimming is a\nvalid cleared name.",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "DeleteCalendarDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The secret calendar token identifying the calendar to delete."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "SchoolAssistant": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "requireIntranetAccess": {
+            "type": "boolean"
+          },
+          "requireCalendarName": {
+            "type": "boolean"
+          },
+          "isNative": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "requireIntranetAccess",
+          "requireCalendarName",
+          "isNative"
+        ]
+      },
+      "SchoolExportGuideRefV1": {
+        "type": "object",
+        "properties": {
+          "providerSlug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "Raw server-configured export-guide provider slug"
+          },
+          "requireProgramme": {
+            "type": "boolean"
+          },
+          "requireConnect": {
+            "type": "boolean"
+          },
+          "catalogueVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "providerSlug",
+          "requireProgramme",
+          "requireConnect",
+          "catalogueVersion"
+        ]
+      },
+      "SchoolForList": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seoUrl": {
+            "type": "string",
+            "description": "The URL of the school landing page for SEO purposes"
+          },
+          "siteUrl": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "imageUrlDark": {
+            "type": "string",
+            "nullable": true
+          },
+          "intranetUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "assistant": {
+            "$ref": "#/components/schemas/SchoolAssistant"
+          },
+          "fallbackAssistant": {
+            "$ref": "#/components/schemas/SchoolAssistant"
+          },
+          "exportGuide": {
+            "$ref": "#/components/schemas/SchoolExportGuideRefV1"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "siteUrl",
+          "imageUrl",
+          "imageUrlDark",
+          "intranetUrl",
+          "visible",
+          "createdAt",
+          "updatedAt",
+          "assistant",
+          "exportGuide"
+        ]
+      },
+      "FindSchoolsRepDto": {
+        "type": "object",
+        "properties": {
+          "schools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolForList"
+            }
+          }
+        },
+        "required": [
+          "schools"
+        ]
+      },
+      "SearchSchoolsDto": {
+        "type": "object",
+        "properties": {
+          "seoUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seoUrl"
+        ]
+      },
+      "Campus": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "location"
+        ]
+      },
+      "SchoolProfileGet": {
+        "type": "object",
+        "properties": {
+          "campuses": {
+            "description": "The exhaustive list of campuses of the school",
+            "example": "[{ name: \"Campus de Nanterre\", location: \"Nanterre (principal)\" }, { name: \"Campus Ville-d\"Avray\", location: \"Ville-d\"Avray\" }]",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Campus"
+            }
+          },
+          "formations": {
+            "description": "The formations the school is known for\nIf should contain maximum 6 formations",
+            "example": [
+              "Licence Droit",
+              "Licence Économie",
+              "Master Lettres Modernes",
+              "Master Sciences Politiques",
+              "Licence Psychologie",
+              "Master Droit Public"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the school",
+            "example": "\"L\"université My Gaming Academia est une université de gaming et de technologie.\""
+          },
+          "studentCount": {
+            "type": "number",
+            "description": "The number of students the school has",
+            "example": 10000
+          },
+          "domains": {
+            "description": "The domains of study the school is known for\nIf should contain maximum 5 domains",
+            "example": [
+              "Informatique",
+              "Electronique",
+              "Marketing Digital"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excellenceTitle": {
+            "type": "string",
+            "description": "The title of the excellence of the school",
+            "example": "Excellence en Informatique"
+          },
+          "excellenceDescription": {
+            "type": "string",
+            "description": "A paragraph explaining why the school is known for the domains",
+            "example": "\"L\"université My Gaming Academia est connue pour son excellence en informatique et en électronique.\""
+          },
+          "tags": {
+            "description": "The tags of the school",
+            "example": [
+              "Engagement citoyen",
+              "Ouverture internationale",
+              "Recherche avancée",
+              "Campus innovant"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "campusLocationContext": {
+            "type": "string",
+            "description": "The region where the school is located",
+            "example": "Île-de-France"
+          }
+        }
+      },
+      "SchoolForSeo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seoUrl": {
+            "type": "string",
+            "description": "The URL of the school landing page for SEO purposes"
+          },
+          "siteUrl": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "imageUrlDark": {
+            "type": "string",
+            "nullable": true
+          },
+          "intranetUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "assistant": {
+            "$ref": "#/components/schemas/SchoolAssistant"
+          },
+          "fallbackAssistant": {
+            "$ref": "#/components/schemas/SchoolAssistant"
+          },
+          "exportGuide": {
+            "$ref": "#/components/schemas/SchoolExportGuideRefV1"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/SchoolProfileGet"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "siteUrl",
+          "imageUrl",
+          "imageUrlDark",
+          "intranetUrl",
+          "visible",
+          "createdAt",
+          "updatedAt",
+          "assistant",
+          "exportGuide"
+        ]
+      },
+      "ExportGuideCompatibilityV1Dto": {
+        "type": "object",
+        "properties": {
+          "minClientSchema": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1
+          },
+          "maxClientSchema": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1
+          }
+        },
+        "required": [
+          "minClientSchema",
+          "maxClientSchema"
+        ]
+      },
+      "ExportGuideImageV1Dto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "mimeType": {
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1048576
+          },
+          "width": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "height": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 4096
+          },
+          "altText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "caption": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "url",
+          "mimeType",
+          "byteSize",
+          "width",
+          "height",
+          "altText"
+        ]
+      },
+      "ExportGuidePageV1Dto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "image": {
+            "$ref": "#/components/schemas/ExportGuideImageV1Dto"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ]
+      },
+      "ExportGuideProviderV1Dto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pages"
+            ],
+            "example": "pages"
+          },
+          "selectable": {
+            "type": "boolean"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/ExportGuideCompatibilityV1Dto"
+          },
+          "thumbnail": {
+            "$ref": "#/components/schemas/ExportGuideImageV1Dto"
+          },
+          "pages": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportGuidePageV1Dto"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "kind",
+          "selectable",
+          "compatibility",
+          "pages"
+        ]
+      },
+      "ExportGuideCatalogueV1Dto": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "number",
+            "enum": [
+              1
+            ],
+            "example": 1
+          },
+          "catalogueVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "locale": {
+            "enum": [
+              "fr",
+              "en"
+            ],
+            "type": "string"
+          },
+          "providers": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportGuideProviderV1Dto"
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "catalogueVersion",
+          "locale",
+          "providers"
+        ]
+      },
+      "ExportGuideErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 503
+          },
+          "message": {
+            "type": "string",
+            "example": "Export guide catalogue unavailable"
+          },
+          "error": {
+            "type": "string",
+            "example": "Service Unavailable"
+          }
+        },
+        "required": [
+          "statusCode",
+          "message",
+          "error"
+        ]
+      },
+      "GetCalendarLogsDto": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "tokens"
+        ]
+      },
+      "CalendarLogEventGet": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "uid",
+          "title",
+          "startsAt",
+          "endsAt",
+          "location"
+        ]
+      },
+      "CalendarChangedItem": {
+        "type": "object",
+        "properties": {
+          "previousItem": {
+            "$ref": "#/components/schemas/CalendarLogEventGet"
+          },
+          "newItem": {
+            "$ref": "#/components/schemas/CalendarLogEventGet"
+          }
+        },
+        "required": [
+          "previousItem",
+          "newItem"
+        ]
+      },
+      "CalendarChangeGet": {
+        "type": "object",
+        "properties": {
+          "oldItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarLogEventGet"
+            }
+          },
+          "newItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarLogEventGet"
+            }
+          },
+          "changedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarChangedItem"
+            }
+          }
+        },
+        "required": [
+          "oldItems",
+          "newItems",
+          "changedItems"
+        ]
+      },
+      "CalendarLogGet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "calendarId": {
+            "type": "string"
+          },
+          "calendarToken": {
+            "type": "string"
+          },
+          "calendarName": {
+            "type": "string"
+          },
+          "calendarChange": {
+            "$ref": "#/components/schemas/CalendarChangeGet"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "calendarId",
+          "calendarToken",
+          "calendarName",
+          "calendarChange",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SearchCalendarLogsV1Dto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "description": "Page size, 1–100. Defaults to 50.",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "tokens": {
+            "description": "Calendar tokens to read. Duplicates are collapsed; at most 100 unique.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Opaque cursor from a previous page's `nextCursor`. Omit for the newest page."
+          },
+          "unreadSince": {
+            "type": "string",
+            "description": "ISO-8601 read watermark. When supplied without a `cursor`, the response\ncarries `unreadCount`."
+          }
+        },
+        "required": [
+          "tokens"
+        ]
+      },
+      "CalendarLogV1": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "calendarId": {
+            "type": "string"
+          },
+          "calendarName": {
+            "type": "string"
+          },
+          "calendarChange": {
+            "$ref": "#/components/schemas/CalendarChangeGet"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "calendarId",
+          "calendarName",
+          "calendarChange",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CalendarLogSearchV1Response": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarLogV1"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page, or `null` on the final page."
+          },
+          "asOf": {
+            "format": "date-time",
+            "type": "string",
+            "description": "Snapshot watermark every page of this chain is bound to."
+          },
+          "unreadCount": {
+            "type": "number",
+            "description": "Present only on a request that carries `unreadSince` and no `cursor`."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "asOf"
+        ]
+      },
+      "CalendarCustomData": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateCalendarDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "customData": {
+            "nullable": true,
+            "default": null,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarCustomData"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "customData"
+        ]
+      },
+      "CreateCalendarRepDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "SyncCalendarsDto": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "tokens"
+        ]
+      },
+      "EventTypeEnum": {
+        "type": "string",
+        "enum": [
+          "cm",
+          "td",
+          "tp",
+          "tp2",
+          "project",
+          "exam",
+          "class"
+        ]
+      },
+      "EventTag": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color",
+          "icon"
+        ]
+      },
+      "CalendarEventCustomFields": {
+        "type": "object",
+        "properties": {
+          "canceled": {
+            "type": "boolean"
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "groupColor": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarEventForPublic": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventTypeEnum"
+              }
+            ]
+          },
+          "color": {
+            "type": "string"
+          },
+          "groupColor": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "allDay": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventTag"
+            }
+          },
+          "fields": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarEventCustomFields"
+              }
+            ]
+          },
+          "exportedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "color",
+          "groupColor",
+          "uid",
+          "title",
+          "startsAt",
+          "endsAt",
+          "location",
+          "allDay",
+          "description",
+          "teachers",
+          "tags",
+          "fields",
+          "exportedAt"
+        ]
+      },
+      "CalendarWithContent": {
+        "type": "object",
+        "properties": {
+          "calendar": {
+            "$ref": "#/components/schemas/CalendarForPublic"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEventForPublic"
+            }
+          }
+        },
+        "required": [
+          "calendar",
+          "events"
+        ]
+      },
+      "SchoolGroupItem": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolGroupItem"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "value",
+          "children"
+        ]
+      },
+      "FindSchoolGroupsRepDto": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolGroupItem"
+            }
+          }
+        },
+        "required": [
+          "groups"
+        ]
+      },
+      "SetSchoolGroupDto": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolGroupItem"
+            }
+          },
+          "icalUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "groups",
+          "icalUrl"
+        ]
+      },
+      "GetSchoolGroupsIcalUrlDto": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "groups"
+        ]
+      },
+      "GetSchoolGroupsIcalUrlRepDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "SendMessageDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "calendarIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schoolId": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string"
+          },
+          "gradeName": {
+            "type": "string"
+          },
+          "calendarName": {
+            "type": "string"
+          },
+          "deviceInfo": {
+            "type": "string"
+          },
+          "calendarUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "message"
+        ]
+      },
+      "FeatureFlagEvaluationResponseDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "CreateMigrationReportDto": {
+        "type": "object",
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "schemaVersion": {
+            "type": "number"
+          },
+          "platform": {
+            "enum": [
+              "ios",
+              "android"
+            ],
+            "type": "string"
+          },
+          "targetAppVersion": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "targetBuild": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "sourceAppVersion": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "sourceDatabaseVersion": {
+            "type": "number"
+          },
+          "osMajorVersion": {
+            "type": "number"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "attemptCount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "partial",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "datasets": {
+            "type": "object"
+          },
+          "errors": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "examplesTruncated": {
+            "type": "boolean"
+          },
+          "calendarIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "calendarIdsTruncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reportId",
+          "schemaVersion",
+          "platform",
+          "targetAppVersion",
+          "targetBuild",
+          "osMajorVersion",
+          "startedAt",
+          "completedAt",
+          "durationMs",
+          "attemptCount",
+          "outcome",
+          "reason",
+          "datasets",
+          "errors",
+          "examplesTruncated",
+          "calendarIds",
+          "calendarIdsTruncated"
+        ]
+      },
+      "CreateMigrationReportRepDto": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      }
+    }
+  }
+}

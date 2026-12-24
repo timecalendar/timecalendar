@@ -1,0 +1,359 @@
+// A script is plain data. Each number is taken modulo what exists at that moment,
+// so any part of a script still runs. That is what makes a script short after a
+// failure.
+
+export type Fate = "ok" | "loseRequest" | "loseAnswer" | "twice"
+
+/** The student types while the engine works, before its nth write. */
+export type Busy = {
+  readonly before: number
+  readonly kind: number
+  readonly n: number
+  readonly field: number
+  /** A script written by hand names what it looks for at the end. */
+  readonly value?: string
+}
+
+export type Action =
+  | { a: "add"; d: number; kind: number; n: number }
+  | {
+      a: "edit"
+      d: number
+      kind: number
+      n: number
+      field: number
+      value?: string
+    }
+  /** Changes a value and changes it back. */
+  | { a: "editBack"; d: number; kind: number; n: number; field: number }
+  | { a: "clear"; d: number; kind: number; n: number; field: number }
+  | { a: "tooLong"; d: number; n: number }
+  | { a: "delete"; d: number; kind: number; n: number }
+  | { a: "undo"; d: number }
+  | { a: "move"; d: number; n: number; to: number }
+  | { a: "openForm"; d: number; kind: number; n: number }
+  | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
+  /** From the line, or from the account screen once the line is closed. */
+  | { a: "restoreOffer"; d: number; n: number; closed?: boolean }
+  | { a: "closeOffer"; d: number; n: number }
+  /** Syncs until nothing is left. */
+  | { a: "sync"; d: number; tab?: number; fates: readonly Fate[]; busy?: Busy }
+  /** One request, then no network. */
+  | { a: "step"; d: number; tab?: number; fate: Fate; busy?: Busy }
+  /** Two tabs of one browser at the same moment. */
+  | { a: "tabs"; d: number; fates: readonly Fate[]; busy?: Busy }
+  /** Two devices at the same moment. */
+  | { a: "together"; d: number; e: number }
+  /** The student types on device `e` while a request of `d` is on its way. */
+  | {
+      a: "slow"
+      d: number
+      e: number
+      /** Or deletes. */
+      does?: "delete"
+      minutes: number
+      kind: number
+      n: number
+      field: number
+      fate: Fate
+    }
+  /** A request that was stuck in the network arrives again. */
+  | { a: "replay"; n: number }
+  | { a: "signIn"; d: number; account: number; choice: "add" | "doNotAdd" }
+  | { a: "signOut"; d: number; mode: "keep" | "remove" | "ended" }
+  /** The app is killed at its nth next step. */
+  | { a: "kill"; d: number; after: number }
+  /** A copy of the device, at once or from the last backup. */
+  | { a: "clone"; d: number }
+  | { a: "backUp"; d: number }
+  | { a: "fromBackup"; d: number; lost?: boolean }
+  | { a: "upgrade"; d: number }
+  | { a: "downgrade"; d: number }
+  /**
+   * A version from before the queue, then back. D11 keeps such a version from
+   * ever being public, so no script is drawn with it.
+   */
+  | { a: "withoutQueue"; d: number }
+  | { a: "withQueue"; d: number }
+  /** The tables of the app are emptied by a bug or a tool. */
+  | { a: "wipe"; d: number }
+  | { a: "clock"; d: number; minutes: number }
+  | { a: "wait"; hours: number }
+  | { a: "backUpServer" }
+  | { a: "restoreServer" }
+  /** 180 days pass for the memory of the changes. */
+  | { a: "forget" }
+
+export type ActionName = Action["a"]
+
+export type Script = {
+  readonly devices: number
+  /** All to account 0 at the beginning. */
+  readonly signedIn: boolean
+  /** Device 1 runs the version before. */
+  readonly oldApp: boolean
+  readonly accounts: number
+  /** Indexes of `KIND_CHOICES`. */
+  readonly kinds: readonly number[]
+  /** Items that every device has at the beginning. */
+  readonly shared: number
+  /** Records in one page of an answer. */
+  readonly page: number
+  readonly actions: readonly Action[]
+}
+
+/** The same numbers for the same seed, on every machine. */
+export function createRandom(seed: number) {
+  let state = seed >>> 0
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let mixed = state
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 0x1_0000_0000
+  }
+  const upTo = (most: number) => Math.floor(next() * (most + 1))
+  const pick = <T>(choices: readonly T[]): T =>
+    choices[upTo(choices.length - 1)] as T
+  return { next, upTo, pick, isTrue: (chance = 0.5) => next() < chance }
+}
+export type Random = ReturnType<typeof createRandom>
+
+const FATES: readonly Fate[] = [
+  "ok",
+  "ok",
+  "ok",
+  "ok",
+  "ok",
+  "loseRequest",
+  "loseAnswer",
+  "loseAnswer",
+  "twice",
+]
+
+/** How often each action is drawn, and with which numbers. */
+const DRAWS: {
+  readonly [A in ActionName]: readonly [
+    weight: number,
+    draw: (random: Random) => Omit<Extract<Action, { a: A }>, "a">,
+  ]
+} = (() => {
+  const item = (random: Random) => ({
+    d: random.upTo(3),
+    kind: random.upTo(5),
+    n: random.upTo(5),
+  })
+  const field = (random: Random) => ({
+    ...item(random),
+    field: random.upTo(11),
+  })
+  const device = (random: Random) => ({ d: random.upTo(3) })
+  const some = (random: Random) => ({ d: random.upTo(3), n: random.upTo(5) })
+  const nothing = () => ({})
+  const fates = (random: Random) =>
+    Array.from({ length: random.upTo(4) }, () => random.pick(FATES))
+  const busy = (random: Random, chance: number) => {
+    if (!random.isTrue(chance)) return {}
+    const { kind, n, field: name } = field(random)
+    return { busy: { before: random.upTo(3), kind, n, field: name } }
+  }
+  const tab = (random: Random) => (random.isTrue(0.25) ? { tab: 1 } : {})
+  return {
+    add: [8, item],
+    edit: [14, field],
+    editBack: [2, field],
+    clear: [2, field],
+    tooLong: [1, some],
+    delete: [5, item],
+    undo: [2, device],
+    move: [4, (random) => ({ ...some(random), to: random.upTo(5) })],
+    openForm: [2, item],
+    saveForm: [
+      3,
+      (random) => ({
+        ...device(random),
+        field: random.upTo(3),
+        mode: "changed",
+      }),
+    ],
+    restoreOffer: [3, some],
+    closeOffer: [1, some],
+    sync: [
+      16,
+      (random) => ({
+        ...device(random),
+        ...tab(random),
+        fates: fates(random),
+        ...busy(random, 0.3),
+      }),
+    ],
+    step: [
+      8,
+      (random) => ({
+        ...device(random),
+        ...tab(random),
+        fate: random.pick(FATES),
+        ...busy(random, 0.3),
+      }),
+    ],
+    tabs: [
+      4,
+      (random) => ({
+        ...device(random),
+        fates: fates(random),
+        ...busy(random, 0.5),
+      }),
+    ],
+    together: [2, (random) => ({ ...device(random), e: random.upTo(3) })],
+    slow: [
+      3,
+      (random) => ({
+        ...field(random),
+        e: random.upTo(3),
+        minutes: random.pick([0, 1, 5]),
+        fate: random.pick(FATES),
+        ...(random.isTrue(0.2) && { does: "delete" as const }),
+      }),
+    ],
+    replay: [2, (random) => ({ n: random.upTo(5) })],
+    signIn: [
+      5,
+      (random) => ({
+        ...device(random),
+        account: random.upTo(1),
+        choice: random.pick(["add", "doNotAdd"] as const),
+      }),
+    ],
+    signOut: [
+      3,
+      (random) => ({
+        ...device(random),
+        mode: random.pick(["keep", "remove", "ended"] as const),
+      }),
+    ],
+    kill: [4, (random) => ({ ...device(random), after: random.upTo(12) })],
+    clone: [1, device],
+    backUp: [2, device],
+    fromBackup: [
+      3,
+      (random) => ({
+        ...device(random),
+        ...(random.isTrue(0.33) && { lost: true }),
+      }),
+    ],
+    upgrade: [1, device],
+    downgrade: [1, device],
+    withoutQueue: [0, device],
+    withQueue: [0, device],
+    wipe: [1, device],
+    clock: [
+      2,
+      (random) => ({ ...device(random), minutes: random.upTo(5760) - 2880 }),
+    ],
+    wait: [2, (random) => ({ hours: random.pick([0.1, 1, 24, 400]) })],
+    backUpServer: [2, nothing],
+    restoreServer: [2, nothing],
+    forget: [1, nothing],
+  }
+})()
+
+const MUTABLE: readonly ActionName[] = [
+  "signOut",
+  "kill",
+  "clone",
+  "restoreServer",
+  "tooLong",
+  "delete",
+  "replay",
+  "clock",
+  "add",
+  "move",
+]
+
+/**
+ * Each script uses few kinds and leaves out some actions, so that the devices
+ * meet on the same items.
+ */
+export function drawScript(
+  seed: number,
+  { longest = 40, without = [] as readonly ActionName[] } = {},
+): Script {
+  const random = createRandom(seed)
+  const muted = new Set([
+    ...without,
+    ...MUTABLE.filter(() => random.isTrue(0.35)),
+  ])
+  const names = (Object.keys(DRAWS) as ActionName[]).filter(
+    (name) => !muted.has(name),
+  )
+  const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
+  const draw = (): Action => {
+    let left = random.next() * total
+    const name =
+      names.find((one) => (left -= DRAWS[one][0]) < 0) ?? ("sync" as const)
+    return { a: name, ...DRAWS[name][1](random) } as Action
+  }
+  const kinds = [0, 1, 2, 3, 4, 5].filter(() => random.isTrue())
+  return {
+    devices: 2 + random.upTo(1),
+    signedIn: random.isTrue(0.7),
+    oldApp: random.isTrue(0.3),
+    accounts: 1 + random.upTo(1),
+    kinds: kinds.length > 0 ? kinds : [1, 2],
+    shared: random.upTo(3),
+    page: random.pick([2, 4, 1000]),
+    actions: Array.from({ length: 1 + random.upTo(longest - 1) }, draw),
+  }
+}
+
+/** The shortest script found that still fails, by leaving parts out. */
+export async function shorten(
+  script: Script,
+  fails: (candidate: Script) => Promise<boolean>,
+): Promise<Script> {
+  let best = script
+  const attempt = async (candidate: Script) => {
+    if (!(await fails(candidate))) return false
+    best = candidate
+    return true
+  }
+  for (let size = Math.ceil(best.actions.length / 2); size >= 1;) {
+    let isShorter = false
+    for (let start = 0; start < best.actions.length;) {
+      const actions = best.actions.filter(
+        (_, index) => index < start || index >= start + size,
+      )
+      if (await attempt({ ...best, actions })) isShorter = true
+      else start += size
+    }
+    if (!isShorter || size > best.actions.length) size = Math.floor(size / 2)
+  }
+  const simpler: Partial<Script>[] = [
+    { oldApp: false },
+    { accounts: 1 },
+    { devices: 2 },
+    { page: 1000 },
+    { shared: 0 },
+    { shared: 1 },
+    ...best.kinds.map((kind) => ({ kinds: [kind] })),
+  ]
+  for (const change of simpler) await attempt({ ...best, ...change })
+  for (let index = 0; index < best.actions.length; index += 1) {
+    const action = best.actions[index]
+    if (!action) continue
+    const at = (changed: object) =>
+      attempt({
+        ...best,
+        actions: best.actions.with(index, { ...action, ...changed }),
+      })
+    if ("busy" in action) await at({ busy: undefined })
+    if ("fates" in action && action.fates.length > 0) await at({ fates: [] })
+  }
+  return best
+}
+
+export const describeScript = ({ actions, ...start }: Script): string =>
+  [
+    JSON.stringify(start),
+    ...actions.map(({ a, ...rest }) => `  ${a} ${JSON.stringify(rest)}`),
+  ].join("\n")

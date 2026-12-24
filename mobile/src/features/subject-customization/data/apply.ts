@@ -1,4 +1,5 @@
-import { normalizeSubjectKey } from "./normalize"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+
 import { hasCustomization, type SubjectOverride } from "./types"
 
 // The read-side of subject customization: given any event-shaped value and the

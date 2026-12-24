@@ -1,0 +1,337 @@
+import { onlineManager } from "@tanstack/react-query"
+import type { SignInIdentity } from "@timecalendar/client-core/sync"
+
+import {
+  type LoginSession,
+  requestTokens,
+  type TokenAnswer,
+  type Tokens,
+} from "@/api/login-server"
+import { ApiError } from "@/api/mutator"
+import { recordUnknownError } from "@/firebase"
+import {
+  getSecret,
+  removeSecret,
+  SECURE_KEYS,
+  setSecret,
+} from "@/storage/secure"
+
+import { eraseIdentity, readIdentity, writeIdentity } from "./identity"
+import { getIssuer } from "./login-settings"
+
+// The one owner of the tokens of this phone (D07). Nobody else reads or refreshes them.
+//
+// - Secure storage gives three answers: a session, none, or "cannot tell". The last one
+//   decides nothing: it never signs out and never erases.
+// - Only `invalid_grant` ends a session. All the rest means "later".
+// - A refresh token changes at each use, and the login server accepts the last one three
+//   times. So the new one is saved before anybody works with what came with it.
+
+export type SessionState =
+  | { readonly status: "signedOut" }
+  | { readonly status: "signedIn"; readonly identity: SignInIdentity }
+  /** Ended by the login server, or not copied to this phone: sign in again. */
+  | { readonly status: "ended"; readonly identity: SignInIdentity }
+
+type NoToken =
+  /** Nobody is signed in. */
+  | { readonly status: "none" }
+  /** No network, a login server in trouble, or a storage that cannot be read. */
+  | { readonly status: "later" }
+
+export type AccessToken =
+  | { readonly status: "token"; readonly token: string }
+  | NoToken
+
+const SIGNED_OUT: SessionState = { status: "signedOut" }
+const NONE = { status: "none" } as const
+const LATER = { status: "later" } as const
+
+/** The waits before the same refresh is repeated: twice at most, without an answer. */
+const REPEAT_AFTER_MS = [1_000, 3_000]
+
+/** An access token is no longer used this long before its end. */
+const MARGIN_MS = 30_000
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function parseSession(raw: string | null): LoginSession | null {
+  if (raw === null) return null
+  try {
+    const value = JSON.parse(raw) as LoginSession
+    const { issuer, clientId, refreshToken } = value
+    return [issuer, clientId, refreshToken].every((v) => typeof v === "string")
+      ? { issuer, clientId, refreshToken }
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function createPhoneSession() {
+  let state: SessionState | undefined
+  /** Where the phone was before the last sign-in. */
+  let previous: SessionState = SIGNED_OUT
+  /** What the login server knows. `isSaved` false: secure storage has the one before. */
+  let held: LoginSession | null = null
+  let isSaved = true
+  let access: { token: string; expiresAt: number } | null = null
+  /** Changes at each sign-in and sign-out. Work that started before does nothing. */
+  let generation = 0
+  let checking: Promise<boolean> | null = null
+  let refreshing: Promise<AccessToken> | null = null
+  let writing: Promise<unknown> = Promise.resolve()
+  const listeners = new Set<() => void>()
+
+  /** Read at the first use, after a change of server has been finished. */
+  function getState(): SessionState {
+    if (!state) {
+      const identity = readIdentity()
+      state = identity ? { status: "signedIn", identity } : SIGNED_OUT
+    }
+    return state
+  }
+
+  function setState(next: SessionState): void {
+    state = next
+    for (const listener of listeners) listener()
+  }
+
+  /** One write at a time, so an erase comes after a save that was under way. */
+  function change(work: () => Promise<unknown>): Promise<unknown> {
+    const next = writing.then(work)
+    writing = next.catch(() => undefined)
+    return next
+  }
+
+  function begin(session: LoginSession | null): number {
+    generation += 1
+    held = session
+    isSaved = true
+    access = null
+    return generation
+  }
+
+  const isFresh = () => access !== null && access.expiresAt > Date.now()
+
+  function keepAccess({ accessToken, expiresIn }: Tokens): void {
+    const expiresAt = Date.now() + expiresIn * 1_000 - MARGIN_MS
+    access = { token: accessToken, expiresAt }
+  }
+
+  async function compareStorages(): Promise<void> {
+    const mine = generation
+    const stored = parseSession(await getSecret(SECURE_KEYS.phoneSession))
+    if (generation !== mine) return
+    const current = getState()
+    if (stored && stored.issuer !== getIssuer()) return forget()
+    if (current.status === "signedOut") {
+      // Left by an installation that was removed, or by a sign-in that was cut.
+      if (stored)
+        await change(async () => {
+          if (generation === mine) await removeSecret(SECURE_KEYS.phoneSession)
+        })
+      return
+    }
+    if (stored) held = stored
+    // The data came to another phone, and secrets never follow.
+    else setState({ status: "ended", identity: current.identity })
+  }
+
+  /** Once at each start. False when secure storage cannot be read, to ask again. */
+  function start(): Promise<boolean> {
+    if (checking) return checking
+    const own = compareStorages().then(
+      () => true,
+      (error: unknown) => {
+        recordUnknownError(error, "account/session-read")
+        // A sign-in made since then knows the session by itself.
+        if (checking === own) checking = null
+        return false
+      },
+    )
+    checking = own
+    return own
+  }
+
+  async function saveHeld(): Promise<boolean> {
+    if (isSaved) return true
+    const mine = generation
+    const session = held
+    try {
+      await change(async () => {
+        if (generation !== mine) return
+        await setSecret(SECURE_KEYS.phoneSession, JSON.stringify(session))
+      })
+      if (generation !== mine) return false
+      isSaved = true
+      return true
+    } catch (error) {
+      recordUnknownError(error, "account/session-save")
+      return false
+    }
+  }
+
+  async function askNewTokens(
+    session: LoginSession,
+    mine: number,
+  ): Promise<TokenAnswer> {
+    const ask = () =>
+      requestTokens(session.issuer, {
+        grant_type: "refresh_token",
+        client_id: session.clientId,
+        refresh_token: session.refreshToken,
+      })
+    let answer = await ask()
+    for (const ms of REPEAT_AFTER_MS) {
+      if (answer.status !== "noAnswer") break
+      await wait(ms)
+      if (generation !== mine || !onlineManager.isOnline()) break
+      answer = await ask()
+    }
+    return answer
+  }
+
+  async function refresh(): Promise<AccessToken> {
+    if (!(await start())) return LATER
+    const mine = generation
+    if (!held) return NONE
+    // Without a place for the next token, asking for one could lose the session.
+    if (!(await saveHeld())) return LATER
+    if (access && isFresh()) return { status: "token", token: access.token }
+    if (!onlineManager.isOnline()) return LATER
+
+    const answer = await askNewTokens(held, mine)
+    if (generation !== mine) return LATER
+    if (answer.status === "refused" && answer.error === "invalid_grant") {
+      await end()
+      return NONE
+    }
+    if (answer.status !== "tokens") return LATER
+    held = { ...held, refreshToken: answer.tokens.refreshToken }
+    isSaved = false
+    keepAccess(answer.tokens)
+    if (!(await saveHeld())) return LATER
+    return { status: "token", token: answer.tokens.accessToken }
+  }
+
+  /** `refused`: the token our server has just refused, not to be given again. */
+  function getAccessToken(refused?: string): Promise<AccessToken> {
+    if (access?.token === refused) access = null
+    if (access && isSaved && isFresh()) {
+      return Promise.resolve({ status: "token", token: access.token })
+    }
+    refreshing ??= refresh().finally(() => {
+      refreshing = null
+    })
+    return refreshing
+  }
+
+  async function end(): Promise<void> {
+    const current = getState()
+    begin(null)
+    if (current.status !== "signedOut") {
+      setState({ status: "ended", identity: current.identity })
+    }
+    await erase([SECURE_KEYS.phoneSession])
+  }
+
+  /** A failure is repaired by the next start: a token alone is erased. */
+  async function erase(
+    keys: readonly (typeof SECURE_KEYS)[keyof typeof SECURE_KEYS][],
+  ): Promise<void> {
+    try {
+      await change(() => Promise.all(keys.map(removeSecret)))
+    } catch (error) {
+      recordUnknownError(error, "account/session-erase")
+    }
+  }
+
+  /** Erases the session here. `endPhoneSession` also ends it on the login server. */
+  async function forget(): Promise<void> {
+    begin(null)
+    eraseIdentity()
+    setState(SIGNED_OUT)
+    await erase([SECURE_KEYS.phoneSession, SECURE_KEYS.signIn])
+  }
+
+  /** After a sign-in. False when it could not be kept: nothing changed here. */
+  async function save(
+    session: LoginSession,
+    identity: SignInIdentity,
+    tokens: Tokens,
+  ): Promise<boolean> {
+    const before = readIdentity()
+    const last = getState()
+    // The identity goes first and comes back last. Cut in the middle, the phone has a
+    // token without a name, which the next start erases, never one with a wrong name.
+    eraseIdentity()
+    const mine = begin(session)
+    isSaved = false
+    // From here the session is known. A start that read secure storage now could take
+    // the one of the student before.
+    checking = Promise.resolve(true)
+    if (!(await saveHeld())) {
+      if (generation === mine) {
+        begin(null)
+        if (before) writeIdentity(before)
+        // Secure storage still has the session from before, if there was one.
+        checking = null
+      }
+      return false
+    }
+    writeIdentity(identity)
+    keepAccess(tokens)
+    previous = last.status === "ended" ? last : SIGNED_OUT
+    setState({ status: "signedIn", identity })
+    return true
+  }
+
+  return {
+    getState,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    start,
+    save,
+    forget,
+    /** The last sign-in was undone: a session that had ended before it is shown again. */
+    showEndedAgain: (): void => {
+      if (previous.status !== "ended" || getState().status !== "signedOut")
+        return
+      writeIdentity(previous.identity)
+      setState(previous)
+    },
+    getAccessToken,
+
+    /** What the login server needs to end the session. Rejects when it cannot tell. */
+    read: async (): Promise<LoginSession | null> => {
+      if (!(await start())) throw new Error("Secure storage cannot be read")
+      return held
+    },
+
+    /**
+     * Calls our server. A 401 starts one refresh, then the second answer stands: a
+     * server that refuses a new token does not end the session.
+     */
+    withAccessToken: async <T>(
+      call: (token: string) => Promise<T>,
+    ): Promise<
+      { readonly status: "answered"; readonly value: T } | NoToken
+    > => {
+      const first = await getAccessToken()
+      if (first.status !== "token") return first
+      try {
+        return { status: "answered", value: await call(first.token) }
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error
+      }
+      const second = await getAccessToken(first.token)
+      if (second.status !== "token") return second
+      return { status: "answered", value: await call(second.token) }
+    },
+  }
+}
+
+export type PhoneSession = ReturnType<typeof createPhoneSession>

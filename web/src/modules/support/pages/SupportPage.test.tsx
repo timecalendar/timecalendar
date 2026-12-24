@@ -1,12 +1,66 @@
 import { screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { SUPPORT_SECTIONS } from "@/modules/support/constants"
+import {
+  ACCOUNT_SECTION_KEYS,
+  supportSections,
+} from "@/modules/support/constants"
 import { renderWithProviders } from "@/test/render"
 import { SupportPage } from "./SupportPage"
 
 describe("SupportPage", () => {
+  it("says nothing about the account while its texts are not public", async () => {
+    renderWithProviders(<SupportPage lang="fr" withAccount={false} />, {
+      route: "/",
+    })
+
+    expect(
+      await screen.findByText(/^TimeCalendar ne demande ni compte/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/synchronis/i)).not.toBeInTheDocument()
+    for (const { title } of supportSections("fr", true).slice(4, 7))
+      expect(
+        screen.queryByRole("heading", { level: 2, name: title }),
+      ).not.toBeInTheDocument()
+  })
+
+  it.each(["fr", "en"] as const)(
+    "adds the three answers about the account to the %s page",
+    async (lang) => {
+      renderWithProviders(<SupportPage lang={lang} withAccount />, {
+        route: "/",
+      })
+
+      const sections = supportSections(lang, true)
+      expect(sections).toHaveLength(
+        supportSections(lang, false).length + ACCOUNT_SECTION_KEYS.length,
+      )
+      const contents = await screen.findByRole("navigation", {
+        name: lang === "fr" ? "Sommaire" : "Contents",
+      })
+      expect(
+        within(contents)
+          .getAllByRole("link")
+          .map((link) => link.getAttribute("href")),
+      ).toEqual(sections.map(({ id }) => `#${id}`))
+      for (const { id, title } of sections)
+        expect(
+          screen
+            .getByRole("heading", { level: 2, name: title })
+            .closest("section"),
+        ).toHaveAttribute("id", id)
+      expect(
+        screen.getByRole("link", { name: "timecalendar.app/account-deletion" }),
+      ).toHaveAttribute("href", "https://timecalendar.app/account-deletion")
+      expect(
+        screen.queryByText(/ne demande ni compte|needs no account/),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("renders the French help page with a table of contents", async () => {
-    renderWithProviders(<SupportPage lang="fr" />, { route: "/" })
+    renderWithProviders(<SupportPage lang="fr" withAccount={false} />, {
+      route: "/",
+    })
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Aide et support" }),
@@ -14,8 +68,11 @@ describe("SupportPage", () => {
 
     const contents = screen.getByRole("navigation", { name: "Sommaire" })
     const entries = within(contents).getAllByRole("link")
-    expect(entries).toHaveLength(SUPPORT_SECTIONS.fr.length)
-    for (const [index, { id, title }] of SUPPORT_SECTIONS.fr.entries()) {
+    expect(entries).toHaveLength(supportSections("fr", false).length)
+    for (const [index, { id, title }] of supportSections(
+      "fr",
+      false,
+    ).entries()) {
       expect(entries[index]).toHaveAccessibleName(title)
       expect(entries[index]).toHaveAttribute("href", `#${id}`)
       expect(
@@ -34,7 +91,9 @@ describe("SupportPage", () => {
   })
 
   it("renders the English help page with its steps and links", async () => {
-    renderWithProviders(<SupportPage lang="en" />, { route: "/" })
+    renderWithProviders(<SupportPage lang="en" withAccount={false} />, {
+      route: "/",
+    })
 
     expect(
       await screen.findByRole("heading", {
@@ -46,7 +105,7 @@ describe("SupportPage", () => {
       within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole(
         "link",
       ),
-    ).toHaveLength(SUPPORT_SECTIONS.en.length)
+    ).toHaveLength(supportSections("en", false).length)
 
     const importSection = screen
       .getByRole("heading", { level: 2, name: "Import your school timetable" })

@@ -1,4 +1,5 @@
 import plist from "@expo/plist"
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
@@ -7,7 +8,7 @@ import { promisify } from "node:util"
 
 import configure, {
   BLOCKED_ANDROID_PERMISSIONS,
-  IOS_PRIVACY_MANIFESTS,
+  iosPrivacyManifests,
 } from "./app.config"
 import firebaseJson from "./firebase.json"
 import releaseConfig from "./mobile-release.config.json"
@@ -333,7 +334,7 @@ describe("Store compliance configuration", () => {
       const config = resolveConfig(environment)
       const manifest = config.ios?.privacyManifests
 
-      expect(manifest).toBe(IOS_PRIVACY_MANIFESTS)
+      expect(manifest).toEqual(iosPrivacyManifests(accountTextsArePublic()))
       expect(manifest?.NSPrivacyTracking).toBe(false)
       expect(manifest?.NSPrivacyTrackingDomains).toEqual([])
 
@@ -356,8 +357,8 @@ describe("Store compliance configuration", () => {
     },
   )
 
-  it("declares exactly the data TimeCalendar collects, unlinked and untracked", () => {
-    const collected = IOS_PRIVACY_MANIFESTS.NSPrivacyCollectedDataTypes
+  it("declares exactly the data TimeCalendar collects without an account, links all but crash data, untracked", () => {
+    const collected = iosPrivacyManifests(false).NSPrivacyCollectedDataTypes
 
     expect(
       Object.fromEntries(
@@ -379,14 +380,47 @@ describe("Store compliance configuration", () => {
       NSPrivacyCollectedDataTypeCustomerSupport: [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
       ],
+      NSPrivacyCollectedDataTypeOtherUserContent: [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+      ],
       NSPrivacyCollectedDataTypeOtherDiagnosticData: [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
       ],
     })
-    for (const entry of collected) {
-      expect(entry.NSPrivacyCollectedDataTypeLinked).toBe(false)
-      expect(entry.NSPrivacyCollectedDataTypeTracking).toBe(false)
-    }
+    expect(
+      collected
+        .filter((entry) => entry.NSPrivacyCollectedDataTypeLinked)
+        .map((entry) => entry.NSPrivacyCollectedDataType),
+    ).toEqual([
+      "NSPrivacyCollectedDataTypeDeviceID",
+      "NSPrivacyCollectedDataTypeEmailAddress",
+      "NSPrivacyCollectedDataTypeCustomerSupport",
+      "NSPrivacyCollectedDataTypeOtherUserContent",
+      "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+    ])
+    expect(
+      collected.filter((entry) => entry.NSPrivacyCollectedDataTypeTracking),
+    ).toEqual([])
+  })
+
+  it("adds what the optional account holds, links all but crash data, still untracked", () => {
+    const collected = iosPrivacyManifests(true).NSPrivacyCollectedDataTypes
+
+    expect(
+      collected
+        .filter((entry) => entry.NSPrivacyCollectedDataTypeLinked)
+        .map((entry) => entry.NSPrivacyCollectedDataType),
+    ).toEqual([
+      "NSPrivacyCollectedDataTypeDeviceID",
+      "NSPrivacyCollectedDataTypeEmailAddress",
+      "NSPrivacyCollectedDataTypeUserID",
+      "NSPrivacyCollectedDataTypeOtherUserContent",
+      "NSPrivacyCollectedDataTypeCustomerSupport",
+      "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+    ])
+    expect(
+      collected.filter((entry) => entry.NSPrivacyCollectedDataTypeTracking),
+    ).toEqual([])
   })
 
   it("disables Firebase Messaging auto-init until permission is granted and strips AD_ID", () => {
@@ -533,6 +567,15 @@ describe("Store compliance configuration", () => {
     },
   )
 
+  it.each(variants)(
+    "turns off Android's sampled memory checker (%o)",
+    (environment) => {
+      expect(resolveConfig(environment).plugins).toContain(
+        "./plugins/with-android-gwp-asan-off.js",
+      )
+    },
+  )
+
   it("wires the Android notification plugin and its monochrome icon", () => {
     const config = resolveConfig({ OTA_CHANNEL: "production" })
 
@@ -586,6 +629,7 @@ describe("Store compliance configuration", () => {
       "*.tsbuildinfo",
       "store/",
       "perf/",
+      "../client-core/**",
     ])
   })
 
@@ -746,6 +790,14 @@ describe.each([
         "android:dataExtractionRules":
           "@xml/timecalendar_data_extraction_rules",
       })
+    })
+
+    it("writes the memory checker off into the Android manifest", () => {
+      expect(
+        generated.android.manifest.manifest.application[0]!.$[
+          "android:gwpAsanMode"
+        ],
+      ).toBe("never")
     })
 
     it("asks for no biometrics", () => {

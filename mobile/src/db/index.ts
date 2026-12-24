@@ -1,3 +1,4 @@
+import type { SyncOperation } from "@timecalendar/client-core/sync"
 import {
   and,
   asc,
@@ -6,6 +7,8 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
@@ -16,17 +19,9 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { resetBackendDatabaseWith } from "./reset"
-import {
-  activityLogs,
-  activityState,
-  calendarEvents,
-  checklistItems,
-  personalEvents,
-  subjectOverrides,
-  userCalendars,
-} from "./schema"
-import { subscribeToTableChanges } from "./table-changes"
+import { createSyncOperationWriter } from "./sync-operations"
+import { subscribeToTableChanges, trackTableChanges } from "./table-changes"
+import { createRecordWriter, type WriteOptions } from "./write-records"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -48,23 +43,60 @@ const expoDb = openDatabaseSync("timecalendar.db", {
 expoDb.execSync("PRAGMA busy_timeout = 5000;")
 
 export const db = drizzle(expoDb)
-export const legacyMigrationRepository = createMigrationRepository(expoDb)
+export const legacyMigrationRepository = createMigrationRepository(
+  expoDb,
+  (task) => db.transaction(task),
+)
 
-/* istanbul ignore next -- native singleton wiring; reset.ts owns the tested transaction */
+// Every edit of the student goes through `writeStudentEdits`, and everything else
+// that writes the same data through `writeDeviceData`. The paths that use neither
+// yet are listed in write-paths.json.
+export const { writeStudentEdits, writeDeviceData, readRecord } =
+  createRecordWriter(db)
+
+const writeOperations = createSyncOperationWriter({ writeDeviceData })
+
+/**
+ * What the sync engine decided, in order and in one transaction: all of it, or
+ * nothing. The storage of the engine compares its revision in the same one.
+ */
+export function writeSyncOperations(
+  operations: readonly SyncOperation[],
+  { tx, now = new Date() }: WriteOptions = {},
+): void {
+  ;(tx ?? db).transaction((open) => writeOperations(open, operations, now))
+}
+
 export function resetBackendDatabase(): void {
-  resetBackendDatabaseWith(
-    db,
-    {
-      checklistItems,
-      activityLogs,
-      activityState,
-      calendarEvents,
-      userCalendars,
-      subjectOverrides,
-      personalEvents,
-    },
-    sql`1 = 1`,
-  )
+  writeDeviceData([{ do: "empty" }])
+}
+
+/**
+ * The student removed the data of this phone. SQLite then refuses every write,
+ * whoever makes it, until the app restarts and opens the database again: work that
+ * started before finds no way in.
+ */
+export function emptyAndCloseDatabase(): void {
+  // A second attempt finds it closed.
+  expoDb.execSync("PRAGMA query_only = OFF;")
+  forgetImportedPreferences()
+  resetBackendDatabase()
+  expoDb.execSync("PRAGMA query_only = ON;")
+}
+
+/** Or the next start reports the erased preferences as lost by the import. */
+function forgetImportedPreferences(): void {
+  try {
+    const run = legacyMigrationRepository.getRun()
+    if (!run || run.state === "IN_PROGRESS" || run.progress.integrityReportId)
+      return
+    legacyMigrationRepository.saveRun({
+      ...run,
+      progress: { ...run.progress, integrityReportId: "data-removed" },
+    })
+  } catch {
+    // An import that cannot be read is no reason to keep the data.
+  }
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -78,10 +110,12 @@ export function resetBackendDatabase(): void {
 // `asc` for the event-checklists ordered read (ADR 024), `desc` for the Activity
 // newest-first read, `lt` for its one-year age cutoff, `notInArray` for its
 // ownership prune, `inArray` for the event-checklist progress UID-set read, and
+// `isNull` and `isNotNull` for the subject rows that hold marks, and
 // `sql` for that read's unconditional always-false empty-set predicate and the
 // full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
-// owns its reads (the calendar window store) instead of one live query per range.
+// owns its reads (the calendar window store) instead of one live query per range,
+// and `trackTableChanges` tells whether such a read is still true.
 export {
   and,
   asc,
@@ -90,11 +124,14 @@ export {
   gt,
   gte,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   notInArray,
   or,
   sql,
   subscribeToTableChanges,
+  trackTableChanges,
   useLiveQuery,
 }
 
@@ -105,10 +142,36 @@ export {
   activityState,
   calendarEvents,
   checklistItems,
+  classMarks,
+  importedTexts,
+  offeredTexts,
   personalEvents,
+  setAsideRows,
   subjectOverrides,
+  syncDownloadRecords,
+  syncQueue,
+  syncState,
+  syncUnknown,
   userCalendars,
 } from "./schema"
+
+export type {
+  CalendarOnServer,
+  ExamMark,
+  ItemKind,
+  RecordDetails,
+  RecordFields,
+  RecordKind,
+  SavedClass,
+} from "./record-kinds"
+export { readFields } from "./record-kinds"
+export type {
+  DeviceWrite,
+  StudentEdit,
+  Transaction,
+  WriteOptions,
+  WriteResult,
+} from "./write-records"
 
 // The seam's single uid generator for device-local record identities (D2/D7/ADR
 // 024 folded into one) — feature code makes ids through @/db, never expo-crypto.

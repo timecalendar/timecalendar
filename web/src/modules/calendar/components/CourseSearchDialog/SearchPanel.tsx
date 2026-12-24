@@ -14,6 +14,7 @@ export type SearchPanelProps = {
   onPick: (event: WorkspaceEvent) => void
   onClose: () => void
   showCalendar?: boolean
+  label: string
   phone: boolean
 }
 
@@ -24,6 +25,7 @@ export function SearchPanel({
   onPick,
   onClose,
   showCalendar = false,
+  label,
   phone,
 }: SearchPanelProps) {
   const { t } = useTranslation("calendar")
@@ -49,7 +51,7 @@ export function SearchPanel({
     if (!action) return
     event.preventDefault()
     if (action.type === "move") search.setActive(action.index)
-    else if (action.type === "pick") pick(results[activeIndex])
+    else if (action.type === "pick") pick(search.findActive())
     else onClose()
   }
 
@@ -63,6 +65,7 @@ export function SearchPanel({
       }}
     >
       <SearchFieldUI
+        label={label}
         query={search.query}
         onQueryChange={search.setQuery}
         onKeyDown={onKeyDown}

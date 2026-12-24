@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/calendars",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "url": "https://vent.example.org/ical/matin.ics",
+      "name": "Atelier du matin",
+      "customData": null,
+      "schoolName": "Ecole du Vent"
+    }
+  },
+  "answer": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"21-+eJnPVuZS68qp3ZNS0KZMcfhicM\""
+    },
+    "body": {
+      "token": "ImKcOYM-ICoFWR6s-uqPi"
+    }
+  }
+}

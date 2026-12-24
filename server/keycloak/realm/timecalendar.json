@@ -1,0 +1,354 @@
+{
+  "realm": "timecalendar",
+  "displayName": "TimeCalendar",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "passwordPolicy": "length(12) and notUsername(undefined) and notEmail(undefined)",
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "en",
+    "fr"
+  ],
+  "defaultLocale": "fr",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "ssoSessionIdleTimeoutRememberMe": 604800,
+  "ssoSessionMaxLifespanRememberMe": 2592000,
+  "offlineSessionIdleTimeout": 34560000,
+  "offlineSessionMaxLifespanEnabled": false,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 2,
+  "attributes": {
+    "actionTokenGeneratedByUserLifespan.verify-email": "86400"
+  },
+  "smtpServer": {
+    "host": "mailbox",
+    "port": "1025",
+    "from": "noreply@timecalendar.example.test",
+    "fromDisplayName": "TimeCalendar"
+  },
+  "clients": [
+    {
+      "clientId": "timecalendar-mobile",
+      "name": "TimeCalendar mobile app",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "fr.samuelprak.timecalendar://oauth/callback",
+        "fr.samuelprak.timecalendar.dev://oauth/callback",
+        "fr.samuelprak.timecalendar.perf://oauth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "defaultClientScopes": [
+        "acr",
+        "basic",
+        "email",
+        "roles",
+        "web-origins"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "app-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "app",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "account-deletion-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "account-deletion",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "identity-provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "identity_provider",
+            "claim.name": "identity_provider",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "app",
+      "name": "TimeCalendar web server",
+      "description": "LOCAL FILE ONLY: any http address may receive the answer, so that every checkout's *.localhost origin works. Never copy this redirect to a real realm.",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "timecalendar-local-web-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://*",
+        "https://web.timecalendar.host:1443/*"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+",
+        "client.offline.session.idle.timeout": "2592000"
+      },
+      "defaultClientScopes": [
+        "acr",
+        "basic",
+        "email",
+        "roles",
+        "web-origins"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "app-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "app",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "account-deletion-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "account-deletion",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "account-deletion",
+      "name": "Account deletion (app backend)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "timecalendar-local-deletion-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "external.token.enabled": "true",
+        "external.token.idp": "apple"
+      },
+      "defaultClientScopes": [
+        "acr",
+        "basic",
+        "email",
+        "kc-admin-api",
+        "profile",
+        "roles",
+        "service_account",
+        "web-origins"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "clientScopeMappings": {
+    "account": [
+      {
+        "client": "timecalendar-mobile",
+        "roles": [
+          "manage-account-links"
+        ]
+      },
+      {
+        "client": "app",
+        "roles": [
+          "manage-account-links"
+        ]
+      }
+    ],
+    "realm-management": [
+      {
+        "client": "account-deletion",
+        "roles": [
+          "manage-users"
+        ]
+      }
+    ]
+  },
+  "identityProviders": [
+    {
+      "alias": "google",
+      "displayName": "Google",
+      "providerId": "oidc",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "clientId": "timecalendar-local-google",
+        "clientSecret": "stand-in",
+        "clientAuthMethod": "client_secret_post",
+        "syncMode": "IMPORT",
+        "defaultScope": "openid email",
+        "issuer": "http://localhost:${STAND_INS_PORT}/google",
+        "authorizationUrl": "http://localhost:${STAND_INS_PORT}/google/authorize",
+        "tokenUrl": "http://stand-ins:8080/google/token",
+        "jwksUrl": "http://stand-ins:8080/google/jwks",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "disableUserInfo": "true",
+        "prompt": "select_account"
+      }
+    },
+    {
+      "alias": "apple",
+      "displayName": "Apple",
+      "providerId": "oidc",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": true,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "clientId": "timecalendar-local-apple",
+        "clientSecret": "stand-in",
+        "clientAuthMethod": "client_secret_post",
+        "syncMode": "IMPORT",
+        "defaultScope": "openid email",
+        "issuer": "http://localhost:${STAND_INS_PORT}/apple",
+        "authorizationUrl": "http://localhost:${STAND_INS_PORT}/apple/authorize",
+        "tokenUrl": "http://stand-ins:8080/apple/token",
+        "jwksUrl": "http://stand-ins:8080/apple/jwks",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "disableUserInfo": "true"
+      }
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  },
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "alice@example.test",
+      "email": "alice@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "timecalendar-local"
+        }
+      ],
+      "realmRoles": [
+        "default-roles-timecalendar"
+      ],
+      "federatedIdentities": [
+        {
+          "identityProvider": "google",
+          "userId": "google-alice@example.test",
+          "userName": "alice@example.test"
+        },
+        {
+          "identityProvider": "apple",
+          "userId": "apple-alice@example.test",
+          "userName": "alice@example.test"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "bob@example.test",
+      "email": "bob@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "timecalendar-local"
+        }
+      ],
+      "realmRoles": [
+        "default-roles-timecalendar"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "username": "carol@example.test",
+      "email": "carol@example.test",
+      "emailVerified": false,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "timecalendar-local"
+        }
+      ],
+      "realmRoles": [
+        "default-roles-timecalendar"
+      ]
+    },
+    {
+      "username": "service-account-account-deletion",
+      "enabled": true,
+      "serviceAccountClientId": "account-deletion",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    }
+  ]
+}

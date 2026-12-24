@@ -14,15 +14,153 @@ It serves:
    support pages (French and English).
 2. **The student calendar** (`/app`, `/calendar` redirects to it): a local-only
    timetable workspace (5-day, week, day and agenda views, a phone day
-   timeline). Calendars, preferences and the last synced events live in the
-   browser (`localStorage`); server functions relay sync and import calls to the
-   backend so tokens never travel in a URL. Quick course search (`⌘K`, `/`),
+   timeline). Calendars, subjects, exam marks and the last synced events live in
+   the browser (see [The student's data](#the-students-data)); server functions
+   relay sync and import calls to the backend so tokens never travel in a URL.
+   Quick course search (`⌘K`, `/`),
    RFC 5545 `.ics` export (one course, one calendar or everything visible) and
    a print-only timetable (`@media print`). The timed grid is FullCalendar
    Standard (MIT) behind the `TimedCalendarGrid` seam.
 3. **The import assistant** (`/assistants/…`): WebView pages the mobile app opens
    to help a student export their timetable from ADE, Hyperplanning, Celcat or
    any iCal source. They talk to the app through `window.NativeApp.postMessage`.
+
+## The student's data
+
+`src/modules/calendar/store/` keeps it in an IndexedDB database, one row per
+item (`workspaceRows.ts`), so that two tabs keep each other's edits.
+
+- Every edit goes through `saveEdit(work)`. In `work`, change fields with
+  `tx.set(table, key, fields)` rather than replacing a row. It resolves to
+  `{ value, undo }`, or to `null` when nothing was saved: the student was then
+  told, and the screen must not say that it was. `undo` takes that edit alone
+  back. Use `useSavedMessage()` for the message of an edit that worked: without
+  storage, it is kept only until the page is closed.
+- A field that is absent was never set; `null` means that the student cleared
+  it. An exam mark is `"forced"` or `"dismissed"`, as in
+  `@timecalendar/client-core/classes`.
+- A personal event is a row of its own: `components/PersonalEvents/` writes it,
+  with the form rules of `@timecalendar/client-core/events`, and
+  `useWorkspaceEvents()` puts it among the classes, with a `personalId`. A
+  workspace that has personal events and no calendar opens on the timetable.
+- What a student removes together, such as an event and its tasks, goes in one
+  `work`, so that one undo brings all of it back. Give `tx.add` the whole item: an
+  undo does not remove one that the same `work` changed afterwards.
+- A task is a row with an `owner`: a copy of its class, or the id of a personal
+  event. `matchWorkspaceTasks()` finds the owners again at each display, with
+  `@timecalendar/client-core/tasks`, and `store/taskEdits.ts` writes. The page of
+  the tasks shows every row, also one whose owner this version cannot read. Never
+  delete or rewrite a task because its class is not found: the class can come back.
+- The undo of a task is in its list (`useTaskUndo`), not in a toast: the keyboard
+  cannot reach a toast while a dialog is open.
+- A later version of the database may add tables, and never remove one: a tab
+  of the previous version can still be open.
+- `tc_web_workspace_v1` in `localStorage` is what the version before wrote. It
+  is never written. Every write, the one at the start included, first compares it
+  with what the last import read (`legacyImport.ts`), in the same transaction:
+  an edit is then newer than all it holds. Only a value that is there and valid
+  counts as an edit, and an item that is missing never counts as deleted.
+- A block that cannot be read is not an absent block: nothing is recorded as
+  imported, and an edit made meanwhile stays when the block can be read again.
+  The same goes for one field that is damaged.
+- A write reads first, then sends all its changes at once: a page that closes
+  saves all of it or nothing. When the storage is full, the whole write is tried
+  again without the timetables, which the server can send again. In one `work`,
+  what is called on a table at the same time runs in the order of the calls.
+- `missingAt` on a calendar is the last refresh that said that the server no
+  longer has it (`missingCalendars.ts`). It keeps its last classes, which the
+  server cannot send again: no write gives them up, even when the storage is
+  full, and a refresh asked for before that date does not replace them. It is
+  saved before the rest of the refresh, and cleared only with the classes of a
+  later one. Only an answer that names every calendar once and does not
+  contradict itself changes anything. A calendar added again takes the place of
+  the missing one, under the same id, so what is marked on its classes stays.
+  Until its first refresh it shows the last classes of the missing one, and no
+  write gives those up either (`ofReplaced`). It is replaced or removed only
+  when it still has the token that the student saw.
+- The versions before cut titles and class ids at 300 characters. A timetable
+  holds them whole. Find a subject with `subjectKeyOf` (`business/longTitles.ts`)
+  or `subjectKeyOfEvent`: its key comes from the whole title. A row under a cut
+  title is copied to each whole title that it stood for, once a refreshed
+  timetable shows that title (`store/cutSubjects.ts`), and it stays, for a
+  timetable that still has cut titles. A change of the cut row reaches the copies
+  that were alike, so the old block, an undo and an open editor still work.
+- Version 2 of the database made this copy once, when it opened, for the
+  timetables that were there. A tab of version 1 closes then and asks for a
+  reload.
+- What a student marks on one class (`hidden`, `exam`) is a row of `classMarks`
+  with a copy of the class: the shared rules find the class again when the school
+  moves it (`business/classMarks.ts`). Its key comes from the whole id and title.
+  A screen hands over the class, never a key: `markClass`
+  (`store/classMarkEdits.ts`) changes every mark that applies to it.
+- A mark known by the id of its class alone comes from the version before, or
+  from a class that cannot be copied. Its key is `getIdOnlyMarkKey`, or a key of
+  this browser when an account cannot use the id: one above 512 bytes, or one cut
+  in the middle of an emoji. At the start of each write it receives the copy of
+  its class, once and outside the undo, when exactly one class of all the saved
+  calendars has this id. Its key does not change. Without a copy it still applies
+  by its id, as an exam only: it never hides a class.
+- An undo of a class mark takes the field away again, where other tables write
+  `null`: a cleared field counts, and would mask an older mark on the class.
+- A class is hidden by its own mark or by the `hidden` of its subject.
+  `useWorkspaceEvents` leaves it out, so every view, the search, the printed page
+  and the count agree. A class that is no longer in the timetable hides nothing,
+  and stays in the list of hidden events. Personal events are never hidden.
+- A page of the version before keeps the copies and `hidden`, which it does not
+  know: it shows the hidden classes, and they are hidden again after the update.
+  It shows the exam marks made here by the id of their class, but cannot remove
+  one that has the new key. What it writes goes to a mark by id, which counts as
+  the newest once it receives its copy.
+
+### With an account
+
+`src/modules/sync/` keeps the data of a signed-in student. No screen opens an
+account yet: without one, a page only looks for `tc_web_account_v1` in
+`localStorage` and loads nothing of this folder's store.
+
+- An account has a database of its own, with its items, what was not sent yet and
+  the texts to offer back, or the same rows in memory when the student did not
+  ask to stay signed in (`store/accountStore.ts`). The sync engine sees a
+  `SyncStorage` (`@timecalendar/client-core/sync`), and the screens keep using
+  `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
+- In memory, nothing of the account is written in the browser, preferences
+  included.
+- The browser's own database is not touched while an account is open.
+  `leaveAccount` puts it back as it was, or erases it with `tc_web_workspace_v1`.
+- A sign-out first empties the tables, then deletes the database: a sleeping tab
+  can hold it open, but has nothing left to show. What could not be deleted is
+  tried again at the next start (`closeLeft`).
+- `createSender` lets one tab at a time talk to the server. The others show what
+  it saves.
+- `store/workspaceRecords.ts` has the names and values that differ between a row
+  of the screens and an item of the account. A field that no screen knows goes
+  through unchanged. The account only knows a cleared field: an undo that takes a
+  field away sends it as cleared.
+- An account never takes a deleted id again. The undo of a removal therefore adds
+  the event or the task under a new id, whether the removal was sent or not
+  (`undoWork`).
+- A mark on a class whose key is only of this browser is never sent.
+- `e2e/account-storage.spec.ts` runs the real store in three browsers, in a page
+  without a screen (`e2e/account-page.ts`).
+
+### The screens of the account
+
+`src/modules/account/` holds every screen of the optional account, with the texts
+of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
+
+- The switch is `VITE_ACCOUNT_SIGN_IN`: only `on` turns it on. Off, `AccountGate`
+  does nothing, and the code of the screens is not downloaded.
+- `data/accountSource.ts` is the one place that connects them: `openAccount()`
+  gives the sync client and the session, or `null`. It gives `null` today, so
+  even with the switch on nothing is shown.
+- The calendar mentions the account in a few places only, listed in
+  `places.test.tsx`. They take the components from `useAccountScreens()`, which is
+  `null` without an account, and never import `screens.ts`.
+- When the account leaves this browser (sign-out here or in another tab, somebody
+  else's session, deletion), `AccountProvider` renders `AccountGone` in place of
+  the calendar, so nothing of it stays mounted, until `session.left.close()`.
+- Stories and tests use the stand-in client of `@timecalendar/client-core` through
+  `testing/`. Nothing else may import it: a test checks it.
 
 ## Getting started
 
@@ -48,6 +186,75 @@ inlined at build time. The root route serialises them into
 `window.__TIMECALENDAR_ENV__`, so `getPublicEnv()` from `src/lib/env.ts` works on
 both sides. The legacy `NEXT_PUBLIC_BACKEND_URL` / `NEXT_PUBLIC_FRONTEND_URL`
 names are still accepted as fallbacks when the `VITE_*` value is unset.
+
+`OIDC_ISSUER` and `OIDC_CLIENT_ID` are for the web server only: `readOidcEnv()`
+from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser.
+Values: [server/README.md](../server/README.md).
+
+A sign-in also needs the settings below (`src/lib/session/settings.server.ts`).
+When one of them, or `VITE_FRONTEND_URL`, is missing or cannot be read, the
+website has no sign-in and `/account-deletion` only says where to write.
+
+| Setting              | Secret | What it is for                                                                                                |
+| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `OIDC_CLIENT_SECRET` | yes    | Proves to the login server that the client `app` is our server                                                |
+| `WEB_SESSION_KEY`    | yes    | Seals the sessions in Redis: 32 random bytes in base64. A new one signs everybody out                         |
+| `REDIS_URL`          | yes    | The Redis of the sessions: `redis://` or `rediss://`, special characters of the password written as `%` codes |
+| `REDIS_KEY_PREFIX`   | no     | Keeps the sessions of several environments apart in one Redis                                                 |
+
+## Signing in
+
+`src/lib/session/` keeps a sign-in on our web server. The browser only holds a
+random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis.
+Nothing links to it yet: only `/account-deletion` uses it, and no page or menu
+mentions an account.
+
+- **Start it with a link** to `/auth/sign-in?to=<path>&lang=<fr|en>`, never a
+  form: `form-action 'self'` of the content policy stops a form that ends at the
+  login server. `to` accepts only a path of this site. `/auth/callback` ends it.
+- **Two lengths**, both decided by our server: 12 hours after the sign-in, or 30
+  days without use with `&stay=1` ("Rester connecté sur cet ordinateur"). A
+  sign-in for `/account-deletion` is always the first. `&stay=1` counts only when
+  the browser says that the link is on this site (`Sec-Fetch-Site: same-origin`).
+- **Confirm with Apple** with `&with=apple&session=<session>`, where `session` is
+  the one of the page (`DeletionState`). It confirms the student of that session
+  and of no other: when somebody else signed in meanwhile, the page comes back
+  with `?notice=changed`. The confirmation serves once: `sessions.forgetApple(id)`
+  after its use, or when the student cancels.
+- **A sign-in never goes by itself.** Every one sends `max_age=0`: when the login
+  server still knows somebody, because their sign-in did not finish here, it asks
+  for the password again and offers another account. Never `prompt=login`, which
+  would travel to Google and Apple.
+- **The address of the student** is read from the token (`addressOf`), for their
+  own page only: never in a log, an error or a web address.
+- **No link opens a dialog that deletes.** A tab can be loaded again after
+  another student signed in, with the same web address.
+- **Call an account route** with `callAccountApi(sessions, id, call)`, on the web
+  server only. It adds the access token and renews it when needed, once for the
+  requests that arrive together: the login server ends a session whose renewal
+  token is used too often.
+- **Sign out** with `sessions.end(id, person)`. `person` is who the page shows: a
+  tab that stayed open cannot end the session of the next student.
+- **`src/start.ts` protects the server functions** against other sites. TanStack
+  Start does it by itself only while this file does not exist, so
+  `createCsrfMiddleware` must stay. `src/start.test.ts` and
+  `e2e/web-session.spec.ts` fail without it. It does not cover a route with
+  `server.handlers`: write a change as a server function with `method: "POST"`.
+- **Redis or the login server away** is an `UnavailableError`, without a cause:
+  the errors of their clients hold tokens. Never log one of those.
+- Everything about an account answers with `NO_STORE`. A new page or route needs
+  it in `vite.config.ts`.
+- In a browser, `__Host-` cookies need https or `localhost`. WebKit also refuses
+  them on `http://localhost`: locally, use Chrome or Firefox.
+
+`e2e/web-session.spec.ts` signs in for real, in three browsers, with the local
+login server and Redis: `pnpm worker up` starts both, and without them the tests
+are skipped. Each worker has its own realm and its own web server, whose clock
+the tests move (`e2e/session/`). The routes of the account do not exist yet:
+`e2e/session/accountRoutes.ts` stands in for them, in these tests only.
+
+`VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
+(see "The screens of the account").
 
 ## Container image
 
@@ -82,7 +289,7 @@ docker run --rm -p 3000:3000 \
 
 - `src/app/` — file-based routes (thin: loader, `head`, layout), generated
   into `src/routeTree.gen.ts`
-- `src/modules/` (home, about, school, assistant, calendar, support,
+- `src/modules/` (home, about, school, assistant, calendar, account, support,
   privacy-policy): feature modules; the calendar kit's stories live next to its
   components
 - `src/components/` — cross-module UI: layouts, navigation, links, error and

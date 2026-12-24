@@ -24,7 +24,8 @@
   },
   "openSource": {
     "title": "Free, independent and open source",
-    "body": "TimeCalendar is built for students, with no account required, no ads and no ad tracking. Personal events, checklists and preferences stay on your device.",
+    "body": "TimeCalendar is built for students, with no account required, no ads and no ad tracking. Your personal events and checklists stay on your device.",
+    "bodyWithAccount": "TimeCalendar is built for students. It works fully without an account, with no ads and no ad tracking. Your personal events and tasks stay on your device, unless you choose to sync them.",
     "github": "Source code on GitHub",
     "status": "Service status",
     "contact": "Email hello@timecalendar.app",

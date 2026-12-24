@@ -58,6 +58,7 @@
     "options": "Options for {name}",
     "menu": {
       "rename": "Rename",
+      "color": "Color",
       "remove": "Remove"
     },
     "removeSheet": {
@@ -74,7 +75,25 @@
       "nameRequired": "Give this calendar a name.",
       "nameMax": "100 characters maximum.",
       "errorFallback": "Could not rename this calendar right now. Please try again later."
+    },
+    "colorSheet": {
+      "title": "Color of “{name}”",
+      "done": "Done"
     }
+  },
+  "missingCalendar": {
+    "message": "This calendar is no longer available",
+    "addAgain": "Add again",
+    "addAgainLabel": "Add again {name}",
+    "remove": "Remove",
+    "removeLabel": "Remove {name}",
+    "dialogTitle": "Add “{name}” again",
+    "dialogBody": "The calendar keeps its name and its color.",
+    "showPanelLabel": "Show the side panel (a calendar is no longer available)",
+    "undo": "Undo",
+    "availableAgain": "This calendar is available again. Nothing was replaced.",
+    "notReplaced": "This calendar has changed in the meantime. Nothing was replaced.",
+    "notRemoved": "This calendar has changed in the meantime. Nothing was removed."
   },
   "sidebar": {
     "label": "Calendars and navigation",
@@ -111,7 +130,8 @@
     "tp2": "Lab",
     "project": "Project",
     "exam": "Exam",
-    "class": "Class"
+    "class": "Class",
+    "personal": "Personal"
   },
   "event": {
     "canceled": "Canceled",
@@ -180,6 +200,30 @@
     "cancel": "Cancel",
     "confirm": "OK"
   },
+  "hiddenClasses": {
+    "hide": "Hide",
+    "notAlone": "This event can’t be hidden on its own. You can hide every event with this name.",
+    "button": "{count, plural, =0 {Hidden events} other {Hidden events (#)}}",
+    "title": "Hidden events",
+    "byName": "Hidden by name",
+    "oneByOne": "Hidden one by one",
+    "gone": "No longer in your timetable",
+    "goneHint": "If they come back, they will be hidden again.",
+    "sessions": "{count, plural, =0 {No session in the calendars shown} one {# session} other {# sessions}}",
+    "show": "Show",
+    "showLabel": "Show {title}, {detail}",
+    "forget": "Stop hiding",
+    "forgetLabel": "Stop hiding {title}, {detail}",
+    "empty": "No hidden events",
+    "emptyHint": "Hide an event from its details to keep it off your calendar.",
+    "toast": {
+      "hidden": "Event hidden",
+      "allHidden": "Every event with this name is hidden",
+      "shown": "Shown again",
+      "forgotten": "Will no longer be hidden",
+      "undo": "Undo"
+    }
+  },
   "shortcuts": {
     "title": "Keyboard shortcuts",
     "previous": "Previous period",
@@ -204,6 +248,92 @@
     "forward": "Go to the week of {date}"
   },
   "nextCourse": "Next class",
+  "personalEvents": {
+    "groupName": "Personal events",
+    "new": "New event",
+    "next": "Next event",
+    "noCalendar": "Your timetable only has your personal events.",
+    "addCalendar": "Add a calendar",
+    "copyPlace": "Copy the location",
+    "copyPlaceLabel": "Copy the location {place}",
+    "placeCopied": "Location copied",
+    "edit": "Edit",
+    "remove": "Delete",
+    "undo": "Undo",
+    "added": "Event added",
+    "changed": "Event changed",
+    "removed": "Event deleted",
+    "form": {
+      "newTitle": "New event",
+      "editTitle": "Edit event",
+      "title": "Title",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "color": "Color",
+      "currentColor": "Current color",
+      "location": "Location",
+      "description": "Notes",
+      "cancel": "Cancel",
+      "save": "Save",
+      "titleRequired": "A title is required.",
+      "endBeforeStart": "The end must be after the start.",
+      "dateMissing": "Enter a date and a time.",
+      "goneHelp": "This event no longer exists. Save it to add it again."
+    },
+    "discard": {
+      "title": "Discard changes?",
+      "body": "Your changes to this event will be lost.",
+      "keep": "Keep editing",
+      "confirm": "Discard changes"
+    },
+    "colors": {
+      "pink": "Pink",
+      "purple": "Purple",
+      "indigo": "Indigo",
+      "lightBlue": "Light blue",
+      "teal": "Teal",
+      "green": "Green",
+      "orange": "Orange",
+      "brown": "Brown"
+    }
+  },
+  "tasks": {
+    "title": "Tasks",
+    "button": "{count, plural, =0 {Tasks} other {Tasks (#)}}",
+    "count": "Tasks done: {done} of {total}",
+    "new": "New task",
+    "add": "Add the task",
+    "added": "Task added",
+    "notYet": "You can’t add a task to this class yet. Refresh your timetable.",
+    "textLabel": "Task",
+    "save": "Save the task",
+    "textRequired": "Write a task.",
+    "textTooLong": "{max, number} characters at most.",
+    "tooLongKept": "A task is too long and isn’t saved. Its text stays in its field until you close this page.",
+    "edit": "Edit: {text}",
+    "remove": "Delete: {text}",
+    "removed": "Task deleted",
+    "undo": "Undo",
+    "moveUp": "Move up: {text}",
+    "moveDown": "Move down: {text}",
+    "moved": "{text}: {rank} of {total}",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "hidden": "Hidden",
+    "open": "Open",
+    "openLabel": "Open {title}, {date}",
+    "withoutClass": "Tasks without a class",
+    "withoutClassHint": "Their class is no longer in your timetable. If it comes back, they will be on it again.",
+    "attach": "Attach to a class",
+    "attachLabel": "Attach to a class: {text}",
+    "chooseClass": "Choose a class",
+    "attached": "Task attached to “{title}”",
+    "empty": "No tasks",
+    "emptyHint": "Add a task from the details of a class or an event.",
+    "ofCalendar": "{count, plural, one {# task linked to its classes will stay in “Tasks without a class”.} other {# tasks linked to its classes will stay in “Tasks without a class”.}}"
+  },
   "miniMonth": {
     "previous": "Previous month",
     "next": "Next month"
@@ -320,6 +450,7 @@
     "ignored": "Ignored exams ({count})",
     "restore": "Restore",
     "restoreLabel": "Restore {title} to exams",
+    "gone": "No longer in your timetable",
     "scope": {
       "label": "Scope of the exam removal",
       "title": "Remove from exams?",
@@ -330,7 +461,21 @@
     }
   },
   "storage": {
-    "browserOnly": "Saved in this browser only. Clearing site data removes your changes. Each device stays independent for now."
+    "browserOnly": "Saved in this browser only. Clearing site data removes your changes.",
+    "blocked": "This browser blocks storage. Your changes will disappear when you close it.",
+    "full": "This browser’s storage is full. Your changes will disappear when you close it.",
+    "outdated": "This page is out of date. Reload it to keep editing your timetable.",
+    "notAllShown": "Some of your recent changes are not shown yet. Reload the page to try again.",
+    "reload": "Reload",
+    "dismiss": "Close",
+    "keptUntilClose": "Change kept until you close the page.",
+    "notSaved": {
+      "full": "This browser’s storage is full. Your change was not saved.",
+      "failed": "Your change was not saved. Try again.",
+      "outdated": "Your change was not saved. Reload the page."
+    },
+    "loading": "Opening your timetable",
+    "slowLoading": "This is taking longer than expected. Reload the page."
   },
   "welcome": {
     "title": "Add your timetable",
@@ -342,6 +487,10 @@
     "ical": {
       "title": "Import an iCal link",
       "description": "Paste the .ics link exported from your student portal."
+    },
+    "event": {
+      "title": "Create an event",
+      "description": "Note a study session or an appointment, even without a calendar."
     },
     "preview": {
       "algorithms": {

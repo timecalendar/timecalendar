@@ -48,6 +48,8 @@ export function personalRow(
     exportedAt: "2026-12-01T08:00:00.000Z",
     location: null,
     description: null,
+    exam: null,
+    fieldStates: null,
     ...overrides,
   }
 }

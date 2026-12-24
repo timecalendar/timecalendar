@@ -10,6 +10,7 @@ import {
   SUBJECT_NOTE_MAX_LENGTH,
   SUBJECT_TITLE_MAX_LENGTH,
 } from "@timecalendar/client-core/limits"
+import { cutTitle } from "../../business/longTitles"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { FormHelpers } from "../../types"
 import { buildSubjectPreviewEvent } from "./subjectPreviewEvent"
@@ -83,13 +84,13 @@ export function SubjectEditorForm({
               fullWidth
               size="small"
               label={t("subjects.editor.nameLabel")}
-              placeholder={subject.rawTitle}
+              placeholder={cutTitle(subject.rawTitle)}
               error={fieldState.invalid}
               slotProps={{
                 htmlInput: { maxLength: SUBJECT_TITLE_MAX_LENGTH },
               }}
               helperText={t("subjects.editor.originalName", {
-                name: subject.rawTitle,
+                name: cutTitle(subject.rawTitle),
               })}
             />
           )}

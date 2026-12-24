@@ -1,0 +1,76 @@
+import {
+  copyClass,
+  indexTimetable,
+  type Timetable,
+  type TimetableClass,
+} from "@timecalendar/client-core/classes"
+
+import {
+  calendarEvents,
+  db,
+  type SavedClass,
+  type Transaction,
+  trackTableChanges,
+  userCalendars,
+} from "@/db"
+
+export type Reader = Pick<Transaction, "select">
+
+export type StudentClass = TimetableClass & { end: string }
+
+export interface StudentTimetable {
+  /** By id: this database keeps one row for each. */
+  classes: ReadonlyMap<string, StudentClass>
+  index: Timetable<StudentClass>
+  /** The list the student manages, whole. */
+  calendars: readonly { id: string }[]
+}
+
+/**
+ * Every class of every calendar, those switched off included, with the school's own
+ * titles, ready to find a class again. It reads the whole table: only when the
+ * timetable changed, never while a screen draws.
+ */
+export function loadTimetable(reader: Reader = db): StudentTimetable {
+  const events: StudentClass[] = reader
+    .select({
+      uid: calendarEvents.uid,
+      title: calendarEvents.title,
+      start: calendarEvents.startsAt,
+      end: calendarEvents.endsAt,
+      location: calendarEvents.location,
+      calendarId: calendarEvents.userCalendarId,
+    })
+    .from(calendarEvents)
+    .all()
+  const calendars = reader
+    .select({ id: userCalendars.id })
+    .from(userCalendars)
+    .all()
+  return {
+    classes: new Map(events.map((event) => [event.uid.trim(), event])),
+    index: indexTimetable(events, calendars),
+    calendars,
+  }
+}
+
+/** The copy a task keeps of the class that has this id now. Null when none has. */
+export function copyPresentClass(
+  { classes, index }: StudentTimetable,
+  eventUid: string,
+): SavedClass | null {
+  const present = classes.get(eventUid)
+  return present ? copyClass(present, index) : null
+}
+
+let revision: (() => number) | undefined
+let known: { revision: number; timetable: StudentTimetable } | undefined
+
+/** The same, read again only when the timetable or the list of calendars changed. */
+export function readTimetable(): StudentTimetable {
+  revision ??= trackTableChanges([calendarEvents, userCalendars])
+  const now = revision()
+  if (known?.revision !== now)
+    known = { revision: now, timetable: loadTimetable() }
+  return known.timetable
+}

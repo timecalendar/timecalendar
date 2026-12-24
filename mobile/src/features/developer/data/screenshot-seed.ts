@@ -2,16 +2,16 @@ import { setScreenshotClockOverride } from "@/config/screenshot-mode"
 import { isDevVariant } from "@/config/variant"
 import {
   calendarEvents,
-  checklistItems,
   db,
-  personalEvents,
+  newId,
   resetBackendDatabase,
-  userCalendars,
+  writeDeviceData,
 } from "@/db"
 import {
   CHANGELOG_VERSION,
   setChangelogSeenVersion,
 } from "@/features/changelog"
+import { importTasks } from "@/features/event-checklists/data"
 import {
   setCalendarView,
   setCalendarZoomPixelsPerHour,
@@ -53,26 +53,33 @@ export async function seedScreenshotShowcase({
 
   resetBackendDatabase()
   db.transaction((tx) => {
-    if (dataset.calendars.length > 0) {
-      tx.insert(userCalendars)
-        .values([...dataset.calendars])
-        .run()
-    }
     if (dataset.events.length > 0) {
       tx.insert(calendarEvents)
         .values([...dataset.events])
         .run()
     }
-    if (dataset.personalEvents.length > 0) {
-      tx.insert(personalEvents)
-        .values([...dataset.personalEvents])
-        .run()
-    }
-    if (dataset.checklistItems.length > 0) {
-      tx.insert(checklistItems)
-        .values([...dataset.checklistItems])
-        .run()
-    }
+    writeDeviceData(
+      dataset.calendars.map((calendar) => ({
+        do: "create",
+        kind: "calendar",
+        record: newId(),
+        fields: { name: calendar.name, visible: true },
+        calendar,
+      })),
+      { tx },
+    )
+    importTasks(
+      tx,
+      dataset.checklistItems.map((task) => ({
+        uuid: task.uuid,
+        eventUid: task.eventUid,
+        text: task.content,
+        done: task.isChecked,
+        order: task.order,
+        createdAt: task.createdAt ?? null,
+        updatedAt: task.updatedAt ?? null,
+      })),
+    )
   })
 
   remove(STORAGE_KEYS.hiddenEvents)

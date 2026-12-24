@@ -2,7 +2,7 @@
 kind: ticket
 id: T45
 epic: E04
-status: planned
+status: in-progress
 traces-to: [P01, P02, P05, P06, D02, D03, D08]
 depends-on: [T50, T11]
 size: L
@@ -23,6 +23,7 @@ The website has the storage of the sync engine in two forms: a database of its o
 - Sign-out clears the rows, then removes the account's database, with what this browser had given to the account, the block of the old version included. The other tabs are told: they empty their memory, let go of the database and show the signed-out page.
 - Each call names the account of the data on screen. On `OTHER_ACCOUNT` the tab empties itself.
 - Forms keep what is typed when data arrives.
+- The third form of `owner`, `{ "classId" }` ([design.md](../../design.md)), is stored and sent back as it came.
 - Before the first row is sent or received, subjects saved under a title cut at 300 characters are copied, in one
   transaction, to every whole title that starts the same, from refreshed timetables only. Rows without a match are kept.
   The function that makes the key changes in the same release, with a new version of the database.

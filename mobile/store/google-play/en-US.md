@@ -29,7 +29,7 @@ Make it yours
 
 Private by design
 • No account, no ads, no advertising tracking
-• Your personal events, checklists and preferences stay on your device
+• Your personal events and checklists stay on your device
 
 Questions or a school to add? Help is at https://timecalendar.app/support/en, or write to hello@timecalendar.app.
 

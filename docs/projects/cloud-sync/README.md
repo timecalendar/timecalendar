@@ -25,25 +25,27 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 - Roadmap: `approved`, 4 epics and 44 tickets
 - Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
 - Merged: T03, T04 and T08. In delivery: T05, with [Before version 4](../v4-launch/README.md), and T11
-- Setup in the consoles and the platform repository: in progress in a thread of its own. Only T39 waits for all of it
+- Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
+  for all of it
 
 ## Delivery
 
-Four threads on T3 Code, each with its own receipt. [roadmap.md](roadmap.md) has the order, the owner of each shared file and the
-reviews.
+Four threads on T3 Code write the code, each with its own receipt. A fifth one, with the owner, does everything that touches the
+real world. [roadmap.md](roadmap.md#parallel-work) has the order, the owner of each shared file, the hand-over and the reviews.
 
 | Thread | Tickets, in order | Agents at most | Receipt |
 | --- | --- | --- | --- |
 | Engine and server | T50, T51, then T19, T42, T20, T16, T17, T21, T36, then T54 | 3 | `delivery/server.md` |
 | Phone | T52, T58, then T09, T10, T43, T25, T26, T27, T28, T29, T30, then T55, T56, T40 | 4 | `delivery/phone.md` |
 | Website, the thread "Web parity" | T11, then T12, T13, T34, T44, T45, T48, then T14, then T57 | 3 | [delivery-receipt.md](delivery-receipt.md) |
-| Login, operations, texts | T53, then T22, T02, T49, T35, T37, then T39 | 2 | `delivery/operations.md` |
+| Login, operations, texts | T53, then T22, T02, T49, T35, T37 | 2 | `delivery/operations.md` |
+| Sign-in setup, with the owner | The [setup](roadmap.md#setup-before-delivery), what the other threads hand over, then T39 | 1 | `delivery/setup.md` |
 
 T05 stays with the thread of [Before version 4](../v4-launch/README.md).
 
 **The mandate** is `auto until the end` for these tickets. It covers merges to `main` and what they start by themselves: preprod and
 the preview app. It does not cover production deploys, store builds, spending, secrets, external publication, mailboxes or
-production data. Each of these is asked to the owner.
+production data. The building threads never do or ask any of these. The setup thread asks the owner for each one.
 
 **Every merge leaves a working app.** The preview app and preprod receive each merge at once. No unfinished screen is visible after
 any single merge. Accounts stay hidden everywhere, preprod included, until T39 turns them on there.
@@ -85,6 +87,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - D10: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D10-privacy-deletion-retention.md` body sha256 `acf2982c15a9`
+- D10, the sentence about age stands in the privacy policy and not on the sign-up page: asked by the owner, 2026-12-24,
+  after trying the sign-in pages on a phone; passed on by the thread "Sign-in setup", pages changed in #776
 - D11: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D11-restore-pause-versions.md` body sha256 `8446fad9bd96`
@@ -146,6 +150,9 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   was to start the delivery threads "in auto until the end mode, and still ask you before any production deploy". The answer:
   "just rework on the roadmap before", with the computer left on for the night. This thread reads it as: the roadmap
   first, then the start. The owner can stop it with one word
+- Roadmap, amendment (four threads write code only, the setup thread alone touches production, secrets and the shared login
+  server, and delivers T39): approved by human (owner), 2026-12-24; T3 Code thread "Local vs. Cloud Sync": "can we do that all
+  in the sign in setup? so agents write code only"
 - Roadmap, with 4 epics and 44 tickets built in parallel before 4.0.0: approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-gate-parallel-roadmap-r1, round 1),
   2026-12-24, verdict `approve_with_edits`,
@@ -183,6 +190,17 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   the edits in the commits after it
 - How the edit about sign-in on preprod is applied: the sign-in code of the phone, the website and the pages has one review
   together (R7), and T39 turns preprod on after it. Decided by the planning thread, 2026-12-24, inside the advisor's edit
+- D07, design and roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
+- D04, D08, `screens.md` and `design.md`, amendment (one account at a time in a browser): approved by advisor (Claude Opus 5.6
+  xhigh, task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`, all required edits
+  applied; mandate: "auto until the end"; evidence: review R6, round 2, in the [receipt](delivery-receipt.md)
+- `screens.md`, amendment (sentences of the website that were missing): written by advisor (Claude Opus 5.6 xhigh, one round),
+  2026-12-24, applied word for word; mandate: "auto until the end"; evidence #784
+- Sessions of the website in a small Valkey of their own, one for each environment, instead of the shared one: decided by
+  advisor (Claude Opus 5.6 xhigh, one round), 2026-12-24; mandate: "auto until the end". The website must not hold the password
+  of the production queues
 
 ## Owner constraints
 
@@ -210,6 +228,7 @@ Answered on 2026-12-24, in the same thread:
 12. Fewer tickets, more of them at the same time, and tickets whose work is to join what was built in parallel.
 13. One code review for a few tickets is enough.
 14. The login address, the sender and Cloudflare R2 are confirmed.
+15. The building threads write code only. Production and secrets are handled in one place, the setup thread.
 
 Working instruction, same date: research runs until 04:00 UTC on 2026-12-23 before any planning
 gate starts, and the research folder keeps plenty of material documentation.

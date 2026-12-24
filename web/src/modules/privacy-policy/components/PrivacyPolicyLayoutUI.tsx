@@ -11,11 +11,20 @@ import { DocumentLayout } from "@/components/layouts/DocumentLayout"
 
 export type PrivacyPolicyLayoutUIProps = PropsWithChildren<{
   lang: PrivacyPolicyLanguage
+  /** The day the texts about the account appeared, "2027-01-31", or empty. */
+  accountTextsDate: string
 }>
+
+const longDate = (day: string, lang: PrivacyPolicyLanguage) =>
+  new Intl.DateTimeFormat(lang === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(day))
 
 /** The privacy policy's document frame: title, date, language switch, store badges. */
 export function PrivacyPolicyLayoutUI({
   lang,
+  accountTextsDate,
   children,
 }: PrivacyPolicyLayoutUIProps) {
   const { t } = useTranslation("privacyPolicy", { lng: lang })
@@ -27,7 +36,9 @@ export function PrivacyPolicyLayoutUI({
       title={t("layout.title")}
       intro={
         <Typography variant="body2" component="p" sx={{ color: "fg.subtle" }}>
-          {t("layout.updated")}
+          {accountTextsDate
+            ? t("layout.updatedOn", { date: longDate(accountTextsDate, lang) })
+            : t("layout.updated")}
         </Typography>
       }
       switchTo={{

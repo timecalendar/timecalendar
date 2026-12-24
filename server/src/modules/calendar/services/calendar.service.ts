@@ -2,6 +2,10 @@ import { Injectable } from "@nestjs/common"
 import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
+import {
+  CalendarStatus,
+  CalendarStatusEnum,
+} from "modules/calendar/models/dto/calendar-status.dto"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
 import {
   CalendarRepository,
@@ -80,6 +84,20 @@ const serializeCalendarWithRawEvents = (
   return JSON.stringify({ calendar, events: rawEvents })
 }
 
+/** One status per distinct token, in the order of the request. */
+const buildStatuses = (
+  tokens: string[],
+  found: CalendarSyncMetadataRow[],
+): CalendarStatus[] => {
+  const foundTokens = new Set(found.map((row) => row.token))
+  return [...new Set(tokens)].map((token) => ({
+    token,
+    status: foundTokens.has(token)
+      ? CalendarStatusEnum.FOUND
+      : CalendarStatusEnum.NOT_FOUND,
+  }))
+}
+
 @Injectable()
 export class CalendarService {
   private readonly calendarJsonCache = new ByteLruCache<
@@ -96,7 +114,6 @@ export class CalendarService {
     maxEntries: MAX_BATCH_CACHE_ENTRIES,
     maxBytes: MAX_BATCH_CACHE_BYTES,
   })
-  private cacheEvictionGeneration = 0
 
   constructor(
     private readonly repository: CalendarRepository,
@@ -113,26 +130,6 @@ export class CalendarService {
     name: string,
   ): Promise<CalendarForPublic> {
     return this.repository.renameByToken(token, name)
-  }
-
-  async deleteCalendar(token: string): Promise<void> {
-    const deletedId = await this.repository.deleteByToken(token)
-    if (deletedId) {
-      this.evictFromCache(deletedId)
-    }
-  }
-
-  getCacheEvictionGeneration(): number {
-    return this.cacheEvictionGeneration
-  }
-
-  evictFromCache(calendarId: string): void {
-    this.cacheEvictionGeneration += 1
-    this.calendarJsonCache.delete(calendarId)
-    const tokenPrefix = `${calendarId}:`
-    this.batchResponseCache.deleteMatching(
-      (key) => key.startsWith(tokenPrefix) || key.includes(`,${tokenPrefix}`),
-    )
   }
 
   async findCalendarsForPublic(
@@ -158,7 +155,9 @@ export class CalendarService {
   }
 
   /**
-   * High-throughput serialized read path for `POST /calendars/sync`.
+   * High-throughput serialized read path of the two calendar sync routes. The
+   * body is the bare array of `POST /calendars/sync`, or with `withStatuses`
+   * the object of `POST /v1/calendars/sync`.
    *
    * Uses live PostgreSQL `(ctid, xmin)` tuple versions from `metadataRows` to
    * serve strongly-consistent cached JSON + lazily async-gzipped payloads
@@ -169,19 +168,28 @@ export class CalendarService {
     tokens: string[],
     options: {
       preloadedMetadata?: CalendarSyncMetadataRow[]
-      evictionGeneration?: number
       wantsGzip?: boolean
+      withStatuses?: boolean
     } = {},
   ): Promise<SerializedCalendarsPayload> {
     const wantsGzip = options.wantsGzip ?? false
-    const generationAtRead =
-      options.evictionGeneration ?? this.cacheEvictionGeneration
-    const metadata =
+    const found =
       options.preloadedMetadata ??
       (await this.repository.findMetadataForSync(tokens))
 
+    const statuses = options.withStatuses
+      ? JSON.stringify(buildStatuses(tokens, found))
+      : undefined
+
+    // A calendar whose classes were never saved: an answer without events would
+    // clear the timetable on the device. The bare array has no other way to say
+    // that the calendar exists, so it keeps sending it empty.
+    const metadata = options.withStatuses
+      ? found.filter((row) => row.contentCtid !== null)
+      : found
+
     if (metadata.length === 0) {
-      return this.getOrBuildBatch("EMPTY", [], wantsGzip, generationAtRead)
+      return this.getOrBuildBatch("EMPTY", [], statuses, wantsGzip)
     }
 
     const fingerprints = new Array<string>(metadata.length)
@@ -204,21 +212,31 @@ export class CalendarService {
       }
     }
 
-    const batchKey = fingerprints.join(",")
-    if (missedIds.length === 0) {
-      const cachedBatch = this.batchResponseCache.get(batchKey)
-      if (cachedBatch) {
-        return this.resolveBatchEncoding(
-          batchKey,
-          cachedBatch,
-          wantsGzip,
-          generationAtRead,
-        )
-      }
-    } else {
+    if (missedIds.length > 0) {
       const rawRows =
         await this.repository.findRawContentAndSubjectsByIds(missedIds)
       const byId = new Map(rawRows.map((r) => [r.calendarId, r]))
+
+      // A calendar deleted since the metadata was read has lost its content
+      // row. Leave it out: an answer without events would clear the timetable
+      // on the device.
+      const stillThere = metadata.filter(
+        (row, i) =>
+          chunks[i] !== undefined ||
+          row.contentCtid === null ||
+          byId.has(row.id),
+      )
+      if (stillThere.length < metadata.length) {
+        const kept = new Set(stillThere.map(({ id }) => id))
+        const missing = metadata.flatMap(({ id }) => (kept.has(id) ? [] : [id]))
+        if ((await this.repository.findByIds(missing)).length > 0) {
+          throw new Error("A calendar lost its classes while it was read")
+        }
+        return this.findCalendarsForPublicSerialized(tokens, {
+          ...options,
+          preloadedMetadata: found.filter(({ id }) => !missing.includes(id)),
+        })
+      }
 
       for (let m = 0; m < missedIndices.length; m++) {
         const idx = missedIndices[m]
@@ -230,58 +248,56 @@ export class CalendarService {
           raw?.subjects ?? [],
         )
         chunks[idx] = json
-        if (this.cacheEvictionGeneration === generationAtRead) {
-          const fp = buildCalendarFingerprint(row)
-          this.calendarJsonCache.set(
-            row.id,
-            { fingerprint: fp, json },
-            Buffer.byteLength(json, "utf8"),
-          )
-        }
+        this.calendarJsonCache.set(
+          row.id,
+          { fingerprint: buildCalendarFingerprint(row), json },
+          Buffer.byteLength(json, "utf8"),
+        )
       }
     }
 
-    return this.getOrBuildBatch(batchKey, chunks, wantsGzip, generationAtRead)
+    return this.getOrBuildBatch(
+      fingerprints.join(","),
+      chunks,
+      statuses,
+      wantsGzip,
+    )
   }
 
   private async getOrBuildBatch(
-    batchKey: string,
+    calendarsKey: string,
     chunks: string[],
+    statuses: string | undefined,
     wantsGzip: boolean,
-    generationAtRead = this.cacheEvictionGeneration,
   ): Promise<SerializedCalendarsPayload> {
+    const batchKey =
+      statuses === undefined ? calendarsKey : `${calendarsKey}|${statuses}`
     let entry = this.batchResponseCache.get(batchKey)
     if (!entry) {
-      const jsonString = chunks.length === 0 ? "[]" : `[${chunks.join(",")}]`
-      const jsonBuffer = Buffer.from(jsonString, "utf8")
+      const calendars = `[${chunks.join(",")}]`
+      const jsonBuffer = Buffer.from(
+        statuses === undefined
+          ? calendars
+          : `{"calendars":${calendars},"statuses":${statuses}}`,
+        "utf8",
+      )
       entry = { jsonBuffer }
-      if (this.cacheEvictionGeneration === generationAtRead) {
-        this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
-      }
+      this.batchResponseCache.set(batchKey, entry, jsonBuffer.byteLength)
     }
-    return this.resolveBatchEncoding(
-      batchKey,
-      entry,
-      wantsGzip,
-      generationAtRead,
-    )
+    return this.resolveBatchEncoding(batchKey, entry, wantsGzip)
   }
 
   private async resolveBatchEncoding(
     batchKey: string,
     entry: CachedBatchEntry,
     wantsGzip: boolean,
-    generationAtRead = this.cacheEvictionGeneration,
   ): Promise<SerializedCalendarsPayload> {
     if (!wantsGzip) {
       return { body: entry.jsonBuffer, gzipped: false }
     }
     if (!entry.gzipBuffer) {
       const gzipBuffer = await gzipFastAsync(entry.jsonBuffer)
-      if (
-        this.cacheEvictionGeneration === generationAtRead &&
-        this.batchResponseCache.get(batchKey) === entry
-      ) {
+      if (this.batchResponseCache.get(batchKey) === entry) {
         entry.gzipBuffer = gzipBuffer
         this.batchResponseCache.set(
           batchKey,

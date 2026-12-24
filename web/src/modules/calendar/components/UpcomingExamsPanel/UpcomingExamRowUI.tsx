@@ -23,10 +23,11 @@ export type UpcomingExamRowUIProps = {
   event: WorkspaceEvent
   now: Date
   onOpen: () => void
-  onDismiss: () => void
+  /** Absent when the exam cannot be dismissed. */
+  onDismiss?: () => void
 }
 
-/** One upcoming exam: countdown, title and date, and a dismiss button. */
+/** One upcoming exam: countdown, title and date, and its dismiss button. */
 export function UpcomingExamRowUI({
   event,
   now,
@@ -107,16 +108,18 @@ export function UpcomingExamRowUI({
           {format(start, "EEE d MMM 'à' HH:mm", { locale: fr })}
         </Typography>
       </ButtonBase>
-      <Tooltip title={t("exams.notAnExam")}>
-        <IconButton
-          size="small"
-          aria-label={t("exams.removeLabel", { title: event.title })}
-          onClick={onDismiss}
-          sx={{ color: "text.secondary" }}
-        >
-          <CloseRounded sx={{ fontSize: 15 }} />
-        </IconButton>
-      </Tooltip>
+      {onDismiss && (
+        <Tooltip title={t("exams.notAnExam")}>
+          <IconButton
+            size="small"
+            aria-label={t("exams.removeLabel", { title: event.title })}
+            onClick={onDismiss}
+            sx={{ color: "text.secondary" }}
+          >
+            <CloseRounded sx={{ fontSize: 15 }} />
+          </IconButton>
+        </Tooltip>
+      )}
     </Box>
   )
 }

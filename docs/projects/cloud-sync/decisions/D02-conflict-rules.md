@@ -42,14 +42,20 @@ starts.
 - `at`: the time shown by the device when the student edited. The request adds `sentAt`, the time shown when it is
   sent. The server uses only the difference, the age of the change, so a clock that is wrong but steady has no
   effect.
-- `seen`: the account counter the device had reached at that moment, or the version of its own last accepted change to
-  that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
+- `seen`: the account counter up to which the device had read everything at that moment, or the version of its own last
+  accepted change to that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
   version. A device that had seen a value, or had written it itself, always replaces it, whatever the clocks say.
+
+**What counts as seen, for one field of one record.** The server takes the highest of `seen` and the versions really written on
+that field by the edits this change replaces, and by the changes before it in the same request, new or repeated. An edit answered
+`older`, a field that lost in a creation, and an id known only because another change replaced it wrote nothing: they do not
+count. An edit never names a waiting creation among those it replaces: the creation comes first in the same request.
+A deletion compares each text in the same way, so the student's own text never counts as unseen.
 
 ```ts
 // typed: when the change was made, in server time. A repair has no time, so it only fills.
 const typed = change.at === null ? 0 : Math.min(now, now - (request.sentAt - change.at))
-const newerHere = stored !== undefined && stored.version > change.seen
+const newerHere = stored !== undefined && stored.version > seenOfField(change)
 if (newerHere && (change.at === null || stored.typed > typed)) return "older"
 save({ value, typed: Math.max(typed, (stored?.typed ?? -1) + 1), version: ++account.version })
 ```
@@ -69,8 +75,12 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 
 So the device where the text was typed offers it, whichever way it happened. After 30 days only the first row of the
 table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
-new ids computed from the old ones. Two devices that both restore therefore write the same item, and a device that
-receives it closes its own line.
+new ids computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
+so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
+offers exists there.
+
+**An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
+all. A task deleted for itself is offered alone.
 
 **Other rules**
 
@@ -90,13 +100,23 @@ receives it closes its own line.
 1. The same field of the same item is changed on two devices before they sync: the earlier change is replaced
    without a message.
 2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, or when
-   the two changes are so close that the delay of the network is longer than the gap between them.
+   the two changes are so close that the delay of the network is longer than the gap between them. Two rare cases do the
+   same to a later change that had seen the earlier one. (a) The account accepted the earlier change, but the device
+   never got the answer. That device, or a copy of it, sends the change again more than 180 days later, when the server
+   has forgotten its id. A clock was also changed, or the two changes are closer than the delay of the network. (b) A new
+   item was edited before the account had it. The account received the creation with the edited value in one request, and
+   the edit itself in a later one. Another device replaced the value in between, and the clock of the first device was
+   changed before it sent the edit.
 3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
    restore command was forgotten, a value written since the restore can also be replaced.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
+7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
+   stays. If the two links were different, the second is lost.
+8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
+   not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -133,3 +153,12 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D02-conflict-rules.md` body sha256 `b4a5074b3572`
+- D02, amendment (only an edit that wrote the field counts as seen, and an event is offered with all its tasks): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D02, amendment (a seventh loss, two links for one missing calendar): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- D02, amendment (two rare cases of the second loss, an eighth loss, and what `seen` counts): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780

@@ -127,6 +127,11 @@ const storageBackendImportPatterns = [
     message: "Use the @/db seam — expo-sqlite is imported only inside src/db/.",
   },
   {
+    regex: "^expo-secure-store($|/)",
+    message:
+      "Use the @/storage/secure seam: it says what happens to each secret when the student removes the data of the phone.",
+  },
+  {
     regex: "^drizzle-orm($|/)",
     message: "Use the @/db seam — drizzle-orm is imported only inside src/db/.",
   },
@@ -397,7 +402,7 @@ const restrictedGlobals = [
   {
     name: "fetch",
     message:
-      "All HTTP goes through the generated client; only src/api/mutator.ts may call fetch.",
+      "All HTTP goes through the generated client; only src/api/mutator.ts, and src/api/login-server.ts for the login server, may call fetch.",
   },
 ]
 
@@ -733,9 +738,9 @@ export default defineConfig({
       ["src/design/gallery/**", "**/*.gallery.tsx", "**/*.test.{ts,tsx}"],
     ),
     {
-      // "off" exempts mutator.ts from EVERY restricted global, not just fetch.
+      // "off" exempts these files from EVERY restricted global, not just fetch.
       // If restrictedGlobals ever grows past fetch, re-list the others here.
-      files: ["src/api/mutator.ts"],
+      files: ["src/api/mutator.ts", "src/api/login-server.ts"],
       rules: { "no-restricted-globals": "off" },
     },
     {
@@ -746,7 +751,12 @@ export default defineConfig({
     // expo-sqlite / drizzle-orm. The real-SQLite repository harness builds a
     // Drizzle database for tests, so it reaches drizzle-orm directly too.
     importsBlock(
-      ["src/storage/**", "src/db/**", "src/test-support/drizzle-sqlite.ts"],
+      [
+        "src/storage/**",
+        "src/db/**",
+        "src/test-support/app-database.ts",
+        "src/test-support/drizzle-sqlite.ts",
+      ],
       restrictedImports([], { banStorageBackends: false }),
     ),
     // The app shell and the chrome seam reach each other by path.

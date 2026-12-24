@@ -24,9 +24,12 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "record:installed-version": "jest --runInBand --testRegex installed-versions/record.ts --forceExit",
     "app:tsnode": "ts-node -r tsconfig-paths/register -r dotenv/config",
     "generate:openapi": "npm run build && NODE_ENV=test node dist/generate-openapi.js",
     "typeorm": "npm run app:tsnode ./node_modules/typeorm/cli -- -d src/data-source.ts",
+    "calendar:delete": "node -r dotenv/config dist/scripts/delete-calendar.js",
+    "accounts:replay-deletions": "node -r dotenv/config dist/scripts/replay-deletions.js",
     "db:seed": "npm run app:tsnode ./src/scripts/seed-database.ts",
     "db:init": "npm run app:tsnode ./src/scripts/seed-database.ts -- --drop",
     "db:migrate": "npm run typeorm migration:run",
@@ -48,6 +51,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.133",
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@bull-board/api": "^9.14.0",
     "@bull-board/express": "^9.14.0",
     "@golevelup/ts-jest": "^3.0.0",
@@ -63,6 +67,7 @@
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/terminus": "^11.1.1",
     "@nestjs/testing": "^11.2.12",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
     "@openfeature/core": "^1.12.0",
     "@openfeature/nestjs-sdk": "^0.2.7",
@@ -111,6 +116,7 @@
     "ioredis": "^5.11.1",
     "jest": "^30.5.2",
     "jest-junit": "^17.0.0",
+    "jose": "^6.3.1",
     "lint-staged": "^17.7.0",
     "lodash": "^4.17.21",
     "nanoid": "^3.3.6",
@@ -144,6 +150,7 @@
     "rootDir": "src",
     "testRegex": ".*\\.(spec|test)\\.ts$",
     "transform": {
+      "/client-core/.+\\.ts$": "./test-utils/client-core-transform.js",
       "^.+\\.ts$": "ts-jest",
       "^.+\\.m?js$": [
         "babel-jest",
@@ -162,7 +169,7 @@
       ]
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@workflow)/)(?!.*/node_modules/)"
+      "/node_modules/(?!(msw|@mswjs|@bundled-es-modules|@open-draft|headers-polyfill|rettime|until-async|ai|@ai-sdk|@workflow|jose)/)(?!.*/node_modules/)"
     ],
     "moduleNameMapper": {
       "^zod/v4/locales/(.*)\\.js$": "zod/v4/locales/$1.cjs"
@@ -189,6 +196,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.17",
     "@babel/preset-env": "^7.29.17",
+    "ajv": "^8.20.0",
     "babel-jest": "^30.5.2",
     "eslint": "^9.39.5",
     "msw": "^2.15.0",

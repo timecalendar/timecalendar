@@ -6,17 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import type { TimetableNavigation } from "../../business/useTimetableNavigation"
-import {
-  createWorkspaceStore,
-  useWorkspaceStore,
-  useWorkspaceTabSync,
-} from "../../store/calendarStore"
-import {
-  EMPTY_WORKSPACE,
-  WORKSPACE_STORAGE_KEY,
-} from "../../store/workspaceReducers"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import type { WorkspaceBackend } from "../../store/workspaceBackend"
+import { applySyncResults } from "../../store/workspaceEdits"
+import { writeWorkspace } from "../../store/workspaceWriter"
+import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
-import type { SyncedCalendar } from "../../types"
+import { makeSynced, openTestWorkspace } from "../../testing/workspace"
 import { WorkspaceToolbar } from "./WorkspaceToolbar"
 
 vi.mock(
@@ -40,31 +36,23 @@ let serverDown = false
 let responseDelay = 0
 let visibility: DocumentVisibilityState = "visible"
 
-const synced = (token: string): SyncedCalendar => ({
-  calendar: {
-    id: `srv-${token}`,
-    token,
-    name: token,
-    schoolId: null,
-    schoolName: null,
-    lastUpdatedAt: null,
-  },
-  events: [],
-})
+const synced = (token: string) => makeSynced(token, token)
 
-function Page() {
-  useWorkspaceTabSync()
+let backend: WorkspaceBackend
+
+function Page({ sidebarOpen = true }) {
   return (
     <WorkspaceToolbar
-      hasCalendars
+      hasTimetable
       mobile={false}
       view="week"
-      sidebarOpen
+      sidebarOpen={sidebarOpen}
       navigation={navigation}
       onToggleSidebar={vi.fn()}
       onChangeView={vi.fn()}
       onShowShortcuts={vi.fn()}
       onSearch={vi.fn()}
+      onNewEvent={vi.fn()}
     />
   )
 }
@@ -113,38 +101,36 @@ const openPage = async () => {
 }
 
 const importSecondCalendar = () =>
-  act(() => {
-    store().actions.addCalendar({ token: "token-two", name: "TD" })
-    store().actions.applySyncResults(
-      [synced("token-two")],
-      new Date().toISOString(),
-    )
-  })
+  act(() =>
+    workspaceActions.addCalendar(
+      { token: "token-two", name: "TD" },
+      { result: synced("token-two"), syncedAt: new Date().toISOString() },
+    ),
+  )
 
-beforeEach(() => {
+beforeEach(async () => {
   // Only the date is false: a request keeps its real timers, and React Query's
   // 15-minute timer never fires.
   vi.useFakeTimers({ toFake: ["Date"], now: START })
   vi.spyOn(document, "visibilityState", "get").mockImplementation(
     () => visibility,
   )
-  localStorage.clear()
-  useWorkspaceStore.setState(EMPTY_WORKSPACE)
+  backend = await openTestWorkspace()
   pointApiAtTestServer()
   requests = []
   serverDown = false
   responseDelay = 0
   visibility = "visible"
   server.use(
-    http.post(`${TEST_API_URL}/calendars/sync`, async ({ request }) => {
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, async ({ request }) => {
       const { tokens } = (await request.json()) as { tokens: string[] }
       requests.push(tokens)
       await delay(responseDelay)
       if (serverDown) return new HttpResponse(null, { status: 503 })
-      return HttpResponse.json(tokens.map(synced))
+      return HttpResponse.json(refreshAnswer(tokens.map(synced)))
     }),
   )
-  store().actions.addCalendar({ token: TOKEN, name: "L3" })
+  await workspaceActions.addCalendar({ token: TOKEN, name: "L3" })
 })
 
 afterEach(() => {
@@ -215,7 +201,7 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
   it("counts an import, which refreshes every calendar", async () => {
     await openPage()
     setMinute(20)
-    importSecondCalendar()
+    await importSecondCalendar()
     await waitFor(() =>
       expect(requests).toEqual([[TOKEN], [TOKEN, "token-two"]]),
     )
@@ -228,7 +214,7 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
     await openPage()
     serverDown = true
     setMinute(20)
-    importSecondCalendar()
+    await importSecondCalendar()
     await findFailure()
     const sent = requests.length
     serverDown = false
@@ -249,13 +235,11 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
   it("counts a success of another tab", async () => {
     await openPage()
     setMinute(16)
-    act(() => {
+    await act(async () => {
       setVisibility("hidden")
-      createWorkspaceStore(localStorage)
-        .getState()
-        .actions.applySyncResults([synced(TOKEN)], new Date().toISOString())
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: WORKSPACE_STORAGE_KEY }),
+      await writeWorkspace(
+        backend,
+        applySyncResults([synced(TOKEN)], new Date().toISOString()),
       )
     })
     await returnAt(17)
@@ -265,14 +249,17 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
   })
 
   it("asks again when the page is opened again", async () => {
-    store().actions.applySyncResults([synced(TOKEN)], new Date().toISOString())
+    await workspaceActions.applySyncResults(
+      [synced(TOKEN)],
+      new Date().toISOString(),
+    )
     setMinute(1)
     await openPage()
     expect(requests).toHaveLength(1)
   })
 
   it("sends nothing without a calendar", async () => {
-    useWorkspaceStore.setState(EMPTY_WORKSPACE)
+    await openTestWorkspace()
     await openPage()
     await returnAt(60)
     expect(requests).toHaveLength(0)
@@ -308,4 +295,17 @@ describe("WorkspaceToolbar: coming back to the tab", () => {
       expect(requests).toHaveLength(expected)
     },
   )
+})
+
+it("says that a calendar is missing while the panel that tells it is closed", async () => {
+  await workspaceActions.applySyncResults([], new Date().toISOString(), [TOKEN])
+  server.use(
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+      HttpResponse.json(refreshAnswer([], [TOKEN])),
+    ),
+  )
+  const label = /^Afficher le panneau latéral \(un calendrier/
+  renderWithProviders(<Page sidebarOpen={false} />, { route: "/" })
+  expect(await screen.findByRole("button", { name: label })).toBeVisible()
+  await settled()
 })

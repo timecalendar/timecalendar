@@ -1,0 +1,65 @@
+import { router } from "expo-router"
+import { useTranslation } from "react-i18next"
+
+import { ListCell, ListRow, ListSection } from "@/design"
+import { useAccount } from "@/features/account/data"
+import { getJoining, useJoiningState } from "@/features/account/data/joining"
+import { accountPart } from "@/features/account/ui/account-part"
+import { FailureMessage } from "@/features/account/ui/joining/failure"
+import { DEVICE_KIND, useDeviceName } from "@/features/account/ui/shared/device"
+
+/** The sheet was closed after the answer: the row opens it again. */
+function Joining() {
+  const { t } = useTranslation()
+  const { client } = useAccount()
+  const { step } = useJoiningState(getJoining(client))
+  const device = useDeviceName()
+  return (
+    <ListSection>
+      <ListRow
+        label={
+          // The question changed after the answer: the student has to read it.
+          step === "ask"
+            ? t("account.joining.title.add", { device })
+            : t("account.joining.onItsWay")
+        }
+        href="/account/joining"
+        trailing="chevron"
+        testID="account-joining"
+      />
+    </ListSection>
+  )
+}
+
+/** The sheet shows its own failures. This one came after it was closed. */
+function JoiningFailedAfterClose() {
+  const { client } = useAccount()
+  const joining = getJoining(client)
+  const state = useJoiningState(joining)
+  if (state.step !== "failed" || !state.isAfterClose) return null
+  return (
+    <ListSection>
+      <ListCell testID="account-joining-failed">
+        <FailureMessage
+          presentation="inline"
+          reason={state.reason}
+          device={DEVICE_KIND}
+          onRetry={() => {
+            joining.retry()
+            router.push("/account/joining")
+          }}
+          onClose={joining.leave}
+        />
+      </ListCell>
+    </ListSection>
+  )
+}
+
+export const joiningPart = accountPart("joining", ["joining"], Joining)
+
+export const joiningFailedPart = accountPart(
+  "joiningFailed",
+  // Where a failed joining leaves the phone.
+  ["signedOut", "accountDeleted", "sessionEnded", "notStarted"],
+  JoiningFailedAfterClose,
+)

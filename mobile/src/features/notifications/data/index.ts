@@ -12,6 +12,7 @@ export {
   useNotificationPermissionStatus,
 } from "./permission"
 export { useNotificationSyncRuntime } from "./registration"
+export { rememberRegistrationToEnd } from "./registration-to-end"
 export { resetNotificationRuntimeState } from "./runtime-instance"
 export {
   parseNotificationRoute,

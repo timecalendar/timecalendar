@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import type { SxProps, Theme } from "@mui/material/styles"
 import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
+import { TaskCountUI } from "./Tasks/TaskCountUI"
 import { useTranslation } from "react-i18next"
 
 export type CalendarEventTileUIProps = {
@@ -77,6 +78,7 @@ const tileSx: SxProps<Theme> = [
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
     },
+    "&[data-allday='true'] .tc-tile-tasks": { flexShrink: 0 },
     "& .tc-tile-badge": {
       display: "inline-block",
       marginInlineEnd: "4px",
@@ -128,6 +130,11 @@ export function CalendarEventTileUI({
         {flag && <span className="tc-tile-badge">{flag}</span>}
         {event.title}
       </div>
+      {event.taskCount && (
+        <div className="tc-tile-meta tc-tile-tasks">
+          <TaskCountUI count={event.taskCount} />
+        </div>
+      )}
       {!allDay && (
         <div className="tc-tile-meta">
           {timeText}

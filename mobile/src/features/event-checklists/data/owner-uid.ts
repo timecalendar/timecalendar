@@ -5,9 +5,9 @@ import { checklistItems, sql } from "@/db"
 // event uid matches on the TRIMMED column, so a padded item still belongs to
 // the event the decoder (which trims ids) renders as "pers-1". Writes target
 // items by `uuid`, so they reach a padded row unchanged.
-const UID_PADDING = " \t\n\r"
+export const ID_PADDING = " \t\n\r"
 
 /** `checklist_items.event_uid` with legacy padding stripped, for predicates. */
 export function trimmedChecklistEventUid() {
-  return sql<string>`trim(${checklistItems.eventUid}, ${UID_PADDING})`
+  return sql<string>`trim(${checklistItems.eventUid}, ${ID_PADDING})`
 }

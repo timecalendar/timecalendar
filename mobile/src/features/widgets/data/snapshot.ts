@@ -11,9 +11,10 @@
 // events are filtered at that seam, never re-implemented downstream). The
 // builder only selects, caps and projects.
 
+import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
+
 import {
   type CalendarEvent,
-  type ExamOverridesInput,
   isExamCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"

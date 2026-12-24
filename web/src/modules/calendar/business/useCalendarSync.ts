@@ -3,15 +3,27 @@ import {
   type CalendarSyncHistory,
   useCalendarSyncQuery,
 } from "../data/queries/calendars"
-import { useWorkspaceActions, useWorkspaceStore } from "../store/calendarStore"
+import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import type { WorkspaceState } from "../types"
 import { isRefreshDue } from "./calendarFreshness"
+
+/**
+ * When the timetable that this page shows was fetched, for each calendar. The
+ * date of the calendar itself can be newer: another tab writes it even when its
+ * timetable does not fit in the storage.
+ */
+const shownTimetables = ({
+  calendars,
+  eventCache,
+}: Pick<WorkspaceState, "calendars" | "eventCache">) =>
+  calendars.map(({ token }) => ({ lastSyncedAt: eventCache[token]?.syncedAt }))
 
 // The store is read when the event happens, so a success that another tab just
 // wrote counts too.
 const refreshesOnReturn = (history: CalendarSyncHistory) =>
   isRefreshDue({
     ...history,
-    calendars: useWorkspaceStore.getState().calendars,
+    calendars: shownTimetables(useWorkspaceStore.getState()),
   })
 
 /**
@@ -22,25 +34,31 @@ const refreshesOnReturn = (history: CalendarSyncHistory) =>
  */
 export function useCalendarSync() {
   const calendars = useWorkspaceStore((state) => state.calendars)
-  const { applySyncResults } = useWorkspaceActions()
+  const eventCache = useWorkspaceStore((state) => state.eventCache)
   const tokens = useMemo(
-    () => [...new Set(calendars.map((c) => c.token))].sort(),
+    // One that the server no longer has can be without a token.
+    () => [...new Set(calendars.flatMap((c) => c.token || []))].sort(),
     [calendars],
   )
 
   const query = useCalendarSyncQuery(tokens, refreshesOnReturn)
 
   useEffect(() => {
-    if (query.data) applySyncResults(query.data.results, query.data.syncedAt)
-  }, [query.data, applySyncResults])
+    if (query.data)
+      void workspaceActions.applySyncResults(
+        query.data.calendars,
+        query.data.syncedAt,
+        query.data.missing,
+      )
+  }, [query.data])
 
   const lastSyncedAt = useMemo(() => {
-    const times = calendars
-      .map((calendar) => calendar.lastSyncedAt)
+    const times = shownTimetables({ calendars, eventCache })
+      .map(({ lastSyncedAt: time }) => time)
       .filter((time): time is string => Boolean(time))
       .sort()
     return times.at(-1) ?? null
-  }, [calendars])
+  }, [calendars, eventCache])
 
   return {
     hasRemoteCalendars: tokens.length > 0,

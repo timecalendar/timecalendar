@@ -21,6 +21,7 @@ On `timecalendar.app/account-deletion`, in French and English, a student reads w
 - Two lengths: 12 hours at most, enforced by our server, or 30 days without use when the student ticks "Rester connecté sur cet ordinateur". The deletion page always uses the first.
 - Calls to the account routes go through our web server, which adds the access token and refreshes it once per session.
 - The page, the confirmation, the Apple step, the result, and what to write to support when sign-in is impossible.
+- The sign-out route names the person of the page that asks (`person`, [design.md](../../design.md)): a stale tab cannot end the session of the next person.
 - Account answers are never stored by the browser or by the edge. Signing out ends the session at the login service too.
 - Without its settings the page only says how to write to support. Until the texts of T35 are live, no page links to it and search engines are told to ignore it. Signing in there starts no account.
 
@@ -44,7 +45,7 @@ QA: required. The page is public. On a local environment.
 
 - `web/src/app/support/`, `privacy-policy/` as models, server side of `web/`
 - [R05](../../research/R05-auth.md) section 11.2, [D08](../../decisions/D08-web-session-and-storage.md)
-- `platform/kubernetes/clusters/do-fra1-cluster01/20-apps/timecalendar-preprod/values.yaml` for Redis, in a pull request of its own that is merged first
+- `platform/kubernetes/clusters/do-fra1-cluster01/20-apps/timecalendar-preprod/values.yaml` for Redis, in a pull request of its own that is handed over to the setup thread. Without this setting the website works as it does today
 
 ## Size and confidence drivers
 

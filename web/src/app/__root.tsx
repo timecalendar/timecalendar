@@ -9,12 +9,14 @@ import {
   HeadContent,
   Scripts,
   createRootRouteWithContext,
+  useRouter,
 } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { Toaster } from "@timecalendar/design/components"
 import fontsCss from "@timecalendar/design/fonts.css?url"
 import { theme } from "@timecalendar/design/theme"
+import { contentPolicy } from "@/lib/content-policy"
 import { publicEnvScript, readPublicEnv, siteUrl } from "@/lib/env"
 import { i18n } from "@/lib/i18n"
 import { LOGO_PATH, seoMeta } from "@/lib/seo"
@@ -32,6 +34,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // is dehydrated into the page and the browser keeps it.
     loader: () => readPublicEnv(),
     staleTime: Infinity,
+    headers: ({ ssr }) => ({
+      "Content-Security-Policy": contentPolicy({
+        nonce: ssr?.nonce ?? "",
+        backendUrl: readPublicEnv().VITE_BACKEND_URL,
+        hotReload: import.meta.env.DEV,
+      }),
+    }),
     head: ({ loaderData }) => ({
       meta: [
         { charSet: "utf-8" },
@@ -68,6 +77,7 @@ const createEmotionCache = () => createCache({ key: "tc" })
 
 function RootShell({ children }: { children: ReactNode }) {
   const { queryClient } = Route.useRouteContext()
+  const { nonce } = useRouter().options.ssr ?? {}
   const [emotionCache] = useState(createEmotionCache)
   return (
     <html lang="fr" suppressHydrationWarning>
@@ -75,7 +85,11 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <InitColorSchemeScript attribute="data" defaultMode={DEFAULT_MODE} />
+        <InitColorSchemeScript
+          attribute="data"
+          defaultMode={DEFAULT_MODE}
+          nonce={nonce}
+        />
         <I18nextProvider i18n={i18n}>
           <CacheProvider value={emotionCache}>
             <ThemeProvider theme={theme} defaultMode={DEFAULT_MODE}>
