@@ -685,12 +685,7 @@ function openModel(seed: number) {
       // It removes at last what it said that it could not. The student heard
       // the number before, or reads it now: without one, nothing is lost.
       const { kept, who } = facts
-      const isRemoved = view(page).kind !== "empty" && owes !== null
-      if (
-        isRemoved &&
-        kept?.person === owes.person &&
-        who?.person !== owes.person
-      ) {
+      if (owes && kept?.person === owes.person && who?.person !== owes.person) {
         losses.push(
           { of: [kept], counted: 0 },
           { of: [kept, ...owes.own], counted: lost },
@@ -1039,6 +1034,7 @@ function openModel(seed: number) {
     const person = pick(PEOPLE)
     const locks = await heldLocks()
     const [inMemory, other] = pages as [Page, Page]
+    await Promise.all([wake(inMemory), wake(other)])
     for (const [page, keep] of [
       [inMemory, false],
       [other, true],

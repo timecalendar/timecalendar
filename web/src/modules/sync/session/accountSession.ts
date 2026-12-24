@@ -612,7 +612,10 @@ function askAbout(
 
   /** The student is still signed in, and this browser keeps that account. */
   const isAsked = async () =>
-    readSignIn() === signIn && (await readKept())?.database === kept.database
+    readSignIn() === signIn &&
+    (await readKept())?.database === kept.database &&
+    // Another page can sign out meanwhile.
+    readSignIn() === signIn
 
   /** What to answer before anything is ended; null once the account is. */
   const endAsRead = async (

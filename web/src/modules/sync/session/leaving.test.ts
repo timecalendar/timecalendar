@@ -10,6 +10,7 @@ import {
   engineOf,
   openTab,
   personOf,
+  removeCookie,
   server,
   signInBrowser,
   sleepAt,
@@ -436,12 +437,7 @@ describe("the question of a page that slept", () => {
   it.each([
     ["the first student is back", () => signInBrowser("A"), "otherAccount"],
     ["B signed in again", () => signInBrowser("B", false), "otherAccount"],
-    [
-      "nobody is signed in any more",
-      () =>
-        void (document.cookie = "__Host-tc_person=; Path=/; Max-Age=0; Secure"),
-      "signedOut",
-    ],
+    ["nobody is signed in any more", removeCookie, "signedOut"],
   ])("goes away when %s", async (_, change, because) => {
     for (const hear of [
       tellTabs,
@@ -473,6 +469,21 @@ describe("the question of a page that slept", () => {
     wakeTabs()
     await pause()
     expect(tab.state().question).toBe(question)
+  })
+
+  it("goes away when another page signs out while this one looks", async () => {
+    const tab = await askB()
+    const { asleep, wake } = sleepAt(tab, isLocal)
+    wakeTabs()
+    await asleep
+    removeCookie()
+    wake()
+    await vi.waitFor(() =>
+      expect(tab.state()).toMatchObject({
+        question: null,
+        left: { because: "signedOut", isCleaned: true },
+      }),
+    )
   })
 
   it("signs nobody out with an old [Cancel]", async () => {
