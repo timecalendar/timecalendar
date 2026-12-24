@@ -339,9 +339,11 @@ function openModel(seed: number) {
   const tell = ({ who, kept }: Facts) =>
     `signed in: ${who?.person ?? "nobody"}, kept: ${kept?.person ?? "nothing"}`
 
-  /** Another page is still removing it. */
+  /** Another page is still removing it, or said that it has to try again. */
   const isUnderWay = (kept: Stay) =>
-    pages.some(({ leaving }) => leaving?.of.includes(kept))
+    pages.some(
+      ({ leaving, owes }) => leaving?.of.includes(kept) || owes === kept.person,
+    )
 
   /** Where the history is, and the clock, when a page begins to load. */
   const now = () => ({ from: history.length - 1, at: Date.now() })

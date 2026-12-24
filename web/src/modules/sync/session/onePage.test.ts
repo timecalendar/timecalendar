@@ -391,6 +391,21 @@ describe("a sign-out", () => {
     expect(await tab.notes()).toEqual(["Of the new sign-in"])
   })
 
+  it("tried again leaves the kept account to a student who came back to it", async () => {
+    const [old, tab] = [await openJoined("A", false), await open()]
+    await tab.signIn("A")
+    await tab.join()
+    refuse(old, isLocal)
+    await old.signOut()
+    expect(old.state().left).toMatchObject({ isCleaned: false })
+    old.onStep(null)
+    await tab.signIn("A")
+    await tab.note("Algo", "Since")
+    await old.cleanLeft()
+    await tab.reload()
+    expect([shows(tab), await tab.notes()]).toEqual(["A", ["Since"]])
+  })
+
   it("counts the edits of the account that this browser keeps for the student", async () => {
     const [inMemory, kept] = [await openJoined("A", false), await open()]
     await kept.signIn("A")
