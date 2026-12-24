@@ -1,6 +1,9 @@
+// First: it must run before any schema is created.
+import "@/lib/zod-setup"
 import { QueryCache, QueryClient } from "@tanstack/react-query"
 import { createRouter } from "@tanstack/react-router"
 import { toast } from "sonner"
+import { createNonce } from "@/lib/content-policy"
 import { getApiErrorMessage } from "@/lib/error-message"
 import { DefaultError } from "@/components/DefaultError"
 import { DefaultNotFound } from "@/components/DefaultNotFound"
@@ -21,6 +24,9 @@ export function getRouter() {
   return createRouter({
     routeTree,
     context: { queryClient },
+    // Marks the inline scripts of this answer; the root route puts the same
+    // nonce in its Content-Security-Policy.
+    ssr: { nonce: createNonce() },
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultNotFoundComponent: DefaultNotFound,
