@@ -2,8 +2,8 @@ import { recall, remember } from "./tabMemory"
 
 /**
  * An error page of Keycloak has no button back to the app that opened it. The
- * address where the app waits is in the first pages of the same sign-in, so it
- * is kept for the error page.
+ * place where the app waits is in the URL of the error page, or in the ones of
+ * the first pages of the same sign-in, so those are kept.
  */
 type ReturnAddress = { redirectUri: string; state: string }
 
@@ -55,6 +55,10 @@ const readReturnAddress = (pageUrl: string): ReturnAddress | undefined => {
     : undefined
 }
 
+/** Often open in another browser than the app, sometimes on a computer. */
+const isEmailLink = (pageUrl: string) =>
+  new URL(pageUrl).pathname.endsWith("/login-actions/action-token")
+
 export const rememberReturnAddress = (pageUrl: string) => {
   const address = readReturnAddress(pageUrl)
   if (address) remember("returnAddress", JSON.stringify(address))
@@ -63,9 +67,11 @@ export const rememberReturnAddress = (pageUrl: string) => {
 /** Tells the app that the sign-in was given up, the way the protocol says it. */
 export const returnToAppUrl = (pageUrl: string) => {
   const stored = recall("returnAddress")
-  if (!stored) return undefined
-  const { redirectUri, state } = JSON.parse(stored) as ReturnAddress
-  if (!isOurApp(redirectUri)) return undefined
+  const address =
+    (isEmailLink(pageUrl) ? undefined : readReturnAddress(pageUrl)) ??
+    (stored ? (JSON.parse(stored) as ReturnAddress) : undefined)
+  if (!address || !isOurApp(address.redirectUri)) return undefined
+  const { redirectUri, state } = address
   const issuer = /^.*\/realms\/[^/?#]+/.exec(pageUrl)?.[0]
   const answer = new URLSearchParams({
     error: "access_denied",

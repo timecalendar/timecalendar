@@ -223,6 +223,13 @@ export const AlreadyLinkedEn: Story = {
   args: { state: "alreadyLinked", language: "en" },
 }
 
+export const OtherStudentFr: Story = {
+  args: { state: "otherStudent", language: "fr" },
+}
+export const OtherStudentEn: Story = {
+  args: { state: "otherStudent", language: "en" },
+}
+
 export const FailedFr: Story = { args: { state: "failed", language: "fr" } }
 export const FailedEn: Story = { args: { state: "failed", language: "en" } }
 

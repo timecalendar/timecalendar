@@ -26,7 +26,8 @@ file (`.jar`) that Keycloak loads.
 - **Pages that the realm never shows** (codes, passkeys, terms) keep the look of
   Keycloakify: see `OtherPage.tsx`. Draw them before you switch such a feature on.
 - **The way back**: a page without a return address from Keycloak uses the one
-  that the app gave at the start, only when it is an address of ours. The app
+  that the app gave at the start, only when it is an address of ours. A dead
+  link of an email gives none: it can be open on another device. The app
   receives `error=access_denied` and must read it as a cancelled sign-in.
 - **The waiting page** reloads itself when the student comes back to it. The
   banner that Keycloak then shows is reworded.

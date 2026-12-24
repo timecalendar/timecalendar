@@ -233,6 +233,13 @@ export const states = {
       text: ["identityProviderAlreadyLinkedMessage", "Google"],
     },
   },
+  otherStudent: {
+    pageId: "error.ftl",
+    message: {
+      type: "error",
+      text: ["differentUserAuthenticated", ADDRESS],
+    },
+  },
   failed: {
     pageId: "error.ftl",
     context: { traceId: "4bf92f3577b34da6a3ce929d0e0e4736" },
