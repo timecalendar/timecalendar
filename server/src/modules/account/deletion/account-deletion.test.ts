@@ -100,6 +100,10 @@ describe("deleting an account", () => {
     await test.db.query(`UPDATE "feature_flag" SET "enabled" = false`)
     await test.db.query(`UPDATE "account" SET "blockedAt" = now()`)
 
+    // The website finds the id of the account this way, then deletes.
+    const state = await test.send("get", "/v1/account", alice)
+    expect(state.status).toBe(200)
+    expect(state.body.account.id).toBe(account)
     const answer = await remove()
 
     expect(answer.body).toEqual({ apple: "skipped" })
