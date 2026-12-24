@@ -195,6 +195,8 @@ jobs:
       # The emulator exists only inside this action's `script`, so the APK install
       # and the e2e run both live here. run_e2e.sh boots the server stack (compose,
       # reusing E2E_SERVER_IMAGE), runs the Maestro flows, and tears down.
+      # A failed run saves an Android bug report (3 minutes at most) with the
+      # Maestro output: a frozen app leaves its native stacks only there.
       - name: Run mobile E2E flows
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -203,7 +205,7 @@ jobs:
           profile: pixel_6
           script: |
             adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
-            ./mobile/e2e/run_e2e.sh --startup-attempts 2
+            ./mobile/e2e/run_e2e.sh --startup-attempts 2 || { timeout -k 5 170 adb bugreport "$HOME/.maestro/tests/android-bugreport.zip"; exit 1; }
 
       - name: Upload Maestro debug output
         if: failure()
