@@ -308,11 +308,12 @@ export class CalendarSyncService {
           calendarId!,
           { events },
           async (manager, previousContent) => {
-            if (isUpdate) {
+            // Without classes before, all of them would be told as new.
+            if (isUpdate && previousContent) {
               await this.detectCalendarChangeService.detectAndLogChanges(
                 manager,
                 calendarId!,
-                previousContent?.events ?? [],
+                previousContent.events,
                 events,
               )
             }

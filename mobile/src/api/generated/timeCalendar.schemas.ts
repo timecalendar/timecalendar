@@ -472,7 +472,7 @@ export interface CalendarStatus {
 }
 
 export interface SyncCalendarsV1Response {
-  /** The calendars that were found. */
+  /** The calendars that were found and whose classes were saved. */
   calendars: CalendarWithContent[]
   /** One status per distinct token, in the order of the request. */
   statuses: CalendarStatus[]

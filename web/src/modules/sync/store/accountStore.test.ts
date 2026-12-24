@@ -517,12 +517,14 @@ describe("a mark on a class", () => {
 })
 
 describe("a subject under a cut title", () => {
-  it("is copied under the whole one as a repair", async () => {
+  const whole = `${"Groupe ".repeat(50)}A`
+  const cut = `${whole.slice(0, 299)}…`
+  const token = "token-one"
+  const key = subjectKeyOf(cut)
+  const events = [makeEventData({ uid: "1", title: whole })]
+  const syncedAt = "2026-12-14T08:00:00.000Z"
+  const openWithNote = async () => {
     const { one } = await openTabs()
-    const whole = `${"Groupe ".repeat(50)}A`
-    const cut = `${whole.slice(0, 299)}…`
-    const token = "token-one"
-    const key = subjectKeyOf(cut)
     await writeWorkspace(screen(one), async (tx) => {
       await tx.add("calendars", {
         id: "calendar-1",
@@ -534,13 +536,14 @@ describe("a subject under a cut title", () => {
       })
       await tx.set("subjects", key, { rawTitle: cut, note: "PC" }, { key })
     })
-    const { queue: before } = await one.storage.read([])
+    const { queue } = await one.storage.read([])
+    return { one, before: queue }
+  }
+
+  it("is copied under the whole one as a repair", async () => {
+    const { one, before } = await openWithNote()
     await writeWorkspace(screen(one), (tx) =>
-      tx.keep("timetables", {
-        token,
-        syncedAt: "2026-12-14T08:00:00.000Z",
-        events: [makeEventData({ uid: "1", title: whole })],
-      }),
+      tx.keep("timetables", { token, syncedAt, events }),
     )
     const { queue, records } = await one.storage.read("all")
     const added = queue.slice(before.length)
@@ -549,5 +552,25 @@ describe("a subject under a cut title", () => {
     expect(
       records.find(({ fields }) => fields.rawTitle === whole),
     ).toMatchObject({ kind: "subject", fields: { note: "PC" } })
+  })
+
+  it("is copied from a timetable that this page only shows", async () => {
+    const { one, before } = await openWithNote()
+    const held = () => ({ [token]: { syncedAt, events } })
+    const added = async () =>
+      (await one.storage.read([])).queue.slice(before.length)
+    await writeWorkspace(screen(one), () => Promise.resolve(), { held })
+    expect(await added()).toMatchObject([{ action: "create", at: null }])
+
+    // What the student does to the copy is an edit, with its time.
+    await writeWorkspace(
+      screen(one),
+      (tx) => tx.set("subjects", subjectKeyOf(whole), { note: "TD" }),
+      { held },
+    )
+    expect(await added()).toMatchObject([
+      { action: "create", at: null },
+      { action: "set", fields: ["note"], at: expect.any(String) as string },
+    ])
   })
 })
