@@ -29,7 +29,7 @@ const lostExam = (title: string, start: string, end: string): LostExam => ({
 /** The section on its page. The button takes the exam off, as the real page does. */
 function Page({ exams }: Pick<Props, "exams">) {
   const { i18n } = useTranslation()
-  const [removed, setRemoved] = useState<readonly string[]>([])
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   return (
     <RootPage surface="grouped" scrollsUnderHeader>
       {({ laneStyle }) => (
@@ -38,8 +38,10 @@ function Page({ exams }: Pick<Props, "exams">) {
           contentContainerStyle={laneStyle}
         >
           <ExamsWithoutClassSection
-            exams={exams.filter(({ key }) => !removed.includes(key))}
-            onRemove={({ key }) => setRemoved((keys) => [...keys, key])}
+            exams={exams.filter(({ key }) => !removed.has(key))}
+            onRemove={({ key }) =>
+              setRemoved((keys) => new Set([...keys, key]))
+            }
             format={{
               now: new Date("2026-12-14T09:00:00Z"),
               locale: resolveLocale(i18n.language),

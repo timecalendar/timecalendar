@@ -38,8 +38,9 @@ import {
 
 // The hub body once there is something to show (states A, B, C, C′):
 // optional filter, then Upcoming exams in its own card (distinct from tasks so
-// checkboxes can actually reach zero), the exams whose class is gone, then each non-empty task bucket card,
-// the tasks without a class, then the folded Completed row, then State B's one-line exam fact.
+// checkboxes can actually reach zero), the exams whose class is gone, then each
+// non-empty task bucket card, the tasks without a class, then the folded
+// Completed row, then State B's one-line exam fact.
 
 export type TaskWithItem = Pick<HubTask, "item">
 
