@@ -1,0 +1,13 @@
+# The name form is still open with NAME in it, whatever happened elsewhere. Save it.
+appId: fr.samuelprak.timecalendar.dev
+---
+- assertVisible:
+    id: "user-calendar-rename-input"
+    text: "${NAME}"
+- tapOn:
+    id: "user-calendar-rename-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "user-calendar-rename-input"
+    timeout: 30000
+- assertVisible: ".*${NAME}.*"
