@@ -217,11 +217,14 @@ address of the calendar. Do not copy the token into a ticket or a message.
 
 ## After restoring the database
 
-A restored copy brings back the accounts that were deleted after it was made. Delete them again **before** the server opens. Each
-deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
+A restored copy brings back the accounts that were deleted after it was made, and it is older than the phones. Repair both **before** the
+server opens, in this order. Remove `UNUSED_LOGINS_CRON` first: step 7 says why. A job that already waits in Redis then does nothing
+either.
+
+Each deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
 
 1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
-   `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`).
+   `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`, `OIDC_ISSUER` and the three `KEYCLOAK_ADMIN_…`).
 2. Count. This changes nothing:
 
    ```sh
@@ -237,11 +240,38 @@ deletion left a small record in the deletions bucket, for 40 days. It is not the
    ```
 
 5. Run the first command again. It must count 0 accounts and 0 deletions to remember.
+6. Give every account a new epoch, so that each device notices the restore and sends what the copy misses. The first command changes
+   nothing and gives a sentence to type back:
 
-It can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
+   ```sh
+   npm run support -- new-epoch
+   npm run support -- new-epoch --confirm "THE SENTENCE"
+   ```
+
+   It first forgets the emails sent about unused accounts, which a student may have answered since the copy was made. The epochs are then
+   one SQL statement: all accounts or none, about 3 seconds for 100,000 accounts. After a stop, type the same sentence again.
+
+7. Count the logins without an account:
+
+   ```sh
+   npm run support -- unused-logins
+   ```
+
+   An account started after the copy was made is missing in it, but its login is still there. The job of unused logins would erase it before
+   the student comes back, 30 days after the login was created. So read "Logins without an account", which counts the recent ones too, and
+   not the line below it, which counts only those the job would erase now.
+
+   Leave `UNUSED_LOGINS_CRON` out when the server opens, and count again each month. Put it back when "Logins without an account" is 0, or
+   at least 90 days after the restore, when the line below it did not fall in the last 30 days. The summer does not count.
+
+8. Start the server.
+
+The replay can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
 it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
 
-The command prints counts, never an id.
+A login whose account is not in the copy can stay after the replay. The job of unused logins erases it once it is back.
+
+The commands print counts, never the id of an account.
 
 ## Installed versions
 
