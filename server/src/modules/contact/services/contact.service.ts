@@ -13,7 +13,11 @@ import {
   type FeedbackProvider,
 } from "modules/contact/providers/feedback-provider"
 import { ContactMetricsService } from "modules/contact/services/contact-metrics.service"
-import { isLoginCode } from "modules/shared/http/login-code"
+import {
+  isLoginCode,
+  LOGIN_CODE,
+  withoutLoginCodes,
+} from "modules/shared/http/login-code"
 import { removeUndefinedValues } from "modules/shared/helpers/remove-undefined-values"
 
 export const CONTACT_UNAVAILABLE_MESSAGE =
@@ -21,8 +25,6 @@ export const CONTACT_UNAVAILABLE_MESSAGE =
 
 /** What the feedback tool reads when a link has no site we can name. */
 export const UNREADABLE_LINK = "unreadable link"
-/** What it reads when the "link" is a code that opens an account. */
-export const LOGIN_CODE = "login code, not kept"
 /** The `error` of a link kept because a student reported it. */
 export const REPORTED_LINK_ERROR = "Reported from the contact form"
 export const REPORTED_LINK_MAX_LENGTH = 2_048
@@ -54,14 +56,15 @@ export class ContactService {
       link && !isLoginCode(link) ? await this.keepLink(link) : undefined
     try {
       await this.feedbackProvider.send({
-        message: message.message,
+        message: withoutLoginCodes(message.message),
         email: message.email,
         name: emailToName(message.email),
         data: removeUndefinedValues({
           schoolId: message.schoolId,
           schoolName: message.schoolName,
           gradeName: message.gradeName,
-          calendarName: message.calendarName,
+          calendarName:
+            message.calendarName && withoutLoginCodes(message.calendarName),
           deviceInfo: message.deviceInfo,
           calendarSite: link ? siteOf(link) : undefined,
           linkReference,

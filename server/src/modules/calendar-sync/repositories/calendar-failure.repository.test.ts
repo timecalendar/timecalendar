@@ -29,7 +29,10 @@ describe("CalendarFailureRepository", () => {
 
     it.each([
       [code, "Error"],
-      ["https://school.example", `Cannot read ${code}`],
+      [
+        "https://school.example",
+        JSON.stringify({ message: `Cannot read ${code}` }),
+      ],
     ])("keeps nothing of a code that opens an account", async (url, error) => {
       await assertChanges(
         app.get(DataSource),
