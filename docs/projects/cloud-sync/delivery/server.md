@@ -11,24 +11,41 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
 | T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
-| T19, add a missing calendar again | #780, #811 | open at `7102215b`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
+| T19, add a missing calendar again | #780, #811 | merged, 800,000 scripts and the 62 bugs, code read by the orchestrator | 1 | #812 | `541e0f71` | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
 | T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
 | T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
-| T36 | T51 | building from `4e8e03a9` | 1 | | | R8. Its platform part before it is handed over |
-| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
-| Leaving an account that may lack what was sent, found by T54 | #780 | in checks at `5c306473`, code read by the orchestrator, the failing script of T19 passes on it | 1 | #811 | | T54 |
-| R2 review, round 1 | the six tickets of the group | done: `change needed`, seven findings, below | 1 | | | |
-| R2 review, rounds 2 and 3: each request reaches only its own account, cost of one person | round 1 | round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon, running on `4e8e03a9` | 2 | | | |
-| R2 repairs, server | R2 | in checks | 1 | #813 | | R2, last round |
-| An account named that exists nowhere, contract | none | this pull request, tests of both paths | 1 | | | R2, last round |
-| R2 repairs, engine | #812 | building | 1 | | | R2, last round |
+| T36 | T51 | merged. The platform part (platform #540) was reviewed here and merged by the setup thread | 1 | #817 | `9c85ce3e` | R8: findings repaired in #844 by the thread "Login" |
+| T54, first half: joining and leaving, with the model | T19, T42, T16, T20, T21 | open, last check of the repairs | 1 | #824 | | Its own: rounds 1 and 2 `change needed`, round 3 running |
+| T54, the stricter judge of the simulator | #824 | building | 1 | | | Its own, before the merge |
+| T54, second half: the real server | #824 | building | 1 | | | Its own, before the merge |
+| R2 review | the six tickets of the group | round 1 `change needed`. Round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon: `change needed` | 3 | | | |
+| R2 review, last round | every repair below | waits for the last repair | | | | |
+
+Repairs, each merged with its own tests. Independent review: the last round of R2.
+
+| Repair | Pull request | Merged as |
+| --- | --- | --- |
+| Leaving an account that may lack what was sent asks first | #811 | `d2352de5` |
+| The tasks of a refused event are deleted with it, and a warning is sent again after a pause | #813 | `feb66e94` |
+| An account named that exists nowhere is not taken for somebody else's | #816 | `4e3c7a87` |
+| What one person can ask of the account routes has a limit | #818 | `881dc3b5` |
+| A late answer stays away from the next account | #821 | `d7ed401a` |
+| The engine knows whose data an erased account leaves | #820 | `743d7e96` |
+| The edits of a new item go with its creation | #827 | `1dcedcbf` |
+| A sign-out asks before it erases the texts still offered | #831 | `8a771789` |
+| The name that goes with a new link has no time | #828 | `46369eb0` |
+| Each missed deletion is counted once after a restore | #832 | `167d010d` |
+| The copy set aside stays when a device joins another account | #840 | `f9d0cfb1` |
+| A merged calendar keeps the later edit | #846 | open |
+| Deleted texts follow the data they come from | #842 | open, after #824 |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge #811, then #812. Give the findings of R2 to T54. Then the last round of R2 on the repairs.
+**Next action:** merge #846 and #824, then #842 and the stricter judge, then the second half of T54. Then the last round of R2 on all
+repairs. The switches stay off until it is clean.
 
 ## Code only
 
@@ -43,7 +60,10 @@ the thread "Sign-in setup".
 
 | Run still open, done by the setup thread | Ticket | Handed over | Result |
 | --- | --- | --- | --- |
-| Each support workflow, once on preprod | T36 | not yet | |
+| Each support workflow, once on preprod | T36 | yes | Passed, except the two below. No text, address or login id in 23 logs |
+| Look-up by support code, and a confirmed bring-back | T36 | yes | open: a version was being installed both times |
+| Bring-back, new epoch and replay of the deletions, each sent twice, with #844 | T36 | yes | open |
+| Rehearsal of a restore | T37 | with T37 | open |
 | Monthly job for unused accounts, on preprod | T17 | not yet | |
 | Warning mail from the real sender | T17 | not yet | |
 | Withdrawal at Apple with a real token | T17 | not yet | |
@@ -102,6 +122,15 @@ the thread "Sign-in setup".
   cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24; mandate: "auto until the end". (1) An account named that exists nowhere is
   `ACCOUNT_NOT_STARTED`: recorded in `design.md`. (2) #811 stays as it is, without one more sentence on the screen. (3) Two backups restored in
   the wrong order can lose a later value: accepted, with a strict exception in the simulator, recorded in D02 and D11 by T54.
+- The verdicts below are all `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, round 1), 2026-12-24; mandate: "auto until the end".
+  The accepted losses are written in D02 by the pull requests of T54 and T19.
+  - A copied phone: the edits of a new item go with its creation, and one rare case is accepted (#827).
+  - Leaving an account with texts still offered: the student is asked first (#831).
+  - Deleted texts at a change of account: they follow the data they come from (#842).
+  - A calendar that comes back after a restore: accepted as a named loss.
+  - The load to prove before release: 60 requests a second for ten minutes, and 1,000 devices within five seconds.
+  - The copy set aside at a join: only [Ne pas ajouter] replaces it (#840). An imported calendar sends an empty name (#828).
+  - A calendar removed on one device while another adds or edits it, and a restore to a value already seen: accepted as named losses.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
 
 ## Notes from T51 for the tickets after it
