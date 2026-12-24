@@ -34,7 +34,11 @@ const calendarToken = z.string().refine(isValidCalendarToken)
 
 export const syncCalendarsInput = z
   .object({
-    tokens: z.array(calendarToken).min(1).max(MAX_CALENDARS),
+    // Undoing a removal can bring a workspace over its limit.
+    tokens: z
+      .array(calendarToken)
+      .min(1)
+      .max(2 * MAX_CALENDARS),
   })
   .transform(({ tokens }) => ({ tokens: [...new Set(tokens)] }))
 

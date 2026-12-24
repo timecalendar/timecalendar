@@ -269,6 +269,45 @@ describe("a date in the future", () => {
     await visit()
     expect(titles()).toEqual(["New"])
   })
+
+  describe("once the clock has passed it", () => {
+    const at = (time: string) => `2026-12-12T${time}:00.000Z`
+    const block = (syncedAt: string, title: string, note = "") =>
+      JSON.stringify({
+        calendars: [calendar],
+        subjects: { algo: { rawTitle: "Algo", emoji: "📚", note } },
+        eventCache: {
+          [TOKEN]: { syncedAt, events: [makeEventData({ title })] },
+        },
+      })
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] })
+      vi.setSystemTime(at("10:00"))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it.each([
+      ["from the first import", block(at("12:00"), "Old")],
+      ["seen after it", block(at("08:00"), "Older")],
+    ])("is still older than a refresh made here: %s", async (_, first) => {
+      leave(first)
+      await visit()
+      await refresh("New")
+      leave(block(at("12:00"), "Old"))
+      await visit()
+      expect(titles()).toEqual(["New"])
+      vi.setSystemTime(at("13:00"))
+      // The block changes, and not its timetable.
+      leave(block(at("12:00"), "Old", "changed"))
+      await visit()
+      expect(note()).toBe("changed")
+      expect(titles()).toEqual(["New"])
+      // A refresh of the old version, this time.
+      leave(block(at("12:30"), "Newest"))
+      await visit()
+      expect(titles()).toEqual(["Newest"])
+    })
+  })
 })
 
 describe("an edit under a cut title or id, once the whole one is known", () => {

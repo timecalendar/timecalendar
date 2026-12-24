@@ -32,6 +32,8 @@ type Imported = {
   subjects: Record<string, LegacySubject["values"]>
   subjectExams: Record<string, ExamMark>
   marks: Record<string, ExamMark>
+  /** When each timetable was fetched. */
+  timetables: Record<string, string>
 }
 
 const NOTHING: LastImport = {
@@ -39,6 +41,7 @@ const NOTHING: LastImport = {
   subjects: {},
   subjectExams: {},
   marks: {},
+  timetables: {},
   unread: [],
   edited: [],
 }
@@ -51,7 +54,12 @@ type LastImport = Imported & {
 }
 
 /** What a page compared last: the same text and import have nothing new. */
-export type Comparison = { raw: string | null; importId: string }
+export type Comparison = {
+  raw: string | null
+  importId: string
+  /** A calendar of the block found no room. */
+  isWaiting?: boolean
+}
 
 const fieldId = (table: ItemTable, key: string, field: string) =>
   `${table} ${key} ${field}`
@@ -179,8 +187,8 @@ async function importNewerTimetable(
   tx: WorkspaceTransaction,
   block: LegacyBlock,
   { id, token, lastSyncedAt }: CalendarRow,
+  syncedAt: string,
 ) {
-  const syncedAt = block.syncedAtOf(token)
   const current =
     lastSyncedAt ?? (await tx.get("timetables", token))?.syncedAt ?? ""
   // A date in the future (the device clock moved back) proves nothing.
@@ -189,6 +197,23 @@ async function importNewerTimetable(
   if (!timetable?.whole) return
   tx.keep("timetables", { token, events: timetable.events, syncedAt })
   await tx.set("calendars", id, { lastSyncedAt: syncedAt })
+}
+
+async function importTimetables(
+  tx: WorkspaceTransaction,
+  block: LegacyBlock,
+  last: Imported["timetables"],
+) {
+  const imported = { ...last }
+  for (const calendar of await tx.all("calendars")) {
+    const { token } = calendar
+    const syncedAt = block.syncedAtOf(token)
+    // One seen before is not new, even once the clock has passed its date.
+    if (!syncedAt || syncedAt === last[token]) continue
+    imported[token] = syncedAt
+    await importNewerTimetable(tx, block, calendar, syncedAt)
+  }
+  return imported
 }
 
 async function importSubjects(
@@ -249,12 +274,13 @@ async function importMarks(
 export async function importLegacyBlock(
   tx: WorkspaceTransaction,
   known: Comparison | undefined,
-): Promise<Comparison | null> {
-  const saved = await lastImportOf(tx)
   // Read inside the transaction: two tabs then import one after the other, and
   // the second one sees what the first one saved.
-  const raw = readLegacyBlock()
-  if (saved && saved.id === known?.importId && raw === known.raw) return known
+  raw = readLegacyBlock(),
+): Promise<Comparison | null> {
+  const saved = await lastImportOf(tx)
+  const isKnown = saved?.id === known?.importId && raw === known?.raw
+  if (known && isKnown && !known.isWaiting) return known
   if (raw === null)
     return { raw, importId: saved?.id ?? saveImport(tx, NOTHING) }
   const block = raw ? parseLegacyBlock(raw) : null
@@ -266,15 +292,18 @@ export async function importLegacyBlock(
     calendars: await importCalendars(items, block, last.calendars, unread),
     ...(await importSubjects(items, block, last, unread)),
     marks: await importMarks(items, block, last.marks),
+    timetables: await importTimetables(tx, block, last.timetables),
     unread,
     edited: last.edited.filter((field) => unread.includes(field)),
   }
-  for (const calendar of await tx.all("calendars"))
-    await importNewerTimetable(tx, block, calendar)
-  if (saved && isSameImport(saved, imported)) return { raw, importId: saved.id }
+  const isWaiting = block.calendars.some(
+    ({ token, values }) => imported.calendars[token]?.id !== values.id,
+  )
+  if (saved && isSameImport(saved, imported))
+    return { raw, importId: saved.id, isWaiting }
   // A cut title or id can come after the whole one.
   await followCutItems(tx)
-  return { raw, importId: saveImport(tx, imported) }
+  return { raw, importId: saveImport(tx, imported), isWaiting }
 }
 
 const isSameImport = (

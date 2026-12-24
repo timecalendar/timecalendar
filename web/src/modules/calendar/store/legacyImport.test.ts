@@ -6,6 +6,7 @@ import {
   mergeVisibleEvents,
 } from "../business/workspaceEvents"
 import { makeEventData, makeSynced } from "../testing/workspace"
+import { syncCalendarsInput } from "../data/calendarSchemas"
 import type { WorkspaceEvent, WorkspaceState } from "../types"
 import {
   closeWorkspace,
@@ -289,8 +290,35 @@ describe("an old tab still open after the update", () => {
     await oldTabSaves({ ...block, calendars: [calendar, more] })
     expect(state().calendars).toHaveLength(30)
     await workspaceActions.removeCalendar("id-1")
-    await open()
     expect(state().calendars.at(-1)).toEqual(more)
+    await open()
+    expect(state().calendars).toHaveLength(30)
+  })
+
+  it("brings it in when another tab made room", async () => {
+    for (let i = 0; i < 29; i += 1)
+      await workspaceActions.addCalendar({ token: `token-x${i}`, name: "X" })
+    const more = { ...calendar, id: "id-2", token: "token-two", name: "TD" }
+    await oldTabSaves({ ...block, calendars: [calendar, more] })
+    await backend.transaction((tables) =>
+      tables.save(new Map([["calendars", new Map([["id-1", null]])]])),
+    )
+    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "PC" })
+    await settle()
+    expect(state().calendars.at(-1)).toEqual(more)
+  })
+
+  it("still refreshes when an undo then goes over the limit", async () => {
+    for (let i = 0; i < 29; i += 1)
+      await workspaceActions.addCalendar({ token: `token-x${i}`, name: "X" })
+    const more = { ...calendar, id: "id-2", token: "token-two", name: "TD" }
+    await oldTabSaves({ ...block, calendars: [calendar, more] })
+    const removed = await workspaceActions.removeCalendar("id-1")
+    await removed?.undo()
+    await settle()
+    const tokens = state().calendars.map(({ token }) => token)
+    expect(tokens).toHaveLength(31)
+    expect(syncCalendarsInput.safeParse({ tokens }).success).toBe(true)
   })
 })
 

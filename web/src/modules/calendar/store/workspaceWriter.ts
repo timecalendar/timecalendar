@@ -174,12 +174,19 @@ export async function writeWorkspace<R>(
     async (tables) => {
       const draft = openDraft(tables)
       const unrecorded = recordInto(draft, [])
-      const comparison = await importLegacyBlock(
+      let comparison = await importLegacyBlock(
         unrecorded,
         comparisons.get(backend),
       )
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes))
+      // The edit can make room for a calendar of the same block.
+      if (comparison?.isWaiting)
+        comparison = await importLegacyBlock(
+          unrecorded,
+          comparison,
+          comparison.raw,
+        )
       await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
