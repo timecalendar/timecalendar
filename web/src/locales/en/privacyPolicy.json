@@ -116,7 +116,7 @@
       "anthropic": "<strong>Anthropic</strong>: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). <external>Privacy policy</external>",
       "openAi": "<strong>OpenAI</strong>: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. <external>Privacy policy</external>",
       "apple": "<strong>Apple Push Notification service</strong>: delivery of notifications on iPhone and iPad. <external>Privacy policy</external>",
-      "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. <external>Privacy policy</external>",
+      "cloudflareWithAccount": "<strong>Cloudflare</strong>: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies and of the proofs of deletion. <external>Privacy policy</external>",
       "amazon": "<strong>Amazon Web Services (SES)</strong>: sending the emails about your account, from the European Union (Frankfurt, Germany). <external>Privacy policy</external>",
       "googleSignIn": "<strong>Google</strong>: sign-in, only if you choose “Continue with Google”. <external>Privacy policy</external>",
       "appleSignIn": "<strong>Apple</strong>: sign-in, only if you choose “Continue with Apple”. <external>Privacy policy</external>"
@@ -153,7 +153,7 @@
       "deletedItems": "Text of a deleted item: 30 days, so that a mistake can be repaired. Its identifier, without text, stays while the account exists.",
       "acceptedChanges": "Technical list of the changes received, without their text: 180 days.",
       "backups": "Encrypted backup copies: 30 days.",
-      "deletionProof": "Proof that an account was deleted, stored with the backup copies: 40 days. It holds a hash of your sign-in identifier, the account’s random identifier and the date. If we have to restore a copy, it lets us delete the account again.",
+      "deletionProof": "Proof that an account was deleted, stored apart from the backup copies: 40 days. It holds a hash of your sign-in identifier, the account’s random identifier and the date. If we have to restore a copy, it lets us delete the account again.",
       "closedAccount": "Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. The sign-in identifier is removed from it 1 day after the sign-in is deleted. Only the proof above can then still link this number to you, until it is deleted too.",
       "unusedSignIn": "Sign-in never used to create an account: 30 days.",
       "setAside": "Data set aside on your device when you join an account: 30 days, on this device only.",

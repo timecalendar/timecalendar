@@ -138,7 +138,7 @@ do not change.
 | PP92 | `privacyPolicy.hosting.providers.openRouter` | OpenRouter (United States): passes the text of these messages to the AI models the tool uses. | The setup of the tool, read in its code on 2026-12-24 |
 | PP93 | `privacyPolicy.hosting.providers.anthropic` | Anthropic: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). | The setup of the tool, read in its code on 2026-12-24. Hosts: https://openrouter.ai/models |
 | PP94 | `privacyPolicy.hosting.providers.openAi` | OpenAI: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. | The setup of the tool, read in its code on 2026-12-24 |
-| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies |
+| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies and of the proofs of deletion. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies, T17 the proofs |
 | PP38 | `privacyPolicy.hosting.providers.amazon` | Amazon Web Services (SES): sending the emails about your account, from the European Union (Frankfurt, Germany). | T39: the sign-in service sends through this provider. Region: platform repository |
 | PP39 | `privacyPolicy.hosting.providers.googleSignIn` | Google: sign-in, only if you choose “Continue with Google”. | D07. T39 |
 | PP40 | `privacyPolicy.hosting.providers.appleSignIn` | Apple: sign-in, only if you choose “Continue with Apple”. | D07. T39 |
@@ -163,7 +163,7 @@ do not change.
 | PP54 | `privacyPolicy.retention.items.deletedItems` | Its identifier, without text, stays while the account exists. | D10. T20 |
 | PP55 | `privacyPolicy.retention.items.acceptedChanges` | Technical list of the changes received, without their text: 180 days. | RE12. D10, design.md: only a hash of each request is kept. T20 |
 | PP56 | `privacyPolicy.retention.items.backups` | Encrypted backup copies: 30 days. | RE14 |
-| PP57 | `privacyPolicy.retention.items.deletionProof` | Proof that an account was deleted, stored with the backup copies: 40 days. | RE15 |
+| PP57 | `privacyPolicy.retention.items.deletionProof` | Proof that an account was deleted, stored apart from the backup copies: 40 days. | RE15. T17 writes it to a storage of its own, with its own key |
 | PP58 | `privacyPolicy.retention.items.deletionProof` | It holds a hash of your sign-in identifier, the account’s random identifier and the date. | D10. T17 writes it, T37 the storage |
 | PP59 | `privacyPolicy.retention.items.deletionProof` | If we have to restore a copy, it lets us delete the account again. | D10. T37: the restore plays the deletions again |
 | PP60 | `privacyPolicy.retention.items.closedAccount` | Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. | RE13. T17, T25: a late phone reads "deleted" |
