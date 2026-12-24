@@ -58,7 +58,7 @@ This endpoint does not have any parameters.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **accountControllerStartAccount**
-> AccountState accountControllerStartAccount()
+> AccountState accountControllerStartAccount(startAccountRequest)
 
 Called only when the student confirms. Repeating it gives the same account.
 
@@ -67,17 +67,25 @@ Called only when the student confirms. Repeating it gives the same account.
 ```typescript
 import {
     AccountsApi,
-    Configuration
+    Configuration,
+    StartAccountRequest
 } from './api';
 
 const configuration = new Configuration();
 const apiInstance = new AccountsApi(configuration);
 
-const { status, data } = await apiInstance.accountControllerStartAccount();
+let startAccountRequest: StartAccountRequest; //
+
+const { status, data } = await apiInstance.accountControllerStartAccount(
+    startAccountRequest
+);
 ```
 
 ### Parameters
-This endpoint does not have any parameters.
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **startAccountRequest** | **StartAccountRequest**|  | |
 
 
 ### Return type
@@ -90,7 +98,7 @@ This endpoint does not have any parameters.
 
 ### HTTP request headers
 
- - **Content-Type**: Not defined
+ - **Content-Type**: application/json
  - **Accept**: application/json
 
 
@@ -98,7 +106,9 @@ This endpoint does not have any parameters.
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** |  |  -  |
+|**400** | &#x60;INVALID_REQUEST&#x60; |  -  |
 |**401** | &#x60;UNAUTHENTICATED&#x60; |  -  |
+|**409** | &#x60;OTHER_ACCOUNT&#x60; |  -  |
 |**410** | &#x60;ACCOUNT_DELETED&#x60; |  -  |
 |**429** | &#x60;TOO_MANY_REQUESTS&#x60; |  * Retry-After - Seconds to wait. <br>  |
 |**503** | &#x60;SYNC_PAUSED&#x60;, &#x60;NEW_ACCOUNTS_PAUSED&#x60;, &#x60;NOT_OFFERED&#x60; |  -  |

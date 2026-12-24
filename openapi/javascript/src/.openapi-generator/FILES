@@ -75,6 +75,7 @@ docs/SetSchoolGroupDto.md
 docs/SignInConfiguration.md
 docs/SignOutOthersAnswer.md
 docs/SignOutOthersRequest.md
+docs/StartAccountRequest.md
 docs/SubjectFields.md
 docs/SyncAnswer.md
 docs/SyncApi.md

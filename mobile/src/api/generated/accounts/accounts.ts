@@ -33,6 +33,7 @@ import type {
   DeleteAccountRequest,
   SignOutOthersAnswer,
   SignOutOthersRequest,
+  StartAccountRequest,
 } from "../timeCalendar.schemas"
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1]
@@ -202,11 +203,14 @@ export const getAccountControllerStartAccountUrl = () => {
  * @summary Start the account of the person signed in
  */
 export const accountControllerStartAccount = async (
+  startAccountRequest: StartAccountRequest,
   options?: RequestInit,
 ): Promise<AccountState> => {
   return customFetch<AccountState>(getAccountControllerStartAccountUrl(), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(startAccountRequest),
   })
 }
 
@@ -217,14 +221,14 @@ export const getAccountControllerStartAccountMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof accountControllerStartAccount>>,
     TError,
-    void,
+    { data: StartAccountRequest },
     TContext
   >
   request?: SecondParameter<typeof customFetch>
 }): UseMutationOptions<
   Awaited<ReturnType<typeof accountControllerStartAccount>>,
   TError,
-  void,
+  { data: StartAccountRequest },
   TContext
 > => {
   const mutationKey = ["accountControllerStartAccount"]
@@ -238,9 +242,11 @@ export const getAccountControllerStartAccountMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof accountControllerStartAccount>>,
-    void
-  > = () => {
-    return accountControllerStartAccount(requestOptions)
+    { data: StartAccountRequest }
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return accountControllerStartAccount(data, requestOptions)
   }
 
   return { mutationFn, ...mutationOptions }
@@ -249,7 +255,7 @@ export const getAccountControllerStartAccountMutationOptions = <
 export type AccountControllerStartAccountMutationResult = NonNullable<
   Awaited<ReturnType<typeof accountControllerStartAccount>>
 >
-
+export type AccountControllerStartAccountMutationBody = StartAccountRequest
 export type AccountControllerStartAccountMutationError = ErrorType<AccountError>
 
 /**
@@ -263,7 +269,7 @@ export const useAccountControllerStartAccount = <
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof accountControllerStartAccount>>,
       TError,
-      void,
+      { data: StartAccountRequest },
       TContext
     >
     request?: SecondParameter<typeof customFetch>
@@ -272,7 +278,7 @@ export const useAccountControllerStartAccount = <
 ): UseMutationResult<
   Awaited<ReturnType<typeof accountControllerStartAccount>>,
   TError,
-  void,
+  { data: StartAccountRequest },
   TContext
 > => {
   return useMutation(

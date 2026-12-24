@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **record** | **string** | The id of the item, 1 to 512 bytes. | [default to undefined]
 **version** | **number** |  | [default to undefined]
 **deleted** | **boolean** |  | [default to undefined]
-**discarded** | **{ [key: string]: any; }** | The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days. | [optional] [default to undefined]
+**discarded** | **{ [key: string]: any; }** | The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days. | [optional] [default to undefined]
 **mergedInto** | **string** | For a calendar that was merged: the id that stays. | [optional] [default to undefined]
 
 ## Example

@@ -583,6 +583,19 @@ export interface AccountState {
   status: AccountStateStatus
   /** Null unless `status` is `open`. */
   account: AccountSummary | null
+  /**
+   * The person of the token, as an opaque text. Not kept on a device after joining.
+   * @pattern ^[0-9a-f]{32}$
+   */
+  person: string
+}
+
+export interface StartAccountRequest {
+  /**
+   * The person of the last answer of `GET /v1/account`. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read or created.
+   * @pattern ^[0-9a-f]{32}$
+   */
+  person: string
 }
 
 export interface DeleteAccountRequest {
@@ -828,10 +841,7 @@ export interface SyncSetChange {
    * @minimum 0
    */
   seen: number
-  /**
-   * Ids of earlier changes this one replaces, the latest ones.
-   * @maxItems 500
-   */
+  /** Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. */
   replaces?: string[]
   /** One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
   set: SyncSetChangeSet
@@ -856,10 +866,7 @@ export interface SyncDeleteChange {
    * @minimum 0
    */
   seen: number
-  /**
-   * Ids of earlier changes this one replaces, the latest ones.
-   * @maxItems 500
-   */
+  /** Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. */
   replaces?: string[]
   delete: true
 }
@@ -906,7 +913,7 @@ export interface SyncLiveRecord {
 }
 
 /**
- * The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days.
+ * The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days.
  */
 export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
 
@@ -918,7 +925,7 @@ export interface SyncDeletedRecord {
   /** @minimum 0 */
   version: number
   deleted: true
-  /** The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days. */
+  /** The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days. */
   discarded?: SyncDeletedRecordDiscarded
   /** For a calendar that was merged: the id that stays. */
   mergedInto?: string
@@ -968,11 +975,11 @@ export interface SyncResult {
    * @minimum 0
    */
   version?: number
-  /** With `ok`, for a change of several fields: the names of those where the value of the account stays. */
+  /** With `ok` and `merged`, for a change of several fields: the names of those where the value of the account stays. */
   older?: string[]
   /** Only with `merged`. */
   into?: string
-  /** With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out. */
+  /** With `refused`. Also with `ok`, `older` and `merged`, for the fields that were left out. */
   refused?: SyncRefusal[]
 }
 
@@ -987,12 +994,12 @@ export interface SyncAnswer {
    * @nullable
    */
   restores: SyncRestore[] | null
-  /** In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied. */
+  /** In the order of the changes sent. Empty on a page that is not the last. When the last page is full it stops early, with `more`. A change without a result was not applied. */
   results: SyncResult[]
   /** One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`. */
   records: SyncRecord[]
   /**
-   * Where the next request starts. A record that is there because of a change may have a higher version.
+   * Where the next request starts.
    * @minimum 0
    */
   position: number

@@ -43,6 +43,10 @@ export interface AccountState {
      * Null unless `status` is `open`.
      */
     'account': AccountSummary | null;
+    /**
+     * The person of the token, as an opaque text. Not kept on a device after joining.
+     */
+    'person': string;
 }
 
 export const AccountStateStatusEnum = {
@@ -634,6 +638,12 @@ export interface SignOutOthersRequest {
      */
     'account': string;
 }
+export interface StartAccountRequest {
+    /**
+     * The person of the last answer of `GET /v1/account`. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read or created.
+     */
+    'person': string;
+}
 export interface SubjectFields {
     /**
      * The title the school gives. Up to 2,000 characters.
@@ -671,7 +681,7 @@ export interface SyncAnswer {
      */
     'restores': Array<SyncRestore> | null;
     /**
-     * In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied.
+     * In the order of the changes sent. Empty on a page that is not the last. When the last page is full it stops early, with `more`. A change without a result was not applied.
      */
     'results': Array<SyncResult>;
     /**
@@ -679,7 +689,7 @@ export interface SyncAnswer {
      */
     'records': Array<SyncRecord>;
     /**
-     * Where the next request starts. A record that is there because of a change may have a higher version.
+     * Where the next request starts.
      */
     'position': number;
     /**
@@ -731,7 +741,7 @@ export interface SyncDeleteChange {
      */
     'seen': number;
     /**
-     * Ids of earlier changes this one replaces, the latest ones.
+     * Ids of earlier changes this one replaces, the oldest first. The server reads the last 500.
      */
     'replaces'?: Array<string>;
     'delete': boolean;
@@ -748,7 +758,7 @@ export interface SyncDeletedRecord {
     'version': number;
     'deleted': boolean;
     /**
-     * The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days.
+     * The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days.
      */
     'discarded'?: { [key: string]: any; };
     /**
@@ -844,7 +854,7 @@ export interface SyncResult {
      */
     'version'?: number;
     /**
-     * With `ok`, for a change of several fields: the names of those where the value of the account stays.
+     * With `ok` and `merged`, for a change of several fields: the names of those where the value of the account stays.
      */
     'older'?: Array<string>;
     /**
@@ -852,7 +862,7 @@ export interface SyncResult {
      */
     'into'?: string;
     /**
-     * With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out.
+     * With `refused`. Also with `ok`, `older` and `merged`, for the fields that were left out.
      */
     'refused'?: Array<SyncRefusal>;
 }
@@ -889,7 +899,7 @@ export interface SyncSetChange {
      */
     'seen': number;
     /**
-     * Ids of earlier changes this one replaces, the latest ones.
+     * Ids of earlier changes this one replaces, the oldest first. The server reads the last 500.
      */
     'replaces'?: Array<string>;
     /**
@@ -979,10 +989,13 @@ export const AccountsApiAxiosParamCreator = function (configuration?: Configurat
         /**
          * Called only when the student confirms. Repeating it gives the same account.
          * @summary Start the account of the person signed in
+         * @param {StartAccountRequest} startAccountRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        startAccount: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        startAccount: async (startAccountRequest: StartAccountRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'startAccountRequest' is not null or undefined
+            assertParamExists('startAccount', 'startAccountRequest', startAccountRequest)
             const localVarPath = `/v1/account`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -1001,9 +1014,12 @@ export const AccountsApiAxiosParamCreator = function (configuration?: Configurat
 
 
     
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(startAccountRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -1188,11 +1204,12 @@ export const AccountsApiFp = function(configuration?: Configuration) {
         /**
          * Called only when the student confirms. Repeating it gives the same account.
          * @summary Start the account of the person signed in
+         * @param {StartAccountRequest} startAccountRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async startAccount(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AccountState>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.startAccount(options);
+        async startAccount(startAccountRequest: StartAccountRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AccountState>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.startAccount(startAccountRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['AccountsApi.startAccount']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -1270,11 +1287,12 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
         /**
          * Called only when the student confirms. Repeating it gives the same account.
          * @summary Start the account of the person signed in
+         * @param {StartAccountRequest} startAccountRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        startAccount(options?: RawAxiosRequestConfig): AxiosPromise<AccountState> {
-            return localVarFp.startAccount(options).then((request) => request(axios, basePath));
+        startAccount(startAccountRequest: StartAccountRequest, options?: RawAxiosRequestConfig): AxiosPromise<AccountState> {
+            return localVarFp.startAccount(startAccountRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * It works while sync is paused.
@@ -1336,11 +1354,12 @@ export class AccountsApi extends BaseAPI {
     /**
      * Called only when the student confirms. Repeating it gives the same account.
      * @summary Start the account of the person signed in
+     * @param {StartAccountRequest} startAccountRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public startAccount(options?: RawAxiosRequestConfig) {
-        return AccountsApiFp(this.configuration).startAccount(options).then((request) => request(this.axios, this.basePath));
+    public startAccount(startAccountRequest: StartAccountRequest, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).startAccount(startAccountRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
