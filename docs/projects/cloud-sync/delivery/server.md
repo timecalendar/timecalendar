@@ -23,10 +23,6 @@ Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` 
 **Next action:** as places become free, start T17, T21, then T36, and the half of T54 with the model once T19 is merged. R2 reads the group when
 its six tickets are merged. T16 and T20 are built side by side: whoever merges second puts the switch guard on `/v1/sync`.
 
-**Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document (#744). T49 reports that a complete
-regeneration of `openapi/javascript` does not compile, because `build.sh` breaks the type names of the export guide. T51 repairs the
-script if that is small, else it takes only its own routes from the output, as #744 and #692 did. The second to merge keeps both sets of routes.
-
 ## Code only
 
 This thread and its workers write code only. Production, the cluster, the shared login server, real secrets, consoles and spending belong to
@@ -70,6 +66,8 @@ the thread "Sign-in setup".
 
 - T02 (#752): after a change of `openapi.json`, run `./openapi/generate-web-client.sh` and commit the result. CI replays recorded requests of
   the installed apps and compares the API with the released one. A wanted break is one line in `openapi/released/accepted-breaks.txt`.
+- T35 (#763): `web/src/modules/privacy-policy/retention.test.ts` compares the privacy policy with the `RETENTION_*` constants of the server. A
+  ticket that adds one replaces `waitsFor` by `constant` there and updates `published-texts.md`, in the same pull request.
 - `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
 
 ## Verdicts
@@ -84,10 +82,16 @@ the thread "Sign-in setup".
 - T16: look at `closed_account` again after inserting an account, because a deletion can happen at the same moment. The configuration answer
   depends on the version header and is cached: send `Vary`. When the login server is down, answer 503 without a code of ours: the device tries later.
 - T16 and T17: starting and deleting an account wait for each other by login, also when no account row exists yet, and look again after the lock.
+- T17: constants for the account (24 months), the warning (30 days before), `closed_account` (400 days, and 1 day for the person) and a login
+  without an account (30 days). The published text promises 30 days between the email and the deletion: the job erases only when both the 24
+  months and 30 days since the email have passed, because the 24th month can have 28 days. The test of T35 compares days, so the period in
+  months needs one more line there.
 - T20 and T21: a calendar in `/v1/sync` is a `CalendarOnServer`, where `schoolId` can be null. Never send null through `CalendarForPublic`: the
   installed Flutter app reads that field as never null, and the routes of today leave it out.
 - T20: the number of full downloads counts only what the server sees by itself (position 0, other epoch, difference of count). The document can say which
   names come with each status of a result.
+- T19 adds two shared storage cases (30 in all): calls take effect in the order they were made, and the task of a removed event stays with its
+  new owner. Told to "Phone" and "Website".
 - T54, from T42: the result of the comparison holds `offer` and `dropOffer`, and `doNotAdd` erases the offers. The engine does not create them a
   second time. An account erased by a restore is known only by `stopped.reason`. The engine checks `memory.server` itself. Rows moved to a merged
   calendar use `newId` until T19 exports its id function. Closing an offer once its event is back is done in T54. Speed on a real phone is not
