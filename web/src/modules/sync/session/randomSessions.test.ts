@@ -267,7 +267,7 @@ function openModel(seed: number) {
   }
 
   const newPage = async (name: string) => {
-    const from = history.length - 1
+    const start = now()
     const page: Page = {
       name,
       tab: await openTab(),
@@ -287,7 +287,7 @@ function openModel(seed: number) {
       judged: 0,
       forms: [],
     }
-    await arrive(page, from)
+    await arrive(page, start)
     return page
   }
 
@@ -343,8 +343,11 @@ function openModel(seed: number) {
   const isUnderWay = (kept: Stay) =>
     pages.some(({ leaving }) => leaving?.of.includes(kept))
 
-  /** The page chose what to show: one cell of the table, since `from`. */
-  const arrive = async (page: Page, from: number) => {
+  /** Where the history is, and the clock, when a page begins to load. */
+  const now = () => ({ from: history.length - 1, at: Date.now() })
+
+  /** The page chose what to show: one cell of the table, since it began. */
+  const arrive = async (page: Page, { from, at }: ReturnType<typeof now>) => {
     // A page that closed does nothing more.
     if (page.isDead) return new Promise<void>(() => {})
     page.openedAt = Date.now()
@@ -385,8 +388,14 @@ function openModel(seed: number) {
       if (!page.hadFault) wrong()
       page.sees = shown
     } else if (shown.kind === "empty") {
-      // Another page ended this account while this one was loading.
-      if (new Set(possible).size === 1) wrong()
+      // It slept for 12 hours while it was loading, and signed out.
+      const isTooLate =
+        shown.because === "sessionOver" &&
+        Date.now() - at >= SHORT_SESSION &&
+        isPossible(({ who }) => who?.keep === false)
+      if (isTooLate && !readSignedIn()) learn({ who: null })
+      // Else another page ended this account while this one was loading.
+      if (!isTooLate && new Set(possible).size === 1) wrong()
       page.sees = { kind: "empty" }
     } else if (shown.kind === "question") {
       const isRight = ({ who, kept: one }: Facts) =>
@@ -542,9 +551,9 @@ function openModel(seed: number) {
     page.answer = null
     page.sees = { kind: "blank" }
     page.found = [...local.all]
-    const from = history.length - 1
+    const start = now()
     await open()
-    await arrive(page, from)
+    await arrive(page, start)
   }
 
   /** What a page takes away: its own account, and the one kept for them. */
@@ -622,7 +631,7 @@ function openModel(seed: number) {
     },
     reload: (page: Page) => load(page, page.tab.reload),
     press: async (page: Page) => {
-      const from = history.length - 1
+      const start = now()
       const { owes } = page
       page.found = [...local.all]
       page.forms = []
@@ -637,7 +646,7 @@ function openModel(seed: number) {
       const shown = view(page)
       // It could not finish, and still says so.
       if (shown.kind === "empty" && !shown.isCleaned) return
-      await arrive(page, from)
+      await arrive(page, start)
     },
     join: async (page: Page) => {
       if (page.sees.kind !== "joining") return
@@ -728,7 +737,7 @@ function openModel(seed: number) {
     remove: async (page: Page) => {
       const { question } = page.tab.state()
       if (!question) return
-      const from = history.length - 1
+      const start = now()
       const of = facts.kept ? takeAway(page, facts.kept.person) : []
       let { unsent } = question
       page.found = [...local.all]
@@ -747,19 +756,19 @@ function openModel(seed: number) {
           if (status === "notCleaned") kept.isErased = true
           // Nothing was removed: all of it must still be there.
           else if (status === "failed") kept.isUnsure = isUnderWay(kept)
-        if (status === "done") await arrive(page, from)
+        if (status === "done") await arrive(page, start)
         return
       }
     },
     cancel: async (page: Page) => {
       if (!page.tab.state().question) return
       const { who } = facts
-      const from = history.length - 1
+      const start = now()
       page.found = [...local.all]
       const cancelled = page.tab.cancel()
       if (!readSignedIn()) signedOut(who)
       await cancelled
-      await arrive(page, from)
+      await arrive(page, start)
     },
     ask: async (page: Page) => {
       // The page that sends has been asleep for too long.
