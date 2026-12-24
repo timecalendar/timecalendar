@@ -9,8 +9,14 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
+import { BackHandler } from "react-native"
 
 import { leaveData, removeData } from "@/features/account/data/leaving/leaving"
+import {
+  letSwipeGo,
+  pressBack,
+  startSwipe,
+} from "@/test-support/sheet-navigation"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { SignOutContent } from "./sign-out-content"
@@ -22,6 +28,8 @@ jest.mock("expo-router", () => ({
     replace: jest.fn(),
   },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  useNavigation: jest.requireActual("@/test-support/sheet-navigation")
+    .mockUseNavigation,
 }))
 // What they do to the phone is tested beside them.
 jest.mock("@/features/account/data/leaving/leaving", () => ({
@@ -57,6 +65,7 @@ const left = (client: StandInClient) =>
 beforeEach(() => {
   jest.clearAllMocks()
   jest.mocked(router.canDismiss).mockReturnValue(true)
+  jest.spyOn(BackHandler, "addEventListener")
 })
 afterEach(() => stackToolbarMock.reset())
 
@@ -163,21 +172,90 @@ it("offers no copy when there is none", async () => {
   expect(screen.queryByTestId("sign-out-put-back")).toBeNull()
 })
 
-it("does nothing when it closes while the changes are sent", async () => {
-  const { client, view } = await open()
-  let answer: (list: SignOutList) => void = () => undefined
-  jest.spyOn(client, "prepareSignOut").mockReturnValueOnce(
-    new Promise((resolve) => {
-      answer = resolve
-    }),
-  )
+describe("closed while the changes are sent", () => {
+  const NOTHING_LEFT = { waiting: [], refused: [], count: 0, revision: 0 }
+
+  /** [Remove] was pressed, and the answer comes when the test says so. */
+  async function openSending() {
+    const { client, view } = await open()
+    let answer: (list: SignOutList) => void = () => undefined
+    jest.spyOn(client, "prepareSignOut").mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    await press(REMOVE)
+    expect(screen.getByTestId("sign-out-sending")).toBeOnTheScreen()
+    const arrive = async () => {
+      await act(async () => answer(NOTHING_LEFT))
+      await settle()
+    }
+    return { client, view, arrive }
+  }
+  const expectNothingDone = (client: StandInClient) => {
+    expect(removeData).not.toHaveBeenCalled()
+    expect(client.calls).toEqual([])
+    expect(client.getState().status).toBe("upToDate")
+  }
+
+  it("does nothing once it is gone", async () => {
+    const { client, view, arrive } = await openSending()
+    await view.unmount()
+    await arrive()
+    expectNothingDone(client)
+  })
+
+  // The sheet slides away for a moment, still mounted, and the answer comes then.
+  it("does nothing after [Cancel], nor after a tap on the sheet that leaves", async () => {
+    const { client, arrive } = await openSending()
+    await press("toolbar-button-xmark")
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+    await arrive()
+    expectNothingDone(client)
+
+    const second = await open()
+    await press("sign-out-cancel")
+    await press(REMOVE)
+    expectNothingDone(second.client)
+  })
+
+  it("does nothing after the back gesture of Android", async () => {
+    const { client, arrive } = await openSending()
+    expect(pressBack()).toBe(false)
+    await arrive()
+    expectNothingDone(client)
+  })
+
+  it("waits while a swipe pulls the sheet down, and goes on only if it stays", async () => {
+    const { client, arrive } = await openSending()
+    startSwipe()
+    await arrive()
+    expectNothingDone(client)
+    letSwipeGo()
+    await settle()
+    expect(client.calls).toEqual([["signOut", "remove"]])
+  })
+
+  it("does nothing when the swipe closes the sheet", async () => {
+    const { client, view, arrive } = await openSending()
+    startSwipe()
+    await arrive()
+    await view.unmount()
+    await settle()
+    expectNothingDone(client)
+  })
+})
+
+it("offers no way out once the removal has started", async () => {
+  jest.mocked(removeData).mockReturnValueOnce(new Promise(() => undefined))
+  await open()
   await press(REMOVE)
-  expect(screen.getByTestId("sign-out-sending")).toBeOnTheScreen()
-  await view.unmount()
-  answer({ waiting: [], refused: [], count: 0, revision: 0 })
-  await settle()
-  expect(client.calls).toEqual([])
-  expect(client.getState().status).toBe("upToDate")
+  expect(screen.getByTestId("sign-out-leaving")).toBeOnTheScreen()
+  expect(screen.queryByTestId("sign-out-cancel")).toBeNull()
+  expect(screen.getByTestId("toolbar-button-xmark")).toBeDisabled()
+  expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(false)
+  expect(pressBack()).toBe(true)
+  expect(router.dismiss).not.toHaveBeenCalled()
 })
 
 it("cancels with the button and changes nothing", async () => {

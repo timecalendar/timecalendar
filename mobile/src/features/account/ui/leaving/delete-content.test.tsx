@@ -10,13 +10,18 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { Alert } from "react-native"
+import { Alert, BackHandler } from "react-native"
 
 import type { AppleConfirmation } from "@/features/account/data/leaving"
 import {
   eraseEverything,
   leaveData,
 } from "@/features/account/data/leaving/leaving"
+import {
+  letSwipeGo,
+  pressBack,
+  startSwipe,
+} from "@/test-support/sheet-navigation"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { DeleteContent } from "./delete-content"
@@ -28,6 +33,8 @@ jest.mock("expo-router", () => ({
     replace: jest.fn(),
   },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  useNavigation: jest.requireActual("@/test-support/sheet-navigation")
+    .mockUseNavigation,
 }))
 jest.mock("@/features/account/data/leaving/leaving", () => ({
   eraseEverything: jest.fn(() => Promise.resolve()),
@@ -77,7 +84,10 @@ async function open({
 const DONE = "Account deleted. Your data stays on this phone."
 const APPLE_STEPS = /open Settings, your name/
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => {
+  jest.clearAllMocks()
+  jest.spyOn(BackHandler, "addEventListener")
+})
 afterEach(() => stackToolbarMock.reset())
 
 // The first tap is "Delete my account" on the account screen.
@@ -219,20 +229,70 @@ describe("with an account that uses Apple", () => {
     expect(screen.getByTestId("delete-skip-apple")).toBeOnTheScreen()
   })
 
-  it("deletes nothing when the sheet closes before Apple answers", async () => {
-    const { server, view } = await openApple()
-    let answer: (value: AppleConfirmation) => void = () => undefined
-    server.confirmWithApple.mockReturnValueOnce(
-      new Promise((resolve) => {
-        answer = resolve
-      }),
-    )
-    await press("delete-continue-with-apple")
-    await view.unmount()
-    answer({ status: "confirmed", token: "late" })
-    await settle()
-    expect(server.deleteAccount).not.toHaveBeenCalled()
+  describe("closed before Apple answers", () => {
+    async function openWaiting() {
+      const opened = await openApple()
+      let answer: (value: AppleConfirmation) => void = () => undefined
+      opened.server.confirmWithApple.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      )
+      await press("delete-continue-with-apple")
+      const confirmLate = async () => {
+        await act(async () => answer({ status: "confirmed", token: "late" }))
+        await settle()
+      }
+      return { ...opened, confirmLate }
+    }
+
+    it("deletes nothing once the sheet is gone", async () => {
+      const { server, view, confirmLate } = await openWaiting()
+      await view.unmount()
+      await confirmLate()
+      expect(server.deleteAccount).not.toHaveBeenCalled()
+    })
+
+    // The sheet slides away for a moment, still mounted.
+    it.each([
+      ["[Cancel]", () => press("toolbar-button-xmark")],
+      ["the back gesture of Android", () => expect(pressBack()).toBe(false)],
+    ])("deletes nothing after %s", async (_, close) => {
+      const { client, server, confirmLate } = await openWaiting()
+      await close()
+      await confirmLate()
+      expect(server.deleteAccount).not.toHaveBeenCalled()
+      expect(client.calls).toEqual([])
+    })
+
+    it("waits while a swipe pulls the sheet down", async () => {
+      const { server, confirmLate } = await openWaiting()
+      startSwipe()
+      await confirmLate()
+      expect(server.deleteAccount).not.toHaveBeenCalled()
+      letSwipeGo()
+      await settle()
+      expect(server.deleteAccount).toHaveBeenCalledTimes(1)
+    })
   })
+})
+
+it("deletes nothing with a tap on the sheet that leaves", async () => {
+  const { server } = await open()
+  await press("delete-cancel")
+  await press("delete-account")
+  expect(server.deleteAccount).not.toHaveBeenCalled()
+})
+
+it("offers no way out once the deletion was asked", async () => {
+  const { server } = await open()
+  server.deleteAccount.mockReturnValueOnce(new Promise(() => undefined))
+  await press("delete-account")
+  expect(screen.getByTestId("delete-deleting")).toBeOnTheScreen()
+  expect(screen.getByTestId("toolbar-button-xmark")).toBeDisabled()
+  expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(false)
+  expect(pressBack()).toBe(true)
+  expect(router.dismiss).not.toHaveBeenCalled()
 })
 
 it("cancels and changes nothing", async () => {
