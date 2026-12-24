@@ -1,5 +1,11 @@
+import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
-import { copyCutSubjects, copiesOf } from "./cutSubjects"
+import {
+  canBeCut,
+  copiesOf,
+  copyCutSubjects,
+  longTitlesOf,
+} from "./cutSubjects"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -57,7 +63,7 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
    * `created`, or left missing without it: another tab removed it. An undo
    * clears the fields of an item made this way and keeps the item. A change of
    * a subject saved under a cut title also changes its copies, where they were
-   * alike.
+   * alike. The first one makes the copies that the saved timetables call for.
    */
   set: <T extends ItemTable>(
     table: T,
@@ -198,7 +204,17 @@ const recordInto = (
     },
     set: async (table, key, fields, created) => {
       await load(table)
+      const isFirst = created !== undefined && !rowOf(table, key)
       set(table, key, fields, created)
+      if (table !== "subjects" || !isFirst || !canBeCut(key)) return
+      // The refresh had nothing to copy: the subject had no edit yet.
+      await load("timetables")
+      const { rawTitle: _, ...edited }: Fields = fields
+      for (const [rawTitle, cutKey] of longTitlesOf(rowsOf("timetables"))) {
+        const whole = subjectKeyOf(rawTitle)
+        if (cutKey === key && !rowOf(table, whole))
+          set(table, whole, edited, { key: whole, rawTitle })
+      }
     },
     remove: async (table, key) => {
       await load(table)

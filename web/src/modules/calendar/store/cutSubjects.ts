@@ -7,6 +7,22 @@ import type { SubjectRow, TimetableRow } from "./workspaceRows"
 // timetable that was not refreshed since still shows cut titles, and a title can
 // come back later.
 
+/** The long titles of `timetables`, each with the key that it had once cut. */
+export function longTitlesOf(
+  timetables: readonly Pick<TimetableRow, "events">[],
+): Map<string, string> {
+  const longTitles = new Map<string, string>()
+  for (const { events } of timetables)
+    for (const { title } of events) {
+      const cutKey = cutKeyOf(title)
+      if (cutKey) longTitles.set(title.trim(), cutKey)
+    }
+  return longTitles
+}
+
+/** Spares a read of the timetables: every cut title ends this way. */
+export const canBeCut = (key: string) => key.endsWith("…")
+
 /**
  * What the long titles of `timetables` take from the subjects saved under their
  * cut title: the rows to add, and those to complete. What a student set or
@@ -17,12 +33,7 @@ export async function copyCutSubjects(
   timetables: readonly Pick<TimetableRow, "events">[],
   readSubjects: () => Promise<readonly SubjectRow[]>,
 ): Promise<SubjectRow[]> {
-  const longTitles = new Map<string, string>()
-  for (const { events } of timetables)
-    for (const { title } of events) {
-      const cutKey = cutKeyOf(title)
-      if (cutKey) longTitles.set(title.trim(), cutKey)
-    }
+  const longTitles = longTitlesOf(timetables)
   if (longTitles.size === 0) return []
   const saved = new Map((await readSubjects()).map((row) => [row.key, row]))
   const copies = new Map<string, SubjectRow>()
