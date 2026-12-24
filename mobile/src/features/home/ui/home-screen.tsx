@@ -30,6 +30,10 @@ import {
   UndoBanner,
   useIsPane,
 } from "@/design"
+import {
+  HomeAccountLines,
+  useHomeAccountLines,
+} from "@/features/account/ui/trouble"
 import { formatClockTime } from "@/features/calendar/data"
 import {
   formatHomeDayName,
@@ -123,7 +127,10 @@ export function HomeScreen() {
       },
     ],
   })
+  const accountLines = useHomeAccountLines()
+  const hasAccountLines = accountLines.isPaused || accountLines.offer !== null
   const setup = home.mode === "setup"
+  const fillsPage = setup && !hasAccountLines
   const tasks = useHomeTaskUndo()
   const pageInsets = pageContentInsets("largeTitle")
   const ios = Platform.OS === "ios"
@@ -178,8 +185,8 @@ export function HomeScreen() {
               {...headerScrollProps(scrollsUnderHeader)}
               testID="home-scroll"
               style={styles.scroll}
-              scrollEnabled={!setup}
-              bounces={!setup}
+              scrollEnabled={!fillsPage}
+              bounces={!fillsPage}
               onScroll={onScroll}
               scrollEventThrottle={16}
               contentContainerStyle={[
@@ -207,6 +214,10 @@ export function HomeScreen() {
                     { paddingTop: topInset },
                   ]}
                 >
+                  <HomeAccountLines
+                    lines={accountLines}
+                    updatedText={undefined}
+                  />
                   <HomeSetup
                     onImport={home.importCalendar}
                     onAddPersonalEvent={home.addEvent}
@@ -215,6 +226,7 @@ export function HomeScreen() {
               ) : home.mode === "agenda" ? (
                 <HomeAgendaPage
                   home={home}
+                  accountLines={accountLines}
                   appTitle={appTitle}
                   columns={columns}
                   laneStyle={laneStyle}
@@ -479,6 +491,7 @@ function HeaderIconButton({
 
 function HomeAgendaPage({
   home,
+  accountLines,
   appTitle,
   columns,
   laneStyle,
@@ -489,6 +502,7 @@ function HomeAgendaPage({
   onDeleteTask,
 }: {
   home: HomeScreenController
+  accountLines: ReturnType<typeof useHomeAccountLines>
   appTitle: string
   columns: AgendaColumns
   laneStyle: StyleProp<ViewStyle>
@@ -503,6 +517,8 @@ function HomeAgendaPage({
   const tasksHub = useTasksHub()
   const openTasksCount = tasksHub.ready ? tasksHub.summary.open : 0
   const summary = summaryInfo(t, home, openTasksCount)
+  const updatedText =
+    home.freshAt === undefined ? undefined : freshText(t, home, home.freshAt)
 
   const holidayMessage = t(
     home.hasTimetable
@@ -558,6 +574,7 @@ function HomeAgendaPage({
               isSyncing={home.isSyncing}
               onRetry={home.sync}
             />
+            <HomeAccountLines lines={accountLines} updatedText={updatedText} />
             {home.hideFailed ? (
               <ErrorNotice
                 compact
@@ -599,11 +616,8 @@ function HomeAgendaPage({
             nextDay={home.nextDay}
             finished={home.finished}
             holidayMessage={holidayMessage}
-            updatedText={
-              home.freshAt === undefined
-                ? undefined
-                : freshText(t, home, home.freshAt)
-            }
+            // Written once: with "Sync paused" when there is that to say.
+            updatedText={accountLines.isPaused ? undefined : updatedText}
             examIds={home.examIds}
             now={home.now}
             checklistProgress={home.checklistProgress}

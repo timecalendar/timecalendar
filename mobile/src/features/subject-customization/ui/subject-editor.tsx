@@ -38,6 +38,7 @@ import {
   pageBlockStyle,
   TextField,
 } from "@/design"
+import { AccountItemNotice } from "@/features/account/ui/trouble"
 import {
   useExamOverrideActions,
   useExamOverrides,
@@ -394,6 +395,11 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
             style={pageBlockStyle}
           />
         ) : null}
+
+        <AccountItemNotice
+          item={{ kind: "subject", subject: subjectKey }}
+          style={pageBlockStyle}
+        />
 
         <SubjectTilePreview
           color={preview.color}

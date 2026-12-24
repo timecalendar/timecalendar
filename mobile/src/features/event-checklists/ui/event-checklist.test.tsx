@@ -6,6 +6,7 @@ import {
   userEvent,
   within,
 } from "@testing-library/react-native"
+import { STATES } from "@timecalendar/client-core/sync/testing"
 import { Keyboard, StyleSheet, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
@@ -19,6 +20,7 @@ import {
   useChecklist,
   useChecklistActions,
 } from "@/features/event-checklists/data"
+import { inAccount } from "@/test-support/in-account"
 import { Colors } from "@/theme"
 
 import { EventChecklist } from "./event-checklist"
@@ -683,4 +685,28 @@ describe("EventChecklist long-press drag", () => {
     await fireEvent(screen.getByTestId("checklist-input-u-2"), "blur")
     expect(enabled()).toBe(true)
   })
+})
+
+it("says under a task that the account refused it", async () => {
+  mockUseChecklist.mockReturnValue(threeItems())
+  await render(
+    inAccount(<EventChecklist eventUid="ev-1" />, {
+      state: STATES.itemsRefused,
+      refused: [
+        {
+          kind: "task",
+          record: "u-2",
+          name: "Goggles",
+          refused: [{ field: "text", reason: "too_long" }],
+        },
+      ],
+    }),
+    { wrapper: GestureHandlerRootView },
+  )
+  expect(await screen.findAllByText(/^Too long to sync/)).toHaveLength(1)
+  expect(
+    within(screen.getByTestId("checklist-slot-u-2")).getByTestId(
+      "account-item-notice",
+    ),
+  ).toBeOnTheScreen()
 })

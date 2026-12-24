@@ -5,6 +5,11 @@ import {
   screen,
   within,
 } from "@testing-library/react-native"
+import {
+  OFFERS,
+  type StandInScene,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
 import { Platform, StyleSheet } from "react-native"
 
@@ -28,6 +33,7 @@ import {
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
+import { inAccount } from "@/test-support/in-account"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -722,5 +728,97 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
       "No classes today. Monday starts at 09:00",
     )
+  })
+})
+
+describe("what Home says about the account", () => {
+  const openHome = async (scene: Partial<StandInScene>) => {
+    const view = await render(inAccount(<HomeScreen />, scene))
+    await act(async () => undefined)
+    return view
+  }
+  const setDay = () =>
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 14, 0),
+        new Date(2026, 11, 11, 15, 30),
+      ),
+    ])
+  /** The evening before a holiday: only then Home writes the time itself. */
+  const setLastEvening = () => {
+    const evening = new Date(2026, 11, 11, 19, 20)
+    setNow(evening)
+    setDay()
+    mockUseTasksHub.mockReturnValue(makeHub(evening))
+  }
+
+  it.each([
+    ["en", "sessionEnded", "Updated 09:12 · Sync paused"],
+    ["en", "updateRequired", "Updated 09:12 · Sync paused"],
+    ["fr", "sessionEnded", "Mis à jour à 09:12 · Synchronisation en pause"],
+    ["fr", "updateRequired", "Mis à jour à 09:12 · Synchronisation en pause"],
+  ] as const)(
+    "in %s, says that sync is paused: %s",
+    async (language, status, text) => {
+      await i18n.changeLanguage(language)
+      setDay()
+      await openHome({ state: STATES[status] })
+      expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(text)
+      await fireEvent.press(screen.getByTestId("home-sync-paused"))
+      expect(mockPush).toHaveBeenCalledWith("/account")
+    },
+  )
+
+  it("writes the time of the update once, on the last evening", async () => {
+    setLastEvening()
+    const view = await openHome({ state: STATES.upToDate })
+    expect(screen.getAllByText(/Updated 09:12/)).toHaveLength(1)
+    await view.unmount()
+
+    await openHome({ state: STATES.sessionEnded })
+    expect(screen.getAllByText(/Updated 09:12/)).toHaveLength(1)
+    expect(screen.getByTestId("home-sync-paused")).toBeOnTheScreen()
+  })
+
+  it.each([
+    "signedOut",
+    "offline",
+    "paused",
+    "notStarted",
+    "itemsRefused",
+    "upToDate",
+    "accountDeleted",
+  ] as const)("says nothing when %s", async (status) => {
+    setDay()
+    await openHome({ state: STATES[status] })
+    expect(screen.queryByTestId("home-sync-paused")).toBeNull()
+    expect(screen.queryByTestId("home-offered-text")).toBeNull()
+  })
+
+  it("offers a deleted text back, with the day still under it", async () => {
+    setDay()
+    await openHome({ state: STATES.upToDate, offers: OFFERS })
+    expect(screen.getByTestId("home-offered-text")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-event-phys")).toBeOnTheScreen()
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("home-offered-text-restore"))
+    })
+    expect(screen.queryByText(/Dentiste/)).toBeNull()
+  })
+
+  it("says both on a phone without a timetable, and lets the page scroll", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    const view = await openHome({ state: STATES.sessionEnded, offers: OFFERS })
+    expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(
+      "Sync paused",
+    )
+    expect(screen.getByTestId("home-offered-text")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-setup")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", true)
+    await view.unmount()
+
+    await openHome({ state: STATES.upToDate })
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", false)
   })
 })

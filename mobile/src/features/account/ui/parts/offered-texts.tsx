@@ -1,8 +1,9 @@
 import { accountPart, SIGNED_IN } from "@/features/account/ui/account-part"
+import { OfferedTextsList } from "@/features/account/ui/trouble/offered-texts"
 
 // T30. The texts thrown away by a deletion, kept for 30 days.
 function OfferedTexts() {
-  return null
+  return <OfferedTextsList />
 }
 
 export const offeredTextsPart = accountPart(
