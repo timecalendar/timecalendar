@@ -303,8 +303,11 @@ export class ChangeApplier {
     const { winning, older } = this.decide(change, rules, item, fields)
     if (winning.size === 0) return { version: null, older }
     const values = { ...item.fields, ...valuesOf(winning) }
-    if (sizeOf(values) > SYNC_LIMITS.recordBytes)
+    const size = sizeOf(values)
+    if (size > SYNC_LIMITS.recordBytes)
       return { reason: "record_too_large", version: null, older }
+    if (!this.work.hasRoomToGrow(size - sizeOf(item.fields)))
+      return { reason: "account_full", version: null, older }
     return { version: this.put(item, winning, [...winning.keys()]), older }
   }
 

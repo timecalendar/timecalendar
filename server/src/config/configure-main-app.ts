@@ -8,7 +8,8 @@ import helmet from "helmet"
 import { measureAccountRequests } from "config/observability/account-requests"
 import { countClientRequests } from "config/observability/client-requests"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
-import { readSyncBody } from "modules/sync/body/read-sync-body"
+import { noStore } from "modules/account/body/no-store"
+import { readBody } from "modules/account/body/read-body"
 import { reportSync } from "modules/sync/report/report-sync"
 
 const configureMainApp = (
@@ -45,7 +46,9 @@ const configureMainApp = (
   app.use(countClientRequests())
   // `/v1/sync` has metrics of its own.
   app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())
-  app.use("/v1/sync", reportSync(), readSyncBody())
+  app.use(["/v1/account", "/v1/closed-accounts", "/v1/sync"], noStore())
+  app.use("/v1/account", readBody("100kb"))
+  app.use("/v1/sync", reportSync(), readBody("1mb"))
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
   // row). Replaces the custom ErrorsInterceptor; same status, richer message
   // (includes the entity name when extractable).

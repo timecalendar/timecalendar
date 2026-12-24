@@ -11,18 +11,24 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
 | T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
-| T19, add a missing calendar again | #780 | building from `a998a42f` | 1 | | | R2 |
+| T19, add a missing calendar again | #780, #811 | open at `7102215b`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
 | T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
-| T21 | T50, T51 | in checks, code read by the orchestrator at `a21a6be5` | 1 | #797 | | R2 |
-| T36 | T51 | waiting for a free place | | | | R8. Its platform part before its merge |
-| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server after T21 | 1 | | | Its own, before the merge |
+| T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
+| T36 | T51 | building from `4e8e03a9` | 1 | | | R8. Its platform part before it is handed over |
+| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
+| Leaving an account that may lack what was sent, found by T54 | #780 | in checks at `5c306473`, code read by the orchestrator, the failing script of T19 passes on it | 1 | #811 | | T54 |
+| R2 review, round 1 | the six tickets of the group | done: `change needed`, seven findings, below | 1 | | | |
+| R2 review, rounds 2 and 3: each request reaches only its own account, cost of one person | round 1 | round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon, running on `4e8e03a9` | 2 | | | |
+| R2 repairs, server | R2 | in checks | 1 | #813 | | R2, last round |
+| An account named that exists nowhere, contract | none | this pull request, tests of both paths | 1 | | | R2, last round |
+| R2 repairs, engine | #812 | building | 1 | | | R2, last round |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge T21, then start T36 and R2. R2 reads the group when its six tickets are merged. T21 must be merged before sync is switched on anywhere.
+**Next action:** merge #811, then #812. Give the findings of R2 to T54. Then the last round of R2 on the repairs.
 
 ## Code only
 
@@ -92,6 +98,10 @@ the thread "Sign-in setup".
   cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24. Recorded in D02, D05 and `design.md` by #794.
 - Four findings of the simulator (pages, sent again, damaged device, two copies): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
   cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24. Recorded in the same documents by #780.
+- Three rare cases after a restore, found by T54: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24; mandate: "auto until the end". (1) An account named that exists nowhere is
+  `ACCOUNT_NOT_STARTED`: recorded in `design.md`. (2) #811 stays as it is, without one more sentence on the screen. (3) Two backups restored in
+  the wrong order can lose a later value: accepted, with a strict exception in the simulator, recorded in D02 and D11 by T54.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
 
 ## Notes from T51 for the tickets after it
@@ -122,3 +132,21 @@ the thread "Sign-in setup".
 - R2, from T42: edge case 6 (one group through two links) has no test of its own. It gives two calendars, as case 7.
 - T36: two accounts can have the same support code. The command shows both and asks for more.
 - T27, phone thread: the generated client loses `Retry-After`.
+
+## R2, round 1
+
+Reviewer: Codex, `gpt-6.3-astra`, high, on `4e8e03a9`, task `cloud-sync-server-1-R2-review-r1`. Verdict: not ready for real students
+before the repairs. The switches stay off.
+
+| Finding | Decision |
+| --- | --- |
+| A late "account deleted" answer erases the next account of the same browser | Repaired in the engine |
+| The 501st unsent edit of one field forgets the first id, and an old text can win after a change of clock | Repaired in the engine |
+| Bringing back the text of a task does nothing when its event is gone too | Repaired in the engine |
+| After a restore, a warning email already answered can delete an active account | `forgetWarnings()` in #813, called by the command after a restore (T36) |
+| The task of a refused event stays after the event is deleted | #813 |
+| Storage of deletion records down for more than two days, then a restore: an older account of that person is missed | Accepted: it needs two restores and an outage. The metric shows it, and the procedure of T36 says who acts |
+| A login can stay after the replay of deletions | Accepted: it holds no content, and the job of unused logins erases it. In the procedure of T36 |
+| A pause during the 30 days of a warning | #813 |
+| The job of unused logins after a restore | Off before the server opens again: procedure of T36 |
+| Edge case 6 has no test of its own | T54 |
