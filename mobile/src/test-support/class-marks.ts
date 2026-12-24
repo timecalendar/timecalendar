@@ -64,23 +64,31 @@ export const useExamOverrides: Real["useExamOverrides"] = () =>
 export const useMarkBook: Real["useMarkBook"] = () =>
   useSyncExternalStore(subscribe, () => book)
 
-export const setClassExam: Real["setClassExam"] = (uid, exam) =>
-  show(
+/** Nothing refreshes in these tests: a class has the id it was shown with. */
+const uidOf = (target: ClassMarks.ClassToMark): string =>
+  typeof target === "string" ? target : (target.uid ?? "")
+
+export const setClassExam: Real["setClassExam"] = (target, exam) => {
+  const uid = uidOf(target)
+  return show(
     exam === "forced"
       ? withForcedExamUid(book.exams, uid)
       : exam === "dismissed"
         ? withDismissedExamUid(book.exams, uid)
         : withClearedExamUid(book.exams, uid),
   )
+}
 
-export const setSubjectExam: Real["setSubjectExam"] = (key, exam, uid) =>
-  show(
+export const setSubjectExam: Real["setSubjectExam"] = (key, exam, toClear) => {
+  const uid = toClear && uidOf(toClear)
+  return show(
     exam === "forced"
       ? withForcedExamSubject(book.exams, key, uid)
       : exam === "dismissed"
         ? withDismissedExamSubject(book.exams, key, uid)
         : withClearedExamSubject(book.exams, key, uid),
   )
+}
 
 export const removeLostExam: Real["removeLostExam"] = (key) =>
   showBook({

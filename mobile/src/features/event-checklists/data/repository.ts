@@ -1,6 +1,7 @@
 import {
   db,
   eq,
+  ID_PADDING,
   newId,
   personalEvents,
   type RecordFields,
@@ -9,7 +10,6 @@ import {
   writeStudentEdits,
 } from "@/db"
 
-import { ID_PADDING } from "./owner-uid"
 import { planLast, planOrder, type Positioned } from "./task-positions"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
@@ -38,18 +38,21 @@ const place = (
   isRepair,
 })
 
-/** The owner of a task that the student puts on this class or event. */
+/**
+ * The owner of a task that the student puts on this class or event. When both have
+ * the id, the page of this id shows the class (`useEventDetails`).
+ */
 function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
+  const copy = copyPresentClass(readTimetable(), eventUid)
+  if (copy) return { class: copy }
   const event = db
     .select({ uid: personalEvents.uid })
     .from(personalEvents)
     .where(eq(sql`trim(${personalEvents.uid}, ${ID_PADDING})`, eventUid))
     .get()
-  if (event) return { personalEvent: eventUid }
-  const copy = copyPresentClass(readTimetable(), eventUid)
   // A refresh took the class away while its screen was open: the task is kept, and
   // shows with those that have no class.
-  return copy ? { class: copy } : { classId: eventUid }
+  return event ? { personalEvent: eventUid } : { classId: eventUid }
 }
 
 /** Adds a task after those of its class or event, and gives its id. */

@@ -6,12 +6,12 @@ import {
   canonicalJson,
   type Fields,
   type FieldState,
+  isUsableCopy,
   type ItemKind,
   KIND_TABLES,
   readDetails,
   readFields,
   readFieldStates,
-  readJsonObject,
   type RecordDetails,
   type RecordFields,
   type RecordKind,
@@ -254,11 +254,38 @@ function findRows(
   return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
 }
 
+/**
+ * The item, then its doubles with the same contents: those can go with it. Two events
+ * whose ids only differ by blanks can also be two events, and the other one stays.
+ */
+function sameItem(kind: RecordKind, rows: readonly Row[]): Row[] {
+  if (rows.length < 2) return [...rows]
+  const contents = rows.map((row) =>
+    canonicalJson(readFields(kind, row, () => false)),
+  )
+  return rows.filter((_, index) => contents[index] === contents[0])
+}
+
+const isClassId = ({ tx, statements }: Queries, uid: string): boolean =>
+  statements
+    .reuse("find class", () =>
+      tx
+        .select({ uid: calendarEvents.uid })
+        .from(calendarEvents)
+        .where(eq(calendarEvents.uid, sql.placeholder("uid")))
+        .limit(1)
+        .prepare(),
+    )
+    .all({ uid }).length > 0
+
 const fieldsOf = (context: Queries, kind: RecordKind, row: Row): Fields =>
   readFields(
     kind,
     row,
-    (uid) => findRows(context, "personalEvent", uid).length > 0,
+    (uid) =>
+      findRows(context, "personalEvent", uid).length > 0 &&
+      // On the same id, a page shows the class.
+      !isClassId(context, uid),
   )
 
 /** The columns to write for the fields that really change, and their old values. */
@@ -296,11 +323,22 @@ function diff(
       if (canonicalJson(next) === canonicalJson(known[name])) {
         // Until now it was a guess, that a new event with this id would change.
         // Kept here, and nothing to tell: the owner is the same.
-        if (name === "owner" && row && !readJsonObject(row.owner))
+        // But an account that names the id alone knows no more than this phone.
+        if (
+          name === "owner" &&
+          row?.owner === null &&
+          (context.byStudent || !("classId" in (value as Row)))
+        )
           Object.assign(patch, stored)
         continue
       }
-      if (name === "class" && known.class !== undefined) continue
+      // Written once, except over a damaged one: marking the class again repairs it.
+      if (
+        name === "class" &&
+        known.class !== undefined &&
+        (isUsableCopy(known.class) || !isUsableCopy(value))
+      )
+        continue
       Object.assign(patch, stored)
       delete nextStates[name]
     }
@@ -450,7 +488,14 @@ function save(context: Context, edit: Save): Outcome {
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  let [row, ...doubles] = findRows(context, kind, id)
+  const isRestored = edit.do === "create" && edit.isRestored === true
+  let [row, ...doubles] = sameItem(
+    kind,
+    findRows(context, kind, id).filter(
+      // What comes back never replaces another event left under a padded id.
+      ({ uid }) => !isRestored || kind !== "personalEvent" || uid === id,
+    ),
+  )
   if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
@@ -567,7 +612,12 @@ function save(context: Context, edit: Save): Outcome {
             edit,
             record,
             before,
-            isTaskMoved ? placeOf(context, row) : undefined,
+            isTaskMoved || isWaiting(row, before)
+              ? {
+                  ...(isTaskMoved && placeOf(context, row)),
+                  ...(isWaiting(row, before) && { owner: null }),
+                }
+              : undefined,
           )
         : [],
   }
@@ -601,6 +651,10 @@ function undoChange(
     : []
 }
 
+/** Its class may still arrive: an undo says so again (`owner` of its details). */
+const isWaiting = (row: Row, { owner }: Fields): boolean =>
+  row.owner === null && !!owner && "classId" in (owner as Row)
+
 /** The place of a task, for the edit that brings it back there. */
 const placeOf = ({ lists }: Context, row: Row): RecordDetails["task"] => ({
   order: row.order as number,
@@ -612,18 +666,21 @@ const undoDelete = (
   kind: "personalEvent" | "task",
   record: string,
   row: Row,
-): StudentEdit =>
-  ({
+): StudentEdit => {
+  const fields = fieldsOf(context, kind, row)
+  return {
     do: "create",
     kind,
     record,
-    fields: fieldsOf(context, kind, row),
+    fields,
     details: {
       ...readDetails(kind, row),
       ...(kind === "task" && placeOf(context, row)),
+      ...(isWaiting(row, fields) && { owner: null }),
     },
     isRestored: true,
-  }) as StudentEdit
+  } as StudentEdit
+}
 
 function remove(
   context: Context,
@@ -632,18 +689,25 @@ function remove(
   const { tx } = context
   const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
-  let rows = findRows(context, kind, id)
-  if (rows.length === 0) return { record: id, outcome: "missing" }
+  const found = findRows(context, kind, id)
+  if (found.length === 0) return { record: id, outcome: "missing" }
+  let rows = sameItem(kind, found)
 
   const undo: StudentEdit[] = []
   let tasks: ReturnType<typeof tasksOf> = []
   if (kind === "personalEvent") {
     openList(context, id)
-    // A class can have the same id: its tasks stay.
-    tasks = tasksOf(context, id).filter((task) => {
-      const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
-      return "personalEvent" in owner
-    })
+    // A class can have the same id: its tasks stay. And another event with this id
+    // keeps them all: nothing says which of the two they are on.
+    if (rows.length === found.length)
+      tasks = tasksOf(context, id).filter((task) => {
+        const { owner } = fieldsOf(
+          context,
+          "task",
+          task,
+        ) as RecordFields["task"]
+        return "personalEvent" in owner
+      })
     undo.push(
       undoDelete(context, kind, id, rows[0]!),
       ...tasks.map((task) => undoDelete(context, "task", task.uuid, task)),

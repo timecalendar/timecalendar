@@ -141,6 +141,7 @@ export {
   eventUidFromParam,
   personalEventFormRoute,
 } from "./routes"
+export { toClassShown } from "./shown-class"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,

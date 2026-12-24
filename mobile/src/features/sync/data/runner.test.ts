@@ -239,6 +239,21 @@ describe("after a failure", () => {
     expect(startedAt).toEqual([0, 30_100])
   })
 
+  it("keeps silent for two days when the server asked for them, whoever returns", async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const state = { ...STATES.paused, lastError: "TOO_MANY_REQUESTS" } as const
+    const { runner, startedAt } = setUp({
+      answers: [{ state, retryAfterMs: 2 * DAY }],
+    })
+    runner.check()
+    await pass(DAY + 1000)
+    runner.check()
+    await pass(DAY - 1000)
+    expect(startedAt).toEqual([0])
+    await pass(200)
+    expect(startedAt).toEqual([0, 2 * DAY + 100])
+  })
+
   it("runs no timer while the student is away", async () => {
     const { runner, startedAt } = setUp({ answers: [offline(5000)] })
     runner.check()
