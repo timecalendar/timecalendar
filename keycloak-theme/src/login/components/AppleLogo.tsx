@@ -5,8 +5,8 @@
 export const AppleLogo = () => (
   <svg
     viewBox="0 0 31 44"
-    width="34"
-    height="48"
+    width="31"
+    height="44"
     fill="currentColor"
     aria-hidden
     focusable="false"

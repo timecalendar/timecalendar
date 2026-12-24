@@ -14,7 +14,7 @@ export const { getKcContextMock } = createGetKcContextMock({
   kcContextExtensionPerPage: {
     "login.ftl": {},
     "login-verify-email.ftl": {},
-    "login-update-password.ftl": { passwordPolicies: { length: 12 } },
+    "login-update-password.ftl": { passwordPolicies: { length: 8 } },
     "error.ftl": {},
     "register.ftl": {
       social: { providers },
