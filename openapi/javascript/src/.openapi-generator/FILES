@@ -94,6 +94,7 @@ docs/SyncSetChange.md
 docs/TaskFields.md
 docs/TaskFieldsOwner.md
 docs/TaskOfClass.md
+docs/TaskOfClassId.md
 docs/TaskOfPersonalEvent.md
 docs/UpdateCalendarDto.md
 git_push.sh

@@ -782,8 +782,13 @@ export interface TaskOfPersonalEvent {
   personalEvent: string
 }
 
+export interface TaskOfClassId {
+  /** The id the school gave to a class that is gone, 1 to 512 bytes. */
+  classId: string
+}
+
 export interface TaskFields {
-  owner?: TaskOfClass | TaskOfPersonalEvent
+  owner?: TaskOfClass | TaskOfPersonalEvent | TaskOfClassId
   text?: string
   done?: boolean
   /**
@@ -823,7 +828,10 @@ export interface SyncSetChange {
    * @minimum 0
    */
   seen: number
-  /** Ids of earlier changes this one replaces. */
+  /**
+   * Ids of earlier changes this one replaces, the latest ones.
+   * @maxItems 500
+   */
   replaces?: string[]
   /** One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
   set: SyncSetChangeSet
@@ -848,7 +856,10 @@ export interface SyncDeleteChange {
    * @minimum 0
    */
   seen: number
-  /** Ids of earlier changes this one replaces. */
+  /**
+   * Ids of earlier changes this one replaces, the latest ones.
+   * @maxItems 500
+   */
   replaces?: string[]
   delete: true
 }
@@ -895,7 +906,7 @@ export interface SyncLiveRecord {
 }
 
 /**
- * The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days.
+ * The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days.
  */
 export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
 
@@ -907,7 +918,7 @@ export interface SyncDeletedRecord {
   /** @minimum 0 */
   version: number
   deleted: true
-  /** The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days. */
+  /** The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days. */
   discarded?: SyncDeletedRecordDiscarded
   /** For a calendar that was merged: the id that stays. */
   mergedInto?: string
@@ -934,7 +945,7 @@ export interface SyncRefusal {
 }
 
 /**
- * `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+ * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
  */
 export type SyncResultStatus =
   (typeof SyncResultStatus)[keyof typeof SyncResultStatus]
@@ -950,16 +961,18 @@ export const SyncResultStatus = {
 export interface SyncResult {
   /** The id of the change. */
   id: string
-  /** `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
+  /** `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
   status: SyncResultStatus
   /**
    * With `ok`, `older` (the value that stays) and `gone` (the deletion).
    * @minimum 0
    */
   version?: number
+  /** With `ok`, for a change of several fields: the names of those where the value of the account stays. */
+  older?: string[]
   /** Only with `merged`. */
   into?: string
-  /** With `refused`, or with `ok` when a new item was accepted without some of its fields. */
+  /** With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out. */
   refused?: SyncRefusal[]
 }
 
@@ -974,11 +987,14 @@ export interface SyncAnswer {
    * @nullable
    */
   restores: SyncRestore[] | null
-  /** One for each change sent. */
+  /** In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied. */
   results: SyncResult[]
   /** One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`. */
   records: SyncRecord[]
-  /** @minimum 0 */
+  /**
+   * Where the next request starts. A record that is there because of a change may have a higher version.
+   * @minimum 0
+   */
   position: number
   /** Another page is waiting. */
   more: boolean

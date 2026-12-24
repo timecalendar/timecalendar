@@ -3630,6 +3630,18 @@
           "personalEvent"
         ]
       },
+      "TaskOfClassId": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "description": "The id the school gave to a class that is gone, 1 to 512 bytes."
+          }
+        },
+        "required": [
+          "classId"
+        ]
+      },
       "TaskFields": {
         "type": "object",
         "properties": {
@@ -3640,6 +3652,9 @@
               },
               {
                 "$ref": "#/components/schemas/TaskOfPersonalEvent"
+              },
+              {
+                "$ref": "#/components/schemas/TaskOfClassId"
               }
             ]
           },
@@ -3704,7 +3719,8 @@
             "description": "The counter the device had reached at the edit."
           },
           "replaces": {
-            "description": "Ids of earlier changes this one replaces.",
+            "maxItems": 500,
+            "description": "Ids of earlier changes this one replaces, the latest ones.",
             "type": "array",
             "items": {
               "type": "string"
@@ -3760,7 +3776,8 @@
             "description": "The counter the device had reached at the edit."
           },
           "replaces": {
-            "description": "Ids of earlier changes this one replaces.",
+            "maxItems": 500,
+            "description": "Ids of earlier changes this one replaces, the latest ones.",
             "type": "array",
             "items": {
               "type": "string"
@@ -3891,7 +3908,7 @@
           "discarded": {
             "type": "object",
             "additionalProperties": true,
-            "description": "The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days."
+            "description": "The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days."
           },
           "mergedInto": {
             "type": "string",
@@ -3960,19 +3977,26 @@
               "refused"
             ],
             "type": "string",
-            "description": "`older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`."
+            "description": "`older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`."
           },
           "version": {
             "type": "integer",
             "minimum": 0,
             "description": "With `ok`, `older` (the value that stays) and `gone` (the deletion)."
           },
+          "older": {
+            "description": "With `ok`, for a change of several fields: the names of those where the value of the account stays.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "into": {
             "type": "string",
             "description": "Only with `merged`."
           },
           "refused": {
-            "description": "With `refused`, or with `ok` when a new item was accepted without some of its fields.",
+            "description": "With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncRefusal"
@@ -4004,7 +4028,7 @@
             }
           },
           "results": {
-            "description": "One for each change sent.",
+            "description": "In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SyncResult"
@@ -4019,7 +4043,8 @@
           },
           "position": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Where the next request starts. A record that is there because of a change may have a higher version."
           },
           "more": {
             "type": "boolean",

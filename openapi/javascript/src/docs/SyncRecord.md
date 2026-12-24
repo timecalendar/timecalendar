@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **fields** | **{ [key: string]: any; }** | By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
 **calendar** | [**CalendarForPublic**](CalendarForPublic.md) | Only on the kind &#x60;calendar&#x60;: what the server knows about the school calendar. Null when it no longer has it. | [optional] [default to undefined]
 **deleted** | **boolean** |  | [default to undefined]
-**discarded** | **{ [key: string]: any; }** | The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days. | [optional] [default to undefined]
+**discarded** | **{ [key: string]: any; }** | The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days. | [optional] [default to undefined]
 **mergedInto** | **string** | For a calendar that was merged: the id that stays. | [optional] [default to undefined]
 
 ## Example

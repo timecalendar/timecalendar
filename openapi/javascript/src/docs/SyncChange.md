@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **record** | **string** | The id of the item, 1 to 512 bytes. | [default to undefined]
 **at** | **string** | The time shown by the device at the edit. Null for a repair, which nobody typed. | [default to undefined]
 **seen** | **number** | The counter the device had reached at the edit. | [default to undefined]
-**replaces** | **Array&lt;string&gt;** | Ids of earlier changes this one replaces. | [optional] [default to undefined]
+**replaces** | **Array&lt;string&gt;** | Ids of earlier changes this one replaces, the latest ones. | [optional] [default to undefined]
 **set** | **{ [key: string]: any; }** | One field, or all of them for a new item. By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
 **link** | **string** | Only for the creation of a calendar: the token of the school calendar. Checked, never stored. | [optional] [default to undefined]
 **_delete** | **boolean** |  | [default to undefined]

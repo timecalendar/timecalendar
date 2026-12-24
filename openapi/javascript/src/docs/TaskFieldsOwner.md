@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **_class** | [**ClassCopy**](ClassCopy.md) |  | [default to undefined]
 **personalEvent** | **string** | The id of the event. | [default to undefined]
+**classId** | **string** | The id the school gave to a class that is gone, 1 to 512 bytes. | [default to undefined]
 
 ## Example
 
@@ -16,6 +17,7 @@ import { TaskFieldsOwner } from './api';
 const instance: TaskFieldsOwner = {
     _class,
     personalEvent,
+    classId,
 };
 ```
 

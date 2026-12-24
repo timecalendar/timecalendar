@@ -671,13 +671,16 @@ export interface SyncAnswer {
      */
     'restores': Array<SyncRestore> | null;
     /**
-     * One for each change sent.
+     * In the order of the changes sent. When the page is full it stops before the last one, with `more`: the changes without a result were not applied.
      */
     'results': Array<SyncResult>;
     /**
      * One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`.
      */
     'records': Array<SyncRecord>;
+    /**
+     * Where the next request starts. A record that is there because of a change may have a higher version.
+     */
     'position': number;
     /**
      * Another page is waiting.
@@ -728,7 +731,7 @@ export interface SyncDeleteChange {
      */
     'seen': number;
     /**
-     * Ids of earlier changes this one replaces.
+     * Ids of earlier changes this one replaces, the latest ones.
      */
     'replaces'?: Array<string>;
     'delete': boolean;
@@ -745,7 +748,7 @@ export interface SyncDeletedRecord {
     'version': number;
     'deleted': boolean;
     /**
-     * The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days.
+     * The whole item as it was, when the deletion threw away a text the deleting device had not seen, in the item or in a task of the event. For 30 days.
      */
     'discarded'?: { [key: string]: any; };
     /**
@@ -833,7 +836,7 @@ export interface SyncResult {
      */
     'id': string;
     /**
-     * `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+     * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
      */
     'status': SyncResultStatusEnum;
     /**
@@ -841,11 +844,15 @@ export interface SyncResult {
      */
     'version'?: number;
     /**
+     * With `ok`, for a change of several fields: the names of those where the value of the account stays.
+     */
+    'older'?: Array<string>;
+    /**
      * Only with `merged`.
      */
     'into'?: string;
     /**
-     * With `refused`, or with `ok` when a new item was accepted without some of its fields.
+     * With `refused`. Also with `ok`, `older` and `merged`, for the fields of a new item that were left out.
      */
     'refused'?: Array<SyncRefusal>;
 }
@@ -882,7 +889,7 @@ export interface SyncSetChange {
      */
     'seen': number;
     /**
-     * Ids of earlier changes this one replaces.
+     * Ids of earlier changes this one replaces, the latest ones.
      */
     'replaces'?: Array<string>;
     /**
@@ -906,10 +913,16 @@ export interface TaskFields {
 /**
  * @type TaskFieldsOwner
  */
-export type TaskFieldsOwner = TaskOfClass | TaskOfPersonalEvent;
+export type TaskFieldsOwner = TaskOfClass | TaskOfClassId | TaskOfPersonalEvent;
 
 export interface TaskOfClass {
     'class': ClassCopy;
+}
+export interface TaskOfClassId {
+    /**
+     * The id the school gave to a class that is gone, 1 to 512 bytes.
+     */
+    'classId': string;
 }
 export interface TaskOfPersonalEvent {
     /**
