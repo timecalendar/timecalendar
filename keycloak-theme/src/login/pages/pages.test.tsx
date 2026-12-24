@@ -117,11 +117,8 @@ describe("sign-in", () => {
 })
 
 describe("sign-up", () => {
-  it("tells the age and links to the privacy policy", async () => {
+  it("links to the privacy policy", async () => {
     await renderPage("register")
-    expect(
-      screen.getByText(/Vous avez 15 ans ou plus, ou un parent est d’accord\./),
-    ).toBeVisible()
     expect(
       screen.getByRole("link", { name: "Politique de confidentialité" }),
     ).toHaveAttribute("href", "https://timecalendar.app/privacy-policy")

@@ -56,7 +56,6 @@ export const RegisterPage = ({
           autoFocus={Boolean(error)}
         />
         <PageText muted>
-          {msgStr("tcRegisterAge")}{" "}
           <Link
             href={msgStr("tcPrivacyPolicyUrl")}
             target="_blank"

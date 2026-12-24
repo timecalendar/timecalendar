@@ -92,7 +92,7 @@
   "lostNotes": {
     "intro": "Sans compte, vos notes, vos tâches et vos événements personnels sont enregistrés uniquement sur l’appareil où vous les avez écrits. Désinstaller l’application, ou vider les données du site dans votre navigateur, les efface. Nous n’en avons pas de copie. Avec un compte, vérifiez ces points :",
     "items": {
-      "sameAccount": "Sur chaque appareil, ouvrez <app>Réglages → Compte et synchronisation</app> et comparez la méthode et l’adresse. Une autre méthode de connexion peut ouvrir un autre compte.",
+      "sameAccount": "Sur chaque appareil, ouvrez <app>Compte et synchronisation</app>, dans les réglages de l’application ou dans le menu du calendrier sur le site, et comparez la méthode et l’adresse. Une autre méthode de connexion peut ouvrir un autre compte.",
       "waiting": "Le même écran indique les modifications en attente d’envoi. Elles partent quand l’appareil est connecté à Internet. S’il affiche <app>Synchronisation en pause</app>, touchez <app>Se reconnecter</app>.",
       "withoutClass": "Une tâche dont le cours a disparu se trouve à la fin de la liste des tâches, dans <app>Tâches sans cours</app>.",
       "setAside": "Vous avez choisi <app>Ne pas ajouter</app> en vous connectant ? Les données de l’appareil y sont mises de côté pendant 30 jours. L’écran de déconnexion propose de les remettre.",
@@ -106,7 +106,7 @@
       "sameButton": "Utilisez le même bouton que la première fois : Apple, Google ou adresse e-mail.",
       "forgotten": "Mot de passe oublié ? Sur la page de connexion, touchez <app>Mot de passe oublié ?</app>. Rien reçu ? Regardez dans les indésirables.",
       "clock": "Vérifiez la date et l’heure de votre appareil.",
-      "lostPhone": "Téléphone perdu ou volé ? Depuis un autre appareil, ouvrez <app>Réglages → Compte et synchronisation</app> et touchez <app>Déconnecter mes autres appareils</app>."
+      "lostPhone": "Téléphone perdu ou volé ? Depuis un autre appareil, ouvrez <app>Compte et synchronisation</app>, dans les réglages de l’application ou dans le menu du calendrier sur le site, et touchez <app>Déconnecter mes autres appareils</app>."
     },
     "help": "Toujours bloqué ? Écrivez à <contact/> en indiquant l’adresse e-mail du compte, jamais votre mot de passe."
   },

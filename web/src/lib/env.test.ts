@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import {
   PUBLIC_ENV_GLOBAL,
   getPublicEnv,
+  isAccountOffered,
   publicEnvScript,
   readServerPublicEnv,
 } from "./env"
@@ -94,5 +95,30 @@ describe("getPublicEnv in the browser", () => {
       "https://api.timecalendar.app",
     )
     expect(getPublicEnv("VITE_FRONTEND_URL")).toBe("https://timecalendar.app")
+  })
+})
+
+describe("the sign-in switch", () => {
+  afterEach(() => {
+    delete window[PUBLIC_ENV_GLOBAL]
+  })
+
+  it.each([undefined, "", "off", "true", "1", "ON"])(
+    "is off, and leaves the page as it was, for %j",
+    (value) => {
+      const env = readServerPublicEnv({ VITE_ACCOUNT_SIGN_IN: value })
+      expect(publicEnvScript(env)).toBe(
+        publicEnvScript(readServerPublicEnv({})),
+      )
+      window[PUBLIC_ENV_GLOBAL] = env
+      expect(isAccountOffered()).toBe(false)
+    },
+  )
+
+  it("reaches the browser when it is on", () => {
+    window[PUBLIC_ENV_GLOBAL] = readServerPublicEnv({
+      VITE_ACCOUNT_SIGN_IN: "on",
+    })
+    expect(isAccountOffered()).toBe(true)
   })
 })

@@ -37,6 +37,11 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const headingId = useId()
 
+  const removing =
+    pending?.type === "remove"
+      ? calendars.find(({ id }) => id === pending.calendar.id)
+      : undefined
+
   const closeMenu = () => setMenu(null)
   const fromMenu = (run: (calendar: SavedCalendar) => void) => () => {
     if (menu) run(menu.calendar)
@@ -50,6 +55,11 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
     const { id, name } = pending.calendar
     if (await workspaceActions.removeCalendar(id))
       toast.success(savedMessage(t("calendarList.removed", { name })))
+  }
+
+  const hideInstead = (id: string) => {
+    setPending(null)
+    void workspaceActions.toggleCalendar(id)
   }
 
   const saveName = async (id: string, name: string) => {
@@ -133,6 +143,7 @@ export function CalendarList({ calendars, onAdd }: CalendarListProps) {
         }
         onCancel={() => setPending(null)}
         onConfirm={() => void confirmRemove()}
+        onHide={removing?.visible ? () => hideInstead(removing.id) : undefined}
       />
     </Box>
   )

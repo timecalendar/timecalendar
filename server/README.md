@@ -2,7 +2,7 @@
 
 The NestJS API. Setup, commands and the dev environment are in the
 [root README](../README.md) and in [AGENTS.md](../AGENTS.md). This page is about
-the local login server, deleting a calendar on request, and the apps that are
+the local login server, contact messages, deleting a calendar on request, and the apps that are
 already installed.
 
 ## The local login server
@@ -165,6 +165,18 @@ docker compose -p my-login --profile login down --volumes
 ```
 
 `check.mjs`, `tokens.mjs` and `pnpm worker up` read the same three variables.
+
+## The calendar link of a contact message
+
+When a student reports an import that fails, the app sends the link of the calendar. That link can open their timetable,
+so it stays in our database: the feedback tool only receives the name of the site and a "Link reference". Support reads
+the link there, for 90 days:
+
+```sql
+SELECT "url", "createdAt" FROM "calendar_failure" WHERE "id" = '<link reference>';
+```
+
+A message without a reference had no link, or the link could not be saved: ask the person for it.
 
 ## Delete a calendar on request
 

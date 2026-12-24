@@ -2,7 +2,7 @@ import type { AccountPart } from "./account-part"
 import { accountDeletedPart } from "./parts/account-deleted"
 import { deleteAccountPart } from "./parts/delete-account"
 import { identityPart } from "./parts/identity"
-import { joiningPart } from "./parts/joining"
+import { joiningFailedPart, joiningPart } from "./parts/joining"
 import { lastSyncPart } from "./parts/last-sync"
 import { offeredTextsPart } from "./parts/offered-texts"
 import { otherDevicesPart } from "./parts/other-devices"
@@ -19,7 +19,7 @@ import { syncStoppedPart } from "./parts/sync-stopped"
  * | ------ | ------------------- | ------------------------------------------ |
  * | T25    | `account.session.*` | `data/account-context.ts`                  |
  * | T27    | `account.sync.*`    |                                            |
- * | T28    | `account.joining.*` | `joining-sheet.tsx`                        |
+ * | T28    | `account.joining.*` | `joining-sheet.tsx`, `differences-page.tsx` |
  * | T29    | `account.leaving.*` | `sign-out-sheet.tsx`, `delete-sheet.tsx`   |
  * | T30    | `account.trouble.*` |                                            |
  *
@@ -28,6 +28,7 @@ import { syncStoppedPart } from "./parts/sync-stopped"
  */
 export const ACCOUNT_PARTS: readonly AccountPart[] = [
   accountDeletedPart,
+  joiningFailedPart,
   signedOutPart,
   identityPart,
   joiningPart,
