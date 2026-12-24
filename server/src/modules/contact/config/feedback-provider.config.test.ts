@@ -5,7 +5,7 @@ import {
 
 const BOARD_ID = "0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f"
 const TOKEN = "secret-webhook-token"
-const WEBHOOK_URL = `https://cotto.example.com/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`
+const WEBHOOK_URL = `https://feedback.example.com/api/hooks/boards/${BOARD_ID}/feedback/${TOKEN}`
 
 const parse = (COTTO_FEEDBACK_WEBHOOK_URL = "") =>
   parseFeedbackProviderConfig({ COTTO_FEEDBACK_WEBHOOK_URL })

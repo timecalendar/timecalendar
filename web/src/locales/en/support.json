@@ -92,7 +92,7 @@
   "lostNotes": {
     "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy. With an account, check these points:",
     "items": {
-      "sameAccount": "On each device, open <app>Settings → Account and sync</app> and compare the method and the address. Another sign-in method may open another account.",
+      "sameAccount": "On each device, open <app>Account and sync</app>, in the app’s settings or in the calendar menu on the website, and compare the method and the address. Another sign-in method may open another account.",
       "waiting": "The same screen shows the changes waiting to be sent. They leave when the device is online. If it shows <app>Sync paused</app>, tap <app>Sign in again</app>.",
       "withoutClass": "A task whose class is gone is at the end of the task list, under <app>Tasks without a class</app>.",
       "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. The sign-out screen offers to put it back.",
@@ -106,7 +106,7 @@
       "sameButton": "Use the same button as the first time: Apple, Google or email address.",
       "forgotten": "Forgot your password? On the sign-in page, tap <app>Forgot password?</app>. Nothing yet? Check your spam folder.",
       "clock": "Check your device’s date and time.",
-      "lostPhone": "Phone lost or stolen? From another device, open <app>Settings → Account and sync</app> and tap <app>Sign out my other devices</app>."
+      "lostPhone": "Phone lost or stolen? From another device, open <app>Account and sync</app>, in the app’s settings or in the calendar menu on the website, and tap <app>Sign out my other devices</app>."
     },
     "help": "Still stuck? Write to <contact/> with the account’s email address, never your password."
   },

@@ -115,7 +115,7 @@ export const S3_PUBLIC_BUCKET_CLIENT_URL = env.S3_PUBLIC_BUCKET_CLIENT_URL ?? ""
 export const WTF_DEBUG = isEnvTrue(env.WTF_DEBUG)
 
 /**
- * Secret. The full incoming-webhook URL of the Cotto board (Board settings →
+ * Secret. The full incoming-webhook URL of the feedback board (Board settings →
  * Incoming webhook). The token in its path is the credential, so it belongs in
  * timecalendar-env-secret, never in the ConfigMap or logs.
  * Without a valid URL the server logs the error at boot and answers every

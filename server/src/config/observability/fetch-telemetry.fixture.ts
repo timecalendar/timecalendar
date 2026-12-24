@@ -34,20 +34,21 @@ async function run() {
   sdk.start()
 
   const net = await import("node:net")
-  const { CottoClient } = await import("modules/contact/clients/cotto.client")
+  const { FeedbackWebhookClient } =
+    await import("modules/contact/clients/feedback-webhook.client")
 
-  // A raw socket stands in for Cotto, so the only HTTP span is the client one.
-  const cottoServer = net.createServer((socket) => {
+  // A raw socket stands in for the feedback tool, so the only HTTP span is the client one.
+  const toolServer = net.createServer((socket) => {
     socket.once("data", () => {
       socket.end(
         'HTTP/1.1 202 Accepted\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{"id":"f1"}',
       )
     })
   })
-  await listen(cottoServer)
+  await listen(toolServer)
 
-  await new CottoClient({
-    webhookUrl: `http://127.0.0.1:${portOf(cottoServer)}/api/hooks/boards/${SYNTHETIC_BOARD_ID}/feedback/${SYNTHETIC_TOKEN}`,
+  await new FeedbackWebhookClient({
+    webhookUrl: `http://127.0.0.1:${portOf(toolServer)}/api/hooks/boards/${SYNTHETIC_BOARD_ID}/feedback/${SYNTHETIC_TOKEN}`,
   }).send({
     message: "Synthetic feedback",
     email: "student@example.test",
@@ -63,7 +64,7 @@ async function run() {
     attributes: span.attributes,
   }))
 
-  await close(cottoServer)
+  await close(toolServer)
   process.send?.({ spans })
   await sdk.shutdown()
 }

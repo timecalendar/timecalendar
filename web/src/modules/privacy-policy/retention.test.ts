@@ -15,6 +15,7 @@ const repository = join(import.meta.dirname, "../../../..")
 const read = (path: string) => readFileSync(join(repository, path), "utf8")
 
 const serverConstants = read("server/src/config/constants.ts")
+const phoneConstants = read("mobile/src/db/sync-operations.ts")
 const DECISIONS = "docs/projects/cloud-sync/decisions"
 
 const UNITS = {
@@ -30,6 +31,8 @@ type Item = keyof typeof fr.retention.items
 type Source =
   /** Compared today with a constant of `server/src/config/constants.ts`. */
   | { constant: string }
+  /** Compared today with a constant of `mobile/src/db/sync-operations.ts`. */
+  | { phoneConstant: string; decision: string; written: string }
   /**
    * The constant does not exist yet: this ticket brings it. When it is merged,
    * replace `waitsFor` by `constant`.
@@ -187,7 +190,7 @@ const PERIODS: Period[] = [
     amount: 30,
     unit: "day",
     source: {
-      waitsFor: "T28",
+      phoneConstant: "SET_ASIDE_DAYS",
       decision: D04,
       written: "device's data on that device, for 30 days",
     },
@@ -246,12 +249,21 @@ const serverConstant = (name: string) => {
   return value === undefined ? undefined : Number(value)
 }
 
+/** The value of `const NAME = 30`. */
+const phoneConstant = (name: string) =>
+  Number(phoneConstants.match(new RegExp(`^const ${name} = (\\d+)$`, "m"))?.[1])
+
 const title = (period: Period) =>
   `${period.items.join(" and ")}: ${phrase(period, "en")}`
 
 const compared = PERIODS.flatMap((period) =>
   "constant" in period.source
     ? [{ period, constant: period.source.constant }]
+    : [],
+)
+const comparedWithPhone = PERIODS.flatMap((period) =>
+  "phoneConstant" in period.source
+    ? [{ period, constant: period.source.phoneConstant }]
     : [],
 )
 const decided = PERIODS.flatMap((period) =>
@@ -272,6 +284,15 @@ describe("the retention periods of the privacy policy", () => {
       const { hours } = UNITS[period.unit]
       expect(hours).not.toBeNull()
       expect(serverConstant(name)).toBe((period.amount * (hours ?? 0)) / 24)
+    },
+  )
+
+  it.each(comparedWithPhone.map((entry) => [entry.constant, entry] as const))(
+    "equal the phone's %s",
+    (name, { period }) => {
+      expect({ days: phoneConstant(name) }).toEqual({
+        days: period.unit === "day" ? period.amount : undefined,
+      })
     },
   )
 
