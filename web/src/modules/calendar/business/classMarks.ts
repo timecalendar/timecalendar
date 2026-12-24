@@ -1,6 +1,8 @@
 import {
   type ClassCopy,
+  copyClass,
   type ExamMark,
+  findClass,
   getClassMarkKey,
   indexTimetable,
   matchClassMarks,
@@ -64,6 +66,22 @@ export const readTimetable = (
   timetables: WorkspaceState["eventCache"],
 ): Timetable<SchoolClass> =>
   indexTimetable(classesOf(calendars, timetables), calendars)
+
+/**
+ * The class of the timetable that `shown` is now: the screen can be older than a
+ * refresh that moved it. `shown` itself when it is no longer there.
+ */
+export function findClassNow(
+  shown: ReturnType<typeof asSchoolGives>,
+  timetable: Timetable<SchoolClass>,
+) {
+  const now = findClass(copyClass(shown, timetable), timetable)?.events
+  return (
+    now?.find(({ calendarId }) => calendarId === shown.calendarId) ??
+    now?.[0] ??
+    shown
+  )
+}
 
 export type CopiedMark = ClassMarkRow & { class: ClassCopy }
 

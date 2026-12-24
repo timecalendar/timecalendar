@@ -3,6 +3,7 @@ import { create } from "zustand"
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import type { Task, TaskTarget } from "../business/tasks"
 import {
   ACCOUNT_STORAGE_KEY,
   readAccountDatabase,
@@ -33,6 +34,7 @@ import {
 } from "./missingAt"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
+import * as taskEdits from "./taskEdits"
 import {
   failureOf,
   OutdatedPageError,
@@ -74,7 +76,7 @@ export type StorageMode = "saved" | "blocked" | "full"
 export type WorkspaceStore = WorkspaceState & {
   /** In no order. */
   personalEvents: PersonalEventRow[]
-  /** In no order, and on no screen yet. */
+  /** In no order. */
   tasks: TaskRow[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
@@ -588,6 +590,18 @@ export const workspaceActions = {
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
   removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** Its value is false when no copy can be made of this class. */
+  addTask: (target: TaskTarget, text: string) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
+  saveTaskText: (task: Task, text: string) =>
+    saveEdit(taskEdits.saveTaskText(task, text)),
+  setTaskDone: (id: string, done: boolean) =>
+    saveEdit(taskEdits.setTaskDone(id, done)),
+  moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>
+    saveEdit(taskEdits.moveTask(target, id, direction, getState().eventCache)),
+  attachTask: (id: string, target: TaskTarget) =>
+    saveEdit(taskEdits.attachTask(id, target, getState().eventCache)),
+  removeTask: (id: string) => saveEdit(taskEdits.removeTask(id)),
 }
 
 /** Opens the workspace with the page; false until it is ready. */

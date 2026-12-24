@@ -35,7 +35,10 @@ import {
   useActivityOwnershipReconciliation,
 } from "@/features/activity"
 import { useStartupSync } from "@/features/calendar"
-import { usePendingCalendarDeletesRuntime } from "@/features/calendar-sources"
+import {
+  saveSubscriptionsAtStart,
+  usePendingCalendarDeletesRuntime,
+} from "@/features/calendar-sources"
 import { startClassMarks } from "@/features/class-marks/data"
 import {
   useClassReminderTapRouting,
@@ -92,6 +95,7 @@ const initializeSchema = createBootstrapStage(async () => {
   // Before anything can replace the timetable: a task of an older version takes a
   // copy of its class while that class is still there.
   saveTaskOwnersAtStart()
+  saveSubscriptionsAtStart()
 })
 
 const importStudentData = createBootstrapStage(async () => {

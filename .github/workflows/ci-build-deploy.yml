@@ -110,8 +110,8 @@ jobs:
         # constants.ts: web compares the privacy policy with its retention periods.
         # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
         web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
-        # The phone's files that client-core/test/events.test.ts reads.
-        phone_rules='mobile/src/features/personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)\.ts$'
+        # The phone's files that client-core/test/{events,tasks}.test.ts read.
+        phone_rules='mobile/src/features/(personal-events/(form/(build|defaults|validate|types)|ui/color-swatch-presets)|event-checklists/ui/reorder-math)\.ts$'
         client_core="$(touches "^(client-core/|openapi/openapi\.json$|$phone_rules)|$shared")"
         chart="$(touches '^(k8s/|ci/test-timecalendar-chart\.sh$|\.github/workflows/ci-build-deploy\.yml$)')"
         if [[ "$EVENT_NAME" == "push" && ( "$server" == "true" || "$web" == "true" ) ]]; then
@@ -280,6 +280,11 @@ jobs:
 
     - name: Unit tests
       run: pnpm --filter @timecalendar/client-core run test
+
+    # The same seeds each time, so a failure comes from the change. The log gives
+    # the command that plays it again. nightly-sync-simulation.yml runs new seeds.
+    - name: Two minutes of random sync scripts
+      run: pnpm --filter @timecalendar/client-core run simulate --minutes 2 --from 1
 
   # Playwright against the production build (`pree2e` builds it) and a mock
   # backend (web/e2e/mock-backend.ts), with Redis and the local login server for

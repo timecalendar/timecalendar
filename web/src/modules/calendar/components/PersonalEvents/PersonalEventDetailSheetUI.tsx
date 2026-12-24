@@ -1,6 +1,7 @@
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import EditOutlined from "@mui/icons-material/EditOutlined"
 import Stack from "@mui/material/Stack"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { useAccountScreens } from "@/modules/account/data/accountContext"
@@ -16,6 +17,8 @@ export type PersonalEventDetailSheetUIProps = {
   onClose: () => void
   onEdit: () => void
   onRemove: () => void
+  /** The tasks of the event. */
+  tasks?: ReactNode
 }
 
 /** The details of an event of the student's own. */
@@ -25,6 +28,7 @@ export function PersonalEventDetailSheetUI({
   onClose,
   onEdit,
   onRemove,
+  tasks,
 }: PersonalEventDetailSheetUIProps) {
   const { t } = useTranslation("calendar")
   const account = useAccountScreens()
@@ -54,6 +58,7 @@ export function PersonalEventDetailSheetUI({
         <Stack spacing={4} sx={{ pb: 2 }}>
           <EventBadgesUI event={event} />
           <EventInfoRowsUI event={event} />
+          {tasks}
           {account && event.personalId && (
             <account.AccountItemNotice
               kind="personalEvent"

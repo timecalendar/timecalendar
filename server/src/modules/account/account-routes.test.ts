@@ -11,17 +11,15 @@ import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
-/** A ticket that writes a route removes it from here. */
-const NOT_OFFERED = [
-  "delete /v1/account",
-  "get /v1/closed-accounts/{id}",
-  "post /v1/account/sign-out-others",
-]
+/** Every new route is added here. */
 const WRITTEN = [
+  "delete /v1/account",
   "get /v1/account",
   "get /v1/client-configuration",
+  "get /v1/closed-accounts/{id}",
   "post /v1/account",
   "post /v1/account/calendar-matches",
+  "post /v1/account/sign-out-others",
   "post /v1/sync",
 ]
 /** Comes with the module of the switches, and is about no account. */
@@ -89,7 +87,7 @@ describe("the routes of accounts and sync", () => {
 
   it("are all listed here", () => {
     expect(Object.keys(operations).sort()).toEqual(
-      [FEATURE_FLAG_ROUTE, ...NOT_OFFERED, ...WRITTEN].sort(),
+      [FEATURE_FLAG_ROUTE, ...WRITTEN].sort(),
     )
   })
 
@@ -98,37 +96,6 @@ describe("the routes of accounts and sync", () => {
       (route) => !operations[route].security,
     )
     expect(open.sort()).toEqual(PUBLIC)
-  })
-
-  describe.each(NOT_OFFERED)("%s", (route) => {
-    it.each([
-      ["nobody signed in", undefined, undefined],
-      ["a refused token", "Bearer nonsense", undefined],
-      ["a signed-in person", tokens.header({ subject: "alice" }), undefined],
-      [
-        "a body that means nothing",
-        tokens.header({ subject: "alice" }),
-        { unknown: [1, null] },
-      ],
-    ])("says that it is not offered to %s", async (_who, header, body) => {
-      await dataSource.query(
-        `INSERT INTO "account" ("issuer", "subject") VALUES ($1, 'alice')`,
-        [TestAccountTokens.ISSUER],
-      )
-      const before = await rows()
-
-      const sent = call(route)
-      if (header) void sent.set("Authorization", header)
-      const answer = await (body ? sent.send(body) : sent)
-
-      expect(answer.status).toBe(503)
-      expect(answer.body).toEqual({
-        statusCode: 503,
-        code: "NOT_OFFERED",
-        message: ACCOUNT_ERRORS.NOT_OFFERED.message,
-      })
-      expect(await rows()).toEqual(before)
-    })
   })
 
   /** What the request names: `account`, `person`, or nothing. */
@@ -205,10 +172,7 @@ describe("the routes of accounts and sync", () => {
         Object.keys(response.content?.["application/json"]?.examples ?? {}),
       )
 
-    for (const route of NOT_OFFERED) {
-      expect(codes(route)).toContain("NOT_OFFERED")
-    }
-    const documented = [...NOT_OFFERED, ...WRITTEN].flatMap(codes)
+    const documented = WRITTEN.flatMap(codes)
     expect([...new Set(documented)].sort()).toEqual(
       Object.keys(ACCOUNT_ERRORS).sort(),
     )

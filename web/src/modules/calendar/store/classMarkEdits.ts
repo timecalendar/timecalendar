@@ -1,6 +1,5 @@
 import {
   copyClass,
-  findClass,
   getClassMarkKey,
   indexTimetable,
   matchClassMarks,
@@ -11,6 +10,7 @@ import {
   canCopy,
   classesOf,
   type CopiedMark,
+  findClassNow,
   hasCopy,
   type MarkableClass,
   readTimetable,
@@ -42,13 +42,8 @@ export async function markClass(
   )
   const marks = await tx.all("classMarks")
 
-  // The screen can be older than a refresh that moved the class.
   const shown = asSchoolGives(event)
-  const now = findClass(copyClass(shown, timetable), timetable)?.events
-  const target =
-    now?.find(({ calendarId }) => calendarId === shown.calendarId) ??
-    now?.[0] ??
-    shown
+  const target = findClassNow(shown, timetable)
   const key = getClassMarkKey(target)
 
   const { marksOf, notFound } = matchClassMarks(

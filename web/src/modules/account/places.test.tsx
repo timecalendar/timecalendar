@@ -10,7 +10,11 @@ import {
   useWorkspaceStore,
   workspaceActions,
 } from "@/modules/calendar/store/calendarStore"
-import { openTestWorkspace } from "@/modules/calendar/testing/workspace"
+import {
+  makeEventData,
+  makeSynced,
+  openTestWorkspace,
+} from "@/modules/calendar/testing/workspace"
 import { renderWithProvidersAsync } from "@/test/render"
 import * as accountSource from "./data/accountSource"
 import { makeAccount } from "./testing/fakeAccount"
@@ -218,6 +222,12 @@ describe("the calendar", () => {
   it("asks before a calendar leaves every device, or hides it", async () => {
     opened.mockResolvedValue(makeAccount({ state: STATES.upToDate }))
     await workspaceActions.addCalendar({ token: "token", name: "TD2 Info" })
+    const algo = makeEventData({ title: "Algo TD" })
+    await workspaceActions.applySyncResults(
+      [makeSynced("token", "TD2 Info", [algo])],
+      "2026-12-14T06:00:00.000Z",
+    )
+    await workspaceActions.addTask({ ...algo, calendarId: "token" }, "Lire")
     workspaceActions.setPreferences({ sidebarOpen: true })
     await openCalendar("on")
     await screen.findByRole("menuitem", { name: /^Compte et synchronisation/ })
@@ -237,7 +247,7 @@ describe("the calendar", () => {
       await screen.findByRole("dialog", { name: /^Supprimer/ }),
     )
     dialog.getByText(
-      "Il sera supprimé de tous vos appareils connectés à ce compte.",
+      "Il sera supprimé de tous vos appareils connectés à ce compte. 1 tâche liée à ses cours restera dans « Tâches sans cours ».",
     )
     await userEvent.click(
       dialog.getByRole("button", { name: "Masquer plutôt" }),

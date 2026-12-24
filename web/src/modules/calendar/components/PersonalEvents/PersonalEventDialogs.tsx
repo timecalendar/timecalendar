@@ -4,8 +4,11 @@ import { toast } from "sonner"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
+import type { WorkspaceTasks } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
+import type { TaskEditing } from "../../business/useTaskEditing"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 
@@ -16,6 +19,8 @@ export type PersonalEventDialogsProps = {
   onPlaced: (start: Date) => void
   /** Takes the focus when what opened a dialog is gone. */
   mainRef: RefObject<HTMLElement | null>
+  tasks: WorkspaceTasks
+  taskEditing: TaskEditing
 }
 
 /** The details and the form of the student's own events. */
@@ -24,6 +29,8 @@ export function PersonalEventDialogs({
   form,
   onPlaced,
   mainRef,
+  tasks,
+  taskEditing,
 }: PersonalEventDialogsProps) {
   const { t } = useTranslation("calendar")
   const savedMessage = useSavedMessage()
@@ -64,6 +71,16 @@ export function PersonalEventDialogs({
         onClose={closeEvent}
         onEdit={() => event?.personalId && form.openEdit(event.personalId)}
         onRemove={() => void remove()}
+        tasks={
+          event && (
+            <EventTasks
+              key={event.key}
+              event={event}
+              tasks={tasks.tasksOf(event)}
+              editing={taskEditing}
+            />
+          )
+        }
       />
       {form.form && (
         <PersonalEventEditor

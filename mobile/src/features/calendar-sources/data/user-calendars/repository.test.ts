@@ -12,18 +12,25 @@ import {
   getById,
   getByToken,
   remove,
+  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   updateNames,
   upsert,
 } from "./repository"
-import { calendarToRow, type UserCalendar } from "./types"
+import { calendarOnServer, type UserCalendar } from "./types"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 
 let database: NodeExpoDatabase
 
@@ -52,8 +59,21 @@ const second: UserCalendar = {
   visible: false,
 }
 
+/** The rows of a version that had no subscriptions. */
 const seed = () =>
-  db.insert(userCalendars).values([calendar, second].map(calendarToRow)).run()
+  db
+    .insert(userCalendars)
+    .values(
+      [calendar, second].map((one) => ({
+        ...calendarOnServer(one),
+        visible: one.visible,
+      })),
+    )
+    .run()
+
+const rows = () => db.select().from(userCalendars).all()
+const subscriptions = () => rows().map(({ subscriptionId }) => subscriptionId)
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
 
 const seedClass = (uid: string, userCalendarId: string) =>
   db
@@ -180,5 +200,53 @@ describe("user-calendars repository", () => {
       calendar,
       { ...second, name: "L3 Informatique" },
     ])
+  })
+
+  it("saveSubscriptionsAtStart gives one to each calendar that has none, once", () => {
+    seed()
+    const before = rows()
+    saveSubscriptionsAtStart()
+    const given = subscriptions()
+    expect(given).toEqual([
+      expect.stringMatching(UUID),
+      expect.stringMatching(UUID),
+    ])
+    expect(new Set(given).size).toBe(2)
+    // The id stays that of the server's calendar, and nothing else moves.
+    expect(rows()).toEqual(
+      before.map((row, i) => ({ ...row, subscriptionId: given[i] })),
+    )
+
+    const statements: string[] = []
+    database.onExecute = (source) => void statements.push(source)
+    saveSubscriptionsAtStart()
+    expect(
+      statements.filter((one) => !/^(select|begin|commit)/iu.test(one)),
+    ).toEqual([])
+    expect(subscriptions()).toEqual(given)
+  })
+
+  it("saveSubscriptionsAtStart records a failure, and an edit still works", async () => {
+    seed()
+    database.onExecute = (source) => {
+      if (/^update/iu.test(source)) throw new Error("disk full")
+    }
+    expect(saveSubscriptionsAtStart).not.toThrow()
+    database.onExecute = undefined
+    expect(subscriptions()).toEqual([null, null])
+
+    await setVisible("cal-1", false)
+    expect(await findAll()).toEqual([{ ...calendar, visible: false }, second])
+    expect(subscriptions()).toEqual([expect.stringMatching(UUID), null])
+  })
+
+  it("a new calendar has a subscription, and keeps it for good", async () => {
+    await upsert(calendar)
+    const [given] = subscriptions()
+    expect(given).toEqual(expect.stringMatching(UUID))
+    await updateName("cal-1", "Mine")
+    await updateNames([{ id: "cal-1", name: "Theirs" }])
+    await upsert({ ...calendar, name: "Added again" })
+    expect(subscriptions()).toEqual([given])
   })
 })

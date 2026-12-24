@@ -1,4 +1,5 @@
 import { subDays } from "date-fns"
+import { Account } from "modules/account/models/account.entity"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { DataRetentionModule } from "modules/data-retention/data-retention.module"
@@ -183,6 +184,35 @@ describe("a link beside something else at the same moment", () => {
     expect(await runJob()).toBe(1)
     expect(await exists(linked)).toBe(true)
     expect(await exists(unused)).toBe(false)
+  })
+
+  it("does not make the job wait for an account that is being deleted", async () => {
+    const calendars = [await createUnused(), await createUnused()]
+    for (const [index, { id }] of calendars.entries())
+      await manager.insert(AccountCalendar, {
+        accountId: account.id,
+        subscriptionId: `removed-${index}`,
+        calendarId: id,
+        addressKey: `key-${index}`,
+        deletedAt: NOW,
+      })
+    // The deletion is halfway: it took one of the two ended links. If the job
+    // took the other one and waited for this one, each would wait for the other.
+    await other.startTransaction()
+    await other.query(`SELECT 1 FROM "account" WHERE "id" = $1 FOR UPDATE`, [
+      account.id,
+    ])
+    await other.manager.delete(AccountCalendar, { calendarId: calendars[1].id })
+
+    const job = runJob()
+    await Promise.race([job, untilLocked(dataSource, 1)])
+    await other.manager.delete(Account, { id: account.id })
+    await other.commitTransaction()
+
+    expect(await job).toBe(1)
+    expect(await exists(calendars[1])).toBe(true)
+    expect(await runJob()).toBe(1)
+    expect(await manager.count(Calendar)).toBe(0)
   })
 
   it("is refused when support deletes the calendar first", async () => {

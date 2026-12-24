@@ -1,10 +1,12 @@
+import type { EventFields } from "@timecalendar/client-core/events"
 import { useCallback, useEffect, useState } from "react"
 
 import {
+  change as changeEvent,
+  create as createEvent,
   getById,
   type PersonalEvent,
   remove as removeEvent,
-  upsert,
 } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
@@ -17,23 +19,22 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 // a failure flag.
 
 interface SaveEvent {
-  save: (event: PersonalEvent) => Promise<boolean>
+  create: (event: PersonalEvent) => Promise<boolean>
+  change: (uid: string, fields: Partial<EventFields>) => Promise<boolean>
   failed: boolean
 }
 
-// Persist an assembled event via the repository upsert (one write path for
-// create + edit, keyed by uid). Returns true on success; on rejection records
-// the error and returns false (the screen shows error.saveFailed).
+// Returns true on success; on rejection records the error and returns false (the
+// screen shows error.saveFailed, and keeps what is typed).
 export function useSaveEvent(): SaveEvent {
   const { run, failed } = useRecordedAction()
 
-  const save = useCallback(
-    (event: PersonalEvent): Promise<boolean> =>
-      run("Failed to save personal event", () => upsert(event)),
-    [run],
-  )
+  const create = (event: PersonalEvent) =>
+    run("Failed to save personal event", () => createEvent(event))
+  const change = (uid: string, fields: Partial<EventFields>) =>
+    run("Failed to save personal event", () => changeEvent(uid, fields))
 
-  return { save, failed }
+  return { create, change, failed }
 }
 
 interface DeleteEvent {

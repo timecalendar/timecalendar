@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import { useEventSelection } from "../../business/useEventSelection"
 import { usePersonalEventForm } from "../../business/usePersonalEventForm"
+import { useTaskEditing } from "../../business/useTaskEditing"
 import { useWorkspaceEvents } from "../../business/useWorkspaceEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import {
@@ -25,7 +26,8 @@ const goTo = vi.fn()
 
 /** A list in place of the timetable. */
 function Page() {
-  const { events } = useWorkspaceEvents()
+  const taskEditing = useTaskEditing()
+  const { events, tasks } = useWorkspaceEvents(taskEditing.edited)
   const selection = useEventSelection(events, goTo)
   const form = usePersonalEventForm()
   const mainRef = useRef<HTMLElement>(null)
@@ -42,6 +44,8 @@ function Page() {
         form={form}
         onPlaced={goTo}
         mainRef={mainRef}
+        tasks={tasks}
+        taskEditing={taskEditing}
       />
     </main>
   )

@@ -20,4 +20,9 @@ export const developmentEnvVariables = {
   // Accounts are on in local work only.
   ACCOUNT_SWITCHES_DEFAULT: "true",
   KEYCLOAK_ADMIN_URL: "http://localhost:37293",
+  KEYCLOAK_ADMIN_CLIENT_ID: "account-deletion",
+  // Public, and only for the local login server.
+  KEYCLOAK_ADMIN_CLIENT_SECRET: "timecalendar-local-deletion-secret",
+  ACCOUNT_DELETION_CRON: "* * * * *",
+  // Never `UNUSED_LOGINS_CRON`: every checkout shares that login server.
 }

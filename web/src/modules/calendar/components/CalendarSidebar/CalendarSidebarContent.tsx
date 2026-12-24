@@ -13,6 +13,7 @@ import { HiddenClassesButtonUI } from "../HiddenClasses/HiddenClassesButtonUI"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
 import { findNextCourse } from "../../business/nextCourse"
 import { NextCourseCardUI } from "../NextCourseCardUI"
+import { TasksButtonUI } from "../Tasks/TasksButtonUI"
 import { StorageStatus } from "../StorageStatus"
 import { UpcomingExamsPanel } from "../UpcomingExamsPanel/UpcomingExamsPanel"
 import { SIDEBAR_WIDTH } from "./sidebarWidth"
@@ -28,12 +29,15 @@ export type CalendarSidebarContentProps = {
   goneExams: readonly ClassCopy[]
   customizedSubjectCount: number
   hiddenCount: number
+  /** The tasks that are not done yet. */
+  taskCount: number
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
   onAddAgain: (calendar: SavedCalendar) => void
   onOpenSubjects: () => void
   onOpenHidden: () => void
+  onOpenTasks: () => void
 }
 
 /** Mini month, "Mes calendriers", subjects, upcoming exams and the next course. */
@@ -47,12 +51,14 @@ export function CalendarSidebarContent({
   goneExams,
   customizedSubjectCount,
   hiddenCount,
+  taskCount,
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
   onAddAgain,
   onOpenSubjects,
   onOpenHidden,
+  onOpenTasks,
 }: CalendarSidebarContentProps) {
   const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
@@ -105,6 +111,7 @@ export function CalendarSidebarContent({
         count={hiddenCount}
         onOpen={closing(onOpenHidden)}
       />
+      <TasksButtonUI count={taskCount} onOpen={closing(onOpenTasks)} />
       <UpcomingExamsPanel
         events={events}
         goneExams={goneExams}

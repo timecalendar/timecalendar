@@ -21,6 +21,11 @@ export interface MigrationSqlite {
 }
 /** Runs a task in a transaction of the app's own driver, on the same database. */
 export type RunTransaction = (task: (tx: Transaction) => void) => void
+export type ImportResult =
+  | "imported"
+  | "already_present"
+  | "id_conflict"
+  | "token_conflict"
 export type RunState =
   | "IN_PROGRESS"
   | "SETTLED_SUCCESS"
@@ -86,10 +91,10 @@ interface JournalRow {
 export function rowsEqual(actual: Row, expected: Row): boolean {
   return Object.keys(expected).every((key) => {
     const value = actual[key]
-    // The place of a task is made again with those of its list, and the id of its
-    // class or event is written without its padding.
+    // The place of a task is made again with those of its list, and the id of an
+    // event, or of the class or event of a task, is written without its padding.
     if (key === "order") return true
-    if (key === "event_uid")
+    if (key === "event_uid" || key === "uid")
       return String(value).trim() === String(expected[key]).trim()
     if (
       key.endsWith("_at") &&
@@ -171,15 +176,19 @@ export function createMigrationRepository(
       run.outcome,
     )
   }
-  function readEntity(candidate: EntityCandidate): Row | null {
-    const primary = {
-      user_calendars: "id",
-      personal_events: "uid",
-      checklist_items: "uuid",
-    }[candidate.store]
+  function readEntity({ store, id }: EntityCandidate): Row | null {
+    // Its padding is not a part of the id of an event: the exact one first.
+    if (store === "personal_events")
+      return sqlite.getFirstSync<Row>(
+        `SELECT * FROM personal_events WHERE trim(uid, char(32, 9, 10, 13)) = trim(?, char(32, 9, 10, 13))
+         ORDER BY uid = ? DESC LIMIT 1`,
+        id,
+        id,
+      )
+    const primary = store === "user_calendars" ? "id" : "uuid"
     return sqlite.getFirstSync<Row>(
-      `SELECT * FROM ${candidate.store} WHERE ${primary} = ?`,
-      candidate.id,
+      `SELECT * FROM ${store} WHERE ${primary} = ?`,
+      id,
     )
   }
   return {
@@ -187,12 +196,10 @@ export function createMigrationRepository(
     saveRun,
     transaction,
     readEntity,
-    applyEntity(
+    /** What is here already for an entity of the old app. */
+    compareEntity(
       candidate: EntityCandidate,
-    ): "imported" | "already_present" | "id_conflict" | "token_conflict" {
-      // They go through the function that writes tasks (task-import.ts).
-      if (candidate.store === "checklist_items")
-        throw new Error("MIGRATION_TASK_PATH")
+    ): Exclude<ImportResult, "imported"> | "new" {
       const existing = readEntity(candidate)
       if (existing && !rowsEqual(existing, candidate.row)) return "id_conflict"
       if (
@@ -204,13 +211,7 @@ export function createMigrationRepository(
         )
       )
         return "token_conflict"
-      if (existing) return "already_present"
-      const columns = Object.keys(candidate.row)
-      sqlite.runSync(
-        `INSERT INTO ${candidate.store} (${columns.map((column) => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
-        ...columns.map((column) => candidate.row[column]!),
-      )
-      return "imported"
+      return existing ? "already_present" : "new"
     },
     enqueue(reportId: string, payload: string, at: string): void {
       if (new TextEncoder().encode(payload).length > 16_384)
@@ -261,6 +262,13 @@ export function createMigrationRepository(
   }
 }
 export type MigrationRepository = ReturnType<typeof createMigrationRepository>
+/**
+ * It also writes the entities, through the functions of write-records.ts:
+ * record-import.ts, then task-import.ts.
+ */
+export type ImportRepository = MigrationRepository & {
+  applyEntity: (candidate: EntityCandidate) => ImportResult
+}
 
 function validateRun(run: MigrationRun): void {
   const states: RunState[] = [

@@ -176,17 +176,21 @@ describe("a deployed server", () => {
     }
   })
 
-  it("has no source that uses the test tokens", () => {
+  /** The sources that are not a test, by what they hold. */
+  const findSources = (text: RegExp) => {
     const source = join(__dirname, "../../..")
-    const users = readdirSync(source, { recursive: true, encoding: "utf8" })
+    return readdirSync(source, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".ts"))
       .filter((file) => !/\.(test|spec|fixture)\.ts$/.test(file))
-      .filter((file) =>
-        readFileSync(join(source, file), "utf8").includes("TestAccountTokens"),
-      )
+      .filter((file) => text.test(readFileSync(join(source, file), "utf8")))
+      .sort()
+  }
 
-    expect(users).toEqual([
+  it("has no source that uses the test tokens", () => {
+    expect(findSources(/TestAccountTokens/)).toEqual([
+      join("test-utils", "account", "deletion-app.ts"),
       join("test-utils", "account", "test-account-tokens.ts"),
     ])
+    expect(findSources(/account\/deletion-app"/)).toEqual([])
   })
 })

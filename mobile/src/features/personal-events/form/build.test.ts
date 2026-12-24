@@ -1,5 +1,4 @@
 import { newId } from "@/db"
-import type { PersonalEvent } from "@/features/personal-events/data"
 
 import { buildEventFromForm } from "./build"
 import type { EventFormValues } from "./types"
@@ -57,24 +56,5 @@ describe("buildEventFromForm", () => {
     )
     expect(event.location).toBeUndefined()
     expect(event.description).toBeUndefined()
-  })
-
-  it("preserves the existing uid on edit and refreshes exportedAt", () => {
-    const existing: PersonalEvent = {
-      uid: "existing-uid",
-      title: "Old",
-      color: "#000000",
-      startsAt: new Date("2020-01-01T00:00:00.000Z"),
-      endsAt: new Date("2020-01-01T01:00:00.000Z"),
-      exportedAt: new Date("2020-01-01T00:00:00.000Z"),
-      location: undefined,
-      description: undefined,
-    }
-    const before = Date.now()
-    const event = buildEventFromForm(values(), existing)
-
-    expect(mockNewId).not.toHaveBeenCalled()
-    expect(event.uid).toBe("existing-uid")
-    expect(event.exportedAt.getTime()).toBeGreaterThanOrEqual(before)
   })
 })
