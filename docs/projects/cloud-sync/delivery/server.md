@@ -12,16 +12,16 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | building from `b0d4eeb9` | 1 | | | R2 |
-| T16 | T51, T53 | building from `b0d4eeb9` | 1 | | | R2 |
-| T17 | T51, T53 | waiting | | | | R2 |
+| T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
+| T17 | T51, T53 | building from `a5b84a02` | 1 | | | R2 |
 | T21 | T50, T51 | waiting | | | | R2 |
 | T36 | T51 | waiting | | | | R8. Its platform part before its merge |
 | T54 | T19, T42, T16, T20, T21 | waiting. The half with the model follows T19 and T42 | | | | Its own, before the merge |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** as places become free, start T17, T21, then T36, and the half of T54 with the model once T19 is merged. R2 reads the group when
-its six tickets are merged. T16 and T20 are built side by side: whoever merges second puts the switch guard on `/v1/sync`.
+**Next action:** as places become free, start T21, then T36, and the half of T54 with the model once T19 is merged. R2 reads the group when
+its six tickets are merged. T20 is second after T16 and puts the switch guard on `/v1/sync`.
 
 ## Code only
 
@@ -69,6 +69,9 @@ the thread "Sign-in setup".
 - T35 (#763): `web/src/modules/privacy-policy/retention.test.ts` compares the privacy policy with the `RETENTION_*` constants of the server. A
   ticket that adds one replaces `waitsFor` by `constant` there and updates `published-texts.md`, in the same pull request.
 - `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
+
+- T39, from T16: the config map of the Helm chart passes neither `OIDC_ISSUER`, `OIDC_AUDIENCE` nor `OIDC_CLIENTS`. Asked "Login, operations and
+  texts" whether the line is theirs. The four flags must exist in Flipt before Flipt is enabled for an environment.
 
 ## Verdicts
 
