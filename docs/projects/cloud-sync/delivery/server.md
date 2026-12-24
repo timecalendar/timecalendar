@@ -21,8 +21,9 @@ Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` 
 **Next action:** when T51 returns, start its review with another model before the merge. When the review of T50 returns, correct the
 contract in a small pull request if needed and tell the other threads, then start T42.
 
-**Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document. The second of the two to merge
-generates both clients again, and never merges the generated files by hand.
+**Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document (#744). T49 reports that a complete
+regeneration of `openapi/javascript` does not compile, because `build.sh` breaks the type names of the export guide. T51 repairs the
+script if that is small, else it takes only its own routes from the output, as #744 and #692 did. The second to merge keeps both sets of routes.
 
 ## Code only
 
