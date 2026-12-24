@@ -200,6 +200,40 @@ describe("an event deleted with its tasks", () => {
   })
 })
 
+describe.each(["device", "nothing"] as const)(
+  "two equal events that become one, in a storage of %s",
+  (keeps) => {
+    it("keep the task of the one that goes, with a new owner alone", async () => {
+      const { storage } = await openStorage(keeps)
+      const kept = { ...event, record: "kept" }
+      const task = taskOf("mine", { personalEvent: EVENT })
+      const fields = { ...task.fields, text: "Lire", done: true, position: "K" }
+      const before = await storage.read([])
+      await storage.apply(
+        [put(event), put(kept), put({ ...task, fields })],
+        before.revision,
+      )
+      const { revision } = await storage.read([])
+      const owner = { personalEvent: "kept" }
+      await storage.apply(
+        [
+          { do: "remove", kind: "personalEvent", record: EVENT },
+          put({ ...task, fields: { owner } }),
+        ],
+        revision,
+      )
+      const { records } = await storage.read("all")
+      expect(records).toHaveLength(2)
+      expect(records).toEqual(
+        expect.arrayContaining([
+          kept,
+          { ...task, fields: { ...fields, owner } },
+        ]),
+      )
+    })
+  },
+)
+
 describe("a field of an event that no screen writes", () => {
   it("stays as it came when the event is edited here", async () => {
     const { one, apply } = await openTabs()
@@ -334,6 +368,31 @@ describe("an undo", () => {
     )
     await writeWorkspace(screen(one), undoWork(changes))
     expect((await one.storage.read("all")).records).toEqual([])
+  })
+
+  it("brings an event and its tasks back together, under new ids", async () => {
+    const { one, apply } = await openTabs()
+    const mine = taskOf("mine", { personalEvent: EVENT })
+    await apply(put(event), put(mine))
+    const { changes } = await writeWorkspace(screen(one), async (tx) => {
+      await tx.set("personalEvents", EVENT, { title: "Médecin" })
+      await tx.remove("personalEvents", EVENT)
+      await tx.remove("tasks", "mine")
+    })
+    await writeWorkspace(screen(one), undoWork(changes))
+    const { records, queue } = await one.storage.read("all")
+    const back = records.find(({ kind }) => kind === "personalEvent")!
+    const task = records.find(({ kind }) => kind === "task")!
+    expect(records).toHaveLength(2)
+    expect(back.fields).toEqual(event.fields)
+    expect(task.fields).toEqual({
+      ...mine.fields,
+      owner: { personalEvent: back.record },
+    })
+    const deleted = queue.filter(({ action }) => action === "delete")
+    expect(deleted.map(({ record }) => record)).toEqual([EVENT])
+    expect([EVENT, "mine"]).not.toContain(back.record)
+    expect([EVENT, "mine"]).not.toContain(task.record)
   })
 })
 

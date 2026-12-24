@@ -10,6 +10,7 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
+import { newId } from "./workspaceEdits"
 import {
   keyOf,
   type ItemTable,
@@ -289,17 +290,41 @@ export async function writeWorkspace<R>(
 /**
  * The work that takes `changes` back. Only fields that still hold what the edit
  * wrote are restored: what was changed since, here or in another tab, stays.
+ * An account never takes a deleted id again, so there an event or a task comes
+ * back as a new item. Running the work twice adds it once.
  */
-export const undoWork =
-  (changes: readonly ItemChange[]): WorkspaceWork<void> =>
-  async (tx) => {
+export const undoWork = (
+  changes: readonly ItemChange[],
+): WorkspaceWork<void> => {
+  const newIds = new Map(
+    changes
+      .filter(
+        ({ type, table }) =>
+          type === "remove" &&
+          (table === "personalEvents" || table === "tasks"),
+      )
+      .map(({ key }) => [key, newId()]),
+  )
+  return async (tx) => {
+    const idOf = (id: string) => (tx.isAccount && newIds.get(id)) || id
+    const renamed = (key: string, row: Fields): Fields =>
+      idOf(key) === key
+        ? row
+        : {
+            ...row,
+            id: idOf(key),
+            ...(typeof row.owner === "string" && { owner: idOf(row.owner) }),
+          }
     for (const change of [...changes].reverse()) {
-      const { table, key } = change
+      const { table } = change
+      const key = idOf(change.key)
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
-        await tx.add(table, change.row as WorkspaceRows[typeof table])
+        const removed: object = renamed(change.key, change.row)
+        await tx.add(table, removed as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
-        if (isSameRow(row, change.row)) await tx.remove(table, key)
+        if (isSameRow(row, renamed(change.key, change.row)))
+          await tx.remove(table, key)
       } else if (row) {
         const restored = Object.entries(change.before).filter(([name]) =>
           same(row[name], change.after[name]),
@@ -308,3 +333,4 @@ export const undoWork =
       }
     }
   }
+}

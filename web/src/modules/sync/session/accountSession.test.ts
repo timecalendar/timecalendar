@@ -133,6 +133,123 @@ describe("signed in with the box ticked", () => {
   })
 })
 
+describe("the student's own events, with an account", () => {
+  const added = {
+    title: "Dentiste",
+    color: "#E91E63",
+    time: {
+      startsAt: new Date("2026-12-14T08:30:00.000Z"),
+      endsAt: new Date("2026-12-14T09:00:00.000Z"),
+    },
+    location: "Centre-ville",
+    description: null,
+  }
+  const fields = {
+    title: "Dentiste",
+    color: "#E91E63",
+    time: {
+      startsAt: "2026-12-14T08:30:00.000Z",
+      endsAt: "2026-12-14T09:00:00.000Z",
+    },
+    location: "Centre-ville",
+  }
+  const saved = async () => {
+    const { queue, records } = await storage().read("all")
+    return {
+      queue: queue.map((row) => [row.action, row.record, row.fields]),
+      events: records.filter(({ kind }) => kind === "personalEvent"),
+    }
+  }
+  /** The account accepts all that waits, and this browser hears of it. */
+  const send = async () => {
+    const { queue, revision } = await storage().read([])
+    const ids = queue.map(({ id }) => id)
+    await storage().apply([{ do: "unqueue", ids }], revision)
+  }
+  const add = async () => {
+    const event = await workspaceActions.addPersonalEvent(added)
+    return { id: event!.value, undo: event!.undo }
+  }
+  const shown = () => workspace().personalEvents
+
+  beforeEach(async () => {
+    await openAccount({ keep: true })
+    await join()
+  })
+
+  it("are created with the fields that were filled in", async () => {
+    const { id } = await add()
+    expect(await saved()).toEqual({
+      queue: [["create", id, ["title", "color", "time", "location"]]],
+      events: [{ kind: "personalEvent", record: id, fields }],
+    })
+  })
+
+  it("send a time whole, and a cleared place as null", async () => {
+    const { id } = await add()
+    await send()
+    const time = { ...added.time, endsAt: new Date("2026-12-14T10:00:00.000Z") }
+    await workspaceActions.changePersonalEvent(id, { time })
+    await workspaceActions.changePersonalEvent(id, { location: null })
+    expect(await saved()).toEqual({
+      queue: [
+        ["set", id, ["time"]],
+        ["set", id, ["location"]],
+      ],
+      events: [
+        {
+          kind: "personalEvent",
+          record: id,
+          fields: {
+            ...fields,
+            time: { ...fields.time, endsAt: "2026-12-14T10:00:00.000Z" },
+            location: null,
+          },
+        },
+      ],
+    })
+  })
+
+  it("leave only a deletion when an addition not sent yet is undone", async () => {
+    const { id, undo } = await add()
+    await undo()
+    expect(await saved()).toEqual({ queue: [["delete", id, []]], events: [] })
+  })
+
+  // The account refuses a deleted id for ever, and this browser cannot know
+  // that a request under way did not arrive.
+  it.each(["never sent", "sent before the removal", "sent after it"])(
+    "come back as a new item, once, when a removal is undone: %s",
+    async (when) => {
+      const { id } = await add()
+      if (when !== "never sent") await send()
+      // The website does not show this one: the undo must not lose it.
+      const { revision } = await storage().read([])
+      const [event] = (await saved()).events
+      const whole = { ...event!.fields, exam: "yes" }
+      await storage().apply([{ do: "put", ...event!, fields: whole }], revision)
+      const removed = await workspaceActions.removePersonalEvent(id)
+      await vi.waitFor(() => expect(shown()).toEqual([]))
+      expect(await saved()).toEqual({ queue: [["delete", id, []]], events: [] })
+      if (when === "sent after it") await send()
+
+      await Promise.all([removed!.undo(), removed!.undo()])
+      const { queue, events } = await saved()
+      expect(events).toHaveLength(1)
+      expect(events[0]!.fields).toEqual(whole)
+      const { record } = events[0]!
+      expect(record).not.toBe(id)
+      await vi.waitFor(() =>
+        expect(shown()).toMatchObject([{ id: record, title: "Dentiste" }]),
+      )
+      expect(queue).toEqual([
+        ...(when === "sent after it" ? [] : [["delete", id, []]]),
+        ["create", record, expect.arrayContaining(Object.keys(whole))],
+      ])
+    },
+  )
+})
+
 describe("signing out with the box ticked", () => {
   beforeEach(async () => {
     localStorage.setItem(LEGACY_STORAGE_KEY, "{}")

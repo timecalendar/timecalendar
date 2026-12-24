@@ -429,12 +429,12 @@ export async function saveEdit<R>(
   const { backend, turn } = await openWorkspace()
   try {
     const { value, changes } = await write(backend, work)
+    const takeBack = undoWork(changes)
     return {
       value,
       undo: async () => {
         // Never into the workspace of somebody else.
-        if ((await openWorkspace()).turn === turn)
-          await saveEdit(undoWork(changes))
+        if ((await openWorkspace()).turn === turn) await saveEdit(takeBack)
       },
     }
   } catch (error) {
