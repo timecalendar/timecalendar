@@ -1,9 +1,11 @@
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import {
+  type FieldsByKind,
   getSubjectRecordId,
   isKnownKind,
   type KindName,
-  type NotInAccount,
+  type NamedOffer,
+  type SignOutList,
 } from "@timecalendar/client-core/sync"
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
@@ -59,18 +61,40 @@ const READERS: Record<
   },
 }
 
+/** The workspace has it no more: the offer itself holds an event or a task. */
+const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
+  const { time, location, description } = fields as Partial<
+    FieldsByKind["personalEvent"]
+  >
+  return {
+    name,
+    text: lines(
+      time && formatClassDate({ start: time.startsAt, end: time.endsAt }),
+      location,
+      description,
+      ...tasks.map((task) => task.fields.text as string | undefined),
+    ),
+  }
+}
+
 /**
  * What would be lost, so that the student can copy it. An item that was deleted
- * here has nothing left to copy.
+ * here has nothing left to copy, unless its texts are still offered.
  */
 export const readUnsentItems = (
   workspace: Workspace,
-  { waiting, refused }: NotInAccount,
+  { waiting, refused, offered }: SignOutList,
 ): UnsentItem[] => {
-  const items = [...waiting, ...refused].flatMap(({ kind, record }) => {
-    const read = isKnownKind(kind) && READERS[kind](workspace, record)
-    return read ? [{ id: `${kind} ${record}`, ...read }] : []
-  })
+  const items = [
+    ...[...waiting, ...refused].flatMap(({ kind, record }) => {
+      const read = isKnownKind(kind) && READERS[kind](workspace, record)
+      return read ? [{ id: `${kind} ${record}`, ...read }] : []
+    }),
+    ...offered.map((offer) => ({
+      id: `${offer.kind} ${offer.record}`,
+      ...readOffer(offer),
+    })),
+  ]
   return [...new Map(items.map((item) => [item.id, item])).values()]
 }
 

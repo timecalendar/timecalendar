@@ -100,6 +100,15 @@ describe("the question about the account kept here", () => {
     expect(await other.notes()).toEqual([])
   })
 
+  it("tells of a text still offered, when nothing else is left", async () => {
+    await tab.keepOnlyAnOffer()
+    await tab.signIn("B")
+    expect(question().unsent).toBe(1)
+    expect(await tab.remove(0)).toEqual({ status: "ask", unsent: 1 })
+    expect(await tab.remove(1)).toEqual({ status: "done" })
+    expect(tab.student()).toBe("B")
+  })
+
   it("asks again when an edit took the place of another one", async () => {
     const other = await open()
     await tab.signIn("B")

@@ -234,6 +234,15 @@ describe("a page that keeps nothing", () => {
     await becomes(tab, "sessionOver")
   })
 
+  it("says that a text still offered is lost, when nothing else is left", async () => {
+    const tab = await openJoined("A", false)
+    await tab.keepOnlyAnOffer()
+    removeCookie()
+    wakeTabs()
+    await becomes(tab, "signedOut")
+    expect(tab.state().left?.lost).toBe(1)
+  })
+
   it("is over when somebody else is asked about the account kept here", async () => {
     const inMemory = await openJoined("A", false)
     const kept = await open()
@@ -421,6 +430,19 @@ describe("a sign-out", () => {
     expect(await kept.note("Maths", "Again")).not.toBeNull()
     expect(await endRest((await endRest(now!))!)).toBeNull()
     expect(await kept.note("Maths", "Late")).toBeNull()
+  })
+
+  it("counts a text that the kept account still offers", async () => {
+    const [inMemory, kept] = [await openJoined("A", false), await open()]
+    await kept.signIn("A")
+    await kept.join()
+    const { readRest, endRest } = inMemory.account()!
+    const read = await readRest()
+    expect(read.unsent).toBe(0)
+    await kept.keepOnlyAnOffer()
+    const now = await endRest(read)
+    expect(now).toMatchObject({ unsent: 1 })
+    expect(await endRest(now!)).toBeNull()
   })
 
   it.each([true, false])(

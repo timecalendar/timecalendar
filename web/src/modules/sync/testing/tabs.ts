@@ -10,7 +10,7 @@ import type { Backend } from "../../calendar/store/workspaceBackend"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { ACCOUNT_STORAGE_KEY, readSignedIn } from "../session/accountMarker"
 import type * as AccountSession from "../session/accountSession"
-import { JOINED } from "./memory"
+import { JOINED, offerOf } from "./memory"
 import { queueEdit } from "./queueEdit"
 
 const ALL = [
@@ -195,6 +195,12 @@ export async function openTab() {
     account,
     storage,
     apply,
+    /** Nothing waits, and a text that another device deleted is still offered. */
+    keepOnlyAnOffer: async () => {
+      const { queue } = await storage().read([])
+      const sent = { do: "unqueue", ids: queue.map(({ id }) => id) } as const
+      return apply(sent, offerOf("deleted elsewhere"))
+    },
     /** The name of the student whose account is there. */
     student: () => (account() ? nameOf(account()!.person) : null),
     canOpenAccount: () => session.canOpenAccount(),

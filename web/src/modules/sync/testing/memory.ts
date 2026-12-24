@@ -1,4 +1,8 @@
-import type { SyncMemory, SyncStorage } from "@timecalendar/client-core/sync"
+import type {
+  OfferedText,
+  SyncMemory,
+  SyncStorage,
+} from "@timecalendar/client-core/sync"
 
 /** What a browser remembers of an account that it joined. */
 export const JOINED: SyncMemory = {
@@ -15,6 +19,21 @@ export const JOINED: SyncMemory = {
   lastError: null,
   countDifference: null,
 }
+
+/** What the engine writes when a deletion throws away the text of a task. */
+export const offerOf = (record: string, more: Partial<OfferedText> = {}) => ({
+  do: "offer" as const,
+  offer: {
+    kind: "task",
+    record,
+    fields: { owner: { classId: "c-1" }, text: record },
+    tasks: [],
+    deletedHere: false,
+    offeredAt: "2026-10-04T08:55:02.000Z",
+    closed: false,
+    ...more,
+  } satisfies OfferedText,
+})
 
 /** What the engine does once the student said what to do with what was there. */
 export async function join({ read, apply }: SyncStorage) {

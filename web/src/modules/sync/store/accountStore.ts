@@ -62,7 +62,10 @@ export type AccountState = {
   /** `gone` when its rows were erased, or never came. */
   status: AccountStatus | "gone"
   revision: Snapshot["revision"]
-  /** How many items are not in the account. */
+  /**
+   * How many items are not in the account, with the texts that are still offered:
+   * an item in two lists counts once, as in `SignOutList`.
+   */
   unsent: number
   /** Since when the calendar of before is out of the account, or copied in it. */
   setAsideAt: string | null
@@ -306,10 +309,14 @@ export function createAccountStore(
     readState: () =>
       withState(async (draft) => {
         await draft.load("queue")
+        await draft.load("offers")
+        const { waiting, refused } = getNotInAccount(queueOf(draft))
+        const offered = draft.rowsOf("offers").map(({ offer }) => offer)
+        const left = [...waiting, ...refused, ...offered].map(recordKey)
         return {
           status: statusOf(draft),
           revision: stateOf(draft, "revision") ?? GONE.revision,
-          unsent: getNotInAccount(queueOf(draft)).count,
+          unsent: new Set(left).size,
           setAsideAt:
             stateOf(draft, "notAdded") ??
             stateOf(draft, "setAside")?.savedAt ??

@@ -222,8 +222,9 @@ of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
   `left` or `question` appears, the messages and the answers of our server go. Code
   that ends later asks `usePageVisit().isOver`. Show a message with `useToast()`,
   never with `sonner`: it says nothing once the visit is over. A test checks it.
-- Whatever loses edits that are not in the account (signing out, a reload in a
-  temporary session) shows them first, with `LossWarning`.
+- Whatever loses edits that are not in the account, or texts thrown away by a
+  deletion that are still offered (signing out, a reload in a temporary session),
+  shows them first, with `LossWarning`. `KeptAccountPage` only says how many.
 - Stories and tests use the stand-in client of `@timecalendar/client-core` through
   `testing/`. Nothing else may import it: a test checks it.
 
