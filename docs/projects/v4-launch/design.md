@@ -7,8 +7,8 @@ status: approved
 
 ## Why the launch depends on the server
 
-> Update of 2026-12-23: production now runs `9aeadaf5`, which contains #706, so both routes below exist there. What
-> follows describes the state before that promotion. T01 and T03 need one more promotion.
+> Update of 2026-12-24: production now runs `56981303`, which contains #706, T01, T03 and the website part of T05. No
+> further promotion is needed for this project. What follows describes the state before.
 
 Production runs the server of 2026-12-11 (`c7e9d910`). The app on `main` needs a newer one:
 
