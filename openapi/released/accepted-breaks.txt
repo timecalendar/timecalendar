@@ -1,0 +1,6 @@
+# Breaks that are wanted. One line each: the method, the path and the sentence
+# that check-released.sh prints for it. Say why in a comment above the line.
+# Empty this list when openapi.json here is replaced: see README.md.
+
+# Removed in #713. Neither the Flutter app nor the phone app ever called it.
+POST /schools/univ-orleans/students API path removed without deprecation

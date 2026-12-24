@@ -1,0 +1,30 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/v1/calendars/invented-token-of-a-school",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "name": "Mes cours"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"10c-A1E4hrr+roQEu4Z0E8yNbwPozHc\""
+    },
+    "body": {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "token": "invented-token-of-a-school",
+      "name": "Mes cours",
+      "schoolName": "Institut des Nuages",
+      "schoolId": "11111111-1111-4111-8111-111111111111",
+      "lastUpdatedAt": "2026-12-24T10:31:52.212Z",
+      "createdAt": "2026-12-24T10:31:52.250Z"
+    }
+  }
+}

@@ -1,19 +1,19 @@
-# OrleansGetIcalUrlFromStudentNumberDto
+# CreateMigrationReportRepDto
 
 
 ## Properties
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**studentNumber** | **string** |  | [default to undefined]
+**accepted** | **boolean** |  | [default to undefined]
 
 ## Example
 
 ```typescript
-import { OrleansGetIcalUrlFromStudentNumberDto } from './api';
+import { CreateMigrationReportRepDto } from './api';
 
-const instance: OrleansGetIcalUrlFromStudentNumberDto = {
-    studentNumber,
+const instance: CreateMigrationReportRepDto = {
+    accepted,
 };
 ```
 
