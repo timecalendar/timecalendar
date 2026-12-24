@@ -42,10 +42,17 @@ export function readClassId(value: unknown): string {
 const INSTANT =
   /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?(?:Z|([+-])(\d\d):?(\d\d))$/u
 
+/** The instants written with a year of four digits that has no leading zero. */
+const FIRST_SECOND = Date.UTC(1000, 0, 1) / 1000
+const LAST_SECOND = Date.UTC(9999, 11, 31, 23, 59, 59) / 1000
+
 /**
  * An ISO instant in whole seconds, null when it is not one. `Date.parse` would
  * read a text without offset in the time zone of the device, and accept other
  * forms on one engine only: two devices would give two answers.
+ *
+ * Null too outside the years 1000 to 9999 in UTC: `writeInstant` would write
+ * such a year in a form that this function does not read back.
  */
 export function readInstant(value: unknown): number | null {
   const parts = typeof value === "string" ? INSTANT.exec(value) : null
@@ -68,10 +75,10 @@ export function readInstant(value: unknown): number | null {
     Number(offsetMi) <= 59
   if (!isReal) return null
   const offset = Number(offsetH) * 3600 + Number(offsetMi) * 60
-  return (
+  const instant =
     Date.UTC(year, month - 1, day, hours, minutes, seconds) / 1000 -
     (sign === "-" ? -offset : offset)
-  )
+  return instant >= FIRST_SECOND && instant <= LAST_SECOND ? instant : null
 }
 
 /** Whole seconds as they are stored: "2026-12-15T08:00:00Z". */

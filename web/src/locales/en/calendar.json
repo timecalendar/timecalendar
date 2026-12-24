@@ -185,6 +185,30 @@
     "cancel": "Cancel",
     "confirm": "OK"
   },
+  "hiddenClasses": {
+    "hide": "Hide",
+    "notAlone": "This event can’t be hidden on its own. You can hide every event with this name.",
+    "button": "{count, plural, =0 {Hidden events} other {Hidden events (#)}}",
+    "title": "Hidden events",
+    "byName": "Hidden by name",
+    "oneByOne": "Hidden one by one",
+    "gone": "No longer in your timetable",
+    "goneHint": "If they come back, they will be hidden again.",
+    "sessions": "{count, plural, =0 {No session in the calendars shown} one {# session} other {# sessions}}",
+    "show": "Show",
+    "showLabel": "Show {title}, {detail}",
+    "forget": "Stop hiding",
+    "forgetLabel": "Stop hiding {title}, {detail}",
+    "empty": "No hidden events",
+    "emptyHint": "Hide an event from its details to keep it off your calendar.",
+    "toast": {
+      "hidden": "Event hidden",
+      "allHidden": "Every event with this name is hidden",
+      "shown": "Shown again",
+      "forgotten": "Will no longer be hidden",
+      "undo": "Undo"
+    }
+  },
   "shortcuts": {
     "title": "Keyboard shortcuts",
     "previous": "Previous period",
@@ -325,6 +349,7 @@
     "ignored": "Ignored exams ({count})",
     "restore": "Restore",
     "restoreLabel": "Restore {title} to exams",
+    "gone": "No longer in your timetable",
     "scope": {
       "label": "Scope of the exam removal",
       "title": "Remove from exams?",

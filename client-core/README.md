@@ -183,7 +183,14 @@ The rules, the closest first:
   counts as removed, and an edit on one of its classes may then go to a class of
   another calendar. While a calendar loads, its edits are
   only not found: store nothing because of that.
-- A start is an ISO instant with its offset. `copyClass` and `getClassMarkKey`
+- Give each event the id that its calendar has in `savedCalendars`, as
+  `calendarId`. Rules 2 to 4 compare the two.
+- Rule 1 searches every calendar. While the calendar of a copy loads, an identical
+  class (same id, title and start) of another calendar takes the mark: it is the same
+  class. Showing marks is safe meanwhile. Before writing something that depends on
+  how many classes match, such as a copy for a mark known by its id alone, wait
+  until every calendar of the list has its classes.
+- A start is an ISO instant with its offset, in the years 1000 to 9999 once in UTC. `copyClass` and `getClassMarkKey`
   return null for a class without a usable id or start: it cannot be marked.
 - Never rewrite a copy after a match, and keep an edit whose class is not found:
   a cancelled class that returns finds its edits again.

@@ -1,4 +1,13 @@
-import { closeWorkspace, openWorkspace } from "../store/calendarStore"
+import { matchMarks } from "../business/classMarks"
+import {
+  applyWorkspaceOverrides,
+  mergeVisibleEvents,
+} from "../business/workspaceEvents"
+import {
+  closeWorkspace,
+  openWorkspace,
+  useWorkspaceStore,
+} from "../store/calendarStore"
 import {
   createMemoryBackend,
   type WorkspaceBackend,
@@ -16,6 +25,22 @@ export async function openTestWorkspace(
   localStorage.clear()
   await openWorkspace(() => Promise.resolve(backend))
   return backend
+}
+
+/** The classes of the visible calendars with the student's changes, hidden too. */
+export const readEvents = () => {
+  const { calendars, eventCache, subjects, examOverrides, classMarks } =
+    useWorkspaceStore.getState()
+  const { marksOf } = matchMarks(classMarks, calendars, eventCache)
+  return applyWorkspaceOverrides(
+    mergeVisibleEvents(
+      calendars,
+      ({ token }) => eventCache[token]?.events ?? [],
+    ),
+    subjects,
+    examOverrides,
+    (event) => marksOf(event)?.exam,
+  )
 }
 
 export const makeEventData = (

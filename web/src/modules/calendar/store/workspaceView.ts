@@ -1,6 +1,8 @@
+import type { ExamMark } from "@timecalendar/client-core/classes"
 import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { SubjectRule } from "../business/subjectOverrides"
-import type { SavedCalendar, WorkspaceState } from "../types"
+import type { HiddenSubject, SavedCalendar, WorkspaceState } from "../types"
 import type {
   CalendarRow,
   ClassMarkRow,
@@ -43,17 +45,33 @@ export const toSubjectRules = (
     }),
   )
 
+const uidsWith = (marks: readonly ClassMarkRow[], exam: ExamMark) =>
+  marks.filter((mark) => !mark.class && mark.exam === exam).map((m) => m.uid)
+
+/** Those of a whole subject, and those that only know the id of their class. */
 export const toExamOverrides = (
   subjects: readonly SubjectRow[],
   marks: readonly ClassMarkRow[],
 ): ExamOverridesSet => ({
-  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid),
-  dismissedUids: marks.filter((m) => m.exam === "dismissed").map((m) => m.uid),
+  forcedUids: uidsWith(marks, "forced"),
+  dismissedUids: uidsWith(marks, "dismissed"),
   forcedSubjects: subjects.filter((s) => s.exam === "forced").map((s) => s.key),
   dismissedSubjects: subjects
     .filter((s) => s.exam === "dismissed")
     .map((s) => s.key),
 })
+
+/** The subjects whose classes are all hidden. */
+export const toHiddenSubjects = (
+  rows: readonly SubjectRow[],
+): HiddenSubject[] =>
+  rows
+    .filter(({ hidden }) => hidden === true)
+    // A stored key is never normalised again.
+    .map(({ key, rawTitle }) => ({
+      key: key as SubjectKey,
+      rawTitle: rawTitle ?? key,
+    }))
 
 /** The clock of the device moved back since: such a date proves nothing. */
 export const isInFuture = (date: string) => date > new Date().toISOString()
@@ -72,7 +90,7 @@ export type EventCache = WorkspaceState["eventCache"]
 export function mergeTimetables(
   rows: readonly TimetableRow[],
   held: EventCache,
-  calendars: readonly SavedCalendar[],
+  calendars: readonly { token: string }[],
 ): EventCache {
   const cache: EventCache = {}
   for (const { token } of calendars) {

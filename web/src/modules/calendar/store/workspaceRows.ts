@@ -38,13 +38,25 @@ export type SubjectRow = {
   note?: string | null
   /** On every class of the subject. */
   exam?: ExamMark | null
+  /** Every class of the subject is hidden. */
+  hidden?: boolean | null
 }
 
+/**
+ * What the student marked on one class. The key never changes: that of the class
+ * as it was when marked, or that of its id alone for a mark made before copies.
+ */
 export type ClassMarkRow = {
   key: string
   /** The id of the class, cut at 300 characters (`cutClassId`). */
   uid: string
+  /**
+   * Written once, and never rewritten. A mark without one applies to every class
+   * with its id, and only holds `exam`.
+   */
+  class?: ClassCopy
   exam?: ExamMark | null
+  hidden?: boolean | null
 }
 
 /** An event of the student's own. No screen writes one yet. */

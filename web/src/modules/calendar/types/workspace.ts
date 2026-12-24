@@ -1,5 +1,7 @@
 import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { SubjectRule } from "../business/subjectOverrides"
+import type { ClassMarkRow } from "../store/workspaceRows"
 import type {
   CalendarEventData,
   CalendarViewMode,
@@ -24,9 +26,15 @@ export type WorkspaceState = {
   eventCache: Record<string, CachedCalendarEvents>
   /** The student's changes to a subject, by subject key. */
   subjects: Record<string, SubjectRule>
-  /** The student's exam marks, on one class or a whole subject. */
+  /** The student's exam marks on a whole subject, or on an id alone. */
   examOverrides: ExamOverridesSet
+  /** What the student marked on one class, hidden or exam. */
+  classMarks: ClassMarkRow[]
+  /** The subjects whose classes are all hidden. */
+  hiddenSubjects: HiddenSubject[]
 }
+
+export type HiddenSubject = { key: SubjectKey; rawTitle: string }
 
 export type NewCalendarInput = {
   token: string
