@@ -25,9 +25,12 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "personal-event-title-input"
     timeout: 60000
-- tapOn:
-    id: "personal-event-title-input"
-- inputText: "Maestro personal event"
+- runFlow:
+    label: "Type the event title"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-title-input"
+      TEXT: "Maestro personal event"
 - runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
     visible: "(Up next, )?Maestro personal event(,.*)?"
@@ -44,9 +47,12 @@ appId: fr.samuelprak.timecalendar.dev
     direction: DOWN
     centerElement: true
     timeout: 30000
-- tapOn:
-    id: "personal-event-description-input"
-- inputText: "Edited and persisted"
+- runFlow:
+    label: "Type the event description"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-description-input"
+      TEXT: "Edited and persisted"
 - runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
     visible: "Edited and persisted"

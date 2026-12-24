@@ -78,6 +78,37 @@ The wrapper boots the shared server lifecycle once, runs each top-level YAML in
 a fresh Maestro process, stops at the first terminal failure, and tears the stack
 down once. `--keep-up` retains the stack and prints the log/teardown commands.
 
+## Typed text
+
+Journeys 01 and 02 type their four texts (programme, calendar link, event title
+and description) through `helpers/type-text.yaml`. It treats a symptom, not a
+cause. Twice, on a very slow iPhone simulator in CI, the field did not hold what
+Maestro typed:
+
+- run 51320296149 (2026-12-23): `E2E Programme` became `EProgramme`;
+- run 51583054242 (2026-12-24): `http://127.0.0.1:3005/__e2e/ical/import.ics`
+  became `http:/127.0.0.1:3005/__e2e/ical/import.ics/`, with the cursor before the
+  last `/`. The app was right to refuse that link.
+
+In both runs the simulator logged "Keyboard queue task timeout detected" within 4
+seconds of the first key. The cause is unknown: nothing shows whether the app, React
+Native, iOS or Maestro loses or moves the keys.
+
+The helper types once and waits up to 15 seconds for the exact text. If the text
+is still wrong, it moves the cursor to the end, erases, and types again, at most
+twice. The last check is required on the field and on the exact text, upper and
+lower case included, so a wrong text always fails the journey.
+
+A repaired journey is green, so look for the repair in the job log: search for
+`RETYPE`. The line is inside the step that says which text it is, such as `Type the
+calendar link`. Maestro prints a repeated command once, so one line means one or two
+retypes. Only its `maestro.log`, which CI keeps for a failed run, has one "Erasing 60
+characters" for each. Frequent retypes mean that the cause needs work. A failure on
+the same step after `RETYPE` means that the repair did not work.
+
+The repair was checked on an Android emulator, with damaged text typed on purpose.
+It is not proven on an iPhone: there it has only the two failures above to go by.
+
 ## Retry and static integrity
 
 Normal local runs attempt each flow once; Android CI
