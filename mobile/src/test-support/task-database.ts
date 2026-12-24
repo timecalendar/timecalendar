@@ -1,0 +1,107 @@
+import type { TimetableClass } from "@timecalendar/client-core/classes"
+
+import { calendarEvents, checklistItems, db } from "@/db"
+
+import { clientOf } from "./app-database"
+
+// Rows for the tests of the tasks on a real database (node-expo-sqlite.ts).
+
+const SAVED_AT = "2026-06-14T09:00:00.000Z"
+
+type ClassRow = typeof calendarEvents.$inferInsert
+type TaskRow = typeof checklistItems.$inferInsert
+
+export const classRow = ({
+  uid,
+  title,
+  start,
+  end,
+  location,
+  calendarId,
+}: Partial<Omit<TimetableClass, "uid">> & {
+  uid: string
+  end?: string | null
+}): ClassRow => ({
+  uid,
+  title: title ?? "Algèbre TD",
+  color: "#112233",
+  groupColor: "#112233",
+  startsAt: start ?? "2026-10-05T06:00:00.000Z",
+  endsAt: end ?? "2026-10-05T08:00:00.000Z",
+  exportedAt: "2026-09-01T00:00:00.000Z",
+  location: location ?? null,
+  description: null,
+  allDay: false,
+  teachers: "[]",
+  tags: "[]",
+  fields: null,
+  type: "td",
+  userCalendarId: calendarId ?? "cal-1",
+})
+
+// The rows below are written in SQL, with the columns that every version has: Drizzle
+// names those of today.
+
+export function insertCalendars(...ids: string[]): void {
+  for (const id of ids)
+    clientOf(db).runSync(
+      `INSERT INTO user_calendars
+       (id, token, name, school_name, visible, created_at, last_updated_at)
+       VALUES (?, ?, ?, 'School', 1, ?, ?)`,
+      id,
+      `token-${id}`,
+      id,
+      SAVED_AT,
+      SAVED_AT,
+    )
+}
+
+export const insertPersonalEvent = (uid: string): void =>
+  void clientOf(db).runSync(
+    `INSERT INTO personal_events
+     (uid, title, color, starts_at, ends_at, exported_at)
+     VALUES (?, 'Dentist', '#E91E63', '2026-12-15T10:00:00.000Z',
+             '2026-12-15T11:00:00.000Z', ?)`,
+    uid,
+    SAVED_AT,
+  )
+
+/** A task as the version before the copies writes it. */
+export const insertOldTask = (
+  uuid: string,
+  eventUid: string,
+  order = 1,
+  content = `Task ${uuid}`,
+): void =>
+  void clientOf(db).runSync(
+    `INSERT INTO checklist_items
+     (uuid, event_uid, content, is_checked, "order", created_at, updated_at, deleted_at)
+     VALUES (?, ?, ?, 0, ?, ?, ?, NULL)`,
+    uuid,
+    eventUid,
+    content,
+    order,
+    SAVED_AT,
+    SAVED_AT,
+  )
+
+export const readTaskRows = (): Map<string, Required<TaskRow>> =>
+  new Map(
+    db
+      .select()
+      .from(checklistItems)
+      .all()
+      .map((row) => [row.uuid, row as Required<TaskRow>]),
+  )
+
+export const ownerOf = (uuid: string): Record<string, unknown> | null =>
+  JSON.parse(readTaskRows().get(uuid)?.owner ?? "null") as Record<
+    string,
+    unknown
+  > | null
+
+/** The screens read again on the turn after a change: wait for it inside `act`. */
+export const screensToFollow = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0)
+  })

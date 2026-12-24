@@ -1,5 +1,4 @@
 /** @jest-environment ./jest/node-environment.js */
-import type { SQLInputValue } from "node:sqlite"
 
 import { getString, remove, STORAGE_KEYS } from "@/storage"
 import { migrationNativeStore } from "@/storage/migration-participants"
@@ -16,42 +15,17 @@ import { openMigrationTestDatabase } from "@/test-support/migration-sqlite"
 
 import { createLegacyImporter } from "./engine"
 
-let mockDrizzle: unknown
-jest.mock("@/db", () => ({
-  ...jest.requireActual<object>("@/db/schema"),
-  ...jest.requireActual<object>("@/db/mappers"),
-  sql: jest.requireActual<typeof import("drizzle-orm")>("drizzle-orm").sql,
-  get db() {
-    return mockDrizzle
-  },
-}))
+let mockDb: object
+jest.mock("@/db", () =>
+  Object.defineProperty({ ...jest.requireActual<object>("@/db") }, "db", {
+    get: () => mockDb,
+  }),
+)
 
 it("preserves imported checklists, personal data and hidden filters through repeated real SQLite calendar replacement", async () => {
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
   const fixture = openMigrationTestDatabase()
-  const { drizzle } = jest.requireActual<
-    typeof import("drizzle-orm/expo-sqlite")
-  >("drizzle-orm/expo-sqlite")
-  mockDrizzle = drizzle({
-    prepareSync(sql: string) {
-      const statement = fixture.database.prepare(sql)
-      return {
-        executeSync(params: SQLInputValue[]) {
-          const result = statement.run(...params)
-          return {
-            changes: result.changes,
-            lastInsertRowId: result.lastInsertRowid,
-            getAllSync: () => statement.all(...params),
-            getFirstSync: () => statement.get(...params),
-          }
-        },
-        executeForRawResultSync(params: SQLInputValue[]) {
-          statement.setReturnArrays(true)
-          return { getAllSync: () => statement.all(...params) }
-        },
-      }
-    },
-  } as never)
+  mockDb = fixture.db
   const { replaceAll } = jest.requireActual<
     typeof import("@/features/calendar/data/sync/repository")
   >("@/features/calendar/data/sync/repository")
@@ -103,7 +77,15 @@ it("preserves imported checklists, personal data and hidden filters through repe
     ).toBe("refreshed class")
     expect(
       fixture.database.prepare("SELECT * FROM checklist_items").all(),
-    ).toEqual(checklist)
+    ).toEqual(
+      // The first refresh gave each task the copy of its class, and nothing else.
+      checklist.map((task) => ({
+        ...task,
+        owner: expect.stringMatching(
+          /^\{"class":\{.*"uid":"synthetic-school-event"/u,
+        ),
+      })),
+    )
     expect(
       fixture.database.prepare("SELECT * FROM personal_events").all(),
     ).toEqual(personal)

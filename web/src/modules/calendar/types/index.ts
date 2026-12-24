@@ -69,6 +69,13 @@ export type SyncedCalendar = {
   events: CalendarEventData[]
 }
 
+/** What the server said of the saved calendars. */
+export type CalendarRefresh = {
+  calendars: SyncedCalendar[]
+  /** The tokens of those it no longer has. */
+  missing: string[]
+}
+
 /** A calendar just created by the server, with its first sync. */
 export type CreatedCalendar = {
   token: string
@@ -88,6 +95,8 @@ export type SavedCalendar = {
   visible: boolean
   /** ISO 8601 instant of the last successful sync. */
   lastSyncedAt?: string
+  /** When the server last said that it no longer has this calendar. */
+  missingAt?: string
 }
 
 /** An event merged from a visible calendar, carrying that calendar's identity. */

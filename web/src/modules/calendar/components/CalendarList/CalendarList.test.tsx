@@ -27,7 +27,9 @@ const addCalendar = async (name = "L3 Info") => {
 
 function SavedCalendarList() {
   const calendars = useWorkspaceStore((state) => state.calendars)
-  return <CalendarList calendars={calendars} onAdd={vi.fn()} />
+  return (
+    <CalendarList calendars={calendars} onAdd={vi.fn()} onAddAgain={vi.fn()} />
+  )
 }
 
 const renderList = (queryClient = createTestQueryClient()) => {
@@ -123,7 +125,7 @@ describe("CalendarList — renaming", () => {
     const calendar = await addCalendar()
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(calendarKeys.sync([TOKEN]), {
-      results: [
+      calendars: [
         {
           calendar: {
             id: "srv-1",
@@ -136,6 +138,7 @@ describe("CalendarList — renaming", () => {
           events: [],
         },
       ],
+      missing: [],
       syncedAt: "2026-12-11T10:00:00.000Z",
     })
     const { user } = renderList(queryClient)
@@ -173,8 +176,8 @@ describe("CalendarList — renaming", () => {
     )
     expect(
       queryClient.getQueryData<{
-        results: Array<{ calendar: { name: string } }>
-      }>(calendarKeys.sync([TOKEN]))?.results[0]?.calendar.name,
+        calendars: Array<{ calendar: { name: string } }>
+      }>(calendarKeys.sync([TOKEN]))?.calendars[0]?.calendar.name,
     ).toBe("Master 1 · Serveur")
   })
 })

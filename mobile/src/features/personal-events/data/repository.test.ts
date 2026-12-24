@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { checklistItems, db, personalEvents } from "@/db"
+import { readTasks } from "@/features/event-checklists/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -65,6 +66,11 @@ const tasks = () =>
     .all()
     .map(({ uuid, eventUid }) => [uuid, eventUid])
 
+const tasksOf = (eventUid: string) =>
+  readTasks()
+    .byEvent.get(eventUid)
+    ?.map(({ item }) => item.uuid)
+
 const events = async () =>
   (await findAll()).map(({ uid, title }) => [uid, title])
 
@@ -124,16 +130,13 @@ describe("personal-events repository", () => {
     ["a padded event", " pers-1 ", " pers-1 "],
     ["an event already stored trimmed", "pers-1", "  pers-1  "],
     ["an event padded differently", " pers-1 ", "  pers-1  "],
-  ])("upsert re-keys the padded tasks of %s", async (_, stored, owner) => {
+  ])("upsert keeps the tasks of %s on it", async (_, stored, owner) => {
     seedEvents(stored)
     seedTasks(["padded", owner], ["trimmed", "pers-1"], ["other", "pers-10"])
     await upsert({ ...event, uid: stored, title: "Edited" })
     expect(await events()).toEqual([["pers-1", "Edited"]])
-    expect(tasks()).toEqual([
-      ["padded", "pers-1"],
-      ["trimmed", "pers-1"],
-      ["other", "pers-10"],
-    ])
+    expect(tasksOf("pers-1")).toEqual(["padded", "trimmed"])
+    expect(readTasks().tasks).toHaveLength(3)
   })
 
   it("upsert keeps the padded event and its tasks when the new row fails", async () => {

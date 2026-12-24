@@ -1,5 +1,6 @@
 import MenuRounded from "@mui/icons-material/MenuRounded"
 import TodayRounded from "@mui/icons-material/TodayRounded"
+import Badge from "@mui/material/Badge"
 import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"
 import Tooltip from "@mui/material/Tooltip"
@@ -23,6 +24,8 @@ export type CalendarToolbarProps = {
   title: string
   view: CalendarViewMode
   sidebarOpen: boolean
+  /** The panel says something of a calendar that the student must see. */
+  hasMissingCalendar?: boolean
   onToggleSidebar: () => void
   onPrevious: () => void
   onNext: () => void
@@ -40,6 +43,7 @@ export type CalendarToolbarProps = {
 export function CalendarToolbar(props: CalendarToolbarProps) {
   const { t } = useTranslation(["calendar", "common"])
   const { hasTimetable, mobile, sidebarOpen, sync } = props
+  const warnsOfPanel = !sidebarOpen && props.hasMissingCalendar === true
   return (
     <Box
       component="header"
@@ -65,12 +69,18 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
             aria-label={
               sidebarOpen
                 ? t("toolbar.hidePanelLabel")
-                : t("toolbar.showPanelLabel")
+                : t(
+                    warnsOfPanel
+                      ? "missingCalendar.showPanelLabel"
+                      : "toolbar.showPanelLabel",
+                  )
             }
             aria-expanded={sidebarOpen}
             onClick={props.onToggleSidebar}
           >
-            <MenuRounded />
+            <Badge variant="dot" color="warning" invisible={!warnsOfPanel}>
+              <MenuRounded />
+            </Badge>
           </IconButton>
         </Tooltip>
       )}

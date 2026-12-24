@@ -1,36 +1,26 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
 
 import {
   createMigrationRepository,
   type MigrationSqlite,
-  type SqlValue,
+  type RunTransaction,
 } from "@/db/legacy-migration"
+import { withTaskImport } from "@/features/legacy-migration/data/task-import"
+
+import { NodeExpoDatabase } from "./node-expo-sqlite"
 
 export function openMigrationTestDatabase(path = ":memory:") {
-  const database = new DatabaseSync(path)
-  const adapter: MigrationSqlite = {
-    runSync(sql: string, ...values: SqlValue[]) {
-      return database.prepare(sql).run(...values)
-    },
-    getFirstSync<T>(sql: string, ...values: SqlValue[]) {
-      return (database.prepare(sql).get(...values) as T | undefined) ?? null
-    },
-    getAllSync<T>(sql: string, ...values: SqlValue[]) {
-      return database.prepare(sql).all(...values) as T[]
-    },
-    withTransactionSync(task: () => void) {
-      database.exec("BEGIN IMMEDIATE")
-      try {
-        task()
-        database.exec("COMMIT")
-      } catch (error) {
-        database.exec("ROLLBACK")
-        throw error
-      }
-    },
-  }
+  const client = new NodeExpoDatabase(path)
+  const database = client.sqlite
+  // These tests close the file, they never cut the power: waiting for the disk after
+  // each statement only makes them slow.
+  database.exec("PRAGMA synchronous = OFF")
+  // The app's driver, on the same database: the global mock replaces it.
+  const { drizzle } = jest.requireActual<
+    typeof import("drizzle-orm/expo-sqlite")
+  >("drizzle-orm/expo-sqlite")
+  const db = drizzle(client as unknown as Parameters<typeof drizzle>[0])
   const folder = join(__dirname, "..", "db", "migrations")
   const journal = JSON.parse(
     readFileSync(join(folder, "meta", "_journal.json"), "utf8"),
@@ -45,5 +35,12 @@ export function openMigrationTestDatabase(path = ":memory:") {
     for (const entry of journal.entries)
       database.exec(readFileSync(join(folder, `${entry.tag}.sql`), "utf8"))
   }
-  return { database, adapter, repository: createMigrationRepository(adapter) }
+  const transaction: RunTransaction = (task) => db.transaction(task)
+  return {
+    database,
+    db,
+    repository: withTaskImport(
+      createMigrationRepository(client as MigrationSqlite, transaction),
+    ),
+  }
 }

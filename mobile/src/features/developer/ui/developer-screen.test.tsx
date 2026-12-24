@@ -48,6 +48,12 @@ jest.mock("@/config/variant", () => ({
   isDevVariant: () => mockDevVariant,
 }))
 
+jest.mock("@/features/event-checklists/data", () => ({
+  useTasks: () => ({
+    tasks: [1, 2, 2, "notFound"].map((place) => ({ place })),
+  }),
+}))
+
 const mockPush = router.push as jest.Mock
 
 const developerIds = [
@@ -55,6 +61,7 @@ const developerIds = [
   "settings-environment",
   "developer-dev-import",
   "developer-gallery",
+  "developer-section-tasks",
 ]
 
 async function press(testID: string) {
@@ -115,6 +122,24 @@ describe.each(["ios", "android"] as const)(
       await render(<DeveloperScreen />)
       expect(screen.queryByTestId("developer-dev-import")).toBeNull()
       expect(screen.getByTestId("developer-gallery")).toBeOnTheScreen()
+    })
+
+    it("counts the tasks found by each rule, and not found", async () => {
+      await render(<DeveloperScreen />)
+      for (const label of ["Same class", "Personal event", "Not found"])
+        expect(screen.getByText(label)).toBeTruthy()
+      // SwiftUI rows speak their value, Compose rows show it as a text.
+      const rowsWith = (count: string) =>
+        platform === "ios"
+          ? screen
+              .getAllByTestId(/^developer-tasks-/u)
+              .filter(
+                ({ props }) =>
+                  (props.accessibilityValue as { text?: string }).text ===
+                  count,
+              ).length
+          : screen.queryAllByText(count).length
+      expect([rowsWith("0"), rowsWith("1"), rowsWith("2")]).toEqual([4, 2, 1])
     })
 
     it("opens the component gallery", async () => {

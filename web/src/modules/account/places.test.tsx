@@ -65,7 +65,10 @@ const PLACES: Readonly<Record<string, string>> = {
     "on the item that is too long",
 }
 
-/** Texts outside the catalog of the account that may use the word. */
+/** The account's screens, and the page that deletes one, which nothing links. */
+const OWN_CATALOGS = new Set<string>(["account", "accountDeletion"])
+
+/** Texts outside these catalogs that may use the word. */
 const TEXTS: Readonly<Record<string, string>> = {
   "about:openSource.body": "says that there is none",
   "about:process.connection.title": "the word in another sense",
@@ -74,7 +77,6 @@ const TEXTS: Readonly<Record<string, string>> = {
   "home:features.today.alt": "the word in another sense",
   "home:privacy.body": "says that there is none",
   "home:privacy.title": "says that there is none",
-  "privacyPolicy:hosting.intro": "the word in another sense",
   "privacyPolicy:rights.body": "says that there is none",
   "privacyPolicy:summary.points.noAccount": "says that there is none",
   "school:about.why.highlights.noAccount": "says that there is none",
@@ -130,7 +132,7 @@ describe("the places that mention the account", () => {
 
   it("are the texts of this list, and those published on a later day", () => {
     const found = SUPPORTED_LANGUAGES.flatMap((language) =>
-      NAMESPACES.filter((name) => name !== "account")
+      NAMESPACES.filter((name) => !OWN_CATALOGS.has(name))
         .flatMap((name) => messages(resources[language][name], `${name}:`))
         .filter(([, text]) => ACCOUNT_WORDS.test(text))
         .map(([key]) => key),

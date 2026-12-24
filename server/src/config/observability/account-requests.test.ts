@@ -75,8 +75,8 @@ describe("the metrics of the requests about an account", () => {
 
   it("count a pause apart from an error", async () => {
     await app.get(DataSource).query(`DELETE FROM "feature_flag"`)
-    await read().expect(503)
-    expectOne("GET /v1/account", "paused")
+    await start().expect(503)
+    expectOne("POST /v1/account", "paused")
   })
 
   it("count a login server that does not answer as an error", async () => {

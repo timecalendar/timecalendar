@@ -91,6 +91,13 @@ export default {
         VITE_FRONTEND_URL: "${frontend.origin}",
         OIDC_ISSUER: issuer,
         OIDC_CLIENT_ID: "app",
+        // Throwaway values, for the local login server and this env's sessions.
+        OIDC_CLIENT_SECRET: "timecalendar-local-web-secret",
+        WEB_SESSION_KEY: Buffer.alloc(32, "timecalendar-local").toString(
+          "base64",
+        ),
+        REDIS_URL: "${cache.url}",
+        REDIS_KEY_PREFIX: "${cache.prefix}",
       },
       health: "/",
       browser: true,

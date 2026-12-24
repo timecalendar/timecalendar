@@ -29,6 +29,8 @@ import {
   eventWhen,
   type HubTask,
   joinParts,
+  savedClassWhen,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
@@ -125,17 +127,57 @@ function RowBody({
         >
           {title}
         </ThemedText>
-        <ThemedText
-          type="footnote"
-          numberOfLines={3}
-          style={{ color: palette.textSecondary }}
-          testID={`${testID}-subtitle`}
-        >
-          {subtitle}
-        </ThemedText>
+        {subtitle.length === 0 ? null : (
+          <ThemedText
+            type="footnote"
+            numberOfLines={3}
+            style={{ color: palette.textSecondary }}
+            testID={`${testID}-subtitle`}
+          >
+            {subtitle}
+          </ThemedText>
+        )}
       </View>
       {trailing}
     </>
+  )
+}
+
+function CheckRing({
+  item,
+  label,
+  tint,
+  onToggle,
+}: {
+  item: HubTask["item"]
+  label: string
+  tint: string
+  onToggle: () => void
+}) {
+  const { t } = useTranslation()
+  const { ripple, pressedStyle } = useRowFeedback()
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: item.isChecked }}
+      accessibilityLabel={label}
+      accessibilityHint={t("tasksHub.task.hint")}
+      onPress={onToggle}
+      android_ripple={
+        ripple && { ...ripple, borderless: true, foreground: false }
+      }
+      style={({ pressed }) => [styles.taskLead, pressedStyle(pressed)]}
+      testID={`tasks-hub-check-${item.uuid}`}
+    >
+      <Icon
+        ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
+        android={item.isChecked ? "check_circle" : "radio_button_unchecked"}
+        size={GLYPH}
+        color={tint}
+        scaling="fixed"
+        testID={`tasks-hub-check-icon-${item.uuid}`}
+      />
+    </Pressable>
   )
 }
 
@@ -190,29 +232,12 @@ export function LedgerTaskRow({
         padded={false}
       >
         <View style={styles.taskRow}>
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: item.isChecked }}
-            accessibilityLabel={item.content}
-            accessibilityHint={t("tasksHub.task.hint")}
-            onPress={onToggle}
-            android_ripple={
-              ripple && { ...ripple, borderless: true, foreground: false }
-            }
-            style={({ pressed }) => [styles.taskLead, pressedStyle(pressed)]}
-            testID={`tasks-hub-check-${id}`}
-          >
-            <Icon
-              ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
-              android={
-                item.isChecked ? "check_circle" : "radio_button_unchecked"
-              }
-              size={GLYPH}
-              color={tint}
-              scaling="fixed"
-              testID={`tasks-hub-check-icon-${id}`}
-            />
-          </Pressable>
+          <CheckRing
+            item={item}
+            label={item.content}
+            tint={tint}
+            onToggle={onToggle}
+          />
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={t("tasksHub.task.ownerLabel", {
@@ -257,6 +282,119 @@ export function LedgerTaskRow({
               }
             />
           </Pressable>
+        </View>
+      </ListCell>
+    </SwipeableRow>
+  )
+}
+
+export interface LedgerTaskWithoutClassRowProps extends LedgerFormat {
+  task: TaskWithoutClass
+  onToggle: () => void
+  onDelete: () => void
+  /** Opens the sheet that changes the task or attaches it to a class. */
+  onEdit: () => void
+}
+
+/** A task that lost its class: the class it had, and the way to another one. */
+export function LedgerTaskWithoutClassRow({
+  task: { item, savedClass },
+  onToggle,
+  onDelete,
+  onEdit,
+  now,
+  locale,
+  zone,
+  uses24HourClock,
+}: LedgerTaskWithoutClassRowProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const { ripple, pressedStyle } = useRowFeedback()
+  const id = item.uuid
+  const isBlank = item.content.trim().length === 0
+  const text = isBlank ? t("tasksHub.withoutClass.noText") : item.content
+  const { day, time } = savedClassWhen(
+    savedClass,
+    now,
+    locale,
+    zone,
+    uses24HourClock,
+  )
+  const subtitle = joinParts([
+    savedClass
+      ? displayEventTitle(
+          savedClass.title ?? undefined,
+          t("calendar.event.noTitle"),
+        )
+      : undefined,
+    day !== undefined && time !== undefined
+      ? t("tasksHub.exam.dayTime", { day, time })
+      : day,
+  ])
+  const deleteLabel = t("tasksHub.task.delete")
+  const attachLabel = t("tasksHub.withoutClass.attach")
+
+  return (
+    <SwipeableRow
+      testID={`tasks-hub-swipe-${id}`}
+      trailingActions={[
+        {
+          id: "delete",
+          label: deleteLabel,
+          icon: { ios: "trash", android: "delete" },
+          tone: "destructive",
+          onPress: onDelete,
+        },
+      ]}
+    >
+      <ListCell
+        testID={`tasks-hub-task-${id}`}
+        leadingWidth={GLYPH}
+        padded={false}
+      >
+        <View style={styles.taskRow}>
+          <CheckRing
+            item={item}
+            label={text}
+            tint={theme.outline}
+            onToggle={onToggle}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={joinParts([text, subtitle])}
+            accessibilityHint={t("tasksHub.withoutClass.hint")}
+            accessibilityActions={[{ name: "delete", label: deleteLabel }]}
+            onAccessibilityAction={(event: AccessibilityActionEvent) => {
+              if (event.nativeEvent.actionName === "delete") onDelete()
+            }}
+            onPress={onEdit}
+            android_ripple={ripple}
+            style={({ pressed }) => [
+              styles.taskBody,
+              styles.taskBodyWithAction,
+              pressedStyle(pressed),
+            ]}
+            testID={`tasks-hub-edit-${id}`}
+          >
+            <RowBody
+              title={text}
+              subtitle={subtitle}
+              struck={item.isChecked}
+              trailing={null}
+              testID={`tasks-hub-content-${id}`}
+            />
+          </Pressable>
+        </View>
+        <View style={styles.actionRow}>
+          <Button
+            variant="tonal"
+            size="small"
+            shape="capsule"
+            label={attachLabel}
+            accessibilityLabel={joinParts([attachLabel, text])}
+            onPress={onEdit}
+            testID={`tasks-hub-attach-${id}`}
+          />
         </View>
       </ListCell>
     </SwipeableRow>
@@ -365,7 +503,7 @@ export function LedgerExamRow({
         </View>
       </Pressable>
       {usesSplitView ? (
-        <View style={styles.examActionRow}>
+        <View style={styles.actionRow}>
           <Button
             variant="tonal"
             size="small"
@@ -490,6 +628,7 @@ const styles = StyleSheet.create({
     paddingEnd: ListGeometry.rowPaddingHorizontal,
     paddingVertical: ROW_PADDING_VERTICAL,
   },
+  taskBodyWithAction: { paddingBottom: Spacing.one },
   examRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -501,7 +640,7 @@ const styles = StyleSheet.create({
   examRowWithAction: {
     paddingBottom: Spacing.one,
   },
-  examActionRow: {
+  actionRow: {
     flexDirection: "row",
     paddingStart:
       ListGeometry.rowPaddingHorizontal + GLYPH + ListGeometry.leadingGap,

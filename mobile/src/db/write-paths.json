@@ -1,59 +1,5 @@
 [
   {
-    "file": "src/features/event-checklists/data/repository.ts",
-    "function": "add",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/event-checklists/data/repository.ts",
-    "function": "setContent",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/event-checklists/data/repository.ts",
-    "function": "setChecked",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/event-checklists/data/repository.ts",
-    "function": "reorder",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/event-checklists/data/repository.ts",
-    "function": "remove",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/personal-events/data/repository.ts",
-    "function": "upsert",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/personal-events/data/repository.ts",
-    "function": "remove",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/features/developer/data/screenshot-seed.ts",
-    "function": "seedScreenshotShowcase",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
-    "file": "src/db/legacy-migration.ts",
-    "function": "applyEntity",
-    "kinds": ["task"],
-    "removedBy": "T09"
-  },
-  {
     "file": "src/features/hidden-events/data/store.ts",
     "function": "writeHiddenEvents",
     "kinds": ["classMark", "subject"],
@@ -92,12 +38,6 @@
   {
     "file": "src/features/personal-events/data/repository.ts",
     "function": "upsert",
-    "kinds": ["personalEvent"],
-    "removedBy": "T43"
-  },
-  {
-    "file": "src/features/personal-events/data/repository.ts",
-    "function": "remove",
     "kinds": ["personalEvent"],
     "removedBy": "T43"
   },

@@ -1,8 +1,6 @@
 import {
   and,
-  asc,
   calendarEvents,
-  checklistItems,
   db,
   eq,
   gt,
@@ -11,59 +9,32 @@ import {
   or,
   useLiveQuery,
 } from "@/db"
+import { useTasks } from "@/features/event-checklists/data"
 
 import type { ChecklistItemSummary } from "./planner"
 
 // The two reactive reads the planner needs beyond the shared calendar events
 // source (which already drops cancelled, hidden and invisible-calendar events).
-// Both are live queries over the @/db seam, so a checklist toggle or a sync
-// re-plans the reminders. B-1: only this data/ sublayer touches @/db.
+// Both follow the database, so a checklist toggle or a sync re-plans the reminders.
+// B-1: only this data/ sublayer touches @/db.
 
 export interface ChecklistSource {
   byEventUid: ReadonlyMap<string, readonly ChecklistItemSummary[]>
   ready: boolean
 }
 
-/**
- * Every UNCHECKED checklist item, in display order. Ordered by `order` first:
- * a legacy padded owner uid ("ev-1  ") sorts apart from its trimmed siblings
- * ("ev-1") under BINARY collation, so ordering by uid first would scramble an
- * event whose items mix the two.
- */
-export function selectUncheckedChecklistItems() {
-  return db
-    .select({
-      eventUid: checklistItems.eventUid,
-      content: checklistItems.content,
-      isChecked: checklistItems.isChecked,
-    })
-    .from(checklistItems)
-    .where(eq(checklistItems.isChecked, false))
-    .orderBy(asc(checklistItems.order), asc(checklistItems.eventUid))
-}
-
-/** Groups rows (already in display order) by their trimmed event uid. */
-export function groupChecklistItemsByEvent(
-  rows: readonly { eventUid: string; content: string; isChecked: boolean }[],
-): Map<string, ChecklistItemSummary[]> {
-  const byEventUid = new Map<string, ChecklistItemSummary[]>()
-  for (const row of rows) {
-    // A legacy whitespace-padded owner uid still keys the (trimmed) event.
-    const eventUid = row.eventUid.trim()
-    const items = byEventUid.get(eventUid)
-    const item = { content: row.content, isChecked: row.isChecked }
-    if (items) items.push(item)
-    else byEventUid.set(eventUid, [item])
-  }
-  return byEventUid
-}
-
 /** Every UNCHECKED checklist item, grouped by event uid in display order. */
 export function useUncheckedChecklistItems(): ChecklistSource {
-  const { data, updatedAt } = useLiveQuery(selectUncheckedChecklistItems())
-  // React Compiler memoizes this derivation on `data` (no manual useMemo).
-  const byEventUid = groupChecklistItemsByEvent(data)
-  return { byEventUid, ready: updatedAt !== undefined }
+  const { byEvent, ready, error } = useTasks()
+  // React Compiler memoizes this derivation on `byEvent` (no manual useMemo).
+  const byEventUid = new Map<string, readonly ChecklistItemSummary[]>()
+  for (const [eventUid, tasks] of byEvent) {
+    const open = tasks.flatMap(({ item: { content, isChecked } }) =>
+      isChecked ? [] : [{ content, isChecked }],
+    )
+    if (open.length > 0) byEventUid.set(eventUid, open)
+  }
+  return { byEventUid, ready: ready && error === undefined }
 }
 
 export interface ExamSource {

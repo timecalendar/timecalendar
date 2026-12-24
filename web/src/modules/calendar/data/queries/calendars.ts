@@ -6,13 +6,13 @@ import {
 } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { getSchools } from "@/modules/school/data/queries/schools"
-import type { SyncedCalendar } from "../../types"
+import type { CalendarRefresh } from "../../types"
 import {
   createCalendarFn,
   findSchoolGroupsFn,
   getSchoolGroupsIcalUrlFn,
   renameCalendarFn,
-  syncCalendarsFn,
+  refreshCalendarsFn,
 } from "../calendarServerFns"
 import { mapSchoolOptions } from "../mappers/schools"
 
@@ -25,8 +25,7 @@ export const calendarKeys = {
   schoolGroups: (schoolId: string) => ["school-groups", schoolId] as const,
 }
 
-type SyncQueryData = {
-  results: SyncedCalendar[]
+type SyncQueryData = CalendarRefresh & {
   syncedAt: string
 }
 
@@ -77,8 +76,10 @@ export function useCalendarSyncQuery(
     queryKey: activeKey,
     queryFn: async (): Promise<SyncQueryData> => {
       const syncedAt = new Date().toISOString()
-      const results = await syncCalendarsFn({ data: { tokens: [...tokens] } })
-      return { results, syncedAt }
+      const refresh = await refreshCalendarsFn({
+        data: { tokens: [...tokens] },
+      })
+      return { ...refresh, syncedAt }
     },
     enabled: tokens.length > 0,
     staleTime: FIVE_MINUTES,
@@ -167,7 +168,7 @@ export function useRenameCalendarMutation() {
           cached
             ? {
                 ...cached,
-                results: cached.results.map((entry) =>
+                calendars: cached.calendars.map((entry) =>
                   entry.calendar.token === token
                     ? { ...entry, calendar: { ...entry.calendar, name } }
                     : entry,

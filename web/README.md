@@ -61,6 +61,17 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   saves all of it or nothing. When the storage is full, the whole write is tried
   again without the timetables, which the server can send again. In one `work`,
   what is called on a table at the same time runs in the order of the calls.
+- `missingAt` on a calendar is the last refresh that said that the server no
+  longer has it (`missingCalendars.ts`). It keeps its last classes, which the
+  server cannot send again: no write gives them up, even when the storage is
+  full, and a refresh asked for before that date does not replace them. It is
+  saved before the rest of the refresh, and cleared only with the classes of a
+  later one. Only an answer that names every calendar once and does not
+  contradict itself changes anything. A calendar added again takes the place of
+  the missing one, under the same id, so what is marked on its classes stays.
+  Until its first refresh it shows the last classes of the missing one, and no
+  write gives those up either (`ofReplaced`). It is replaced or removed only
+  when it still has the token that the student saw.
 - The versions before cut titles and class ids at 300 characters. A timetable
   holds them whole. Find a subject with `subjectKeyOf` (`business/longTitles.ts`)
   or `subjectKeyOfEvent`: its key comes from the whole title. A row under a cut
@@ -171,8 +182,56 @@ both sides. The legacy `NEXT_PUBLIC_BACKEND_URL` / `NEXT_PUBLIC_FRONTEND_URL`
 names are still accepted as fallbacks when the `VITE_*` value is unset.
 
 `OIDC_ISSUER` and `OIDC_CLIENT_ID` are for the web server only: `readOidcEnv()`
-from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser. No
-page uses them yet. Values: [server/README.md](../server/README.md).
+from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser.
+Values: [server/README.md](../server/README.md).
+
+A sign-in also needs the settings below (`src/lib/session/settings.server.ts`).
+When one of them, or `VITE_FRONTEND_URL`, is missing, the website has no sign-in
+and `/account-deletion` only says where to write.
+
+| Setting                         | Secret | What it is for                                                                        |
+| ------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| `OIDC_CLIENT_SECRET`            | yes    | Proves to the login server that the client `app` is our server                        |
+| `WEB_SESSION_KEY`               | yes    | Seals the sessions in Redis: 32 random bytes in base64. A new one signs everybody out |
+| `REDIS_URL` or `REDIS_URL_FILE` | yes    | The Redis of the sessions, as a value or as the path of a file                        |
+| `REDIS_KEY_PREFIX`              | no     | Keeps the sessions of several environments apart in one Redis                         |
+
+## Signing in
+
+`src/lib/session/` keeps a sign-in on our web server. The browser only holds a
+random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis.
+Nothing links to it yet: only `/account-deletion` uses it, and no page or menu
+mentions an account.
+
+- **Start it with a link** to `/auth/sign-in?to=<path>&lang=<fr|en>`, never a
+  form: `form-action 'self'` of the content policy stops a form that ends at the
+  login server. `to` accepts only a path of this site. `/auth/callback` ends it.
+- **Two lengths**, both decided by our server: 12 hours after the sign-in, or 30
+  days without use with `&stay=1` ("Rester connecté sur cet ordinateur"). A
+  sign-in for `/account-deletion` is always the first.
+- **Call an account route** with `callAccountApi(sessions, id, call)`, on the web
+  server only. It adds the access token and renews it when needed, once for the
+  requests that arrive together: the login server ends a session whose renewal
+  token is used too often.
+- **Sign out** with `sessions.end(id, person)`. `person` is who the page shows: a
+  tab that stayed open cannot end the session of the next student.
+- **`src/start.ts` protects the server functions** against other sites. TanStack
+  Start does it by itself only while this file does not exist, so
+  `createCsrfMiddleware` must stay. `src/start.test.ts` and
+  `e2e/web-session.spec.ts` fail without it. It does not cover a route with
+  `server.handlers`: write a change as a server function with `method: "POST"`.
+- **Redis or the login server away** is an `UnavailableError`, without a cause:
+  the errors of their clients hold tokens. Never log one of those.
+- Everything about an account answers with `NO_STORE`. A new page or route needs
+  it in `vite.config.ts`.
+- In a browser, `__Host-` cookies need https or `localhost`. WebKit also refuses
+  them on `http://localhost`: locally, use Chrome or Firefox.
+
+`e2e/web-session.spec.ts` signs in for real, in three browsers, with the local
+login server and Redis: `pnpm worker up` starts both, and without them the tests
+are skipped. Each worker has its own realm and its own web server, whose clock
+the tests move (`e2e/session/`). The routes of the account do not exist yet:
+`e2e/session/accountRoutes.ts` stands in for them, in these tests only.
 
 `VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
 (see "The screens of the account").

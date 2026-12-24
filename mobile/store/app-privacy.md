@@ -27,7 +27,7 @@ Purposes: App Functionality
 
 ## User Content → Customer Support
 
-The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link and the school name. Not linked.
+The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link, the school and the programme. A feedback tool of a separate company keeps the message, and an AI analyses its text. Not linked.
 
 Purposes: App Functionality
 

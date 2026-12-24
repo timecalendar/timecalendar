@@ -26,3 +26,19 @@ export function subscribeToTableChanges(
     subscription.remove()
   }
 }
+
+/**
+ * A number that grows with each change of `tables`, as soon as the change is known:
+ * what was read under another number is out of date.
+ */
+export function trackTableChanges(
+  tables: readonly SQLiteTable[],
+): () => number {
+  const names = new Set(tables.map((table) => getTableConfig(table).name))
+  let changes = 0
+  // Never removed: whoever keeps a read keeps it for the life of the app.
+  addDatabaseChangeListener(({ tableName }) => {
+    if (names.has(tableName)) changes += 1
+  })
+  return () => changes
+}

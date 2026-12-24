@@ -64,7 +64,13 @@ beforeEach(async () => {
   await openTestWorkspace()
   pointApiAtTestServer()
   server.use(
-    http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+    // The calendar is there, and its classes stay the saved ones.
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+      HttpResponse.json({
+        calendars: [],
+        statuses: [{ token: "token", status: "found" }],
+      }),
+    ),
   )
   await workspaceActions.addCalendar({ token: "token", name: "L3" })
   await refresh(1, algo, maths, oral)

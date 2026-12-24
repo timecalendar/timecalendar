@@ -12,3 +12,4 @@ export {
   type SeedScreenshotOptions,
   seedScreenshotShowcase,
 } from "./screenshot-seed"
+export { countTaskPlaces, TASK_PLACES } from "./task-places"

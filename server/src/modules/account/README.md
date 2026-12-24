@@ -22,6 +22,7 @@ The routes a signed-in student uses. An account can be read, started and deleted
 
 1. Replace `@NotOffered()` on its controller by `@RequiresSync()`. The route then answers `SYNC_PAUSED` when sync is off, and
    `UPDATE_REQUIRED` to a phone that is too old. A route that signs out or deletes has neither: leaving always works.
+   `GET /v1/account` has neither as well, because the website reads there which account it deletes.
 2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
    `@NamedAccount() account: Account`. The guard finds it by the token, never by the id of the request, and answers
    `ACCOUNT_DELETED`, `ACCOUNT_NOT_STARTED` or `OTHER_ACCOUNT` before the route runs. It read the account outside your transaction:
@@ -84,12 +85,12 @@ them, and `setAccountSwitches()` of the same folder, because every switch is off
 
 ## Switches
 
-| Row of `feature_flag`   | Off means                                                                     |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| `account-sync`          | Every route of accounts and sync pauses, except signing out and deleting      |
-| `account-creation`      | Existing accounts work, and nobody can start one                              |
-| `account-sign-in-phone` | A phone that is signed out does not show the account                          |
-| `account-sign-in-web`   | The same on the website                                                       |
+| Row of `feature_flag`   | Off means                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `account-sync`          | Every route of accounts and sync pauses, except reading the account, signing out and deleting |
+| `account-creation`      | Existing accounts work, and nobody can start one                                              |
+| `account-sign-in-phone` | A phone that is signed out does not show the account                                          |
+| `account-sign-in-web`   | The same on the website                                                                       |
 
 Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
 and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log

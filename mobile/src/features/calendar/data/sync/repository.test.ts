@@ -1,199 +1,120 @@
-// Prove the repository against the @/db seam, mocked: real expo-sqlite has no
-// off-device JS, so we assert the SYNCHRONOUS-TRANSACTIONAL drop+replace
-// (replaceAll deletes-then-inserts with `.run()` executors INSIDE one non-async
-// db.transaction callback) rather than a real round-trip. The non-async callback
-// is load-bearing: the expo driver runs `begin → callback → commit` without
-// awaiting, so an async callback would let only the first statement commit (D3) —
-// the test asserts the callback is a plain (non-async) function. The shared
-// createFakeDb fake overrides the seam with a stateful, spy-instrumented builder
-// whose `tx` IS the same instrumented db, so the tx-scoped delete/insert/values
-// record to the shared spies. The fake instance is `mock`-prefixed so the hoisted
-// jest.mock factory may reference it.
+/** @jest-environment ./jest/node-environment.js */
 
-import { createFakeDb } from "@/test-support/fake-db"
+import { calendarEvents, db } from "@/db"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { classRow, insertCalendars } from "@/test-support/task-database"
 
-// Type-only reference to the seam — a `typeof import(...)` never emits a runtime
-// require, so it can't trigger the hoisted jest.mock factory before `mockFake` is
-// assigned (a top-level value `import … from "@/db"` would). The runtime table
-// token + SUT come from below, after `mockFake` is assigned.
-type CalendarEventInsert =
-  (typeof import("@/db"))["calendarEvents"]["$inferInsert"]
+import { commitSync, replaceAll } from "./repository"
 
-const mockFake = createFakeDb({
-  tables: {
-    calendarEvents: { columns: ["uid"], pk: "uid" },
-    userCalendars: { columns: ["id", "name"], pk: "id" },
-  },
+// On a real SQLite: a refresh replaces the whole timetable or nothing of it. What it
+// does for the tasks is proved in event-checklists/data/class-copies.test.ts.
+
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+let database: NodeExpoDatabase
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
 })
-
-jest.mock("@/db", () => mockFake.module)
-
-// require() the SUT lazily (not a top-level import) so the eager `@/db` value
-// import inside repository.ts can't fire the hoisted factory before `mockFake` is
-// assigned. The table token comes from the mocked module.
-const { calendarEvents } = mockFake.module as { calendarEvents: unknown }
-const { commitSync, replaceAll } =
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./repository") as typeof import("./repository")
-
-// replaceAll takes verbatim INSERT rows now (dtoToRow's output), not domain events.
-function row(
-  overrides: Partial<CalendarEventInsert> = {},
-): CalendarEventInsert {
-  return {
-    uid: "ev-1",
-    title: "Algorithms",
-    color: "#1E88E5",
-    groupColor: "#0D47A1",
-    startsAt: "2026-06-16T09:00:00.000Z",
-    endsAt: "2026-06-16T10:30:00.000Z",
-    exportedAt: "2026-06-15T08:00:00.000Z",
-    location: "Room A1",
-    description: null,
-    allDay: false,
-    teachers: "[]",
-    tags: "[]",
-    fields: null,
-    type: "cm",
-    userCalendarId: "cal-1",
-    ...overrides,
-  }
-}
 
 beforeEach(() => {
-  mockFake.reset()
+  clearAppDatabase(database)
 })
 
-describe("calendar-sync repository", () => {
-  it("replaceAll deletes-then-inserts inside a single synchronous transaction", async () => {
-    await replaceAll([row(), row({ uid: "ev-2" })])
+const stored = () =>
+  db
+    .select()
+    .from(calendarEvents)
+    .all()
+    .map(({ uid, title }) => [uid, title])
 
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    // The callback MUST be synchronous (non-async): the expo driver never awaits,
-    // so an async callback would break atomicity (D3).
-    const txCallback = mockFake.spies.transaction.mock
-      .calls[0]?.[0] as () => void
-    expect(txCallback.constructor.name).toBe("Function")
-    expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
-    expect(mockFake.spies.insert).toHaveBeenCalledWith(calendarEvents)
-    // Every statement runs INSIDE the transaction: the transaction is entered
-    // before the drop, and the drop precedes the bulk insert.
-    expect(mockFake.spies.transaction.mock.invocationCallOrder[0]).toBeLessThan(
-      mockFake.spies.delete.mock.invocationCallOrder[0] ?? Infinity,
-    )
-    expect(mockFake.spies.delete.mock.invocationCallOrder[0]).toBeLessThan(
-      mockFake.spies.insert.mock.invocationCallOrder[0] ?? Infinity,
-    )
-    const inserted = mockFake.spies.values.mock.calls[0]?.[0] as unknown[]
-    expect(inserted).toHaveLength(2)
+const row = (uid: string, title = uid, calendarId = "cal-1") =>
+  classRow({ uid, title, calendarId })
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, index) => row(`ev-${index}`))
+
+describe("replaceAll", () => {
+  it("replaces every row, and stores each one as it came", async () => {
+    await replaceAll([row("old")])
+    await replaceAll([row("ev-1"), row("ev-2")])
+    expect(db.select().from(calendarEvents).all()).toEqual([
+      row("ev-1"),
+      row("ev-2"),
+    ])
   })
 
-  it("replaceAll with no events still clears the table in a transaction", async () => {
+  it("empties the table without a row, and says so", async () => {
+    await replaceAll([row("old")])
+    const statements: string[] = []
+    database.onExecute = (source) => void statements.push(source)
     await replaceAll([])
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
-    // A WHERE-less DELETE would truncate past SQLite's update hook.
-    expect(mockFake.spies.where).toHaveBeenCalledWith({ op: "alwaysTrue" })
-    expect(mockFake.spies.insert).not.toHaveBeenCalled()
+    database.onExecute = undefined
+    expect(stored()).toEqual([])
+    // A DELETE without WHERE does not reach SQLite's update hook.
+    expect(statements).toContainEqual(
+      expect.stringMatching(/^delete from "calendar_events" where/u),
+    )
   })
 
-  it("replaceAll chunks a large set across multiple inserts in one transaction", async () => {
-    const many = Array.from({ length: 120 }, (_, i) => row({ uid: `ev-${i}` }))
-    await replaceAll(many)
-    expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-    // 120 rows / 50-row chunks = 3 inserts.
-    expect(mockFake.spies.insert).toHaveBeenCalledTimes(3)
+  it("keeps the timetable of before when a write fails halfway", async () => {
+    await replaceAll([row("old")])
+    let inserts = 0
+    database.onExecute = (source) => {
+      if (source.startsWith('insert into "calendar_events"') && ++inserts === 3)
+        throw new Error("disk full")
+    }
+    await expect(replaceAll(many(120))).rejects.toThrow("disk full")
+    database.onExecute = undefined
+    expect(inserts).toBe(3)
+    expect(stored()).toEqual([["old", "old"]])
   })
 
-  it("replaceAll keeps one row per uid when two calendars share an iCal UID", async () => {
-    // Two student groups sharing one lecture / a public holiday carry the SAME
-    // uid. The PK would reject the batch (SQLITE_CONSTRAINT_PRIMARYKEY) and lose
-    // the whole sync; the first occurrence wins, deterministically.
+  it("keeps the first row of each trimmed uid and drops a blank one", async () => {
+    // Two groups that share a lecture or a public holiday have the same uid.
     await replaceAll([
-      row({ uid: "holiday", userCalendarId: "cal-1", title: "first" }),
-      row({ uid: "ev-2", userCalendarId: "cal-2" }),
-      row({ uid: "holiday", userCalendarId: "cal-2", title: "second" }),
+      row("holiday", "first"),
+      row(" holiday ", "padded"),
+      row("holiday", "second", "cal-2"),
+      row(" ev-2 ", "trimmed"),
+      row("   ", "blank"),
     ])
-    const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
-      uid: string
-      title: string
-    }[]
-    expect(inserted.map((r) => [r.uid, r.title])).toEqual([
-      ["holiday", "first"],
-      ["ev-2", "Algorithms"],
-    ])
-  })
-
-  it("replaceAll dedupes on the trimmed uid and drops a blank one", async () => {
-    await replaceAll([
-      row({ uid: "holiday", title: "first" }),
-      row({ uid: " holiday ", title: "padded" }),
-      row({ uid: " ev-2 ", title: "trimmed" }),
-      row({ uid: "   ", title: "blank" }),
-    ])
-    const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
-      uid: string
-      title: string
-    }[]
-    expect(inserted.map((r) => [r.uid, r.title])).toEqual([
+    expect(stored()).toEqual([
       ["holiday", "first"],
       ["ev-2", "trimmed"],
     ])
   })
 
-  it("dedupes a duplicate uid that lands in a LATER insert chunk", async () => {
-    const many = Array.from({ length: 60 }, (_, i) => row({ uid: `ev-${i}` }))
-    await replaceAll([...many, row({ uid: "ev-0", userCalendarId: "cal-2" })])
-    const inserted = mockFake.spies.values.mock.calls.flatMap(
-      (call) => call[0] as { uid: string }[],
-    )
-    expect(inserted).toHaveLength(60)
-    expect(new Set(inserted.map((r) => r.uid)).size).toBe(60)
+  it("finds a second row with the same uid far from the first", async () => {
+    await replaceAll([...many(60), row("ev-0", "again")])
+    expect(stored()).toHaveLength(60)
+  })
+})
+
+describe("commitSync", () => {
+  it("writes only the rows of the calendars still there, counted without copies", async () => {
+    insertCalendars("cal-1", "cal-2")
+    await expect(
+      commitSync([
+        row("kept"),
+        row("kept", "copy", "cal-2"),
+        row("orphan", "orphan", "cal-removed"),
+      ]),
+    ).resolves.toEqual({ written: 1 })
+    expect(stored()).toEqual([["kept", "kept"]])
   })
 
-  describe("commitSync", () => {
-    it("writes only rows of calendars still present, re-read inside the transaction", async () => {
-      mockFake.seed("userCalendars", [{ id: "cal-1", name: "L3" }])
-      const result = await commitSync([
-        row({ uid: "kept", userCalendarId: "cal-1" }),
-        row({ uid: "orphan", userCalendarId: "cal-removed" }),
-      ])
-
-      expect(result).toEqual({ written: 1 })
-      expect(mockFake.spies.transaction).toHaveBeenCalledTimes(1)
-      const txCallback = mockFake.spies.transaction.mock
-        .calls[0]?.[0] as () => void
-      expect(txCallback.constructor.name).toBe("Function")
-      // The calendar read happens inside the transaction, before the drop.
-      expect(mockFake.spies.select.mock.invocationCallOrder[0]).toBeGreaterThan(
-        mockFake.spies.transaction.mock.invocationCallOrder[0]!,
-      )
-      expect(mockFake.spies.select.mock.invocationCallOrder[0]).toBeLessThan(
-        mockFake.spies.delete.mock.invocationCallOrder[0]!,
-      )
-      const inserted = mockFake.spies.values.mock.calls[0]?.[0] as {
-        uid: string
-      }[]
-      expect(inserted.map((r) => r.uid)).toEqual(["kept"])
-    })
-
-    it("empties the table when the last calendar was removed mid-request", async () => {
-      const result = await commitSync([row({ userCalendarId: "cal-1" })])
-      expect(result).toEqual({ written: 0 })
-      expect(mockFake.spies.delete).toHaveBeenCalledWith(calendarEvents)
-      expect(mockFake.spies.insert).not.toHaveBeenCalled()
-    })
-
-    it("dedupes shared uids across calendars", async () => {
-      mockFake.seed("userCalendars", [
-        { id: "cal-1", name: "A" },
-        { id: "cal-2", name: "B" },
-      ])
-      const result = await commitSync([
-        row({ uid: "shared", userCalendarId: "cal-1" }),
-        row({ uid: "shared", userCalendarId: "cal-2" }),
-      ])
-      expect(result).toEqual({ written: 1 })
-    })
+  it("empties the table when the last calendar went away during the request", async () => {
+    await replaceAll([row("old")])
+    await expect(commitSync([row("ev-1")])).resolves.toEqual({ written: 0 })
+    expect(stored()).toEqual([])
   })
 })
