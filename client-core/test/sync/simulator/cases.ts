@@ -3625,7 +3625,11 @@ const REVIEWED: readonly Case[] = [
  */
 const cutOnTheCopy = (
   more: readonly Action[],
-  { page = 2, others = page - 1, first = [] as readonly Action[] } = {},
+  {
+    page = 2,
+    others = page - 1,
+    first = [],
+  }: { page?: number; others?: number; first?: readonly Action[] } = {},
 ): Script =>
   script(
     [EVENT],

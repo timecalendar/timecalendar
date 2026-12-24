@@ -90,6 +90,43 @@ describe("one sync", () => {
     ])
   })
 
+  it("sends the values that a calendar only gives back before the edits", async () => {
+    const calendar = (record: string) => ({
+      kind: "calendar",
+      record,
+      fields: { name: "Mine", visible: true, color: "#111111" },
+      calendar: {
+        id: `on-server-${record}`,
+        token: `token-${record}`,
+        name: "L3 Info",
+        schoolName: null,
+        lastUpdatedAt: iso(NOW),
+        createdAt: iso(NOW),
+      },
+    })
+    const ofCalendar = (record: string, more: Parameters<typeof row>[0]) =>
+      row({ kind: "calendar", record, ...more })
+    const rows = [
+      ofCalendar("again", {
+        id: "creation",
+        action: "create",
+        fields: ["name", "visible"],
+      }),
+      ofCalendar("again", { id: "edit", fields: ["color"] }),
+      ofCalendar("known", { id: "given back", at: null, fields: ["color"] }),
+    ]
+    const device = await createDevice(
+      joined({}, [calendar("again"), calendar("known")], rows),
+    )
+    device.answer(page())
+    await device.client.syncNow()
+    expect(device.requests[0]?.changes.map(({ id }) => id)).toEqual([
+      "given back",
+      "creation",
+      "edit",
+    ])
+  })
+
   it("never downloads a value over the one that waits here", async () => {
     const waiting = row({ id: "edit" })
     const device = await createDevice(

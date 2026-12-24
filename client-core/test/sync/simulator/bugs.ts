@@ -606,18 +606,6 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
-    name: "sentAgainLast",
-    what: "the values of a calendar sent again after a restore follow the edits of the student",
-    research: [],
-    patches: [
-      [
-        `${ENGINE}/request.ts`,
-        "(creations.get(keyOf(row))?.at ?? null) === null",
-        "false",
-      ],
-    ],
-  },
-  {
     name: "keepsUnknown",
     what: "a creation that the server refuses to write, and the account does not have, stays here only",
     research: [],
