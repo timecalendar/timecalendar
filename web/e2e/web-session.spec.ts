@@ -274,10 +274,11 @@ test("refuses the requests of another site", async ({
   student,
 }) => {
   await signIn(page, student.email)
-  // The request that deletes, written by our page and stopped on its way.
+  // The request that deletes, written by our page and stopped on its way. The
+  // page then reads the account again, with a GET that is not the one wanted.
   let captured: Request | undefined
   await page.route("**/_serverFn/**", (route) => {
-    captured = route.request()
+    if (route.request().method() === "POST") captured = route.request()
     return route.abort()
   })
   await deleteWithoutApple(page)
