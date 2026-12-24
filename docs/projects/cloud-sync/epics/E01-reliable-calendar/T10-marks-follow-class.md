@@ -4,7 +4,7 @@ id: T10
 epic: E01
 status: planned
 traces-to: [P08, D06, D11]
-depends-on: [T09]
+depends-on: [T52, T58]
 size: L
 confidence: medium
 ---
@@ -17,15 +17,15 @@ A class hidden or marked as an exam stays so when the school moves it. When it c
 
 ## Scope
 
-- Hidden classes and exam marks move from two blocks of text to rows: one record per class with its fingerprint as key, and marks for a whole subject on the subject.
+- Hidden classes and exam marks move from two blocks of text to the rows of T52: one record per class with its fingerprint as key, and marks for a whole subject on the subject.
 - A mark whose class is unknown at the import keeps a key made from the id alone, and receives its copy when the class is seen again.
 - A new mark on a class that already has a record goes into that record. Showing or unmarking a class changes every record that matches it.
 - The import remembers the text it read and applies only differences at the next start. The old text is never written or deleted.
-- Undo restores what one action changed, not the whole set.
+- Every mark goes through the write function. Undo restores what one action changed, not the whole set.
 - The screen of hidden classes lists those not found with their old name, and says that alerts can still arrive for a hidden class.
 - Writing 1,000 marks stays under 100 ms on the reference phone.
 
-**Depends on:** it uses the same function and the same copy of a class.
+**Depends on:** the table and the write function of T52, and the function of T08 on the phone (T58).
 
 ## Definition of done
 
@@ -34,7 +34,7 @@ A class hidden or marked as an exam stays so when the school moves it. When it c
 
 ## Acceptance and verification
 
-- Tests of the import: empty, large, damaged text, second start, return to v4.0 with new marks, then update.
+- Tests of the import: empty, large, damaged text, second start, return to the previous build with new marks, then update.
 - The table of cases of T08 for marks.
 - Measure of the write time before and after.
 
@@ -51,4 +51,4 @@ QA: required, because it moves data students already have. Same journeys as T09,
 
 ## Size and confidence drivers
 
-A prototype exists for hidden classes, not for exam marks. **Starts when v4.0 is public and stable.**
+A prototype exists for hidden classes, not for exam marks.

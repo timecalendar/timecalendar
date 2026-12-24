@@ -4,7 +4,7 @@ id: T35
 epic: E03
 status: planned
 traces-to: [P03, P09, D10, D12]
-depends-on: [T32, T34]
+depends-on: []
 size: M
 confidence: high
 ---
@@ -21,9 +21,9 @@ The privacy policy, the store pages, the review notes and the texts in the app a
 - The policy separates "without an account" from "with an account", with every retention period of [D10](../../decisions/D10-privacy-deletion-retention.md).
 - Files for the Apple label, the Google Play form and the review notes, and their test.
 - Support page: three answers, for lost notes, sign-in trouble and deletion.
+- `mobile/RELEASES.md`: the steps for the volunteers, an external TestFlight group, which Apple reviews once, and a closed test track on Play.
 - The present texts stay visible until a date is written in one constant. The texts are merged with that date empty. Setting it is a pull request of one line, after delivery.
-
-**Depends on:** it describes the screens and the address of T32 and T34.
+- A table in the project folder: each sentence, and the test or the ticket that makes it true. T40 checks it line by line on the finished apps.
 
 ## Definition of done
 
@@ -32,17 +32,17 @@ The privacy policy, the store pages, the review notes and the texts in the app a
 ## Acceptance and verification
 
 - `mobile/store/store.test.ts` extended.
-- A table in the pull request: each sentence, and the test or the ticket that makes it true.
 
 ## Product QA
 
-QA: none. Texts only, read by the reviewer and approved by the owner after delivery.
+QA: none. Texts only, approved by the owner after delivery.
 
 ## Likely work sites and reading
 
 - `web/src/locales/*/privacyPolicy.json`, `web/src/app/support/`
-- `mobile/store/app-privacy.md`, `data-safety.md`, `review-notes.md`
+- `mobile/store/app-privacy.md`, `data-safety.md`, `review-notes.md`, `mobile/RELEASES.md`
 
 ## Size and confidence drivers
 
-Long, not difficult.
+Long, not difficult. The screens and the periods are already written in the design. T49 changes one sentence of the same
+policy: the second to merge takes the other's text.

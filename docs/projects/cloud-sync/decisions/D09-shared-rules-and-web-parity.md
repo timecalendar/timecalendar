@@ -33,11 +33,9 @@ Every workflow that builds the web or the phone watches this folder, **including
 update workflow**.
 
 **Web parity means:** what a student writes or marks on one client can be seen, changed and undone on
-the other. In this order, each useful alone and without an account:
-
-1. shared rules; 2. the new store ([D08](D08-web-session-and-storage.md)); 3. hiding classes;
-4. personal events; 5. tasks on classes and events; 6. one plain list of tasks, by date, ending with
-those without a class.
+the other. After the shared rules and the new store ([D08](D08-web-session-and-storage.md)), three parts, each useful alone
+and without an account: hiding classes, personal events, and tasks on classes and events with one plain list of
+them, by date, ending with those without a class.
 
 The page says that the data is saved in this browser only and that the browser can erase it. It does
 not suggest signing in.
@@ -69,3 +67,8 @@ task list.
 - D09: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve`; mandate: "auto until the roadmap is approved";
   evidence `D09-shared-rules-and-web-parity.md` body sha256 `3c93ec391146`
+- D09, amendment (three parts of web parity instead of a fixed order): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
