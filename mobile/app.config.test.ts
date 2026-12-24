@@ -390,7 +390,7 @@ describe("Store compliance configuration", () => {
     }
   })
 
-  it("adds and links what the optional account holds, still untracked", () => {
+  it("adds what the optional account holds, links all but crash data, still untracked", () => {
     const collected = iosPrivacyManifests(true).NSPrivacyCollectedDataTypes
 
     expect(
@@ -398,9 +398,12 @@ describe("Store compliance configuration", () => {
         .filter((entry) => entry.NSPrivacyCollectedDataTypeLinked)
         .map((entry) => entry.NSPrivacyCollectedDataType),
     ).toEqual([
+      "NSPrivacyCollectedDataTypeDeviceID",
       "NSPrivacyCollectedDataTypeEmailAddress",
       "NSPrivacyCollectedDataTypeUserID",
       "NSPrivacyCollectedDataTypeOtherUserContent",
+      "NSPrivacyCollectedDataTypeCustomerSupport",
+      "NSPrivacyCollectedDataTypeOtherDiagnosticData",
     ])
     expect(
       collected.filter((entry) => entry.NSPrivacyCollectedDataTypeTracking),

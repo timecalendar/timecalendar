@@ -8,10 +8,10 @@ Run `cloud-sync-ops-1`, generation 1. Backend: T3 Code delegated tasks, at most 
 | T53 | none | done | 1 | #743, repairs #747 | R1, by another model: findings fixed in #747 | none |
 | T49, server | none | done | 1 | #744 | before the merge, by another model: changes needed, all settled. One of them by the advisor: a failed refresh of one calendar is logged and does not fail the answer | run over HTTP and in a terminal. The rest with the two other parts |
 | T49, phone | T52, T43, T09 | waits for T43 and T09 | | | before the merge | required, emulator |
-| T49, website | T11, T49 server | in progress | 1 | | before the merge | required, browser |
+| T49, website | T11, T49 server | in progress | 1 | #759 | before the merge, by another model: changes needed, being repaired | required, browser |
 | T02 | none | done | 1 | #752 | R8, still to do | none |
 | T22 | T53 | done | 1 | #756, and the label of the first password | R7, with T25 and T34, still to do | passed on a local login server with the theme |
-| T35 | none | in progress | 2 | | R8 | none |
+| T35 | none | done | 2 | #763, and the corrections of the advisor | R8, still to do | none |
 | T37 | T51, T17, T36 | waiting | | | R8. Platform parts reviewed, then handed over, not merged here | none. The preprod run is done by the setup thread |
 
 #746 corrected the decision and the tickets about the token of Apple. Attempt 1 of T35 never started: its checkout timed out.

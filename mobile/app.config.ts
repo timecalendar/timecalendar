@@ -83,15 +83,16 @@ const COLLECTED_DATA_TYPES: CollectedDataType[] = [
 ]
 
 // The optional account adds an identity: its address, its id, and what the
-// student saves in it. The rest is not stored in the account.
+// student saves in it. What carries a calendar
+// identifier can be joined to it. Only crash data cannot.
 const COLLECTED_DATA_TYPES_WITH_ACCOUNT: CollectedDataType[] = [
-  ["DeviceID", ["AppFunctionality"]],
+  ["DeviceID", ["AppFunctionality"], "linked"],
   ["CrashData", ["AppFunctionality"]],
   ["EmailAddress", ["AppFunctionality"], "linked"],
   ["UserID", ["AppFunctionality"], "linked"],
   ["OtherUserContent", ["AppFunctionality"], "linked"],
-  ["CustomerSupport", ["AppFunctionality"]],
-  ["OtherDiagnosticData", ["AppFunctionality"]],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
+  ["OtherDiagnosticData", ["AppFunctionality"], "linked"],
 ]
 
 // iOS PrivacyInfo.xcprivacy (App Store requirement since May 2024). The

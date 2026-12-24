@@ -23,7 +23,7 @@
   "onDevice": {
     "id": "donnees-appareil",
     "title": "Données stockées sur votre appareil",
-    "intro": "Les données suivantes sont enregistrées uniquement dans le stockage local de l’application. Elles ne sont pas envoyées à nos serveurs et sont supprimées quand vous désinstallez l’application :",
+    "intro": "Les données suivantes sont enregistrées dans le stockage local de l’application. À part ce que décrit la section suivante, elles ne sont pas envoyées à nos serveurs. Elles sont supprimées quand vous désinstallez l’application :",
     "titleWithoutAccount": "Sans compte : données stockées sur votre appareil",
     "introWithoutAccount": "Sans compte, les données suivantes sont enregistrées dans le stockage local de l’application, ou de votre navigateur si vous utilisez le calendrier du site. À part ce que décrit la section suivante, elles ne sont pas envoyées à nos serveurs :",
     "items": {
@@ -42,7 +42,7 @@
     "titleWithAccount": "Données traitées par nos serveurs, avec ou sans compte",
     "calendars": {
       "title": "Vos calendriers",
-      "body": "Quand vous choisissez votre établissement et vos groupes, ou que vous importez un lien iCal (collé ou scanné depuis un QR code), ce lien est envoyé à nos serveurs. Ils le conservent avec un identifiant de calendrier (token) pour récupérer régulièrement l’emploi du temps, détecter les changements et vous les transmettre. Un lien iCal peut contenir un identifiant personnel attribué par votre établissement : nous ne l’utilisons que pour lire ce calendrier."
+      "body": "Quand vous choisissez votre établissement et vos groupes, ou que vous importez un lien iCal (collé ou scanné depuis un QR code), ce lien est envoyé à nos serveurs. Ils le conservent avec un identifiant de calendrier (token) pour récupérer régulièrement l’emploi du temps, détecter les changements et vous les transmettre. Ils conservent aussi le nom du calendrier, que vous pouvez saisir vous-même, et l’établissement choisi. Un lien iCal peut contenir un identifiant personnel attribué par votre établissement : nous ne l’utilisons que pour lire ce calendrier."
     },
     "notifications": {
       "title": "Notifications",
@@ -51,7 +51,7 @@
     },
     "contactForm": {
       "title": "Formulaire de contact",
-      "body": "Le formulaire de contact est facultatif. Si vous l’utilisez, nous recevons votre message, l’adresse e-mail que vous indiquez pour vous répondre, les identifiants de vos calendriers et une description technique de l’appareil (modèle, système d’exploitation, version de l’application). Quand vous signalez un import qui échoue, le lien du calendrier et le nom de l’établissement peuvent être joints pour nous aider à corriger le problème."
+      "body": "Le formulaire de contact est facultatif. Si vous l’utilisez, nous recevons votre message, l’adresse e-mail que vous indiquez pour vous répondre, les identifiants de vos calendriers et une description technique de l’appareil (modèle, système d’exploitation, version de l’application). Quand vous signalez un import qui échoue, le lien du calendrier et le nom de l’établissement peuvent être joints pour nous aider à corriger le problème. Nous conservons ces messages dans un outil de suivi des retours."
     },
     "migration": {
       "title": "Rapport de migration vers la version 4",
@@ -70,7 +70,7 @@
     "intro": "Cette section vous concerne seulement si vous créez un compte TimeCalendar.",
     "content": {
       "title": "Ce que le compte contient",
-      "body": "Le compte enregistre vos calendriers, les noms, couleurs et notes de vos matières, vos événements masqués, vos événements personnels, vos tâches et vos examens marqués, pour que vous les retrouviez sur vos autres appareils. Nous y ajoutons un identifiant aléatoire, la date de création et la date de dernière utilisation. Les notifications, les rappels, le thème et l’affichage restent propres à chaque appareil."
+      "body": "Le compte enregistre vos calendriers, les noms, couleurs et notes de vos matières, vos événements masqués, vos événements personnels, vos tâches et vos examens marqués, pour que vous les retrouviez sur vos autres appareils. Nous y ajoutons un identifiant aléatoire, la date de création et la date de dernière utilisation. Les notifications, les rappels, le thème et l’affichage restent propres à chaque appareil. Le jeton de notification, les messages que vous nous envoyez et le rapport de migration portent les identifiants des mêmes calendriers : ils peuvent donc être reliés à votre compte."
     },
     "signIn": {
       "title": "Votre connexion",
@@ -109,16 +109,16 @@
     "intro": "Nous ne vendons ni ne partageons vos données. Elles sont traitées pour notre compte par les prestataires suivants :",
     "providers": {
       "digitalOcean": "<strong>DigitalOcean</strong> : hébergement de nos serveurs et de notre base de données dans l’Union européenne (centre de données de Francfort, Allemagne). <external>Politique de confidentialité</external>",
-      "cloudflare": "<strong>Cloudflare (R2)</strong> : distribution des mises à jour de l’application. <external>Politique de confidentialité</external>",
+      "cloudflare": "<strong>Cloudflare</strong> : protection et acheminement du trafic du site et de nos serveurs, et distribution des mises à jour de l’application. <external>Politique de confidentialité</external>",
       "firebase": "<strong>Google Firebase</strong> : Cloud Messaging (envoi des notifications, uniquement avec votre autorisation) et Crashlytics (rapports de plantage). <external>Confidentialité et sécurité dans Firebase</external>",
       "apple": "<strong>Apple Push Notification service</strong> : acheminement des notifications sur iPhone et iPad. <external>Politique de confidentialité</external>",
-      "cloudflareWithAccount": "<strong>Cloudflare</strong> : protection et acheminement du trafic du site et de la page de connexion, distribution des mises à jour de l’application et stockage des copies de sauvegarde chiffrées. <external>Politique de confidentialité</external>",
+      "cloudflareWithAccount": "<strong>Cloudflare</strong> : protection et acheminement du trafic du site, de nos serveurs et de la page de connexion, distribution des mises à jour de l’application et stockage des copies de sauvegarde chiffrées. <external>Politique de confidentialité</external>",
       "amazon": "<strong>Amazon Web Services (SES)</strong> : envoi des e-mails liés à votre compte, depuis l’Union européenne (Francfort, Allemagne). <external>Politique de confidentialité</external>",
       "googleSignIn": "<strong>Google</strong> : connexion, uniquement si vous choisissez « Continuer avec Google ». <external>Politique de confidentialité</external>",
       "appleSignIn": "<strong>Apple</strong> : connexion, uniquement si vous choisissez « Continuer avec Apple ». <external>Politique de confidentialité</external>"
     },
     "appleHref": "https://www.apple.com/fr/legal/privacy/",
-    "transfers": "Google et Apple peuvent traiter certaines données hors de l’Union européenne, notamment aux États-Unis, dans le cadre des garanties prévues par le RGPD (clauses contractuelles types ou Data Privacy Framework).",
+    "transfers": "Google, Apple et Cloudflare peuvent traiter certaines données hors de l’Union européenne, notamment aux États-Unis, dans le cadre des garanties prévues par le RGPD (clauses contractuelles types ou Data Privacy Framework).",
     "transfersWithAccount": "Google, Apple et Cloudflare peuvent traiter certaines données hors de l’Union européenne, notamment aux États-Unis, dans le cadre des garanties prévues par le RGPD (clauses contractuelles types ou Data Privacy Framework)."
   },
   "legalBases": {
