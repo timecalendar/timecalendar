@@ -36,6 +36,9 @@ jest.mock("@/features/calendar-sources/data", () => ({
     .mockResolvedValue([
       { id: "cal-offline", token: "token-offline", visible: true },
     ]),
+  // The student removed it, and its history is still there.
+  useUserCalendarsSnapshot: () => ({ calendars: [], ready: true }),
+  effectiveCalendarName: (name: string) => name,
 }))
 jest.mock("@/api/mutator", () => ({
   ...jest.requireActual<object>("@/api/mutator"),
