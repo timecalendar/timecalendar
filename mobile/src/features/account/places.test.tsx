@@ -22,8 +22,9 @@ const PLACES = [
 jest.mock("expo-constants", () => ({ expoConfig: { extra: {} } }))
 jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
-  router: { push: jest.fn() },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  router: { canDismiss: () => false, push: jest.fn(), replace: jest.fn() },
+  useLocalSearchParams: () => ({}),
 }))
 
 const SRC = path.join(__dirname, "../..")
@@ -84,10 +85,15 @@ describe("the routes of the account", () => {
 })
 
 it("is absent from the gallery of the preview app", () => {
-  const isShown = () =>
-    developerGalleryEntries().some(({ metaId }) => metaId === "account")
+  const shown = () => [
+    ...new Set(
+      developerGalleryEntries()
+        .map(({ metaId }) => metaId)
+        .filter((id) => id.startsWith("account")),
+    ),
+  ]
   setVariant("production")
-  expect(isShown()).toBe(false)
+  expect(shown()).toEqual([])
   setVariant("development")
-  expect(isShown()).toBe(true)
+  expect(shown()).toEqual(["account", "account-joining"])
 })

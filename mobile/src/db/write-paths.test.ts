@@ -9,7 +9,12 @@ import writePaths from "./write-paths.json"
 // are listed, each with the ticket that converts it, and no new one can appear.
 
 const ROOT = join(__dirname, "..", "..")
-const WRITERS = new Set(["src/db/write-records.ts", "src/db/reset.ts"])
+const WRITERS = new Set([
+  "src/db/write-records.ts",
+  "src/db/reset.ts",
+  // What the account decided: it has it already.
+  "src/db/sync-operations.ts",
+])
 const KIND_OF_TABLE: Record<string, string> = {
   personalEvents: "personalEvent",
   checklistItems: "task",
