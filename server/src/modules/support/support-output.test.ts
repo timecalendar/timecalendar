@@ -77,8 +77,14 @@ describe("what support reads", () => {
       [[...confirmed(), ...item()]],
     ],
     "new-epoch": () => [[[]], [["--confirm", MARK]]],
+    safeguards: () => [[[]]],
     "unused-logins": () => [[[]]],
     delete: () => [[one()], [confirmed()]],
+    "finish-deletions": () => [
+      [[]],
+      [["--confirm", MARK]],
+      [["--confirm", "finish"]],
+    ],
     "finish-deletion": () => [[one()], [confirmed()]],
   }
 
@@ -110,8 +116,10 @@ describe("what support reads", () => {
       "copy-data": [0],
       "bring-back": [0, 1, 0],
       "new-epoch": [0, 1],
+      safeguards: [0],
       "unused-logins": [0],
       delete: [0, 0],
+      "finish-deletions": [0, 1, 0],
       "finish-deletion": [0, 0],
     })
     // The one place where the student's texts go.

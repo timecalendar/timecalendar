@@ -136,6 +136,20 @@ export class AccountDeletionService {
   }
 
   /**
+   * Tries again what is left of every deletion, now. For support: the records
+   * first, so a login server that is down costs none. Forgets nobody. Gives why
+   * some failed, safe to print.
+   */
+  async finishEach(): Promise<string[]> {
+    const unfinished = await this.repository.findUnfinished()
+    const errors = [
+      ...(await tryEach(unfinished, (closed) => this.writeRecord(closed))),
+      ...(await tryEach(unfinished, (closed) => this.eraseLogin(closed))),
+    ]
+    return [...new Set(errors)]
+  }
+
+  /**
    * What the job does. It throws at the end when something failed. What is not
    * configured is not a failure: it waits, and the metric shows its age.
    */

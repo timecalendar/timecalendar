@@ -223,6 +223,22 @@ either.
 
 Each deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
 
+A student can delete their account until the last server stops. Its record may then be missing, and its login still there. When the server is
+stopped and the old database still answers, `DATABASE_URL` is still the old one. First count the records, as in steps 2 and 3 below: the old
+database must miss 0 deletions, else this is not its bucket. Then finish what waits, and note what the copy will have forgotten:
+
+```sh
+npm run support -- finish-deletions --confirm finish
+npm run support -- safeguards
+```
+
+The first one writes the records, then erases the logins, and must end with 0 and 0. A login left behind could start an account again, and
+nothing in the copy would name it. When only the login server is down, the records are written all the same, and it lists the accounts whose
+login is left. The second one shows the blocked accounts, the switches and the lowest versions allowed. Run it again on the copy before the
+server opens, and put back what differs.
+
+When the old database is lost, so are the deletions that had no record yet: write that down.
+
 1. Keep the server stopped, and open a terminal in its image, with the settings of the server (`DATABASE_URL`,
    `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL`, `OIDC_ISSUER` and the three `KEYCLOAK_ADMIN_…`).
 2. Count. This changes nothing:
@@ -231,15 +247,24 @@ Each deletion left a small record in the deletions bucket, for 40 days. It is no
    npm run accounts:replay-deletions
    ```
 
-3. Read the counts: the records, the accounts to delete again, and the deletions the copy does not know. More accounts to delete than
-   deletions since the copy was made means that something is wrong: stop there.
+3. Read the counts before you change anything:
+   - `Deletion records`: 0 can mean the wrong bucket, and not only that nobody deleted their account.
+   - `Deletions that the database misses`: each deletion once. It must be the number of deletions since the copy was made. Stop when it is
+     not, higher or lower, until you know why.
+   - `Accounts to be deleted again`, and `Found by their person only` among them: these have another id than their record, so an older account
+     of the same student. They are not more deletions.
+   - `Records without a person`: such a record was written long after its deletion, and cannot find an older account of the same student. That
+     account would stay open, so explain each one before you go on.
+
+   A record made with another `ACCOUNT_DELETION_HASH_KEY` cannot find an older account either, and no count shows it. Use the key that the
+   server had when the records were written.
 4. Delete them:
 
    ```sh
    npm run accounts:replay-deletions -- --apply
    ```
 
-5. Run the first command again. It must count 0 accounts and 0 deletions to remember.
+5. Run the first command again. It must count 0 deletions that the database misses and 0 accounts.
 6. Give every account a new epoch, so that each device notices the restore and sends what the copy misses. The first command changes
    nothing and gives a sentence to type back:
 
@@ -259,7 +284,8 @@ Each deletion left a small record in the deletions bucket, for 40 days. It is no
 
    An account started after the copy was made is missing in it, but its login is still there. The job of unused logins would erase it before
    the student comes back, 30 days after the login was created. So read "Logins without an account", which counts the recent ones too, and
-   not the line below it, which counts only those the job would erase now.
+   not the line below it, which counts only those the job would erase now. The command fails when the login server lists nobody or the
+   database has no account: a 0 proves nothing then.
 
    Leave `UNUSED_LOGINS_CRON` out when the server opens, and count again each month. Put it back when "Logins without an account" is 0, or
    at least 90 days after the restore, when the line below it did not fall in the last 30 days. The summer does not count.
@@ -271,7 +297,7 @@ it before any change. When the server starts, its job erases the logins that a r
 
 A login whose account is not in the copy can stay after the replay. The job of unused logins erases it once it is back.
 
-The commands print counts, never the id of an account.
+The commands print counts. `finish-deletions` and `safeguards` also print ids of accounts, and no command prints a login.
 
 ## Installed versions
 
