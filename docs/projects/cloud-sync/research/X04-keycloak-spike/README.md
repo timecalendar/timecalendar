@@ -31,6 +31,16 @@ Results are written to `out/`. The ones in `results/` are from 2026-12-23.
 | `CHROME` | Path to a Chromium binary, needed by `06-verify-browser` |
 | `TC_SERVER` | Path to `server/` with its packages installed, needed by `09-tokens` |
 
+## Against the login server of the repository
+
+`04-linking`, `04b-idp-link` and `04c-attacker` also run against the local login
+server of `pnpm worker up`, with its own realm file. Run them from the repository.
+They write `out/` in the current folder:
+
+```sh
+LOGIN_SERVER=local node docs/projects/cloud-sync/research/X04-keycloak-spike/scripts/04-linking.mjs
+```
+
 ## What is here
 
 | File | Topic |
