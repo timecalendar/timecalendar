@@ -1047,8 +1047,16 @@ export class World {
     const dump = await this.#dump(device)
     const { memory } = await device.disk.storage.read([])
     // It was told that the account is gone, and with it all that it had.
-    const isGone = memory?.stopped?.reason === "notStarted" && dump.size > 0
-    return !isGone && this.judge.isEverythingSent(id, account, dump)
+    const isGone = memory?.stopped?.reason === "notStarted"
+    // It was told of a restore, and has not compared since. The log says so even
+    // when the device forgot it.
+    const heard = device.disk.log
+      .flat()
+      .flatMap((one) => (one.do === "hold" ? [one.download] : []))
+      .findLast((one) => one.account === memory?.account)
+    const isUnread = heard !== undefined && heard.epoch !== memory?.epoch
+    if ((isGone || isUnread) && dump.size > 0) return false
+    return this.judge.isEverythingSent(id, account, dump)
   }
 
   /** The data from before joining. The device then never had an account. */
