@@ -25,7 +25,7 @@ import {
   type,
   wait,
 } from "./cases"
-import type { Action, SignOut } from "./script"
+import type { Action } from "./script"
 import type { End } from "./world"
 
 // Scripts written by hand from the two reviews of the joining. Most are about a
@@ -33,7 +33,7 @@ import type { End } from "./world"
 // is deleted once more.
 
 const restoreOlder: Action = { a: "restoreServer", back: 1 }
-const removeData = (d: number): SignOut => ({
+const removeData = (d: number): Action => ({
   a: "signOut",
   mode: "remove",
   d,
@@ -87,7 +87,11 @@ const twoLines: readonly Action[] = [
 /** The line of the earlier text is the oldest one. */
 const FIRST = 0
 const SECOND = 1
-const restoreLine = (d: number, n: number): Action => ({ ...bringBack(d), n })
+const restoreLine = (d: number, n: number): Action => ({
+  a: "restoreOffer",
+  d,
+  n,
+})
 const closed: Extract<Action, { a: "closeOffer" }> = {
   a: "closeOffer",
   d: 0,

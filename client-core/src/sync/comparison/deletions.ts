@@ -192,7 +192,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
   const offerItem = (
     item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
     tasks: readonly LocalRecord[],
-    { joined, held }: Pick<Parameters<typeof offerOver>[1], "joined" | "held">,
+    lines: Pick<Parameters<typeof offerOver>[1], "joined" | "held">,
   ) => {
     const { kind, record, fields } = item
     const old = offers.get(keyOf(item))
@@ -205,7 +205,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
       offeredAt: old?.offeredAt ?? now,
       closed: old?.closed ?? false,
     }
-    offerOver(plan, { offers: plan.offers, next, joined, held, now })
+    offerOver(plan, { ...lines, offers: plan.offers, next, now })
   }
 
   const offered = new Set<string>()
