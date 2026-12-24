@@ -386,9 +386,14 @@ describe("FetchService", () => {
 
       expect(await fetchWith(url)).toContain("&projectId=3&")
       expect(await fetchWith(url, "ubo")).toContain("&projectId=3&")
-      expect(await fetchWith(url.replace("=-1&", "=%2D1&"))).toContain(
+      expect(await fetchWith(url.replace("=-1&", "=%2D%31&"))).toContain(
         "&projectId=3&",
       )
+      expect(
+        await fetchWith(
+          `${url.replace("resources=12345", "note=a?projectId=-1")}#end`,
+        ),
+      ).toMatch(/\?note=a\?projectId=-1&projectId=3&.*#end$/)
       expect(
         await fetchWith(url.replace(/resources=12345&(projectId=-1)/, "$1")),
       ).toContain("?projectId=3&")
@@ -438,6 +443,15 @@ describe("FetchService", () => {
       ["https://plannings.u-bourgogne.fr/a.ics", "univbourgogne"],
       ["https://plannings.ube.fr/a.ics", "univbourgogne"],
       ["https://gestion-edt.ube.fr/a.ics", "univbourgogne"],
+      ["WebCal://PLANNINGS.UBE.FR/a.ics", "univbourgogne"],
+      // Another school that only mentions the name keeps its rules.
+      ["https://adelb.univ-lyon1.fr/a.ics#plannings.ube.fr", "univlyon1"],
+      [
+        "https://upplanning.appli.univ-poitiers.fr/a.ics?from=gestion-edt.ube.fr",
+        "univpoitiers",
+      ],
+      ["https://adecampus.univ-rouen.fr/a.ics#univ-rennes.fr", "univrouen"],
+      ["https://notuniv-rennes.fr/a.ics", null],
     ])("resolves %s to %s", async (url, school) => {
       icalFetcher.fetch.mockResolvedValueOnce([
         fetcherCalendarEventFactory.build(),
