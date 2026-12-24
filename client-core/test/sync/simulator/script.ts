@@ -90,6 +90,13 @@ export type Action =
     }
   /** The data from before joining, on a device that signed out. */
   | { a: "putBack"; d: number }
+  /**
+   * The account is deleted while a request of the second tab is on its way. The
+   * first tab removes its data, joins `account` and adds an item, then the answer
+   * comes. No script is drawn with it, and the deleted account must be empty: the
+   * judge has no rule for what a student deletes with the account.
+   */
+  | { a: "deleteAccount"; d: number; account: number }
   /** The app is killed at its nth next step. */
   | { a: "kill"; d: number; after: number }
   /** A copy of the device, at once or from the last backup. */
@@ -296,6 +303,10 @@ const DRAWS: {
       }),
     ],
     putBack: [1, device],
+    deleteAccount: [
+      0,
+      (random) => ({ ...device(random), account: random.upTo(1) }),
+    ],
     kill: [4, (random) => ({ ...device(random), after: random.upTo(12) })],
     clone: [1, device],
     backUp: [2, device],

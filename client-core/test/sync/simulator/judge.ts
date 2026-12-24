@@ -91,6 +91,8 @@ type Write = {
   isSentAgain: boolean
   /** When the account took it, each time that a device sent it as an edit. */
   acceptedAt: readonly number[]
+  /** Why another value had won over it already, before a restore of the server. */
+  hadLost: Exception | null
   excuse: Exception | null
 }
 /** One item that a student deleted. */
@@ -415,6 +417,7 @@ export class Judge {
           isTakenAway: false,
           isSentAgain: false,
           acceptedAt: [],
+          hadLost: null,
           excuse: isRefused(value) ? "refused" : null,
         }
         if (isRefused(value)) {
@@ -1092,6 +1095,12 @@ export class Judge {
     const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
     if (!backUp) throw new Error("A restore needs a backup")
     side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
+    for (const write of [...this.#writes.values()].flat())
+      if (write.account === account && side.live.has(write.key))
+        write.hadLost ??= this.#whyLost(
+          write,
+          this.#valueIn(side.live, write.what),
+        )
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -1107,7 +1116,7 @@ export class Judge {
         this.#holds(one, write),
       )
     // It had lost to a later value, which the restore meets now.
-    const hadLost = (write: Write, writes: readonly Write[]) =>
+    const lostToLater = (write: Write, writes: readonly Write[]) =>
       write.isCompared &&
       writes.some(
         (one) =>
@@ -1138,7 +1147,7 @@ export class Judge {
             givers.every(({ dump: one }) => this.#holds(one, write)) &&
             !isPassed(write))
         isTaken ||= !isKept && wasThere(write)
-        if (!isKept && (isTaken || hadLost(write, writes)))
+        if (!isKept && (isTaken || lostToLater(write, writes)))
           write.excuse ??= "restore"
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
@@ -1514,11 +1523,15 @@ export class Judge {
   }
 
   /** An earlier value had already won when the item was deleted. */
-  #whyBeaten(account: number, what: string, last: Write): Exception | null {
+  #whyBeaten(account: number, last: Write): Exception | null {
     const fields = this.#side(account).last.get(last.key)
-    const value = encode(fields?.[what.slice(what.lastIndexOf(".") + 1)])
-    if (!last.isCompared || !fields || value === last.value) return null
-    const winners = (this.#writes.get(what) ?? []).filter(
+    return fields ? this.#whyLost(last, encode(fields[fieldOf(last)])) : null
+  }
+
+  /** The case of D02, 2 that let an earlier value win over this one. */
+  #whyLost(last: Write, value: string): Exception | null {
+    if (!last.isCompared || value === last.value) return null
+    const winners = (this.#writes.get(last.what) ?? []).filter(
       (one) => one.value === value && one.at < last.at,
     )
     if (winners.some(({ isUncertain }) => isUncertain)) return "clock"
@@ -1562,7 +1575,7 @@ export class Judge {
         this.#use(last.excuse)
         continue
       }
-      const beaten = this.#whyBeaten(account, `${item}.${field}`, last)
+      const beaten = this.#whyBeaten(account, last) ?? last.hadLost
       if (beaten) {
         this.#use(beaten)
         continue

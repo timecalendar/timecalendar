@@ -5,6 +5,7 @@ import {
   createDevice,
   EPOCH_A,
   EPOCH_B,
+  EVENT,
   event,
   FIELDS,
   iso,
@@ -446,6 +447,40 @@ describe("the texts offered back", () => {
     expect(queue).toMatchObject([
       { action: "create", at: null, seen: 0 },
       { action: "create", at: null, seen: 0 },
+    ])
+    expect(offers).toEqual([])
+  })
+
+  it("come back as a task alone when nothing is left of the event", async () => {
+    const lonely = { ...offer(), ...task("Vitale card"), tasks: [] }
+    const device = await withOffer({ ...lonely, closed: true })
+    await device.client.restoreOffer(lonely)
+    const { records, queue, offers } = await device.read()
+    expect(records).toMatchObject([
+      {
+        kind: "task",
+        fields: { text: "Vitale card", owner: { classId: EVENT } },
+      },
+    ])
+    expect(queue).toMatchObject([{ action: "create", at: null, seen: 0 }])
+    expect(offers).toEqual([])
+  })
+
+  it("come back beside the item that holds another text since", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    const [restored] = (await device.read()).records
+    if (!restored) throw new Error("Nothing came back")
+    await device.save([
+      { ...setTitle("Changed since"), record: restored.record },
+    ])
+    await device.write({ do: "offer", offer: offer({ closed: true }) })
+    await device.client.restoreOffer(offer())
+    const { records, offers } = await device.read()
+    expect(records.map(({ fields }) => fields.title ?? fields.text)).toEqual([
+      "Changed since",
+      "with it",
+      "Thrown away",
     ])
     expect(offers).toEqual([])
   })

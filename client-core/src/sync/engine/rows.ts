@@ -1,3 +1,4 @@
+import { ACCOUNT_LIMITS } from "../../limits"
 import type { Json, QueueRow, RecordRef, Refusal } from "../contract"
 
 /** One text for a record, whatever its kind and id contain. */
@@ -19,14 +20,36 @@ export const isDeleting = (row: QueueRow): boolean =>
 export const isCreating = (row: QueueRow): boolean =>
   row.action === "create" && isWaiting(row)
 
-/** Past this number the oldest are forgotten: the server refuses more. */
-const MOST_REPLACED = 500
+/**
+ * These lists as one, each with its oldest id first. The server reads 500 ids.
+ * Past that, each list forgets its middle. Only an id that was sent matters:
+ * offline, that is the first one, sent just before the network went and never
+ * answered. The latest may be on their way too.
+ */
+export function joinReplaced(
+  lists: readonly (readonly string[])[],
+): readonly string[] {
+  /** How far each id is from the nearest end of its list. */
+  const places = new Map<string, number>()
+  for (const ids of lists)
+    ids.forEach((id, rank) => {
+      const place = Math.min(rank, ids.length - 1 - rank)
+      places.set(id, Math.min(place, places.get(id) ?? place))
+    })
+  const all = [...places]
+  if (all.length <= ACCOUNT_LIMITS.replaces) return all.map(([id]) => id)
+  const kept = new Set(
+    all
+      .toSorted(([, a], [, b]) => a - b)
+      .slice(0, ACCOUNT_LIMITS.replaces)
+      .map(([id]) => id),
+  )
+  return all.flatMap(([id]) => (kept.has(id) ? [id] : []))
+}
 
 /** The ids of these rows and of all they replaced, the latest last. */
-export function getReplaced(rows: readonly QueueRow[]): readonly string[] {
-  const ids = rows.flatMap(({ replaces, id }) => [...replaces, id])
-  return [...new Set(ids)].slice(-MOST_REPLACED)
-}
+export const getReplaced = (rows: readonly QueueRow[]): readonly string[] =>
+  joinReplaced(rows.map(({ replaces, id }) => [...replaces, id]))
 
 /** The same row, answered. */
 export const accept = (row: QueueRow, accepted: number): QueueRow => ({

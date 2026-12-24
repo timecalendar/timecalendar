@@ -746,8 +746,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = restoredRef({ kind, record })",
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = { kind, record: crypto.randomUUID() }",
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing) restore(item, crypto.randomUUID())",
       ],
     ],
   },
@@ -842,6 +842,54 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "forgetsFirst",
+    what: "a long list of replaced edits forgets the first one, the only one that was sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        ".toSorted(([, a], [, b]) => a - b)",
+        ".toReversed()",
+      ],
+    ],
+  },
+  {
+    name: "lateDeletion",
+    what: "a late answer about a deleted account ends the account that came after it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "({ account }) => session === this.#session && account === asked.account,",
+        "() => true,",
+      ],
+    ],
+  },
+  {
+    name: "takenText",
+    what: "a text that only a restore took is not offered back when its item is deleted",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isRestored && version > commonPoint && (isAhead || isUnknown),",
+        "version < 0 && (isAhead || isUnknown),",
+      ],
+    ],
+  },
+  {
+    name: "silentRestore",
+    what: "nothing happens when the student brings back a task whose event is gone",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (offered) {\n",
+        "    if (!offered) return\n    if (offered) {\n",
+      ],
+    ],
+  },
+  {
     name: "corrected",
     what: "an old refusal also stops the corrected text",
     research: [],
@@ -856,8 +904,9 @@ export const NEW_BUGS: readonly Bug[] = [
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
-function plant({ name, patches }: Bug): Plugin {
-  return {
+function plant({ name, patches }: Bug) {
+  const planted = new Set<string>()
+  const plugin: Plugin = {
     name: `planted-bug-${name}`,
     enforce: "pre",
     transform(code, id) {
@@ -865,10 +914,16 @@ function plant({ name, patches }: Bug): Plugin {
         if (!id.endsWith(`/${file}`)) return text
         if (text.split(find).length !== 2)
           throw new Error(`${name}: not found exactly once in ${file}`)
+        planted.add(file)
         return text.replace(find, () => replace)
       }, code)
     },
   }
+  const check = () => {
+    const missing = patches.find(([file]) => !planted.has(file))
+    if (missing) throw new Error(`${name}: ${missing[0]} is never loaded`)
+  }
+  return { plugin, check }
 }
 
 /** The scripts that see the bug: the first one, or all of them. */
@@ -876,16 +931,18 @@ export async function findBug(
   bug: Bug,
   { isAll = false } = {},
 ): Promise<readonly string[]> {
+  const { plugin, check } = plant(bug)
   const load = async <T>(file: string) => {
     const { module } = await runnerImport<T>(`${import.meta.dirname}/${file}`, {
       configFile: false,
       logLevel: "error",
-      plugins: [plant(bug)],
+      plugins: [plugin],
     })
     return module
   }
   const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
+  check()
   const found: string[] = []
   // The scripts written for one bug are the last ones.
   for (const one of ALL_CASES.toReversed()) {

@@ -156,9 +156,15 @@ What an app has to know:
   device added it first.
 - **Undoing a deletion creates new items**, with new ids. The deletion is on its way.
 - **Bringing a text back** (`restoreOffer`) gives the item an id that every device
-  computes alike (`getDerivedId`), so two devices bring back one item. A task whose
-  event is gone and that no offer can bring back stays on the account screen, to be
-  read.
+  computes alike (`getDerivedId`), so two devices bring back one item. It never ends
+  without a word: a task whose event is gone, and that no offer can bring back, comes
+  back alone, like one whose class is gone. A text whose item came back already, and
+  holds another one now, comes back beside it.
+- **A late answer is about the account that was asked**, and about one session. Each
+  write that follows a request looks at both again in every try, because another tab
+  may have joined another account meanwhile.
+- **The list `replaces` keeps both ends** past 500 ids, and forgets the middle. The
+  first is the one that was sent just before the network went.
 
 | File                              | What it decides                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------ |

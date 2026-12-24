@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { AnyRecord } from "../../../src/sync/contract"
 import { EXCHANGES, type ServerState } from "../examples"
 import {
+  createModel,
   exchange,
   type Known,
   ServerCalendars,
@@ -56,5 +57,38 @@ describe("the server of the simulator", () => {
       newEpoch: () => before.nextEpoch ?? "no epoch",
     })
     expect({ ...found, records: byRecord(found.records) }).toEqual(answer)
+  })
+
+  it("lets an exam go back to automatic, on an event too", () => {
+    let ids = 0
+    const now = Date.parse("2026-10-01T08:00:00Z")
+    const model = createModel({
+      now: () => now,
+      newId: () => `id-${(ids += 1)}`,
+      pageSize: 100,
+    })
+    const begun = model.startAccount("person", { person: "person" })
+    if (!("answer" in begun)) throw new Error("No account")
+    const set = { title: "Oral", color: "#112233", exam: "yes" }
+    const time = {
+      startsAt: "2026-10-02T08:00:00.000Z",
+      endsAt: "2026-10-02T09:00:00.000Z",
+    }
+    const at = new Date(now).toISOString()
+    const head = { kind: "personalEvent", record: "event", at, seen: 0 }
+    const answer = model.sync("person", {
+      account: begun.answer.account?.id ?? "",
+      epoch: null,
+      position: 0,
+      sentAt: at,
+      format: 1,
+      changes: [
+        { ...head, id: "creation", set: { ...set, time } },
+        { ...head, id: "clear", set: { exam: null } },
+      ],
+    })
+    expect(answer).toMatchObject({
+      answer: { results: [{ status: "ok" }, { status: "ok" }] },
+    })
   })
 })

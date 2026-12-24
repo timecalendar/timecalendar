@@ -1,4 +1,5 @@
 import type { CalendarMatch, LocalRecord, QueueRow } from "../contract"
+import { joinReplaced } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import { has, keyOf } from "./values"
 
@@ -69,7 +70,11 @@ const readdress = (
   to: string,
   creations: readonly QueueRow[],
 ) =>
-  plan.readdress(row, to, [...creations.map(({ id }) => id), ...row.replaces])
+  plan.readdress(
+    row,
+    to,
+    joinReplaced([...creations.map(({ id }) => [id]), row.replaces]),
+  )
 
 function removeDeletions(plan: Plan, key: string) {
   const rows = plan.rowsOf(key).filter(({ action }) => action !== "delete")

@@ -631,6 +631,7 @@ function HomeAgendaPage({
         ) : null}
 
         <HomeTasks
+          hub={tasksHub}
           locale={home.locale}
           uses24HourClock={home.uses24HourClock}
           unreadActivityCount={home.unreadActivityCount}

@@ -155,7 +155,6 @@ export function applyDeletions(context: Context) {
 
 /** One line for an event with all its tasks, one for a task deleted alone. */
 function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
-  if (!lost.some(({ isUnseen }) => isUnseen)) return
   const events = new Map(
     lost.flatMap((item) =>
       item.kind === "personalEvent" ? [[item.record, item]] : [],
@@ -232,4 +231,6 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     if (event !== null && offerEvent(event)) continue
     offerItem(item, [])
   }
+  // A task that is offered has nowhere to go back to without its event.
+  for (const event of openTaskOffers.keys()) offerEvent(event)
 }

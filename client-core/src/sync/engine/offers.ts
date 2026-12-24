@@ -322,8 +322,9 @@ export function closeRestored(
 
 /**
  * The student wants it back: under new ids, the same on every device. A task
- * needs its event. When that one is gone too, both come back, and when nothing
- * is left of it, the text of the task stays where it is, readable.
+ * needs its event. When that one is gone too, both come back. When nothing is
+ * left of it, the task comes back alone, like one whose class is gone: the
+ * student sees it and may attach it again.
  */
 export function restoreOffer(
   target: Pick<Deletions, "draft" | "newId">,
@@ -338,21 +339,38 @@ export function restoreOffer(
     const offered = draft.offers.find(
       (one) => keyOf(one) === keyOf(eventRef(event)),
     )
-    if (!offered) return
-    draft.dropOffer(offer)
-    const tasks = byKey([...offered.tasks, ...getItems(offer)])
-    restoreOffer(target, { ...offered, tasks })
+    if (offered) {
+      draft.dropOffer(offer)
+      const tasks = byKey([...offered.tasks, ...getItems(offer)])
+      restoreOffer(target, { ...offered, tasks })
+      return
+    }
+  }
+  const getOwner = ({ kind }: LocalRecord): Fields => {
+    if (kind !== "task") return {}
+    if (offer.kind === "personalEvent")
+      return { owner: { personalEvent: getRestoredId(offer) } }
+    if (live) return { owner: { personalEvent: live } }
+    return event ? { owner: { classId: event } } : {}
+  }
+  const restore = (item: LocalRecord, record: string) =>
+    restoreItem(
+      target,
+      { kind: item.kind, record },
+      { ...item.fields, ...getOwner(item) },
+    )
+  const find = (item: RecordRef) => draft.record(restoredRef(item))?.fields
+
+  const items = getItems(offer)
+  const missing = items.filter((item) => !find(item))
+  if (missing.length > 0) {
+    for (const item of missing) restore(item, getRestoredId(item))
+    endOffer(draft, offer, (ref) => draft.record(ref)?.fields)
     return
   }
-  for (const { kind, record, fields } of getItems(offer)) {
-    const ref = restoredRef({ kind, record })
-    if (draft.record(ref)) continue
-    const isTaskOfOffer = kind === "task" && offer.kind === "personalEvent"
-    const owner = isTaskOfOffer ? getRestoredId(offer) : live
-    restoreItem(target, ref, {
-      ...fields,
-      ...(owner && { owner: { personalEvent: owner } }),
-    })
-  }
-  endOffer(draft, offer, (ref) => draft.record(ref)?.fields)
+  // Everything was brought back already, and some of it holds another text now.
+  // The student asks for this one: it comes back beside the other.
+  for (const item of items)
+    if (!isWhole(item, find(item) ?? {})) restore(item, target.newId())
+  draft.dropOffer(offer)
 }

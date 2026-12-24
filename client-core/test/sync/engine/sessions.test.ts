@@ -115,6 +115,70 @@ describe("a late answer", () => {
   })
 
   it.each([
+    ["before the answer", false],
+    ["after the decision", true],
+  ])(
+    "about a deleted account leaves the next one alone, joined %s",
+    async (_, isAfter) => {
+      const device = await createDevice(joined(), { whenDeleted: "removeData" })
+      const join = async () => {
+        await device.write(...OTHER)
+        await device.save([setTitle("Not sent yet")])
+      }
+      device.answer(async () => {
+        if (isAfter) device.beforeNextWrite(join)
+        else await join()
+        return { status: "error", code: "ACCOUNT_DELETED", retryAfter: null }
+      })
+      await device.client.syncNow()
+      const { records, memory, queue } = await device.read()
+      expect(records).toEqual([event({ title: "Not sent yet" })])
+      expect(queue).toHaveLength(1)
+      expect(memory).toMatchObject({ account: OTHER_ACCOUNT, status: "on" })
+    },
+  )
+
+  it("about somebody else does not stop the account of that person", async () => {
+    const device = await createDevice(joined())
+    device.answer(async () => {
+      await device.write(...OTHER)
+      return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
+    })
+    await device.client.syncNow()
+    device.answer(page({ epoch: EPOCH_B, position: 7 }))
+    const { state } = await device.client.syncNow()
+    expect(state.status).toBe("upToDate")
+    expect(device.requests.at(-1)?.account).toBe(OTHER_ACCOUNT)
+  })
+
+  it.each([
+    ["kept", { status: "kept" }],
+    ["ended", { stopped: { reason: "sessionEnded", since: iso(NOW) } }],
+  ] as const)("changes nothing for a session that is %s", async (_, change) => {
+    const device = await createDevice(joined())
+    const memory = { ...MEMORY, ...change }
+    device.answer(() => {
+      device.beforeNextWrite(() => device.write({ do: "remember", memory }))
+      return { status: "error", code: "UPDATE_REQUIRED", retryAfter: null }
+    })
+    await device.client.syncNow()
+    expect((await device.read()).memory).toEqual(memory)
+  })
+
+  it.each(["accountDeleted", "sessionEnded"] as const)(
+    "%s is about the account that this tab showed",
+    async (tell) => {
+      const device = await createDevice(joined(), { whenDeleted: "removeData" })
+      await device.client.start()
+      device.beforeNextWrite(() => device.write(...OTHER))
+      await device.client[tell]()
+      const { records, memory } = await device.read()
+      expect(records).toEqual([event({ title: "Of the other account" })])
+      expect(memory).toMatchObject({ status: "on", stopped: null })
+    },
+  )
+
+  it.each([
     ["another position", { position: 60 }],
     ["another epoch", { epoch: EPOCH_B }],
     ["a session that ended", { status: "kept" as const }],

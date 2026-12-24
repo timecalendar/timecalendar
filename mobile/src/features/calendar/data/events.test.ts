@@ -497,6 +497,141 @@ describe("bounded calendar events seam", () => {
     expect(result.current.ready).toBe(false)
   })
 
+  // The screens draw at each minute, and compute their range again each time.
+  const sameTimes = (): DateRange => ({
+    ...range,
+    from: new Date(range.from),
+    to: new Date(range.to),
+  })
+
+  it("keeps the same list while nothing it is made of changes", async () => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow()],
+      dateOnlyRows: [],
+      ready: true,
+      revision: "sync-1",
+    })
+    const { result, rerender } = await renderHook(() =>
+      useCalendarEventsSnapshot(sameTimes()),
+    )
+    const first = result.current.events
+    expect(first).toHaveLength(1)
+
+    await rerender({})
+    expect(result.current.events).toBe(first)
+  })
+
+  const course = {
+    normalizedKey: "maths",
+    rawTitle: "Maths",
+    customTitle: "Algebra",
+    customColor: "#1565C0",
+    emoji: undefined,
+    note: undefined,
+    updatedAt: new Date("2026-12-11T08:00:00.000Z"),
+  }
+  it.each<[string, () => void, string[]]>([
+    [
+      "a class",
+      () =>
+        mockSynced.mockReturnValue({
+          timedRows: [syncedRow({ title: "Physics" })],
+          dateOnlyRows: [],
+          ready: true,
+          revision: "sync-2",
+        }),
+      ["Physics", "Study"],
+    ],
+    [
+      "a day without hours",
+      () =>
+        mockSynced.mockReturnValue({
+          timedRows: [],
+          dateOnlyRows: [
+            syncedRow({
+              title: "Holiday",
+              allDay: true,
+              startsAt: "2026-09-15T00:00:00.000Z",
+              endsAt: "2026-09-16T00:00:00.000Z",
+            }),
+          ],
+          ready: true,
+          revision: "sync-2",
+        }),
+      ["Holiday", "Study"],
+    ],
+    [
+      "a personal event",
+      () =>
+        mockPersonal.mockReturnValue({
+          rows: [personalRow({ title: "Gym" })],
+          ready: true,
+          revision: "personal-2",
+        }),
+      ["Maths", "Gym"],
+    ],
+    [
+      "a hidden class",
+      () =>
+        mockHidden.mockReturnValue({
+          uidHiddenEvents: ["sync-1"],
+          namedHiddenEvents: [],
+        }),
+      ["Study"],
+    ],
+    [
+      "a hidden subject",
+      () =>
+        mockHidden.mockReturnValue({
+          uidHiddenEvents: [],
+          namedHiddenEvents: ["Maths"],
+        }),
+      ["Study"],
+    ],
+    [
+      "a calendar",
+      () =>
+        mockCalendarSources.mockReturnValue({
+          calendars: [{ id: "cal-1", visible: false }],
+          ready: true,
+          revision: "sources-2",
+        }),
+      ["Study"],
+    ],
+    [
+      "a subject",
+      () => {
+        mockSubjects = {
+          map: new Map([["maths", course]]),
+          ready: true,
+          signature: "maths@1",
+        }
+      },
+      ["Algebra", "Study"],
+    ],
+  ])("shows a change of %s at once", async (_, change, titles) => {
+    mockSynced.mockReturnValue({
+      timedRows: [syncedRow()],
+      dateOnlyRows: [],
+      ready: true,
+      revision: "sync-1",
+    })
+    mockPersonal.mockReturnValue({
+      rows: [personalRow()],
+      ready: true,
+      revision: "personal-1",
+    })
+    const { result, rerender } = await renderHook(() =>
+      useCalendarEventsSnapshot(sameTimes()),
+    )
+    const shown = () => result.current.events.map(({ title }) => title)
+    expect(shown()).toEqual(["Maths", "Study"])
+
+    change()
+    await rerender({})
+    expect(shown()).toEqual(titles)
+  })
+
   it("uses distinct instant and civil intersection semantics", () => {
     const dateOnly = {
       version: 1,
