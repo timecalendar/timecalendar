@@ -46,6 +46,8 @@ export class DeletionApp {
         ],
       },
     )
+    // Else the first of two requests sent together closes the server of both.
+    await this.app.listen(0, "127.0.0.1")
     this.db = this.app.get(DataSource)
     return this
   }

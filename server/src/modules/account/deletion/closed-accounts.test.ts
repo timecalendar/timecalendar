@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto"
+import { RedisThrottlerStorage } from "@lyrolab/nest-shared/rate-limit"
 import { CLOSED_ACCOUNTS_LIMIT } from "modules/account/deletion/controllers/closed-account.controller"
 import request from "supertest"
 import { DeletionApp } from "test-utils/account/deletion-app"
@@ -44,11 +45,16 @@ describe("GET /v1/closed-accounts/{id}", () => {
   it("limits the requests of one address, and not of another", async () => {
     const id = randomUUID()
     const address = newAddress()
-    const answers = await Promise.all(
-      Array.from({ length: CLOSED_ACCOUNTS_LIMIT }, () => ask(id, address)),
-    )
-    expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([200]))
+    const count = jest.spyOn(RedisThrottlerStorage.prototype, "increment")
+    expect((await ask(id, address)).status).toBe(200)
+    const [sameAddress] = count.mock.calls
+    const [storage] = count.mock.contexts
+    count.mockRestore()
 
+    // The next ones up to the limit are counted where the route counts them.
+    for (let sent = 2; sent < CLOSED_ACCOUNTS_LIMIT; sent++)
+      await storage.increment(...sameAddress)
+    expect((await ask(id, address)).status).toBe(200)
     const refused = await ask(id, address)
 
     expect(refused.status).toBe(429)
