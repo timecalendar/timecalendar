@@ -90,6 +90,29 @@ describe("AdeExportWindowRenamer", () => {
     expect(result.hash).toBe("#anchor")
   })
 
+  it("leaves every character outside the dates as pasted", () => {
+    const others =
+      "resources=101,102&name=a%20b+c&room=(d)*~'e'&empty=&flag&half=%&projectId=2&calType=ical"
+
+    expect(
+      rename(
+        `${anonymousUrl}?${others}&firstDate=2020-01-01&lastDate=2020-01-08`,
+      ),
+    ).toBe(
+      `${anonymousUrl}?${others.replace(/'/g, "%27")}&firstDate=2025-08-25&lastDate=2027-08-25`,
+    )
+  })
+
+  it("keeps the comma between two groups when it replaces nbWeeks", () => {
+    expect(
+      rename(
+        `${anonymousUrl}?resources=101,102&nbWeeks=4&projectId=2&calType=ical`,
+      ),
+    ).toBe(
+      `${anonymousUrl}?resources=101,102&projectId=2&calType=ical&firstDate=2025-08-25&lastDate=2027-08-25`,
+    )
+  })
+
   it.each([
     "not a url",
     "ftp://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?calType=ical&firstDate=2020-01-01&lastDate=2020-01-02",

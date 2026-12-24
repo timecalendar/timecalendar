@@ -1,5 +1,6 @@
 import enseaStrategy from "modules/fetch/schools/ensea/ensea-strategy"
 import esieeStrategy from "modules/fetch/schools/esiee/esiee-strategy"
+import uboStrategy from "modules/fetch/schools/ubo/ubo-strategy"
 import univamuStrategy from "modules/fetch/schools/univamu/univamu-strategy"
 import univangersStrategy from "modules/fetch/schools/univangers/univangers-strategy"
 import univbourgogneStrategy from "modules/fetch/schools/univbourgogne/univbourgogne-strategy"
@@ -11,12 +12,12 @@ import univpoitiersStrategy from "modules/fetch/schools/univpoitiers/univpoitier
 import univrennes1Strategy from "modules/fetch/schools/univrennes1/univrennes1-strategy"
 import univrouenStrategy from "modules/fetch/schools/univrouen/univrouen-strategy"
 import univsmbStrategy from "modules/fetch/schools/univsmb/univsmb-strategy"
-import univstetienneStrategy from "modules/fetch/schools/univstetienne/univstetienne-strategy"
 import upecStrategy from "modules/fetch/schools/upec/upec-strategy"
 
 const strategies = [
   enseaStrategy,
   esieeStrategy,
+  uboStrategy,
   univamuStrategy,
   univangersStrategy,
   univbourgogneStrategy,
@@ -28,7 +29,6 @@ const strategies = [
   univrennes1Strategy,
   univrouenStrategy,
   univsmbStrategy,
-  univstetienneStrategy,
   upecStrategy,
 ]
 
