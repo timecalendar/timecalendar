@@ -13,6 +13,7 @@ import {
 import { DeleteSteps } from "./delete-steps"
 import { useCloseSheet } from "./use-close-sheet"
 import { useConfirmRemoval } from "./use-confirm-removal"
+import { useSheetExits } from "./use-sheet-exits"
 
 /** The sheet `/account/delete`. It needs no sync: it works when sync is paused. */
 export function DeleteContent({
@@ -30,6 +31,7 @@ export function DeleteContent({
   )
   const state = useFlowState(deletion)
   const close = useCloseSheet()
+  const cancel = useSheetExits({ ...deletion, close })
   const removeData = useConfirmRemoval()
 
   useEffect(() => deletion.leave, [deletion])
@@ -51,12 +53,15 @@ export function DeleteContent({
         testID="delete"
         cancel={{
           label: t(isDone ? "account.leaving.close" : "common.cancel"),
-          onPress: close,
+          onPress: cancel,
           disabled: isTooLate,
         }}
         dismissDisabled={isTooLate}
       />
-      <DeleteSteps state={state} actions={{ ...deletion, close, removeData }} />
+      <DeleteSteps
+        state={state}
+        actions={{ ...deletion, close: cancel, removeData }}
+      />
     </>
   )
 }

@@ -51,6 +51,8 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
   router: { canDismiss: () => false, push: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
+  useNavigation: jest.requireActual("@/test-support/sheet-navigation")
+    .mockUseNavigation,
 }))
 
 const SRC = path.join(__dirname, "../..")
