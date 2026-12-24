@@ -615,7 +615,7 @@ describe("CalendarSyncService", () => {
         }),
       ]
       icalFetcher.fetch.mockImplementation(async () => initialEvents)
-      const { lastUpdatedAt } = await service.sync(calendar)
+      await service.sync(calendar)
 
       // Verify initial content was saved
       const initialContent = await dataSource
@@ -629,6 +629,11 @@ describe("CalendarSyncService", () => {
         throw new Error("Network error")
       })
       await makeDue(calendar.id)
+
+      const lastUpdatedAt = new Date("2021-12-01T08:00:00.000Z")
+      await dataSource
+        .getRepository(Calendar)
+        .update({ id: calendar.id }, { lastUpdatedAt })
 
       // Attempt to sync again - this should fail but preserve existing events
       await assertChanges(

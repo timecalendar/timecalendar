@@ -370,6 +370,31 @@ describe("useSyncCalendars", () => {
       ])
     })
 
+    it("keeps the former date when the phone keeps the former classes", async () => {
+      mockFetch.mockResolvedValueOnce(
+        refreshAnswer([
+          {
+            calendar: {
+              id: "cal-1",
+              token: "tok_123",
+              name: "L3 Informatique",
+              lastUpdatedAt: "2026-12-24T08:12:00.000Z",
+            },
+            events: [{ ...dtoEvent, startsAt: "not-a-real-date" }],
+          },
+        ]),
+      )
+
+      const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+      await act(async () => {
+        await result.current.sync()
+      })
+
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "L3 Informatique", lastUpdatedAt: undefined },
+      ])
+    })
+
     // Only the repository can tell: the name of the server may be stale beside it.
     it("gives the names that already match too, for the repository to compare", async () => {
       // syncResponse carries the same "ENSEEIHT" the local snapshot holds.

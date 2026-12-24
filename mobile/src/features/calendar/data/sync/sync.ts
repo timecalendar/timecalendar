@@ -177,7 +177,8 @@ export function useSyncCalendars(): UseSyncCalendars {
           answer.calendars.map(({ calendar: { id, name, lastUpdatedAt } }) => ({
             id,
             name,
-            lastUpdatedAt,
+            // The date of the classes on this phone: it stays when they stay.
+            lastUpdatedAt: received.has(id) ? lastUpdatedAt : undefined,
             subscriptionId: held.get(id)?.subscriptionId,
           })),
         )
