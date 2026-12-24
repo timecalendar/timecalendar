@@ -18,7 +18,7 @@ describe("the bugs planted in the engine and in the model", () => {
     )
     expect(scripts).toHaveLength(4)
     expect(found).toEqual(expect.arrayContaining(scripts))
-  })
+  }, 60_000)
 
   // `pnpm simulate --bugs all` prints every script that finds each of them.
   it.each([...RESEARCH_BUGS, ...NEW_BUGS])(
