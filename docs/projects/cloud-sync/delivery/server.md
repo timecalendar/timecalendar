@@ -23,3 +23,24 @@ other threads, start its review, T19 and T42.
 
 **Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document. The second of the two to merge
 generates both clients again, and never merges the generated files by hand.
+
+## Code only
+
+This thread and its workers write code only. Production, the cluster, the shared login server, real secrets, consoles and spending belong to
+the thread "Sign-in setup".
+
+- A pull request in the platform repository (T36) is written, tested with stand-ins and reviewed here, then handed over with its link, what it
+  changes and what to run after the merge. This thread never merges it.
+- A new secret or setting is read by name, tested with a fake value, and the feature stays off without it. The setup thread receives the name
+  and the purpose.
+- A ticket is finished when its code is merged or handed over.
+
+| Run still open, done by the setup thread | Ticket | Handed over | Result |
+| --- | --- | --- | --- |
+| Each support workflow, once on preprod | T36 | not yet | |
+| Monthly job for unused accounts, on preprod | T17 | not yet | |
+| Warning mail from the real sender | T17 | not yet | |
+| Withdrawal at Apple with a real token | T17 | not yet | |
+
+| Setting needed | Purpose | Ticket | Sent to the setup thread |
+| --- | --- | --- | --- |
