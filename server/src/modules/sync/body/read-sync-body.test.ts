@@ -34,11 +34,11 @@ describe("the body of a request", () => {
     return { statusCode: status, code, message }
   }
 
-  // The route itself answers NOT_OFFERED until its ticket: the body was read.
+  // No switch is on, and the route says so once the body was read.
   it.each([
-    ["is small", bodyOf(20), "NOT_OFFERED"],
-    ["is above 100 kB", bodyOf(150 * KB), "NOT_OFFERED"],
-    ["is exactly 1 MB", bodyOf(KB * KB), "NOT_OFFERED"],
+    ["is small", bodyOf(20), "SYNC_PAUSED"],
+    ["is above 100 kB", bodyOf(150 * KB), "SYNC_PAUSED"],
+    ["is exactly 1 MB", bodyOf(KB * KB), "SYNC_PAUSED"],
     ["is above 1 MB", bodyOf(KB * KB + 1), "TOO_LARGE"],
     ["is cut", '{"account": "0d52', "INVALID_REQUEST"],
     ["is not an object", "12", "INVALID_REQUEST"],

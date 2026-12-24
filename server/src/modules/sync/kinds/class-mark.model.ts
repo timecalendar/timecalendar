@@ -20,6 +20,7 @@ export class ClassMarkFields {
 export const classMarkKind: SyncKind<ClassMarkFields> = {
   kind: "classMark",
   deletable: false,
-  // Except for a mark known by its id only: T20 writes that exception.
-  requiredAtCreation: ["class"],
+  // Nothing: a mark from before the copies of classes is known by its id only,
+  // and comes without `class`.
+  requiredAtCreation: [],
 }

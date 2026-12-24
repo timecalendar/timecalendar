@@ -17,12 +17,12 @@ const NOT_OFFERED = [
   "get /v1/closed-accounts/{id}",
   "post /v1/account/calendar-matches",
   "post /v1/account/sign-out-others",
-  "post /v1/sync",
 ]
 const WRITTEN = [
   "get /v1/account",
   "get /v1/client-configuration",
   "post /v1/account",
+  "post /v1/sync",
 ]
 /** Comes with the module of the switches, and is about no account. */
 const FEATURE_FLAG_ROUTE = "get /feature-flags/evaluate"
