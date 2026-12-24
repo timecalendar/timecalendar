@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/notification-subscription",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "fcmToken": "invented-fcm-token",
+      "calendarIds": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "frequency": "immediately",
+      "nbDaysAhead": 7,
+      "isActive": true,
+      "locale": "fr",
+      "timezone": "Europe/Paris",
+      "clientGeneration": 1
+    }
+  },
+  "answer": {
+    "status": 204,
+    "headers": {}
+  }
+}

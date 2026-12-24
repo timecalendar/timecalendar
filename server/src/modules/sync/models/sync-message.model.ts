@@ -5,7 +5,7 @@ import {
   getSchemaPath,
   type ApiPropertyOptions,
 } from "@nestjs/swagger"
-import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
+import { CalendarOnServer } from "modules/sync/models/calendar-on-server.model"
 import { nullableRef, type OrNull } from "modules/shared/helpers/nullable-ref"
 import { SYNC_KINDS } from "modules/sync/kinds/sync-kinds.model"
 
@@ -188,7 +188,7 @@ export class SyncResult {
   refused?: SyncRefusal[]
 }
 
-@ApiExtraModels(CalendarForPublic)
+@ApiExtraModels(CalendarOnServer)
 export class SyncLiveRecord {
   @ApiProperty(KIND)
   kind: string
@@ -207,11 +207,11 @@ export class SyncLiveRecord {
   fields: Record<string, unknown>
 
   @ApiPropertyOptional({
-    ...nullableRef(CalendarForPublic),
+    ...nullableRef(CalendarOnServer),
     description:
       "Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it.",
   })
-  calendar?: OrNull<CalendarForPublic>
+  calendar?: OrNull<CalendarOnServer>
 }
 
 export class SyncDeletedRecord {

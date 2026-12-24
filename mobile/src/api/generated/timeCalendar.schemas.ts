@@ -65,8 +65,7 @@ export interface CalendarForPublic {
   name: string
   /** @nullable */
   schoolName: string | null
-  /** @nullable */
-  schoolId?: string | null
+  schoolId?: string
   lastUpdatedAt: string
   createdAt: string
 }
@@ -933,6 +932,18 @@ export interface SyncRequest {
   changes: SyncChange[]
 }
 
+export interface CalendarOnServer {
+  id: string
+  token: string
+  name: string
+  /** @nullable */
+  schoolName: string | null
+  lastUpdatedAt: string
+  createdAt: string
+  /** @nullable */
+  schoolId?: string | null
+}
+
 /**
  * By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
  */
@@ -948,7 +959,7 @@ export interface SyncLiveRecord {
   /** By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
   fields: SyncLiveRecordFields
   /** Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it. */
-  calendar?: CalendarForPublic | null
+  calendar?: CalendarOnServer | null
 }
 
 /**

@@ -1,6 +1,5 @@
 .gitignore
 .npmignore
-.openapi-generator-ignore
 api.ts
 base.ts
 common.ts
@@ -23,6 +22,7 @@ docs/CalendarLogsApi.md
 docs/CalendarMatch.md
 docs/CalendarMatchesAnswer.md
 docs/CalendarMatchesRequest.md
+docs/CalendarOnServer.md
 docs/CalendarStatus.md
 docs/CalendarStatusEnum.md
 docs/CalendarWithContent.md

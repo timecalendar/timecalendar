@@ -2,7 +2,8 @@
 
 The NestJS API. Setup, commands and the dev environment are in the
 [root README](../README.md) and in [AGENTS.md](../AGENTS.md). This page is about
-the local login server and deleting a calendar on request.
+the local login server, deleting a calendar on request, and the apps that are
+already installed.
 
 ## The local login server
 
@@ -177,3 +178,87 @@ bring them back. A device that still holds the calendar no longer receives its c
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
+
+## Installed versions
+
+An installed app cannot be corrected. `src/installed-versions/` holds, for each
+version, the requests that the app's own code sent and the answers it got. The
+test `installed-versions.test.ts` sends the requests again to the server of each
+commit, and reads the answers like the app does. A field that the app needs fails
+when it is gone, null or of another type, and the failure names it. A new field
+is fine.
+
+| Version         | App                  | Its code       |
+| --------------- | -------------------- | -------------- |
+| `flutter-3.1.0` | The old app          | `app/`         |
+| `phone-4.0.0`   | The current phone app | `mobile/`     |
+
+Each folder has:
+
+- `recordings/`: one file for each request, with its headers and body. The lists
+  of an answer are cut to 3 items. What the network of a real phone adds
+  (`accept-encoding`, `accept-language`, and `user-agent` for the phone app) is
+  not there.
+- `reads.ts`: the routes, and the fields that the app reads in each answer.
+
+The data is invented and lives in `world.ts`. Never record production or preprod.
+
+### The test fails
+
+Keep the old form of the answer, next to the new one if there is one. Remove a
+version from the test only when nobody uses it any more, which the owner decides.
+
+A wanted change of the API that no installed app can see may still fail the
+comparison of the documents: see [the released API](../openapi/released/README.md).
+
+### Add the recordings of a new version
+
+Do it before each release of the phone app, on the commit you release. When the
+version was already recorded but not released yet, record it again.
+
+1. Start the recorder, with the test database (`docker compose up -d postgres redis`,
+   then as for the other tests of the server). The name is `phone-` and the
+   version in `mobile/app.config.ts`:
+
+   ```sh
+   cd server
+   INSTALLED_VERSION=phone-4.1.0 npm run record:installed-version
+   ```
+
+2. When it says `Ready to record`, let the code of the app send its requests, in
+   another terminal:
+
+   ```sh
+   cd mobile
+   pnpm run record:installed-version
+   ```
+
+   This is `mobile/tools/record-installed-version/record.ts`. **When the app uses
+   a new route, or sends a request in a new way, add it there first.** To find the
+   routes, look for the functions of `src/api/generated` that the app imports.
+   The app ends the recorder when it is done.
+
+3. Copy `reads.ts` of the version before to the new folder. Change its name, and
+   its fields when the app reads others: follow the answer in the code of the app.
+   `maybe` is a field that may be null or absent. `neverFilled` is one that the
+   invented data never fills. Prefer to fill it in `world.ts`.
+4. Add the version to the list in `installed-versions.test.ts`, and run it:
+
+   ```sh
+   npx jest --runInBand src/installed-versions/installed-versions.test.ts
+   ```
+
+   It fails when a route has no recording, or when no recording shows a field.
+5. Read the new files before you commit them: no real name, address, key or token.
+
+The Flutter app gets no new version. To record it again, start the recorder with
+`INSTALLED_VERSION=flutter-3.1.0`, then, from the root of the repository:
+
+```sh
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/repo \
+  -w /repo/server/src/installed-versions/flutter-3.1.0/driver \
+  dart:3.11 sh -c 'dart pub get && dart run bin/record.dart'
+```
+
+What we read from the files of schools has its own test and its own rules:
+[school files](src/modules/fetch/school-files/README.md).

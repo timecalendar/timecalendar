@@ -124,11 +124,27 @@ describe("openapi/openapi.json", () => {
       createdAt: "2026-10-01T08:00:00Z",
     }
     const isCalendar = (value: unknown) =>
-      check("/components/schemas/CalendarForPublic", value)
+      check("/components/schemas/CalendarOnServer", value)
 
     expect(isCalendar(calendar)).toEqual([])
     expect(isCalendar({ ...calendar, schoolId: null })).toEqual([])
     expect(isCalendar({ ...calendar, name: null })).not.toEqual([])
+  })
+
+  it("keeps null out of the school that installed apps read", () => {
+    const calendar = {
+      id: "c1",
+      token: "token",
+      name: "Cours",
+      schoolName: null,
+      lastUpdatedAt: "2026-10-04T08:00:00Z",
+      createdAt: "2026-10-01T08:00:00Z",
+    }
+    const isCalendar = (value: unknown) =>
+      check("/components/schemas/CalendarForPublic", value)
+
+    expect(isCalendar(calendar)).toEqual([])
+    expect(isCalendar({ ...calendar, schoolId: null })).not.toEqual([])
   })
 
   it("accepts the person that `getPerson` names, and no other form", () => {

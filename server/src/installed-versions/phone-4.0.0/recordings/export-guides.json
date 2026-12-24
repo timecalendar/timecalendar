@@ -1,0 +1,165 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/export-guides?locale=fr&clientSchema=1",
+    "headers": {
+      "accept": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "content-language": "fr",
+      "etag": "\"7e991fe361422e5d4e6058c95bdfb4ea05ad87d2f7e0992caa6108d51423b550\""
+    },
+    "body": {
+      "schemaVersion": 1,
+      "catalogueVersion": "2026-09-07.1",
+      "locale": "fr",
+      "providers": [
+        {
+          "slug": "ade",
+          "label": "ADE",
+          "kind": "pages",
+          "selectable": true,
+          "compatibility": {
+            "minClientSchema": 1,
+            "maxClientSchema": 1
+          },
+          "pages": [
+            {
+              "title": "Sélectionnez vos groupes",
+              "description": "Dans la partie gauche d'ADE, sélectionnez tous les groupes et cours auxquels vous appartenez.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/ade/groupes.png",
+                "mimeType": "image/png",
+                "byteSize": 54779,
+                "width": 1500,
+                "height": 934,
+                "altText": "Liste des groupes dans ADE",
+                "caption": "Sélectionnez tous vos groupes dans la partie gauche."
+              }
+            },
+            {
+              "title": "Ouvrez l'exportation",
+              "description": "Cliquez sur l'icône d'exportation du calendrier en bas à gauche.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/ade/export.png",
+                "mimeType": "image/png",
+                "byteSize": 11098,
+                "width": 582,
+                "height": 224,
+                "altText": "Icône d'exportation d'ADE",
+                "caption": "Cliquez sur l'icône du calendrier."
+              }
+            },
+            {
+              "title": "Configurez la période",
+              "description": "Choisissez les dates de début et de fin de votre année universitaire, puis générez l'URL.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/ade/periode.png",
+                "mimeType": "image/png",
+                "byteSize": 54079,
+                "width": 582,
+                "height": 351,
+                "altText": "Fenêtre de configuration de la période ADE",
+                "caption": "Sélectionnez les dates de début et de fin."
+              }
+            }
+          ]
+        },
+        {
+          "slug": "hplanning",
+          "label": "Hyperplanning",
+          "kind": "pages",
+          "selectable": true,
+          "compatibility": {
+            "minClientSchema": 1,
+            "maxClientSchema": 1
+          },
+          "pages": [
+            {
+              "title": "Ouvrez l'exportation",
+              "description": "Dans la rubrique Cours, ouvrez votre emploi du temps puis cliquez sur l'icône Agenda en haut à droite.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/hplanning/export.png",
+                "mimeType": "image/png",
+                "byteSize": 28429,
+                "width": 340,
+                "height": 231,
+                "altText": "Icône Agenda dans Hyperplanning",
+                "caption": "Cliquez sur l'icône Agenda."
+              }
+            },
+            {
+              "title": "Copiez l'URL",
+              "description": "Conservez Toutes les semaines publiées, puis copiez l'URL affichée dans la zone de texte.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/hplanning/url.png",
+                "mimeType": "image/png",
+                "byteSize": 48726,
+                "width": 440,
+                "height": 481,
+                "altText": "Fenêtre d'exportation Hyperplanning",
+                "caption": "Choisissez toutes les semaines publiées et copiez l'URL."
+              }
+            }
+          ]
+        },
+        {
+          "slug": "celcat",
+          "label": "Celcat",
+          "kind": "pages",
+          "selectable": true,
+          "compatibility": {
+            "minClientSchema": 1,
+            "maxClientSchema": 1
+          },
+          "pages": [
+            {
+              "title": "Sélectionnez votre groupe",
+              "description": "En haut à gauche, choisissez votre groupe dans le menu déroulant.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/celcat/groupes.png",
+                "mimeType": "image/png",
+                "byteSize": 23142,
+                "width": 940,
+                "height": 478,
+                "altText": "Menu de sélection des groupes Celcat",
+                "caption": "Sélectionnez votre groupe."
+              }
+            },
+            {
+              "title": "Sélectionnez toutes les semaines",
+              "description": "Dans le menu de période, choisissez Toutes les semaines.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/celcat/semaines.png",
+                "mimeType": "image/png",
+                "byteSize": 104627,
+                "width": 969,
+                "height": 661,
+                "altText": "Menu de sélection des semaines Celcat",
+                "caption": "Sélectionnez toutes les semaines."
+              }
+            },
+            {
+              "title": "Copiez le lien ICS",
+              "description": "Faites un clic droit sur ICS, puis choisissez Copier l'adresse du lien.",
+              "image": {
+                "url": "https://timecalendar-dev-public.fra1.digitaloceanspaces.com/export-guides/2026-09-07.1/fr/celcat/ics.png",
+                "mimeType": "image/png",
+                "byteSize": 17175,
+                "width": 389,
+                "height": 176,
+                "altText": "Lien ICS dans Celcat",
+                "caption": "Copiez l'adresse du lien ICS."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

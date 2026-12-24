@@ -104,7 +104,7 @@ export interface CalendarForPublic {
     'token': string;
     'name': string;
     'schoolName': string | null;
-    'schoolId'?: string | null;
+    'schoolId'?: string;
     'lastUpdatedAt': string;
     'createdAt': string;
 }
@@ -169,6 +169,15 @@ export interface CalendarMatchesRequest {
      * The tokens of the calendars on this device. Not stored.
      */
     'tokens': Array<string>;
+}
+export interface CalendarOnServer {
+    'id': string;
+    'token': string;
+    'name': string;
+    'schoolName': string | null;
+    'lastUpdatedAt': string;
+    'createdAt': string;
+    'schoolId'?: string | null;
 }
 export interface CalendarStatus {
     'status': CalendarStatusEnum;
@@ -821,7 +830,7 @@ export interface SyncLiveRecord {
      * By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
      */
     'fields': { [key: string]: any; };
-    'calendar'?: CalendarForPublic | null;
+    'calendar'?: CalendarOnServer | null;
 }
 /**
  * @type SyncRecord

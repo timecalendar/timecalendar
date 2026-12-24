@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **record** | **string** | The id of the item, 1 to 512 bytes. | [default to undefined]
 **version** | **number** |  | [default to undefined]
 **fields** | **{ [key: string]: any; }** | By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
-**calendar** | [**CalendarForPublic**](CalendarForPublic.md) |  | [optional] [default to undefined]
+**calendar** | [**CalendarOnServer**](CalendarOnServer.md) |  | [optional] [default to undefined]
 
 ## Example
 

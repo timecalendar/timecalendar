@@ -33,7 +33,7 @@
     "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web run lint:check",
     "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web run format:check",
     "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web run test",
-    "generate:api-clients": "bash openapi/generate-typescript-clients.sh",
+    "generate:api-clients": "pnpm --filter @timecalendar/timecalendar run generate:openapi && ./openapi/generate-web-client.sh && pnpm --filter mobile run generate",
     "worker": "worker"
   },
   "lint-staged": {

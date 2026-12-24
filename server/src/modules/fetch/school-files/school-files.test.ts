@@ -1,0 +1,70 @@
+import { readFileSync, writeFileSync } from "fs"
+import { join } from "path"
+import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
+import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
+import { parseIcal } from "modules/fetch/parsers/parse-ical"
+import strategies from "modules/fetch/schools/schools"
+import { FetchService } from "modules/fetch/services/fetch.service"
+import { changedClasses, SavedClass } from "./changed-classes"
+
+/** One file per system, and the school whose rules read it. */
+const FILES = [
+  { file: "ade-esiee", system: "ADE", school: "esiee" },
+  { file: "ade-angers", system: "ADE", school: "univangers" },
+  {
+    file: "hyperplanning-le-havre",
+    system: "Hyperplanning",
+    school: "univlehavre",
+  },
+  { file: "celcat", system: "CELCAT", school: "generic" },
+  { file: "generic", system: "Generic", school: "generic" },
+]
+
+const savedClass = (event: FetcherCalendarEvent): SavedClass => ({
+  id: event.uid,
+  title: event.title,
+  start: event.start.toISOString(),
+  end: event.end.toISOString(),
+  place: event.location,
+})
+
+const readSchoolFile = async (file: string, school: string) => {
+  jest
+    .spyOn(IcalFetcher.prototype, "fetch")
+    .mockResolvedValue(
+      parseIcal(readFileSync(join(__dirname, `${file}.ics`), "utf-8")),
+    )
+  const events = await new FetchService(strategies).fetchEvents(
+    { url: "https://example.org/classes.ics" },
+    school,
+  )
+  return events.map(savedClass)
+}
+
+describe("classes read from the files of schools", () => {
+  afterEach(() => jest.restoreAllMocks())
+
+  it.each(FILES)(
+    "$system: the classes of $file.ics did not change",
+    async ({ file, school }) => {
+      const classes = await readSchoolFile(file, school)
+      const expectedFile = join(__dirname, `${file}.expected.json`)
+
+      if (process.env.UPDATE_SCHOOL_FILES)
+        writeFileSync(expectedFile, `${JSON.stringify(classes, null, 2)}\n`)
+
+      const expected = JSON.parse(
+        readFileSync(expectedFile, "utf-8"),
+      ) as SavedClass[]
+      const changes = changedClasses(expected, classes)
+      if (changes.length > 0)
+        throw new Error(
+          [
+            `Classes of ${file}.ics that changed: ${changes.length}`,
+            ...changes,
+            "Tasks, exam marks and hidden classes follow these values. See server/src/modules/fetch/school-files/README.md.",
+          ].join("\n"),
+        )
+    },
+  )
+})

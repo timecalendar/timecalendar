@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/calendars",
+    "headers": {
+      "user-agent": "Dart/3.11 (dart:io)",
+      "content-type": "application/json",
+      "accept-encoding": "gzip"
+    },
+    "body": {
+      "url": "https://vent.example.org/ical/matin.ics",
+      "schoolName": "Ecole du Vent",
+      "name": "Atelier du matin",
+      "customData": null
+    }
+  },
+  "answer": {
+    "status": 201,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"21-KG4iheYmutKsHhClCxfdcr6tiwY\""
+    },
+    "body": {
+      "token": "rOcOh1QHnOki8IZT86XNn"
+    }
+  }
+}

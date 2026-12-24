@@ -1,0 +1,85 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/migration-reports",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "timecalendar-client": "TimeCalendar/4.0.0 (ios; build=1; channel=production)"
+    },
+    "body": {
+      "schemaVersion": 1,
+      "reportId": "55555555-5555-4555-8555-555555555555",
+      "platform": "ios",
+      "targetAppVersion": "4.0.0",
+      "targetBuild": "1",
+      "sourceDatabaseVersion": 3,
+      "osMajorVersion": 26,
+      "startedAt": "2026-10-04T00:00:00.000Z",
+      "completedAt": "2026-10-04T00:00:02.000Z",
+      "durationMs": 2000,
+      "attemptCount": 1,
+      "outcome": "partial",
+      "reason": "completed",
+      "datasets": {
+        "calendars": {
+          "candidate": 0,
+          "imported": 0,
+          "already_present": 0,
+          "skipped_invalid": 0,
+          "skipped_conflict": 0
+        },
+        "personal_events": {
+          "candidate": 0,
+          "imported": 0,
+          "already_present": 0,
+          "skipped_invalid": 0,
+          "skipped_conflict": 0
+        },
+        "checklist_items": {
+          "candidate": 0,
+          "imported": 0,
+          "already_present": 0,
+          "skipped_invalid": 0,
+          "skipped_conflict": 0
+        },
+        "hidden_events": {
+          "candidate": 0,
+          "imported": 0,
+          "already_present": 0,
+          "skipped_invalid": 0,
+          "skipped_conflict": 0
+        },
+        "preferences": {
+          "candidate": 0,
+          "imported": 0,
+          "already_present": 0,
+          "skipped_invalid": 0,
+          "skipped_conflict": 0
+        }
+      },
+      "errors": [
+        {
+          "stage": "parse",
+          "code": "INVALID_RECORD",
+          "count": 1
+        }
+      ],
+      "examplesTruncated": false,
+      "calendarIds": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "calendarIdsTruncated": false
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"11-vsukLBYdcrS5DPrpyB/JceaAOHA\""
+    },
+    "body": {
+      "accepted": true
+    }
+  }
+}

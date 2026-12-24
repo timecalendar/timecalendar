@@ -90,11 +90,11 @@ the import settings, so no copy of a school address enters an account table.
 | `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
-| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description` |
+| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
 | `task` | Existing id | **`owner`**, **`text`**, `done`, `position` |
 
-Exam marks are not a kind: they are the `exam` field of a subject or of a class. Subjects and class marks
-are emptied, never deleted. A subject with a blank title has no record.
+Exam marks are not a kind: they are the `exam` field of a subject, of a class or of a personal event.
+Subjects and class marks are emptied, never deleted. A subject with a blank title has no record.
 
 | Value | Form |
 | --- | --- |

@@ -2083,8 +2083,7 @@
             "nullable": true
           },
           "schoolId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "lastUpdatedAt": {
             "format": "date-time",
@@ -4011,6 +4010,44 @@
           "changes"
         ]
       },
+      "CalendarOnServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastUpdatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "name",
+          "schoolName",
+          "lastUpdatedAt",
+          "createdAt"
+        ]
+      },
       "SyncLiveRecord": {
         "type": "object",
         "properties": {
@@ -4035,7 +4072,7 @@
           "calendar": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CalendarForPublic"
+                "$ref": "#/components/schemas/CalendarOnServer"
               },
               {
                 "type": "object",
