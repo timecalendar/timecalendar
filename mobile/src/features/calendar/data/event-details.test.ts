@@ -51,6 +51,7 @@ jest.mock("@/db", () => {
       query?.__token === "personalEvents" ? mockPersonalLive : mockSyncedLive,
     // The row→domain mappers now live on the @/db seam — supply the real impls.
     ...jest.requireActual<object>("@/db/mappers"),
+    ID_PADDING: "blanks",
   }
 })
 
@@ -250,7 +251,7 @@ describe("useEventDetails", () => {
         {
           op: "sql",
           text: "trim(?, ?) = ?",
-          values: ["personalEvents.uid", " \t\n\r", "pers-1"],
+          values: ["personalEvents.uid", "blanks", "pers-1"],
         },
       ],
     })

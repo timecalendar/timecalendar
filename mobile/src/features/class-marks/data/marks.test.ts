@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
+import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
@@ -9,6 +10,7 @@ import {
   personalEvents,
   userCalendars,
   writeStudentEdits,
+  writeSyncOperations,
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { copyPresentClass } from "@/features/event-checklists/data/timetable"
@@ -148,7 +150,10 @@ describe("an undo", () => {
   it("takes back one action, and keeps what was marked since", () => {
     hideClass("C-1")
     hideSubject("Droit")
-    const undo = showAgain({ classes: ["C-1"], subjects: ["Droit"] })
+    const undo = showAgain({
+      classes: ["C-1"],
+      subjects: [normalizeSubjectKey("Droit")],
+    })
     expect(marksOfToday().namedHiddenEvents).toEqual([])
     setClassExam("C-2", "forced")
     undoMarks(undo)
@@ -298,8 +303,17 @@ describe("a hidden subject", () => {
     expect(getMarkBook().hiddenSubjects).toEqual([
       { key: "droit", title: "Droit" },
     ])
-    showAgain({ subjects: ["droit"] })
+    showAgain({ subjects: [normalizeSubjectKey("Droit")] })
     expect(marksOfToday().namedHiddenEvents).toEqual([])
+  })
+
+  it("is shown again by its own key, which is not made a second time", () => {
+    // The key of this key is the one of another subject.
+    hideSubject("E\u200b\u0301conomie")
+    showAgain({
+      subjects: getMarkBook().hiddenSubjects.map(({ key }) => key),
+    })
+    expect(getMarkBook().hiddenSubjects).toEqual([])
   })
 
   it("stays hidden while the school shows none of its classes", async () => {
@@ -326,6 +340,12 @@ describe("a personal event", () => {
     await remove("pers-1")
     expect(exams()).toEqual([])
     expect(readMarkTable()).toEqual([])
+  })
+
+  it("is marked when its id is stored between no-break spaces", () => {
+    insertPersonalEvent("\u00a0pers-1\u00a0")
+    setClassExam("pers-1", "forced")
+    expect(exams()).toEqual(["pers-1"])
   })
 
   it("is marked and unmarked, with an undo", () => {
@@ -368,4 +388,94 @@ it("the marks of a removed calendar wait for it", async () => {
   insertCalendars("cal-1")
   await commitSync([ALGEBRA, LAW])
   expect(hidden()).toEqual(["C-1"])
+})
+
+describe("a refresh between the question and the answer", () => {
+  /** What the page showed when the student touched the button. */
+  const SHOWN = {
+    uid: "C-1",
+    title: "Algèbre TD",
+    start: at(5),
+    calendarId: "cal-1",
+  }
+  const OTHER = classRow({ uid: "C-1", title: "Anglais", start: at(28) })
+
+  it("marks the class that was shown, under its new id", async () => {
+    await commitSync([{ ...ALGEBRA, uid: "NEW" }, OTHER])
+    hideClass(SHOWN)
+    setClassExam(SHOWN, "forced")
+    expect(hidden()).toEqual(["NEW"])
+    expect(exams()).toEqual(["NEW"])
+  })
+
+  it("marks nothing when that class is gone, and says so", async () => {
+    await commitSync([OTHER, LAW])
+    expect(() => hideClass(SHOWN)).toThrow()
+    expect(() => setClassExam(SHOWN, "forced")).toThrow()
+    expect(readMarkTable()).toEqual([])
+  })
+
+  it("marks the subject, and leaves the mark of the class that took the id", async () => {
+    await commitSync([OTHER, LAW])
+    setClassExam("C-1", "forced")
+    setSubjectExam(normalizeSubjectKey("Algèbre TD"), "dismissed", SHOWN)
+    expect(marksOfToday()).toMatchObject({
+      forcedUids: ["C-1"],
+      dismissedSubjects: ["algèbre td"],
+    })
+  })
+})
+
+describe("a mark whose copy is damaged", () => {
+  const OTHER = classRow({ uid: "C-1", title: "Anglais", start: at(28) })
+
+  it.each([
+    ["cannot be read", "{"],
+    ["is not an object", "true"],
+    ["has a wrong shape", `{"titleKey":{"toString":0},"start":"${at(5)}"}`],
+  ])(
+    "stays as it is, on no class, beside the others, when it %s",
+    async (_, text) => {
+      hideClass("C-1")
+      db.update(classMarks).set({ class: text }).run()
+      hideClass("C-2")
+      await commitSync([OTHER, LAW])
+      expect(hidden()).toEqual(["C-2"])
+      expect(getMarkBook().lostHides).toMatchObject([{ savedClass: null }])
+      expect(readMarkTable()).toContainEqual(
+        expect.objectContaining({ class: text, hidden: true }),
+      )
+      // Its id is the one of another class now, which takes a mark of its own.
+      hideClass("C-1")
+      expect(hidden()).toEqual(["C-1", "C-2"])
+      expect(readMarkTable()).toHaveLength(3)
+    },
+  )
+})
+
+describe("a mark by id alone that comes from an account", () => {
+  const putMark = (uid: string) =>
+    writeSyncOperations([
+      {
+        do: "put",
+        kind: "classMark",
+        record: getIdOnlyMarkKey(uid)!,
+        fields: { exam: "yes" },
+      },
+    ])
+
+  it("finds the class that has this id, then follows it", async () => {
+    putMark("LATER")
+    expect(exams()).toEqual([])
+    const later = classRow({ uid: "LATER", title: "Jury", start: at(9) })
+    await commitSync([LAW, later])
+    expect(exams()).toEqual(["LATER"])
+    await commitSync([LAW, { ...later, uid: "NEW" }])
+    expect(exams()).toEqual(["NEW"])
+  })
+
+  it("finds a class that is there already", () => {
+    putMark("C-1")
+    expect(exams()).toEqual(["C-1"])
+  })
 })

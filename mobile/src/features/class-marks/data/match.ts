@@ -1,4 +1,5 @@
 import {
+  getIdOnlyMarkKey,
   type MatchedMarks,
   matchClassMarks,
 } from "@timecalendar/client-core/classes"
@@ -56,9 +57,34 @@ export interface PlacedMarks {
   matched: MatchedMarks<StudentClass, MarkRecord>
 }
 
+const uidsByKey = new WeakMap<StudentTimetable, ReadonlyMap<string, string>>()
+
+/**
+ * The id behind a mark that has no copy. One that comes from an account only has its
+ * key, made from the id: the classes are read, once, only when there is such a mark.
+ */
+export function findIdOfMark(
+  { key, classUid }: { key: string; classUid: string | null },
+  timetable: StudentTimetable,
+): string | null {
+  if (classUid !== null) return classUid
+  let uids = uidsByKey.get(timetable)
+  if (!uids) {
+    uids = new Map(
+      [...timetable.classes.keys()].map((uid) => [
+        getIdOnlyMarkKey(uid) ?? "",
+        uid,
+      ]),
+    )
+    uidsByKey.set(timetable, uids)
+  }
+  return uids.get(key) ?? null
+}
+
 /**
  * A mark known by an id alone counts for the class that has this id, as it does until
- * `saveMarks` gives it a copy.
+ * `saveMarks` gives it a copy. One whose copy is damaged stays on no class: its id may
+ * be the one of another class today.
  */
 export function placeMarks(
   { classes }: MarkRows,
@@ -70,19 +96,16 @@ export function placeMarks(
       row,
       () => false,
     )
+    const { key } = row
+    if (fields.class) return { ...fields, key, classUid: row.classUid }
+    if (row.class !== null) return { ...fields, key, classUid: null }
+    const classUid = findIdOfMark(row, timetable)
     // Only for a mark without a copy: with many marks, one for each is half of the time
     // of an edit. The key of its title comes from the shared rules, like SubjectKey.
     const present = (
-      fields.class || row.classUid === null
-        ? null
-        : copyPresentClass(timetable, row.classUid)
+      classUid === null ? null : copyPresentClass(timetable, classUid)
     ) as MarkRecord["class"]
-    return {
-      ...fields,
-      key: row.key,
-      classUid: row.classUid,
-      class: fields.class ?? present,
-    }
+    return { ...fields, key, classUid, class: present }
   })
   return {
     timetable,

@@ -1,7 +1,5 @@
 import {
-  and,
   classMarks,
-  isNotNull,
   isNull,
   type StudentEdit,
   type Transaction,
@@ -13,6 +11,7 @@ import {
 } from "@/features/event-checklists/data/timetable"
 
 import { importOldMarks } from "./import"
+import { findIdOfMark } from "./match"
 
 /**
  * A mark that only knows the id of its class takes a copy of the class that has this id
@@ -22,18 +21,19 @@ function saveMarkCopies(tx: Transaction): void {
   const waiting = tx
     .select({ key: classMarks.key, classUid: classMarks.classUid })
     .from(classMarks)
-    .where(and(isNull(classMarks.class), isNotNull(classMarks.classUid)))
+    .where(isNull(classMarks.class))
     .all()
   if (waiting.length === 0) return
   const timetable = loadTimetable(tx)
-  const edits = waiting.flatMap(({ key, classUid }): StudentEdit[] => {
-    const copy = copyPresentClass(timetable, classUid!)
+  const edits = waiting.flatMap((mark): StudentEdit[] => {
+    const uid = findIdOfMark(mark, timetable)
+    const copy = uid === null ? null : copyPresentClass(timetable, uid)
     return copy
       ? [
           {
             do: "change",
             kind: "classMark",
-            record: key,
+            record: mark.key,
             fields: { class: copy },
             isRepair: true,
           },

@@ -14,6 +14,7 @@ import {
   insertCalendars,
   insertOldTask,
   insertPersonalEvent,
+  readTaskRows,
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
@@ -59,15 +60,38 @@ describe("readTasks", () => {
     expect(eventRows.map(({ uid }) => uid)).toEqual([" pers-1 "])
   })
 
-  it("keeps a task whose owner cannot be read", () => {
+  it("keeps a task whose owner cannot be read, on no class and beside the others", () => {
+    insertCalendars("cal-1")
+    db.insert(calendarEvents)
+      .values(classRow({ uid: "C-1" }))
+      .run()
+    insertPersonalEvent("C-1")
     insertOldTask("a", "C-1")
-    for (const owner of ["null", '{"class":{}}', '{"class":null}', "{}"]) {
+    insertOldTask("other", "C-1")
+    saveTaskOwnersAtStart()
+    for (const owner of [
+      "null",
+      "true",
+      "{",
+      '{"class":{}}',
+      '{"class":null}',
+      '{"class":{"uid":"C-1","titleKey":{"toString":0},"start":"2026-10-05T06:00:00Z"}}',
+      "{}",
+    ]) {
       db.update(checklistItems)
         .set({ owner })
         .where(eq(checklistItems.uuid, "a"))
         .run()
-      expect(readTasks().tasks).toHaveLength(1)
-      expect(readTasks().tasks[0]?.place).toBe("notFound")
+      saveTaskOwnersAtStart()
+      const places = readTasks().tasks.map(({ item, place }) => [
+        item.uuid,
+        place,
+      ])
+      expect(places).toEqual([
+        ["other", 1],
+        ["a", "notFound"],
+      ])
+      expect(readTaskRows().get("a")?.owner).toBe(owner)
     }
   })
 })

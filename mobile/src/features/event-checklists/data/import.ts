@@ -1,7 +1,6 @@
 import {
   type DeviceWrite,
   personalEvents,
-  type RecordFields,
   type Transaction,
   writeDeviceData,
 } from "@/db"
@@ -24,8 +23,8 @@ export interface ImportedTask {
 /**
  * Writes tasks that nobody typed on this phone: those of the old app, and the demo
  * data. The classes of the old app arrive later, with the first refresh: until then
- * a task keeps their id (`replaceTimetable`). Give all the tasks to one call, or
- * their order is lost.
+ * a task waits with their id and no owner (`saveTaskOwners`). Give all the tasks to
+ * one call, or their order is lost.
  */
 export function importTasks(
   tx: Transaction,
@@ -40,19 +39,24 @@ export function importTasks(
       .map(({ uid }) => uid.trim()),
   )
   const timetable = loadTimetable(tx)
-  const ownerOf = (eventUid: string): RecordFields["task"]["owner"] => {
-    if (events.has(eventUid)) return { personalEvent: eventUid }
-    const copy = copyPresentClass(timetable, eventUid)
-    return copy ? { class: copy } : { classId: eventUid }
-  }
   const writes = tasks.map(
-    ({ uuid, eventUid, text, done, ...details }): DeviceWrite => ({
-      do: "create",
-      kind: "task",
-      record: uuid,
-      fields: { owner: ownerOf(eventUid.trim()), text, done },
-      details,
-    }),
+    ({ uuid, eventUid, text, done, ...details }): DeviceWrite => {
+      const id = eventUid.trim()
+      const copy = copyPresentClass(timetable, id)
+      const isEvent = !copy && events.has(id)
+      const owner = copy
+        ? { class: copy }
+        : isEvent
+          ? { personalEvent: id }
+          : { classId: id }
+      return {
+        do: "create",
+        kind: "task",
+        record: uuid,
+        fields: { owner, text, done },
+        details: { ...details, ...(!copy && !isEvent && { owner: null }) },
+      }
+    },
   )
   writeDeviceData(writes, { tx })
 }

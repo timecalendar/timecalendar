@@ -5,6 +5,7 @@ import {
   commitSync,
   replaceAll,
 } from "@/features/calendar/data/sync/repository"
+import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   dump,
@@ -22,7 +23,7 @@ import {
 
 import { saveTaskOwnersAtStart } from "./class-copies"
 import { importTasks } from "./import"
-import { attachTask, undoTaskEdit } from "./repository"
+import { attachTask, removeTask, undoTaskEdit } from "./repository"
 import { readTasks } from "./tasks"
 
 jest.mock("expo-sqlite", () =>
@@ -143,6 +144,20 @@ describe("a task whose class was already gone", () => {
     })
   })
 
+  it("does not go to a class of a calendar added later that has the same id", async () => {
+    insertCalendars("cal-1")
+    insertClasses(chemistry("C-2"))
+    insertOldTask("t1", "C-1")
+    saveTaskOwnersAtStart()
+    insertCalendars("cal-2")
+    await commitSync([
+      chemistry("C-2"),
+      classRow({ uid: "C-1", title: "Other school", calendarId: "cal-2" }),
+    ])
+    expect(ownerOf("t1")).toEqual({ classId: "C-1" })
+    expect(placeOf("t1")).toBe("notFound")
+  })
+
   it("waits while a calendar shows no class yet", async () => {
     insertCalendars("cal-1", "cal-2")
     insertClasses(chemistry("C-2"))
@@ -178,12 +193,29 @@ describe("the tasks of the old app", () => {
   it("take the copy with the first refresh that brings their class", async () => {
     insertCalendars("cal-1")
     importOne()
-    expect(ownerOf("t1")).toEqual({ classId: "C-1" })
+    // Nobody can say yet that its class is gone.
+    expect(ownerOf("t1")).toBeNull()
+    expect(placeOf("t1")).toBe("notFound")
     await commitSync([algebra])
     expect(ownerOf("t1")).toMatchObject({
       class: { uid: "C-1", title: "Algèbre TD" },
     })
     expect(placeOf("t1")).toBe(1)
+  })
+
+  it("still wait for it after the student removed one and took that back", async () => {
+    insertCalendars("cal-1")
+    importOne()
+    undoTaskEdit(removeTask("t1"))
+    await commitSync([algebra])
+    expect(placeOf("t1")).toBe(1)
+  })
+
+  it("say that the class is gone once every calendar has its classes", async () => {
+    insertCalendars("cal-1")
+    importOne()
+    await commitSync([chemistry("C-2")])
+    expect(ownerOf("t1")).toEqual({ classId: "C-1" })
   })
 
   it("take it at once when the class is there", () => {
@@ -228,4 +260,25 @@ it("finds a class whose calendar was replaced by another one", async () => {
     classRow({ ...algebra, uid: "OTHER", calendarId: "cal-9" }),
   ])
   expect(readTasks().byEvent.get("OTHER")).toHaveLength(1)
+})
+
+describe("an old task whose id is the one of a class and of an event", () => {
+  it("goes to the class, which is the page that this id opens", async () => {
+    insertCalendars("cal-1")
+    insertClasses(algebra)
+    insertPersonalEvent("C-1")
+    insertOldTask("t1", "C-1")
+    expect(placeOf("t1")).toBe("id")
+    saveTaskOwnersAtStart()
+    expect(ownerOf("t1")).toMatchObject({ class: { uid: "C-1" } })
+  })
+
+  it("stays when the event is deleted before it has an owner", async () => {
+    insertCalendars("cal-1")
+    insertClasses(algebra)
+    insertPersonalEvent("C-1")
+    insertOldTask("t1", "C-1")
+    await remove("C-1")
+    expect(readTaskRows().has("t1")).toBe(true)
+  })
 })

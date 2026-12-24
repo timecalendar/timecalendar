@@ -3,9 +3,11 @@ import {
   calendarEvents,
   checklistItems,
   db,
+  ID_PADDING,
   inArray,
   isNull,
   notInArray,
+  or,
   personalEvents,
   type SavedClass,
   sql,
@@ -16,7 +18,7 @@ import {
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
-import { ID_PADDING, trimmedChecklistEventUid } from "./owner-uid"
+import { trimmedChecklistEventUid } from "./owner-uid"
 import { copyPresentClass, loadTimetable } from "./timetable"
 
 // A task saved by an older version, or imported from the old app, only knows the id
@@ -45,8 +47,8 @@ const repair = (
   isRepair: true,
 })
 
-/** The calendars of the student that show no class: empty, or not loaded yet. */
-const findEmptyCalendars = (tx: Transaction): string[] =>
+/** Is there a calendar that shows no class: empty, or not loaded yet? */
+const hasEmptyCalendar = (tx: Transaction): boolean =>
   tx
     .select({ id: userCalendars.id })
     .from(userCalendars)
@@ -58,10 +60,13 @@ const findEmptyCalendars = (tx: Transaction): string[] =>
           .from(calendarEvents),
       ),
     )
-    .all()
-    .map(({ id }) => id)
+    .limit(1)
+    .all().length > 0
 
-/** The tasks of an older version that belong to no event of the student. */
+/**
+ * The tasks of an older version, without those of an event of the student. On the same
+ * id, a page shows the class: the task is its own.
+ */
 const findTasksWithoutOwner = (tx: Transaction): Task[] =>
   tx
     .select(taskColumns())
@@ -69,13 +74,19 @@ const findTasksWithoutOwner = (tx: Transaction): Task[] =>
     .where(
       and(
         isNull(checklistItems.owner),
-        notInArray(
-          trimmedChecklistEventUid(),
-          tx
-            .select({
-              uid: sql<string>`trim(${personalEvents.uid}, ${ID_PADDING})`,
-            })
-            .from(personalEvents),
+        or(
+          notInArray(
+            trimmedChecklistEventUid(),
+            tx
+              .select({
+                uid: sql<string>`trim(${personalEvents.uid}, ${ID_PADDING})`,
+              })
+              .from(personalEvents),
+          ),
+          inArray(
+            trimmedChecklistEventUid(),
+            tx.select({ uid: calendarEvents.uid }).from(calendarEvents),
+          ),
         ),
       ),
     )
@@ -90,8 +101,7 @@ export function saveTaskOwners(tx: Transaction): void {
   const tasks = findTasksWithoutOwner(tx)
   if (tasks.length === 0) return
   const timetable = loadTimetable(tx)
-  const isLoaded =
-    timetable.calendars.length > 0 && findEmptyCalendars(tx).length === 0
+  const isLoaded = timetable.calendars.length > 0 && !hasEmptyCalendar(tx)
   const edits = tasks.flatMap((task) => {
     const { eventUid } = task
     const copy = copyPresentClass(timetable, eventUid)
@@ -103,33 +113,6 @@ export function saveTaskOwners(tx: Transaction): void {
   writeStudentEdits(edits, { tx })
 }
 
-/** The classes of `calendars` just arrived: the ids of the old app name them. */
-function saveArrivedClasses(tx: Transaction, calendars: string[]): void {
-  const tasks = tx
-    .select(taskColumns())
-    .from(checklistItems)
-    .where(
-      and(
-        sql`${checklistItems.owner} LIKE '{"classId":%'`,
-        inArray(
-          trimmedChecklistEventUid(),
-          tx
-            .select({ uid: calendarEvents.uid })
-            .from(calendarEvents)
-            .where(inArray(calendarEvents.userCalendarId, calendars)),
-        ),
-      ),
-    )
-    .all()
-  if (tasks.length === 0) return
-  const timetable = loadTimetable(tx)
-  const edits = tasks.flatMap((task) => {
-    const copy = copyPresentClass(timetable, task.eventUid)
-    return copy ? [repair(task, { class: copy })] : []
-  })
-  writeStudentEdits(edits, { tx })
-}
-
 /**
  * Every replacement of the timetable goes through here: `replace` writes the new
  * classes, and the tasks took a copy of the old ones first. All in one transaction,
@@ -137,10 +120,8 @@ function saveArrivedClasses(tx: Transaction, calendars: string[]): void {
  */
 export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
   saveTaskOwners(tx)
-  const awaited = findEmptyCalendars(tx)
   const result = replace()
   saveTaskOwners(tx)
-  if (awaited.length > 0) saveArrivedClasses(tx, awaited)
   return result
 }
 
