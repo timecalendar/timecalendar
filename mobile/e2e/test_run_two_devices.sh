@@ -174,6 +174,9 @@ for scenario in "$SCRIPT_DIR"/two-devices/*.sh; do
 done
 
 # --- Two emulators ------------------------------------------------------------
+echo app > "$TEST_ROOT/app.apk"
+echo '0.50 1.00 1.00 1/1 1' > "$TEST_ROOT/calm"
+echo '9999.00 1.00 1.00 1/1 1' > "$TEST_ROOT/busy"
 boot() {
   local name="$1" expected="$2" status=0
   shift 2
@@ -181,8 +184,8 @@ boot() {
   mkdir -p "$CASE"
   : > "$CASE/calls"
   env PATH="$TEST_ROOT/bin:$PATH" CALLS="$CASE/calls" ANDROID_HOME="$TEST_ROOT/sdk" \
-    ANDROID_AVD_HOME="$CASE/avd" "$@" \
-    "$EMULATORS" "$CASE/logs" > "$CASE/output" 2>&1 || status=$?
+    ANDROID_AVD_HOME="$CASE/avd" LOAD_FILE="$TEST_ROOT/calm" "$@" \
+    "$EMULATORS" "$TEST_ROOT/app.apk" "$CASE/logs" > "$CASE/output" 2>&1 || status=$?
   [ "$status" -eq "$expected" ] || fail "boot $name returned $status instead of $expected: $(cat "$CASE/output")"
 }
 
@@ -192,7 +195,15 @@ for port in 5554 5556; do
   grep -q "emulator-$port ready" "$CASE/output" || fail "emulator-$port was not reported"
   grep -q "adb -s emulator-$port shell settings put global window_animation_scale 0" "$CASE/calls" || \
     fail "animations are still on for $port"
+  grep -q "adb -s emulator-$port shell settings put global hide_error_dialogs 1" "$CASE/calls" || \
+    fail "Android's own windows can still cover the app on $port"
+  grep -q "adb -s emulator-$port install -r $TEST_ROOT/app.apk" "$CASE/calls" || fail "no app on $port"
 done
+grep -q 'calm after' "$CASE/output" || fail 'a calm runner was not reported'
+
+boot busy 0 LOAD_FILE="$TEST_ROOT/busy" CALM_LIMIT=1
+grep -q 'still busy after 1 s (load 9999.00), going on' "$CASE/output" || fail 'a busy runner was not reported'
+
 boot never 1 DEAD_DEVICE=emulator-5556 BOOT_LIMIT=1
 grep -q 'emulator-5556 did not boot' "$CASE/output" || fail 'the dead emulator was not named'
 grep -q 'the log of the emulator' "$CASE/output" || fail "the dead emulator's log was not shown"

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1]
+        attempt: [1, 2]
     env:
       E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:33eeb5ebda9b458941995c412e17fcba50f8f92d
       OUT: ${{ github.workspace }}/x07
@@ -72,7 +72,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           df -h /
 
-      - name: Start the server, Keycloak and the emulators, at the same time
+      - name: Start the server and Keycloak
         run: |
           nohup mobile/e2e/tmp-x07/sample.sh "$OUT/samples.csv" > /dev/null 2>&1 &
           sleep 3
@@ -87,19 +87,15 @@ jobs:
              sleep 1
            done
            echo "keycloak ready: $((SECONDS - s)) s") & b=$!
-          (s=$SECONDS; ./mobile/e2e/start_two_emulators.sh "$OUT/emulators"; echo "both emulators ready: $((SECONDS - s)) s") & c=$!
           status=0
-          for p in $a $b $c; do wait "$p" || status=$?; done
+          for p in $a $b; do wait "$p" || status=$?; done
           docker stats --no-stream; free -m
-          cat ~/.android/avd/*/config.ini | grep -E 'ramSize|ncore|dataPartition' || true
           exit "$status"
 
-      - name: Install the app on both
+      - name: Start both emulators and install the app
         run: |
-          s=$SECONDS
-          for d in emulator-5554 emulator-5556; do adb -s "$d" install -r "$RUNNER_TEMP/app/app-release.apk" & done; wait
-          echo "installed on both: $((SECONDS - s)) s"
-          adb devices
+          ./mobile/e2e/start_two_emulators.sh "$RUNNER_TEMP/app/app-release.apk" "$OUT/emulators"
+          free -m; docker stats --no-stream
 
       - name: Scenario
         id: scenario
@@ -127,6 +123,7 @@ jobs:
           status=0
           for d in emulator-5554 emulator-5556; do
             adb -s $d shell pm list packages | grep -i chrome || echo "$d has no Chrome"
+            adb -s $d shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS
             adb -s $d reverse tcp:38180 tcp:38180
             adb -s $d shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
             adb -s $d shell am set-debug-app --persistent com.android.chrome
