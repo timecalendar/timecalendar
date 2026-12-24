@@ -147,6 +147,7 @@ device, and nothing in the account changes, before this is settled.**
 | This device's data belongs to another account | Title "Ces données viennent d'un autre compte" / "This data comes from another account" |
 | Apple's hidden address | "Apple (adresse masquée)" / "Apple (hidden address)" |
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
+| A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
@@ -266,6 +267,18 @@ the network failed or because the account refused it:
 
 While data is set aside, one more button: "Remettre les données d'avant le 12 mars" / "Put back the
 data from before 12 March". It replaces what the phone shows, so it uses the same warning as "Remove".
+
+On a phone, the account screen shows the same offer when nobody is signed in, also after a deleted account. It always
+asks before it replaces anything.
+
+| Where | French | English |
+| --- | --- | --- |
+| Account screen, signed out or account deleted: row above the sign-in part | Remettre les données d'avant le 12 mars | Put back the data from before 12 March |
+| Under that row | Mises de côté sur ce téléphone pendant 30 jours, puis effacées. | Set aside on this phone for 30 days, then erased. |
+| Question, always shown | **Remettre les données d'avant le 12 mars ?** Elles remplaceront ce que montre ce téléphone. [Remettre] [Annuler] | **Put back the data from before 12 March?** It will replace what this phone shows. [Put back] [Cancel] |
+| Added when something would be lost, one | 1 élément de ce téléphone n'est dans aucun compte. Si vous continuez, il sera perdu. | 1 item on this phone is not in any account. If you continue, it will be lost. |
+| Added when something would be lost, several | 3 éléments de ce téléphone ne sont dans aucun compte. Si vous continuez, ils seront perdus. | 3 items on this phone are not in any account. If you continue, they will be lost. |
+| It failed | Les données n'ont pas pu être remises. Rien n'a changé. Réessayez. | The data could not be put back. Nothing changed. Try again. |
 
 **On the web**, no choice, and the same warning when something is not in the account:
 

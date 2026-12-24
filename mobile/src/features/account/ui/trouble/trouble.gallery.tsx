@@ -219,6 +219,9 @@ const HOME = {
   deletedHere: { state: STATES.upToDate, offers: OFFERS.slice(0, 1) },
   deletedElsewhere: { state: STATES.upToDate, offers: OFFERS.slice(1) },
   both: { state: STATES.sessionEnded, offers: OFFERS },
+  // The phone keeps its data, and the texts with it.
+  signedOutOffer: { state: STATES.signedOut, offers: OFFERS },
+  accountDeletedOffer: { state: STATES.accountDeleted, offers: OFFERS },
 } satisfies Record<string, Partial<StandInScene>>
 
 export const Home: Story = {
@@ -232,6 +235,8 @@ export const Home: Story = {
         "accountDeleted",
         "deletedHere",
         "deletedElsewhere",
+        "signedOutOffer",
+        "accountDeletedOffer",
       ]}
     >
       {(name) => (

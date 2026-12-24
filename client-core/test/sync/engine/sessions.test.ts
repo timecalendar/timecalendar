@@ -1056,6 +1056,88 @@ describe("joining an account", () => {
     ])
   })
 
+  describe("with a copy that is already set aside", () => {
+    const NOTES = event({ title: "Notes from before" })
+    const setAside = { savedAt: iso(NOW - DAY) }
+    /** Joined A with [Do not add], lost A, and typed since. */
+    const createLeft = async (memory: Partial<SyncMemory>) => {
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+          ...joined({ account: OTHER_ACCOUNT, ...memory }, [event()]),
+        ],
+        {
+          compare: realCompare,
+          network: { readAccount: readAccount(ok(OPEN)) },
+        },
+      )
+      await device.client.start()
+      return device
+    }
+    type Left = Awaited<ReturnType<typeof createLeft>>
+    const putBackAnyway = async ({ client, read }: Left) => {
+      const step = await client.putBack((await read()).revision)
+      if (step.step === "ask") await client.putBack(step.list.revision)
+      return (await read()).records
+    }
+
+    it("shows its date before [Do not add], and keeps it after a cancel", async () => {
+      const device = await createLeft({ status: "deleted" })
+      device.answer(inAccount)
+      const sheet = await askStep(device.client.beginJoin(IDENTITY))
+      expect(sheet.replaces).toEqual(setAside)
+      await device.client.cancelJoin()
+      expect((await device.read()).setAside).toEqual(setAside)
+      expect(await putBackAnyway(device)).toEqual([NOTES])
+    })
+
+    it("replaces it with [Do not add]", async () => {
+      const device = await createLeft({ status: "deleted" })
+      device.answer(inAccount)
+      await askStep(device.client.beginJoin(IDENTITY))
+      device.answer(inAccount)
+      await device.client.answerJoin("doNotAdd")
+      expect((await device.read()).setAside).toEqual({ savedAt: iso(NOW) })
+      expect(await putBackAnyway(device)).toEqual([event()])
+    })
+
+    it("leaves it as it was with [Add]", async () => {
+      const device = await createLeft({ status: "deleted" })
+      device.answer(inAccount)
+      await askStep(device.client.beginJoin(IDENTITY))
+      device.answer(inAccount)
+      expect(await device.client.answerJoin("add")).toMatchObject({
+        step: "done",
+      })
+      expect((await device.read()).setAside).toEqual(setAside)
+      expect(await putBackAnyway(device)).toEqual([NOTES])
+    })
+
+    it("leaves it as it was when the account holds everything", async () => {
+      const device = await createLeft({ status: "deleted" })
+      device.answer(page({ records: [live(event(), 3)], position: 3 }))
+      expect(await device.client.beginJoin(IDENTITY)).toMatchObject({
+        step: "done",
+      })
+      expect((await device.read()).setAside).toEqual(setAside)
+      expect(await putBackAnyway(device)).toEqual([NOTES])
+    })
+
+    it("is in the state after the account was deleted, and once that is closed", async () => {
+      const { client } = await createLeft({})
+      await client.accountDeleted()
+      expect(client.getState()).toEqual({
+        status: "accountDeleted",
+        isDataKept: true,
+        setAside,
+      })
+      await client.closeAccountDeleted()
+      expect(client.getState()).toMatchObject({ status: "signedOut", setAside })
+    })
+  })
+
   it.each([
     ["another account", { account: OTHER_ACCOUNT }],
     ["the same account of another server", { server: "https://other.test" }],
