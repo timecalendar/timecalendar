@@ -40,6 +40,9 @@ async function run() {
     exporter: metricExporter,
   })
   const sdk = new NodeSDK({
+    // Else a span is given only once the computer is known: too late for the
+    // first links.
+    autoDetectResources: false,
     spanProcessors: [new tracing.SimpleSpanProcessor(spanExporter)],
     metricReaders: [metricReader],
     instrumentations: createNodeInstrumentations(),
