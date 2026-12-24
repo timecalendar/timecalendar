@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common"
 import { InjectDataSource } from "@nestjs/typeorm"
 import { Account } from "modules/account/models/account.entity"
 import { storedSizeOf } from "modules/sync/engine/sync-item"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
+import { calendarKind } from "modules/sync/kinds/calendar.model"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
 import { DataSource, In, IsNull, LessThanOrEqual } from "typeorm"
 
@@ -28,8 +30,9 @@ export class SyncCleanupRepository {
 
   /**
    * Erases the texts of these items of one account. Their markers stay, with
-   * the version and `mergedInto`: a deleted id never comes back. It locks the
-   * account first, as a sync does, so the two never block each other for good.
+   * the version and `mergedInto`: a deleted id never comes back. The link of a
+   * removed calendar is deleted. It locks the account first, as a sync does, so the
+   * two never block each other for good.
    */
   blank(
     accountId: string,
@@ -57,6 +60,12 @@ export class SyncCleanupRepository {
           { accountId, kind, recordId: In(ids) },
           { ...EMPTY, blankedAt: now },
         )
+        // Until now support could bring the calendar back.
+        if (kind === calendarKind.kind)
+          await manager.delete(AccountCalendar, {
+            accountId,
+            subscriptionId: In(ids),
+          })
       }
       const freed = items.reduce(
         (size, item) => size + storedSizeOf(item) - storedSizeOf(EMPTY),

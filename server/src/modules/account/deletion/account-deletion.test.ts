@@ -96,6 +96,30 @@ describe("deleting an account", () => {
     expect(await pendingAge()).toBe(0)
   })
 
+  it("leaves a calendar to the other people who have it", async () => {
+    const bob = await test.addAccount(outside.addLogin().id)
+    // Alice adds the calendar of Bob, beside her own.
+    await test.db.query(
+      `INSERT INTO "account_calendar" ("accountId", "subscriptionId", "calendarId", "addressKey")
+       SELECT $1, 'shared', "calendarId", 'shared' FROM "account_calendar"
+       WHERE "accountId" = $2`,
+      [account, bob],
+    )
+    const read = (table: string) =>
+      test.db.query(`SELECT * FROM "${table}" ORDER BY 1`)
+    const calendars = await read("calendar")
+    const links = await read("account_calendar")
+    expect([calendars.length, links.length]).toEqual([2, 3])
+
+    expect((await remove()).status).toBe(200)
+
+    // A calendar belongs to nobody, so hers stays on the server as well.
+    expect(await read("calendar")).toEqual(calendars)
+    expect(await read("account_calendar")).toEqual(
+      links.filter((link: { accountId: string }) => link.accountId === bob),
+    )
+  })
+
   it("works while sync is paused, and for an account support blocked", async () => {
     await test.db.query(`UPDATE "feature_flag" SET "enabled" = false`)
     await test.db.query(`UPDATE "account" SET "blockedAt" = now()`)

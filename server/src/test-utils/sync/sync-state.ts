@@ -1,10 +1,21 @@
 import type { AccountIdentity } from "modules/account/identity/account-identity"
 import { Account } from "modules/account/models/account.entity"
+import type { CalendarCustomData } from "modules/calendar-sync/models/calendar-custom-data"
+import { Calendar } from "modules/calendar/models/calendar.entity"
+import { schoolFactory } from "modules/school/factories/school.factory"
+import { School } from "modules/school/models/school.entity"
+import { addressKeyOf } from "modules/sync/calendars/address-key"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import { storedSizeOf } from "modules/sync/engine/sync-item"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
-import type { ServerState, StoredField } from "test-utils/sync/sync-examples"
-import type { DataSource, DeepPartial } from "typeorm"
+import type {
+  ServerState,
+  StoredCalendar,
+  StoredField,
+  StoredRecord,
+} from "test-utils/sync/sync-examples"
+import { type DataSource, type DeepPartial, IsNull } from "typeorm"
 
 /** What a test token says for this subject. */
 export const personOf = (subject: string): AccountIdentity => ({
@@ -22,12 +33,88 @@ const mapValues = <From, To>(
     Object.entries(object).map(([name, value]) => [name, change(value, name)]),
   )
 
+/** Calendars that anybody may have. */
+export const writeCalendars = async (
+  { manager }: DataSource,
+  calendars: readonly StoredCalendar[],
+) => {
+  const schools = new Map(
+    calendars.flatMap(({ calendar: { schoolId, schoolName } }) =>
+      schoolId === null
+        ? []
+        : [[schoolId, schoolFactory().build({ name: schoolName! })]],
+    ),
+  )
+  await manager.save(
+    School,
+    [...schools].map(([id, school]) => ({ ...school, id })),
+  )
+  await manager.save(
+    Calendar,
+    calendars.map(({ address, customData, calendar }) => ({
+      id: calendar.id,
+      token: calendar.token,
+      name: calendar.name,
+      url: address,
+      customData: customData as CalendarCustomData | null,
+      ...(calendar.schoolId === null
+        ? { schoolName: calendar.schoolName }
+        : { school: { id: calendar.schoolId } }),
+      lastUpdatedAt: new Date(calendar.lastUpdatedAt),
+      createdAt: new Date(calendar.createdAt),
+    })),
+  )
+}
+
+/** The calendars of the server, as the model reads them. */
+const readCalendars = async ({
+  manager,
+}: DataSource): Promise<StoredCalendar[]> => {
+  const calendars = await manager.find(Calendar, {
+    relations: { school: true },
+  })
+  return calendars.map((calendar) => ({
+    address: calendar.url,
+    customData: calendar.customData as Record<string, unknown> | null,
+    calendar: {
+      id: calendar.id,
+      token: calendar.token,
+      name: calendar.name,
+      schoolName: calendar.school?.name ?? calendar.schoolName,
+      schoolId: calendar.school?.id ?? null,
+      lastUpdatedAt: calendar.lastUpdatedAt.toISOString(),
+      createdAt: calendar.createdAt.toISOString(),
+    },
+  }))
+}
+
+const linksOf = (
+  accountId: string,
+  records: readonly StoredRecord[],
+  calendars: readonly StoredCalendar[],
+) =>
+  records.flatMap((record) => {
+    const known = calendars.find(
+      ({ calendar }) => calendar.id === record.calendar,
+    )
+    if (!known) return []
+    const { address: url, customData, calendar } = known
+    const source = { url, customData, schoolId: calendar.schoolId }
+    return {
+      accountId,
+      subscriptionId: record.record,
+      calendarId: calendar.id,
+      addressKey: addressKeyOf(accountId, source),
+    }
+  })
+
 /** Puts an account of an example, or of the model, in the database. */
 export const writeState = async (
-  { manager }: DataSource,
-  { now, account, records, accepted }: ServerState,
+  dataSource: DataSource,
+  { now, account, calendars, records, accepted }: ServerState,
   subject = "alice",
 ) => {
+  const { manager } = dataSource
   const items = records.map(
     ({ kind, record, version, fields = {}, deleted, ...marker }) => ({
       accountId: account.id,
@@ -58,6 +145,8 @@ export const writeState = async (
     SyncRecord,
     manager.create(SyncRecord, items as DeepPartial<SyncRecord>[]),
   )
+  await writeCalendars(dataSource, calendars)
+  await manager.save(AccountCalendar, linksOf(account.id, records, calendars))
   await manager.save(
     SyncAccepted,
     manager.create(
@@ -76,13 +165,25 @@ export const writeState = async (
 
 /** The account as the model reads it. Its counters are checked on the way. */
 export const readState = async (
-  { manager }: DataSource,
+  dataSource: DataSource,
   accountId: string,
   now: Date,
 ): Promise<ServerState> => {
+  const { manager } = dataSource
   const account = await manager.findOneByOrFail(Account, { id: accountId })
   const items = await manager.findBy(SyncRecord, { accountId })
   const accepted = await manager.findBy(SyncAccepted, { accountId })
+  const links = await manager.findBy(AccountCalendar, {
+    accountId,
+    deletedAt: IsNull(),
+  })
+  const calendarOf = new Map(
+    links.map(({ subscriptionId, calendarId }) => [subscriptionId, calendarId]),
+  )
+  // A link never outlives its subscription.
+  expect(
+    items.filter((item) => !item.deletedAt).map((i) => i.recordId),
+  ).toEqual(expect.arrayContaining([...calendarOf.keys()]))
   expect(account).toMatchObject({
     liveRecords: items.filter((item) => !item.deletedAt).length,
     totalRecords: items.length,
@@ -93,7 +194,7 @@ export const readState = async (
   return {
     now: now.toISOString(),
     account: { id, epoch, version, restores },
-    calendars: [],
+    calendars: await readCalendars(dataSource),
     records: items
       .sort((a, b) => a.version - b.version)
       .map((item) => ({
@@ -114,6 +215,9 @@ export const readState = async (
                   version: written,
                   typed: new Date(typed).toISOString(),
                 }
+              }),
+              ...(item.kind === "calendar" && {
+                calendar: calendarOf.get(item.recordId) ?? null,
               }),
             }),
       })),
@@ -154,6 +258,22 @@ export const requestOf = (
   sentAt: new Date().toISOString(),
   format: 1,
   changes,
+})
+
+/** A change typed now that adds the calendar of this token. */
+export const calendarChange = (
+  id: string,
+  record: string,
+  link: string,
+  set: Record<string, unknown> = {},
+) => ({
+  id,
+  kind: "calendar",
+  record,
+  at: new Date().toISOString(),
+  seen: 0,
+  link,
+  set: { name: "Mon L3", visible: true, ...set },
 })
 
 /** A change typed now that creates or edits an event. */

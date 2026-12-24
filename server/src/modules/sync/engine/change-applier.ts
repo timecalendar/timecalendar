@@ -9,6 +9,7 @@ import {
 import type { AcceptedChange } from "modules/sync/repositories/sync.repository"
 import type { SyncWork } from "modules/sync/engine/sync-work"
 import type {
+  EditTools,
   KindActions,
   KindRules,
   WrittenFields,
@@ -41,7 +42,7 @@ type Written = Pick<AcceptedChange, "kind" | "recordId" | "written">
 
 const NOTHING: Written = { kind: null, recordId: null, written: {} }
 
-const NEW_ITEM = {
+const NEW_ITEM: Omit<SyncItem, "kind" | "recordId" | "version"> = {
   fields: {},
   fieldVersions: {},
   deletedAt: null,
@@ -61,6 +62,15 @@ const wholeItem = (reason: RefusalReason): SyncRefusal => ({
 
 const isNamed = (object: object, name: string): boolean =>
   Object.getOwnPropertyDescriptor(object, name) !== undefined
+
+/** A value of a field, and when it was typed. */
+interface TypedValue {
+  value: unknown
+  typed: number
+}
+
+const valuesOf = (fields: ReadonlyMap<string, TypedValue>): Fields =>
+  Object.fromEntries([...fields].map(([name, { value }]) => [name, value]))
 
 /** Applies the changes of one request, in their order. */
 export class ChangeApplier {
@@ -169,7 +179,7 @@ export class ChangeApplier {
 
     const { fields, refused } = this.check(sent, kind.rules)
     const outcome = present
-      ? this.edit(change, kind.rules, fields, present)
+      ? this.edit(change, kind, fields, present)
       : this.create(change, kind, fields, creationReason)
     return refused.length === 0 || outcome.status === "gone"
       ? outcome
@@ -192,12 +202,15 @@ export class ChangeApplier {
 
   private edit(
     change: SyncChange,
-    rules: KindRules,
+    { rules, actions }: OpenKind,
     fields: Fields,
     present: SyncItem,
   ): Outcome {
     const names = Object.keys(fields)
     if (names.length === 0) return refuse()
+    const tools = this.toolsFor(change, rules)
+    const other = actions.insteadOfEdit?.(change, fields, present, tools)
+    if (other) return other
     const { reason, version, older } = this.write(
       change,
       rules,
@@ -222,9 +235,8 @@ export class ChangeApplier {
       Object.keys(fields).length === 0 ||
       rules.kind.requiredAtCreation.some((name) => !isNamed(fields, name))
     if (!isBlocked && !creationReason) {
-      const other = actions.insteadOfCreation?.(change, fields, (item, more) =>
-        this.write(change, rules, item, more),
-      )
+      const tools = this.toolsFor(change, rules)
+      const other = actions.insteadOfCreation?.(change, fields, tools)
       if (other) return other
     }
     const reason =
@@ -244,19 +256,28 @@ export class ChangeApplier {
       : { status: "ok", version }
   }
 
-  /** Each field is decided alone. Those that win share one new version. */
-  private write(
+  /** What a kind may do with the fields of this change. */
+  private toolsFor(change: SyncChange, rules: KindRules): EditTools {
+    return {
+      write: (item, fields) => this.write(change, rules, item, fields),
+      fill: (into, own, fields) => this.fill(change, rules, into, own, fields),
+    }
+  }
+
+  /** Each field is decided alone: the ones that win, and the others. */
+  private decide(
     change: SyncChange,
     { writtenOnce = [] }: KindRules,
-    item: Omit<SyncItem, "version">,
+    item: Pick<SyncItem, "kind" | "recordId" | "fieldVersions">,
     fields: Fields,
-  ): WrittenFields {
+  ) {
+    const { fieldVersions } = item
     const now = this.work.now.getTime()
     // Only the time since the edit counts: the clock of the device may be wrong.
     const typed =
       change.at === null ? 0 : Math.min(now, now - (this.sentAt - change.at))
     const isWinning = (name: string) => {
-      const present = item.fieldVersions[name]
+      const present = fieldVersions[name]
       if (!present) return true
       if (writtenOnce.includes(name)) return false
       const isNewerHere = present.version > this.seenOf(change, item, name)
@@ -264,29 +285,77 @@ export class ChangeApplier {
       return !(isNewerHere && (change.at === null || present.typed > typed))
     }
     const names = Object.keys(fields)
-    const winning = names.filter(isWinning)
-    const older = names.filter((name) => !winning.includes(name))
-    if (winning.length === 0) return { version: null, older }
+    const winning = new Map<string, TypedValue>()
+    for (const name of names.filter(isWinning)) {
+      const least = (fieldVersions[name]?.typed ?? -Infinity) + 1
+      winning.set(name, { value: fields[name], typed: Math.max(typed, least) })
+    }
+    return { winning, older: names.filter((name) => !winning.has(name)) }
+  }
 
-    const values = { ...item.fields }
-    for (const name of winning) values[name] = fields[name]
+  /** Those that win share one new version. */
+  private write(
+    change: SyncChange,
+    rules: KindRules,
+    item: Omit<SyncItem, "version">,
+    fields: Fields,
+  ): WrittenFields {
+    const { winning, older } = this.decide(change, rules, item, fields)
+    if (winning.size === 0) return { version: null, older }
+    const values = { ...item.fields, ...valuesOf(winning) }
     if (sizeOf(values) > SYNC_LIMITS.recordBytes)
       return { reason: "record_too_large", version: null, older }
+    return { version: this.put(item, winning, [...winning.keys()]), older }
+  }
 
+  private fill(
+    change: SyncChange,
+    rules: KindRules,
+    into: SyncItem,
+    own: SyncItem | null,
+    fields: Fields,
+  ): string[] {
+    const { kind, record: recordId } = change
+    const item = own ?? { kind, recordId, ...NEW_ITEM }
+    const { winning } = this.decide(change, rules, item, fields)
+    const stored = Object.entries(item.fields).map(
+      ([name, value]) =>
+        [name, { value, typed: item.fieldVersions[name].typed }] as const,
+    )
+    const missing = new Map(
+      [...new Map([...stored, ...winning])].filter(
+        ([name]) => !isNamed(into.fields, name),
+      ),
+    )
+    const taken = [...missing.keys()].filter((name) => winning.has(name))
+    if (missing.size > 0) this.put(into, missing, taken)
+    return Object.keys(fields).filter((name) => !taken.includes(name))
+  }
+
+  /** `ofChange` names the fields whose value comes from the change. */
+  private put(
+    item: Omit<SyncItem, "version">,
+    values: ReadonlyMap<string, TypedValue>,
+    ofChange: readonly string[],
+  ): number {
     const version = this.work.version + 1
     const fieldVersions = { ...item.fieldVersions }
-    for (const name of winning) {
-      const least = (item.fieldVersions[name]?.typed ?? -Infinity) + 1
-      fieldVersions[name] = { version, typed: Math.max(typed, least) }
+    for (const [name, { typed }] of values)
+      fieldVersions[name] = { version, typed }
+    this.work.put({
+      ...item,
+      fields: { ...item.fields, ...valuesOf(values) },
+      fieldVersions,
+    })
+    if (ofChange.length > 0) {
+      this.written = {
+        kind: item.kind,
+        recordId: item.recordId,
+        written: Object.fromEntries(ofChange.map((name) => [name, version])),
+      }
+      this.work.noteWritten(this.written)
     }
-    this.work.put({ ...item, fields: values, fieldVersions })
-    this.written = {
-      kind: item.kind,
-      recordId: item.recordId,
-      written: Object.fromEntries(winning.map((name) => [name, version])),
-    }
-    this.work.noteWritten(this.written)
-    return { version, older }
+    return version
   }
 
   // Deletions

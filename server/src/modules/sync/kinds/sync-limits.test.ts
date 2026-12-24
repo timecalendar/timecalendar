@@ -21,11 +21,9 @@ describe("the server and client-core", () => {
     expect(SYNC_LIMITS).toEqual(ACCOUNT_LIMITS)
   })
 
-  // A kind that is not here is refused whole. `calendar` has its own ticket.
-  it("know the same kinds, except the calendars", () => {
-    expect([...SYNC_RULES.keys(), "calendar"].sort()).toEqual(
-      Object.keys(KINDS).sort(),
-    )
+  // A kind that is not here is refused whole.
+  it("know the same kinds", () => {
+    expect([...SYNC_RULES.keys()].sort()).toEqual(Object.keys(KINDS).sort())
   })
 
   it.each([...SYNC_RULES])("have the same rules for %s", (name, rules) => {

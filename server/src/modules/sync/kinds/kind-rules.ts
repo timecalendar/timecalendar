@@ -39,6 +39,22 @@ export interface WrittenFields {
   reason?: "record_too_large"
 }
 
+/** What an action may do with the fields of the change. */
+export interface EditTools {
+  /** Puts fields on an item, with the rules of any edit. */
+  write: (item: SyncItem, fields: Record<string, unknown>) => WrittenFields
+  /**
+   * Gives `into` the fields it never had, from the item of this change as it is
+   * once the change is applied. `own` is that item, null for a creation. Returns
+   * the fields of the change that `into` did not take.
+   */
+  fill: (
+    into: SyncItem,
+    own: SyncItem | null,
+    fields: Record<string, unknown>,
+  ) => string[]
+}
+
 /** Every one is optional. They run in the transaction of the sync. */
 export interface KindActions {
   /**
@@ -47,13 +63,22 @@ export interface KindActions {
    */
   refuseCreation?: (change: SyncChange) => RefusalReason | null
   /**
-   * Answers a good creation in another way: `gone`, `merged`. `write` puts
-   * fields of this change on another item, with the rules of any edit.
+   * Answers a good creation in another way: `gone`, `merged`.
    */
   insteadOfCreation?: (
     change: SyncChange,
     fields: Record<string, unknown>,
-    write: (item: SyncItem, fields: Record<string, unknown>) => WrittenFields,
+    tools: EditTools,
+  ) => Outcome | null
+  /**
+   * Answers a good edit of a live item that does more than write its fields.
+   * Null: an edit like any other.
+   */
+  insteadOfEdit?: (
+    change: SyncChange,
+    fields: Record<string, unknown>,
+    present: SyncItem,
+    tools: EditTools,
   ) => Outcome | null
   /** The items that a deletion takes along, in the order of their versions. */
   deletedWith?: (item: SyncItem) => SyncItem[]

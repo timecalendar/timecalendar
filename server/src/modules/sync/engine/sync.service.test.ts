@@ -10,6 +10,7 @@ import { SyncMetrics } from "modules/sync/report/sync-metrics.service"
 import { SyncModule } from "modules/sync/sync.module"
 import createTestModule from "test-utils/create-test-module"
 import {
+  calendarChange,
   createAccount,
   eventChange,
   personOf,
@@ -260,18 +261,10 @@ describe("one sync", () => {
     })
   })
 
-  it("refuses a whole calendar, and remembers nothing of it", async () => {
-    const calendar = {
-      id: "calendar",
-      kind: "calendar",
-      record: "c1",
-      at: now(),
-      seen: 0,
-      link: "token",
-      set: { name: "Cours", visible: true },
-    }
+  it("remembers nothing of a refused item", async () => {
+    const calendar = calendarChange("calendar", "c1", "unknown token")
     expect(await resultsOf([calendar, eventChange("one", "event")])).toEqual([
-      refused("calendar", "unknown_kind"),
+      refused("calendar", "calendar_not_found"),
       { id: "one", status: "ok", version: 1 },
     ])
     expect(await manager.countBy(SyncAccepted, { accountId: account.id })).toBe(

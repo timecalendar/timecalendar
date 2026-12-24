@@ -35,8 +35,13 @@ const configureMainApp = (
   app.use(helmet({ contentSecurityPolicy: false }))
   // The only place that sets CORS. No allowedHeaders: the answer then allows
   // whichever headers the browser asks for, TimeCalendar-Client included.
-  // Browsers keep it for two hours.
-  app.enableCors({ origin: "*", maxAge: 7200 })
+  // Browsers keep it for two hours. Without `exposedHeaders`, a page does not see
+  // how long to wait after a 429.
+  app.enableCors({
+    origin: "*",
+    maxAge: 7200,
+    exposedHeaders: ["Retry-After"],
+  })
   app.use(countClientRequests())
   // `/v1/sync` has metrics of its own.
   app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())

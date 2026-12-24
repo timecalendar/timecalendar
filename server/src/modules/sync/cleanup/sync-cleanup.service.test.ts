@@ -1,5 +1,8 @@
 import { subDays } from "date-fns"
 import { Account } from "modules/account/models/account.entity"
+import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { Calendar } from "modules/calendar/models/calendar.entity"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import { SyncCleanupService } from "modules/sync/cleanup/sync-cleanup.service"
 import { storedSizeOf } from "modules/sync/engine/sync-item"
 import { SyncService } from "modules/sync/engine/sync.service"
@@ -100,6 +103,40 @@ describe("the daily cleanup", () => {
       })
     }
     expect(await cleanup.run(NOW, 2)).toEqual({ blanked: 0, forgotten: 0 })
+  })
+
+  it("gives up the calendars removed 30 days ago, and no other link", async () => {
+    await createAccount(ALICE, "alice")
+    await createAccount(BOB, "bob")
+    const days = [null, null, 29, null, 30]
+    await createItems(ALICE, days)
+    const calendars = await calendarFactory().createList(3)
+    const link = (accountId: string, index: number, ago: number | null) => ({
+      accountId,
+      subscriptionId: `item-${index}`,
+      calendarId: calendars[index / 2].id,
+      addressKey: `address-${index}`,
+      deletedAt: ago === null ? null : subDays(NOW, ago),
+    })
+    await manager.save(AccountCalendar, [
+      ...[0, 2, 4].map((index) => link(ALICE, index, days[index])),
+      // The same id in another account.
+      link(BOB, 4, null),
+    ])
+
+    await cleanup.run(NOW)
+
+    const left = await manager.find(AccountCalendar, {
+      order: { subscriptionId: "ASC" },
+    })
+    expect(
+      left.map(({ accountId, subscriptionId }) => [accountId, subscriptionId]),
+    ).toEqual([
+      [ALICE, "item-0"],
+      [ALICE, "item-2"],
+      [BOB, "item-4"],
+    ])
+    expect(await manager.count(Calendar)).toBe(3)
   })
 
   it("leaves a deleted item deleted for a device that returns", async () => {
