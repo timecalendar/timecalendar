@@ -30,6 +30,7 @@
     "typeorm": "npm run app:tsnode ./node_modules/typeorm/cli -- -d src/data-source.ts",
     "calendar:delete": "node -r dotenv/config dist/scripts/delete-calendar.js",
     "accounts:replay-deletions": "node -r dotenv/config dist/scripts/replay-deletions.js",
+    "support": "node -r dotenv/config dist/scripts/support.js",
     "db:seed": "npm run app:tsnode ./src/scripts/seed-database.ts",
     "db:init": "npm run app:tsnode ./src/scripts/seed-database.ts -- --drop",
     "db:migrate": "npm run typeorm migration:run",

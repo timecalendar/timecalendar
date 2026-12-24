@@ -24,6 +24,8 @@ interface Login {
   createdAt: Date
   /** The offline sessions, by client. */
   sessions: { id: string; client: string }[]
+  /** Google or Apple, with the id they gave. */
+  providers: { identityProvider: string; userId: string }[]
 }
 
 const BUCKET = "records"
@@ -168,6 +170,7 @@ export class DeletionOutside {
       email: `${id}@example.test`,
       createdAt: new Date(),
       sessions: [],
+      providers: [],
       ...login,
     }
     this.logins.set(id, added)
@@ -241,6 +244,7 @@ export class DeletionOutside {
       this.logins.delete(id)
       return send(204)
     }
+    if (list === "federated-identity") return send(200, login.providers)
     if (list === "consents")
       return send(
         200,
