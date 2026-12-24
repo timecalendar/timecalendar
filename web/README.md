@@ -125,11 +125,26 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
 - In memory, nothing of the account is written in the browser, preferences
   included.
-- The browser's own database is not touched while an account is open.
-  `leaveAccount` puts it back as it was, or erases it with `tc_web_workspace_v1`.
-- A sign-out first empties the tables, then deletes the database: a sleeping tab
-  can hold it open, but has nothing left to show. What could not be deleted is
-  tried again at the next start (`closeLeft`).
+- There is one `OpenAccount` per opened session (`session/accountSession.ts`):
+  its person, its database, its storage. Everything started for a session acts on
+  that one alone, so an answer or a sign-out that comes late does nothing to the
+  account of somebody else.
+- Without Web Locks no account can be opened (`canOpenAccount`): two tabs would
+  erase or send the same data. The calendar without an account works as before.
+- When the browser's own workspace is given to an account, a row of its `meta`
+  table says so in the transaction of the copy (`givenToAccount`). From then on
+  every write there is refused, and the tab that tried makes its edit in the
+  account. The way back takes the place of what was given and of nothing newer.
+- How an account ends is written in its own database, in the transaction that
+  erases it: no edit is accepted after that. A page that closes in the middle
+  leaves a sign-out that the next one finishes, before it shows anything. `leave`
+  answers `notCleaned` when some data is still there, and can be called again.
+- When the server says that the session is of somebody else, the account is put
+  on hold: closed to every page, with its edits not sent, until its owner signs
+  in again. One that was never joined gives back what it had received.
+- An account in memory holds a Web Lock with the number of its items not sent.
+  Another page counts them before a sign-out, and ends the page by taking its
+  lock (`session/memoryPages.ts`).
 - `createSender` lets one tab at a time talk to the server. The others show what
   it saves.
 - `store/workspaceRecords.ts` has the names and values that differ between a row
@@ -139,7 +154,8 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
 - An account never takes a deleted id again. The undo of a removal therefore adds
   the event or the task under a new id, whether the removal was sent or not
   (`undoWork`).
-- A mark on a class whose key is only of this browser is never sent.
+- A mark on a class whose key is only of this browser is never sent. It has a
+  refused row in the queue, so it counts in the warning of a sign-out.
 - `e2e/account-storage.spec.ts` runs the real store in three browsers, in a page
   without a screen (`e2e/account-page.ts`).
 

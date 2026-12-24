@@ -16,6 +16,8 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
+import type * as AccountSession from "../../sync/session/accountSession"
+import { GivenToAccountError, readGiven } from "./givenToAccount"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
@@ -50,6 +52,7 @@ import { EMPTY_WORKSPACE } from "./workspaceDefaults"
 import * as edits from "./workspaceEdits"
 import {
   keyOf,
+  staysInBrowser,
   WORKSPACE_TABLES,
   type PersonalEventRow,
   type TaskRow,
@@ -63,7 +66,12 @@ import {
   toSavedCalendars,
   toSubjectRules,
 } from "./workspaceView"
-import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
+import {
+  type ItemChange,
+  undoWork,
+  writeWorkspace,
+  type WorkspaceWork,
+} from "./workspaceWriter"
 
 // The student's workspace, of this browser or of an account (`modules/sync`).
 // The rows are in a database; this store is the copy the screens read. Nothing
@@ -85,6 +93,8 @@ export type WorkspaceStore = WorkspaceState & {
   outdated: boolean
   /** The last edit that was not saved; a new object each time. */
   failure: { reason: SaveFailure } | null
+  /** The last edit that no account can take; a new object each time. */
+  keptHere: object | null
   /** What the previous version of the page saved could not all be brought in. */
   importFailed: boolean
   /** The rows cannot be read again: the screens show what was there before. */
@@ -99,6 +109,7 @@ const INITIAL: WorkspaceStore = {
   storage: "saved",
   outdated: false,
   failure: null,
+  keptHere: null,
   importFailed: false,
   readFailed: false,
 }
@@ -254,26 +265,46 @@ async function importOldBlock(backend: WorkspaceBackend): Promise<unknown> {
 
 export const markOutdated = () => setState({ outdated: true })
 
+let accountSession: typeof AccountSession | null = null
+
 /** The account kept in this browser, null when it has none. */
-async function openAccountBackend(): Promise<WorkspaceBackend | null> {
-  const { resumeAccount } = await import("../../sync/session/accountSession")
-  return resumeAccount()
+async function openAccountBackend(options?: { isInterrupted: boolean }) {
+  accountSession ??= await import("../../sync/session/accountSession")
+  return accountSession.resumeAccount(options)
+}
+
+/** The workspace without an account; null when one has it. */
+async function openOwnBackend() {
+  const local = await openLocalDatabase(markOutdated)
+  // An outdated page cannot write, so it cannot ask either.
+  const given = await local.transaction(readGiven).catch(() => null)
+  if (!given) return local
+  local.close()
+  return null
 }
 
 /** Opens what this browser keeps: an account, or the workspace without one. */
 export async function openBackend(): Promise<WorkspaceBackend> {
   const keptIn = readAccountDatabase()
   try {
-    const account = readAccountMarker() && (await openAccountBackend())
-    return account || (await openLocalDatabase(markOutdated))
+    const shown =
+      (readAccountMarker() && (await openAccountBackend())) ||
+      (await openOwnBackend()) ||
+      // A page gives it to an account right now, or closed before the end.
+      (await openAccountBackend({ isInterrupted: true })) ||
+      (await openOwnBackend())
+    if (!shown) throw new GivenToAccountError()
+    return shown
   } catch (error) {
     reportStoreError("open", error)
     setState({ storage: "blocked" })
     const memory = createMemoryBackend()
     if (!keptIn) return memory
     // Never what this browser held before, in place of the account.
-    const leave = () => void switchWorkspace()
-    return { ...memory, account: { leavesNoTrace: true, keptIn, leave } }
+    const check = () => {
+      if (readAccountDatabase() !== keptIn) void switchWorkspace()
+    }
+    return { ...memory, account: { leavesNoTrace: true, check } }
   }
 }
 
@@ -305,9 +336,8 @@ function onOtherTab(key: string, callBack: () => void) {
 /** Follows a page that signs in or out in this browser. */
 function followAccount({ account }: WorkspaceBackend) {
   const check = () => {
-    if (readAccountDatabase() === (account?.keptIn ?? null)) return
-    if (account) account.leave()
-    else void switchWorkspace()
+    if (account) void account.check()
+    else if (readAccountDatabase()) void switchWorkspace()
   }
   const unfollow = onOtherTab(ACCOUNT_STORAGE_KEY, check)
   // A page that comes back as it was left heard nothing meanwhile.
@@ -442,6 +472,13 @@ export async function closeWorkspace() {
   setState(INITIAL, true)
 }
 
+/** Whether it marks a class that no account can know. */
+const staysHere = (change: ItemChange) =>
+  change.table === "classMarks" &&
+  change.type === "set" &&
+  staysInBrowser(change.key) &&
+  Object.values(change.after).some((value) => (value ?? null) !== null)
+
 /** An edit that is saved, and how to take that edit alone back. */
 export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
 
@@ -456,13 +493,22 @@ export async function saveEdit<R>(
   const { backend, turn } = await openWorkspace()
   try {
     const { value, changes } = await write(backend, work)
-    return { value, undo: undoIn(turn, undoWork(changes)) }
+    const takeBack = undoWork(changes)
+    if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
+    return {
+      value,
+      undo: async () => {
+        // Never into the workspace of somebody else.
+        if ((await openWorkspace()).turn === turn) await saveEdit(takeBack)
+      },
+    }
   } catch (error) {
-    if (
-      error instanceof edits.CalendarLimitError ||
-      error instanceof edits.CalendarChangedError
-    )
-      throw error
+    if (error instanceof edits.CalendarLimitError) throw error
+    if (error instanceof GivenToAccountError) {
+      // Another page signed in, and this one did not hear of it yet.
+      if ((await openWorkspace()).turn === turn) await switchWorkspace()
+      return saveEdit(work)
+    }
     const reason = failureOf(error)
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })

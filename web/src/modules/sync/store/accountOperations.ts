@@ -12,6 +12,7 @@ import {
   accountKeyOf,
   type AccountRows,
   type AccountTable,
+  type Ending,
   type LocalPart,
   RECORD_TABLES,
   recordKey,
@@ -32,11 +33,12 @@ type StateValues = {
   memory: SyncMemory
   download: Download
   setAside: SetAside
+  closed: Ending
 }
 
 export const stateOf = <K extends StateKey>(draft: AccountDraft, key: K) =>
   (draft.rowOf("state", key)?.value ?? null) as StateValues[K] | null
-const setState = <K extends StateKey>(
+export const setState = <K extends StateKey>(
   { write }: AccountDraft,
   key: K,
   value: StateValues[K] | null,
@@ -75,6 +77,23 @@ const TABLES_OF = {
   offers: ["offers"],
   setAside: ["aside"],
 } as const satisfies Record<StoredPart, readonly AccountTable[]>
+
+const isWholeErase = (operation: SyncOperation) =>
+  operation.do === "erase" &&
+  Object.keys(TABLES_OF).every((part) =>
+    operation.parts.includes(part as StoredPart),
+  )
+
+/**
+ * How the account ends when these operations sign it out. The engine compared
+ * the revision before them: an edit saved after them would be in no warning.
+ */
+export const endingOf = (operations: readonly SyncOperation[]): Ending | null =>
+  operations.some((operation) => operation.do === "putBack")
+    ? "putBack"
+    : operations.some(isWholeErase)
+      ? "erase"
+      : null
 
 /** Runs the operations of one list, in order. */
 export function openOperations(draft: AccountDraft) {

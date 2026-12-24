@@ -110,7 +110,7 @@ test.describe("one tab sends at a time", () => {
     await first.evaluate(
       () =>
         new Promise<void>((started) => {
-          void window.accountPage.send(() => {
+          void window.accountPage.withLock("test", 45_000, () => {
             started()
             return new Promise(() => {})
           })
@@ -118,7 +118,7 @@ test.describe("one tab sends at a time", () => {
     )
     await second.evaluate(() => {
       void window.accountPage
-        .send(() => Promise.resolve())
+        .withLock("test", 45_000, () => Promise.resolve())
         .then(() => (window.kept.sent = true))
     })
     const hasSent = () => second.evaluate(() => window.kept.sent ?? false)
@@ -320,26 +320,35 @@ test.describe("a sign-out", () => {
     await expect
       .poll(() => shown(asleep))
       .toMatchObject({ left: "signedOut", keeps: null })
-    // Its late edit is refused, or lands in the empty page.
-    expect(["", "Late"]).toContain((await shown(asleep)).calendars.join())
+    expect((await shown(asleep)).calendars).toEqual([])
     expect((await shown(page)).calendars).toEqual(["Second"])
     const left = await storageOf(page)
     expect(left).toContain("Second")
     expect(left).not.toMatch(/First|Late/)
   })
 
-  test("the session of another student empties the tab, and erases nothing", async ({
+  test("the session of another student closes the account until its owner is back", async ({
     page,
+    context,
   }) => {
     await visit(page)
     await signIn(page)
-    const before = await storageOf(page)
     await page.evaluate(() => window.accountPage.sync())
     expect(await shown(page)).toMatchObject({
       calendars: [],
       left: "otherAccount",
     })
-    expect(await storageOf(page)).toBe(before)
+    await page.evaluate(() => window.accountPage.closeLeft())
+    for (const tab of [page, await newTab(context)])
+      expect(await shown(tab)).toMatchObject({ calendars: [], keeps: null })
+    const signInAs = (person: string) =>
+      page.evaluate((who) => window.accountPage.signIn(true, who), person)
+    await signInAs("another student")
+    expect((await shown(page)).calendars).toEqual([])
+    await signInAs("student")
+    expect((await shown(page)).calendars).toEqual(["Mine"])
+    const { queue } = await page.evaluate(() => window.accountPage.read())
+    expect(queue).toHaveLength(1)
   })
 })
 

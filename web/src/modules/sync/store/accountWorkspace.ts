@@ -133,6 +133,52 @@ async function queue(
   }
 }
 
+const MARK_CHOICES = ["exam", "hidden"]
+
+/**
+ * Gives each mark that no account can take a refused creation, which is never
+ * sent: it then counts among what a sign-out would lose.
+ */
+export async function noteUnsendable(
+  draft: AccountDraft,
+  { now, newId }: EditContext,
+) {
+  const memory = stateOf(draft, "memory")
+  if (!memory || memory.status === "deleted") return
+  await draft.load("classMark")
+  await draft.load("queue")
+  const noted = new Map(
+    queueOf(draft)
+      .filter(isOfThisBrowser)
+      .map((row) => [row.record, row]),
+  )
+  const { run } = openOperations(draft)
+  for (const mark of draft.rowsOf("classMark").filter(isOfThisBrowser)) {
+    const { kind, record } = mark
+    const fields = MARK_CHOICES.filter(
+      (name) => (mark.fields[name] ?? null) !== null,
+    )
+    const row = noted.get(record)
+    if (fields.length === 0) continue
+    noted.delete(record)
+    if (row && isSame(row.fields, fields)) continue
+    const refused = {
+      id: row?.id ?? newId(),
+      kind,
+      record,
+      action: "create",
+      fields,
+      at: now(),
+      seen: memory.position,
+      replaces: [],
+      accepted: null,
+      refused: [{ field: null, reason: "too_long" }],
+    } as const
+    await run({ do: "queue", row: refused })
+  }
+  await run({ do: "unqueue", ids: [...noted.values()].map(({ id }) => id) })
+}
+
 /** Removes an item, if the account lets one go. An event goes with its tasks. */
 async function removeItem(
   draft: AccountDraft,
@@ -259,6 +305,7 @@ export async function saveWorkspace(
       if (!isRemoved(task?.owner)) await removeItem(draft, context, table, key)
     }
   }
-  if (RECORD_TABLES.some((table) => draft.writes.has(table)))
-    bumpRevision(draft)
+  if (!RECORD_TABLES.some((table) => draft.writes.has(table))) return
+  await noteUnsendable(draft, context)
+  bumpRevision(draft)
 }

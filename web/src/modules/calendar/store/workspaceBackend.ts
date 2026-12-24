@@ -58,10 +58,11 @@ export type WorkspaceBackend = Backend<WorkspaceRows> & {
   account?: {
     /** Nothing may be written in this browser, preferences included. */
     leavesNoTrace: boolean
-    /** The database of the account kept in this browser when it was opened. */
-    keptIn: string | null
-    /** Called when another page signed out: this one shows nothing more. */
-    leave: () => void
+    /**
+     * Called when another page changed the account of this browser, and when
+     * this one wakes: it shows nothing more once its own account is over.
+     */
+    check: () => unknown
   }
 }
 

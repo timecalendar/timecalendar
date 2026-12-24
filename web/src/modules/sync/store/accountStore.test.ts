@@ -131,7 +131,7 @@ const screen = ({
   workspace,
 }: Pick<AccountStore, "workspace">): WorkspaceBackend => ({
   ...workspace,
-  account: { leavesNoTrace: false, keptIn: null, leave: fail },
+  account: { leavesNoTrace: false, check: () => {} },
 })
 const put = (record: LocalRecord) => ({ do: "put" as const, ...record })
 
@@ -509,7 +509,12 @@ describe("a mark on a class", () => {
       tx.set("classMarks", mark.key, { exam: "forced" }, mark),
     )
     await apply({ do: "remember", memory: { ...JOINED, position: 13 } })
-    expect(await marksIn(one)).toEqual({ records: [], queue: [] })
+    const { records, queue } = await marksIn(one)
+    expect(records).toEqual([])
+    // A refused edit is never sent, and counts in the warning of a sign-out.
+    expect(queue).toMatchObject([
+      { action: "create", refused: [{ field: null, reason: "too_long" }] },
+    ])
     expect(
       await one.workspace.transaction(({ all }) => all("classMarks")),
     ).toEqual([{ ...mark, exam: "forced" }])

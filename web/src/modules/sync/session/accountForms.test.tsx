@@ -13,6 +13,7 @@ import {
 } from "../../calendar/store/calendarStore"
 import { engine } from "../engine"
 import { JOINED } from "../testing/memory"
+import { installBrowserLocks } from "../testing/browserLocks"
 import { queueEdit } from "../testing/queueEdit"
 import { openAccount, useAccountSession } from "./accountSession"
 
@@ -33,10 +34,11 @@ function Page({ eventId }: { eventId: string }) {
 afterEach(closeWorkspace)
 
 it("keeps what is typed in the form of an event when the account sends another version", async () => {
+  installBrowserLocks()
   engine.queueEdit = queueEdit
   await openWorkspace()
-  await openAccount({ keep: true })
-  const storage = useAccountSession.getState().storage!
+  await openAccount({ keep: true, person: "student" })
+  const storage = useAccountSession.getState().account!.storage
   const event = await workspaceActions.addPersonalEvent({
     title: "Dentiste",
     color: "#E91E63",

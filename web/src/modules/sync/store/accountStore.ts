@@ -17,15 +17,18 @@ import {
   type AccountDraft,
   bumpRevision,
   clearTables,
+  endingOf,
   forgetTimetables,
   openAccountDraft,
   openOperations,
   queueOf,
+  setState,
   stateOf,
 } from "./accountOperations"
 import {
   ACCOUNT_TABLES,
   type AccountRows,
+  type Ending,
   RECORD_TABLES,
   isOfThisBrowser,
   recordKey,
@@ -33,7 +36,9 @@ import {
   toRecord,
 } from "./accountRows"
 import {
+  type EditContext,
   isSupport,
+  noteUnsendable,
   readWorkspace,
   rowsForScreens,
   saveWorkspace,
@@ -54,13 +59,26 @@ export type AccountStore = {
   workspace: Backend<WorkspaceRows>
   /** Fills an empty store. The account is there once this is saved. */
   begin: (writes: TableWrites) => Promise<void>
-  /** Whether the account is still in these rows. */
-  isThere: () => Promise<boolean>
-  /** What to give back to this browser; null once the account was joined. */
-  readUnjoined: () => Promise<TableWrites | null>
+  /** Whether these rows can be shown, or how the account ended here. */
+  readStatus: () => Promise<AccountStatus>
+  /**
+   * Ends the account here: from this transaction on, no tab edits it. `rows` is
+   * what to give back to this browser, null when it has nothing newer. To hold
+   * an account that was never joined is to put back what it was given.
+   */
+  end: (how: Ending) => Promise<{ status: AccountStatus; rows: Rows | null }>
+  /** The owner of an account on hold is back. */
+  resume: () => Promise<void>
+  /** Erases the copy set aside once it is too old, with `before` in any case. */
+  forgetAside: (options: { before: boolean }) => Promise<void>
   /** Empties every table. Nothing can be written after it, from any tab. */
   clear: () => Promise<void>
+  /** This page is done with it: what it still has under way finds nothing. */
+  close: () => void
 }
+/** `gone` when its rows were erased, or never came. */
+export type AccountStatus = "open" | "gone" | Ending
+type Rows = TableWrites
 
 export type AccountStoreOptions = {
   keeps: SyncStorage["keeps"]
@@ -70,6 +88,10 @@ export type AccountStoreOptions = {
   /** Another tab signed out, and this one did not hear of it. */
   onGone?: () => void
 }
+
+const ASIDE_DAYS = 30
+export const isAsideTooOld = (since: string, now: string) =>
+  !(Date.parse(now) - Date.parse(since) < ASIDE_DAYS * 24 * 60 * 60 * 1000)
 
 /** What `read` says once the account is gone: no write can be based on it. */
 const GONE: Snapshot = {
@@ -82,15 +104,22 @@ const GONE: Snapshot = {
   setAside: null,
 }
 
+type Draft = [draft: AccountDraft, save: () => Promise<void>]
 /** Runs `work` while the account is there; `ifGone` takes its place otherwise. */
 type Transaction = <R>(
-  work: (draft: AccountDraft, save: () => Promise<void>) => Promise<R>,
+  work: (...draft: Draft) => Promise<R>,
   ifGone: () => R,
 ) => Promise<R>
+
+const statusOf = (draft: AccountDraft): AccountStatus =>
+  stateOf(draft, "revision") === null
+    ? "gone"
+    : (stateOf(draft, "closed") ?? "open")
 
 function openStorage(
   transaction: Transaction,
   keeps: SyncStorage["keeps"],
+  context: EditContext,
 ): SyncStorage {
   const apply = (
     operations: Parameters<SyncStorage["apply"]>[0],
@@ -106,6 +135,9 @@ function openStorage(
         for (const operation of operations) await run(operation)
         forgetTimetables(draft, before)
         if (!withTimetables) await clearTables(draft, ["timetables"])
+        await noteUnsendable(draft, context)
+        const ending = stateOf(draft, "memory") ? null : endingOf(operations)
+        if (ending) setState(draft, "closed", ending)
         bumpRevision(draft)
         await save()
         return "applied"
@@ -134,7 +166,10 @@ function openStorage(
             revision: stateOf(draft, "revision")!,
             memory: stateOf(draft, "memory"),
             queue: queueOf(draft).map(({ order: _, ...row }) => row),
-            records: found.filter((row) => !isOfThisBrowser(row)).map(toRecord),
+            // The account has no such item: only its own row asks for one.
+            records: found
+              .filter((row) => records !== "all" || !isOfThisBrowser(row))
+              .map(toRecord),
             download: stateOf(draft, "download"),
             offers: draft.rowsOf("offers").map(({ offer }) => offer),
             setAside: stateOf(draft, "setAside"),
@@ -172,23 +207,43 @@ export function createAccountStore(
   }: AccountStoreOptions,
 ): AccountStore {
   const context = { queueEdit, now, newId }
-  const transaction: Transaction = async (work, ifGone) => {
-    const result = await rows.transaction(async (tables) => {
+  let isClosed = false
+  const withState = <R>(work: (...draft: Draft) => Promise<R>) =>
+    rows.transaction(async (tables) => {
       const draft = openAccountDraft(tables)
       await draft.load("state")
-      if (stateOf(draft, "revision") === null) return null
-      return { value: await work(draft, () => tables.save(draft.writes)) }
+      return work(draft, () => tables.save(draft.writes))
     })
-    if (result) return result.value
-    onGone()
-    return ifGone()
+  /** The engine still reads what it ended itself, never what another one did. */
+  const whileThere =
+    (isThere: (status: AccountStatus) => boolean): Transaction =>
+    async (work, ifGone) => {
+      if (isClosed) return ifGone()
+      const result = await withState(async (draft, save) =>
+        isThere(statusOf(draft)) ? { value: await work(draft, save) } : null,
+      ).catch((error: unknown) => {
+        // Closed in the middle: nothing of it was saved.
+        if (isClosed) return null
+        throw error
+      })
+      if (result) return result.value
+      onGone()
+      return ifGone()
+    }
+  const forEngine = whileThere(
+    (status) => status !== "gone" && status !== "hold",
+  )
+  const forScreens = whileThere((status) => status === "open")
+  const close = () => {
+    isClosed = true
+    rows.close()
   }
 
   return {
-    storage: openStorage(transaction, keeps),
+    storage: openStorage(forEngine, keeps, context),
     workspace: {
       transaction: (work) =>
-        transaction(
+        forScreens(
           (draft, save) =>
             work({
               all: (table) => readWorkspace(draft, table),
@@ -207,7 +262,7 @@ export function createAccountStore(
           (found) => onRows(rowsForScreens(table, found)),
           onError,
         ),
-      close: rows.close,
+      close,
     },
     begin: async (writes) => {
       const begin = (given: TableWrites) =>
@@ -225,34 +280,51 @@ export function createAccountStore(
         )
       })
     },
-    isThere: () =>
-      rows.transaction(async (tables) => {
-        const draft = openAccountDraft(tables)
-        await draft.load("state")
-        return stateOf(draft, "revision") !== null
+    readStatus: () => withState((draft) => Promise.resolve(statusOf(draft))),
+    end: (how) =>
+      withState(async (draft, save) => {
+        const before = statusOf(draft)
+        if (before === "gone") return { status: before, rows: null }
+        const isJoined = stateOf(draft, "memory") !== null
+        const isEnding = before === "erase" || before === "putBack"
+        let status = how
+        if (how === "hold" && isEnding) status = before
+        else if (how === "hold" && !isJoined) status = "putBack"
+        setState(draft, "closed", status)
+        await save()
+        if (status !== "putBack" || isJoined) return { status, rows: null }
+        const unjoined: TableWrites = new Map()
+        for (const table of WORKSPACE_TABLES) {
+          const found = await readWorkspace(draft, table)
+          unjoined.set(
+            table,
+            new Map(found.map((row) => [keyOf(table, row), row])),
+          )
+        }
+        return { status, rows: unjoined }
       }),
-    readUnjoined: () =>
-      transaction(
-        async (draft) => {
-          if (stateOf(draft, "memory")) return null
-          const writes: TableWrites = new Map()
-          for (const table of WORKSPACE_TABLES)
-            if (!isSupport(table)) {
-              const found = await readWorkspace(draft, table)
-              writes.set(
-                table,
-                new Map(found.map((row) => [keyOf(table, row), row])),
-              )
-            }
-          return writes
-        },
-        () => null,
-      ),
+    resume: () =>
+      withState((draft, save) => {
+        if (statusOf(draft) === "hold") setState(draft, "closed", null)
+        return save()
+      }),
+    forgetAside: ({ before }) =>
+      withState(async (draft, save) => {
+        const copy = stateOf(draft, "setAside")
+        if (copy && isAsideTooOld(copy.savedAt, now())) {
+          await clearTables(draft, ["aside"])
+          setState(draft, "setAside", null)
+          bumpRevision(draft)
+        }
+        // The history of the old block quotes what it held.
+        if (before) await clearTables(draft, ["meta"])
+        return save()
+      }),
     clear: () =>
-      rows.transaction(async (tables) => {
-        const draft = openAccountDraft(tables)
+      withState(async (draft, save) => {
         await clearTables(draft, ACCOUNT_TABLES)
-        await tables.save(draft.writes)
+        await save()
       }),
+    close,
   }
 }

@@ -15,7 +15,6 @@ import {
 import { engine } from "../src/modules/sync/engine"
 import {
   closeLeft,
-  leaveAccount,
   openAccount,
   useAccountSession,
 } from "../src/modules/sync/session/accountSession"
@@ -44,18 +43,19 @@ const network: SyncNetwork = {
   startAccount: nothing,
   matchCalendars: nothing,
 }
-const sender = createSender(network)
 
-const storage = () => {
-  const open = useAccountSession.getState().storage
+const account = () => {
+  const open = useAccountSession.getState().account
   if (!open) throw new Error("No account")
   return open
 }
+const storage = () => account().storage
 
 const accountPage = {
   open: () => openWorkspace().then(() => {}),
-  signIn: (keep: boolean) => openAccount({ keep }),
-  signOut: (before: "erase" | "putBack" = "erase") => leaveAccount({ before }),
+  signIn: (keep: boolean, person = "student") => openAccount({ keep, person }),
+  signOut: (before: "erase" | "putBack" = "erase") =>
+    account().leave({ before }),
   closeLeft,
   /** What the engine does once the account is joined. */
   join: async () => {
@@ -65,13 +65,13 @@ const accountPage = {
   /** What the page shows. */
   shown: () => {
     const { calendars, subjects, eventCache } = useWorkspaceStore.getState()
-    const { left, storage: open } = useAccountSession.getState()
+    const { left, account: open } = useAccountSession.getState()
     return {
       calendars: calendars.map(({ name }) => name),
       subjects: Object.values(subjects),
       timetables: Object.keys(eventCache).length,
       left,
-      keeps: open?.keeps ?? null,
+      keeps: open?.storage.keeps ?? null,
     }
   },
   addCalendar: async (name: string) => {
@@ -97,9 +97,10 @@ const accountPage = {
   },
   apply: (operations: SyncOperation[], revision: Snapshot["revision"]) =>
     storage().apply(operations, revision),
-  /** Runs `work` once no other page sends. */
-  send: sender.run,
-  sync: () => sender.run(() => sender.network.sync({} as never)),
+  sync: () => {
+    const sender = createSender(network, account())
+    return sender.run(() => sender.network.sync({} as never))
+  },
   withLock,
   storage: readBrowserStorage,
 }

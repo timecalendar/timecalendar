@@ -47,7 +47,7 @@ const openAccountBackend = async (): Promise<WorkspaceBackend> => {
     { keeps: "nothing", queueEdit },
   )
   await begin(new Map())
-  const account = { leavesNoTrace: true, keptIn: null, leave: () => {} }
+  const account = { leavesNoTrace: true, check: () => {} }
   return { ...workspace, account }
 }
 

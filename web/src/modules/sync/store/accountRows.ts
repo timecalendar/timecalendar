@@ -52,7 +52,20 @@ export type AccountRows = RecordTables & {
   timetables: TimetableRow
   meta: MetaRow
 }
-export type StateKey = "revision" | "memory" | "download" | "setAside"
+/** `closed` says how the account ends here: no screen can edit it any more. */
+export type StateKey =
+  | "revision"
+  | "memory"
+  | "download"
+  | "setAside"
+  | "closed"
+
+/**
+ * What becomes of an account that this browser no longer shows: `erase` with
+ * what was given to it, `putBack` to have again what was here before, or `hold`
+ * until its owner comes back, because somebody else signed in.
+ */
+export type Ending = "erase" | "putBack" | "hold"
 export type AccountTable = keyof AccountRows
 
 const KIND_TABLES = {
@@ -97,7 +110,7 @@ export const tableOf = (kind: string): RecordTable =>
 export const recordKey = ({ kind, record }: RecordRef) =>
   JSON.stringify([kind, record])
 
-/** Whether an item is never sent, nor shown to the engine. */
+/** Whether an item is never sent: no account can take its key. */
 export const isOfThisBrowser = ({ kind, record }: RecordRef) =>
   kind === "classMark" && staysInBrowser(record)
 
