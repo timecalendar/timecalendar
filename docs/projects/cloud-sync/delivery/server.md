@@ -11,17 +11,17 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
-| T20 | T50, T51 | building from `b0d4eeb9` | 1 | | | R2 |
+| T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
 | T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
 | T17 | T51, T53 | building from `a5b84a02` | 1 | | | R2 |
-| T21 | T50, T51 | waiting | | | | R2 |
+| T21 | T50, T51 | building from `61ee40937` | 1 | | | R2 |
 | T36 | T51 | waiting | | | | R8. Its platform part before its merge |
 | T54 | T19, T42, T16, T20, T21 | waiting. The half with the model follows T19 and T42 | | | | Its own, before the merge |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** as places become free, start T21, then T36, and the half of T54 with the model once T19 is merged. R2 reads the group when
-its six tickets are merged. T20 is second after T16 and puts the switch guard on `/v1/sync`.
+**Next action:** check T17 and T19 when they return, then start T36, and the half of T54 with the model once T19 is merged. R2 reads the group
+when its six tickets are merged. T21 must be merged before sync is switched on anywhere.
 
 ## Code only
 
@@ -77,6 +77,10 @@ the thread "Sign-in setup".
 - #782 (`436d1953c`): `GET /v1/account` answers during a pause and for a blocked account, because the website needs the id to delete (D11). Announced to Phone,
   Website and T19. T17: after the erasing transaction is committed, no refusal code; `410 ACCOUNT_DELETED` on a repeat means it is gone.
 - With the next pull request: `server/src/modules/feature-flag/README.md` line 80 also names the `k8s/timecalendar` chart, correct it.
+
+- From T20: `RETENTION_DELETED_ITEM_TEXTS_DAYS` (30) and `RETENTION_ACCEPTED_CHANGES_DAYS` (180) have safe values when absent.
+  `SYNC_CLEANUP_CRON` must be set before sync is switched on. T54 calls `SyncService.sync(account, body, now)`. A browser cannot read
+  `Retry-After` from our API, because CORS does not expose it: given to T21.
 
 ## Verdicts
 
