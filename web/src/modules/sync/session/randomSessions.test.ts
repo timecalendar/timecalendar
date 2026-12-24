@@ -394,8 +394,10 @@ function openModel(seed: number) {
         Date.now() - at >= SHORT_SESSION &&
         isPossible(({ who }) => who?.keep === false)
       if (isTooLate && !readSignedIn()) learn({ who: null })
-      // Else another page ended this account while this one was loading.
-      if (!isTooLate && new Set(possible).size === 1) wrong()
+      // Else another page ended this account while this one was loading, or did
+      // not finish it.
+      const isEnding = kept?.isUnsure || new Set(possible).size > 1
+      if (!isTooLate && !isEnding) wrong()
       page.sees = { kind: "empty" }
     } else if (shown.kind === "question") {
       const isRight = ({ who, kept: one }: Facts) =>
@@ -697,8 +699,11 @@ function openModel(seed: number) {
         log.push(`      loses ${own} and ${rest.unsent}`)
         // Another page can have joined since: it is the same account.
         const { kept } = facts
-        if (!isInMemory(page) && kept?.person === person && !of.includes(kept))
+        if (kept?.person === person && !of.includes(kept)) {
+          kept.isUnsure = true
+          kept.leftAt ??= Date.now()
           of.push(kept)
+        }
         const [ofPage, inBrowser] = [true, false].map((isOwn) =>
           of.filter((stay) => (stay.isInPage || !isInMemory(page)) === isOwn),
         )
@@ -778,7 +783,19 @@ function openModel(seed: number) {
       const gate = Promise.withResolvers<void>()
       const isLate = random() < 0.3
       const hold = isLate ? gate.promise : undefined
+      const { kept } = facts
+      const isDeleted =
+        kept?.person === personOf(page) && server.deleted.has(kept.person!)
+      // The page can fall asleep, or close, before it says that it is gone.
+      const untold = { of: isDeleted ? [kept] : [], counted: Infinity }
+      if (isDeleted) {
+        kept.isUnsure = true
+        losses.push(untold)
+      }
       const answered = page.tab.ask(hold).then((said) => {
+        if (isDeleted) losses.splice(losses.indexOf(untold), 1)
+        if (isDeleted && view(page).kind === "account")
+          kept.isUnsure = isUnderWay(kept)
         log.push(`      ${page.name} hears ${said}`)
         const shown = view(page)
         const isHeard = page.sees === sees && shown.kind === "empty"

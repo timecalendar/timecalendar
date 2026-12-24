@@ -149,7 +149,8 @@ export async function startSite() {
       return { email, person: getPerson(`${KEYCLOAK_URL}/realms/${realm}`, id) }
     },
     stop: async () => {
-      app.kill()
+      // It waits for its open connections with a gentler signal, and stays.
+      app.kill("SIGKILL")
       https.server.closeAllConnections()
       https.server.close()
       wayToRedis.close()

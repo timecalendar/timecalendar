@@ -22,6 +22,10 @@ export const ACCOUNT_STORAGE_KEY = "tc_web_account_v1"
 export const hasAccountSignal = () =>
   Boolean(readBrowserText(ACCOUNT_STORAGE_KEY))
 
+/** Throws when the browser cannot tell. */
+export const isSureOfNoSignal = () =>
+  !window.localStorage.getItem(ACCOUNT_STORAGE_KEY)
+
 /**
  * Written before anything of an account is. Each time it changes, the other
  * pages look again. Throws when the browser cannot save it.

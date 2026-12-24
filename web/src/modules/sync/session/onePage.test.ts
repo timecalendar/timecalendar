@@ -408,6 +408,26 @@ describe("a sign-out", () => {
     expect(await kept.note("Maths", "Late")).toBeNull()
   })
 
+  it.each([true, false])(
+    "ends at once an account that nobody joined yet, box ticked: %s",
+    async (keep) => {
+      const [old, tab] = [await open(), await open()]
+      await old.signIn("A", keep)
+      await tab.signIn("A")
+      const { readRest, endRest, leave } = old.account()!
+      expect(await endRest(await readRest())).toBeNull()
+      // The page that signs out sleeps here. No other one can join any more.
+      wakeTabs()
+      await becomes(tab, "signedOut")
+      await tab.reload()
+      await tab.join()
+      expect(await tab.note("Algo", "Of the new account")).not.toBeNull()
+      await leave(() => Promise.resolve())
+      await tab.reload()
+      expect(await tab.notes()).toEqual(["Of the new account"])
+    },
+  )
+
   it("asks again when another page came since, or cannot be known", async () => {
     const tab = await openJoined("A", false)
     const { readRest, endRest } = tab.account()!
@@ -451,6 +471,25 @@ describe("the account that this browser keeps", () => {
     inMemory.onStep(null)
     await kept.reload()
     expect(await kept.notes()).toEqual(["Kept"])
+  })
+
+  it("is never said to be removed by a page that can read nothing at all", async () => {
+    const kept = await openJoined("A")
+    const blocked = await open()
+    const read = vi.spyOn(Storage.prototype, "getItem")
+    read.mockImplementation(() => {
+      throw new DOMException("Blocked", "SecurityError")
+    })
+    refuse(blocked, isLocal)
+    await blocked.reload()
+    expect(blocked.storage().keeps).toBe("blocked")
+    await blocked.signOut()
+    expect(blocked.state().left).toMatchObject({ isCleaned: false })
+    read.mockRestore()
+    blocked.onStep(null)
+    await blocked.press()
+    await becomes(kept, "signedOut")
+    expect(shows(blocked)).toBe("local")
   })
 
   it("takes no edit once it is deleted, from any page", async () => {

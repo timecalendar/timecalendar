@@ -20,7 +20,12 @@ import {
   type AccountStore,
   isThere,
 } from "../store/accountStore"
-import { hasAccountSignal, readSignedIn, removeSignedIn } from "./accountMarker"
+import {
+  hasAccountSignal,
+  isSureOfNoSignal,
+  readSignedIn,
+  removeSignedIn,
+} from "./accountMarker"
 import {
   cleanUp,
   copyToGive,
@@ -240,7 +245,7 @@ function removalOf(
     await tellOthers(account.id)
     if (!inBrowser) {
       const found = await readKept().catch((error: unknown) => {
-        if (hasNoDatabase && !hasAccountSignal()) return null
+        if (hasNoDatabase && isSureOfNoSignal()) return null
         throw error
       })
       if (found?.person === account.person && found.since <= at)
@@ -354,10 +359,13 @@ async function present(
 
   const readRest = async (): Promise<Rest> => {
     try {
-      const theirs = kept ? null : await findTheirs(person)
-      const state = theirs?.isJoined ? theirs.state : undefined
+      const found = await findTheirs(person)
+      // The engine erases the account of this page, once it is joined.
+      const theirs = kept && found?.isJoined ? null : found
+      const state = theirs?.state
       return {
-        unsent: state?.unsent ?? 0,
+        // Nothing was added yet to an account that is not joined.
+        unsent: (theirs?.isJoined && state?.unsent) || 0,
         hasOtherTabs: state === null || (await hasOtherPages(person, id)),
         revision: state?.revision,
       }
