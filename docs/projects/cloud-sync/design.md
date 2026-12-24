@@ -400,7 +400,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Apple App ID capability, two Services IDs, one key | Apple sign-in and withdrawal | Apple console | Yes |
 | Apple private relay sender | Mail to hidden addresses | Apple console | Yes |
 | Amazon SES domain `mail.timecalendar.app`, sender `noreply@` | Verification and reset mail | Terraform. The SMTP key is made by hand | Yes |
-| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, role `read-token` of the client `broker` | Reading the fresh Apple token in order to withdraw it | Image and Terraform | No |
+| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, permission of the client `account-deletion` to read it, and its name in the audience of the students' access tokens | Reading the fresh Apple token in order to withdraw it | Image and Terraform | No |
 | The same Apple key, in the server's secret | Signing the withdrawal request to Apple | Sealed by a workflow | No |
 | Secret of the `account-deletion` client | Deleting the Keycloak user, ending other sessions | Sealed by a workflow, seen by nobody | No |
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
@@ -553,3 +553,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Design, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`

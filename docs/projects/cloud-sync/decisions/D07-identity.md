@@ -76,9 +76,13 @@ Google and Apple. Google always shows its account chooser.
 **Apple's access is withdrawn when an account is deleted.** Apple requires it. The student confirms
 once with Apple, which gives Keycloak a fresh Apple token. The server receives this second sign-in beside the present
 session, and refuses when the two are not the same person: on a shared tablet, Apple may answer for somebody else.
-It then reads the Apple token, withdraws it at Apple, and deletes the account. This needs `store_token` on the Apple
-provider, the role `read-token`, the feature `identity-brokering-api:v2`, and Apple's key on our server. If the student
-skips this or it fails, **the account is deleted anyway** and the screen gives Apple's manual steps.
+It then reads the Apple token, withdraws it at Apple, and deletes the account.
+
+This needs `store_token` on the Apple provider, the feature `identity-brokering-api:v2`, and Apple's key on our server.
+Keycloak gives the Apple token only to a confidential client that may read this provider and that the student's access token
+names in its audience. That client is `account-deletion`, so both interactive clients add it to the audience of every access
+token, beside `app`. Our API accepts a token only when `app` is in that list. It checks the token of the second sign-in in the
+same way, and reads the Apple token with that one. If the student skips this or it fails, **the account is deleted anyway** and the screen gives Apple's manual steps.
 
 ## Options considered
 
@@ -92,6 +96,8 @@ skips this or it fails, **the account is deleted anyway** and the screen gives A
 | Email link or code, no password | Easier on paper. The owner asked for a password, and school mail filters open or delay links |
 | Link accounts automatically by email | Lets whoever controls an address at one provider into the account of another |
 | Keep Apple's token for the life of the account | Reading it after one hour fails with the extension's open bug (issue 126). It would need our own fork of the extension |
+| Add the audience `account-deletion` only at the second sign-in, through an optional scope | Protects only when the secret of that client has leaked too, and its holder can already delete any login. One more scope in the realm and the two apps |
+| Read the Apple token with version 1 of Keycloak's route and the role `read-token` | Deprecated, and turned off as soon as version 2 is on |
 | Never withdraw Apple's access | Breaks a written requirement of Apple |
 
 ## Tradeoffs and consequences
@@ -116,3 +122,6 @@ skips this or it fails, **the account is deleted anyway** and the screen gives A
 - D07: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve`; mandate: "auto until the roadmap is approved";
   evidence `D07-identity.md` body sha256 `c62dd68c63ca`
+- D07, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor (Claude Opus 5.6
+  xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`, all edits applied;
+  mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
