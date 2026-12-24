@@ -90,6 +90,36 @@ No code enforces this; keep it true.
 - **Never commit** keystores, `.p8`/`.p12` files, service-account JSON, the match URL or passphrase, or xprem tokens. A local Play key goes in the gitignored repo-root `ci/keys/`. Secret names are in the two workflow files.
 - **Recovery inventory**, in the owner's password manager with a recovery owner: App Store Connect API key, match repository and passphrase, upload key, Play service account, xprem tokens.
 
+## Volunteers (owner-only)
+
+50 to 200 students try the version with accounts for two weeks, before everyone. When to invite them, and when to stop: [after delivery](../docs/projects/cloud-sync/roadmap.md#after-delivery). A volunteer's phone gets the store app itself, with real data, so the build is a **production-channel** one, never a preview one.
+
+Before both stores:
+
+1. Set `ACCOUNT_TEXTS_DATE`, then build: [published-texts.md](../docs/projects/cloud-sync/published-texts.md#before-setting-the-date). The date changes the build fingerprint, so a build made before it gets no more updates over the air.
+2. Follow [With the optional account](store/README.md#with-the-optional-account) for the forms. Google's Data safety form covers closed tests ([page](https://support.google.com/googleplay/android-developer/answer/10787469)).
+3. Submit the production build as usual. It lands in TestFlight and on the Play `internal` track.
+
+**iPhone and iPad: an external TestFlight group** ([invite external testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)).
+
+1. App Store Connect > the app > TestFlight. An internal group must exist first.
+2. Test Information: a beta description, a feedback address (hello@timecalendar.app), and the review account with the notes of `store/with-account/review-notes.md` ([page](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information)).
+3. Next to External Testing, add a group named `Volunteers`. Add the build, write What to Test, and submit it for review.
+4. Apple reviews the first build of a version in full. Later builds of the same version may not need it, so keep the version number during the two weeks.
+5. Once it is approved, create the public link of the group and set its tester limit to 200. Send the link to the volunteers, who install TestFlight first.
+6. A build works 90 days in TestFlight. Remove the group's link when the two weeks end.
+
+**Android: a closed test track** ([set up a closed test](https://support.google.com/googleplay/android-developer/answer/9845334)).
+
+1. Play Console > Test and release > Testing > Closed testing > Create track, named `volunteers`.
+2. Testers: an email list, or a Google Group that volunteers join themselves. Add hello@timecalendar.app for the feedback.
+3. Create a release on this track with the build that is already on `internal` (Add from library, [page](https://support.google.com/googleplay/android-developer/answer/9859348)), and send it for review. This stays inside the production lane, so rule 1 holds.
+4. When the release says Published, copy the opt-in link and send it. The link can take some hours to work. Each volunteer opens it, accepts, then installs or updates from Google Play.
+5. Somebody on the internal test leaves it before joining this one. Volunteers cannot leave a public review.
+6. For everyone, release the same build to production. A volunteer who stays on the track gets whichever version has the highest version code.
+
+To stop a test: expire the build in TestFlight, which stops new installs ([page](https://developer.apple.com/help/app-store-connect/test-a-beta-version/stop-testing-a-build/)), and pause the track in Play Console, which leaves the app on the phones without updates. To switch accounts off for everybody at once, use the switches of [D11](../docs/projects/cloud-sync/decisions/D11-restore-pause-versions.md), not a release.
+
 ## v4 cutover (owner-only)
 
 1. Capture and frame store screenshots, then enter the `store/` listings, privacy answers and graphics in both consoles (`store/README.md`).

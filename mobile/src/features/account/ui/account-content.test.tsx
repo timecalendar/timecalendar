@@ -1,0 +1,103 @@
+import { act, render } from "@testing-library/react-native"
+import type { SyncStatus } from "@timecalendar/client-core/sync"
+import {
+  createStandInClient,
+  IDENTITIES,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
+import { Text } from "react-native"
+
+import { AccountProvider, useAccount } from "@/features/account/data"
+import { stackToolbarMock } from "@/test-support/stack-toolbar"
+
+import { AccountContent } from "./account-content"
+import { accountPart, SIGNED_IN } from "./account-part"
+import { ACCOUNT_PARTS } from "./account-parts"
+
+jest.mock("expo-router", () => ({
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+afterEach(() => stackToolbarMock.reset())
+
+const ALWAYS_LAST = ["offeredTexts", "signOut", "otherDevices", "deleteAccount"]
+const RUNNING = ["identity", "lastSync", ...ALWAYS_LAST]
+const STOPPED = ["identity", "syncStopped", "lastSync", ...ALWAYS_LAST]
+
+it.each(
+  Object.entries({
+    signedOut: ["signedOut"],
+    joining: ["identity", "joining"],
+    upToDate: RUNNING,
+    waiting: RUNNING,
+    offline: STOPPED,
+    paused: STOPPED,
+    sessionEnded: STOPPED,
+    updateRequired: STOPPED,
+    notStarted: STOPPED,
+    itemsRefused: STOPPED,
+    accountDeleted: ["accountDeleted", "signedOut"],
+    // An old browser tab. A phone has one session only.
+    otherAccount: [],
+  } satisfies Record<SyncStatus, string[]>),
+)("orders the parts shown when %s", (status, ids) => {
+  const shown = ACCOUNT_PARTS.filter(({ states }) =>
+    states.includes(status as SyncStatus),
+  )
+  expect(shown.map(({ id }) => id)).toEqual(ids)
+})
+
+it("counts as signed in every state that has the details of the sync", () => {
+  const detailed = Object.values(STATES).filter((state) => "waiting" in state)
+  expect(detailed.map(({ status }) => status).sort()).toEqual(
+    [...SIGNED_IN].sort(),
+  )
+})
+
+it("shows a title and nothing else while the parts are empty", async () => {
+  const client = createStandInClient()
+  const view = await render(
+    <AccountProvider
+      value={{ client, identity: IDENTITIES.google, signIn: jest.fn() }}
+    >
+      <AccountContent />
+    </AccountProvider>,
+  )
+  expect(stackToolbarMock.screenOptions.title).toBe("Account and sync")
+  for (const state of Object.values(STATES)) {
+    await act(() => client.show({ state }))
+    expect(view.queryAllByText(/./)).toEqual([])
+  }
+})
+
+it("gives each part its state and the account, and follows the client", async () => {
+  function Waiting({ state }: { state: { waiting: number } }) {
+    const { identity } = useAccount()
+    return <Text>{`${identity?.address}: ${state.waiting}`}</Text>
+  }
+  const parts = [
+    accountPart("out", ["signedOut"], () => <Text>signed out</Text>),
+    accountPart("in", SIGNED_IN, Waiting),
+  ]
+  const client = createStandInClient()
+  const view = await render(
+    <AccountProvider
+      value={{ client, identity: IDENTITIES.google, signIn: jest.fn() }}
+    >
+      <AccountContent parts={parts} />
+    </AccountProvider>,
+  )
+  expect(view.getByText("signed out")).toBeOnTheScreen()
+
+  await act(() => client.show({ state: STATES.waiting }))
+  expect(view.queryByText("signed out")).toBeNull()
+  expect(view.getByText("lea.m@example.fr: 3")).toBeOnTheScreen()
+})
+
+it("is signed out where nobody gives an account", async () => {
+  function Status() {
+    return <Text>{useAccount().state.status}</Text>
+  }
+  const view = await render(<Status />)
+  expect(view.getByText("signedOut")).toBeOnTheScreen()
+})

@@ -366,6 +366,31 @@ export default function RootLayout() {
                 timecalendar-dev://user-calendars[/<id>]. */}
                     <Stack.Screen name="user-calendars" />
                     <Stack.Screen name="user-calendars/[id]" />
+                    {/* The account screen and its sheets. Every file of
+                src/app/account leaves for Home unless the account is offered
+                (accountRoute). A plain page there needs no line here. */}
+                    <Stack.Screen name="account/index" />
+                    <Stack.Screen
+                      name="account/joining"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
+                      name="account/sign-out"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
+                    <Stack.Screen
+                      name="account/delete"
+                      options={sheetRoute({
+                        detent: "large",
+                        android: "modal",
+                      })}
+                    />
                     {/* The dev-only import deep-link target (ADR 030) — a Stack sibling
                 of (tabs), the E2E seam that makes the app durably hold a seeded
                 calendar token so real synced data renders. Headerless (it self-

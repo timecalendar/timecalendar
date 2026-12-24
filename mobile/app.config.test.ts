@@ -1,4 +1,5 @@
 import plist from "@expo/plist"
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
@@ -7,7 +8,7 @@ import { promisify } from "node:util"
 
 import configure, {
   BLOCKED_ANDROID_PERMISSIONS,
-  IOS_PRIVACY_MANIFESTS,
+  iosPrivacyManifests,
 } from "./app.config"
 import firebaseJson from "./firebase.json"
 import releaseConfig from "./mobile-release.config.json"
@@ -333,7 +334,7 @@ describe("Store compliance configuration", () => {
       const config = resolveConfig(environment)
       const manifest = config.ios?.privacyManifests
 
-      expect(manifest).toBe(IOS_PRIVACY_MANIFESTS)
+      expect(manifest).toEqual(iosPrivacyManifests(accountTextsArePublic()))
       expect(manifest?.NSPrivacyTracking).toBe(false)
       expect(manifest?.NSPrivacyTrackingDomains).toEqual([])
 
@@ -356,8 +357,8 @@ describe("Store compliance configuration", () => {
     },
   )
 
-  it("declares exactly the data TimeCalendar collects, unlinked and untracked", () => {
-    const collected = IOS_PRIVACY_MANIFESTS.NSPrivacyCollectedDataTypes
+  it("declares exactly the data TimeCalendar collects without an account, unlinked and untracked", () => {
+    const collected = iosPrivacyManifests(false).NSPrivacyCollectedDataTypes
 
     expect(
       Object.fromEntries(
@@ -387,6 +388,23 @@ describe("Store compliance configuration", () => {
       expect(entry.NSPrivacyCollectedDataTypeLinked).toBe(false)
       expect(entry.NSPrivacyCollectedDataTypeTracking).toBe(false)
     }
+  })
+
+  it("adds and links what the optional account holds, still untracked", () => {
+    const collected = iosPrivacyManifests(true).NSPrivacyCollectedDataTypes
+
+    expect(
+      collected
+        .filter((entry) => entry.NSPrivacyCollectedDataTypeLinked)
+        .map((entry) => entry.NSPrivacyCollectedDataType),
+    ).toEqual([
+      "NSPrivacyCollectedDataTypeEmailAddress",
+      "NSPrivacyCollectedDataTypeUserID",
+      "NSPrivacyCollectedDataTypeOtherUserContent",
+    ])
+    expect(
+      collected.filter((entry) => entry.NSPrivacyCollectedDataTypeTracking),
+    ).toEqual([])
   })
 
   it("disables Firebase Messaging auto-init until permission is granted and strips AD_ID", () => {
@@ -595,6 +613,7 @@ describe("Store compliance configuration", () => {
       "*.tsbuildinfo",
       "store/",
       "perf/",
+      "../client-core/**",
     ])
   })
 
