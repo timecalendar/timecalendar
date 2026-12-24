@@ -299,7 +299,7 @@ describe("something was written after the question, and nothing new is lost", ()
   it("stops after three tries when the phone writes at each one", async () => {
     const { client } = await open({ offers: OFFERS })
     const list = await client.prepareSignOut()
-    let { revision } = list
+    let revision = 100
     const signOut = jest.spyOn(client, "signOut").mockImplementation(() =>
       Promise.resolve({
         step: "ask",
