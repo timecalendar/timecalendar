@@ -6,11 +6,11 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | six repairs done and read at `befa0500`. Takes in #752 (one generator for the web client) | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
+| T51 | none | six repairs done and read at `befa0500`. Took in #752 (one generator for the web client) at `23ed9a3d`, checks running | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
 | T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
 | `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
-| T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | on `main` | R2 |
+| T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
 | T16 | T51, T53 | waiting | | | | R2 |
 | T17 | T51, T53 | waiting | | | | R2 |
@@ -75,6 +75,8 @@ the thread "Sign-in setup".
 - T16: look at `closed_account` again after inserting an account, because a deletion can happen at the same moment. The configuration answer
   depends on the version header and is cached: send `Vary`. When the login server is down, answer 503 without a code of ours: the device tries later.
 - T16 and T17: starting and deleting an account wait for each other by login, also when no account row exists yet, and look again after the lock.
+- T20 and T21: a calendar in `/v1/sync` is a `CalendarOnServer`, where `schoolId` can be null. Never send null through `CalendarForPublic`: the
+  installed Flutter app reads that field as never null, and the routes of today leave it out.
 - T20: the number of full downloads counts only what the server sees by itself (position 0, other epoch, difference of count). The document can say which
   names come with each status of a result.
 - T54, from T42: the result of the comparison holds `offer` and `dropOffer`, and `doNotAdd` erases the offers. The engine does not create them a
