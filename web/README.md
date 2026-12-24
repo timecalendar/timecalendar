@@ -202,6 +202,8 @@ of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
 - When the account leaves this browser (sign-out here or in another tab, somebody
   else's session, deletion), `AccountProvider` renders `AccountGone` in place of
   the calendar, so nothing of it stays mounted, until `session.left.close()`.
+  Closing can leave the page empty, while some data is not removed or our server
+  does not answer: `left` stays, and the page says why, with a button to try again.
 - One browser keeps one account. While `session.question` is set, because somebody
   else has just signed in, `KeptAccountPage` takes the place of the calendar. It
   must show nothing of the first person, not even the name of a calendar.

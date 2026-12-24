@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useAction } from "../business/useAction"
 import { useAccount } from "../data/accountContext"
 import { AccountGonePageUI, type Gone } from "./AccountGonePageUI"
@@ -6,6 +7,7 @@ import { AccountGonePageUI, type Gone } from "./AccountGonePageUI"
 export function AccountGone() {
   const { session, deleting } = useAccount()
   const { isRunning, run } = useAction()
+  const [isStuck, setIsStuck] = useState(false)
   const { deletion } = deleting
   const left = session.left.get()
 
@@ -17,11 +19,22 @@ export function AccountGone() {
   const gone = readGone()
   if (!gone) return null
 
+  const closeLeft = async () => {
+    setIsStuck(false)
+    try {
+      await session.left.close()
+    } catch (error) {
+      if (!session.left.get()) throw error
+    }
+    // The session keeps the page empty: it cannot show what is in this browser.
+    setIsStuck(session.left.get() !== null)
+  }
   return (
     <AccountGonePageUI
       gone={gone}
       isRunning={isRunning}
-      onClose={() => void run(deletion ? deleting.close : session.left.close)}
+      isStuck={isStuck}
+      onClose={() => void run(deletion ? deleting.close : closeLeft)}
       onRetry={() =>
         void (deletion ? deleting.retry() : run(session.left.clean))
       }

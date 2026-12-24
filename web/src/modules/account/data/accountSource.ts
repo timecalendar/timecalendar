@@ -3,7 +3,11 @@ import type {
   SignInIdentity,
   SyncClient,
 } from "@timecalendar/client-core/sync"
-import type { LeftBecause } from "@/modules/sync/session/accountSession"
+import type {
+  KeptAccountQuestion as KeptAccount,
+  Left,
+  OpenAccount,
+} from "@/modules/sync/session/accountSession"
 
 export type SignInMethod = SignInIdentity["method"]
 
@@ -22,39 +26,9 @@ export type Live<T> = {
   readonly subscribe: (listener: () => void) => () => void
 }
 
-/** Why this page is empty. `lost` counts the edits that only this tab had. */
-export type Left =
-  | {
-      readonly because: Extract<LeftBecause, "signedOut">
-      readonly lost: number
-      /** False while some data may still be in this browser. */
-      readonly isCleaned: boolean
-    }
-  | {
-      readonly because: Extract<LeftBecause, "otherAccount">
-      readonly lost: number
-    }
-
-export type KeptAccountAnswer =
-  /** The question is over: the session takes it away. */
-  | { readonly status: "done" }
-  /** Nothing changed. */
-  | { readonly status: "failed" }
-  /** Nothing was removed: the number is not the confirmed one any more. */
-  | { readonly status: "ask"; readonly unsent: number | null }
-  /** The removal stopped halfway. The same button goes on with it. */
-  | { readonly status: "notCleaned" }
-
-/** This browser keeps the data of somebody else than the person signed in. */
-export type KeptAccountQuestion = {
-  /** Who has just signed in. Nothing here says whose data is kept. */
+/** The question of the session, with who has just signed in. */
+export type KeptAccountQuestion = KeptAccount & {
   readonly identity: SignInIdentity
-  /** The edits that are not in the other account, null when not known. */
-  readonly unsent: number | null
-  /** Ends the new session. */
-  readonly onCancel: () => Promise<KeptAccountAnswer>
-  /** Removes the data. `confirmed` is the number that the student has read. */
-  readonly onRemove: (confirmed: number | null) => Promise<KeptAccountAnswer>
 }
 
 /** What the session of the website gives, next to the client of the sync. */
@@ -75,9 +49,10 @@ export type AccountSession = {
   /**
    * Why this page is empty, from `useAccountSession`: signed out, here or in
    * another tab, or somebody else signed in. A page then takes the place of the
-   * calendar. `clean` tries again to remove what is still here. `close` comes
-   * when the student has read it: the calendar shows what this browser has
-   * without the account.
+   * calendar. `clean` tries again to remove what is still here (`cleanLeft`).
+   * `close` comes when the student has read it (`closeLeft`): the calendar shows
+   * what this browser has. The page may have to stay empty: `left` then stays
+   * too, and the screen says so.
    */
   readonly left: Live<Left | null> & {
     readonly clean: () => Promise<void>
@@ -89,7 +64,7 @@ export type AccountSession = {
    */
   readonly question: Live<KeptAccountQuestion | null>
   /** Whether a sign-out empties other tabs, which keep nothing themselves. */
-  readonly hasOtherTabs: () => Promise<boolean>
+  readonly hasOtherTabs: OpenAccount["hasOtherTabs"]
   /**
    * The address of a link: the content policy lets no form lead to another
    * site. `stay` is the box "Stay signed in on this computer".

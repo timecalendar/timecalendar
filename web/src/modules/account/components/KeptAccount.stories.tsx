@@ -1,10 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
-import type {
-  KeptAccountAnswer,
-  KeptAccountQuestion,
-} from "../data/accountSource"
+import type { KeptAccountAnswer } from "@/modules/sync/session/accountSession"
+import type { KeptAccountQuestion } from "../data/accountSource"
 import {
   AccountStory,
   checkLayout,
@@ -57,7 +55,7 @@ export const LosesUnknownPhone = onPhone(LosesUnknown)
 /** Another tab changed something meanwhile: nothing was removed. */
 export const AsksAgain: Story = {
   args: {
-    ...asks({ onRemove: answers({ status: "ask", unsent: 2 }) }),
+    ...asks({ remove: answers({ status: "ask", unsent: 2 }) }),
     path: REMOVE,
   },
   play: async (context) => {
@@ -72,7 +70,7 @@ export const AsksAgain: Story = {
 export const AsksAgainEnglishDark = inEnglishDark(AsksAgain)
 
 export const Removing: Story = {
-  args: { ...asks({ unsent: 3, onRemove: never }), path: ANYWAY },
+  args: { ...asks({ unsent: 3, remove: never }), path: ANYWAY },
   play: async (context) => {
     await playPath(context)
     for (const button of screen.getAllByRole("button"))
@@ -82,7 +80,7 @@ export const Removing: Story = {
 export const RemovingEnglishDark = inEnglishDark(Removing)
 
 export const Cancelling: Story = {
-  args: { ...asks({ onCancel: never }), path: ["cancel"] },
+  args: { ...asks({ cancel: never }), path: ["cancel"] },
   play: Removing.play,
 }
 export const CancellingEnglishDark = inEnglishDark(Cancelling)
@@ -94,7 +92,7 @@ const playProblem: Story["play"] = async (context) => {
 }
 
 export const Failed: Story = {
-  args: { ...asks({ onRemove: answers({ status: "failed" }) }), path: REMOVE },
+  args: { ...asks({ remove: answers({ status: "failed" }) }), path: REMOVE },
   play: playProblem,
 }
 export const FailedEnglishDark = inEnglishDark(Failed)
@@ -103,7 +101,7 @@ export const FailedPhone = onPhone(Failed)
 /** The removal stopped halfway. */
 export const NotCleaned: Story = {
   args: {
-    ...asks({ unsent: 3, onRemove: answers({ status: "notCleaned" }) }),
+    ...asks({ unsent: 3, remove: answers({ status: "notCleaned" }) }),
     path: ANYWAY,
   },
   play: playProblem,

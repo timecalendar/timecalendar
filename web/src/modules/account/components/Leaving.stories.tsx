@@ -159,6 +159,16 @@ export const SignOutUnfinished: Story = {
 export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
 export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
 
+/** The page cannot show the calendar yet: it says so, and the button tries again. */
+export const SignedOutStays: Story = {
+  args: {
+    ...SignedOutOfGoogle.args,
+    path: [...SIGN_OUT, "signOut.open", "joining.finish"],
+    page: { canClose: false },
+  },
+}
+export const SignedOutStaysEnglishDark = inEnglishDark(SignedOutStays)
+
 /** Somebody else signed in from another tab: this one shows nothing more. */
 export const OtherAccount: Story = {
   args: { scene: { state: { status: "otherAccount" } }, path: [] },
@@ -172,6 +182,17 @@ export const OtherAccountLosesHere: Story = {
 export const OtherAccountLosesHereEnglishDark = inEnglishDark(
   OtherAccountLosesHere,
 )
+
+/** Our server does not say who is signed in: there is nothing to show yet. */
+export const OtherAccountStays: Story = {
+  args: {
+    ...OtherAccount.args,
+    path: ["common:navigation.openCalendar"],
+    page: { canClose: false },
+  },
+}
+export const OtherAccountStaysEnglishDark = inEnglishDark(OtherAccountStays)
+export const OtherAccountStaysPhone = onPhone(OtherAccountStays)
 
 export const OtherDevices: Story = {
   args: {

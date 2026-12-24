@@ -33,7 +33,10 @@ export function useDeletion(
       // The session of this browser is somebody else's now.
       if (!isCurrent(ending.id)) return
       await ending.end()
-      to(isRemoved ? "done" : "failed")
+      // The end of the session removes what the client does not know of.
+      const left = ending.left.get()
+      const isCleaned = left?.because !== "signedOut" || left.isCleaned
+      to(isRemoved && isCleaned ? "done" : "failed")
     },
     [isCurrent],
   )

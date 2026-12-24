@@ -3,10 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { SHEETS, STATES } from "@timecalendar/client-core/sync/testing"
 import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
-import type {
-  KeptAccountAnswer,
-  KeptAccountQuestion,
-} from "../data/accountSource"
+import type { KeptAccountAnswer } from "@/modules/sync/session/accountSession"
+import type { KeptAccountQuestion } from "../data/accountSource"
 import {
   dialog,
   gonePage,
@@ -36,7 +34,7 @@ const ask = async (question: Partial<KeptAccountQuestion> = {}) => {
 }
 const button = (name: string) => screen.getByRole("button", { name })
 const answers = (...list: KeptAccountAnswer[]) => {
-  const answer = vi.fn<KeptAccountQuestion["onRemove"]>()
+  const answer = vi.fn<KeptAccountQuestion["remove"]>()
   for (const one of list) answer.mockResolvedValueOnce(one)
   return answer
 }
@@ -82,12 +80,12 @@ describe("a browser that keeps another account", () => {
     [3, "3 modifications ne sont pas dans l’autre compte."],
     [null, "Nous ne savons pas si toutes ses modifications"],
   ])("warns when %s edits would be lost", async (unsent, text) => {
-    const onRemove = answers({ status: "done" })
-    await ask({ unsent, onRemove })
+    const remove = answers({ status: "done" })
+    await ask({ unsent, remove })
     expect(screen.getByRole("alert")).toHaveTextContent(text)
     expect(screen.queryByRole("button", { name: REMOVE })).toBeNull()
     await press(ANYWAY)
-    expect(onRemove.mock.calls).toEqual([[unsent]])
+    expect(remove.mock.calls).toEqual([[unsent]])
   })
 
   it.each([
@@ -96,7 +94,7 @@ describe("a browser that keeps another account", () => {
   ])("runs [%s] alone, until the page goes", async (pressed, other) => {
     const answer = Promise.withResolvers<KeptAccountAnswer>()
     const run = vi.fn(() => answer.promise)
-    const { account } = await ask({ onCancel: run, onRemove: run })
+    const { account } = await ask({ cancel: run, remove: run })
     await press(pressed)
     expect(button(other)).toBeDisabled()
     await act(async () => {
@@ -119,12 +117,12 @@ describe("a browser that keeps another account", () => {
   })
 
   it("asks again with the new number, which a second press does not confirm", async () => {
-    const onRemove = answers(
+    const remove = answers(
       { status: "ask", unsent: 2 },
       { status: "ask", unsent: null },
       { status: "done" },
     )
-    await ask({ onRemove })
+    await ask({ remove })
     await press(REMOVE)
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /^2 modifications/,
@@ -135,19 +133,19 @@ describe("a browser that keeps another account", () => {
       ),
     )
     await userEvent.keyboard("{Enter}")
-    expect(onRemove).toHaveBeenCalledOnce()
+    expect(remove).toHaveBeenCalledOnce()
 
     await press(ANYWAY)
     await screen.findByText(/^Nous ne savons pas/)
     await press(ANYWAY)
-    expect(onRemove.mock.calls).toEqual([[0], [2], [null]])
+    expect(remove.mock.calls).toEqual([[0], [2], [null]])
   })
 
   it.each([CANCEL, REMOVE])(
     "says that nothing changed when [%s] did nothing",
     async (name) => {
       const answer = answers({ status: "failed" }, { status: "done" })
-      await ask({ onCancel: () => answer(0), onRemove: answer })
+      await ask({ cancel: () => answer(0), remove: answer })
       await press(name)
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Cela n’a pas abouti. Rien n’a changé. Réessayez.",
@@ -158,9 +156,9 @@ describe("a browser that keeps another account", () => {
   )
 
   it("goes on with a removal that stopped halfway", async () => {
-    const onRemove = answers({ status: "notCleaned" }, { status: "done" })
-    const onCancel = answers({ status: "failed" })
-    await ask({ unsent: 2, onRemove, onCancel: () => onCancel(0) })
+    const remove = answers({ status: "notCleaned" }, { status: "done" })
+    const cancel = answers({ status: "failed" })
+    await ask({ unsent: 2, remove, cancel: () => cancel(0) })
     await press(ANYWAY)
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Des données sont peut-être encore dans ce navigateur. Réessayez.",
@@ -171,18 +169,20 @@ describe("a browser that keeps another account", () => {
     // A part is gone: this is not true any more, whatever comes next.
     expect(screen.queryByText(/^Rien n’est retiré/)).toBeNull()
     await press(ANYWAY)
-    expect(onRemove.mock.calls).toEqual([[2], [2]])
+    expect(remove.mock.calls).toEqual([[2], [2]])
   })
 
   it("can be used again after something broke", async () => {
     const failed = vi.spyOn(toast, "error")
-    const onRemove = answers()
-    onRemove.mockRejectedValueOnce(new Error("blocked"))
-    await ask({ onRemove })
+    const remove = answers()
+    remove.mockRejectedValueOnce(new Error("blocked"))
+    await ask({ remove })
     await press(REMOVE)
     await waitFor(() => expect(failed).toHaveBeenCalledOnce())
     await waitFor(() => expect(button(REMOVE)).toBeEnabled())
     expect(button(CANCEL)).toBeEnabled()
+    // Nobody knows how far the removal went.
+    expect(screen.queryByText(/^Rien n’est retiré/)).toBeNull()
   })
 
   it("takes the place of a calendar that was on screen", async () => {

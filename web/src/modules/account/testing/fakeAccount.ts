@@ -4,12 +4,12 @@ import {
   IDENTITIES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
+import type { Left } from "@/modules/sync/session/accountSession"
 import { isSignedIn } from "../business/accountState"
 import type {
   Account,
   AccountSession,
   KeptAccountQuestion,
-  Left,
   Live,
 } from "../data/accountSource"
 
@@ -18,6 +18,8 @@ export type FakePage = {
   /** Once the account has left. */
   lost?: number
   isCleaned?: boolean
+  /** Whether `close` can bring the calendar back. */
+  canClose?: boolean
   question?: KeptAccountQuestion | null
 }
 
@@ -44,7 +46,7 @@ function makeLive<T>(value: T): Live<T> & { set: (value: T) => void } {
 /** Empties the page when the account leaves it, from here or from another tab. */
 function followAccount(
   client: FakeAccount["client"],
-  { lost = 0, isCleaned = true }: FakePage,
+  { lost = 0, isCleaned = true, canClose = true }: FakePage,
 ): AccountSession["left"] {
   const live = makeLive<Left | null>(null)
   const signedOut = { because: "signedOut", lost, isCleaned } as const
@@ -69,7 +71,7 @@ function followAccount(
   return {
     ...live,
     clean: () => change({ ...signedOut, isCleaned: true }),
-    close: () => change(null),
+    close: () => change(canClose ? null : live.get()),
   }
 }
 
@@ -112,7 +114,7 @@ export const makeQuestion = (
     address: "noe.b@example.fr",
   },
   unsent: 0,
-  onCancel: () => Promise.resolve({ status: "done" }),
-  onRemove: () => Promise.resolve({ status: "done" }),
+  cancel: () => Promise.resolve({ status: "done" }),
+  remove: () => Promise.resolve({ status: "done" }),
   ...question,
 })

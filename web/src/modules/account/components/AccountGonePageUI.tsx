@@ -2,9 +2,11 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
+import type { Left } from "@/modules/sync/session/accountSession"
 import type { Deletion } from "../data/accountContext"
-import type { Left, SignInMethod } from "../data/accountSource"
+import type { SignInMethod } from "../data/accountSource"
 import { AccountPageUI } from "./AccountPageUI"
+import { PageProblemUI } from "./PageProblemUI"
 
 /** Why there is nothing of the account on this page any more. */
 export type Gone =
@@ -17,6 +19,8 @@ export type Gone =
 export type AccountGonePageUIProps = {
   gone: Gone
   isRunning: boolean
+  /** The last try to close the page left it empty. */
+  isStuck: boolean
   onClose: () => void
   /** Tries again to remove the data of this browser. */
   onRetry: () => void
@@ -26,6 +30,7 @@ export type AccountGonePageUIProps = {
 export function AccountGonePageUI({
   gone,
   isRunning,
+  isStuck,
   onClose,
   onRetry,
 }: AccountGonePageUIProps) {
@@ -67,6 +72,9 @@ export function AccountGonePageUI({
   const lostHere = gone.lost > 0 && (
     <Typography>{t("signOut.lostHere", { count: gone.lost })}</Typography>
   )
+  const stuck = isStuck && !isRunning && (
+    <PageProblemUI>{t("keptAccount.failed")}</PageProblemUI>
+  )
   if (gone.because === "otherAccount")
     return (
       <AccountPageUI
@@ -80,6 +88,7 @@ export function AccountGonePageUI({
         <Stack spacing={2}>
           <Typography>{t("otherAccount.body")}</Typography>
           {lostHere}
+          {stuck}
         </Stack>
       </AccountPageUI>
     )
@@ -89,34 +98,21 @@ export function AccountGonePageUI({
     <AccountPageUI
       title={t(isCleaned ? "signOut.done" : "signOut.unfinished")}
       action={
-        <Stack spacing={2}>
-          {!isCleaned && (
-            <AppButton loading={isRunning} onClick={onRetry}>
-              {t("signOut.retry")}
-            </AppButton>
-          )}
-          <AppButton
-            variant={isCleaned ? "contained" : "text"}
-            loading={isCleaned && isRunning}
-            disabled={isRunning}
-            onClick={onClose}
-          >
-            {t("joining.finish")}
-          </AppButton>
-        </Stack>
+        // Until the data is gone, the calendar cannot come back.
+        <AppButton loading={isRunning} onClick={isCleaned ? onClose : onRetry}>
+          {t(isCleaned ? "joining.finish" : "signOut.retry")}
+        </AppButton>
       }
     >
       <Stack spacing={2}>
-        {!isCleaned && (
-          // Empty while it runs, so that the same words are read out again.
-          <Typography role="status">
-            {!isRunning && t("signOut.notCleaned")}
-          </Typography>
+        {!isCleaned && !isRunning && (
+          <PageProblemUI>{t("signOut.notCleaned")}</PageProblemUI>
         )}
         {lostHere}
         {method && method !== "email" && (
           <Typography>{t("signOut.provider", { method })}</Typography>
         )}
+        {isCleaned && stuck}
       </Stack>
     </AccountPageUI>
   )

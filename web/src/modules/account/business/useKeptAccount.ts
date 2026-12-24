@@ -1,8 +1,6 @@
 import { useState } from "react"
-import type {
-  KeptAccountAnswer,
-  KeptAccountQuestion,
-} from "../data/accountSource"
+import type { KeptAccountAnswer } from "@/modules/sync/session/accountSession"
+import type { KeptAccountQuestion } from "../data/accountSource"
 import { useAction } from "./useAction"
 
 type Choice = "cancel" | "remove"
@@ -10,8 +8,8 @@ type Choice = "cancel" | "remove"
 /** The two answers to the question about the other account, one at a time. */
 export function useKeptAccount({
   unsent,
-  onCancel,
-  onRemove,
+  cancel,
+  remove,
 }: Omit<KeptAccountQuestion, "identity">) {
   const { isRunning, run } = useAction()
   const [choice, setChoice] = useState<Choice | null>(null)
@@ -29,7 +27,12 @@ export function useKeptAccount({
     (chosen: Choice, act: () => Promise<KeptAccountAnswer>) => () =>
       void run(async () => {
         setChoice(chosen)
-        const answer = await act()
+        const answer = await act().catch((error: unknown) => {
+          // It broke in a removal: a part may be gone.
+          if (chosen === "remove")
+            setLast((before) => ({ ...before, isHalfway: true }))
+          throw error
+        })
         // The buttons stay off until the page is replaced.
         if (answer.status === "done") return setIsDone(true)
         setLast((before) => ({
@@ -43,7 +46,7 @@ export function useKeptAccount({
   return {
     ...last,
     running: isRunning || isDone ? choice : null,
-    cancel: choose("cancel", onCancel),
-    remove: choose("remove", () => onRemove(last.unsent)),
+    cancel: choose("cancel", cancel),
+    remove: choose("remove", () => remove(last.unsent)),
   }
 }
