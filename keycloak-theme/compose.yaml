@@ -1,0 +1,17 @@
+# On top of server/docker-compose.worker.yml, for `pnpm run login-server`: a
+# login server of its own, with the pages and emails of this package. Paths
+# start from server/.
+services:
+  keycloak:
+    # The theme of every realm that names none. In development mode, Keycloak
+    # keeps no page in memory.
+    command: >-
+      start-dev --import-realm --features=identity-brokering-api:v2
+      --spi-theme--default=timecalendar
+    restart: "no"
+    volumes:
+      - ../keycloak-theme/dist_keycloak/timecalendar-keycloak-theme.jar:/opt/keycloak/providers/timecalendar-keycloak-theme.jar:ro
+  mailbox:
+    restart: "no"
+  stand-ins:
+    restart: "no"

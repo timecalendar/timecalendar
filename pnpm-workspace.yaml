@@ -1,12 +1,14 @@
 # One pnpm workspace for the whole monorepo: the web app and its design system,
-# the rules it shares with the phone (client-core), the NestJS server, the React
-# Native app and the generated TypeScript API client. openapi/scripts is the
-# Flutter (v3) Dart client post-processor; it stays in the workspace so every
-# Node tool installs from the single root pnpm-lock.yaml.
+# the rules it shares with the phone (client-core), the sign-in pages
+# (keycloak-theme), the NestJS server, the React Native app and the generated
+# TypeScript API client. openapi/scripts is the Flutter (v3) Dart client
+# post-processor; it stays in the workspace so every Node tool installs from the
+# single root pnpm-lock.yaml.
 packages:
   - web
   - design
   - client-core
+  - keycloak-theme
   - server
   - mobile
   - openapi/javascript

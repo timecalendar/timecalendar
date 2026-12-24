@@ -91,6 +91,20 @@ the same name.
 
 - **iPhone simulator**: nothing to do, it shares the network of the Mac.
 
+### The pages of TimeCalendar
+
+The shared login server shows the plain pages of Keycloak. The pages and emails
+of TimeCalendar come from [keycloak-theme](../keycloak-theme/README.md). To see
+them, start a login server of your own:
+
+```sh
+pnpm --filter @timecalendar/keycloak-theme run login-server
+```
+
+The shared one does without them for two reasons: the theme takes minutes to
+build, and its pages are drawn by the browser, so `check.mjs` and `tokens.mjs`,
+which read them without one, cannot sign in there.
+
 ### Settings of each environment
 
 None of these is secret. Nothing reads them at start, and an environment without
