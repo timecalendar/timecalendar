@@ -45,7 +45,7 @@ it("says that everything is in the account, and since when", async () => {
 it("says how many edits wait, and does not say up to date", async () => {
   const { has } = await show({ ...STATES.waiting, lastSyncAt })
   has(
-    "3 modifications en attente d'envoi. Elles sont enregistrées sur ce téléphone.",
+    "3 modifications en attente d’envoi. Elles sont enregistrées sur ce téléphone.",
   )
   has("Dernière synchronisation à 10:42.")
 })
@@ -53,7 +53,7 @@ it("says how many edits wait, and does not say up to date", async () => {
 it("speaks of one edit in the singular, in English too", async () => {
   const french = await show({ ...STATES.waiting, lastSyncAt, waiting: 1 })
   french.has(
-    "1 modification en attente d'envoi. Elle est enregistrée sur ce téléphone.",
+    "1 modification en attente d’envoi. Elle est enregistrée sur ce téléphone.",
   )
   await french.view.unmount()
   const english = await show(
