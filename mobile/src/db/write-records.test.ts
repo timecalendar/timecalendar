@@ -651,6 +651,17 @@ describe("ids the old app padded with blanks", () => {
   })
 })
 
+it("keeps one list for a class whose id comes with blanks in the same call", () => {
+  student(
+    newTask("a", { owner: { classId: "math" }, position: "b" }),
+    newTask("b", { owner: { classId: " math " }, position: "a" }),
+  )
+  expect(taskOrder()).toEqual([
+    ["b", 1],
+    ["a", 2],
+  ])
+})
+
 describe("the order of tasks", () => {
   it("follows the positions, for the lists that sort on the number", () => {
     student(
