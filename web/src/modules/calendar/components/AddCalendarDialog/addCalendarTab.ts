@@ -1,4 +1,6 @@
 import type { TFunction } from "i18next"
+import { MAX_CALENDARS } from "../../store/workspaceDefaults"
+import { CalendarLimitError } from "../../store/workspaceEdits"
 import type { SavedCalendar, SyncedCalendar } from "../../types"
 
 /** Called once a calendar is saved in the workspace. */
@@ -15,7 +17,13 @@ export const ASSISTANT_LABELS: Record<string, string> = {
 }
 
 /** A user-facing message for a failed import. */
-export const importErrorMessage = (error: unknown, t: TFunction<"calendar">) =>
-  error instanceof Error && error.message
+export const importErrorMessage = (
+  error: unknown,
+  t: TFunction<"calendar">,
+) => {
+  if (error instanceof CalendarLimitError)
+    return t("addCalendar.limitReached", { max: MAX_CALENDARS })
+  return error instanceof Error && error.message
     ? error.message
     : t("addCalendar.importError")
+}

@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { subMinutes } from "date-fns"
 import request from "lib/supertest"
@@ -5,8 +6,10 @@ import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
 import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
+import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { FetchService } from "modules/fetch/services/fetch.service"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -132,6 +135,7 @@ describe("CalendarSyncV1Controller", () => {
   it.each([
     ["missing tokens", undefined],
     ["a token that is not a string", [42]],
+    ["one token without a list", "abc"],
   ])("rejects %s", async (_case, tokens) => {
     await sync(tokens).expect(400)
   })
@@ -164,7 +168,46 @@ describe("CalendarSyncV1Controller", () => {
     }
   })
 
+  it("says found, with the last classes, when one refresh fails on our side", async () => {
+    const syncPlannedAt = subMinutes(new Date(), 1)
+    const broken = await createCalendar({ syncPlannedAt })
+    const working = await createCalendar({ syncPlannedAt })
+    fetchEvents.mockResolvedValue([
+      fetcherCalendarEventFactory.build({ uid: "class-2" }),
+    ])
+    const contents = app.get(CalendarContentRepository)
+    const save = contents.saveWithTransaction.bind(contents)
+    jest
+      .spyOn(contents, "saveWithTransaction")
+      .mockImplementation(async (id, ...rest) => {
+        if (id === broken.id) throw new TypeError("quotes a class")
+        return save(id, ...rest)
+      })
+    const log = jest.spyOn(Logger.prototype, "error").mockReturnValue()
+
+    const { body } = await sync([broken.token, working.token]).expect(200)
+
+    expect(body.calendars).toHaveLength(2)
+    expect(body.calendars).toEqual(
+      expect.arrayContaining([
+        withItsClass(broken),
+        {
+          calendar: expect.objectContaining({ token: working.token }),
+          events: [expect.objectContaining({ uid: "class-2" })],
+        },
+      ]),
+    )
+    expect(body.statuses).toEqual([
+      { token: broken.token, status: "found" },
+      { token: working.token, status: "found" },
+    ])
+    expect(log.mock.calls).toEqual([
+      ["Refresh of a calendar failed: TypeError"],
+    ])
+  })
+
   it("says found, with the last classes, when the school does not answer", async () => {
+    const log = jest.spyOn(Logger.prototype, "error")
     const calendar = await createCalendar({
       syncPlannedAt: subMinutes(new Date(), 1),
     })
@@ -173,6 +216,7 @@ describe("CalendarSyncV1Controller", () => {
     const { body } = await sync([calendar.token]).expect(200)
 
     expect(fetchEvents).toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
     expect(body).toEqual({
       calendars: [withItsClass(calendar)],
       statuses: [{ token: calendar.token, status: "found" }],
@@ -193,6 +237,18 @@ describe("CalendarSyncV1Controller", () => {
       expect(body).not.toHaveProperty("calendars")
     },
   )
+
+  it("fails the request when only the classes of a calendar disappear", async () => {
+    const calendar = await createCalendar()
+    const repository = app.get(CalendarRepository)
+    jest
+      .spyOn(repository, "findRawContentAndSubjectsByIds")
+      .mockResolvedValueOnce([])
+
+    const { body } = await sync([calendar.token]).expect(500)
+
+    expect(body).not.toHaveProperty("statuses")
+  })
 
   describe("when a calendar is deleted while the server reads it", () => {
     let kept: Calendar

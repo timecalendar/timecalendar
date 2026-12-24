@@ -32,12 +32,13 @@ An encrypted copy of the TimeCalendar database is made every day outside the clu
 
 ## Definition of done
 
-- The workflow passes on preprod, with its duration written down. No step can write to the running database.
+- The workflow passes with a local Postgres and stand-ins for storage and keys. No step can write to the running database.
+- What the setup thread runs on preprod after the merge is written step by step, with the place for the duration.
 - Each alert has a sentence that says what to do.
 
 ## Acceptance and verification
 
-- The scripts are tested on the pull request with a local Postgres of the same version, as in `<sister-app>-restore-drill.yml`. The run on preprod follows the merge and is linked in the pull request.
+- The scripts are tested on the pull request with a local Postgres of the same version, as in `<sister-app>-restore-drill.yml`. The setup thread runs it on preprod after the merge and links the run in the pull request. The ticket does not wait for it.
 - Tests of the rules with sample series, or the checks the repository already runs. A failure of the backup on purpose raises its metric.
 - A test checks that every metric named by a rule or by the dashboard is one the server publishes.
 

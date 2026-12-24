@@ -1,9 +1,11 @@
-import { Injectable, Optional } from "@nestjs/common"
+import { Injectable, Logger, Optional } from "@nestjs/common"
 import { USER_SYNC_CONCURRENCY } from "modules/calendar-sync/calendar-sync.constants"
 import {
   CalendarSyncContext,
   CalendarSyncAbortError,
+  isCalendarSyncAbort,
 } from "modules/calendar-sync/models/calendar-sync-context"
+import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -16,12 +18,15 @@ import {
   SerializedCalendarsPayload,
 } from "modules/calendar/services/calendar.service"
 import { School } from "modules/school/models/school.entity"
+import { toErrorType } from "modules/shared/utils/to-error-type"
 import { withCalendarSyncSpan } from "modules/calendar-sync/calendar-sync-tracing"
 import {
   CalendarSyncMetricsService,
   CalendarSyncOutcome,
 } from "./calendar-sync-metrics.service"
 import { ActiveUsersMetricsService } from "./active-users-metrics.service"
+
+const logger = new Logger("CalendarSyncAllService")
 
 const metadataRowToSyncCalendar = (row: CalendarSyncMetadataRow): Calendar =>
   ({
@@ -263,8 +268,14 @@ export const runBoundedCalendarSync = async <T>(
       const index = nextIndex++
       if (index >= calendars.length) return
       started++
-      await sync(calendars[index]).catch(() => {
-        /* A single stale upstream must not fail the user's whole batch. */
+      await sync(calendars[index]).catch((error: unknown) => {
+        // One calendar that cannot be refreshed must not fail the user's whole
+        // batch: the answer carries the classes saved before.
+        if (error instanceof CalendarSyncFailure || isCalendarSyncAbort(error))
+          return
+        // Our fault, not the school's. The type only: a database message can
+        // quote the classes.
+        logger.error(`Refresh of a calendar failed: ${toErrorType(error)}`)
       })
       completed++
     }

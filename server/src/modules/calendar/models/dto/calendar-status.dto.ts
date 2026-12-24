@@ -2,8 +2,8 @@ import { ApiProperty } from "@nestjs/swagger"
 
 export enum CalendarStatusEnum {
   /**
-   * The server has this calendar. Also when its school did not answer: the
-   * calendar then comes with the last classes the server read.
+   * The server has this calendar. Its classes are the last ones it saved, even
+   * when the refresh of this calendar failed.
    */
   FOUND = "found",
   /** The server has no calendar for this token. */

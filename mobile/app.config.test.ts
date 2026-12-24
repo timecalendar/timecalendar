@@ -533,6 +533,15 @@ describe("Store compliance configuration", () => {
     },
   )
 
+  it.each(variants)(
+    "turns off Android's sampled memory checker (%o)",
+    (environment) => {
+      expect(resolveConfig(environment).plugins).toContain(
+        "./plugins/with-android-gwp-asan-off.js",
+      )
+    },
+  )
+
   it("wires the Android notification plugin and its monochrome icon", () => {
     const config = resolveConfig({ OTA_CHANNEL: "production" })
 
@@ -746,6 +755,14 @@ describe.each([
         "android:dataExtractionRules":
           "@xml/timecalendar_data_extraction_rules",
       })
+    })
+
+    it("writes the memory checker off into the Android manifest", () => {
+      expect(
+        generated.android.manifest.manifest.application[0]!.$[
+          "android:gwpAsanMode"
+        ],
+      ).toBe("never")
     })
 
     it("asks for no biometrics", () => {

@@ -298,6 +298,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         { ios: process.env.SCHEDULE_WIDGET_IOS !== "0" },
       ],
       "./plugins/with-android-release-signing.js",
+      // Android's sampled memory checker can freeze a cold start on x86_64.
+      "./plugins/with-android-gwp-asan-off.js",
       // Notification small icon + tint + the `schedule_changes` default channel
       // (created natively in MainApplication.kt). Flutter parity.
       "./plugins/with-android-notifications.js",

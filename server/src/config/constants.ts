@@ -133,3 +133,10 @@ export const FLIPT_ENVIRONMENT = fliptEnv.FLIPT_ENVIRONMENT ?? ""
 export const FLIPT_TOKEN = fliptEnv.FLIPT_TOKEN ?? ""
 
 export const OPENAI_API_KEY = env.OPENAI_API_KEY ?? ""
+
+// Sign-in (server/README.md has the values of each environment). Empty means
+// that this environment has no login server. Nothing reads them at boot.
+export const OIDC_ISSUER = env.OIDC_ISSUER ?? ""
+export const OIDC_AUDIENCE = env.OIDC_AUDIENCE ?? ""
+/** Address of Keycloak itself, without a realm: the admin client adds the path. */
+export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""

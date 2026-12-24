@@ -478,7 +478,7 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
-         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -602,7 +602,7 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -668,7 +668,7 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendars(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
-         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -729,7 +729,7 @@ export class CalendarsApi extends BaseAPI {
     }
 
     /**
-     * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+     * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
      * @summary Sync calendars, with a status for each token
      * @param {SyncCalendarsDto} syncCalendarsDto 
      * @param {*} [options] Override http request option.

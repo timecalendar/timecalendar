@@ -1,0 +1,159 @@
+import {
+  Dexie,
+  liveQuery,
+  type PromiseExtended,
+  type Table,
+  type Transaction,
+} from "dexie"
+import { OutdatedPageError } from "./storeErrors"
+import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
+import {
+  WORKSPACE_TABLES,
+  type WorkspaceRows,
+  type WorkspaceTable,
+} from "./workspaceRows"
+
+// The only file that knows Dexie. A change of `SCHEMA_VERSION` makes every tab
+// still running older code read-only until it is reloaded. A later version may
+// add tables, never remove one: older code would create it again.
+
+export const DATABASE_NAME = "tc-local"
+const SCHEMA_VERSION = 1
+/** Dexie multiplies its versions by ten in the browser's database. */
+const NATIVE_VERSION = SCHEMA_VERSION * 10
+
+type RowTable<T extends WorkspaceTable> = Table<WorkspaceRows[T], string>
+
+const createDatabase = () => {
+  // This store keeps its own copy in memory: a second one would only cost.
+  const db = new Dexie(DATABASE_NAME, { cache: "disabled" })
+  db.version(SCHEMA_VERSION).stores({
+    calendars: "id, &token",
+    subjects: "key",
+    classMarks: "key",
+    timetables: "token",
+    meta: "key",
+    // Still empty. Here already so that adding the screens does not change the
+    // version, which would ask every open tab to reload.
+    personalEvents: "id",
+    tasks: "id",
+  })
+  return db
+}
+
+// Tables of the transaction itself. With those of `db`, Dexie would have to
+// guess which transaction is running, and can guess wrong between two of them.
+const tableAccess = (transaction: Transaction): TableAccess => {
+  const table = <T extends WorkspaceTable>(name: T) =>
+    transaction.table(name) as RowTable<T>
+  return {
+    all: async (name) => table(name).toArray(),
+    save: async (writes) => {
+      const requests = [...writes].flatMap(([name, rows]) => {
+        const kept = [...rows.values()].filter((row) => row !== null)
+        const removed = [...rows].flatMap(([key, row]) => (row ? [] : [key]))
+        return [
+          table(name).bulkPut(kept as WorkspaceRows[typeof name][]),
+          table(name).bulkDelete(removed),
+        ]
+      })
+      await Promise.all(requests)
+    },
+  }
+}
+
+const READ_ATTEMPTS = 4
+const pause = (milliseconds: number) =>
+  new Dexie.Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds)
+  })
+
+const isNewer = (database: IDBDatabase) => database.version > NATIVE_VERSION
+
+/**
+ * Opens the browser's database; rejects when the browser refuses. `onOutdated`
+ * is called once this page's code is older than the database, or when another
+ * tab deletes it: nothing can be written from here any more.
+ */
+export async function openLocalDatabase(
+  onOutdated: () => void,
+): Promise<WorkspaceBackend> {
+  const db = createDatabase()
+  let left = false
+  const leave = () => {
+    left = true
+    // Without this option Dexie opens the new database again by itself.
+    db.close({ disableAutoOpen: true })
+  }
+  db.on("versionchange", () => {
+    leave()
+    onOutdated()
+    return false
+  })
+  // Dexie does open it again when the browser closes the connection (cleared
+  // site data, a lost connection). Meanwhile this page misses `versionchange`,
+  // so every opening checks the version.
+  db.on(
+    "ready",
+    () => {
+      const connection = db.backendDB()
+      if (isNewer(connection)) onOutdated()
+      connection.addEventListener("close", () => {
+        // Dexie has to notice the close first.
+        queueMicrotask(() => {
+          db.open().catch(() => undefined)
+        })
+      })
+    },
+    true,
+  )
+  await db.open()
+
+  return {
+    transaction: async (work) => {
+      // Dexie never tries again after an opening that failed, for example while
+      // the browser was still deleting the site data.
+      if (!left) await db.open()
+      let abort = () => {}
+      const run = db.transaction(
+        "rw",
+        WORKSPACE_TABLES as string[],
+        (transaction) => {
+          // A browser can save half of what a closing page was writing.
+          abort = () => transaction.abort()
+          window.addEventListener("pagehide", abort)
+          // The connection of the transaction itself: nothing can have replaced
+          // it since the check. Rows of the old shape never reach a newer schema.
+          if (isNewer(transaction.idbtrans.db)) {
+            onOutdated()
+            throw new OutdatedPageError()
+          }
+          return work(tableAccess(transaction))
+        },
+      )
+      return run.finally(() => window.removeEventListener("pagehide", abort))
+    },
+    watch: (name, onRows, onError) => {
+      const read = (attempts: number): PromiseExtended<unknown[]> =>
+        db
+          .table(name)
+          .toArray()
+          .catch((error: unknown) => {
+            if (left) throw error
+            // Dexie says nothing of a read that was aborted: the screens would
+            // keep showing what was there before.
+            if (attempts === 1)
+              throw Object.assign(new Error("Not read"), { inner: error })
+            return pause(100)
+              .then(() => (left ? undefined : db.open()))
+              .catch(() => undefined)
+              .then(() => read(attempts - 1))
+          })
+      const subscription = liveQuery(
+        () => read(READ_ATTEMPTS) as PromiseExtended<never[]>,
+      ).subscribe({ next: onRows, error: onError })
+      return () => subscription.unsubscribe()
+    },
+    close: leave,
+  }
+}

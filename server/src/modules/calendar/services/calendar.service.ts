@@ -220,6 +220,11 @@ export class CalendarService {
           byId.has(row.id),
       )
       if (stillThere.length < metadata.length) {
+        const kept = new Set(stillThere.map(({ id }) => id))
+        const missing = metadata.flatMap(({ id }) => (kept.has(id) ? [] : [id]))
+        if ((await this.repository.findByIds(missing)).length > 0) {
+          throw new Error("A calendar lost its classes while it was read")
+        }
         return this.findCalendarsForPublicSerialized(tokens, {
           ...options,
           preloadedMetadata: stillThere,

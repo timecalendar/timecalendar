@@ -10,7 +10,7 @@ import { z } from "zod"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { AppButton } from "@timecalendar/design/components"
 import { normalizeIcalUrl } from "../../business/icalUrl"
-import { CALENDAR_COLORS } from "../../store/workspaceReducers"
+import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 import type { FormHelpers } from "../../types"
 import { ColorSwatchesUI } from "./ColorSwatchesUI"
 

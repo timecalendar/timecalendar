@@ -1,8 +1,9 @@
 import rules from "@timecalendar/client-core/examples/rules.json"
 import { describe, expect, it } from "vitest"
 import { parseCalendarEvent } from "../data/mappers/calendars"
-import { saveSubjectRule } from "../store/subjectReducers"
-import { EMPTY_WORKSPACE } from "../store/workspaceReducers"
+import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import { EMPTY_WORKSPACE } from "../store/workspaceDefaults"
+import { openTestWorkspace } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
 import { buildSubjectRule } from "./subjectOverrides"
 import {
@@ -65,19 +66,22 @@ describe("the calendar follows the shared rules", () => {
     },
   )
 
-  it.each(rules.subjectKeys)("files $title under $key", ({ title, key }) => {
-    const subjects = collectDistinctSubjects(
-      [makeEvent({ title })],
-      {},
-      EMPTY_WORKSPACE.examOverrides,
-    )
-    expect(subjects.map((subject) => subject.key)).toEqual(key ? [key] : [])
-    const saved = saveSubjectRule(EMPTY_WORKSPACE, {
-      rawTitle: title,
-      note: "n",
-    })
-    expect(Object.keys(saved.subjects)).toEqual(key ? [key] : [])
-  })
+  it.each(rules.subjectKeys)(
+    "files $title under $key",
+    async ({ title, key }) => {
+      const subjects = collectDistinctSubjects(
+        [makeEvent({ title })],
+        {},
+        EMPTY_WORKSPACE.examOverrides,
+      )
+      expect(subjects.map((subject) => subject.key)).toEqual(key ? [key] : [])
+      await openTestWorkspace()
+      await workspaceActions.saveSubject({ rawTitle: title, note: "n" })
+      expect(Object.keys(useWorkspaceStore.getState().subjects)).toEqual(
+        key ? [key] : [],
+      )
+    },
+  )
 
   it.each(rules.texts)("saves the $field $value", (example) => {
     const isNote = example.field === "note"
@@ -99,18 +103,10 @@ describe("the calendar follows the shared rules", () => {
     expect(rule?.customColor ?? null).toBe(color)
   })
 
-  // Known difference with the phone, which reads the whole title: the parser
-  // cuts a title at 300 characters, before its exam words and its key are read.
-  it("classifies a title on its first 300 characters", () => {
+  it("reads a title past the 300 characters shown on screen", () => {
     const long = "Droit ".repeat(50)
-    expect(typeOf(`${long}Jury`)).toBe("class")
+    expect(typeOf(`${long}Jury`)).toBe("exam")
     expect(typeOf(`Jury ${long}`)).toBe("exam")
-    const subjects = collectDistinctSubjects(
-      [feedEvent({ title: `${long}Jury` }), feedEvent({ title: `${long}TD` })],
-      {},
-      EMPTY_WORKSPACE.examOverrides,
-    )
-    expect(subjects.map((subject) => subject.occurrences)).toEqual([2])
   })
 
   // The website has no personal event, and its parser drops untitled ones.

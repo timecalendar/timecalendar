@@ -34,12 +34,12 @@ same time, straight on `main`. [Before version 4](../v4-launch/README.md) holds 
 
 T03, T04 and T08 are merged.
 
-| Step | Engine and server | Phone | Website | Login, operations, texts |
-| --- | --- | --- | --- | --- |
-| 1. Contracts | T50, T51 | T52, T58, T05 | T11 | T53 |
-| 2. Build | T19, T42, T16, T17, T20, T21, T36 | T09, T10, T43, T25, T26, T27, T28, T29, T30 | T12, T13, T14, T34, T44, T45, T48 | T22, T37, T02, T49, T35 |
-| 3. Join | T54 | T55, then T56 | T57 | T39 |
-| 4. Prove | | T40 | | |
+| Step | Engine and server | Phone | Website | Login, operations, texts | Sign-in setup, with the owner |
+| --- | --- | --- | --- | --- | --- |
+| 1. Contracts | T50, T51 | T52, T58, T05 | T11 | T53 | The list below |
+| 2. Build | T19, T42, T16, T17, T20, T21, T36 | T09, T10, T43, T25, T26, T27, T28, T29, T30 | T12, T13, T14, T34, T44, T45, T48 | T22, T37, T02, T49, T35 | The list below, and what the other threads hand over |
+| 3. Join | T54 | T55, then T56 | T57 | | T39 |
+| 4. Prove | | T40 | | | |
 
 A ticket starts as soon as the tickets in its own "Depends on" are merged. It never waits for the rest of its step. T02,
 T35, T48 and T49 depend on nothing and start with step 1.
@@ -64,7 +64,7 @@ About ten agents are useful at once. With more, the computer and the longest cha
 | Phone database schema and migrations | T52 only |
 | The write function of the phone | T52 creates it, T26 changes its inside, the others only call it |
 | `client-core/` | T50 the types and stand-ins, T19 the engine, T42 the comparison, T16 the configuration, T13 the event rules, T14 the task rules. One folder each |
-| Server tables, OpenAPI document and generated clients | T51 only. T49 adds one list to an old route: the second to merge generates the clients again |
+| Server tables, OpenAPI document and generated clients | T51 only. T49 adds a second sync route: the second to merge generates the clients again |
 | Server `sync/` | T20 the route and five kinds, T21 its own file for calendars |
 | Account screen on the phone | T25 begins with a small pull request that creates the list and its empty parts. T27, T28, T29 and T30 each fill theirs |
 | Phone: `personal-events/data/repository.ts` | T09 first, for its tasks. Then T43, for the events |
@@ -82,6 +82,20 @@ About ten agents are useful at once. With more, the computer and the longest cha
 tests in three browsers and on the phones run in CI.
 
 The threads run at most 3 agents (engine and server), 4 (phone), 3 (website) and 2 (login, operations, texts) at once.
+
+**Four threads write code, one thread touches the real world.** The four building threads never touch production, the cluster,
+the shared login server, a real secret, a console or spending, and they never ask the owner about them. The thread of the
+[setup](#setup-before-delivery) does all of it, with the owner:
+
+- **Pull requests in the platform and Keycloak repositories.** The building thread writes the pull request, tests it with
+  stand-ins and has it reviewed. It hands over the link, what changes and what to run after the merge. The setup thread checks
+  the plan, merges, runs it and sends the result back.
+- **Runs on preprod that need a secret or the cluster,** after the merge of T17, T36 and T37.
+- **A new secret or setting.** The code reads it by name, works without it with the feature off, and is tested with a fake value.
+  The building thread sends the name and the purpose, never a value.
+- **T39, and each production deploy.**
+
+A build ticket is finished when its code is merged, or reviewed and handed over. Its receipt lists the runs still open.
 
 **Receipts:** one file per thread in `delivery/`, so that two threads never write the same page. The website keeps
 [delivery-receipt.md](delivery-receipt.md).
@@ -107,8 +121,8 @@ Then one independent review reads the whole group, preferably with another model
 - T51 and T52, because a change of a database cannot be rewritten once it is applied.
 - T54, T55, T56, T57 and T39, the joins: they put together what was built apart, and they repair what the reviews found.
 - T49, because it changes what happens to calendars that students already have.
-- Every pull request in the platform and Keycloak repositories (parts of T34, T36, T37 and T39), because merging applies it. When
-  it touches production or the shared login server, the owner agrees first.
+- Every pull request in the platform and Keycloak repositories (parts of T34, T36, T37 and T39), because merging applies it. The
+  setup thread merges it. When it touches production or the shared login server, the owner agrees first.
 
 The rules:
 
@@ -119,7 +133,7 @@ The rules:
 - T11 has a review of its own, already started.
 - **Accounts are switched on in preprod by T39 only,** after R2 and R7.
 - **Nothing goes to production before the review that covers it is finished.** A production deploy names a commit whose merges
-  are all reviewed, and each one is asked to the owner.
+  are all reviewed. The setup thread asks the owner for each one.
 
 **Size.** 44 tickets, of which T34, T36, T37 and T39 also need small pull requests in another repository, plus about eight for
 the setup: about 55 pull requests. If the work grows beyond this, the cuts listed in [product.md](product.md) apply, in that
@@ -129,7 +143,7 @@ other devices in T17, T29 and T44.
 ## Setup before delivery
 
 No secret is ever written here. "Agent" means that a pull request in the platform repository does it, merged and applied with
-the owner's agreement. This list has a thread of its own, which also guides the owner in the consoles.
+the owner's agreement. This list has a thread of its own, which also guides the owner in the consoles and delivers T39.
 
 **Delivery does not wait for it.** Every ticket is built and tested against the local login server of T53 and stand-ins for Google,
 Apple, mail and storage. Only T39 needs the whole list. The runs on preprod of T17 and T37 follow it too, after their merge.
@@ -184,7 +198,8 @@ Apple, mail and storage. Only T39 needs the whole list. The runs on preprod of T
 **Realms**
 
 - [ ] The `app-realm` module accepts offline session lengths, refresh rules, languages, a public phone client, and Apple
-  with `store_token` and the role `read-token`. The optional scope `offline_access` is open to both clients.
+  with `store_token`. The client `account-deletion` may read that token, and both interactive clients name it in the audience of
+  their access tokens. The optional scope `offline_access` is open to both clients.
   The realms `timecalendarpreprod` and `timecalendarproduction` are applied with the values of
   [D07](decisions/D07-identity.md), the same as those of the local realm of T53. *Agent.* Used by T39.
 - [ ] **Proven on the preprod realm with real credentials,** using a throwaway script: Google, Apple with a real
@@ -268,8 +283,14 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
 - Roadmap, amendment (T05 goes before version 4 and ships in 4.0.0, phone and website): approved by human (owner),
   2026-12-23; T3 Code thread "Local vs. Cloud Sync": "yes add T05 to 4.0.0". It keeps its place and number here
+- Roadmap, amendment (four threads write code only, the setup thread alone touches production, secrets and the shared login
+  server, and delivers T39): approved by human (owner), 2026-12-24; T3 Code thread "Local vs. Cloud Sync": "can we do that all
+  in the sign in setup? so agents write code only"
 - Roadmap, with 4 epics and 44 tickets built in parallel before 4.0.0: approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-gate-parallel-roadmap-r1, round 1),
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`

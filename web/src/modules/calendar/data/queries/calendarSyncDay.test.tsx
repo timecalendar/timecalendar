@@ -4,8 +4,8 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createTestQueryClient } from "@/test/render"
 import { useCalendarSync } from "../../business/useCalendarSync"
-import { useWorkspaceStore } from "../../store/calendarStore"
-import { EMPTY_WORKSPACE } from "../../store/workspaceReducers"
+import { workspaceActions } from "../../store/calendarStore"
+import { openTestWorkspace } from "../../testing/workspace"
 
 const sync = vi.hoisted(() => vi.fn())
 // A whole day passes on false timers, so the request itself is replaced: a
@@ -49,17 +49,14 @@ const setVisibility = (state: DocumentVisibilityState) => {
 
 const timeOf = (clock: string) => Date.parse(`2026-12-14T${clock}:00.000Z`)
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ now: timeOf("07:00") })
   vi.spyOn(document, "visibilityState", "get").mockImplementation(
     () => visibility,
   )
   visibility = "visible"
-  localStorage.clear()
-  useWorkspaceStore.setState(EMPTY_WORKSPACE)
-  useWorkspaceStore
-    .getState()
-    .actions.addCalendar({ token: "token-one", name: "L3" })
+  await openTestWorkspace()
+  await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
   sync.mockReset()
   sync.mockImplementation(({ data }: { data: { tokens: string[] } }) =>
     Promise.resolve(

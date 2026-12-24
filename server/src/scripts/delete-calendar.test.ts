@@ -25,13 +25,19 @@ describe("deleteCalendarOnRequest", () => {
 
   const run = async (...answers: string[]) => {
     const screen: string[] = []
+    const answer = async (question: string) => {
+      screen.push(question)
+      const next = answers.shift()
+      if (next === undefined) throw new Error("One question too many")
+      return next
+    }
     const deleted = await deleteCalendarOnRequest(dataSource, {
       ask: async (question) => {
-        screen.push(question)
-        const answer = answers.shift()
-        if (answer === undefined) throw new Error("One question too many")
-        return answer
+        const typed = await answer(question)
+        screen.push(typed)
+        return typed
       },
+      askHidden: answer,
       print: (line) => screen.push(line),
     })
     return { deleted, output: screen.join("\n") }
@@ -93,6 +99,17 @@ describe("deleteCalendarOnRequest", () => {
 
     expect(await exists(calendar)).toBe(true)
     expect(await exists(other)).toBe(true)
+  })
+
+  it("deletes nothing when two calendars have the same token", async () => {
+    const twin = await calendarFactory().create({ token: calendar.token })
+
+    const { deleted, output } = await run(calendar.token)
+
+    expect(deleted).toBe(false)
+    expect(output).toContain("Nothing was deleted.")
+    expect(await exists(calendar)).toBe(true)
+    expect(await exists(twin)).toBe(true)
   })
 
   it("shows when the calendar was last opened before it asks to confirm", async () => {

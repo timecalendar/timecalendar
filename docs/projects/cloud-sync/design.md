@@ -83,19 +83,31 @@ an edit made offline waits on the phone until the app is opened again.
 `version` on `account` is the counter. The address key is a hash of the cleaned address, the school and
 the import settings, so no copy of a school address enters an account table.
 
-### The six kinds
+### The five kinds
 
-| Kind | Record id | Fields |
+| Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | `name`, `visible`, `color`. Creating one also carries `link`, the token of the school calendar. It is a proof, checked and never stored in the record |
-| `subject` | Title key | `rawTitle`, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
-| `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once), `hidden`, `exam` |
-| `personalEvent` | Existing id | `title`, `color`, `time` (start and end together), `location`, `description` |
-| `task` | Existing id | `owner` (a class copy or a personal event id), `text`, `done`, `position` |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record |
+| `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
+| `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
+| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description` |
+| `task` | Existing id | **`owner`**, **`text`**, `done`, `position` |
 
 Exam marks are not a kind: they are the `exam` field of a subject or of a class. Subjects and class marks
-are emptied, never deleted. An answer that carries a calendar adds what the server knows about it: token,
-shared name, school, last update, or the fact that it no longer exists.
+are emptied, never deleted. A subject with a blank title has no record.
+
+| Value | Form |
+| --- | --- |
+| `exam` | `"yes"`, `"no"`, or null for automatic |
+| `hidden` | true, false or null |
+| `visible`, `done` | true or false |
+| `color` | `#RRGGBB`. Null on a calendar and a subject only |
+| `time` | `{ "startsAt", "endsAt" }`, ISO instants in UTC |
+| `class` | The copy of the class: `uid`, `title`, `titleKey`, `start`, `end`, `location`, `calendarId`, `hadTwin` |
+| `owner` | `{ "class": … }` with the same copy, or `{ "personalEvent": "<id>" }` |
+| `position` | 1 to 128 characters among `0-9A-Za-z`, compared byte by byte, then by record id |
+| `title`, `emoji`, `note` of a subject, `location`, `description` | Text or null |
+| Every other text | Never null. Empty is a value |
 
 **In a record, an absent field means "never set" and `null` means "cleared".** The difference decides
 what may be filled when joining.
@@ -107,15 +119,24 @@ what may be filled when joining.
 | Calendars per account | 30 |
 | Live records per account | 10,000, and 50,000 with deletion markers |
 | Stored text per account | 20 MB, about 40 times a typical student |
-| One record | 64 kB |
+| One record | 64 kB (1 kB is 1,024 bytes) |
 | One request, one answer page | 1 MB |
 | Requests per account | 60 a minute |
-| Title, place, calendar name, custom subject name, colour, emoji | At least what each screen accepts today. Title and place 500 characters |
+| Tokens in one request for matching calendars | 100 |
+| Record id | 1 to 512 bytes in UTF-8 |
+| What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
+| Emoji | 32 characters |
 | Task | 2,000 characters |
 | Note, description | 10,000 characters |
+| What the school writes: `rawTitle`, and the title and place inside a class copy | 2,000 characters. Real titles reach 1,258 |
 
 Text is cleaned before it is stored: characters Postgres cannot hold are removed, broken emoji halves are
-removed, accents take one standard form. A text is refused when too long, never cut.
+removed, accents take one standard form. Lengths are then counted in Unicode code points. A text is refused when too
+long, never cut.
+
+**No subject is left out because of its title.** A key longer than 512 bytes is replaced, as record id, by `sha256:` and
+the 64 hexadecimal digits of its SHA-256. The device finds the key again from `rawTitle`. The id of a mark is always a
+fingerprint. Only a class whose own id is longer than 512 bytes cannot be marked ([D06](decisions/D06-class-identity.md)).
 
 ### Routes
 
@@ -134,6 +155,36 @@ removed, accents take one standard form. A text is refused when too long, never 
 
 All are in the OpenAPI document, and both apps call them through the generated clients.
 
+| Route | Request | Answer |
+| --- | --- | --- |
+| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
+| `GET /v1/account` | | `{ "status": "none", "open" or "closed", "account": { "id", "createdAt" } }`. `account` is null unless open |
+| `POST /v1/account` | Empty | The same, `open`. Repeating it gives the same account |
+| `POST /v1/account/calendar-matches` | `{ "account", "tokens" }` | `{ "matches": [{ "token", "subscription" }] }`. A calendar the account does not have has no line |
+| `POST /v1/account/sign-out-others` | `{ "account" }` | `{ "currentSessionKept": true }` |
+| `DELETE /v1/account` | `{ "account", "appleConfirmation" }`: the access token of the second sign-in, or null | `{ "apple": "withdrawn", "failed" or "skipped" }` |
+| `GET /v1/closed-accounts/{id}` | | `{ "closed": true or false }`. Also false for an id that never existed |
+
+**Every error** is `{ "statusCode": 409, "code": "OTHER_ACCOUNT", "message": "…" }`. The device reads `code` only. An
+answer without this shape, or a code it does not know, means "try later".
+
+| Status | `code` | When | The device |
+| --- | --- | --- | --- |
+| 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
+| 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
+| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
+| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, erases what this tab shows, and starts again from the present session |
+| 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
+| 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
+| 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
+| 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
+| 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
+| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account | Tries later |
+| 503 | `NEW_ACCOUNTS_PAUSED` | Starting an account while new ones are paused | Says that it is unavailable |
+| 503 | `NOT_OFFERED` | The route has no code yet. Nothing changes | Tries later |
+
+"Tries later" waits longer each time, with a random part.
+
 ### One sync
 
 ```http
@@ -143,34 +194,66 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 
 ```json
 {
-  "account": "0d52…", "epoch": "6f1c…", "position": 4210, "sentAt": "2026-10-04T09:12:31Z", "format": 1,
+  "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02", "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "position": 4210, "sentAt": "2026-10-04T09:12:31Z", "format": 1,
   "changes": [
-    { "id": "b7…", "kind": "personalEvent", "record": "e1…", "at": "2026-10-04T08:55:02Z", "seen": 4198,
-      "replaces": ["a2…"], "set": { "title": "Dentiste" } },
-    { "id": "b8…", "kind": "personalEvent", "record": "e1…", "at": "2026-10-04T08:55:02Z", "seen": 4198,
+    { "id": "cccc0002-0000-4000-8000-000000000002", "kind": "personalEvent",
+      "record": "eeee0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:55:02Z", "seen": 4198,
+      "replaces": ["cccc0001-0000-4000-8000-000000000001"], "set": { "title": "Dentiste, contrôle" } },
+    { "id": "cccc0003-0000-4000-8000-000000000003", "kind": "personalEvent",
+      "record": "eeee0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:55:02Z", "seen": 4198,
       "set": { "location": null } },
-    { "id": "c9…", "kind": "task", "record": "t4…", "at": "2026-10-04T08:56:40Z", "seen": 4205, "delete": true }
+    { "id": "cccc0004-0000-4000-8000-000000000004", "kind": "task",
+      "record": "aaaa0001-0000-4000-8000-000000000001", "at": "2026-10-04T08:56:40Z", "seen": 4205, "delete": true }
   ]
 }
 ```
 
 ```json
 {
-  "epoch": "6f1c…",
+  "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f", "restart": false, "restores": null,
   "results": [
-    { "id": "b7…", "status": "ok", "version": 4212 },
-    { "id": "b8…", "status": "ok", "version": 4213 },
-    { "id": "c9…", "status": "ok", "version": 4214 }
+    { "id": "cccc0002-0000-4000-8000-000000000002", "status": "ok", "version": 4212 },
+    { "id": "cccc0003-0000-4000-8000-000000000003", "status": "ok", "version": 4213 },
+    { "id": "cccc0004-0000-4000-8000-000000000004", "status": "ok", "version": 4214 }
   ],
   "records": [
-    { "kind": "subject", "record": "algebre", "version": 4211, "fields": { "color": "#2F6FED" } },
-    { "kind": "personalEvent", "record": "e1…", "version": 4213, "fields": { "title": "Dentiste", "location": null } },
-    { "kind": "task", "record": "t4…", "version": 4214, "deleted": true,
-      "discarded": { "text": "Rendre le TP avant midi", "done": false } }
+    { "kind": "subject", "record": "algèbre linéaire", "version": 4211,
+      "fields": { "rawTitle": "Algèbre linéaire", "color": "#2F6FED" } },
+    { "kind": "personalEvent", "record": "eeee0001-0000-4000-8000-000000000001", "version": 4213,
+      "fields": { "title": "Dentiste, contrôle", "color": "#2F6FED", "location": null,
+        "time": { "startsAt": "2026-10-20T13:00:00Z", "endsAt": "2026-10-20T13:30:00Z" } } },
+    { "kind": "task", "record": "aaaa0001-0000-4000-8000-000000000001", "version": 4214, "deleted": true,
+      "discarded": { "owner": { "personalEvent": "eeee0001-0000-4000-8000-000000000001" },
+        "text": "Apporter la carte Vitale", "done": false, "position": "V" } }
   ],
-  "position": 4214, "more": false, "count": 865
+  "position": 4214, "more": false, "count": 2
 }
 ```
+
+`client-core/examples/sync.json` holds these two messages and an example of every case below. A test compares both.
+
+**The request**
+
+- `epoch` is null only with `position` 0, in a download from the start.
+- `at` is always there, null for a repair. `replaces` is optional.
+- A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
+- A creation is a `set` with the needed fields, for a record the server does not know. Without them it is refused as
+  `incomplete`: the device sends the whole item, and shows nothing.
+
+**The answer** always has the same eight names.
+
+- `restart` is true for another epoch, or a position ahead of the counter. Nothing was applied: `results` and `records` are
+  empty, `position` is 0, `restores` is filled.
+- `restores` lists `{ "epoch", "position" }`, the epoch that ended and the counter at that moment, the oldest first. It
+  comes with `restart` and with the first page of a download from position 0, else it is null.
+- `records` holds the page above the position of the device. It also holds, whatever their version, the present state of the
+  records of every change that was repeated, `older`, `gone` or `merged`. Each record comes once, whole, the lowest version first.
+- `position` is where the next request starts. `count` is null while `more` is true.
+- A live calendar also has `calendar`, what the server knows about it: `id`, `token`, `name`, `schoolName`, `schoolId`,
+  `lastUpdatedAt`, `createdAt`. It is null when the server no longer has it. Never the school address.
+- A deleted record has `"deleted": true` in place of `fields`, and may have `discarded`. A calendar that was merged has
+  `mergedInto`, the id that stays.
 
 The server, in one transaction:
 
@@ -178,7 +261,8 @@ The server, in one transaction:
 2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. None: `404 ACCOUNT_NOT_STARTED`. Not the
    `account` named in the request: `409 OTHER_ACCOUNT`, and nothing is read or written;
 3. compares the epoch, and the position with the counter. If the epoch differs or the position is ahead, applies
-   nothing and answers with the list of restores ([D11](decisions/D11-restore-pause-versions.md));
+   nothing and answers `restart` ([D11](decisions/D11-restore-pause-versions.md)). For a position ahead, it first gives the
+   account a new epoch;
 4. with nothing to send and nothing new, answers here, without a lock;
 5. locks the account row, and repeats steps 2 and 3 on the locked row;
 6. skips changes already accepted, and remembers the new ones;
@@ -187,33 +271,45 @@ The server, in one transaction:
    download from position zero also carries the list of restores.
    The last page carries `count`, the number of live records of the account.
 
-| Result of a change | Meaning |
+| `status` of a change | Meaning | With |
+| --- | --- | --- |
+| `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `refused` when a creation was accepted without some optional fields |
+| `older` | Changed later elsewhere, and that value stays | `version` of that value |
+| `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
+| `merged` | This calendar is already in the account. Fields the account never had are filled from this one | `into`, the id that stays |
+| `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item |
+
+| `reason` | Meaning |
 | --- | --- |
-| `ok` | Applied, or already applied before |
-| `older` | The field was changed later elsewhere, and that value stays |
-| `gone` | The item is deleted. The device offers the text back |
-| `merged` | This calendar is already in the account, under the id given. Fields the account never had are filled from this one |
-| `refused` | Names the fields and the reason |
+| `too_long`, `invalid` | The text, or the form of the value. A device reads a reason it does not know as `invalid` |
+| `unknown_field`, `unknown_kind` | From an app newer than the server |
+| `not_deletable` | A subject or a class mark |
+| `incomplete` | A record the server does not know, without the needed fields |
+| `calendar_not_found` | The link is wrong, or the server no longer has the calendar |
+| `too_many_calendars`, `account_full`, `record_too_large` | A limit above |
 
 One change carries one field. Only the creation of an item carries several: its valid fields are applied, and the
-others are refused by name. A repeated change receives its first result, and the item as it is now.
+others are refused by name. When the item exists already, each field is decided alone, and the result is `older` only if
+none was applied. The fields applied by one change share one version.
 
-`discarded` accompanies a deletion that threw away a text the deleting device had not seen
-([D02](decisions/D02-conflict-rules.md)). Every device receives it with the deletion. It disappears with the text of
-the item, after 30 days.
+A repeated change receives its first result, and the item as it is now. The ids that a change replaced are remembered with its
+result. A refused change is not remembered: sent again, it is decided again.
+
+**Deletions**
+
+- `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
+  not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
+  ([D02](decisions/D02-conflict-rules.md)). Every device receives it with the deletion. It disappears with the text of the
+  item, after 30 days.
+- Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
+- A task created on a deleted event is `gone`, and receives a marker.
+- A change to a calendar already merged is `merged` and applies nothing. The device moves its row to the id given, under a
+  new change id.
 
 The device applies a page and its new position in one local transaction. If anything fails, neither is saved.
 
-| Answer | Meaning | The device |
-| --- | --- | --- |
-| 200 | Done. Some fields may be listed as refused | Keeps refused text on screen with its reason, does not send it again until edited |
-| 401 | Token not accepted | Refreshes once, then waits |
-| 404 `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
-| 409 `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, erases what this tab shows, and starts again from the present session |
-| 410 `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
-| 413 | Too large | Sends half |
-| 426 `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
-| Everything else, or an answer that is not ours | Unknown | Tries later, waiting longer each time with a random part |
+A refused text stays on screen with its reason, and is not sent again until it is edited. The answers other than 200 are
+in [Routes](#routes).
 
 ### How devices agree
 
@@ -305,7 +401,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Apple App ID capability, two Services IDs, one key | Apple sign-in and withdrawal | Apple console | Yes |
 | Apple private relay sender | Mail to hidden addresses | Apple console | Yes |
 | Amazon SES domain `mail.timecalendar.app`, sender `noreply@` | Verification and reset mail | Terraform. The SMTP key is made by hand | Yes |
-| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, role `read-token` of the client `broker` | Reading the fresh Apple token in order to withdraw it | Image and Terraform | No |
+| Keycloak feature `identity-brokering-api:v2`, `store_token` on the Apple provider, permission of the client `account-deletion` to read it, and its name in the audience of the students' access tokens | Reading the fresh Apple token in order to withdraw it | Image and Terraform | No |
 | The same Apple key, in the server's secret | Signing the withdrawal request to Apple | Sealed by a workflow | No |
 | Secret of the `account-deletion` client | Deleting the Keycloak user, ending other sessions | Sealed by a workflow, seen by nobody | No |
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
@@ -351,8 +447,8 @@ account reference.
 
 A pause on purpose is its own outcome and triggers no alert.
 
-**The student sees** the date of the last sync, the number of edits waiting, and a support code (hashed
-reference and last error) on the account screen.
+**The student sees** on the account screen the date of the last sync, the number of items with an edit waiting, the last
+error, and a support code: the first 8 hexadecimal digits of the account id in capitals, written `0D52-1F3A`.
 
 ## Rollout and rollback
 
@@ -458,3 +554,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Design, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`

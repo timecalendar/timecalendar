@@ -1,4 +1,5 @@
 import Fuse, { type IFuseOptions } from "fuse.js"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import type { WorkspaceEvent } from "../types"
 
 // The quick course search (⌘K): fuzzy matching over what a student remembers
@@ -50,8 +51,9 @@ const FUSE_OPTIONS: IFuseOptions<SearchableEvent> = {
  */
 const SCORE_TIER = 0.1
 
+// The whole title, not the one on screen: two long titles can look the same.
 const courseKey = (event: SearchableEvent) =>
-  event.title.trim().toLocaleLowerCase("fr")
+  normalizeSubjectKey(event.originalTitle ?? event.title)
 
 const isUpcoming = (event: SearchableEvent, now: number) =>
   Date.parse(event.end) > now
