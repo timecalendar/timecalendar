@@ -1,4 +1,10 @@
-import { type ReactNode, type RefObject, useRef } from "react"
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -31,22 +37,37 @@ function isCommandId(id: string): id is CommandId {
 
 // The Android trigger of a tile's menu: there is no native long-press trigger
 // around a pressable child there, so the tile's own `onLongPress` opens the
-// anchored M3 dropdown through the ref, with a selection tick. iOS needs none:
-// its SwiftUI context menu owns the long press (lift preview + system haptic),
-// so the handler is undefined and the tile keeps only its tap.
+// anchored M3 dropdown through the ref, with a selection tick. Each native menu
+// holds a Compose view of its own, so it mounts at the first long press, and stays
+// for its closing animation and the next one. iOS needs none: its SwiftUI context
+// menu owns the long press (lift preview + system haptic), so the handler is
+// undefined and the tile keeps only its tap.
 export function useHomeEventMenuTrigger(): {
   menuRef: RefObject<MenuComponentRef | null>
+  androidMenuMounted: boolean
   onLongPress: (() => void) | undefined
 } {
   const menuRef = useRef<MenuComponentRef>(null)
+  const [androidMenuMounted, setAndroidMenuMounted] = useState(false)
+  const showOnMount = useRef(false)
+  useEffect(() => {
+    if (!androidMenuMounted || !showOnMount.current) return
+    showOnMount.current = false
+    menuRef.current?.show()
+  }, [androidMenuMounted])
   const onLongPress =
     Platform.OS === "ios"
       ? undefined
       : () => {
           haptics.selection()
-          menuRef.current?.show()
+          if (androidMenuMounted) {
+            menuRef.current?.show()
+            return
+          }
+          showOnMount.current = true
+          setAndroidMenuMounted(true)
         }
-  return { menuRef, onLongPress }
+  return { menuRef, androidMenuMounted, onLongPress }
 }
 
 // A Home event tile's long-press actions menu: Open details, then Edit for a
@@ -56,15 +77,15 @@ export function HomeEventMenu({
   event,
   commands,
   menuRef,
+  androidMenuMounted,
   style,
-  testID,
   children,
 }: {
   event: CalendarEvent
   commands: HomeEventCommands
   menuRef: RefObject<MenuComponentRef | null>
+  androidMenuMounted: boolean
   style?: StyleProp<ViewStyle>
-  testID?: string
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -113,7 +134,6 @@ export function HomeEventMenu({
     return (
       <FullWidthMenuView
         ref={menuRef}
-        {...(testID === undefined ? {} : { testID })}
         shouldOpenOnLongPress
         actions={actions}
         onPressAction={onPressAction}
@@ -129,18 +149,21 @@ export function HomeEventMenu({
   // the M3 dropdown hangs off a 1pt anchor at its leading edge; the row's own
   // onLongPress opens it through the ref.
   return (
-    <View testID={testID} style={style}>
+    <View style={style}>
       {children}
-      <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
-        <MenuView
-          ref={menuRef}
-          shouldOpenOnLongPress
-          actions={actions}
-          onPressAction={onPressAction}
-        >
-          <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
-        </MenuView>
-      </View>
+      {androidMenuMounted && (
+        <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
+          <MenuView
+            ref={menuRef}
+            testID={`home-event-menu-${event.id}`}
+            shouldOpenOnLongPress
+            actions={actions}
+            onPressAction={onPressAction}
+          >
+            <View pointerEvents="none" style={styles.androidMenuAnchorBox} />
+          </MenuView>
+        </View>
+      )}
     </View>
   )
 }
