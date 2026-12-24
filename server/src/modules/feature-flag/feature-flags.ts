@@ -1,3 +1,5 @@
+import { ACCOUNT_SWITCHES_DEFAULT } from "config/constants"
+
 /**
  * Attributes Flipt segments match on. Flipt reads the OFREP context as a
  * string map, so every attribute is a string. `targetingKey` identifies the
@@ -26,6 +28,11 @@ export type VariantFeatureFlag<Variant extends string = string> = Readonly<{
   defaultValue: Variant
 }>
 
+const accountSwitch = (key: string): BooleanFeatureFlag => ({
+  key,
+  defaultValue: ACCOUNT_SWITCHES_DEFAULT,
+})
+
 /**
  * Every flag the server evaluates, with the value it falls back to. Add new
  * flags here, create them in each Flipt environment (see the module README),
@@ -35,12 +42,18 @@ export type VariantFeatureFlag<Variant extends string = string> = Readonly<{
  * the anonymous GET /feature-flags/evaluate is asked for, evaluates to its
  * default without a request.
  */
-export const FEATURE_FLAGS = {} as const satisfies Record<
-  string,
-  BooleanFeatureFlag | VariantFeatureFlag
->
+export const FEATURE_FLAGS = {
+  // Accounts and sync. Read them with `AccountSwitches` only.
+  /** Off: every route of accounts and sync pauses, except leaving. */
+  accountSync: accountSwitch("account-sync"),
+  /** Off: a phone that is signed out does not show the account. */
+  accountSignInPhone: accountSwitch("account-sign-in-phone"),
+  /** Off: the same, on the website. */
+  accountSignInWeb: accountSwitch("account-sign-in-web"),
+  /** Off: existing accounts work, and nobody can start one. */
+  accountCreation: accountSwitch("account-creation"),
+} as const satisfies Record<string, BooleanFeatureFlag | VariantFeatureFlag>
 
-/** The flags in FEATURE_FLAGS, typed even while the registry is empty. */
 export const REGISTERED_FLAGS: readonly (
   | BooleanFeatureFlag
   | VariantFeatureFlag

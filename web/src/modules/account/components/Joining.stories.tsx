@@ -1,0 +1,109 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import {
+  DIFFERENCES,
+  IDENTITIES,
+  SHEETS,
+  STATES,
+  type StandInScene,
+} from "@timecalendar/client-core/sync/testing"
+import {
+  AccountStory,
+  inEnglishDark,
+  onPhone,
+  storyDefaults,
+} from "../testing/accountStories"
+import type { AccountStoryProps } from "../testing/accountStories"
+
+/** Back from the sign-in page: the sheet opens by itself. */
+const arriving = (
+  joinStep: StandInScene["joinStep"],
+  path: readonly string[] = [],
+  session: AccountStoryProps["session"] = {},
+) => ({
+  args: {
+    scene: {
+      state: STATES.joining,
+      joinStep,
+      joinResult: { contents: SHEETS.full.inAccount, differences: DIFFERENCES },
+    },
+    session: { arrival: "signedIn" as const, ...session },
+    path,
+  },
+})
+const ask = (sheet: keyof typeof SHEETS) => ({
+  step: "ask" as const,
+  sheet: SHEETS[sheet],
+})
+
+const meta = {
+  ...storyDefaults,
+  title: "Account/Joining",
+} satisfies Meta<typeof AccountStory>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Question: Story = arriving(ask("full"))
+export const QuestionEnglishDark = inEnglishDark(Question)
+export const QuestionPhone = onPhone(Question)
+
+export const AccountEmpty: Story = arriving(ask("empty"))
+export const AccountEmptyEnglishDark = inEnglishDark(AccountEmpty)
+
+export const AccountNotStarted: Story = arriving(ask("notStarted"))
+export const AccountNotStartedEnglishDark = inEnglishDark(AccountNotStarted)
+
+export const BothEmpty: Story = arriving(ask("bothEmpty"))
+export const BothEmptyEnglishDark = inEnglishDark(BothEmpty)
+export const BothEmptyPhone = onPhone(BothEmpty)
+
+export const DataOfOtherAccount: Story = arriving(ask("otherAccount"))
+export const DataOfOtherAccountEnglishDark = inEnglishDark(DataOfOtherAccount)
+
+export const HiddenAddress: Story = arriving(ask("full"), [], {
+  identity: IDENTITIES.appleHidden,
+})
+export const HiddenAddressEnglishDark = inEnglishDark(HiddenAddress)
+
+export const EmailAddress: Story = arriving(ask("full"), [], {
+  identity: IDENTITIES.email,
+})
+export const EmailAddressEnglishDark = inEnglishDark(EmailAddress)
+
+export const Running: Story = { args: { scene: { state: STATES.joining } } }
+export const RunningEnglishDark = inEnglishDark(Running)
+
+export const Joined: Story = arriving({
+  step: "done",
+  result: { contents: SHEETS.full.inAccount, differences: [] },
+})
+export const JoinedEnglishDark = inEnglishDark(Joined)
+
+export const WithDifferences: Story = arriving(ask("full"), ["joining.add"])
+export const WithDifferencesEnglishDark = inEnglishDark(WithDifferences)
+export const WithDifferencesPhone = onPhone(WithDifferences)
+
+export const Compare: Story = arriving(ask("full"), [
+  "joining.add",
+  "joining.compare",
+])
+export const CompareEnglishDark = inEnglishDark(Compare)
+export const ComparePhone = onPhone(Compare)
+
+export const Failed: Story = arriving({ step: "failed", reason: "noSpace" })
+export const FailedEnglishDark = inEnglishDark(Failed)
+
+export const Unavailable: Story = arriving({
+  step: "failed",
+  reason: "unavailable",
+})
+export const UnavailableEnglishDark = inEnglishDark(Unavailable)
+
+/** Somebody else signed in meanwhile, in another tab. */
+export const SessionOfOtherAccount: Story = arriving({
+  step: "failed",
+  reason: "otherAccount",
+})
+export const SessionOfOtherAccountEnglishDark = inEnglishDark(
+  SessionOfOtherAccount,
+)

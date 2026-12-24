@@ -27,10 +27,11 @@ async function run() {
 
   const { NestFactory } = await import("@nestjs/core")
   const { Module } = await import("@nestjs/common")
-  const { AccountDeletionModule } =
-    await import("modules/account/deletion/account-deletion.module")
+  // The controller alone: its module needs a database, for the other routes.
+  const { ClosedAccountController } =
+    await import("modules/account/deletion/controllers/closed-account.controller")
   class FixtureModule {}
-  Module({ imports: [AccountDeletionModule] })(FixtureModule)
+  Module({ controllers: [ClosedAccountController] })(FixtureModule)
 
   const app = await NestFactory.create(FixtureModule, { logger: false })
   await app.listen(0, "127.0.0.1")

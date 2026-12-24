@@ -42,6 +42,12 @@ With Flipt:
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
 - Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define new-home-screen ...`).
 
+### The switches of the accounts
+
+`account-sync`, `account-sign-in-phone`, `account-sign-in-web` and `account-creation` take their default from the setting `ACCOUNT_SWITCHES_DEFAULT`: `true` in local work, absent everywhere else, which means off. Read them with `AccountSwitches` of `modules/client-configuration`, never by themselves.
+
+**Create the four flags in the Flipt environment before enabling Flipt there.** From that moment the table is not read any more, and a flag that Flipt does not define takes its default: a switch that a row had turned on goes off, and sync stops for everybody. The minimum versions stay in the table `client_version_limit`, with Flipt or without it.
+
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
 ## Adding a flag

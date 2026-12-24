@@ -68,6 +68,9 @@ export default {
         FLIPT_URL: "",
         OIDC_ISSUER: issuer,
         OIDC_AUDIENCE: "app",
+        OIDC_CLIENTS: "app,timecalendar-mobile",
+        // Accounts are on in local work only.
+        ACCOUNT_SWITCHES_DEFAULT: "true",
         KEYCLOAK_ADMIN_URL: keycloakUrl,
       },
       health: "/health",

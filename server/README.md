@@ -115,10 +115,11 @@ them works as before.
 | -------------------- | -------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
 | `OIDC_ISSUER`        | `http://localhost:37293/realms/timecalendar` | `https://sso.timecalendar.app/realms/timecalendarpreprod` | `https://sso.timecalendar.app/realms/timecalendarproduction` |
 | `OIDC_AUDIENCE`      | `app`                                        | `app`                                                        | `app`                                                           |
+| `OIDC_CLIENTS`       | `app,timecalendar-mobile`                    | `app,timecalendar-mobile`                                    | `app,timecalendar-mobile`                                       |
 | `KEYCLOAK_ADMIN_URL` | `http://localhost:37293`                     | `https://sso.timecalendar.app`                               | `https://sso.timecalendar.app`                                  |
 | `OIDC_CLIENT_ID`     | `app`                                        | `app`                                                        | `app`                                                           |
 
-- **Server**: the first three, in `src/config/constants.ts`.
+- **Server**: the first four, in `src/config/constants.ts`.
 - **Website**: `OIDC_ISSUER` and `OIDC_CLIENT_ID`, in `web/src/lib/oidc-env.ts`.
   A sign-in needs four more settings, in [web/README.md](../web/README.md#runtime-configuration).
 - **Phone**: the issuer follows the backend environment, and the client is

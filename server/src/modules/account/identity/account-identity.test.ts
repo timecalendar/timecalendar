@@ -6,6 +6,7 @@ import {
   HttpException,
   Param,
   ParseUUIDPipe,
+  ServiceUnavailableException,
 } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { readdirSync, readFileSync } from "node:fs"
@@ -78,6 +79,11 @@ describe("the person of a request", () => {
     })
   })
 
+  it("is never kept on the way", async () => {
+    const { headers } = await get("/probe", tokens.header()).expect(200)
+    expect(headers["cache-control"]).toBe("no-store")
+  })
+
   it("may have no named session", async () => {
     const { body } = await get(
       "/probe",
@@ -118,6 +124,29 @@ describe("the person of a request", () => {
 
   it("gets any other error unchanged", async () => {
     const { body } = await get("/probe/error/403").expect(403)
+    expect(body.code).toBeUndefined()
+  })
+})
+
+describe("a login server that does not answer", () => {
+  it("gives a 503 without a code: the device keeps its session", async () => {
+    const app = await createTestApp(metadata, {
+      overrides: [
+        {
+          provide: AccountTokenVerifier,
+          useValue: {
+            verify: () =>
+              Promise.reject(new ServiceUnavailableException("no keys")),
+          },
+        },
+      ],
+    })
+    await request(app.getHttpServer()).get("/probe").expect(401)
+
+    const { body } = await request(app.getHttpServer())
+      .get("/probe")
+      .set("Authorization", new TestAccountTokens().header())
+      .expect(503)
     expect(body.code).toBeUndefined()
   })
 })
