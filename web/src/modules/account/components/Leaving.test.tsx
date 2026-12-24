@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { SyncState } from "@timecalendar/client-core/sync"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -27,6 +28,8 @@ const tooMany = (waiting: number) => ({
   })),
   count: waiting + NOT_IN_ACCOUNT.refused.length,
 })
+
+const OTHER_ACCOUNT: SyncState = { status: "otherAccount" }
 
 describe("a session that has ended", () => {
   it.each([
@@ -236,15 +239,15 @@ describe("what a sign-out leaves", () => {
   })
 
   it.each([
-    ["Un autre compte est connecté", "Ouvrir le calendrier", "otherAccount"],
-    ["Vous êtes déconnecté.", "Terminé", "signedOut"],
-  ] as const)(
+    ["Un autre compte est connecté", "Ouvrir le calendrier", OTHER_ACCOUNT],
+    ["Vous êtes déconnecté.", "Terminé", STATES.signedOut],
+  ])(
     "says on the page %s why it stays, and [%s] tries again",
-    async (title, button, status) => {
+    async (title, button, state) => {
       const failed = vi.spyOn(toast, "error")
       const { client, session } = open({ state: STATES.upToDate })
       await menuItem()
-      client.show({ state: { status } })
+      client.show({ state })
       const page = within(await gonePage(title))
       expect(page.queryByRole("alert")).toBeNull()
 
