@@ -86,9 +86,12 @@ const save = (view: RenderResult) =>
   })
 
 /** The own name of a student whose account is gone, and whose message is closed. */
-const forgetAccount = () => setNames({ name: "Mine", serverName: "Shared" })
-const setNames = (names: { name: string; serverName: string }) =>
-  db.update(userCalendars).set(names).where(eq(userCalendars.id, "cal-1")).run()
+function forgetAccount(): void {
+  db.update(userCalendars)
+    .set({ name: "Mine", serverName: "Shared" })
+    .where(eq(userCalendars.id, "cal-1"))
+    .run()
+}
 
 describe.each([
   ["without an account", undefined, () => undefined],
