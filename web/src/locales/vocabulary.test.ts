@@ -6,7 +6,8 @@ import { NAMESPACES, SUPPORTED_LANGUAGES, resources } from "@/locales"
 
 /**
  * The messages that may use the word, as `namespace:key`, each with the reason.
- * All are about the optional account, and none is visible before
+ * All are about the account: its own catalog, on screens behind the sign-in
+ * switch, and what we publish about it, which nobody sees before
  * `ACCOUNT_TEXTS_DATE` (client-core) is set.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
@@ -25,6 +26,18 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "Account and sync, a screen of the app",
   "support:lostNotes.items.waiting": "Account and sync, a screen of the app",
   "support:signIn.items.lostPhone": "Account and sync, a screen of the app",
+  "account:title": "The name of the screen",
+  "account:paused": "The account needs the student",
+  "account:joining.accountEmpty": "Names the screen of the other device",
+  "account:state.upToDate": "The last exchange with the account",
+  "account:state.upToDateOn": "The last exchange with the account",
+  "account:state.paused": "The exchange with the account failed",
+  "account:state.pausedUnsaved": "The exchange with the account failed",
+  "account:state.updateRequired": "The account waits for an update",
+  "account:state.updateRequiredUnsaved": "The account waits for an update",
+  "account:state.itemsRefused": "The account refused an item",
+  "account:state.pausedSince": "The session has ended",
+  "account:tooLong.hint": "The account refused an item",
 }
 
 const RESERVED_WORD = /sync/i
