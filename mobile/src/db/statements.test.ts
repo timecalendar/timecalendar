@@ -1,11 +1,13 @@
 /** @jest-environment ./jest/node-environment.js */
+import type { SyncOperation } from "@timecalendar/client-core/sync"
+
 import {
   clearAppDatabase,
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { signIn } from "@/test-support/sync-memory"
+import { applyToPhone, signIn } from "@/test-support/sync-memory"
 
 import { db, writeStudentEdits } from "./index"
 import { classMarks } from "./schema"
@@ -37,6 +39,29 @@ const hide = (from: number, count: number, hidden: boolean | null) =>
     record: `class-${from + index}`,
     fields: { hidden },
   }))
+
+/** Events of the account, each with a task. */
+const itemsFrom = (from: number, count: number): SyncOperation[] =>
+  Array.from({ length: count }, (_, index) => `${from + index}`).flatMap(
+    (id): SyncOperation[] => [
+      {
+        do: "put",
+        kind: "personalEvent",
+        record: `event-${id}`,
+        fields: { title: "Dentiste", color: "#112233", time },
+      },
+      {
+        do: "put",
+        kind: "task",
+        record: `task-${id}`,
+        fields: { owner: { personalEvent: `event-${id}` }, text: "Lire" },
+      },
+    ],
+  )
+const time = {
+  startsAt: "2027-01-11T08:00:00Z",
+  endsAt: "2027-01-11T10:00:00Z",
+}
 
 describe("a null, on a column that holds a yes or a no", () => {
   const values = { key: "a", hidden: true } as const
@@ -89,6 +114,19 @@ it.each([
   // The second edit of a class replaces the first one in the queue.
   const forOneMore = countFor(hide(0, 1, false))
   expect(countFor(hide(1, 50, false))).toBe(forOneMore)
+})
+
+it("prepares nothing more for each item that an account sends", async () => {
+  await signIn()
+  const prepare = jest.spyOn(database, "prepareSync")
+  const countFor = async (from: number, count: number) => {
+    prepare.mockClear()
+    await applyToPhone(...itemsFrom(from, count))
+    return prepare.mock.calls.length
+  }
+  const forOne = await countFor(0, 1)
+  expect(await countFor(1, 50)).toBe(forOne)
+  expect(dump(database).checklist_items).toHaveLength(51)
 })
 
 it("still writes after the tables changed", () => {

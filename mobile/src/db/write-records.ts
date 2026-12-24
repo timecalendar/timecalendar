@@ -203,6 +203,9 @@ interface TaskList {
   isUnchanged: boolean
 }
 
+/** What a query needs: where it runs, and those already prepared. */
+type Queries = Pick<Context, "statements"> & { tx: Writer }
+
 interface Context {
   tx: Transaction
   statements: Statements
@@ -229,7 +232,7 @@ const idOf = (kind: RecordKind, record: string): string => {
 }
 
 function findRows(
-  { tx, statements }: Pick<Context, "statements"> & { tx: Writer },
+  { tx, statements }: Queries,
   kind: RecordKind,
   id: string,
 ): Row[] {
@@ -251,11 +254,7 @@ function findRows(
   return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
 }
 
-const fieldsOf = (
-  context: Parameters<typeof findRows>[0],
-  kind: RecordKind,
-  row: Row,
-): Fields =>
+const fieldsOf = (context: Queries, kind: RecordKind, row: Row): Fields =>
   readFields(
     kind,
     row,
@@ -496,7 +495,7 @@ function save(context: Context, edit: Save): Outcome {
       moved.set(id, beside.order as number | undefined)
     }
     statements.insert(table, { ...base, ...patch, ...beside })
-    if (kind === "personalEvent") rekeyTasks(tx, id)
+    if (kind === "personalEvent") rekeyTasks(context, id)
     return {
       record: id,
       outcome: "saved",
@@ -528,7 +527,7 @@ function save(context: Context, edit: Save): Outcome {
     announce(context, reduce("change", record, before), [{ kind, row }])
   for (const double of doubles)
     tx.delete(table).where(eq(idColumn, double[idName])).run()
-  if (kind === "personalEvent") rekeyTasks(tx, id)
+  if (kind === "personalEvent") rekeyTasks(context, id)
   if (kind === "calendar" && beside.id !== undefined && beside.id !== row.id)
     replaceServerCalendar(tx, row.id as string, beside.id as string)
 
@@ -641,7 +640,7 @@ function remove(
   if (kind === "personalEvent") {
     openList(context, id)
     // A class can have the same id: its tasks stay.
-    tasks = tasksOf(tx, id).filter((task) => {
+    tasks = tasksOf(context, id).filter((task) => {
       const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
       return "personalEvent" in owner
     })
@@ -700,42 +699,55 @@ function describeCalendar(
 }
 
 /** Tasks of an event imported with a padded id follow it to the clean one. */
-function rekeyTasks(tx: Writer, id: string): void {
-  tx.update(checklistItems)
-    .set({ eventUid: id })
-    .where(
-      and(
-        eq(trimmedId(checklistItems.eventUid), id),
-        ne(checklistItems.eventUid, id),
-      ),
+function rekeyTasks({ tx, statements }: Queries, id: string): void {
+  statements
+    .reuse("rekey tasks", () =>
+      tx
+        .update(checklistItems)
+        .set({ eventUid: sql`${sql.placeholder("id")}` })
+        .where(
+          and(
+            eq(trimmedId(checklistItems.eventUid), sql.placeholder("id")),
+            ne(checklistItems.eventUid, sql.placeholder("id")),
+          ),
+        )
+        .prepare(),
     )
-    .run()
+    .run({ id })
 }
 
-const tasksOf = (tx: Writer, eventUid: string) =>
-  tx
-    .select()
-    .from(checklistItems)
-    .where(eq(trimmedId(checklistItems.eventUid), eventUid))
-    .all()
+const tasksOf = ({ tx, statements }: Queries, eventUid: string) =>
+  statements
+    .reuse("tasks of a list", () =>
+      tx
+        .select()
+        .from(checklistItems)
+        .where(
+          eq(trimmedId(checklistItems.eventUid), sql.placeholder("eventUid")),
+        )
+        .prepare(),
+    )
+    .all({ eventUid })
 
 /** The order the student sees: `order` first, as today's lists do. */
-const listOf = (tx: Writer, eventUid: string) =>
-  tasksOf(tx, eventUid).sort(
+const listOf = (queries: Queries, eventUid: string) =>
+  tasksOf(queries, eventUid).sort(
     (a, b) =>
       a.order - b.order || compareTasks(a, b) || (a.uuid < b.uuid ? -1 : 1),
   )
 
 function numberTasks(
-  tx: Writer,
+  { statements }: Queries,
   tasks: readonly { uuid: string; order: number }[],
 ): void {
   for (const [index, { uuid, order }] of tasks.entries())
     if (order !== index + 1)
-      tx.update(checklistItems)
-        .set({ order: index + 1 })
-        .where(eq(checklistItems.uuid, uuid))
-        .run()
+      statements.update(
+        checklistItems,
+        { order: index + 1 },
+        checklistItems.uuid,
+        uuid,
+      )
 }
 
 /**
@@ -743,14 +755,15 @@ function numberTasks(
  * gives the `listAfter` of the call it takes back.
  */
 function openList(
-  { tx, lists }: Context,
+  context: Context,
   eventUid: string,
   { listAfter }: Row = {},
 ): void {
+  const { lists } = context
   let list = lists.get(eventUid)
   if (!list) {
-    const tasks = listOf(tx, eventUid)
-    numberTasks(tx, tasks)
+    const tasks = listOf(context, eventUid)
+    numberTasks(context, tasks)
     const before = tasks.map(({ uuid }) => uuid)
     list = { before, after: [], isUnchanged: false }
     lists.set(eventUid, list)
@@ -763,16 +776,17 @@ function openList(
  * At the end of the call: keeps the integer `order`, which today's lists and an
  * older build sort on, in line with `position`.
  */
-function settleList({ tx, lists, moved }: Context, eventUid: string): void {
+function settleList(context: Context, eventUid: string): void {
+  const { lists, moved } = context
   const list = lists.get(eventUid)!
-  const tasks = listOf(tx, eventUid)
+  const tasks = listOf(context, eventUid)
   const placed = placeTasks(
     tasks.filter(({ uuid }) => !moved.has(uuid)),
     tasks.filter(({ uuid }) => moved.has(uuid)),
     moved,
     list.isUnchanged,
   )
-  numberTasks(tx, placed)
+  numberTasks(context, placed)
   list.after.push(...placed.map(({ uuid }) => uuid))
 }
 
