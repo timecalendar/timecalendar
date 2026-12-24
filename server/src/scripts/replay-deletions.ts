@@ -8,9 +8,9 @@
 import { dataSourceOptions } from "data-source"
 import { deletionSettingsFromEnv } from "modules/account/deletion/deletion-settings"
 import { DeletionRecords } from "modules/account/deletion/outside/deletion-records"
-import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
 import { describeDatabase } from "modules/support/describe-database"
+import { describeForSupport, SupportError } from "modules/support/support-error"
 import { DataSource } from "typeorm"
 
 export interface ReplayCounts {
@@ -84,11 +84,11 @@ export const replayDeletions = async (
 const main = async () => {
   const options = process.argv.slice(2)
   if (options.some((option) => option !== "--apply"))
-    throw new Error("The only option is --apply")
+    throw new SupportError("The only option is --apply")
   const apply = options.includes("--apply")
   const storage = new DeletionRecords(deletionSettingsFromEnv())
   if (!storage.isConfigured)
-    throw new Error(
+    throw new SupportError(
       "DELETION_RECORD_S3_URL or ACCOUNT_DELETION_HASH_KEY is absent or unreadable",
     )
   const dataSource = await new DataSource({
@@ -119,12 +119,7 @@ const main = async () => {
 
 if (require.main === module) {
   main().catch((error: unknown) => {
-    // An error of the database holds the parameters of its query.
-    console.error(
-      error instanceof Error && error.constructor === Error
-        ? error.message
-        : describeSafely(error),
-    )
+    console.error(describeForSupport(error))
     process.exitCode = 1
   })
 }
