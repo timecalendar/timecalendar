@@ -1,3 +1,4 @@
+import type { HiddenClasses } from "../../business/hiddenClasses"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { EventSelection } from "../../business/useEventSelection"
 import type { WorkspaceDialogsState } from "../../business/useWorkspaceDialogs"
@@ -6,6 +7,7 @@ import type { SavedCalendar, SyncedCalendar, WorkspaceEvent } from "../../types"
 import { AddCalendarDialog } from "../AddCalendarDialog/AddCalendarDialog"
 import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
 import { EventDetailSheet } from "../EventDetailSheet/EventDetailSheet"
+import { HiddenClassesSheet } from "../HiddenClasses/HiddenClassesSheet"
 import { ShortcutsDialogUI } from "../ShortcutsDialogUI"
 import { SubjectEditorSheet } from "../SubjectEditorSheet/SubjectEditorSheet"
 import { SubjectsManagerSheet } from "../SubjectsManagerSheet/SubjectsManagerSheet"
@@ -15,10 +17,13 @@ export type WorkspaceDialogsProps = {
   selection: EventSelection
   subjects: WorkspaceSubjects
   distinctSubjects: readonly DistinctSubject[]
+  hidden: HiddenClasses
   events: readonly WorkspaceEvent[]
   now: Date
   showCalendarNames: boolean
   onAdded: (calendar: SavedCalendar, synced: SyncedCalendar | null) => void
+  /** The event of the open details was hidden. */
+  onHidden: () => void
 }
 
 /** The workspace's sheets and dialogs, open or closed. */
@@ -27,10 +32,12 @@ export function WorkspaceDialogs({
   selection,
   subjects,
   distinctSubjects,
+  hidden,
   events,
   now,
   showCalendarNames,
   onAdded,
+  onHidden,
 }: WorkspaceDialogsProps) {
   const { addDialog } = dialogs
   return (
@@ -42,6 +49,12 @@ export function WorkspaceDialogs({
         onClose={selection.closeEvent}
         occurrenceCount={subjects.occurrencesOf(selection.selectedEvent)}
         onCustomizeSubject={subjects.editSubjectOf}
+        onHidden={onHidden}
+      />
+      <HiddenClassesSheet
+        open={dialogs.hiddenOpen}
+        hidden={hidden}
+        onClose={dialogs.closeHidden}
       />
       <SubjectsManagerSheet
         open={dialogs.subjectsOpen}

@@ -1,6 +1,8 @@
 import Box from "@mui/material/Box"
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { collectGoneExams } from "../../business/hiddenClasses"
 import { useEventSelection } from "../../business/useEventSelection"
+import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
 import { useIsMobile } from "../../business/useIsMobile"
 import { useNow } from "../../business/useNow"
 import { useTimetableNavigation } from "../../business/useTimetableNavigation"
@@ -28,7 +30,8 @@ export function OpenedWorkspace() {
   const preferences = useWorkspaceStore((state) => state.preferences)
   const { setPreferences } = workspaceActions
   const workspace = useWorkspaceEvents()
-  const { events, calendars, showCalendarNames } = workspace
+  const { events, calendars, hidden, marks, showCalendarNames } = workspace
+  const goneExams = useMemo(() => collectGoneExams(marks, now), [marks, now])
   const navigation = useTimetableNavigation({
     events,
     view: preferences.view,
@@ -38,6 +41,7 @@ export function OpenedWorkspace() {
   const subjects = useWorkspaceSubjects(workspace.distinctSubjects)
   const dialogs = useWorkspaceDialogs()
   const { onAdded } = useWorkspaceOnboarding(navigation)
+  const { timetableRef, onHidden } = useFocusAfterHiding(events, selection)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   const hasCalendars = calendars.length > 0
@@ -81,14 +85,22 @@ export function OpenedWorkspace() {
               now={now}
               events={events}
               calendars={calendars}
+              goneExams={goneExams}
               customizedSubjectCount={subjects.customizedCount}
+              hiddenCount={hidden.names.length + hidden.classes.length}
               onSelectDate={navigation.goTo}
               onOpenEvent={selection.revealEvent}
               onAddCalendar={() => dialogs.openAddDialog("school")}
               onOpenSubjects={dialogs.openSubjects}
+              onOpenHidden={dialogs.openHidden}
             />
           )}
-          <Box component="main" sx={{ flex: 1, minWidth: 0, minHeight: 0 }}>
+          <Box
+            component="main"
+            ref={timetableRef}
+            tabIndex={-1}
+            sx={{ flex: 1, minWidth: 0, minHeight: 0, outline: "none" }}
+          >
             {hasCalendars ? (
               <CalendarViewportUI
                 events={events}
@@ -113,10 +125,12 @@ export function OpenedWorkspace() {
           selection={selection}
           subjects={subjects}
           distinctSubjects={workspace.distinctSubjects}
+          hidden={hidden}
           events={events}
           now={now}
           showCalendarNames={showCalendarNames}
           onAdded={onAdded}
+          onHidden={onHidden}
         />
       </TimetableScreenUI>
       {hasCalendars && (

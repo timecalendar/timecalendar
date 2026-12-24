@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeEventData, makeSynced } from "../testing/workspace"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { DATABASE_NAME } from "./localDatabase"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { SaveSubjectInput } from "./workspaceEdits"
 import {
   createMemoryBackend,
@@ -28,6 +29,8 @@ type Values = Record<string, unknown>
 const CALENDARS = ["c1", "c2"]
 const SUBJECTS = ["algo", "maths"]
 const MARK = "ev-1"
+/** A class of every refresh, which this version alone can hide. */
+const HIDEABLE = makeEventData({ uid: "ev-hide", title: "Hideable" })
 const CALENDAR_FIELDS = ["exists", "name", "color", "visible"]
 const TEXTS = { title: "customTitle", note: "note", emoji: "emoji" } as const
 type TextField = keyof typeof TEXTS
@@ -146,11 +149,13 @@ const valuesOf = (rows: Map<WorkspaceTable, object[]>): Values => {
   }
   for (const key of SUBJECTS) {
     const row = items("subjects").find((subject) => subject.key === key)
-    for (const field of ["title", "note", "emoji", "exam"])
+    for (const field of ["title", "note", "emoji", "exam", "hidden"])
       values[`${key}.${field}`] = row?.[field] ?? null
   }
   values["mark.exam"] =
     items("classMarks").find(({ uid }) => uid === MARK)?.exam ?? null
+  values["class.hidden"] =
+    items("classMarks").find(({ uid }) => uid === HIDEABLE.uid)?.hidden ?? null
   return values
 }
 
@@ -198,7 +203,7 @@ async function nextVisit() {
 
 /** What a tab shows, field by field. */
 const screenOf = (tab: Tab): Values => {
-  const { calendars, subjects, examOverrides } =
+  const { calendars, subjects, examOverrides, hiddenSubjects, classMarks } =
     tab.useWorkspaceStore.getState()
   const examOf = (key: string, forced: string[], dismissed: string[]) =>
     forced.includes(key)
@@ -222,7 +227,11 @@ const screenOf = (tab: Tab): Values => {
       examOverrides.forcedSubjects,
       examOverrides.dismissedSubjects,
     )
+    values[`${key}.hidden`] =
+      hiddenSubjects.some((name) => name.key === key) || null
   }
+  values["class.hidden"] =
+    classMarks.find(({ uid }) => uid === HIDEABLE.uid)?.hidden ?? null
   values["mark.exam"] = examOf(
     MARK,
     examOverrides.forcedUids,
@@ -285,7 +294,9 @@ function editNew(
   step: number,
 ) {
   const { calendars } = tab.useWorkspaceStore.getState()
-  const kind = pick(["calendar", "subject", "subject", "exam", "mark", "list"])
+  const kind = pick(
+    "calendar subject subject exam mark list hide hide show".split(" "),
+  )
   const id = pick(CALENDARS)
   const calendar = calendars.find(({ token }) => token === `token-${id}`)
   if (kind === "list" && !calendar)
@@ -335,10 +346,28 @@ function editNew(
     return {
       changes: { "mark.exam": isForced ? "forced" : null },
       run: () =>
-        isForced
-          ? workspaceActions.markExamByUid(MARK)
-          : workspaceActions.clearExamByUid(MARK),
+        workspaceActions.setEventExamStatus(
+          makeEventData({ uid: MARK }),
+          isForced,
+          "occurrence",
+        ),
     }
+  }
+  if (kind === "hide" || kind === "show") {
+    const isHidden = kind === "hide"
+    const name = pick([...SUBJECTS, "class"])
+    const event = { ...HIDEABLE, ...(name !== "class" && { title: name }) }
+    const run = () => {
+      if (isHidden)
+        return workspaceActions.hideClass(
+          event,
+          name === "class" ? "occurrence" : "subject",
+        )
+      return name === "class"
+        ? workspaceActions.showClass(event)
+        : workspaceActions.showSubject(name as SubjectKey)
+    }
+    return { changes: { [`${name}.hidden`]: isHidden || null }, run }
   }
   const key = pick(SUBJECTS)
   if (chance(0.05))
@@ -419,6 +448,7 @@ async function refresh(
   const results = CALENDARS.map((id) =>
     makeSynced(`token-${id}`, serverNames[id]!, [
       makeEventData({ title: `Refresh ${step}` }),
+      HIDEABLE,
     ]),
   )
   await Promise.all(
@@ -430,7 +460,7 @@ async function refresh(
       expect(
         eventCache["token-c1"]?.events.map(({ title }) => title),
         log,
-      ).toEqual([`Refresh ${step}`])
+      ).toEqual([`Refresh ${step}`, "Hideable"])
     })
 }
 

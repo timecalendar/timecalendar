@@ -245,7 +245,11 @@ describe("subjects", () => {
       customTitle: "Court",
       examRule: "forced",
     })
-    await workspaceActions.markExamByUid("ev-keep")
+    await workspaceActions.setEventExamStatus(
+      makeEventData({ uid: "ev-keep" }),
+      true,
+      "occurrence",
+    )
     const before = state()
 
     await workspaceActions.resetSubject(key)
@@ -253,7 +257,9 @@ describe("subjects", () => {
     const reset = await workspaceActions.resetAllSubjects()
     expect(state().subjects).toEqual({})
     expect(state().examOverrides.forcedSubjects).toEqual([])
-    expect(state().examOverrides.forcedUids).toEqual(["ev-keep"])
+    expect(state().classMarks).toMatchObject([
+      { uid: "ev-keep", exam: "forced" },
+    ])
 
     await reset?.undo()
     await workspaceActions.saveSubject({ rawTitle, note: "PC" })
