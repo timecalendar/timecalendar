@@ -198,7 +198,7 @@ describe("a block that cannot be read", () => {
       JSON.stringify({ calendars: [{ ...calendar, color }], subjects: {} })
     leave(block("red"))
     await visit()
-    const [{ id }] = state().calendars as [{ id: string }]
+    const { id } = state().calendars[0]!
     await workspaceActions.recolorCalendar(id, "#84CC16")
     leave(block("#F59E0B"))
     await visit()
@@ -274,9 +274,8 @@ describe("a date in the future", () => {
 describe("an edit under a cut title or id, once the whole one is known", () => {
   const start = "m".repeat(299)
   const [cut, whole] = [`${start}…`, `${start}abc`]
-  const [cutKey, wholeKey] = [cut, whole].map((title) =>
-    normalizeSubjectKey(title),
-  ) as [string, string]
+  const cutKey = normalizeSubjectKey(cut)
+  const wholeKey = normalizeSubjectKey(whole)
   const refresh = () =>
     workspaceActions.applySyncResults(
       [makeSynced(TOKEN, "L3", [makeEventData({ uid: whole, title: whole })])],
@@ -284,7 +283,7 @@ describe("an edit under a cut title or id, once the whole one is known", () => {
     )
   const submit = (fields: object) =>
     workspaceActions.saveSubject({
-      key: cutKey as ReturnType<typeof normalizeSubjectKey>,
+      key: cutKey,
       rawTitle: cut,
       ...fields,
     })
@@ -312,9 +311,7 @@ describe("an edit under a cut title or id, once the whole one is known", () => {
       forcedSubjects: [],
       dismissedSubjects: [wholeKey],
     })
-    await workspaceActions.resetSubject(
-      cutKey as ReturnType<typeof normalizeSubjectKey>,
-    )
+    await workspaceActions.resetSubject(cutKey)
     expect(state().subjects).toEqual({})
   })
 
@@ -352,6 +349,7 @@ describe("an id too long for an account", () => {
     applyWorkspaceOverrides(
       (state().eventCache[TOKEN]?.events ?? []).map((event) => ({
         ...event,
+        key: event.uid,
         calendarId: "c1",
         calendarName: "L3",
         calendarColor: "#E91E63",

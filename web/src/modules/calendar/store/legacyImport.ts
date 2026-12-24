@@ -255,11 +255,10 @@ export async function importLegacyBlock(
   // the second one sees what the first one saved.
   const raw = readLegacyBlock()
   if (saved && saved.id === known?.importId && raw === known.raw) return known
-  const block = raw ? parseLegacyBlock(raw) : null
-  if (!block) {
-    if (raw !== null) return null
+  if (raw === null)
     return { raw, importId: saved?.id ?? saveImport(tx, NOTHING) }
-  }
+  const block = raw ? parseLegacyBlock(raw) : null
+  if (!raw || !block) return null
   const last = saved ?? NOTHING
   const items = sparing(tx, last.edited)
   const unread: string[] = []
