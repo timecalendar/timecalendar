@@ -13,7 +13,7 @@ confidence: medium
 
 ## Outcome
 
-A phone signs in and confirms, its data goes up. An empty phone signs in, everything comes down. Later edits follow in both directions, for the six kinds.
+A phone signs in and confirms, its data goes up. An empty phone signs in, everything comes down. Later edits follow in both directions, for the five kinds.
 
 ## Scope
 
@@ -32,14 +32,14 @@ A phone signs in and confirms, its data goes up. An empty phone signs in, everyt
 
 ## Acceptance and verification
 
-- Two emulators on one account and one local environment: each of the six kinds, both directions, airplane mode.
+- Two emulators on one account and one local environment: each of the five kinds, both directions, airplane mode.
 - Kill during a download, hotel Wi-Fi page instead of an answer, 413, storage full.
 - An update from the previous preview build, and an import from the old Flutter app, with a full database, then sign-in.
 - The app opens and scrolls as before during a first download of 865 records.
 
 ## Product QA
 
-QA: required. Two devices on a local environment, all six kinds, airplane mode. An iPhone simulator for one of them when a Mac is available, otherwise the epic says that it is still to do.
+QA: required. Two devices on a local environment, all five kinds, airplane mode. An iPhone simulator for one of them when a Mac is available, otherwise the epic says that it is still to do.
 
 ## Likely work sites and reading
 

@@ -216,6 +216,7 @@
         "calendars": [
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0001-0000-4000-8000-000000000001",
               "token": "aB3dE5gH7jK9mN2pQ4r1",
@@ -228,24 +229,57 @@
           },
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0002-0000-4000-8000-000000000002",
               "token": "aB3dE5gH7jK9mN2pQ4r2",
               "name": "L3 Info",
               "schoolName": "Université de Rennes",
-              "schoolId": "ffff0002-0000-4000-8000-000000000002",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
           },
           {
             "address": "anglais-b2",
+            "customData": null,
             "calendar": {
               "id": "dddd0003-0000-4000-8000-000000000003",
               "token": "aB3dE5gH7jK9mN2pQ4r3",
               "name": "Anglais B2",
               "schoolName": null,
               "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
@@ -984,6 +1018,7 @@
         "calendars": [
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0001-0000-4000-8000-000000000001",
               "token": "aB3dE5gH7jK9mN2pQ4r1",
@@ -996,24 +1031,57 @@
           },
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0002-0000-4000-8000-000000000002",
               "token": "aB3dE5gH7jK9mN2pQ4r2",
               "name": "L3 Info",
               "schoolName": "Université de Rennes",
-              "schoolId": "ffff0002-0000-4000-8000-000000000002",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
           },
           {
             "address": "anglais-b2",
+            "customData": null,
             "calendar": {
               "id": "dddd0003-0000-4000-8000-000000000003",
               "token": "aB3dE5gH7jK9mN2pQ4r3",
               "name": "Anglais B2",
               "schoolName": null,
               "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
@@ -1478,8 +1546,98 @@
       "route": "POST /v1/sync",
       "is": "exchange",
       "status": 200,
+      "name": "a creation that writes nothing",
+      "about": "Another device wrote every good field later, and the emoji is too long. The answer is `older`, and it still names the refused field.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 33,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "version": 33,
+            "fields": {
+              "rawTitle": {
+                "value": "Algèbre linéaire",
+                "version": 33,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 33,
+                "typed": "2026-10-04T09:05:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 30,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 30,
+            "set": {
+              "rawTitle": "Algèbre linéaire",
+              "color": "#2F6FED",
+              "emoji": "📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐📐"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "older",
+            "version": 33,
+            "refused": [
+              {
+                "field": "emoji",
+                "reason": "too_long"
+              }
+            ]
+          }
+        ],
+        "records": [
+          {
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "version": 33,
+            "fields": {
+              "rawTitle": "Algèbre linéaire",
+              "color": "#C2410C"
+            }
+          }
+        ],
+        "position": 33,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
       "name": "creation of an item the account already has",
-      "about": "Two devices wrote on the same subject. Each field is decided alone: the colour typed later elsewhere stays, the note is added.",
+      "about": "Two devices wrote on the same subject. Each field is decided alone: the colour typed later elsewhere stays and is named in the result, the note is added.",
       "before": {
         "now": "2026-10-04T09:12:31Z",
         "account": {
@@ -1540,7 +1698,8 @@
           {
             "id": "cccc0001-0000-4000-8000-000000000001",
             "status": "ok",
-            "version": 34
+            "version": 34,
+            "older": ["color"]
           }
         ],
         "records": [
@@ -1557,6 +1716,280 @@
         ],
         "position": 34,
         "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an edit after a creation whose field lost",
+      "about": "The creation wrote the note but not the colour. It does not count as seen for the colour, so the edit that follows loses to the colour typed later elsewhere.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 33,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "version": 33,
+            "fields": {
+              "rawTitle": {
+                "value": "Algèbre linéaire",
+                "version": 32,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 33,
+                "typed": "2026-10-04T09:05:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 30,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 30,
+            "set": {
+              "rawTitle": "Algèbre linéaire",
+              "color": "#0F766E",
+              "note": "Prendre la calculatrice"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "at": "2026-10-04T08:58:00Z",
+            "seen": 30,
+            "set": {
+              "color": "#0F766E"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 34,
+            "older": ["color"]
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "older",
+            "version": 33
+          }
+        ],
+        "records": [
+          {
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "version": 34,
+            "fields": {
+              "rawTitle": "Algèbre linéaire",
+              "color": "#C2410C",
+              "note": "Prendre la calculatrice"
+            }
+          }
+        ],
+        "position": 34,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a task whose class is gone and has no copy",
+      "about": "It was written before copies existed: only the id of its class is known. A second one is attached to a class, and its whole owner is replaced. An id is trimmed before it is stored, and an empty one is refused.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "version": 41,
+            "fields": {
+              "owner": {
+                "value": {
+                  "classId": "ADE60504c"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Rendre le TP avant midi",
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "task",
+            "record": "aaaa0003-0000-4000-8000-000000000003",
+            "at": null,
+            "seen": 0,
+            "set": {
+              "owner": {
+                "classId": " ADE60504c "
+              },
+              "text": "Lire le chapitre 2",
+              "done": false,
+              "position": "k"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "owner": {
+                "class": {
+                  "uid": "Cours-3651-1-INFO",
+                  "title": "Algèbre linéaire TD",
+                  "titleKey": "algèbre linéaire td",
+                  "start": "2026-10-05T06:00:00Z",
+                  "end": "2026-10-05T08:00:00Z",
+                  "location": "Amphi B",
+                  "calendarId": "dddd0001-0000-4000-8000-000000000001",
+                  "hadTwin": false
+                }
+              }
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "task",
+            "record": "aaaa0003-0000-4000-8000-000000000003",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "owner": {
+                "classId": ""
+              }
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 43
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "refused",
+            "refused": [
+              {
+                "field": "owner",
+                "reason": "invalid"
+              }
+            ]
+          }
+        ],
+        "records": [
+          {
+            "kind": "task",
+            "record": "aaaa0003-0000-4000-8000-000000000003",
+            "version": 42,
+            "fields": {
+              "owner": {
+                "classId": "ADE60504c"
+              },
+              "text": "Lire le chapitre 2",
+              "done": false,
+              "position": "k"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "version": 43,
+            "fields": {
+              "owner": {
+                "class": {
+                  "uid": "Cours-3651-1-INFO",
+                  "title": "Algèbre linéaire TD",
+                  "titleKey": "algèbre linéaire td",
+                  "start": "2026-10-05T06:00:00Z",
+                  "end": "2026-10-05T08:00:00Z",
+                  "location": "Amphi B",
+                  "calendarId": "dddd0001-0000-4000-8000-000000000001",
+                  "hadTwin": false
+                }
+              },
+              "text": "Rendre le TP avant midi",
+              "done": false,
+              "position": "V"
+            }
+          }
+        ],
+        "position": 43,
+        "count": 2
       }
     },
     {
@@ -1608,9 +2041,18 @@
         ],
         "accepted": [
           {
-            "id": "cccc0001-0000-4000-8000-000000000001",
-            "status": "ok",
-            "version": 41
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 41
+            },
+            "written": {
+              "kind": "personalEvent",
+              "record": "eeee0001-0000-4000-8000-000000000001",
+              "versions": {
+                "title": 41
+              }
+            }
           }
         ]
       },
@@ -1714,9 +2156,18 @@
         ],
         "accepted": [
           {
-            "id": "cccc0001-0000-4000-8000-000000000001",
-            "status": "ok",
-            "version": 41
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 41
+            },
+            "written": {
+              "kind": "personalEvent",
+              "record": "eeee0001-0000-4000-8000-000000000001",
+              "versions": {
+                "title": 41
+              }
+            }
           }
         ]
       },
@@ -1746,6 +2197,378 @@
         "restores": null,
         "more": false,
         "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "title": "Dentiste à 15 h",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an edit that replaces one that wrote nothing",
+      "about": "The first edit was answered `older`: the title typed later elsewhere stayed. It wrote nothing, so replacing it does not mean that this title was seen.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "title": {
+                "value": "Orthodontiste",
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "older",
+              "version": 41
+            },
+            "written": null
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:58:00Z",
+            "seen": 40,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "set": {
+              "title": "Dentiste à 15 h"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "older",
+            "version": 41
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "title": "Orthodontiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          }
+        ],
+        "position": 41,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a copied phone sends an edit already replaced",
+      "about": "The first phone replaced this edit before sending it, and another device typed the title since. The id is known only because it was replaced: the answer is never `ok`.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 42,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "title": {
+                "value": "Orthodontiste",
+                "version": 42,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0002-0000-4000-8000-000000000002",
+              "status": "ok",
+              "version": 41
+            },
+            "written": {
+              "kind": "personalEvent",
+              "record": "eeee0001-0000-4000-8000-000000000001",
+              "versions": {
+                "title": 41
+              }
+            }
+          },
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "older",
+              "version": 41
+            },
+            "written": null
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 40,
+            "set": {
+              "title": "Dentiste, contrôle"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "older",
+            "version": 41
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "title": "Orthodontiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an edit after a creation whose answer was lost",
+      "about": "The clock went back between the two, and an edit never names a waiting creation. But the creation comes first in the same request: what it wrote counts as seen even when it is repeated, so the new title wins.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "title": {
+                "value": "Dentiste",
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 41
+            },
+            "written": {
+              "kind": "personalEvent",
+              "record": "eeee0001-0000-4000-8000-000000000001",
+              "versions": {
+                "title": 41,
+                "color": 41,
+                "time": 41,
+                "location": 41
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 40,
+            "set": {
+              "title": "Dentiste à 15 h",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 40,
+            "set": {
+              "title": "Dentiste à 15 h"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 41
+          },
           {
             "id": "cccc0002-0000-4000-8000-000000000002",
             "status": "ok",
@@ -2494,7 +3317,7 @@
       "is": "exchange",
       "status": 200,
       "name": "an event deleted with a task it did not know",
-      "about": "Another device had added a task to the event. The server deletes it with the event, and its text comes back to every device.",
+      "about": "Another device had added a task to the event. The server deletes it with the event. Both come back whole to every device, so that the event can be restored with its task.",
       "before": {
         "now": "2026-10-04T09:12:31Z",
         "account": {
@@ -2601,7 +3424,16 @@
             "kind": "personalEvent",
             "record": "eeee0001-0000-4000-8000-000000000001",
             "version": 42,
-            "deleted": true
+            "deleted": true,
+            "discarded": {
+              "title": "Dentiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
           },
           {
             "kind": "task",
@@ -2620,6 +3452,707 @@
         ],
         "position": 43,
         "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an event deleted with a text typed here",
+      "about": "The answer to the edit of the task was lost. The deletion replaces that edit, so its text counts as seen: nothing is offered back.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "title": {
+                "value": "Dentiste",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Apporter la carte et l'ordonnance",
+                "version": 41,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "done": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 41
+            },
+            "written": {
+              "kind": "task",
+              "record": "aaaa0001-0000-4000-8000-000000000001",
+              "versions": {
+                "text": 41
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 40,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "deleted": true
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "deleted": true
+          }
+        ],
+        "position": 43,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an event deleted while its title changed elsewhere",
+      "about": "The same lost answer, but the title of the event was changed elsewhere just before. The edit of the task has a higher version, and here both items have the same id: it still says nothing about the title. One unseen text is enough, and both carry their content.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 42,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "title": {
+                "value": "Orthodontiste",
+                "version": 41,
+                "typed": "2026-10-04T08:58:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Apporter la carte et l'ordonnance",
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "done": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 42
+            },
+            "written": {
+              "kind": "task",
+              "record": "eeee0001-0000-4000-8000-000000000001",
+              "versions": {
+                "text": 42
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 40,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 43
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "deleted": true,
+            "discarded": {
+              "title": "Orthodontiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 44,
+            "deleted": true,
+            "discarded": {
+              "owner": {
+                "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+              },
+              "text": "Apporter la carte et l'ordonnance",
+              "done": false,
+              "position": "V"
+            }
+          }
+        ],
+        "position": 44,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an event deleted while one of its two tasks changed elsewhere",
+      "about": "The edit of the first task has a higher version than the text of the second, which this device had not seen. Seeing one text says nothing about the other: the event and both tasks carry their content.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 42,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "title": {
+                "value": "Dentiste",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Apporter la carte et l'ordonnance",
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "done": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0003-0000-4000-8000-000000000003",
+            "version": 41,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+                },
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Prendre rendez-vous",
+                "version": 41,
+                "typed": "2026-10-04T08:58:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "k",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "ok",
+              "version": 42
+            },
+            "written": {
+              "kind": "task",
+              "record": "aaaa0001-0000-4000-8000-000000000001",
+              "versions": {
+                "text": 42
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 40,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 43
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "deleted": true,
+            "discarded": {
+              "title": "Dentiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0001-0000-4000-8000-000000000001",
+            "version": 44,
+            "deleted": true,
+            "discarded": {
+              "owner": {
+                "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+              },
+              "text": "Apporter la carte et l'ordonnance",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0003-0000-4000-8000-000000000003",
+            "version": 45,
+            "deleted": true,
+            "discarded": {
+              "owner": {
+                "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+              },
+              "text": "Prendre rendez-vous",
+              "done": false,
+              "position": "k"
+            }
+          }
+        ],
+        "position": 45,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an event restored on a second device",
+      "about": "Another device restored it first with the task it knew, then changed the title. Both compute the same ids. This restore only fills: the new title stays, and the second task joins the event.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 44,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "version": 44,
+            "fields": {
+              "title": {
+                "value": "Orthodontiste",
+                "version": 44,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 42,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 42,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 42,
+                "typed": "1970-01-01T00:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0011-0000-4000-8000-000000000011",
+            "version": 43,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+                },
+                "version": 43,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "text": {
+                "value": "Apporter la carte Vitale",
+                "version": 43,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 43,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 43,
+                "typed": "1970-01-01T00:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "at": null,
+            "seen": 0,
+            "set": {
+              "title": "Dentiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "task",
+            "record": "aaaa0011-0000-4000-8000-000000000011",
+            "at": null,
+            "seen": 0,
+            "set": {
+              "owner": {
+                "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+              },
+              "text": "Apporter la carte Vitale",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "task",
+            "record": "aaaa0012-0000-4000-8000-000000000012",
+            "at": null,
+            "seen": 0,
+            "set": {
+              "owner": {
+                "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+              },
+              "text": "Prendre rendez-vous",
+              "done": false,
+              "position": "k"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "older",
+            "version": 44
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "older",
+            "version": 43
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 45
+          }
+        ],
+        "records": [
+          {
+            "kind": "task",
+            "record": "aaaa0011-0000-4000-8000-000000000011",
+            "version": 43,
+            "fields": {
+              "owner": {
+                "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+              },
+              "text": "Apporter la carte Vitale",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "version": 44,
+            "fields": {
+              "title": "Orthodontiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0012-0000-4000-8000-000000000012",
+            "version": 45,
+            "fields": {
+              "owner": {
+                "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+              },
+              "text": "Prendre rendez-vous",
+              "done": false,
+              "position": "k"
+            }
+          }
+        ],
+        "position": 45,
+        "count": 3
       }
     },
     {
@@ -2712,6 +4245,7 @@
         "calendars": [
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0001-0000-4000-8000-000000000001",
               "token": "aB3dE5gH7jK9mN2pQ4r1",
@@ -2724,24 +4258,57 @@
           },
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0002-0000-4000-8000-000000000002",
               "token": "aB3dE5gH7jK9mN2pQ4r2",
               "name": "L3 Info",
               "schoolName": "Université de Rennes",
-              "schoolId": "ffff0002-0000-4000-8000-000000000002",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
           },
           {
             "address": "anglais-b2",
+            "customData": null,
             "calendar": {
               "id": "dddd0003-0000-4000-8000-000000000003",
               "token": "aB3dE5gH7jK9mN2pQ4r3",
               "name": "Anglais B2",
               "schoolName": null,
               "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
@@ -2800,7 +4367,1345 @@
           {
             "id": "cccc0001-0000-4000-8000-000000000001",
             "status": "merged",
+            "into": "55550001-0000-4000-8000-000000000001",
+            "older": ["name", "visible"]
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "position": 43,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "merged with a refused field",
+      "about": "The colour is not one. The calendars merge all the same, and the refused field is named. The calendar that stays does not change.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r2",
+            "set": {
+              "name": "L3 Info",
+              "visible": true,
+              "color": "vert"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "merged",
+            "into": "55550001-0000-4000-8000-000000000001",
+            "older": ["name", "visible"],
+            "refused": [
+              {
+                "field": "color",
+                "reason": "invalid"
+              }
+            ]
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 42,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "not merged, another school",
+      "about": "The same address, read with the rules of another school. The account keeps both calendars.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r4",
+            "set": {
+              "name": "L3 Info",
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 42,
+            "fields": {
+              "name": "L3 Info",
+              "visible": true
+            },
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 2
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "not merged, other import settings",
+      "about": "The same address and the same school, imported with other settings. The account keeps both calendars.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r5",
+            "set": {
+              "name": "L3 Info",
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 42,
+            "fields": {
+              "name": "L3 Info",
+              "visible": true
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 2
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a merged calendar renamed",
+      "about": "The answer to the merge was lost, then the student renamed the calendar. The creation gives its first result and is finished. The edit applies nothing: the device sends it again for the calendar that stays, with a new id.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 43,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "merged",
+              "into": "55550001-0000-4000-8000-000000000001",
+              "older": ["name", "visible"]
+            },
+            "written": {
+              "kind": "calendar",
+              "record": "55550001-0000-4000-8000-000000000001",
+              "versions": {
+                "color": 42
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r2",
+            "set": {
+              "name": "L3 groupe 2",
+              "visible": true,
+              "color": "#0F766E"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 41,
+            "set": {
+              "name": "L3 groupe 2"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "merged",
+            "into": "55550001-0000-4000-8000-000000000001",
+            "older": ["name", "visible"]
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "merged",
             "into": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "position": 43,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "an edit sent again for the calendar that stays",
+      "about": "The creation had given its colour to the calendar that stays, its answer was lost, and the clock went back before the student chose another colour. The edit names the finished creation in `replaces`, so that colour counts as seen and the new one wins.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 43,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 42,
+                "typed": "2026-10-04T09:05:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "merged",
+              "into": "55550001-0000-4000-8000-000000000001",
+              "older": ["name", "visible"]
+            },
+            "written": {
+              "kind": "calendar",
+              "record": "55550001-0000-4000-8000-000000000001",
+              "versions": {
+                "color": 42
+              }
+            }
+          },
+          {
+            "result": {
+              "id": "cccc0002-0000-4000-8000-000000000002",
+              "status": "merged",
+              "into": "55550001-0000-4000-8000-000000000001"
+            },
+            "written": null
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 43,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "set": {
+              "color": "#C2410C"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 44
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 44,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#C2410C"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 44,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a merged calendar deleted",
+      "about": "The student deletes the second calendar without knowing that it was merged. The deletion is not redirected: the first one lives on every device.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 43,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "merged",
+              "into": "55550001-0000-4000-8000-000000000001",
+              "older": ["name", "visible"]
+            },
+            "written": {
+              "kind": "calendar",
+              "record": "55550001-0000-4000-8000-000000000001",
+              "versions": {
+                "color": 42
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 43,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 41,
+            "replaces": [
+              "cccc0001-0000-4000-8000-000000000001",
+              "cccc0002-0000-4000-8000-000000000002"
+            ],
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 43
+          }
+        ],
+        "records": [],
+        "position": 43,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a copied phone repeats a merged calendar",
+      "about": "It sends the creation, and an edit that the deletion had replaced. The creation gives its first result, the edit is `gone`, and the first calendar does not change.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 43,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": [
+          {
+            "result": {
+              "id": "cccc0001-0000-4000-8000-000000000001",
+              "status": "merged",
+              "into": "55550001-0000-4000-8000-000000000001",
+              "older": ["name", "visible"]
+            },
+            "written": {
+              "kind": "calendar",
+              "record": "55550001-0000-4000-8000-000000000001",
+              "versions": {
+                "color": 42
+              }
+            }
+          },
+          {
+            "result": {
+              "id": "cccc0003-0000-4000-8000-000000000003",
+              "status": "ok",
+              "version": 43
+            },
+            "written": null
+          },
+          {
+            "result": {
+              "id": "cccc0002-0000-4000-8000-000000000002",
+              "status": "gone",
+              "version": 43
+            },
+            "written": null
+          }
+        ]
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r2",
+            "set": {
+              "name": "L3 groupe 2",
+              "visible": true,
+              "color": "#0F766E"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 41,
+            "set": {
+              "name": "L3 groupe 2"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "merged",
+            "into": "55550001-0000-4000-8000-000000000001",
+            "older": ["name", "visible"]
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "gone",
+            "version": 43
           }
         ],
         "records": [
@@ -2852,6 +5757,7 @@
         "calendars": [
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0001-0000-4000-8000-000000000001",
               "token": "aB3dE5gH7jK9mN2pQ4r1",
@@ -2864,24 +5770,57 @@
           },
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0002-0000-4000-8000-000000000002",
               "token": "aB3dE5gH7jK9mN2pQ4r2",
               "name": "L3 Info",
               "schoolName": "Université de Rennes",
-              "schoolId": "ffff0002-0000-4000-8000-000000000002",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
           },
           {
             "address": "anglais-b2",
+            "customData": null,
             "calendar": {
               "id": "dddd0003-0000-4000-8000-000000000003",
               "token": "aB3dE5gH7jK9mN2pQ4r3",
               "name": "Anglais B2",
               "schoolName": null,
               "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
@@ -3175,6 +6114,7 @@
         "calendars": [
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0001-0000-4000-8000-000000000001",
               "token": "aB3dE5gH7jK9mN2pQ4r1",
@@ -3187,24 +6127,57 @@
           },
           {
             "address": "l3-info",
+            "customData": null,
             "calendar": {
               "id": "dddd0002-0000-4000-8000-000000000002",
               "token": "aB3dE5gH7jK9mN2pQ4r2",
               "name": "L3 Info",
               "schoolName": "Université de Rennes",
-              "schoolId": "ffff0002-0000-4000-8000-000000000002",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
           },
           {
             "address": "anglais-b2",
+            "customData": null,
             "calendar": {
               "id": "dddd0003-0000-4000-8000-000000000003",
               "token": "aB3dE5gH7jK9mN2pQ4r3",
               "name": "Anglais B2",
               "schoolName": null,
               "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
               "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
               "createdAt": "2026-09-02T08:00:00.000Z"
             }
@@ -3247,6 +6220,143 @@
               {
                 "field": null,
                 "reason": "calendar_not_found"
+              }
+            ]
+          }
+        ],
+        "records": [],
+        "position": 41,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "calendar not found, with a refused colour",
+      "about": "Every reason is given, the one of the whole item first.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "unknownTokenUnknownT",
+            "set": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "vert"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "refused",
+            "refused": [
+              {
+                "field": null,
+                "reason": "calendar_not_found"
+              },
+              {
+                "field": "color",
+                "reason": "invalid"
               }
             ]
           }
@@ -3560,12 +6670,222 @@
       "route": "POST /v1/sync",
       "is": "pair",
       "status": 200,
+      "name": "an edit that waits for the last page",
+      "about": "This device is several pages behind. A page that is not the last applies nothing: no result, and the change stays in the queue.",
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 370,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 370,
+            "set": {
+              "title": "Dentiste, contrôle"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "results": [],
+        "records": [
+          {
+            "kind": "task",
+            "record": "aaaa0001-0000-4000-8000-000000000001",
+            "version": 655,
+            "fields": {
+              "owner": {
+                "personalEvent": "eeee0001-0000-4000-8000-000000000001"
+              },
+              "text": "Apporter la carte Vitale",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0009-0000-4000-8000-000000000009",
+            "version": 702,
+            "deleted": true
+          }
+        ],
+        "position": 702,
+        "more": true,
+        "count": null
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "pair",
+      "status": 200,
+      "name": "an edit applied with the last page",
+      "about": "The same change, sent again as it was, from the new position.",
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 702,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 370,
+            "set": {
+              "title": "Dentiste, contrôle"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 711
+          }
+        ],
+        "records": [
+          {
+            "kind": "subject",
+            "record": "algèbre linéaire",
+            "version": 710,
+            "fields": {
+              "rawTitle": "Algèbre linéaire",
+              "color": "#2F6FED"
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 711,
+            "fields": {
+              "title": "Dentiste, contrôle",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          }
+        ],
+        "position": 711,
+        "more": false,
+        "count": 4
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "pair",
+      "status": 200,
+      "name": "results that stop early",
+      "about": "The page is full after the record of the event. The two last changes have no result: they were not applied, and are sent again.",
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 711,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 711,
+            "set": {
+              "title": "Dentiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 711,
+            "set": {
+              "location": "12 rue des Lilas"
+            }
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 711,
+            "set": {
+              "owner": {
+                "personalEvent": "eeee0002-0000-4000-8000-000000000002"
+              },
+              "text": "Apporter la carte Vitale",
+              "done": false,
+              "position": "V"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 712
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0002-0000-4000-8000-000000000002",
+            "version": 712,
+            "fields": {
+              "title": "Dentiste",
+              "color": "#2F6FED",
+              "time": {
+                "startsAt": "2026-10-20T13:00:00Z",
+                "endsAt": "2026-10-20T13:30:00Z"
+              },
+              "location": "12 rue des Lilas"
+            }
+          }
+        ],
+        "position": 712,
+        "more": true,
+        "count": null
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "pair",
+      "status": 200,
       "name": "refused by the size of the account",
       "about": "A 31st calendar, one item more than the account can hold, and a record above 64 kB.",
       "request": {
         "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
         "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
-        "position": 9000,
+        "position": 12400,
         "sentAt": "2026-10-04T09:12:31Z",
         "format": 1,
         "changes": [
@@ -3574,7 +6894,7 @@
             "kind": "calendar",
             "record": "55550031-0000-4000-8000-000000000031",
             "at": "2026-10-04T08:55:02Z",
-            "seen": 9000,
+            "seen": 12400,
             "link": "aB3dE5gH7jK9mN2pQ4r3",
             "set": {
               "name": "Anglais B2",
@@ -3586,7 +6906,7 @@
             "kind": "task",
             "record": "aaaa0001-0000-4000-8000-000000000001",
             "at": "2026-10-04T08:55:02Z",
-            "seen": 9000,
+            "seen": 12400,
             "set": {
               "owner": {
                 "personalEvent": "eeee0001-0000-4000-8000-000000000001"
@@ -3601,7 +6921,7 @@
             "kind": "personalEvent",
             "record": "eeee0001-0000-4000-8000-000000000001",
             "at": "2026-10-04T08:55:02Z",
-            "seen": 9000,
+            "seen": 12400,
             "set": {
               "description": "Deuxième étage"
             }
@@ -3645,7 +6965,7 @@
           }
         ],
         "records": [],
-        "position": 9000,
+        "position": 12400,
         "more": false,
         "count": 10000
       }
@@ -3756,6 +7076,7 @@
       "is": "answer",
       "status": 200,
       "answer": {
+        "person": "156e7866245aa14cc6aeed675f26185a",
         "status": "none",
         "account": null
       }
@@ -3767,6 +7088,7 @@
       "is": "answer",
       "status": 200,
       "answer": {
+        "person": "156e7866245aa14cc6aeed675f26185a",
         "status": "open",
         "account": {
           "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
@@ -3781,17 +7103,22 @@
       "is": "answer",
       "status": 200,
       "answer": {
+        "person": "156e7866245aa14cc6aeed675f26185a",
         "status": "closed",
         "account": null
       }
     },
     {
       "name": "account started",
-      "about": "The request has an empty body. Repeating it gives the same account.",
+      "about": "The request names the person the sheet showed. Repeating it gives the same account, which another device may already have filled.",
       "route": "POST /v1/account",
-      "is": "answer",
+      "is": "pair",
       "status": 200,
+      "request": {
+        "person": "156e7866245aa14cc6aeed675f26185a"
+      },
       "answer": {
+        "person": "156e7866245aa14cc6aeed675f26185a",
         "status": "open",
         "account": {
           "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
@@ -4038,6 +7365,18 @@
         "statusCode": 503,
         "code": "NOT_OFFERED",
         "message": "The route has no code yet. It changes nothing."
+      }
+    },
+    {
+      "name": "account not started, another person",
+      "about": "Somebody else signed in while the sheet was open. Nothing was read or created, and joining stops.",
+      "route": "POST /v1/account",
+      "is": "answer",
+      "status": 409,
+      "answer": {
+        "statusCode": 409,
+        "code": "OTHER_ACCOUNT",
+        "message": "Somebody else signed in while the sheet was open. Nothing was read or created, and joining stops."
       }
     }
   ]

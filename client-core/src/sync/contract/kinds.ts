@@ -36,6 +36,12 @@ export type EventTime = {
 export type TaskOwner =
   | { readonly class: ClassCopy }
   | { readonly personalEvent: string }
+  /**
+   * A task from before copies existed, whose class was already gone: the id of
+   * that class, cleaned as `getIdOnlyMarkKey` does, 1 to 512 bytes. It never
+   * finds a class. Attaching the task replaces the whole owner.
+   */
+  | { readonly classId: string }
 
 /** The value of each field, by kind. Only the fields with `null` can be cleared. */
 export type FieldsByKind = {
@@ -84,7 +90,8 @@ type KindRules<K extends KindName> = {
   readonly required: readonly (keyof FieldsByKind[K])[]
   /**
    * What a student would miss. A deletion that had not seen the latest of one
-   * of these fields carries the item along as `discarded`.
+   * of these fields carries the item along as `discarded`. For an event, its
+   * own fields and those of its tasks count together.
    */
   readonly offeredBack: readonly (keyof FieldsByKind[K])[]
   readonly deletable: K extends DeletableKind ? true : false

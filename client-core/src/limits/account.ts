@@ -27,6 +27,8 @@ export const ACCOUNT_LIMITS = {
   requestsPerMinute: 60,
   /** Tokens in one request to `/v1/account/calendar-matches`. */
   calendarMatches: 100,
+  /** The ids of `replaces` that the server reads: the last ones. No refusal. */
+  replaces: 500,
   /** The id of a record, in UTF-8 bytes. The shortest has one. */
   recordIdBytes: 512,
   /**

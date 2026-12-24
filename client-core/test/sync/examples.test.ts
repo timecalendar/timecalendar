@@ -55,10 +55,19 @@ describe("examples/sync.json", () => {
   )
 
   it.each(syncMessages)("is coherent: $name", ({ request, answer }) => {
-    if (!answer.restart)
-      expect(answer.results.map(({ id }) => id)).toEqual(
-        request.changes.map(({ id }) => id),
-      )
+    const sent = request.changes.slice(0, answer.results.length)
+    expect(answer.results.map(({ id }) => id)).toEqual(sent.map(({ id }) => id))
+    if (!answer.restart && !answer.more)
+      expect(answer.results).toHaveLength(request.changes.length)
+    if (answer.more)
+      expect(
+        answer.position > request.position || answer.results.length > 0,
+      ).toBe(true)
+    for (const [index, result] of answer.results.entries())
+      if ("older" in result) {
+        const names = Object.keys(sent[index]?.set ?? {})
+        expect(names).toEqual(expect.arrayContaining([...(result.older ?? [])]))
+      }
     if (request.epoch === null) expect(request.position).toBe(0)
     const versions = answer.records.map(({ version }) => version)
     expect(versions).toEqual(versions.toSorted((a, b) => a - b))

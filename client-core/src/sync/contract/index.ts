@@ -7,6 +7,8 @@ export type {
   RefusedItem,
   SignedInState,
   SignInIdentity,
+  SignOutList,
+  SignOutStep,
   SyncClient,
   SyncClientOptions,
   SyncDetails,
@@ -74,9 +76,11 @@ export {
   ERROR_STATUS,
   type ErrorAnswer,
   type ErrorCode,
+  getPerson,
   getSupportCode,
   type SignOutOthersAnswer,
   type SignOutOthersRequest,
+  type StartAccountRequest,
 } from "./routes"
 export {
   type Download,

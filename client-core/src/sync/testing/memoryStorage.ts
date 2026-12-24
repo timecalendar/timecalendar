@@ -27,6 +27,18 @@ type Stored = {
 
 const keyOf = ({ kind, record }: RecordRef) => JSON.stringify([kind, record])
 
+/** The item of an edit and, when an event is deleted, its tasks. */
+function concernedBy(edit: Edit) {
+  const key = keyOf(edit)
+  const isEventDeleted = edit.do === "delete" && edit.kind === "personalEvent"
+  return (item: LocalRecord) => {
+    const { owner } = item.fields as { owner?: { personalEvent?: string } }
+    const isTaskOfIt =
+      item.kind === "task" && owner?.personalEvent === edit.record
+    return keyOf(item) === key || (isEventDeleted && isTaskOfIt)
+  }
+}
+
 const empty = (): Stored => ({
   records: new Map(),
   queue: [],
@@ -144,24 +156,30 @@ function write(stored: Stored, operation: SyncOperation) {
 
 export type MemoryStorage = SyncStorage & {
   /**
-   * Saves edits of the student as the write function of an app does: the items
-   * and their rows of the queue at once. No rows without `queueEdit`.
+   * Saves edits of the student as the write function of an app does: the items,
+   * their rows of the queue and the offers they change at once. Only the items
+   * without `queueEdit`.
    */
   save: (edits: readonly Edit[]) => Promise<void>
 }
 
+/** Rows need ids of their own, so `newId` comes with `queueEdit`. */
+type Queueing =
+  | { queueEdit: QueueEdit; newId: () => string }
+  | { queueEdit?: undefined; newId?: undefined }
+
 /** The storage of the simulator, of tests, and of a page that keeps nothing. */
 export function createMemoryStorage({
   keeps = "nothing",
-  queueEdit = () => [],
   now = () => new Date().toISOString(),
-  newId = () => "",
+  beforeWrite = () => undefined,
+  ...queueing
 }: {
   keeps?: SyncStorage["keeps"]
-  queueEdit?: QueueEdit
   now?: () => string
-  newId?: () => string
-} = {}): MemoryStorage {
+  /** For tests. What it throws makes the whole transaction fail. */
+  beforeWrite?: (operation: SyncOperation) => void
+} & Queueing = {}): MemoryStorage {
   let stored = empty()
   let revision = 0
 
@@ -170,6 +188,12 @@ export function createMemoryStorage({
     change(draft)
     stored = draft
     revision += 1
+  }
+  const run = (draft: Stored, operations: readonly SyncOperation[]) => {
+    for (const operation of operations) {
+      beforeWrite(operation)
+      write(draft, operation)
+    }
   }
 
   return {
@@ -189,19 +213,31 @@ export function createMemoryStorage({
     readDownload: later(() => [...stored.downloaded.values()]),
     apply: later((operations, expected) => {
       if (expected !== revision) return "stale"
-      commit((draft) => {
-        for (const operation of operations) write(draft, operation)
-      })
+      commit((draft) => run(draft, operations))
       return "applied"
     }),
     save: later((edits) => {
       commit((draft) => {
         for (const edit of edits) {
-          const rows = draft.queue.filter((row) => keyOf(row) === keyOf(edit))
-          const context = { memory: draft.memory, rows, now: now(), newId }
-          for (const operation of queueEdit(edit, context))
-            write(draft, operation)
-          if (edit.do === "delete") draft.records.delete(keyOf(edit))
+          const isConcerned = concernedBy(edit)
+          const records = [...draft.records.values()].filter(isConcerned)
+          if (queueing.queueEdit) {
+            const { queueEdit, newId } = queueing
+            const keys = new Set([edit, ...records].map(keyOf))
+            const context = {
+              memory: draft.memory,
+              rows: draft.queue.filter((row) => keys.has(keyOf(row))),
+              records,
+              offers: [...draft.offers.values()].filter(
+                (offer) => !offer.closed && isConcerned(offer),
+              ),
+              now: now(),
+              newId,
+            }
+            run(draft, queueEdit(edit, context))
+          }
+          if (edit.do === "delete")
+            for (const record of records) draft.records.delete(keyOf(record))
           else put(draft, edit)
         }
       })

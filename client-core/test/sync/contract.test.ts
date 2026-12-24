@@ -10,6 +10,7 @@ import { normalizeSubjectKey } from "../../src/subjects"
 import {
   type Change,
   getNotInAccount,
+  getPerson,
   getSubjectRecordId,
   getSupportCode,
   isKnownKind,
@@ -52,6 +53,12 @@ it("writes the support code of an account", () => {
   expect(getSupportCode("0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02")).toBe(
     "0D52-1F3A",
   )
+})
+
+it("names a person by a fingerprint of the login", () => {
+  const issuer = "https://sso.example.org/realms/é"
+  const digest = createHash("sha256").update(`${issuer}\nabc`).digest("hex")
+  expect(getPerson(issuer, "abc")).toBe(digest.slice(0, 32))
 })
 
 it("knows its own kinds only", () => {

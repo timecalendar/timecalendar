@@ -40,6 +40,8 @@ plus a link to the server calendar.**
   never had. The server answers with its id, and the device moves its local rows to it in one transaction. The
   server remembers the merged id as long as the account lives, like a deletion, so a phone that repeats its request
   a year later cannot bring a removed calendar back. Accounts are never compared with each other.
+  An edit of the merged id is sent again for the one that stays, and counts as seen what the merge wrote there. A deletion of it is not: removing the second of two equal
+  calendars never removes the first.
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
 
 **Removing a calendar never deletes it for others.** The server cannot know who else holds it, so it never deletes one
@@ -92,3 +94,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- D05, clarification (an edit and a deletion of a merged calendar): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
