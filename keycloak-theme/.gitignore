@@ -1,0 +1,9 @@
+/node_modules
+/coverage
+/dist/
+/dist_keycloak/
+/storybook-static/
+/public/keycloakify-dev-resources/
+/.screenshots/
+*.tsbuildinfo
+*.log

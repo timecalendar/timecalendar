@@ -1,0 +1,16 @@
+# Used by BuildKit for keycloak-theme/Dockerfile, whose context is the
+# repository root. Everything is excluded except the workspace manifests, the
+# theme and the design system (design/).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!keycloak-theme
+!design
+**/node_modules
+**/.git
+keycloak-theme/Dockerfile*
+keycloak-theme/README.md
+keycloak-theme/dist
+keycloak-theme/dist_keycloak
+keycloak-theme/storybook-static

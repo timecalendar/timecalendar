@@ -1,0 +1,147 @@
+name: Keycloak theme
+
+# The sign-in pages and emails of the login service (keycloak-theme/). A pull
+# request checks and builds them; a push to main also publishes them as
+# ghcr.io/timecalendar/keycloak-theme:main-<commit>, an image that only holds
+# the theme file. The image of the login service copies it by digest.
+#
+# On its own on purpose: nothing here is part of ci-gate, so a failure never
+# holds back a merge or a deploy of the apps.
+on:
+  pull_request:
+    paths: &paths
+      - "keycloak-theme/**"
+      - "design/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/keycloak-theme.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # A build record is an artifact that nobody reads.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  IMAGE: ghcr.io/timecalendar/keycloak-theme
+
+jobs:
+  checks:
+    name: Theme checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./keycloak-theme
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/keycloak-theme...
+
+    - name: Check formatting
+      run: pnpm run format:check
+
+    - name: Lint
+      run: pnpm run lint:check
+
+    - name: Typecheck
+      run: pnpm run typecheck
+
+    - name: Unit tests
+      run: pnpm run test
+
+    - name: Install the browser
+      run: pnpm exec playwright install --with-deps chromium
+
+    - name: Build the stories
+      run: pnpm run build-storybook
+
+    # Every page, in both languages: phone and desktop, light and dark, with
+    # the accessibility rules of axe.
+    - name: Check the stories
+      run: pnpm run test-storybook
+
+  build:
+    name: Build the theme
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build the image without publishing it
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ./keycloak-theme/Dockerfile
+        push: false
+
+  publish:
+    name: Publish the theme
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Login to GitHub Container Registry
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build and publish the image
+      id: publish
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ./keycloak-theme/Dockerfile
+        push: true
+        tags: ${{ env.IMAGE }}:main-${{ github.sha }}
+
+    - name: Print the digest
+      env:
+        DIGEST: ${{ steps.publish.outputs.digest }}
+      run: echo "\`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Explain a missing right
+      if: failure() && steps.publish.outcome == 'failure'
+      run: |
+        echo "::error title=The theme was not published::If the log above says 'denied' or 'permission_denied', this repository may not write the package $IMAGE yet. In the settings of the package, under 'Manage Actions access', give this repository the role Write, then run this workflow again. Nothing else depends on this job."

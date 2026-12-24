@@ -1,0 +1,15 @@
+{
+  "extends": "@lyrolab/frontend-shared/tsconfig",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "types": ["node", "vite/client", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [
+    "src",
+    ".storybook",
+    "vite.config.ts",
+    "oxlint.config.ts",
+    "oxfmt.config.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist_keycloak", "storybook-static"]
+}
