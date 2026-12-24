@@ -34,8 +34,8 @@ last classes stay visible, and the four others refresh.
 
 - `POST /v1/calendars/sync` answers `{ calendars, statuses }`: the calendars, and one status per token. `found` means that
   the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or
-  the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this
-  token. A fault that stops the whole answer is an error of the request, never a status.
+  the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out
+  of `calendars`: the device keeps what it has. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
 - `POST /calendars/sync` keeps its bare array, the only answer that installed apps can read.
 - The phone replaces events only for calendars that came back. With a single missing calendar the refresh succeeds.
 - The phone and the website show "Ce calendrier n'est plus disponible" on the calendar, with actions to add it again and to remove it.
