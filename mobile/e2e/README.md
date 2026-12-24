@@ -98,6 +98,7 @@ The helper types once and waits up to 15 seconds for the exact text. If the text
 is still wrong, it moves the cursor to the end, erases, and types again, at most
 twice. The last check is required on the field and on the exact text, upper and
 lower case included, so a wrong text always fails the journey.
+A line break in the field counts as a space for Maestro; no journey types one.
 
 A repaired journey is green, so look for the repair in the job log: search for
 `RETYPE`. The line is inside the step that says which text it is, such as `Type the
