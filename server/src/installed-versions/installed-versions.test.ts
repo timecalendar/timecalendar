@@ -10,12 +10,16 @@ import {
 } from "installed-versions/reads"
 import { recordingsOf } from "installed-versions/recordings"
 import { openWorld } from "installed-versions/world"
+import { AccountTokenVerifier } from "modules/account/identity/account-token-verifier"
+import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.service"
 
 /**
  * Sends the recorded requests of each installed app to the server of this commit
  * and reads the answers the way that app does. See server/README.md.
  */
 const VERSIONS: InstalledVersion[] = [flutter310, phone400]
+
+const ANYWHERE = { strict: false }
 
 describe("installed versions", () => {
   let world: Awaited<ReturnType<typeof openWorld>>
@@ -24,6 +28,16 @@ describe("installed versions", () => {
     world = await openWorld()
   })
   beforeEach(() => world.seed())
+
+  /**
+   * The table of switches is empty, so all of them are off, and the login server
+   * does not answer. Asking either would tie the timetable of everybody to the
+   * accounts of some.
+   */
+  const watchAccounts = () => [
+    jest.spyOn(world.app.get(FeatureFlagService, ANYWHERE), "evaluateFlag"),
+    jest.spyOn(world.app.get(AccountTokenVerifier, ANYWHERE), "verify"),
+  ]
 
   /**
    * Two values of a guide request come from an earlier answer: the version of
@@ -89,7 +103,9 @@ describe("installed versions", () => {
         throw new Error(
           `${recording.request.method} ${recording.request.path} is not in the routes of ${version.name}`,
         )
+      const accounts = watchAccounts()
       const answer = await send(world.url, await renew(recording.request))
+      for (const spy of accounts) expect(spy).not.toHaveBeenCalled()
 
       const lines = judge(version.routes[route], recording.answer, answer)
       if (lines.length > 0)

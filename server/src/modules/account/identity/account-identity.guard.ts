@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common"
-import type { Request } from "express"
+import type { Request, Response } from "express"
 import { AccountException } from "modules/account/errors/account.exception"
 import type { AccountIdentity } from "modules/account/identity/account-identity"
 import { AccountTokenVerifier } from "modules/account/identity/account-token-verifier"
@@ -13,7 +13,10 @@ export class AccountIdentityGuard implements CanActivate {
   constructor(private readonly verifier: AccountTokenVerifier) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<RequestWithIdentity>()
+    const http = context.switchToHttp()
+    // The answer is about one person: nothing on the way keeps it.
+    http.getResponse<Response>().setHeader("Cache-Control", "no-store")
+    const request = http.getRequest<RequestWithIdentity>()
     const token = /^Bearer ([^\s]+)$/i.exec(
       request.headers.authorization ?? "",
     )?.[1]

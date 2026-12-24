@@ -1,7 +1,27 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { ClientConfigurationModule } from "modules/client-configuration/client-configuration.module"
+import { AccountSwitches } from "modules/client-configuration/services/account-switches.service"
+import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import request from "supertest"
+import { setAccountSwitches } from "test-utils/account/account-switches"
 import createTestApp from "test-utils/create-test-app"
+import { DataSource } from "typeorm"
+
+const IOS = "TimeCalendar/4.0.0 (ios; build=57; sync=1)"
+const ANDROID = "TimeCalendar/4.0.0 (android)"
+const WEB = "TimeCalendar/1.0.0 (web)"
+const UNKNOWN = [undefined, "nonsense", "TimeCalendar/4.0.0 (toaster)"]
+
+const NOTHING = {
+  sync: { enabled: false, minimumVersion: null },
+  signIn: { offered: false, minimumVersion: null },
+  newAccounts: { enabled: false },
+}
+const EVERYTHING = {
+  sync: { enabled: true, minimumVersion: null },
+  signIn: { offered: true, minimumVersion: null },
+  newAccounts: { enabled: true },
+}
 
 describe("GET /v1/client-configuration", () => {
   let app: NestExpressApplication
@@ -9,20 +29,161 @@ describe("GET /v1/client-configuration", () => {
   beforeAll(async () => {
     app = await createTestApp({ imports: [ClientConfigurationModule] })
   })
+  afterEach(() => jest.restoreAllMocks())
 
-  it.each([undefined, "TimeCalendar/4.0.0 (ios)", "nonsense"])(
-    "offers nothing to %s",
+  const get = (client?: string) => {
+    const sent = request(app.getHttpServer()).get("/v1/client-configuration")
+    return (client ? sent.set("TimeCalendar-Client", client) : sent).expect(200)
+  }
+
+  const setLimit = (name: "sync" | "signIn", version: string) =>
+    app.get(DataSource).query(
+      `INSERT INTO "client_version_limit" ("name", "minimumVersion")
+       VALUES ($1, $2)`,
+      [name, version],
+    )
+
+  it.each([IOS, WEB, ...UNKNOWN])(
+    "offers nothing to %s without a row",
     async (client) => {
-      const sent = request(app.getHttpServer()).get("/v1/client-configuration")
-      if (client) void sent.set("TimeCalendar-Client", client)
-      const { body, headers } = await sent.expect(200)
-
-      expect(body).toEqual({
-        sync: { enabled: false, minimumVersion: null },
-        signIn: { offered: false, minimumVersion: null },
-        newAccounts: { enabled: false },
-      })
-      expect(headers["cache-control"]).toBe("max-age=60")
+      const { body } = await get(client)
+      expect(body).toEqual(NOTHING)
     },
   )
+
+  it("can offer everything without a row, in local work", async () => {
+    for (const flag of Object.values(FEATURE_FLAGS))
+      jest.replaceProperty(flag, "defaultValue", true)
+    const { body } = await get(IOS)
+    expect(body).toEqual(EVERYTHING)
+  })
+
+  it("obeys a row that is off, whatever the default", async () => {
+    for (const flag of Object.values(FEATURE_FLAGS))
+      jest.replaceProperty(flag, "defaultValue", true)
+    await setAccountSwitches({
+      sync: false,
+      signInPhone: false,
+      signInWeb: false,
+      newAccounts: false,
+    })
+    const { body } = await get(IOS)
+    expect(body).toEqual(NOTHING)
+  })
+
+  it.each([IOS, ANDROID, WEB])("offers everything to %s", async (client) => {
+    await setAccountSwitches()
+    const { body } = await get(client)
+    expect(body).toEqual(EVERYTHING)
+  })
+
+  it.each(UNKNOWN)("never offers sign-in to %s", async (client) => {
+    await setAccountSwitches()
+    const { body } = await get(client)
+    expect(body).toEqual({
+      ...EVERYTHING,
+      signIn: { offered: false, minimumVersion: null },
+    })
+  })
+
+  it("is kept for a minute, apart for each app", async () => {
+    const { headers } = await get(IOS)
+    expect(headers["cache-control"]).toBe("max-age=60")
+    expect(headers.vary).toContain("TimeCalendar-Client")
+  })
+
+  it("turns sync off alone", async () => {
+    await setAccountSwitches({ sync: false })
+    const { body } = await get(IOS)
+    expect(body).toEqual({
+      ...EVERYTHING,
+      sync: { enabled: false, minimumVersion: null },
+    })
+  })
+
+  it("turns new accounts off alone", async () => {
+    await setAccountSwitches({ newAccounts: false })
+    const { body } = await get(IOS)
+    expect(body).toEqual({ ...EVERYTHING, newAccounts: { enabled: false } })
+  })
+
+  it("turns sign-in off on the phones or on the website", async () => {
+    await setAccountSwitches({ signInPhone: false })
+    const offered = async (client: string) =>
+      (await get(client)).body.signIn.offered
+    expect(await offered(IOS)).toBe(false)
+    expect(await offered(ANDROID)).toBe(false)
+    expect(await offered(WEB)).toBe(true)
+  })
+
+  it("gives the two minimum versions", async () => {
+    await setAccountSwitches()
+    await setLimit("sync", "4.1.0")
+    await setLimit("signIn", "4.2")
+    const { body } = await get(IOS)
+    expect(body).toEqual({
+      ...EVERYTHING,
+      sync: { enabled: true, minimumVersion: "4.1.0" },
+      signIn: { offered: true, minimumVersion: "4.2" },
+    })
+  })
+
+  it.each(["v4.1.0", "", "4", "latest"])(
+    "stops the phones, not the website, on the version %j",
+    async (version) => {
+      await setAccountSwitches()
+      await setLimit("sync", version)
+      await setLimit("signIn", version)
+      expect((await get(IOS)).body).toEqual({
+        sync: { enabled: false, minimumVersion: null },
+        signIn: { offered: false, minimumVersion: null },
+        newAccounts: { enabled: true },
+      })
+      expect((await get(WEB)).body).toEqual(EVERYTHING)
+    },
+  )
+
+  describe("the access to sync", () => {
+    const access = (
+      platform: "ios" | "android" | "web" | "unknown",
+      version: string,
+    ) => app.get(AccountSwitches).getSyncAccess({ platform, version })
+
+    it("is paused with the switch, for everybody", async () => {
+      await setAccountSwitches({ sync: false })
+      expect(await access("ios", "4.0.0")).toBe("paused")
+      expect(await access("web", "1.0.0")).toBe("paused")
+    })
+
+    it("needs no version without a limit", async () => {
+      await setAccountSwitches()
+      expect(await access("ios", "unknown")).toBe("allowed")
+      expect(await access("unknown", "unknown")).toBe("allowed")
+    })
+
+    it.each([
+      ["ios", "4.1.0", "allowed"],
+      ["android", "4.1", "allowed"],
+      ["ios", "4.10.0", "allowed"],
+      ["ios", "4.0.9", "too_old"],
+      ["android", "unknown", "too_old"],
+      ["unknown", "unknown", "too_old"],
+      ["web", "0.1.0", "allowed"],
+      ["web", "unknown", "allowed"],
+    ] as const)(
+      "from 4.1.0, for %s %s: %s",
+      async (platform, version, expected) => {
+        await setAccountSwitches()
+        await setLimit("sync", "4.1.0")
+        expect(await access(platform, version)).toBe(expected)
+      },
+    )
+
+    it("is paused for the phones on a mistake in the table", async () => {
+      await setAccountSwitches()
+      await setLimit("sync", "4.1.0 ")
+      expect(await access("ios", "9.0.0")).toBe("paused")
+      expect(await access("web", "1.0.0")).toBe("allowed")
+    })
+  })
 })
