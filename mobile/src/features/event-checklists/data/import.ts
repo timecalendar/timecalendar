@@ -23,8 +23,8 @@ export interface ImportedTask {
 /**
  * Writes tasks that nobody typed on this phone: those of the old app, and the demo
  * data. The classes of the old app arrive later, with the first refresh: until then
- * a task waits with their id and no owner (`saveTaskOwners`). Give all the tasks to
- * one call, or their order is lost.
+ * a task waits with their id and no owner (`saveTaskOwners`), and shows on an event of
+ * the student that has this id. Give all the tasks to one call, or their order is lost.
  */
 export function importTasks(
   tx: Transaction,
@@ -43,10 +43,9 @@ export function importTasks(
     ({ uuid, eventUid, text, done, ...details }): DeviceWrite => {
       const id = eventUid.trim()
       const copy = copyPresentClass(timetable, id)
-      const isEvent = !copy && events.has(id)
       const owner = copy
         ? { class: copy }
-        : isEvent
+        : events.has(id)
           ? { personalEvent: id }
           : { classId: id }
       return {
@@ -54,7 +53,7 @@ export function importTasks(
         kind: "task",
         record: uuid,
         fields: { owner, text, done },
-        details: { ...details, ...(!copy && !isEvent && { owner: null }) },
+        details: { ...details, ...(!copy && { owner: null }) },
       }
     },
   )

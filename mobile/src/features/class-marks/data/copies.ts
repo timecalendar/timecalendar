@@ -7,6 +7,7 @@ import {
 } from "@/db"
 import {
   copyPresentClass,
+  hasEmptyCalendar,
   loadTimetable,
 } from "@/features/event-checklists/data/timetable"
 
@@ -16,6 +17,9 @@ import { findIdOfMark } from "./match"
 /**
  * A mark that only knows the id of its class takes a copy of the class that has this id
  * now. The student did nothing: an account keeps the copy it already has.
+ *
+ * A mark of an account can be on a class of a calendar that still loads, while another
+ * calendar uses the same id: its copy, which is for ever, waits until all have classes.
  */
 function saveMarkCopies(tx: Transaction): void {
   const waiting = tx
@@ -23,9 +27,13 @@ function saveMarkCopies(tx: Transaction): void {
     .from(classMarks)
     .where(isNull(classMarks.class))
     .all()
-  if (waiting.length === 0) return
+  const ready =
+    waiting.some(({ classUid }) => classUid === null) && hasEmptyCalendar(tx)
+      ? waiting.filter(({ classUid }) => classUid !== null)
+      : waiting
+  if (ready.length === 0) return
   const timetable = loadTimetable(tx)
-  const edits = waiting.flatMap((mark): StudentEdit[] => {
+  const edits = ready.flatMap((mark): StudentEdit[] => {
     const uid = findIdOfMark(mark, timetable)
     const copy = uid === null ? null : copyPresentClass(timetable, uid)
     return copy

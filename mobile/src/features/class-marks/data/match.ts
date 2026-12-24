@@ -39,14 +39,19 @@ export function readMarkRows(reader: Reader): MarkRows {
     })
     .from(subjectOverrides)
     .all()
-  const events = reader
+  const events = new Map<string, string | null>()
+  for (const { uid, exam } of reader
     .select({ uid: personalEvents.uid, exam: personalEvents.exam })
     .from(personalEvents)
-    .all()
+    .all()) {
+    const id = uid.trim()
+    // Of two events with one id, the one that an edit changes (write-records.ts).
+    if (uid === id || !events.has(id)) events.set(id, exam)
+  }
   return {
     classes: reader.select().from(classMarks).all(),
     subjects: new Map(subjects.map((row) => [row.normalizedKey, row])),
-    events: new Map(events.map(({ uid, exam }) => [uid.trim(), exam])),
+    events,
   }
 }
 
@@ -55,6 +60,18 @@ export interface PlacedMarks {
   timetable: StudentTimetable
   records: readonly MarkRecord[]
   matched: MatchedMarks<StudentClass, MarkRecord>
+}
+
+// Each one is a SHA-256: a refresh only pays for the ids it brings.
+const keysByUid = new Map<string, string>()
+
+function idOnlyKeyOf(uid: string): string {
+  let key = keysByUid.get(uid)
+  if (key === undefined) {
+    key = getIdOnlyMarkKey(uid) ?? ""
+    keysByUid.set(uid, key)
+  }
+  return key
 }
 
 const uidsByKey = new WeakMap<StudentTimetable, ReadonlyMap<string, string>>()
@@ -71,10 +88,7 @@ export function findIdOfMark(
   let uids = uidsByKey.get(timetable)
   if (!uids) {
     uids = new Map(
-      [...timetable.classes.keys()].map((uid) => [
-        getIdOnlyMarkKey(uid) ?? "",
-        uid,
-      ]),
+      [...timetable.classes.keys()].map((uid) => [idOnlyKeyOf(uid), uid]),
     )
     uidsByKey.set(timetable, uids)
   }

@@ -17,7 +17,7 @@ import {
 } from "@/features/event-checklists/data/timetable"
 import { getString, isStringArray, STORAGE_KEYS } from "@/storage"
 
-import { clearFormerMarks, findTitle, markSubject, markUid } from "./edits"
+import { findTitle, markSubject, markUid, unmarkUid } from "./edits"
 import {
   type MarkRows,
   type PlacedMarks,
@@ -144,12 +144,9 @@ function editsOf(
   const marks = change === "added" ? list.marks : cleared(list.marks)
   return difference[change].flatMap((entry) => {
     if (list.of === "class")
-      return [
-        ...(change === "removed"
-          ? clearFormerMarks(place(), entry, marks)
-          : []),
-        ...(markUid(rows, place(), entry, marks) ?? []),
-      ]
+      return change === "removed"
+        ? unmarkUid(rows, place(), entry, list.marks)
+        : (markUid(rows, place(), entry, marks) ?? [])
     if (list.of === "subject")
       return markSubject(rows, normalizeSubjectKey(entry), marks, entry.trim())
     const key = entry as SubjectKey

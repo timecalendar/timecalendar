@@ -225,12 +225,40 @@ describe("the tasks of the old app", () => {
     expect(ownerOf("t1")).toMatchObject({ class: { uid: "C-1" } })
   })
 
-  it("belong to an event of the student when it has the id", () => {
+  it("show on an event of the student that has the id, and go to the class that comes", async () => {
+    insertCalendars("cal-1")
     insertPersonalEvent("  C-1  ")
     importOne()
-    expect(ownerOf("t1")).toEqual({ personalEvent: "C-1" })
+    expect(ownerOf("t1")).toBeNull()
     expect(placeOf("t1")).toBe("personalEvent")
+    await commitSync([algebra])
+    await remove("C-1")
+    expect(ownerOf("t1")).toMatchObject({ class: { uid: "C-1" } })
+    expect(placeOf("t1")).toBe(1)
   })
+
+  it.each([
+    ["on no class", () => undefined, { classId: "C-1" }, "notFound"],
+    [
+      "on the event of the student",
+      () => insertPersonalEvent("C-1"),
+      { personalEvent: "C-1" },
+      "personalEvent",
+    ],
+  ])(
+    "stay %s when a calendar that had loaded without the class uses its id",
+    async (_, prepare, owner, place) => {
+      insertCalendars("cal-1", "cal-2")
+      prepare()
+      importOne()
+      await commitSync([chemistry("C-2")])
+      expect(ownerOf("t1")).toBeNull()
+      await commitSync([chemistry("C-2"), algebra])
+      expect(ownerOf("t1")).toEqual(owner)
+      await commitSync([chemistry("C-2"), algebra])
+      expect(placeOf("t1")).toBe(place)
+    },
+  )
 })
 
 it("leaves the task where the student put it, and undo brings the old class back", async () => {

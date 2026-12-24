@@ -415,6 +415,17 @@ describe("a refresh between the question and the answer", () => {
     expect(readMarkTable()).toEqual([])
   })
 
+  it("never marks a class with another title that took the id and the start", async () => {
+    const taken = classRow({ uid: "C-1", title: "Anglais", start: at(5) })
+    await commitSync([{ ...ALGEBRA, uid: "NEW", location: "B12" }, taken])
+    setClassExam("C-1", "forced")
+    const before = readMarkTable()
+    expect(() => hideClass(SHOWN)).toThrow()
+    expect(() => setClassExam(SHOWN, "dismissed")).toThrow()
+    setSubjectExam(normalizeSubjectKey("Algèbre TD"), "dismissed", SHOWN)
+    expect(readMarkTable()).toEqual(before)
+  })
+
   it("marks the subject, and leaves the mark of the class that took the id", async () => {
     await commitSync([OTHER, LAW])
     setClassExam("C-1", "forced")
@@ -453,6 +464,23 @@ describe("a mark whose copy is damaged", () => {
   )
 })
 
+it.each([
+  ["nothing in it", {}],
+  ["no id", { title: "Algèbre TD", start: at(5) }],
+  ["a start that cannot be read", { uid: "C-1", start: "bad" }],
+])("marking again repairs a copy with %s", async (_, copy) => {
+  hideClass("C-1")
+  setClassExam("C-1", "forced")
+  db.update(classMarks)
+    .set({ class: JSON.stringify(copy) })
+    .run()
+  await commitSync([ALGEBRA, LAW])
+  hideClass("C-1")
+  await commitSync([{ ...ALGEBRA, uid: "NEW" }, LAW])
+  expect(hidden()).toEqual(["NEW"])
+  expect(readMarkTable()).toHaveLength(1)
+})
+
 describe("a mark by id alone that comes from an account", () => {
   const putMark = (uid: string) =>
     writeSyncOperations([
@@ -472,6 +500,32 @@ describe("a mark by id alone that comes from an account", () => {
     expect(exams()).toEqual(["LATER"])
     await commitSync([LAW, { ...later, uid: "NEW" }])
     expect(exams()).toEqual(["NEW"])
+  })
+
+  it("takes no copy while a calendar shows no class", async () => {
+    insertCalendars("cal-2")
+    putMark("C-1")
+    await commitSync([ALGEBRA, LAW])
+    // It shows meanwhile.
+    expect(exams()).toEqual(["C-1"])
+    expect(readMarkTable()).toMatchObject([{ class: null }])
+    const other = classRow({
+      uid: "C-1",
+      title: "Anglais",
+      start: at(28),
+      calendarId: "cal-2",
+    })
+    await commitSync([{ ...ALGEBRA, uid: "NEW" }, LAW, other])
+    expect(exams()).toEqual(["C-1"])
+    expect(readMarkTable()[0]?.class).toContain("Anglais")
+  })
+
+  it("made on this phone takes its copy at once", async () => {
+    insertCalendars("cal-2")
+    saveOldTexts({ forcedUids: ["LATER"] })
+    marksOfToday()
+    await commitSync([classRow({ uid: "LATER" })])
+    expect(readMarkTable()[0]?.class).toContain("LATER")
   })
 
   it("finds a class that is there already", () => {

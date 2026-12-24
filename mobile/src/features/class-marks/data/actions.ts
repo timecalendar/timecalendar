@@ -18,14 +18,20 @@ import type { Marks } from "./types"
  */
 export type ClassToMark = string | SavedClass
 
-/** Its id today. Undefined for a class that was shown, and is gone. */
-const uidOf = (
-  { timetable }: PlacedMarks,
+/**
+ * Its id today. Undefined for a class that was shown, and is gone. One with another title
+ * is not the class the student saw, even with the same id and start.
+ */
+function uidOf(
+  { timetable: { index } }: PlacedMarks,
   target: ClassToMark,
-): string | undefined =>
-  typeof target === "string"
-    ? target
-    : findClass(target, timetable.index)?.events[0]!.uid
+): string | undefined {
+  if (typeof target === "string") return target
+  const found = findClass(target, index)?.events[0]
+  return found && index.keyOf(found.title) === index.keyOf(target.title)
+    ? found.uid
+    : undefined
+}
 
 function editsOnClass(
   rows: MarkRows,

@@ -3,23 +3,28 @@ import {
   calendarEvents,
   checklistItems,
   db,
+  eq,
   ID_PADDING,
   inArray,
   isNull,
   notInArray,
   or,
   personalEvents,
-  type SavedClass,
   sql,
   type StudentEdit,
+  type TaskOwner,
   type Transaction,
-  userCalendars,
   writeStudentEdits,
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
 import { trimmedChecklistEventUid } from "./owner-uid"
-import { copyPresentClass, loadTimetable } from "./timetable"
+import {
+  copyPresentClass,
+  hasEmptyCalendar,
+  loadTimetable,
+  readShownCalendars,
+} from "./timetable"
 
 // A task saved by an older version, or imported from the old app, only knows the id
 // of its class. Schools change these ids, and use some again for another class. So
@@ -35,10 +40,7 @@ const taskColumns = () => ({
 })
 
 /** The student changed nothing: no new date, and no time for an account. */
-const repair = (
-  { uuid, updatedAt }: Task,
-  owner: { class: SavedClass } | { classId: string },
-): StudentEdit => ({
+const repair = ({ uuid, updatedAt }: Task, owner: TaskOwner): StudentEdit => ({
   do: "change",
   kind: "task",
   record: uuid,
@@ -46,22 +48,6 @@ const repair = (
   details: { updatedAt },
   isRepair: true,
 })
-
-/** Is there a calendar that shows no class: empty, or not loaded yet? */
-const hasEmptyCalendar = (tx: Transaction): boolean =>
-  tx
-    .select({ id: userCalendars.id })
-    .from(userCalendars)
-    .where(
-      notInArray(
-        userCalendars.id,
-        tx
-          .selectDistinct({ id: calendarEvents.userCalendarId })
-          .from(calendarEvents),
-      ),
-    )
-    .limit(1)
-    .all().length > 0
 
 /**
  * The tasks of an older version, without those of an event of the student. On the same
@@ -93,17 +79,42 @@ const findTasksWithoutOwner = (tx: Transaction): Task[] =>
     .all()
     .filter(({ eventUid }) => eventUid !== "")
 
+const isEvent = (tx: Transaction, uid: string): boolean =>
+  tx
+    .select({ uid: personalEvents.uid })
+    .from(personalEvents)
+    .where(eq(sql`trim(${personalEvents.uid}, ${ID_PADDING})`, uid))
+    .limit(1)
+    .all().length > 0
+
 /**
  * Gives an owner to the tasks of an older version. One whose class is gone keeps the
  * id, unless a calendar shows nothing yet: the class may come with it.
+ *
+ * `alreadyShown`: the calendars that had classes before this refresh. The class was not
+ * there, so one that comes now with the id is another one, and this is settled at once:
+ * at the next refresh nothing would tell it from the right one.
  */
-export function saveTaskOwners(tx: Transaction): void {
+export function saveTaskOwners(
+  tx: Transaction,
+  alreadyShown: ReadonlySet<string> = new Set(),
+): void {
   const tasks = findTasksWithoutOwner(tx)
   if (tasks.length === 0) return
   const timetable = loadTimetable(tx)
   const isLoaded = timetable.calendars.length > 0 && !hasEmptyCalendar(tx)
   const edits = tasks.flatMap((task) => {
     const { eventUid } = task
+    const calendarId = timetable.classes.get(eventUid)?.calendarId
+    if (calendarId && alreadyShown.has(calendarId))
+      return [
+        repair(
+          task,
+          isEvent(tx, eventUid)
+            ? { personalEvent: eventUid }
+            : { classId: eventUid },
+        ),
+      ]
     const copy = copyPresentClass(timetable, eventUid)
     if (copy) return [repair(task, { class: copy })]
     return isLoaded && !timetable.classes.has(eventUid)
@@ -120,8 +131,9 @@ export function saveTaskOwners(tx: Transaction): void {
  */
 export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
   saveTaskOwners(tx)
+  const alreadyShown = readShownCalendars(tx)
   const result = replace()
-  saveTaskOwners(tx)
+  saveTaskOwners(tx, alreadyShown)
   return result
 }
 
@@ -131,7 +143,7 @@ export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
  */
 export function saveTaskOwnersAtStart(): void {
   try {
-    db.transaction(saveTaskOwners)
+    db.transaction((tx) => saveTaskOwners(tx))
   } catch (error) {
     recordUnknownError(error, "event-checklists/save-owners")
   }

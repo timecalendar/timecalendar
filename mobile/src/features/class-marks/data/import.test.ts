@@ -2,7 +2,13 @@
 
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
-import { calendarEvents, classMarks, db, subjectOverrides } from "@/db"
+import {
+  calendarEvents,
+  classMarks,
+  db,
+  personalEvents,
+  subjectOverrides,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { getString, setString, STORAGE_KEYS } from "@/storage"
 import {
@@ -165,6 +171,20 @@ describe("the first start", () => {
   })
 })
 
+it("keeps both events when their ids only differ by blanks", () => {
+  insertPersonalEvent("e")
+  insertPersonalEvent("\u00a0e\u00a0")
+  database.sqlite.exec(
+    "UPDATE personal_events SET description = 'only here' WHERE uid != 'e'",
+  )
+  saveOldTexts({ forcedUids: ["e"] })
+  expect(marksOfToday().forcedUids).toContain("e")
+  expect(db.select().from(personalEvents).all()).toMatchObject([
+    { uid: "e", exam: "forced", description: null },
+    { uid: "\u00a0e\u00a0", exam: null, description: "only here" },
+  ])
+})
+
 describe("a class unknown at the import", () => {
   it("keeps its id, hides nothing, and follows once it was seen", async () => {
     saveOldTexts({ uidHiddenEvents: ["LATER"], forcedUids: ["LATER"] })
@@ -316,6 +336,29 @@ describe("the next starts", () => {
       forcedUids: ["NEW"],
     })
     // "Show all" in the version before, which only knows the id.
+    saveOldTexts({})
+    expect(marksOfToday()).toEqual(NOTHING)
+  })
+
+  it("take one mark away after the school swapped two ids", async () => {
+    const [first, second] = [TIMETABLE[0]!, TIMETABLE[1]!]
+    saveOldTexts({
+      uidHiddenEvents: ["C-1", "C-2"],
+      forcedUids: ["C-1", "C-2"],
+    })
+    marksOfToday()
+    await commitSync([
+      { ...first, uid: "C-2" },
+      { ...second, uid: "C-1" },
+    ])
+    expect(marksOfToday().forcedUids).toEqual(["C-1", "C-2"])
+    // The version before shows the class that has this id today.
+    saveOldTexts({ uidHiddenEvents: ["C-2"], forcedUids: ["C-2"] })
+    expect(marksOfToday()).toEqual({
+      ...NOTHING,
+      uidHiddenEvents: ["C-2"],
+      forcedUids: ["C-2"],
+    })
     saveOldTexts({})
     expect(marksOfToday()).toEqual(NOTHING)
   })

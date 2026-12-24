@@ -6,6 +6,7 @@ import {
   canonicalJson,
   type Fields,
   type FieldState,
+  isUsableCopy,
   type ItemKind,
   KIND_TABLES,
   readDetails,
@@ -253,6 +254,18 @@ function findRows(
   return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
 }
 
+/**
+ * The item, then its doubles with the same contents: those can go with it. Two events
+ * whose ids only differ by blanks can also be two events, and the other one stays.
+ */
+function sameItem(kind: RecordKind, rows: readonly Row[]): Row[] {
+  if (rows.length < 2) return [...rows]
+  const contents = rows.map((row) =>
+    canonicalJson(readFields(kind, row, () => false)),
+  )
+  return rows.filter((_, index) => contents[index] === contents[0])
+}
+
 const isClassId = ({ tx, statements }: Queries, uid: string): boolean =>
   statements
     .reuse("find class", () =>
@@ -319,7 +332,13 @@ function diff(
           Object.assign(patch, stored)
         continue
       }
-      if (name === "class" && known.class !== undefined) continue
+      // Written once, except over a damaged one: marking the class again repairs it.
+      if (
+        name === "class" &&
+        known.class !== undefined &&
+        (isUsableCopy(known.class) || !isUsableCopy(value))
+      )
+        continue
       Object.assign(patch, stored)
       delete nextStates[name]
     }
@@ -469,7 +488,14 @@ function save(context: Context, edit: Save): Outcome {
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  let [row, ...doubles] = findRows(context, kind, id)
+  const isRestored = edit.do === "create" && edit.isRestored === true
+  let [row, ...doubles] = sameItem(
+    kind,
+    findRows(context, kind, id).filter(
+      // What comes back never replaces another event left under a padded id.
+      ({ uid }) => !isRestored || kind !== "personalEvent" || uid === id,
+    ),
+  )
   if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
@@ -663,18 +689,25 @@ function remove(
   const { tx } = context
   const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
-  let rows = findRows(context, kind, id)
-  if (rows.length === 0) return { record: id, outcome: "missing" }
+  const found = findRows(context, kind, id)
+  if (found.length === 0) return { record: id, outcome: "missing" }
+  let rows = sameItem(kind, found)
 
   const undo: StudentEdit[] = []
   let tasks: ReturnType<typeof tasksOf> = []
   if (kind === "personalEvent") {
     openList(context, id)
-    // A class can have the same id: its tasks stay.
-    tasks = tasksOf(context, id).filter((task) => {
-      const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
-      return "personalEvent" in owner
-    })
+    // A class can have the same id: its tasks stay. And another event with this id
+    // keeps them all: nothing says which of the two they are on.
+    if (rows.length === found.length)
+      tasks = tasksOf(context, id).filter((task) => {
+        const { owner } = fieldsOf(
+          context,
+          "task",
+          task,
+        ) as RecordFields["task"]
+        return "personalEvent" in owner
+      })
     undo.push(
       undoDelete(context, kind, id, rows[0]!),
       ...tasks.map((task) => undoDelete(context, "task", task.uuid, task)),

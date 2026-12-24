@@ -180,6 +180,12 @@ export function readClassCopy(text: unknown): SavedClass | "damaged" | null {
   return saved && isClassCopy(saved) ? saved : "damaged"
 }
 
+/** One without an id or a start gives way to a new copy when the class is marked again. */
+export const isUsableCopy = (copy: unknown): boolean => {
+  const { uid, start } = (copy ?? {}) as SavedClass
+  return !!uid?.trim() && !Number.isNaN(Date.parse(start ?? ""))
+}
+
 /** The owner of a task, in the same way. */
 export function readTaskOwner(text: unknown): TaskOwner | "damaged" | null {
   if (text == null) return null

@@ -3,7 +3,12 @@
 import { clientOf } from "@/test-support/app-database"
 
 import { db } from "."
-import { ID_PADDING, readClassCopy, readTaskOwner } from "./record-kinds"
+import {
+  ID_PADDING,
+  isUsableCopy,
+  readClassCopy,
+  readTaskOwner,
+} from "./record-kinds"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -48,6 +53,20 @@ describe("a saved text", () => {
     "of an owner is damaged: %s",
     (text) => expect(readTaskOwner(text)).toBe("damaged"),
   )
+
+  it("of a class gives way to a new copy without an id or a start", () => {
+    const start = "2026-10-05T06:00:00Z"
+    expect(isUsableCopy({ uid: "C-1", start })).toBe(true)
+    for (const copy of [
+      undefined,
+      {},
+      { uid: "C-1" },
+      { uid: "C-1", start: "bad" },
+      { uid: " ", start },
+      { title: "Droit", start },
+    ])
+      expect(isUsableCopy(copy)).toBe(false)
+  })
 
   it("is read when it is right, and absent when there is none", () => {
     const saved = { uid: "C-1", title: null, hadTwin: false, later: 1 }

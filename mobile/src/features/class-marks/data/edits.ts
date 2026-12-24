@@ -106,17 +106,33 @@ export function markUid(
 }
 
 /**
- * Clears the marks that were made on this id, wherever their class is today. For a text
- * of an older version, which only knows the id.
+ * Takes one mark away for a text of an older version, which only knows the id. The class
+ * that has this id today is the one that version shows. When it does not have the mark,
+ * it is the mark that was made on this id, wherever its class is now.
  */
-export function clearFormerMarks(
-  { matched }: PlacedMarks,
+export function unmarkUid(
+  rows: MarkRows,
+  { timetable, matched }: PlacedMarks,
   paddedUid: string,
-  marks: Marks,
+  mark: Marks,
 ): StudentEdit[] {
   const uid = paddedUid.trim()
+  const marks: Marks =
+    mark.hidden === undefined ? { exam: null } : { hidden: null }
+  const onEvent = rows.events.has(uid) ? markEvent(rows, uid, marks.exam) : []
+
+  const present = timetable.classes.get(uid)
+  const today = present && matched.marksOf(present)
+  const hasMark =
+    mark.hidden === undefined
+      ? today?.exam === mark.exam
+      : today?.hidden === mark.hidden
+  if (today && hasMark)
+    return [...onEvent, ...changeRecords(today.records, marks, today)]
+
   const isFormer = ({ classUid }: MarkRecord) => classUid === uid
   return [
+    ...onEvent,
     ...matched.marked.flatMap((marked) =>
       marked.records.some(isFormer)
         ? changeRecords(marked.records, marks, marked)

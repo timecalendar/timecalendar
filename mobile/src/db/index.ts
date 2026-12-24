@@ -167,6 +167,7 @@ export type {
   RecordFields,
   RecordKind,
   SavedClass,
+  TaskOwner,
 } from "./record-kinds"
 export {
   ID_PADDING,
