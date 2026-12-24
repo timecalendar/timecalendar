@@ -8,7 +8,7 @@ const ANSWERED: readonly SyncStatus[] = ["upToDate", "waiting", "itemsRefused"]
 
 /** Deletes the account on the server. The rest is on a page of its own. */
 export function useDeleteAccount() {
-  const { client, session, deleting, isCurrent } = useAccount()
+  const { client, session, deleting } = useAccount()
   const { isRunning, run } = useAction()
   const [problem, setProblem] = useState<"failed" | "unknown" | null>(null)
   const usesApple = session.identity?.method === "apple"
@@ -34,9 +34,10 @@ export function useDeleteAccount() {
         )
         return
       }
-      if (!isCurrent()) return
       const status = await askServer()
-      if (status === "accountDeleted")
+      // The sync ends the page itself when our server says so.
+      const isDeleted = session.left.get()?.because === "deleted"
+      if (isDeleted || status === "accountDeleted")
         await deleting.begin(usesApple ? "byHand" : null)
       else
         setProblem(status && ANSWERED.includes(status) ? "failed" : "unknown")

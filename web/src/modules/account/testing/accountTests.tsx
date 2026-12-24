@@ -1,9 +1,10 @@
 import { configure, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { StandInScene } from "@timecalendar/client-core/sync/testing"
-import { expect, vi } from "vitest"
+import { beforeEach, expect, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import type { AccountSession } from "../data/accountSource"
+import * as page from "../business/reloadPage"
 import { AccountPlaces } from "./AccountPlaces"
 import { type FakeAccount, type FakePage, makeAccount } from "./fakeAccount"
 
@@ -12,6 +13,13 @@ import { type FakeAccount, type FakePage, makeAccount } from "./fakeAccount"
 
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
+
+const never = () => new Promise<never>(() => undefined)
+/** The page that would load again stays as it is. */
+export const reload = vi.spyOn(page, "reloadPage").mockImplementation(never)
+beforeEach(() => {
+  reload.mockClear()
+})
 
 export const open = (
   scene: Partial<StandInScene> = {},

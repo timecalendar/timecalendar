@@ -6,6 +6,7 @@ import {
   emptyBrowser,
   openTab,
   server,
+  signInBrowser,
   type Tab,
   wakeTabs,
 } from "../testing/tabs"
@@ -61,12 +62,9 @@ describe("the question about the account kept here", () => {
   it("gives the account back when the new session is cancelled", async () => {
     const before = await readDatabases()
     await tab.signIn("B")
-    expect(await question().cancel()).toEqual({ status: "done" })
-    expect(tab.state()).toMatchObject({
-      account: { person: "A" },
-      question: null,
-    })
-    expect(server.session).toEqual({ status: "none" })
+    await tab.cancel()
+    expect([tab.student(), tab.state().question]).toEqual(["A", null])
+    expect(tab.state().isSignedIn).toBe(false)
     expect(await tab.notes()).toEqual(["Of A"])
     expect(await queueOf(tab)).toHaveLength(1)
     expect(await readDatabases()).toEqual(before)
@@ -76,11 +74,8 @@ describe("the question about the account kept here", () => {
     "removes the account, then opens the new one, box ticked: %s",
     async (keep) => {
       await tab.signIn("B", keep)
-      expect(await question().remove(1)).toEqual({ status: "done" })
-      expect(tab.state()).toMatchObject({
-        account: { person: "B" },
-        question: null,
-      })
+      expect(await tab.remove(1)).toEqual({ status: "done" })
+      expect([tab.student(), tab.state().question]).toEqual(["B", null])
       expect(await tab.notes()).toEqual([])
       expect(await readBrowserStorage()).not.toMatch(/Of A|Before/)
     },
@@ -90,11 +85,11 @@ describe("the question about the account kept here", () => {
     const other = await open()
     await tab.signIn("B")
     expect(await other.note("Maths", "Meanwhile")).not.toBeNull()
-    expect(await question().remove(1)).toEqual({ status: "ask", unsent: 2 })
+    expect(await tab.remove(1)).toEqual({ status: "ask", unsent: 2 })
     expect(await other.notes()).toEqual(["Meanwhile", "Of A"])
-    expect(await question().remove(1)).toEqual({ status: "ask", unsent: 2 })
-    expect(await question().remove(2)).toEqual({ status: "done" })
-    expect(tab.account()?.person).toBe("B")
+    expect(await tab.remove(1)).toEqual({ status: "ask", unsent: 2 })
+    expect(await tab.remove(2)).toEqual({ status: "done" })
+    expect(tab.student()).toBe("B")
     wakeTabs()
     await vi.waitFor(() =>
       expect(other.state()).toMatchObject({
@@ -109,45 +104,46 @@ describe("the question about the account kept here", () => {
     const other = await open()
     await tab.signIn("B")
     await other.note("Algo", "Changed since")
-    expect(await question().remove(1)).toEqual({ status: "ask", unsent: 1 })
+    expect(await tab.remove(1)).toEqual({ status: "ask", unsent: 1 })
     expect(await other.notes()).toEqual(["Changed since"])
   })
 
-  it("changes nothing while our server does not answer", async () => {
+  it("changes nothing while the browser does not open the account", async () => {
     await tab.signIn("B")
     const before = await readDatabases()
-    const { session } = server
-    server.session = { status: "unknown" }
-    const { cancel, remove } = question()
-    expect(await cancel()).toEqual({ status: "failed" })
-    expect(await remove(1)).toEqual({ status: "failed" })
+    tab.onStep((step) =>
+      step === "open" ? Promise.reject(new Error("Not opened")) : undefined,
+    )
+    expect(await tab.remove(1)).toEqual({ status: "failed" })
     expect(question().unsent).toBe(1)
+    tab.onStep(null)
     expect(await readDatabases()).toEqual(before)
-    server.session = session
-    expect(await remove(1)).toEqual({ status: "done" })
+    expect(await tab.remove(1)).toEqual({ status: "done" })
   })
 
   it("does nothing to another account than the one it is about", async () => {
     const other = await open()
     await tab.signIn("B")
-    await other.follow()
-    const { remove } = question()
-    expect(await other.state().question!.remove(1)).toEqual({ status: "done" })
+    await other.reload()
+    expect(await other.remove(1)).toEqual({ status: "done" })
     await other.join()
     await other.note("Algo", "Of B")
-    expect(await remove(1)).toEqual({ status: "done" })
-    expect(tab.account()?.person).toBe("B")
+    expect(await tab.remove(1)).toEqual({ status: "done" })
+    expect(tab.student()).toBe("B")
     expect(await tab.notes()).toEqual(["Of B"])
   })
 
-  it("ends no session of the student who came back meanwhile", async () => {
-    await tab.signIn("B")
-    const { cancel } = question()
-    server.session = { status: "signedIn", person: "A", keep: true }
-    expect(await cancel()).toEqual({ status: "done" })
-    expect(server.session).toMatchObject({ person: "A" })
-    expect(tab.account()?.person).toBe("A")
-  })
+  it.each(["cancel", "remove"] as const)(
+    "only loads the page when the student came back meanwhile: %s",
+    async (answer) => {
+      await tab.signIn("B")
+      signInBrowser("A")
+      await tab[answer](1)
+      expect(server.session).toMatchObject({ person: "A" })
+      expect([tab.student(), tab.state().isSignedIn]).toEqual(["A", true])
+      expect(await tab.notes()).toEqual(["Of A"])
+    },
+  )
 
   it("goes on with a removal that stopped halfway", async () => {
     await tab.signIn("B")
@@ -157,11 +153,11 @@ describe("the question about the account kept here", () => {
       if (transactions > 0 && step === "open")
         return Promise.reject(new Error("Not opened"))
     })
-    expect(await question().remove(1)).toEqual({ status: "notCleaned" })
+    expect(await tab.remove(1)).toEqual({ status: "notCleaned" })
     expect(tab.state()).toMatchObject({ account: null, question: {} })
     tab.onStep(null)
-    expect(await question().remove(1)).toEqual({ status: "done" })
-    expect(tab.account()?.person).toBe("B")
+    expect(await tab.remove(1)).toEqual({ status: "done" })
+    expect(tab.student()).toBe("B")
     expect(await readBrowserStorage()).not.toMatch(/Of A|Before/)
   })
 
@@ -170,48 +166,45 @@ describe("the question about the account kept here", () => {
       step === "open" && name.startsWith("tc-account-")
         ? Promise.reject(new Error("Not opened"))
         : undefined
-    server.session = { status: "signedIn", person: "B", keep: true }
-    const next = await open()
-    next.onStep(refuse)
-    await next.follow()
-    next.onStep(null)
-    // Read when the page opened, before the browser refused.
-    expect(next.state().question?.unsent).toBeNull()
-    expect(await next.state().question!.remove(null)).toEqual({
-      status: "done",
-    })
-    expect(next.account()?.person).toBe("B")
+    tab.onStep(refuse)
+    await tab.signIn("B")
+    tab.onStep(null)
+    expect(question().unsent).toBeNull()
+    // It can be read by now: the student was not told this number.
+    expect(await tab.remove(null)).toEqual({ status: "ask", unsent: 1 })
+    expect(await tab.remove(1)).toEqual({ status: "done" })
+    expect(tab.student()).toBe("B")
   })
 })
 
 describe("the calendar of before, when somebody else signs in", () => {
   it("is asked about again when the first student did not add it", async () => {
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     await tab.note("Algo", "Of this browser")
     await tab.signIn("A")
     await tab.joinWithoutAdding()
     await tab.note("Algo", "Of A")
     await tab.signIn("B")
-    expect(await question().remove(1)).toEqual({ status: "done" })
+    expect(await tab.remove(1)).toEqual({ status: "done" })
     expect(await tab.notes()).toEqual(["Of this browser"])
   })
 
   it("comes without a question when the first student never joined", async () => {
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     await tab.note("Algo", "Of this browser")
     await tab.signIn("A")
     await tab.signIn("B")
     expect(tab.state().question).toBeNull()
-    expect(tab.account()?.person).toBe("B")
+    expect(tab.student()).toBe("B")
     expect(await tab.notes()).toEqual(["Of this browser"])
   })
 })
 
 /** Our server says to a page of A that the session is of somebody else. */
-const refuseSync = (from: Tab) =>
-  from.send(() =>
+const refuseSync = () =>
+  tab.send(() =>
     Promise.resolve({
       status: "error",
       code: "OTHER_ACCOUNT",
@@ -220,60 +213,30 @@ const refuseSync = (from: Tab) =>
   )
 
 describe("a page that hears from our server that somebody else is there", () => {
-  it("asks the question, and empties nothing stored", async () => {
-    server.session = { status: "signedIn", person: "B", keep: true }
-    await refuseSync(tab)
-    expect(tab.state()).toMatchObject({
-      account: null,
-      question: { unsent: 1 },
-    })
+  it("empties itself, and asks the question once it is loaded again", async () => {
+    signInBrowser("B")
+    await refuseSync()
+    const left = { because: "otherAccount", lost: 0, isCleaned: true }
+    expect(tab.state()).toMatchObject({ account: null, question: null, left })
     expect(await tab.notes()).toEqual([])
     expect(await readBrowserStorage()).toContain("Of A")
-  })
-
-  it("shows nothing of before when nobody can say who it is", async () => {
-    server.session = { status: "unknown" }
-    await refuseSync(tab)
-    const left = { because: "otherAccount", lost: 0 }
-    expect(tab.state()).toMatchObject({ account: null, left })
-    await tab.closeLeft()
-    expect(tab.state().left).toEqual(left)
-    expect(await tab.notes()).toEqual([])
-
-    server.session = { status: "signedIn", person: "B", keep: true }
-    await tab.closeLeft()
+    await tab.press()
     expect(tab.state()).toMatchObject({ left: null, question: { unsent: 1 } })
   })
 
-  it("does nothing more once it shows another account", async () => {
-    const late = Promise.withResolvers<void>()
-    const first = tab.account()!
-    server.session = { status: "signedIn", person: "B", keep: true }
-    const answer = tab.send(async () => {
-      await late.promise
-      return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
-    })
-    await tab.follow()
-    await question().remove(1)
-    await tab.join()
-    await tab.note("Algo", "Of B")
-    late.resolve()
-    await answer
-    await first.leave()
-    await first.giveWay()
-    expect(tab.account()?.person).toBe("B")
-    expect(await tab.notes()).toEqual(["Of B"])
-    expect(await queueOf(tab)).toHaveLength(1)
+  it("empties itself while the cookie still names its student", async () => {
+    await refuseSync()
+    expect(tab.state().left?.because).toBe("otherAccount")
+    expect(await tab.notes()).toEqual([])
   })
 
-  it("does not sign out the same student who came back", async () => {
+  it("removes nothing of its account after that", async () => {
     const first = tab.account()!
-    server.session = { status: "signedIn", person: "B", keep: true }
-    await refuseSync(tab)
-    await question().cancel()
-    await tab.note("Maths", "Since")
-    await first.leave()
-    expect(await tab.notes()).toEqual(["Of A", "Since"])
-    expect(await readBrowserStorage()).toContain("Since")
+    signInBrowser("B")
+    await refuseSync()
+    await first.leave(() => Promise.reject(new Error("Nobody asks")))
+    expect(tab.state().left).toMatchObject({ because: "otherAccount" })
+    expect(server.session).toMatchObject({ person: "B" })
+    expect(await readBrowserStorage()).toContain("Of A")
   })
 })

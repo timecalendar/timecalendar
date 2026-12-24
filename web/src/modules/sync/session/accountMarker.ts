@@ -1,15 +1,21 @@
 import { isAccountOffered } from "@/lib/env"
 import {
+  findSignedIn,
+  PERSON_COOKIE,
+  type SignedIn,
+} from "@/lib/session/signedIn"
+import {
   readBrowserText,
   removeBrowserText,
 } from "../../calendar/store/browserText"
+import { hasLocks } from "./withLock"
 
-// What a page reads at once when it starts, before any database. Without it no
-// account was ever kept in this browser: nothing of the account is loaded, and
-// the calendar opens as it always did.
+// The two facts that a page reads at once, without network: whether to look for
+// an account kept here, and who is signed in. Without both nothing of the
+// account is loaded, and the calendar opens as it always did.
 //
-// It only says to look, and its value means nothing. Which account is kept is in
-// the browser's own database (`givenToAccount.ts`).
+// The first one only says to look, and its value means nothing. Which account is
+// kept is in the browser's own database (`givenToAccount.ts`).
 
 export const ACCOUNT_STORAGE_KEY = "tc_web_account_v1"
 
@@ -25,10 +31,15 @@ export const raiseSignal = () =>
 
 export const dropSignal = () => removeBrowserText(ACCOUNT_STORAGE_KEY)
 
-/** In the address of the page that the sign-in page sends back to. */
-export const SIGNED_IN_PARAMETER = "signedIn"
+/** Who is signed in to this browser now. Nobody where no account can open. */
+export const readSignedIn = (): SignedIn | null =>
+  isAccountOffered() && hasLocks() ? findSignedIn(document.cookie) : null
 
-/** The student just signed in: nobody knows yet whose calendar comes. */
-export const isBackFromSignIn = () =>
-  isAccountOffered() &&
-  new URLSearchParams(window.location.search).has(SIGNED_IN_PARAMETER)
+/**
+ * Signs out of this browser, unless another sign-in took the place of `signIn`.
+ * Our server ends the session that comes to it without this cookie.
+ */
+export function removeSignedIn(signIn: SignedIn["signIn"]) {
+  if (readSignedIn()?.signIn === signIn)
+    document.cookie = `${PERSON_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`
+}

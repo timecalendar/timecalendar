@@ -18,10 +18,10 @@ export function DeleteAccountQuestion({
   onClose,
 }: DeleteAccountQuestionProps) {
   const { t } = useTranslation("account")
-  const { session, arrival } = useAccount()
+  const { session } = useAccount()
   const [step, setStep] = useState<"question" | "apple">("question")
   const text = useRef<HTMLDivElement>(null)
-  const needsApple = usesApple && arrival !== "appleConfirmed"
+  const needsApple = usesApple && session.arrival !== "appleConfirmed"
 
   // A second press of the same key must not skip the step and delete. And while
   // it runs no button can keep the focus, which must not leave the dialog.

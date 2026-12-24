@@ -7,11 +7,7 @@ import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { buildTaskList, type TaskGroup } from "../../business/taskList"
 import type { Task, WorkspaceTasks } from "../../business/tasks"
 import type { TaskEditing } from "../../business/useTaskEditing"
-import {
-  type SavedEdit,
-  tieActions,
-  type WorkspaceActions,
-} from "../../store/calendarStore"
+import { type SavedEdit, workspaceActions } from "../../store/calendarStore"
 import type { WorkspaceEvent } from "../../types"
 import { CourseSearchDialog } from "../CourseSearchDialog/CourseSearchDialog"
 import { LostTaskDetailUI } from "./LostTaskDetailUI"
@@ -45,10 +41,7 @@ export function TasksSheetBody({
 }: TasksSheetBodyProps) {
   const { t } = useTranslation("calendar")
   const listRef = useRef<HTMLDivElement>(null)
-  const [attaching, setAttaching] = useState<{
-    task: Task
-    actions: WorkspaceActions
-  } | null>(null)
+  const [attaching, setAttaching] = useState<Task | null>(null)
   const { upcoming, past, withoutClass } = useMemo(
     () => buildTaskList(taskEvents, tasks, now),
     [taskEvents, tasks, now],
@@ -69,7 +62,7 @@ export function TasksSheetBody({
     offerUndo(saved, t("tasks.removed"))
   const attach = async (event: WorkspaceEvent) => {
     if (!attaching) return
-    const saved = await attaching.actions.attachTask(attaching.task.id, event)
+    const saved = await workspaceActions.attachTask(attaching.id, event)
     if (saved?.value)
       offerUndo(saved, t("tasks.attached", { title: event.title }))
   }
@@ -136,9 +129,7 @@ export function TasksSheetBody({
                 detail={
                   <LostTaskDetailUI
                     task={task}
-                    onAttach={() =>
-                      setAttaching({ task, actions: tieActions() })
-                    }
+                    onAttach={() => setAttaching(task)}
                   />
                 }
               />

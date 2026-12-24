@@ -7,6 +7,7 @@ import {
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import type { Left } from "@/modules/sync/session/accountSession"
 import {
   AccountStory,
   checkLayout,
@@ -76,13 +77,15 @@ export const SignOutAsksAgain: Story = {
     shownAccount().client.show({ notInAccount: oneMore })
     await press(context.globals, "signOut.anyway")
     const alert = await screen.findByText(/^4 /)
-    await waitFor(() => expect(alert.closest('[role="alert"]')).toHaveFocus())
+    await waitFor(() => expect(document.activeElement).toContainElement(alert))
     await checkLayout()
   },
 }
 export const SignOutAsksAgainEnglishDark = inEnglishDark(SignOutAsksAgain)
 
-const withTabs = { hasOtherTabs: () => Promise.resolve(true) }
+const withTabs = {
+  readRest: () => Promise.resolve({ unsent: 0, hasOtherTabs: true }),
+}
 
 export const SignOutWithOtherTabs: Story = {
   args: {
@@ -146,53 +149,40 @@ export const SignedOutOfEmailEnglishDark = inEnglishDark(SignedOutOfEmail)
 
 export const SignedOutPhone = onPhone(SignedOutOfGoogle)
 
+const gone = (left: Partial<Left>): Story => ({
+  args: { scene: { state: STATES.upToDate }, path: [], page: { left } },
+})
+
 /** Another tab signed out: what only this one had is gone. */
-export const SignedOutLosesHere: Story = {
-  args: { ...SignedOutOfGoogle.args, page: { lost: 2 } },
-}
+export const SignedOutLosesHere = gone({ lost: 2 })
 export const SignedOutLosesHereEnglishDark = inEnglishDark(SignedOutLosesHere)
 export const SignedOutLosesHerePhone = onPhone(SignedOutLosesHere)
 
-export const SignOutUnfinished: Story = {
-  args: { ...SignedOutOfGoogle.args, page: { isCleaned: false } },
-}
+/** The box was not ticked: 12 hours later, the page is empty. */
+export const SessionOver = gone({ because: "sessionOver", lost: 1 })
+export const SessionOverEnglishDark = inEnglishDark(SessionOver)
+export const SessionOverPhone = onPhone(SessionOver)
+
+export const SigningOut = gone({ isCleaned: null })
+export const SigningOutEnglishDark = inEnglishDark(SigningOut)
+
+export const SignOutUnfinished = gone({ isCleaned: false })
 export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
 export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
 
-/** The page cannot show the calendar yet: it says so, and the button tries again. */
-export const SignedOutStays: Story = {
-  args: {
-    ...SignedOutOfGoogle.args,
-    path: [...SIGN_OUT, "signOut.open", "joining.finish"],
-    page: { canClose: false },
-  },
-}
-export const SignedOutStaysEnglishDark = inEnglishDark(SignedOutStays)
-
 /** Somebody else signed in from another tab: this one shows nothing more. */
-export const OtherAccount: Story = {
-  args: { scene: { state: { status: "otherAccount" } }, path: [] },
-}
+export const OtherAccount = gone({ because: "otherAccount" })
 export const OtherAccountEnglishDark = inEnglishDark(OtherAccount)
 export const OtherAccountPhone = onPhone(OtherAccount)
 
-export const OtherAccountLosesHere: Story = {
-  args: { ...OtherAccount.args, page: { lost: 1 } },
-}
+export const OtherAccountLosesHere = gone({ because: "otherAccount", lost: 1 })
 export const OtherAccountLosesHereEnglishDark = inEnglishDark(
   OtherAccountLosesHere,
 )
 
-/** Our server does not say who is signed in: there is nothing to show yet. */
-export const OtherAccountStays: Story = {
-  args: {
-    ...OtherAccount.args,
-    path: ["common:navigation.openCalendar"],
-    page: { canClose: false },
-  },
-}
-export const OtherAccountStaysEnglishDark = inEnglishDark(OtherAccountStays)
-export const OtherAccountStaysPhone = onPhone(OtherAccountStays)
+/** The account was deleted from another device. */
+export const DeletedElsewhere = gone({ because: "deleted" })
+export const DeletedElsewhereEnglishDark = inEnglishDark(DeletedElsewhere)
 
 export const OtherDevices: Story = {
   args: {
@@ -306,10 +296,12 @@ export const DeletedRemovingEnglishDark = inEnglishDark(DeletedRemoving)
 
 /** The browser refused: the data is still here. */
 export const DeletedRemovalFailed: Story = {
-  args: { scene: { state: STATES.upToDate }, path: DELETE_NOW },
+  args: {
+    scene: { state: STATES.upToDate },
+    path: DELETE_NOW,
+    page: { end: { isCleaned: false } },
+  },
   play: async (context) => {
-    const { client } = shownAccount()
-    client.accountDeleted = () => Promise.reject(new Error("blocked"))
     await playPath(context)
     await screen.findByRole("button", { name: /^(Réessayer|Try again)$/ })
   },

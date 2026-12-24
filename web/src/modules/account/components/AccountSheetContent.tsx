@@ -1,10 +1,7 @@
-import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
-import { useTranslation } from "react-i18next"
 import { isSignedIn } from "../business/accountState"
 import type { Join } from "../business/useJoin"
 import { useAccount, useAccountSheet } from "../data/accountContext"
-import { deletedElsewhereKey } from "../business/deletedElsewhere"
 import { IdentityLineUI } from "./IdentityLineUI"
 import { JoinedPanel } from "./JoinedPanel"
 import { JoinProblem } from "./JoinProblem"
@@ -27,7 +24,6 @@ export function AccountSheetContent({
   onOpen,
   onClose,
 }: AccountSheetContentProps) {
-  const { t } = useTranslation("account")
   const { state, session } = useAccount()
   const { joined } = useAccountSheet()
 
@@ -51,12 +47,5 @@ export function AccountSheetContent({
         onStartAgain={() => void join.begin()}
       />
     )
-  return (
-    <Stack spacing={4}>
-      {state.status === "accountDeleted" && (
-        <Alert severity="info">{t(deletedElsewhereKey(state))}</Alert>
-      )}
-      <SignInPanel problem={problem} />
-    </Stack>
-  )
+  return <SignInPanel problem={problem} />
 }

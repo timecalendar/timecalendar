@@ -1,11 +1,9 @@
-import type { SyncState } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
   IDENTITIES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
-import type { Left } from "@/modules/sync/session/accountSession"
-import { isSignedIn } from "../business/accountState"
+import type { Left, Rest } from "@/modules/sync/session/accountSession"
 import type {
   Account,
   AccountSession,
@@ -15,17 +13,17 @@ import type {
 
 /** What the page that replaces the calendar has to say. */
 export type FakePage = {
-  /** Once the account has left. */
-  lost?: number
-  isCleaned?: boolean
-  /** Whether `close` can bring the calendar back. */
-  canClose?: boolean
-  question?: KeptAccountQuestion | null
+  /** How a sign-out of this page ends. */
+  end?: Partial<Left>
+  /** The page is already empty, or asks. */
+  left?: Partial<Left>
+  question?: KeptAccountQuestion
 }
 
 export type FakeAccount = Account & {
   readonly client: ReturnType<typeof createStandInClient>
-  readonly ask: (question: KeptAccountQuestion | null) => void
+  /** Empties the page, as another tab or our server does. */
+  readonly leave: (left?: Partial<Left>) => void
 }
 
 function makeLive<T>(value: T): Live<T> & { set: (value: T) => void } {
@@ -43,37 +41,15 @@ function makeLive<T>(value: T): Live<T> & { set: (value: T) => void } {
   }
 }
 
-/** Empties the page when the account leaves it, from here or from another tab. */
-function followAccount(
-  client: FakeAccount["client"],
-  { lost = 0, isCleaned = true, canClose = true }: FakePage,
-): AccountSession["left"] {
-  const live = makeLive<Left | null>(null)
-  const signedOut = { because: "signedOut", lost, isCleaned } as const
-  const next = (state: SyncState, before?: SyncState): Left | null => {
-    if (state.status === "otherAccount")
-      return { because: "otherAccount", lost }
-    if (isSignedIn(state)) return null
-    return before && isSignedIn(before) ? signedOut : live.get()
-  }
-  let before: SyncState | undefined
-  const follow = () => {
-    const state = client.getState()
-    live.set(next(state, before))
-    before = state
-  }
-  follow()
-  client.subscribe(follow)
-  const change = (left: Left | null) => {
-    live.set(left)
-    return Promise.resolve()
-  }
-  return {
-    ...live,
-    clean: () => change({ ...signedOut, isCleaned: true }),
-    close: () => change(canClose ? null : live.get()),
-  }
-}
+const signedOut = (left: Partial<Left> = {}): Left => ({
+  because: "signedOut",
+  lost: 0,
+  isCleaned: true,
+  ...left,
+})
+
+/** There is nothing next to what the client knows of. */
+export const NO_REST: Rest = { unsent: 0, hasOtherTabs: false }
 
 /** An account that sends nothing, for the stories and the tests only. */
 export const makeAccount = (
@@ -82,21 +58,30 @@ export const makeAccount = (
   page: FakePage = {},
 ): FakeAccount => {
   const client = createStandInClient(scene)
-  const question = makeLive(page.question ?? null)
+  const left = makeLive<Left | null>(page.left ? signedOut(page.left) : null)
   return {
     client,
-    ask: question.set,
+    leave: (now) => left.set(signedOut(now)),
     // What the session of a student who used Google answers.
     session: {
-      id: "session-of-lea",
       identity: IDENTITIES.google,
       arrival: null,
-      left: followAccount(client, page),
-      question,
-      hasOtherTabs: () => Promise.resolve(false),
+      left: {
+        ...left,
+        clean: () => {
+          left.set({ ...left.get()!, isCleaned: true })
+          return Promise.resolve()
+        },
+      },
+      question: makeLive(page.question ?? null),
+      readRest: () => Promise.resolve(NO_REST),
+      endRest: () => Promise.resolve(null),
       signInHref: (method, stay) => `#${method}-${stay ? "stay" : "leave"}`,
       appleHref: "#confirm-with-apple",
-      end: () => Promise.resolve(),
+      end: () => {
+        left.set(signedOut(page.end))
+        return Promise.resolve()
+      },
       signOutOthers: () => Promise.resolve(),
       deleteAccount: () => Promise.resolve({ apple: "skipped" }),
       ...session,
@@ -114,7 +99,7 @@ export const makeQuestion = (
     address: "noe.b@example.fr",
   },
   unsent: 0,
-  cancel: () => Promise.resolve({ status: "done" }),
+  cancel: () => Promise.resolve(),
   remove: () => Promise.resolve({ status: "done" }),
   ...question,
 })

@@ -1,10 +1,10 @@
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { useKeptAccount } from "../business/useKeptAccount"
+import { useNews } from "../business/useNews"
 import type { KeptAccountQuestion } from "../data/accountSource"
 import { AccountPageUI } from "./AccountPageUI"
 import { ChoiceUI } from "./ChoiceUI"
@@ -19,13 +19,9 @@ export function KeptAccountPage({
   ...question
 }: KeptAccountQuestion) {
   const { t } = useTranslation("account")
-  const { unsent, problem, isHalfway, answers, running, cancel, remove } =
+  const { unsent, problem, answers, running, cancel, remove } =
     useKeptAccount(question)
-  const news = useRef<HTMLDivElement>(null)
-  // A second press of the same key must not confirm the new number.
-  useEffect(() => {
-    if (answers > 0) news.current?.focus()
-  }, [answers])
+  const news = useNews(answers)
 
   const isUnfinished = problem === "notCleaned"
   const isLosing = unsent !== 0 && !isUnfinished
@@ -40,7 +36,7 @@ export function KeptAccountPage({
       title={t("keptAccount.title")}
       action={
         <Stack spacing={3} sx={{ alignSelf: "stretch" }}>
-          {isHalfway ? (
+          {isUnfinished ? (
             <AppButton fullWidth {...cancelButton} />
           ) : (
             <ChoiceUI hint={t("keptAccount.cancelHint")} {...cancelButton} />

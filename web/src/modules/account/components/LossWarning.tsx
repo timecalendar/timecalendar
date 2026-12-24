@@ -1,36 +1,35 @@
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useEffect, useMemo, useRef } from "react"
+import { type Ref, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { readUnsentItems, toCopy } from "../business/unsentItems"
-import type { Losing } from "../business/useLosing"
+import type { Loss } from "../business/useLosing"
+
+export type LossWarningProps = {
+  /** Of the sentence with the number. */
+  ref?: Ref<HTMLDivElement>
+  loss: Loss | null
+}
 
 /** How many edits would be lost, which ones, and their texts to copy. */
-export function LossWarning({ losing }: { losing: Losing }) {
+export function LossWarning({ ref, loss }: LossWarningProps) {
   const { t } = useTranslation(["account", "calendar"])
   const copyText = useCopy()
-  const warning = useRef<HTMLDivElement>(null)
   const workspace = useWorkspaceStore()
-  const { list, askedAgain } = losing
   const items = useMemo(
-    () => (list ? readUnsentItems(workspace, list) : []),
-    [workspace, list],
+    () => (loss ? readUnsentItems(workspace, loss.own) : []),
+    [workspace, loss],
   )
 
-  // A second press of the same key must not confirm the new number.
-  useEffect(() => {
-    if (askedAgain > 0) warning.current?.focus()
-  }, [askedAgain])
-
-  if (!list?.count) return null
+  if (!loss?.count) return null
   return (
     <Stack spacing={3}>
-      <Alert ref={warning} severity="warning" tabIndex={-1}>
-        {t("signOut.lost", { count: list.count })}
+      <Alert ref={ref} severity="warning" tabIndex={-1}>
+        {t("signOut.lost", { count: loss.count })}
       </Alert>
       {items.length > 0 && (
         <Stack spacing={2} sx={{ alignItems: "flex-start" }}>

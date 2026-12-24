@@ -75,18 +75,6 @@ export const DeletedElsewhere: Story = {
 }
 export const DeletedElsewhereEnglishDark = inEnglishDark(DeletedElsewhere)
 
-export const AccountDeleted: Story = {
-  args: { scene: { state: { status: "accountDeleted", isDataKept: false } } },
-}
-export const AccountDeletedEnglishDark = inEnglishDark(AccountDeleted)
-
-export const AccountDeletedDataKept: Story = {
-  args: { scene: { state: STATES.accountDeleted } },
-}
-export const AccountDeletedDataKeptEnglishDark = inEnglishDark(
-  AccountDeletedDataKept,
-)
-
 export const TooLong: Story = {
   args: { scene: { state: STATES.itemsRefused, refused: REFUSED } },
 }

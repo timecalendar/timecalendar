@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo, useSyncExternalStore } from "react"
 import { PageVisitContext } from "@/lib/pageVisit"
 import { useDeletion } from "../business/useDeletion"
-import { useVisits } from "../business/useVisits"
+import { useVisit } from "../business/useVisit"
 import {
   AccountContext,
   type AccountContextValue,
@@ -26,45 +26,26 @@ const useLive = <T,>({ get, subscribe }: Live<T | null>) =>
 
 /**
  * Gives the account to the calendar. Once it has left, or while a question comes
- * first, a page replaces the calendar. Every session starts with new screens, so
- * that nothing of the one before stays behind: no dialog, no menu, no text being
- * typed.
+ * first, a page replaces the calendar until the student loads it again.
  */
 export function AccountProvider({ opened, children }: AccountProviderProps) {
   const account = opened?.account ?? null
-  const visits = useVisits(account)
-  const { visit, session, isCurrent, isChanging, isFirstVisit } = visits
-  const deleting = useDeletion(account, visits)
+  const visit = useVisit(account)
+  const deleting = useDeletion(account)
   const left = useLive(account?.session.left ?? nothing)
   const question = useLive(account?.session.question ?? nothing)
-  const arrival = isFirstVisit ? (account?.session.arrival ?? null) : null
   const value = useMemo(
-    () =>
-      opened && {
-        ...opened,
-        arrival,
-        deleting,
-        isCurrent: () => isCurrent(opened.account.session.id),
-      },
-    [opened, arrival, deleting, isCurrent],
+    () => opened && { ...opened, deleting },
+    [opened, deleting],
   )
 
   const renderPage = () => {
-    if (isChanging) return null
     if (opened && question)
-      return (
-        <opened.screens.KeptAccountPage
-          key={question.identity.person}
-          {...question}
-        />
-      )
+      return <opened.screens.KeptAccountPage {...question} />
     if (opened && (left || deleting.deletion))
       return <opened.screens.AccountGone />
     return (
-      <AccountVisit
-        key={visit.number}
-        sheet={opened && <opened.screens.AccountSheet key={session} />}
-      >
+      <AccountVisit sheet={opened && <opened.screens.AccountSheet />}>
         {children}
       </AccountVisit>
     )

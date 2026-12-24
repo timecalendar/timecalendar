@@ -1,45 +1,31 @@
 import { describe, expect, it } from "vitest"
-import { type Kept, type Session, type Shown, whatToShow } from "./whatToShow"
+import { type Kept, type Shown, whatToShow } from "./whatToShow"
 
 const KEPT = {
-  "no account": null,
-  "an account not joined": { person: "first", isJoined: false },
-  "a joined account": { person: "first", isJoined: true },
+  nothing: null,
+  "an account that was joined": { person: "first", isJoined: true },
+  "an account that was not": { person: "first", isJoined: false },
 } satisfies Record<string, Kept | null>
 
-const signedIn = (person: string): Session => ({
-  status: "signedIn",
-  person,
-  keep: true,
-})
-const SESSIONS = {
-  "not known yet": { status: "returning" },
-  "nobody signed in": { status: "none" },
-  "our server not reached": { status: "unknown" },
-  "the same person": signedIn("first"),
-  "somebody else": signedIn("second"),
-} satisfies Record<string, Session>
+const SIGNED_IN = {
+  nobody: null,
+  "its student": "first",
+  "somebody else": "second",
+}
 
-type Row = [keyof typeof KEPT, keyof typeof SESSIONS, Shown]
+type Row = [keyof typeof KEPT, keyof typeof SIGNED_IN, Shown]
 
 describe("whatToShow", () => {
   it.each<Row>([
-    ["no account", "not known yet", "loading"],
-    ["no account", "nobody signed in", "local"],
-    ["no account", "our server not reached", "local"],
-    ["no account", "the same person", "new"],
-    ["no account", "somebody else", "new"],
-    ["an account not joined", "not known yet", "loading"],
-    ["an account not joined", "nobody signed in", "local"],
-    ["an account not joined", "our server not reached", "kept"],
-    ["an account not joined", "the same person", "kept"],
-    ["an account not joined", "somebody else", "new"],
-    ["a joined account", "not known yet", "loading"],
-    ["a joined account", "nobody signed in", "kept"],
-    ["a joined account", "our server not reached", "kept"],
-    ["a joined account", "the same person", "kept"],
-    ["a joined account", "somebody else", "question"],
-  ])("with %s and %s: %s", (kept, session, shown) => {
-    expect(whatToShow(KEPT[kept], SESSIONS[session])).toBe(shown)
+    ["nothing", "nobody", "local"],
+    ["nothing", "somebody else", "new"],
+    ["an account that was joined", "nobody", "kept"],
+    ["an account that was joined", "its student", "kept"],
+    ["an account that was joined", "somebody else", "question"],
+    ["an account that was not", "nobody", "local"],
+    ["an account that was not", "its student", "kept"],
+    ["an account that was not", "somebody else", "new"],
+  ])("keeps %s, signed in: %s: %s", (kept, signedIn, shown) => {
+    expect(whatToShow(KEPT[kept], SIGNED_IN[signedIn])).toBe(shown)
   })
 })
