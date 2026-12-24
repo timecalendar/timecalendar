@@ -16,8 +16,8 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
       Intent.ACTION_TIME_CHANGED,
       Intent.ACTION_TIMEZONE_CHANGED,
       Intent.ACTION_LOCALE_CHANGED -> {
-        // A broadcast has one pending result. On a language change Glance has already
-        // taken it and finishes it itself, so this returns null.
+        // A broadcast has one pending result. On a language change Glance usually takes
+        // it first and finishes it itself: then this returns null.
         val pending: BroadcastReceiver.PendingResult? = goAsync()
         ScheduleWidgetUpdater.update(context) { pending?.finish() }
       }
