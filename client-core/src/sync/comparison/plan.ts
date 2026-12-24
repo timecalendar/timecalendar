@@ -216,7 +216,7 @@ const KIND_ORDER = Object.keys(KINDS)
 
 /** Calendars first and events before their tasks, else in the order found. */
 const sortForSending = (rows: readonly QueueRow[]) =>
-  rows.toSorted(
+  [...rows].sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
   )
 

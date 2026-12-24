@@ -58,7 +58,7 @@ function expectSame(what: string, found: unknown, expected: unknown) {
 }
 
 const byRecord = <T extends { record: string }>(items: readonly T[]) =>
-  items.toSorted((a, b) => (a.record < b.record ? -1 : 1))
+  [...items].sort((a, b) => (a.record < b.record ? -1 : 1))
 
 /** Reads, then writes on what was read, as the engine does. */
 async function apply(
@@ -391,7 +391,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
           storage.apply([{ do: "put", ...record }], revision),
         ),
       )
-      expectSame("answers", answers.toSorted(), ["applied", "stale"])
+      expectSame("answers", [...answers].sort(), ["applied", "stale"])
       const { records } = await storage.read("all")
       expectSame("records", records, [answers[0] === "applied" ? EVENT : TASK])
     },
@@ -442,13 +442,13 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("other rows", others, [])
       expectSame(
         "row",
-        { ...created, fields: created.fields.toSorted() },
+        { ...created, fields: [...created.fields].sort() },
         {
           kind: EVENT.kind,
           record: EVENT.record,
           id: created.id,
           action: "create",
-          fields: Object.keys(EVENT.fields).toSorted(),
+          fields: Object.keys(EVENT.fields).sort(),
           at: created.at,
           seen: MEMORY.position,
           replaces: [],
@@ -486,7 +486,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("records", records, [
         { ...EVENT, fields: { ...EVENT.fields, ...fields } },
       ])
-      expectSame("rows", queue.map((row) => row.fields.join()).toSorted(), [
+      expectSame("rows", queue.map((row) => row.fields.join()).sort(), [
         "location",
         "title",
       ])
@@ -590,8 +590,8 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       )
       expectSame(
         "replaces",
-        queue[0]?.replaces.toSorted(),
-        [...ROW.replaces, ROW.id, TASK_ROW.id].toSorted(),
+        queue[0] && [...queue[0].replaces].sort(),
+        [...ROW.replaces, ROW.id, TASK_ROW.id].sort(),
       )
     },
   },

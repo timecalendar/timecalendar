@@ -1080,8 +1080,8 @@ class Engine {
 
   listOffers = async (): Promise<readonly NamedOffer[]> => {
     const { offers } = await this.#read(NO_REFS)
-    return offers
-      .toSorted((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
+    return [...offers]
+      .sort((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
       .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
   }
 

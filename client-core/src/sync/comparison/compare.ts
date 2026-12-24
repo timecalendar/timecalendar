@@ -173,7 +173,7 @@ function placeTasksLast(plan: Plan, account: InAccount) {
     return isPosition(position) && position > last
   })
   const places = isAfter ? null : placeAfter(last, own.length)
-  own.toSorted(compareTasks).forEach((task, rank) => {
+  own.sort(compareTasks).forEach((task, rank) => {
     const position = places?.[rank]
     if (position === undefined) return
     plan.put({ ...task, fields: { ...task.fields, position } })
