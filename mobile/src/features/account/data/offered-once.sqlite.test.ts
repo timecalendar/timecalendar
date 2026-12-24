@@ -66,6 +66,7 @@ describe("the line about an account deleted from another device", () => {
     const memory: SyncMemory = {
       status: "deleted",
       account: "account-1",
+      person: "person-1",
       server: "https://api.example.test",
       epoch: "epoch-1",
       position: 3,
