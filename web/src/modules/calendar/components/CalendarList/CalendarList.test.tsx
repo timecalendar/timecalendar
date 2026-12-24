@@ -410,6 +410,36 @@ describe("CalendarList: renaming in an account", () => {
   )
 })
 
+describe("CalendarList: when an account refuses the name", () => {
+  it("keeps the sheet open with its text, to save it again", async () => {
+    const backend = createMemoryBackend()
+    const write = vi.spyOn(backend, "transaction")
+    await openTestWorkspace({
+      ...backend,
+      account: { leavesNoTrace: false, check: () => {} },
+    })
+    await addCalendar()
+    const { user } = renderList()
+    const field = await openRenameSheet(user)
+    await user.clear(field)
+    await user.type(field, "Mon année")
+    const save = screen.getByRole("button", { name: "Enregistrer" })
+    write.mockRejectedValue(new DOMException("Full", "QuotaExceededError"))
+    await user.click(save)
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().failure?.reason).toBe("full"),
+    )
+    expect(field).toBeVisible()
+    expect(field).toHaveValue("Mon année")
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("L3 Info")
+
+    write.mockReset()
+    await user.click(save)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Mon année")
+  })
+})
+
 describe("CalendarList: when the page is emptied", () => {
   it.each(["form", "menu"])(
     "sends and saves no name, from the %s",

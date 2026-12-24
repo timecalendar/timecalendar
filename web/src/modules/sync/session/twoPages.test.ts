@@ -8,6 +8,7 @@ import {
   openTab,
   removeCookie,
   signInBrowser,
+  sleepAt,
   type Step,
   type Tab,
   wakeTabs,
@@ -26,18 +27,6 @@ const open = async () => {
   const tab = await openTab()
   opened.push(tab)
   return tab
-}
-/** Stops a page before a step of its own, until `wake`. */
-const sleepAt = (tab: Tab, when: (step: Step, name: string) => boolean) => {
-  const asleep = Promise.withResolvers<void>()
-  const { promise, resolve } = Promise.withResolvers<void>()
-  tab.onStep((step, name) => {
-    if (!when(step, name)) return
-    tab.onStep(null)
-    asleep.resolve()
-    return promise
-  })
-  return { asleep: asleep.promise, wake: resolve }
 }
 
 beforeEach(async () => {

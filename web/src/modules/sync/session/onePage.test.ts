@@ -1,6 +1,5 @@
 import "fake-indexeddb/auto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { LEGACY_STORAGE_KEY } from "../../calendar/store/legacyWorkspace"
 import { DATABASE_NAME } from "../../calendar/store/localDatabase"
 import { readBrowserStorage } from "../testing/browserStorage"
@@ -8,10 +7,12 @@ import { installBrowserLocks } from "../testing/browserLocks"
 import { JOINED } from "../testing/memory"
 import {
   emptyBrowser,
+  engineOf,
   openTab,
   removeCookie,
   server,
   signInBrowser,
+  sleepAt,
   type Step,
   type Tab,
   wakeTabs,
@@ -45,18 +46,6 @@ const refuse = (tab: Tab, when: (step: Step, name: string) => boolean) =>
   })
 const isLocal = (step: Step, name: string) =>
   step === "open" && name === DATABASE_NAME
-/** Stops a page before a step of its own, until `wake`. */
-const sleepAt = (tab: Tab, when: (step: Step, name: string) => boolean) => {
-  const asleep = Promise.withResolvers<void>()
-  const { promise, resolve } = Promise.withResolvers<void>()
-  tab.onStep((step, name) => {
-    if (!when(step, name)) return
-    tab.onStep(null)
-    asleep.resolve()
-    return promise
-  })
-  return { asleep: asleep.promise, wake: resolve }
-}
 /** What a page shows, in one word. */
 const shows = ({ state, student, workspace }: Tab) => {
   const { left, question } = state()
@@ -66,13 +55,6 @@ const shows = ({ state, student, workspace }: Tab) => {
 }
 const becomes = (tab: Tab, shown: string) =>
   vi.waitFor(() => expect(shows(tab)).toBe(shown))
-const client = (tab: Tab) =>
-  createSyncClient({
-    storage: tab.storage(),
-    whenDeleted: "removeData",
-    platform: { now: Date.now, newId: () => crypto.randomUUID() },
-    server: JOINED.server,
-  } as unknown as Parameters<typeof createSyncClient>[0])
 
 beforeEach(() => {
   installBrowserLocks()
@@ -530,6 +512,7 @@ describe("the account that this browser keeps", () => {
 
   it("is never said to be removed by a page that can read nothing at all", async () => {
     const kept = await openJoined("A")
+    expect(await kept.ask()).toBe("accepted")
     const blocked = await open()
     const read = vi.spyOn(Storage.prototype, "getItem")
     read.mockImplementation(() => {
@@ -549,7 +532,7 @@ describe("the account that this browser keeps", () => {
 
   it("takes no edit once it is deleted, from any page", async () => {
     const [first, second] = [await openJoined("A"), await open()]
-    await client(first).accountDeleted()
+    await engineOf(first).accountDeleted()
     expect(await second.note("Algo", "Late")).toBeNull()
     await becomes(second, "signedOut")
     expect(await readBrowserStorage()).not.toContain("Late")
@@ -590,7 +573,10 @@ describe("the account that this browser keeps", () => {
   it("gives the engine nothing to send once it ended", async () => {
     const tab = await openJoined("A")
     const { revision } = await tab.storage().read([])
-    expect(await endKept((await readKept())!, revision)).toBe("erase")
+    expect(await endKept((await readKept())!, revision)).toEqual({
+      ending: "erase",
+      unsent: 1,
+    })
     const write = () =>
       tab.storage().apply([{ do: "remember", memory: JOINED }], revision)
     expect(await write()).toBe("stale")

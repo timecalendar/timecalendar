@@ -1,5 +1,6 @@
 import { create } from "zustand"
-import type { SyncStorage } from "@timecalendar/client-core/sync"
+import type { SyncOperation, SyncStorage } from "@timecalendar/client-core/sync"
+import { isAccountOffered } from "@/lib/env"
 import type { SignedIn } from "@/lib/session/signedIn"
 import {
   emptyWorkspace,
@@ -14,12 +15,8 @@ import {
   type TableWrites,
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
-import type { Ending } from "../store/accountRows"
-import {
-  type AccountState,
-  type AccountStore,
-  isThere,
-} from "../store/accountStore"
+import { isWholeErase } from "../store/accountOperations"
+import { type AccountStore, type Ended, isThere } from "../store/accountStore"
 import {
   hasAccountSignal,
   isSureOfNoSignal,
@@ -66,7 +63,7 @@ export type Left = {
     | "otherAccount"
     /** The account itself was deleted, from somewhere else. */
     | "deleted"
-  /** The edits that only this page had. */
+  /** The edits that went without a question, as far as this page knows. */
   lost: number
   /**
    * False when some data can still be in this browser, or the session open. Null
@@ -81,7 +78,12 @@ export type Rest = {
   unsent: number
   /** Other pages keep edits that nobody can count. True when it is not known. */
   hasOtherTabs: boolean
-  revision?: AccountState["revision"]
+  /**
+   * The account kept for the student, as it was read: a sign-out ends this one,
+   * with these edits, and no other. Null without one, not set when the browser
+   * could not read it.
+   */
+  theirs?: FoundAccount | null
 }
 
 export type OpenAccount = {
@@ -170,15 +172,16 @@ type Page = {
   /** This browser opened no database for it: it can keep no account. */
   hasNoDatabase: boolean
   isShown: boolean
-  /** When its student agreed to leave. What came later is another stay. */
-  agreed: Moment | null
+  /** Set once its student agreed to sign out, with what that may remove. */
+  agreed: (Moment & Pick<Rest, "theirs">) | null
   /** Set once it is empty. `lost` are the edits that only this page had. */
   ended: (Moment & { lost: Promise<number> }) | null
 }
 
 type Moment = {
+  /** What came later is another stay. */
   at: string
-  /** The sign-in of the student of the page, if it was there. */
+  /** The sign-in that ends then, if there is one. */
   signIn: string | null
 }
 
@@ -193,9 +196,8 @@ const momentOf = (person: string): Moment => {
 const isOpen = ({ isShown, ended }: Page) => isShown && !ended
 
 /** Empties the page for good, at once. */
-function hide(page: Page) {
+function hide(page: Page, moment: Moment) {
   if (page.ended) return page.ended
-  const moment = page.agreed ?? momentOf(page.account.person)
   emptyWorkspace()
   setState(NOTHING)
   return (page.ended = {
@@ -210,11 +212,26 @@ function hide(page: Page) {
 /** What is still to do to remove an account that this page signed out. */
 let unfinished: (() => Promise<unknown>) | null = null
 
-async function empty(page: Page, because: Left["because"]) {
+/** Rejects when the browser keeps `signIn`: this is no sign-out then. */
+const dropSignedIn = (signIn: string | null) =>
+  signIn === null || removeSignedIn(signIn)
+    ? Promise.resolve()
+    : Promise.reject(new Error("The student is still signed in"))
+
+/** `over` is the sign-in that ends with this page. */
+async function empty(
+  page: Page,
+  because: Left["because"],
+  over: string | null = null,
+) {
+  const isCleaned = over === null || removeSignedIn(over)
   if (!isOpen(page)) return
-  const lost = await hide(page).lost
+  const at = new Date().toISOString()
+  const lost = await hide(page, { at, signIn: over }).lost
   // A sign-out of this page says itself how it went.
-  if (!unfinished) setState({ left: { because, lost, isCleaned: true } })
+  if (unfinished) return
+  if (!isCleaned) unfinished = () => dropSignedIn(over)
+  setState({ left: { because, lost, isCleaned } })
 }
 
 /** Every other page looks whether its account is still the right one. */
@@ -225,35 +242,61 @@ async function tellOthers(id?: string) {
   )
 }
 
-/** The account that this browser keeps for `person`. */
-async function findTheirs(person: string) {
-  const found = await findKept()
-  return found?.kept.person === person ? found : null
+/** The account that this browser keeps for the student of a page. */
+async function findTheirs({ account, hasNoDatabase }: Page) {
+  const found = await findKept(() => hasNoDatabase && isSureOfNoSignal())
+  return found?.kept.person === account.person ? found : null
 }
 
-/** Removes the account of a page. Each call goes on where the last one stopped. */
+/**
+ * Removes the account of a page. Each call goes on where the last one stopped.
+ * Without `agreed`, a sign-in was cancelled or the account is deleted: `tell`
+ * then gets the number of edits that go with it, which were in no question.
+ */
 function removalOf(
-  { account, kept, store, hasBlock, hasNoDatabase }: Page,
+  page: Page,
   at: string,
+  agreed: Page["agreed"],
+  tell: (unsent: number) => void,
 ) {
-  // A page that keeps nothing can be next to a kept account of the same student.
-  // The one of a later sign-in is another stay, and is left alone.
-  let inBrowser = kept
+  const { account, kept, store, hasBlock } = page
   // Its student can be back since: what is here is theirs again.
   const isGone = () => readSignedIn()?.person !== account.person
+  let theirs = agreed?.theirs
+  let removing: { kept: KeptAccount; ended: Ended } | null = null
+
+  const remove = async (
+    one: KeptAccount,
+    revision?: Parameters<typeof endKept>[1],
+  ) => {
+    const ended = await endKept(one, revision, isGone)
+    if (ended) removing = { kept: one, ended }
+    if (ended && !agreed) tell(ended.unsent)
+  }
+  const endTheirs = async () => {
+    if (!agreed) {
+      if (kept) return remove(kept)
+      // Cancelled: this page only had a copy of the calendar of before.
+      if ((await store.readState()).status === "joining") return
+      const found = await findTheirs(page)
+      if (found && found.kept.since <= at) await remove(found.kept)
+      return
+    }
+    if (theirs === undefined) {
+      const found = await findTheirs(page)
+      if (found && !found.state) throw new Error("The account cannot be read")
+      const isNew = found && found.kept.since > at
+      theirs = isNew || found?.state?.unsent ? null : found
+      // The student was not told of these edits. Loaded again, a page shows them.
+      if (found && !isNew && !theirs) throw new Error("There are other edits")
+    }
+    if (theirs) await remove(theirs.kept, theirs.state!.revision)
+  }
   return async () => {
     await tellOthers(account.id)
-    if (!inBrowser) {
-      const found = await readKept().catch((error: unknown) => {
-        if (hasNoDatabase && isSureOfNoSignal()) return null
-        throw error
-      })
-      if (found?.person === account.person && found.since <= at)
-        inBrowser = found
-    }
-    const ending = inBrowser && (await endKept(inBrowser, undefined, isGone))
-    if (ending) await finish(inBrowser!, ending)
-    if (hasBlock && isGone() && (await store.end()) === "erase")
+    if (!removing) await endTheirs()
+    if (removing) await finish(removing.kept, removing.ended.ending)
+    if (hasBlock && isGone() && (await store.end())?.ending === "erase")
       window.localStorage.removeItem(LEGACY_STORAGE_KEY)
   }
 }
@@ -289,25 +332,31 @@ async function end(
   const before = getState().left?.because
   // Somebody else is there: nothing of now is about the account of this page.
   if (unfinished || before === "otherAccount") return
-  const ended = hide(page)
-  if (ended.signIn) removeSignedIn(ended.signIn)
-  const remove = removalOf(page, ended.at)
+  const { at, signIn } =
+    page.agreed ?? page.ended ?? momentOf(page.account.person)
+  const { lost } = hide(page, { at, signIn })
+  const agreed = because === "deleted" ? null : page.agreed
+  let unasked = 0
+  const remove = removalOf(page, at, agreed, (unsent) => {
+    unasked = unsent
+  })
   unfinished = async () => {
-    const results = await Promise.allSettled([remove(), tellServer()])
+    const results = await Promise.allSettled([
+      // First: our server ends the session that comes without this cookie.
+      dropSignedIn(signIn),
+      remove(),
+      tellServer(),
+    ])
+    const own = await lost
+    setState(({ left }) => ({ left: left && { ...left, lost: own + unasked } }))
     const failed = results.find((one) => one.status === "rejected")
     if (failed) throw failed.reason
   }
-  let lost = await ended.lost
-  // Nobody was asked about the edits that this browser keeps for it.
-  if (because === "deleted")
-    lost += await findTheirs(page.account.person).then(
-      (theirs) => theirs?.state?.unsent ?? 0,
-      () => 0,
-    )
+  if (signIn) removeSignedIn(signIn)
   setState({
     left: {
       because: before === "deleted" ? before : because,
-      lost,
+      lost: await lost,
       isCleaned: null,
     },
   })
@@ -321,6 +370,24 @@ type Source = {
   isKept: () => Promise<boolean>
   close?: () => void
 }
+
+/** The last write of an engine: after it, there is nothing of the account. */
+const isEnd = (operation: SyncOperation) =>
+  operation.do === "putBack" || isWholeErase(operation)
+
+/** A page can close right after that write: nobody is signed in by then. */
+const signingOut = (
+  storage: SyncStorage,
+  leaving: () => Moment | null,
+): SyncStorage => ({
+  ...storage,
+  apply: async (operations, revision) => {
+    const signIn = operations.some(isEnd) ? leaving()?.signIn : null
+    const written = await storage.apply(operations, revision)
+    if (signIn && written === "applied") removeSignedIn(signIn)
+    return written
+  },
+})
 
 /** The workspace of an account, for the screens. */
 async function present(
@@ -341,8 +408,7 @@ async function present(
       return empty(own, "otherAccount")
     if (!kept && !signedIn) return empty(own, "signedOut")
     if (isShort && Date.now() - openedAt >= SHORT_SESSION_MS) {
-      removeSignedIn(opening.signIn)
-      return empty(own, "sessionOver")
+      return empty(own, "sessionOver", opening.signIn)
     }
     setState({ isSignedIn: signedIn !== null })
     try {
@@ -357,17 +423,19 @@ async function present(
     return !own?.ended
   })
 
+  /** The engine erases the account of this page itself, once it is joined. */
+  const isErasedByEngine = (theirs: FoundAccount) =>
+    kept !== null && theirs.isJoined
   const readRest = async (): Promise<Rest> => {
     try {
-      const found = await findTheirs(person)
-      // The engine erases the account of this page, once it is joined.
-      const theirs = kept && found?.isJoined ? null : found
-      const state = theirs?.state
+      const theirs = await findTheirs(page)
+      const isNext = theirs !== null && !isErasedByEngine(theirs)
       return {
         // Nothing was added yet to an account that is not joined.
-        unsent: (theirs?.isJoined && state?.unsent) || 0,
-        hasOtherTabs: state === null || (await hasOtherPages(person, id)),
-        revision: state?.revision,
+        unsent: (isNext && theirs.isJoined && theirs.state?.unsent) || 0,
+        hasOtherTabs:
+          (isNext && !theirs.state) || (await hasOtherPages(person, id)),
+        ...(theirs?.state !== null && { theirs }),
       }
     } catch (error) {
       reportStoreError("read the other pages", error)
@@ -385,7 +453,9 @@ async function present(
     account: {
       id,
       person,
-      storage: store.storage,
+      storage: signingOut(store.storage, () =>
+        page.agreed || !isOpen(page) ? page.agreed : momentOf(person),
+      ),
       isOpen: () => isOpen(page),
       check,
       readRest,
@@ -393,41 +463,54 @@ async function present(
         const agreed = momentOf(person)
         const now = await readRest()
         await check()
-        // Somebody else came first, or another page signed out.
-        if (!isOpen(page)) return null
+        // Somebody else came first, or another page signed out: what is here
+        // now is not of this page.
+        if (!isOpen(page)) {
+          page.agreed ??= { ...agreed, signIn: null, theirs: null }
+          return null
+        }
+        const { theirs } = now
+        const isOther =
+          theirs?.kept.database !== confirmed.theirs?.kept.database ||
+          theirs?.state!.revision !== confirmed.theirs?.state!.revision
         const isNew =
           (now.hasOtherTabs && !confirmed.hasOtherTabs) ||
-          (now.unsent > 0 && now.revision !== confirmed.revision)
+          (now.unsent > 0 && isOther) ||
+          (theirs === undefined && confirmed.theirs !== undefined)
         if (isNew) return now
-        const theirs = now.revision === undefined ? null : await readKept()
         const isSame = () => readSignIn() === agreed.signIn
         const isEnded =
-          theirs?.person !== person ||
-          (await endKept(theirs, now.revision, isSame))
+          !theirs ||
+          isErasedByEngine(theirs) ||
+          (await endKept(theirs.kept, theirs.state!.revision, isSame))
         if (!isEnded) return readRest()
-        // A kept account goes as it is when the engine erases it.
-        if (!kept) page.agreed = agreed
+        page.agreed = { ...agreed, theirs }
         return null
       },
       leave: (tellServer) => end(page, "signedOut", tellServer),
       hear: async (code, asked) => {
-        if (code === "ACCOUNT_DELETED") {
-          await end(page, "deleted", () => Promise.resolve())
-          return false
-        }
-        if (code !== "UNAUTHENTICATED" && code !== "OTHER_ACCOUNT") return true
+        const isDeleted = code === "ACCOUNT_DELETED"
+        const isOver = code === "UNAUTHENTICATED" || code === "OTHER_ACCOUNT"
+        if (!isDeleted && !isOver) return true
         if (readSignIn() !== asked) {
           // It is about an older sign-in: the engine asks again.
           await check()
+          return false
+        }
+        if (isDeleted) {
+          await end(page, "deleted", () => Promise.resolve())
           return false
         }
         if (code === "OTHER_ACCOUNT") {
           await empty(page, "otherAccount")
           return false
         }
-        if (asked) removeSignedIn(asked)
-        if (kept) await check()
-        else await empty(page, isShort ? "sessionOver" : "signedOut")
+        if (!kept)
+          await empty(page, isShort ? "sessionOver" : "signedOut", asked)
+        else {
+          if (asked) removeSignedIn(asked)
+          await check()
+        }
         await tellOthers(id)
         return isOpen(page)
       },
@@ -513,28 +596,32 @@ async function openNew({ person, isLong }: SignedIn) {
   }
 }
 
-/** `signedIn` came, and this browser keeps the account of somebody else. */
+/**
+ * `signedIn` came, and this browser keeps the account of somebody else. The page
+ * has this question alone, for as long as it is about what is here.
+ */
 function askAbout(
   { kept, state }: FoundAccount,
   { signIn }: SignedIn,
-): KeptAccountQuestion {
+): WorkspaceBackend {
   let unsent = state?.unsent ?? null
   let revision = state?.revision
-  let ending: Ending | null = null
+  let ended: Ended | null = null
+
+  /** The student is still signed in, and this browser keeps that account. */
+  const isAsked = async () =>
+    readSignIn() === signIn && (await readKept())?.database === kept.database
 
   /** What to answer before anything is ended; null once the account is. */
   const endAsRead = async (
     confirmed: number | null,
   ): Promise<KeptAccountAnswer | null> => {
     for (;;) {
-      const isSame =
-        readSignIn() === signIn &&
-        (await readKept())?.database === kept.database
-      if (!isSame) return { status: "done" }
+      if (!(await isAsked())) return { status: "done" }
       if (unsent !== null) {
         if (confirmed !== unsent) return { status: "ask", unsent }
-        ending = await endKept(kept, revision, () => readSignIn() === signIn)
-        if (ending) return null
+        ended = await endKept(kept, revision, () => readSignIn() === signIn)
+        if (ended) return null
       }
       // There are other edits, or the number can be read at last.
       const now = await findKept()
@@ -545,24 +632,43 @@ function askAbout(
       confirmed = unsent
     }
   }
-  return {
+  const question: KeptAccountQuestion = {
     unsent,
-    cancel: () => {
-      removeSignedIn(signIn)
-      return tellOthers()
+    cancel: async () => {
+      // An answer to an old question signs nobody out.
+      if (!ended && !(await isAsked())) return
+      await dropSignedIn(signIn)
+      await tellOthers()
     },
     remove: async (confirmed) => {
       try {
-        const answer = ending ? null : await endAsRead(confirmed)
+        const answer = ended ? null : await endAsRead(confirmed)
         if (answer) return answer
-        await finish(kept, ending!)
+        await finish(kept, ended!.ending)
         return { status: "done" }
       } catch (error) {
         reportStoreError("other account", error)
-        return { status: ending ? "notCleaned" : "failed" }
+        return { status: ended ? "notCleaned" : "failed" }
       }
     },
   }
+  /** Leaves the screen, with the name on it, once it is about nothing of now. */
+  const check = async () => {
+    // Its own removal is not finished: it can still be tried again.
+    if (ended || getState().question !== question) return
+    try {
+      if (await isAsked()) return
+    } catch (error) {
+      return reportStoreError("check question", error)
+    }
+    if (ended || getState().question !== question) return
+    const because = readSignIn() === null ? "signedOut" : "otherAccount"
+    setState({ ...NOTHING, left: { because, lost: 0, isCleaned: true } })
+  }
+  return createEmptyBackend({
+    onShown: () => setState({ ...NOTHING, question }),
+    check,
+  })
 }
 
 /** What this page shows. Rejects when the browser cannot tell. */
@@ -574,14 +680,14 @@ async function open(): Promise<WorkspaceBackend> {
       found && { person: found.kept.person, isJoined: found.isJoined },
       signedIn?.person ?? null,
     )
+    const isOffered = isAccountOffered()
     // Everything below is decided for this sign-in, and changes nothing stored
     // for another one.
     if (readSignIn() !== (signedIn?.signIn ?? null)) continue
     if (signedIn) await tellOthers()
-    if (shown === "question") {
-      const question = askAbout(found!, signedIn!)
-      return createEmptyBackend(() => setState({ ...NOTHING, question }))
-    }
+    if (shown === "question")
+      // Without the screens of the account nobody can answer: it shows nothing.
+      return isOffered ? askAbout(found!, signedIn!) : createEmptyBackend()
     if (shown === "kept") {
       if (found!.state) return openKept(found!)
       if (!signedIn) throw new Error("The account cannot be read")
@@ -594,7 +700,7 @@ async function open(): Promise<WorkspaceBackend> {
       if (ending) await finish(found.kept, ending)
       continue
     }
-    if (shown === "local") return openOwnBackend()
+    if (shown === "local" || !isOffered) return openOwnBackend()
     const opened = await openNew(signedIn!)
     if (opened) return opened
   }

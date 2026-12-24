@@ -71,6 +71,13 @@ export type AccountState = {
   setAsideAt: string | null
 }
 
+/** How an account ended here. */
+export type Ended = {
+  ending: Ending
+  /** As in `AccountState`, in the transaction that ended it. */
+  unsent: number
+}
+
 export type AccountStore = {
   storage: SyncStorage
   workspace: Backend<WorkspaceRows>
@@ -79,14 +86,14 @@ export type AccountStore = {
   readState: () => Promise<AccountState>
   /**
    * Ends the account here: from this transaction on, no page edits it. Resolves
-   * to what becomes of the calendar of before, or to null, with nothing changed,
-   * when an edit came after `revision` or when `isRight` says no by then. An
-   * account that ended stays as it did.
+   * to how it did, or to null, with nothing changed, when an edit came after
+   * `revision` or when `isRight` says no by then. An account that ended stays as
+   * it did.
    */
   end: (
     revision?: Snapshot["revision"],
     isRight?: () => boolean,
-  ) => Promise<Ending | null>
+  ) => Promise<Ended | null>
   /** Empties every table. Nothing can be written after it, from any page. */
   clear: () => Promise<void>
   /** This page is done with it: what it still has under way finds nothing. */
@@ -126,8 +133,18 @@ type Transaction = <R>(
 
 const statusOf = (draft: AccountDraft) => stateOf(draft, "status") ?? "gone"
 /** Whether the account is still there, to read and to edit. */
-export const isThere = (status: AccountState["status"]) =>
-  status === "open" || status === "joining"
+export const isThere = (
+  status: AccountState["status"],
+): status is "open" | "joining" => status === "open" || status === "joining"
+
+/** How many items are not in the account, each one once. */
+async function countUnsent(draft: AccountDraft) {
+  await draft.load("queue")
+  await draft.load("offers")
+  const { waiting, refused } = getNotInAccount(queueOf(draft))
+  const offered = draft.rowsOf("offers").map(({ offer }) => offer)
+  return new Set([...waiting, ...refused, ...offered].map(recordKey)).size
+}
 
 function openStorage(
   transaction: Transaction,
@@ -307,27 +324,21 @@ export function createAccountStore(
       })
     },
     readState: () =>
-      withState(async (draft) => {
-        await draft.load("queue")
-        await draft.load("offers")
-        const { waiting, refused } = getNotInAccount(queueOf(draft))
-        const offered = draft.rowsOf("offers").map(({ offer }) => offer)
-        const left = [...waiting, ...refused, ...offered].map(recordKey)
-        return {
-          status: statusOf(draft),
-          revision: stateOf(draft, "revision") ?? GONE.revision,
-          unsent: new Set(left).size,
-          setAsideAt:
-            stateOf(draft, "notAdded") ??
-            stateOf(draft, "setAside")?.savedAt ??
-            null,
-        }
-      }),
+      withState(async (draft) => ({
+        status: statusOf(draft),
+        revision: stateOf(draft, "revision") ?? GONE.revision,
+        unsent: await countUnsent(draft),
+        setAsideAt:
+          stateOf(draft, "notAdded") ??
+          stateOf(draft, "setAside")?.savedAt ??
+          null,
+      })),
     end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)
-        if (status === "erase" || status === "putBack") return status
-        if (status === "gone") return "putBack"
+        const unsent = await countUnsent(draft)
+        if (status === "gone") return { ending: "putBack", unsent }
+        if (!isThere(status)) return { ending: status, unsent }
         const isChanged =
           revision !== undefined && revision !== stateOf(draft, "revision")
         if (isChanged || !isRight()) return null
@@ -335,7 +346,7 @@ export function createAccountStore(
         setState(draft, "status", ending)
         bumpRevision(draft)
         await save()
-        return ending
+        return { ending, unsent }
       }),
     clear: () =>
       withState(async (draft, save) => {

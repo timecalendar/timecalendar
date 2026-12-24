@@ -104,8 +104,8 @@ describe("signing out", () => {
   })
 
   it("counts what this browser keeps for the same account, and ends that first", async () => {
-    const kept = { unsent: 2, hasOtherTabs: false, revision: 7 }
-    const more = { unsent: 3, hasOtherTabs: false, revision: 8 }
+    const kept = { unsent: 2, hasOtherTabs: false }
+    const more = { unsent: 3, hasOtherTabs: false }
     const endRest = vi
       .fn<AccountSession["endRest"]>()
       .mockResolvedValueOnce(more)
