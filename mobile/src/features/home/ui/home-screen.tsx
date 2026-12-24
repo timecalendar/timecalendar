@@ -290,7 +290,7 @@ export function HomeScreen() {
       </RootPage>
       {tasks.undo === null ? null : (
         <UndoBanner
-          key={`${tasks.undo.kind}-${tasks.undo.item.uuid}`}
+          key={`${tasks.undo.kind}-${tasks.undo.uuid}`}
           message={t(
             tasks.undo.kind === "completed"
               ? "tasksHub.undo.message"

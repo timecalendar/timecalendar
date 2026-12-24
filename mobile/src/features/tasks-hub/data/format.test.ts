@@ -1,6 +1,12 @@
 import { dateOnlyEvent, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
-import { countdownLabel, eventWhen, formatShortDay, joinParts } from "./format"
+import {
+  countdownLabel,
+  eventWhen,
+  formatShortDay,
+  joinParts,
+  savedClassWhen,
+} from "./format"
 
 const ZONE = "Europe/Paris"
 const NOW = new Date("2026-12-14T09:00:00Z")
@@ -101,5 +107,51 @@ describe("joinParts", () => {
     expect(joinParts(["TD BDD", undefined, "13:30", "", "Salle 204"])).toBe(
       "TD BDD, 13:30, Salle 204",
     )
+  })
+})
+
+describe("savedClassWhen", () => {
+  const when = (start: string | null, end: string | null) =>
+    savedClassWhen(
+      {
+        uid: "C-1",
+        title: "TD",
+        titleKey: "td",
+        start,
+        end,
+        location: null,
+        calendarId: "cal-1",
+        hadTwin: false,
+      },
+      NOW,
+      "fr",
+      ZONE,
+      true,
+    )
+
+  it("gives the day and the time in the zone of the student", () => {
+    expect(when("2026-12-17T23:30:00Z", "2026-12-18T01:30:00Z")).toEqual({
+      day: "Ven 18 déc.",
+      time: "00:30",
+    })
+  })
+
+  it("gives the year when it is another one", () => {
+    expect(when("2025-12-17T07:30:00Z", "2025-12-17T09:30:00Z").day).toBe(
+      "Mer 17 déc. 2025",
+    )
+  })
+
+  it("gives a whole day without a time, on its own day", () => {
+    expect(when("2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z")).toEqual({
+      day: "Jeu 17 déc.",
+      time: undefined,
+    })
+  })
+
+  it("gives nothing when the class is unknown or has no date", () => {
+    const nothing = { day: undefined, time: undefined }
+    expect(savedClassWhen(null, NOW, "fr", ZONE, true)).toEqual(nothing)
+    expect(when(null, null)).toEqual(nothing)
   })
 })

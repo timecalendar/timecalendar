@@ -1,4 +1,5 @@
 import { calendarEvents, db, sql, userCalendars } from "@/db"
+import { replaceTimetable } from "@/features/event-checklists/data"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -101,7 +102,13 @@ function writeRows(
   tx: Transaction,
   rows: readonly CalendarEventInsert[],
 ): number {
-  const unique = dedupeByUid(rows)
+  return replaceTimetable(tx, () => replaceRows(tx, dedupeByUid(rows)))
+}
+
+function replaceRows(
+  tx: Transaction,
+  unique: readonly CalendarEventInsert[],
+): number {
   // `1 = 1` keeps SQLite off its truncate optimization, which skips the update
   // hook the calendar window store listens to.
   tx.delete(calendarEvents)

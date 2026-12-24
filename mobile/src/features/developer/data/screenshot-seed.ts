@@ -2,7 +2,6 @@ import { setScreenshotClockOverride } from "@/config/screenshot-mode"
 import { isDevVariant } from "@/config/variant"
 import {
   calendarEvents,
-  checklistItems,
   db,
   personalEvents,
   resetBackendDatabase,
@@ -12,6 +11,7 @@ import {
   CHANGELOG_VERSION,
   setChangelogSeenVersion,
 } from "@/features/changelog"
+import { importTasks } from "@/features/event-checklists/data"
 import {
   setCalendarView,
   setCalendarZoomPixelsPerHour,
@@ -68,11 +68,14 @@ export async function seedScreenshotShowcase({
         .values([...dataset.personalEvents])
         .run()
     }
-    if (dataset.checklistItems.length > 0) {
-      tx.insert(checklistItems)
-        .values([...dataset.checklistItems])
-        .run()
-    }
+    importTasks(
+      tx,
+      dataset.checklistItems.map(({ content, isChecked, ...task }) => ({
+        ...task,
+        text: content,
+        done: isChecked,
+      })),
+    )
   })
 
   remove(STORAGE_KEYS.hiddenEvents)

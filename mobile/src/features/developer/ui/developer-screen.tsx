@@ -10,11 +10,13 @@ import {
 } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
 import { isDeveloperSurfaceEnabled } from "@/features/developer/access"
+import { countTaskPlaces, TASK_PLACES } from "@/features/developer/data"
 import {
   EnvironmentSelectorDialog,
   EnvironmentSettingsRow,
   useEnvironmentSelector,
 } from "@/features/environment"
+import { useTasks } from "@/features/event-checklists/data"
 
 // Static declarations keep the selectors discoverable by the Maestro source
 // guard while the chrome contract passes them to either native toolkit.
@@ -33,6 +35,28 @@ const devImportDialogIds = {
   cancel: devImportDialogSelectors.cancel.testID,
   submit: devImportDialogSelectors.submit.testID,
 } as const
+
+/** How each task of this phone was found. The counts stay on this screen. */
+function TaskPlacesSection() {
+  const { t } = useTranslation()
+  const counts = countTaskPlaces(useTasks().tasks)
+  return (
+    <NativeListSection
+      title={t("developer.tasks.title")}
+      testID="developer-section-tasks"
+    >
+      {TASK_PLACES.map((place) => (
+        <NativeListRow
+          key={place}
+          kind="value"
+          label={t(`developer.tasks.${place}`)}
+          value={String(counts[place])}
+          testID={`developer-tasks-${place}`}
+        />
+      ))}
+    </NativeListSection>
+  )
+}
 
 export function DeveloperScreen() {
   const { t } = useTranslation()
@@ -81,6 +105,7 @@ export function DeveloperScreen() {
             testID="developer-gallery"
           />
         </NativeListSection>
+        <TaskPlacesSection />
       </NativeList>
       <EnvironmentSelectorDialog selector={environmentSelector} />
       {importOpen ? (

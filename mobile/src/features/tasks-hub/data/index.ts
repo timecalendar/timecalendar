@@ -9,9 +9,11 @@ export {
 } from "./exam-detection"
 export {
   type TaskActions,
+  type TaskChange,
   type TasksHub,
   type TasksHubOptions,
   UPCOMING_WINDOW_DAYS,
+  useTask,
   useTaskActions,
   useTasksHub,
 } from "./hooks"
@@ -30,6 +32,7 @@ export {
   MAX_PICKER_EVENTS,
   selectDismissedUpcomingExams,
   selectPickerEvents,
+  selectTasksWithoutClass,
   selectUpcomingExams,
   summarizeTasks,
   TASK_BUCKET_ORDER,
@@ -37,6 +40,7 @@ export {
   type TaskBucketKey,
   type TaskGroups,
   type TasksSummary,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "./selectors"
 export {
@@ -45,5 +49,6 @@ export {
   eventWhen,
   formatShortDay,
   joinParts,
+  savedClassWhen,
   type WhenParts,
 } from "./format"

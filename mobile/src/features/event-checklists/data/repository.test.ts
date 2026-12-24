@@ -1,27 +1,43 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { checklistItems, db } from "@/db"
+import { calendarEvents, checklistItems, db, eq } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-
 import {
-  add,
-  findByEvent,
-  remove,
-  reorder,
-  setChecked,
-  setContent,
+  classRow,
+  insertCalendars,
+  insertOldTask,
+  insertPersonalEvent,
+  ownerOf,
+  readTaskRows,
+} from "@/test-support/task-database"
+
+import { saveTaskOwnersAtStart } from "./class-copies"
+import {
+  addTask,
+  attachTask,
+  removeTask,
+  reorderTasks,
+  setTaskDone,
+  setTaskText,
+  undoTaskEdit,
 } from "./repository"
-import { type ChecklistItem, checklistItemToRow } from "./types"
+import { readTasks } from "./tasks"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 
 let database: NodeExpoDatabase
 
@@ -31,121 +47,172 @@ beforeAll(async () => {
 
 beforeEach(() => {
   clearAppDatabase(database)
+  insertCalendars("cal-1")
+  db.insert(calendarEvents)
+    .values([
+      classRow({ uid: "C-1" }),
+      classRow({
+        uid: "C-2",
+        title: "Chimie TP",
+        start: "2026-10-07T06:00:00.000Z",
+      }),
+    ])
+    .run()
+  insertPersonalEvent("  pers-1  ")
 })
 
-function makeItem(overrides: Partial<ChecklistItem> = {}): ChecklistItem {
-  return {
-    uuid: "u-1",
-    eventUid: "ev-1",
-    content: "Bring the lab coat",
-    isChecked: false,
-    order: 1,
-    createdAt: new Date("2026-06-14T09:00:00.000Z"),
-    updatedAt: new Date("2026-06-14T09:00:00.000Z"),
-    deletedAt: undefined,
-    ...overrides,
-  }
-}
-
-const seed = (...items: Partial<ChecklistItem>[]) =>
-  db
-    .insert(checklistItems)
-    .values(items.map((item) => checklistItemToRow(makeItem(item))))
-    .run()
-
-const uuids = (items: ChecklistItem[]) => items.map(({ uuid }) => uuid)
-
+const listOf = (event: string) =>
+  readTasks()
+    .byEvent.get(event)
+    ?.map(({ item }) => item) ?? []
+const texts = (event: string) => listOf(event).map(({ content }) => content)
 const orders = () =>
   Object.fromEntries(
-    db
-      .select()
-      .from(checklistItems)
-      .all()
-      .map(({ uuid, order }) => [uuid, order]),
+    [...readTaskRows()].map(([uuid, { order }]) => [uuid, order]),
   )
 
-describe("event-checklists repository", () => {
-  it("findByEvent returns the event's items by order, with NO deletedAt filter", async () => {
-    seed(
-      { uuid: "u-3", order: 3, deletedAt: new Date("2026-06-15T09:00:00Z") },
-      { uuid: "u-1", order: 1 },
-      { uuid: "u-2", order: 2 },
-      { uuid: "u-other", eventUid: "ev-2" },
-    )
-    const result = await findByEvent("ev-1")
-    expect(uuids(result)).toEqual(["u-1", "u-2", "u-3"])
-    expect(result[0]?.createdAt).toBeInstanceOf(Date)
-  })
-
-  it("add stores an item that reads back the same", async () => {
-    await add(makeItem())
-    expect(await findByEvent("ev-1")).toEqual([makeItem()])
-  })
-
-  it("setContent changes the text and updatedAt of that item only", async () => {
-    seed({ uuid: "u-1" }, { uuid: "u-2", order: 2 })
-    await setContent("u-1", "Revise chapter 4")
-    const [changed, other] = await findByEvent("ev-1")
-    expect(changed).toEqual({
-      ...makeItem({ content: "Revise chapter 4" }),
-      updatedAt: expect.any(Date) as Date,
+describe("addTask", () => {
+  it("keeps a copy of the class, and puts the task last", () => {
+    const first = addTask(" C-1 ", "First")
+    const second = addTask("C-1", "Second")
+    expect(texts("C-1")).toEqual(["First", "Second"])
+    expect(orders()).toEqual({ [first]: 1, [second]: 2 })
+    expect(ownerOf(first)).toMatchObject({
+      class: { uid: "C-1", title: "Algèbre TD", start: "2026-10-05T06:00:00Z" },
     })
-    expect(changed?.updatedAt).not.toEqual(makeItem().updatedAt)
-    expect(other).toEqual(makeItem({ uuid: "u-2", order: 2 }))
   })
 
-  it("setChecked changes the check mark and updatedAt of that item only", async () => {
-    seed({ uuid: "u-1" }, { uuid: "u-2", order: 2 })
-    await setChecked("u-1", true)
-    const [changed, other] = await findByEvent("ev-1")
-    expect(changed?.isChecked).toBe(true)
-    expect(changed?.updatedAt).not.toEqual(makeItem().updatedAt)
-    expect(other).toEqual(makeItem({ uuid: "u-2", order: 2 }))
+  it("puts the task on an event of the student, whatever the spaces of its id", () => {
+    const uuid = addTask("pers-1", "Call")
+    expect(ownerOf(uuid)).toEqual({ personalEvent: "pers-1" })
+    expect(texts("pers-1")).toEqual(["Call"])
   })
 
-  it("finds, changes and deletes a legacy whitespace-padded item", async () => {
-    seed(
-      { uuid: "u-1", eventUid: "  pers-1  " },
-      { uuid: "u-2", eventUid: "pers-10" },
+  it("keeps the task when a refresh took the class away in the meantime", () => {
+    addTask("GONE", "Still here")
+    expect(readTasks().tasks[0]).toMatchObject({
+      place: "notFound",
+      item: { content: "Still here" },
+    })
+  })
+
+  it("comes after the tasks of an older version, that have no position", () => {
+    insertOldTask("a", "C-1", 1)
+    insertOldTask("b", "C-1", 2)
+    addTask("C-1", "Last")
+    expect(texts("C-1")).toEqual(["Task a", "Task b", "Last"])
+  })
+})
+
+describe("changes of a task", () => {
+  beforeEach(() => {
+    insertOldTask("a", "C-1", 1)
+    insertOldTask("b", "C-1", 2)
+    insertOldTask("c", "C-1", 3)
+    saveTaskOwnersAtStart()
+  })
+
+  it("change the text and the tick of that task only", () => {
+    const before = readTaskRows()
+    setTaskText("a", "Revise")
+    setTaskDone("a", true)
+    const after = readTaskRows()
+    expect(after.get("a")).toMatchObject({ content: "Revise", isChecked: true })
+    expect(after.get("a")?.updatedAt).not.toBe(before.get("a")?.updatedAt)
+    expect(after.get("b")).toEqual(before.get("b"))
+  })
+
+  it("reorder writes only the task that moved, once the positions are there", () => {
+    reorderTasks("C-1", ["a", "c", "b"])
+    expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
+    expect(orders()).toEqual({ a: 1, b: 3, c: 2 })
+
+    const before = readTaskRows()
+    reorderTasks("C-1", ["b", "a", "c"])
+    const after = readTaskRows()
+    expect(orders()).toEqual({ a: 2, b: 1, c: 3 })
+    for (const uuid of ["a", "c"])
+      expect(after.get(uuid)?.position).toBe(before.get(uuid)?.position)
+  })
+
+  it("spreads equal positions before a task goes between them", () => {
+    db.update(checklistItems).set({ position: "V" }).run()
+    reorderTasks("C-1", ["a", "c", "b"])
+    expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
+    const positions = [...readTaskRows().values()].map(
+      ({ position }) => position,
     )
-    const result = await findByEvent(" pers-1 ")
-    expect(uuids(result)).toEqual(["u-1"])
-    expect(result[0]?.eventUid).toBe("pers-1")
-
-    await setChecked("u-1", true)
-    expect((await findByEvent("pers-1"))[0]?.isChecked).toBe(true)
-    await remove("u-1")
-    expect(await findByEvent("pers-1")).toEqual([])
-    expect(await findByEvent("pers-10")).toHaveLength(1)
+    expect(new Set(positions).size).toBe(3)
   })
 
-  it("reorder numbers the items from 1, in the order given", async () => {
-    seed(
-      { uuid: "u-a", order: 5 },
-      { uuid: "u-b", order: 9 },
-      { uuid: "u-c", order: 2 },
-    )
-    const [c, a, b] = await findByEvent("ev-1")
-    await reorder([a!, b!, c!])
-    expect(orders()).toEqual({ "u-a": 1, "u-b": 2, "u-c": 3 })
-  })
+  it("reorder keeps the tasks it was not told about, and changes nothing when it fails", () => {
+    reorderTasks("C-1", ["c", "gone"])
+    expect(texts("C-1")).toEqual(["Task c", "Task a", "Task b"])
 
-  it("reorder changes nothing when one item fails", async () => {
-    seed({ uuid: "u-a", order: 5 }, { uuid: "u-b", order: 9 })
-    let updates = 0
+    const before = readTaskRows()
     database.onExecute = (source) => {
-      if (/^update/iu.test(source) && ++updates === 2)
-        throw new Error("disk full")
+      if (/^update/iu.test(source)) throw new Error("disk full")
     }
-    await expect(
-      reorder([makeItem({ uuid: "u-b" }), makeItem({ uuid: "u-a" })]),
-    ).rejects.toThrow("disk full")
-    expect(orders()).toEqual({ "u-a": 5, "u-b": 9 })
+    expect(() => reorderTasks("C-1", ["b", "a", "c"])).toThrow("disk full")
+    expect(readTaskRows()).toEqual(before)
   })
 
-  it("remove deletes the row itself, not only from the list", async () => {
-    seed({ uuid: "u-1" }, { uuid: "u-2" })
-    await remove("u-1")
-    expect(Object.keys(orders())).toEqual(["u-2"])
+  it("remove deletes the row, and undo puts it back where it was", () => {
+    reorderTasks("C-1", ["c", "a", "b"])
+    const before = readTaskRows()
+    const undo = removeTask("a")
+    expect([...readTaskRows().keys()].sort()).toEqual(["b", "c"])
+    undoTaskEdit(undo)
+    expect(texts("C-1")).toEqual(["Task c", "Task a", "Task b"])
+    expect(readTaskRows().get("a")).toMatchObject({
+      owner: before.get("a")!.owner,
+      createdAt: before.get("a")!.createdAt,
+    })
   })
+
+  it("attach moves the task and its new text in one edit, and undo both", () => {
+    addTask("C-2", "Already there")
+    const undo = attachTask("b", "C-2", "Bring the coat")
+    expect(texts("C-2")).toEqual(["Already there", "Bring the coat"])
+    expect(texts("C-1")).toEqual(["Task a", "Task c"])
+    expect(ownerOf("b")).toMatchObject({ class: { uid: "C-2" } })
+    // What an older version reads.
+    expect(readTaskRows().get("b")).toMatchObject({ eventUid: "C-2", order: 2 })
+
+    undoTaskEdit(undo)
+    expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
+    expect(texts("C-2")).toEqual(["Already there"])
+  })
+
+  it("attach puts the task on an event of the student", () => {
+    attachTask("a", "pers-1")
+    expect(ownerOf("a")).toEqual({ personalEvent: "pers-1" })
+  })
+})
+
+it("orders the tasks of a class that the school made again under another id", () => {
+  insertOldTask("a", "C-1", 1)
+  insertOldTask("b", "C-1", 2)
+  saveTaskOwnersAtStart()
+  reorderTasks("C-1", ["b", "a"])
+  db.update(calendarEvents)
+    .set({ uid: "NEW" })
+    .where(eq(calendarEvents.uid, "C-1"))
+    .run()
+  addTask("NEW", "Later")
+  expect(texts("NEW")).toEqual(["Task b", "Task a", "Later"])
+  expect(listOf("NEW").map(({ order }) => order)).toEqual([1, 2, 3])
+
+  const uuid = listOf("NEW")[2]!.uuid
+  reorderTasks("NEW", ["b", uuid, "a"])
+  expect(texts("NEW")).toEqual(["Task b", "Later", "Task a"])
+})
+
+it("changes a task whose stored id has spaces around it", () => {
+  insertOldTask("a", "  pers-1  ")
+  expect(listOf("pers-1")).toMatchObject([{ uuid: "a", eventUid: "pers-1" }])
+  setTaskDone("a", true)
+  expect(listOf("pers-1")[0]?.isChecked).toBe(true)
+  removeTask("a")
+  expect(listOf("pers-1")).toEqual([])
 })

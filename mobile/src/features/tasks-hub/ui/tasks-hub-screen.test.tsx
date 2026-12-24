@@ -13,11 +13,13 @@ import {
   getExamOverrides,
   markExamByUid,
 } from "@/features/calendar/data"
+import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   countdownFor,
   groupTasks,
   type HubTask,
   type TasksHub,
+  type TaskWithoutClass,
   type UpcomingExam,
   useTaskActions,
   useTasksHub,
@@ -34,6 +36,7 @@ import {
   type WorkspaceState,
 } from "@/workspace"
 
+import { announceAttachedTask } from "./attached-task"
 import {
   TasksHubScreen,
   TasksHubView,
@@ -107,8 +110,9 @@ function hub(
   tasks: HubTask[],
   exams: UpcomingExam[] = [],
   ready = true,
+  withoutClass: TaskWithoutClass[] = [],
 ): TasksHub {
-  const groups = groupTasks(tasks, NOW, ZONE)
+  const groups = groupTasks(tasks, NOW, ZONE, withoutClass)
   return {
     ready,
     now: NOW,
@@ -147,7 +151,8 @@ const doneTask: HubTask = {
 
 const setChecked = jest.fn()
 const removeTask = jest.fn()
-const restoreTask = jest.fn()
+const undoEdit = jest.fn()
+const EDITS: TaskUndo = [{ do: "delete", kind: "task", record: "t1" }]
 
 async function renderHub(view: TasksHub) {
   mockUseTasksHub.mockReturnValue(view)
@@ -166,15 +171,16 @@ beforeEach(async () => {
   mockFontScale = 1
   mockWindowWidth = 390
   stackToolbarMock.reset()
-  for (const action of [setChecked, removeTask, restoreTask]) {
+  for (const action of [setChecked, removeTask, undoEdit]) {
     action.mockReset()
     action.mockResolvedValue(true)
   }
+  removeTask.mockResolvedValue(EDITS)
   mockUseTaskActions.mockReturnValue({
     setChecked,
     addTask: jest.fn(),
     removeTask,
-    restoreTask,
+    undoEdit,
     failed: false,
   })
   jest.spyOn(haptics, "selection").mockImplementation(() => undefined)
@@ -596,9 +602,102 @@ describe("TasksHubScreen", () => {
     await act(async () => {
       fireEvent.press(view.getByText("Undo"))
     })
-    expect(restoreTask).toHaveBeenCalledWith(todayTask.item)
+    expect(undoEdit).toHaveBeenCalledWith(EDITS)
     expect(setChecked).not.toHaveBeenCalled()
     expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+  })
+
+  describe("tasks without a class", () => {
+    const lost = (
+      uuid: string,
+      savedClass: TaskWithoutClass["savedClass"],
+      overrides: Partial<HubTask["item"]> = {},
+    ): TaskWithoutClass => ({
+      item: checklistItem(uuid, "gone", overrides),
+      savedClass,
+    })
+    const named = lost(
+      "lost-1",
+      {
+        uid: "gone",
+        title: "TD Algèbre",
+        titleKey: "td algebre",
+        start: "2026-12-17T07:30:00Z",
+        end: "2026-12-17T09:30:00Z",
+        location: "A1",
+        calendarId: "cal-1",
+        hadTwin: false,
+      },
+      { content: "Rendre le devoir" },
+    )
+    const nameless = lost("lost-2", null, { content: "  " })
+
+    it("lists them last, with the name and the date the class had", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(
+        hub([todayTask], [], true, [nameless, named]),
+      )
+      const group = view.getByTestId("tasks-hub-without-class")
+      expect(within(group).getByText("Tâches sans cours")).toBeTruthy()
+      expect(
+        within(group)
+          .getAllByTestId(/^tasks-hub-task-lost-\d$/u)
+          .map((row) => row.props.testID as string),
+      ).toEqual(["tasks-hub-task-lost-1", "tasks-hub-task-lost-2"])
+      expect(
+        view.getByTestId("tasks-hub-content-lost-1-subtitle"),
+      ).toHaveTextContent("TD Algèbre, Jeu 17 déc. à 08:30")
+      // One saved by an older version: only its id is known, and it had no text.
+      expect(within(group).getByText("Tâche sans texte")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-content-lost-2-subtitle")).toBeNull()
+    })
+
+    it("shows them when nothing else is there", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+      expect(view.getByTestId("tasks-hub-task-lost-1")).toBeTruthy()
+    })
+
+    it("opens the sheet that edits or attaches the task", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      for (const id of ["tasks-hub-edit-lost-1", "tasks-hub-attach-lost-1"]) {
+        mockPush.mockClear()
+        await fireEvent.press(view.getByTestId(id))
+        expect(mockPush).toHaveBeenCalledWith({
+          pathname: "/task-add",
+          params: { task: "lost-1" },
+        })
+      }
+    })
+
+    it("ticks and deletes them like the others", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      await act(async () => {
+        fireEvent.press(view.getByTestId("tasks-hub-check-lost-1"))
+      })
+      expect(setChecked).toHaveBeenCalledWith("lost-1", true)
+      await act(async () => {
+        fireEvent(
+          view.getByTestId("tasks-hub-edit-lost-1"),
+          "accessibilityAction",
+          { nativeEvent: { actionName: "delete" } },
+        )
+      })
+      expect(removeTask).toHaveBeenCalledWith("lost-1")
+    })
+
+    it("offers to undo once the sheet attached one", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      await act(async () => {
+        announceAttachedTask({ uuid: "lost-1", undo: EDITS })
+      })
+      expect(view.getByText("Task attached")).toBeTruthy()
+      await act(async () => {
+        fireEvent.press(view.getByText("Undo"))
+      })
+      expect(undoEdit).toHaveBeenCalledWith(EDITS)
+      expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+    })
   })
 
   it("offers Delete to assistive tech on the row itself", async () => {
@@ -628,7 +727,7 @@ describe("TasksHubScreen", () => {
       setChecked,
       addTask: jest.fn(),
       removeTask,
-      restoreTask,
+      undoEdit,
       failed: true,
     })
     await view.rerender(<TasksHubScreen />)

@@ -1,43 +1,33 @@
-import { useCallback, useMemo } from "react"
+import { useCallback } from "react"
 
-import { asc, checklistItems, db, eq, newId, useLiveQuery } from "@/db"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-import { trimmedChecklistEventUid } from "./owner-uid"
 import {
-  add as addItem,
-  remove as removeItem,
-  reorder as reorderItems,
-  setChecked as setCheckedItem,
-  setContent as setContentItem,
+  addTask,
+  removeTask,
+  reorderTasks,
+  setTaskDone,
+  setTaskText,
 } from "./repository"
-import { type ChecklistItem, rowToChecklistItem } from "./types"
+import { useTasks } from "./tasks"
+import type { ChecklistItem } from "./types"
 
-// Reactive read over the seam's useLiveQuery (re-exported from @/db, never a
-// direct drizzle-orm import): re-renders the checklist section when an
-// add/toggle/edit/reorder/delete mutates checklist_items for this event. Filters
-// by eventUid + orders by `order` ascending (Flutter `findAllByEventUid`), maps
-// row→domain. Total/infallible — an event with no items reads as the empty list.
+const NO_ITEMS: ChecklistItem[] = []
+
+/** The tasks of a class or an event, in the order the student gave them. */
 export function useChecklist(eventUid: string): ChecklistItem[] {
-  const { data } = useLiveQuery(
-    db
-      .select()
-      .from(checklistItems)
-      .where(eq(trimmedChecklistEventUid(), eventUid.trim()))
-      .orderBy(asc(checklistItems.order)),
-    [eventUid],
-  )
-  return useMemo(() => data.map(rowToChecklistItem), [data])
+  const { byEvent } = useTasks()
+  return byEvent.get(eventUid.trim())?.map(({ item }) => item) ?? NO_ITEMS
 }
 
 export interface ChecklistActions {
-  /** Append a blank item (1-based order = current count + 1); returns its uuid. */
-  add: () => Promise<string | undefined>
+  /** Append a blank item; returns its uuid. */
+  add: () => string | undefined
   setContent: (uuid: string, content: string) => void
   setChecked: (uuid: string, isChecked: boolean) => void
-  /** Swap with the previous item and persist the re-numbered order. */
+  /** Swap with the previous item and persist the order. */
   moveUp: (uuid: string) => void
-  /** Swap with the next item and persist the re-numbered order. */
+  /** Swap with the next item and persist the order. */
   moveDown: (uuid: string) => void
   /**
    * Persist a whole display order (uuids, top to bottom), as a drag drops it.
@@ -50,112 +40,54 @@ export interface ChecklistActions {
   failed: boolean
 }
 
-// The write controller — the ONE place the UI calls checklist writes. A checklist
-// write is a crash-worthy local-persistence failure (the data is irreplaceable,
-// no server backup), so a thrown write records through @/firebase (via the shared
-// useRecordedAction) under "event-checklists/<action>" AND flips an accessible
-// failure flag (ADR 024 / decision 6, the calendar-sync replaceAll / hidden-events
-// write posture). The reactive read feeds the order computation, so each action
-// reads the live `items` it was given (the caller passes the current ordered list).
+// The write controller of the checklist. The phone holds the only copy of these tasks,
+// so a write that throws is recorded and shown (ADR 024 / decision 6).
 export function useChecklistActions(
   eventUid: string,
   items: ChecklistItem[],
 ): ChecklistActions {
   const { run, failed } = useRecordedAction("event-checklists")
 
-  const add = useCallback(async (): Promise<string | undefined> => {
-    const uuid = newId()
-    const now = new Date()
-    // 1-based order = current count + 1 (Flutter `state.length + 1` on add).
-    const item: ChecklistItem = {
-      uuid,
-      eventUid,
-      content: "",
-      isChecked: false,
-      order: items.length + 1,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: undefined,
-    }
-    // Return the uuid only when the insert persisted, so the caller never asks to
-    // auto-focus a row that was never created (the write failure surfaces via the
-    // `failed` flag instead).
-    return (await run("add", () => addItem(item))) ? uuid : undefined
-  }, [eventUid, items.length, run])
+  // The uuid only when the task is saved: the caller focuses its row.
+  const add = (): string | undefined => {
+    let uuid: string | undefined
+    run("add", () => {
+      uuid = addTask(eventUid, "")
+    })
+    return uuid
+  }
 
   const setContent = useCallback(
     (uuid: string, content: string) => {
-      void run("setContent", () => setContentItem(uuid, content))
+      run("setContent", () => void setTaskText(uuid, content))
     },
     [run],
   )
 
-  const setChecked = useCallback(
-    (uuid: string, isChecked: boolean) => {
-      void run("setChecked", () => setCheckedItem(uuid, isChecked))
-    },
-    [run],
-  )
-
-  // Swap `uuid` with its neighbor at `delta` (-1 up, +1 down), then persist the
-  // whole re-numbered order in one transaction (Flutter `reorderItems` →
-  // `updateItemOrders`). A no-op at the ends (the UI withholds the action, but
-  // guard anyway).
-  const move = useCallback(
-    (uuid: string, delta: number) => {
-      const from = items.findIndex((i) => i.uuid === uuid)
-      const to = from + delta
-      if (from === -1 || to < 0 || to >= items.length) return
-      const next = [...items]
-      const moved = next[from]
-      const target = next[to]
-      if (moved === undefined || target === undefined) return
-      next[from] = target
-      next[to] = moved
-      void run("reorder", () => reorderItems(next))
-    },
-    [items, run],
-  )
-
-  const moveUp = useCallback((uuid: string) => move(uuid, -1), [move])
-  const moveDown = useCallback((uuid: string) => move(uuid, 1), [move])
-
-  // A drag drops a full display order rather than an index: a second drag can
-  // land before the live read re-emitted the first, and only the order the
-  // user sees is right then. Items the order never named (none, unless one
-  // was added mid-drop) keep their relative place after it; uuids no longer
-  // read are skipped. Persisted the same way as a move — one re-numbering.
-  const reorder = (order: readonly string[]): Promise<boolean> => {
-    const byUuid = new Map(items.map((item) => [item.uuid, item]))
-    const named = new Set(order)
-    const next = [
-      ...order.flatMap((uuid) => byUuid.get(uuid) ?? []),
-      ...items.filter((item) => !named.has(item.uuid)),
-    ]
-    return run("reorder", () => reorderItems(next))
+  const setChecked = (uuid: string, isChecked: boolean) => {
+    run("setChecked", () => void setTaskDone(uuid, isChecked))
   }
 
-  // Hard-delete (ADR 024 / decision 3) then re-number the remainder (Flutter
-  // `removeItem` → `delete` → `updateItemOrders`) so orders stay contiguous 1-based.
-  const remove = useCallback(
-    (uuid: string) => {
-      const remaining = items.filter((i) => i.uuid !== uuid)
-      void run("remove", async () => {
-        await removeItem(uuid)
-        await reorderItems(remaining)
-      })
-    },
-    [items, run],
-  )
+  const move = (uuid: string, delta: number) => {
+    const order = items.map((item) => item.uuid)
+    const from = order.indexOf(uuid)
+    const to = from + delta
+    if (from === -1 || to < 0 || to >= order.length) return
+    order.splice(to, 0, ...order.splice(from, 1))
+    run("reorder", () => reorderTasks(eventUid, order))
+  }
 
   return {
     add,
     setContent,
     setChecked,
-    moveUp,
-    moveDown,
-    reorder,
-    remove,
+    moveUp: (uuid) => move(uuid, -1),
+    moveDown: (uuid) => move(uuid, 1),
+    reorder: (order) =>
+      run("reorder", async () => reorderTasks(eventUid, order)),
+    remove: (uuid) => {
+      run("remove", () => void removeTask(uuid))
+    },
     failed,
   }
 }
