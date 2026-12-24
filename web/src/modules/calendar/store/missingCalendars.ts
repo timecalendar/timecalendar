@@ -63,7 +63,11 @@ export const replaceCalendar =
     // The last classes stay until the first ones of the new calendar.
     await tx.forget("timetables", replaced.token)
     if (timetable)
-      await tx.keep("timetables", { ...timetable, token: input.token })
+      await tx.keep("timetables", {
+        ...timetable,
+        token: input.token,
+        ofReplaced: true,
+      })
     await tx.set("calendars", seen.id, {
       token: input.token,
       visible: true,

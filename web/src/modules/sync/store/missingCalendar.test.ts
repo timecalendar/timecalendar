@@ -87,4 +87,24 @@ describe("a missing calendar in an account", () => {
     await writeWorkspace(screen, value.undo!)
     expect(await rows()).toEqual(missing)
   })
+
+  it("keeps its last classes in a full storage until the first refresh of the new one", async () => {
+    const { screen, id, rows } = await openMissing()
+    const missing = await rows()
+    const { value } = await writeWorkspace(
+      screen,
+      replaceCalendar(
+        { id, token: "old-token" },
+        { token: "new-token", name: "L3" },
+      ),
+    )
+    await writeWorkspace(screen, () => Promise.resolve(), {
+      withTimetables: false,
+    })
+    expect((await rows()).timetables).toMatchObject([
+      { token: "new-token", events: [{ uid: "old-token-class" }] },
+    ])
+    await writeWorkspace(screen, value.undo!)
+    expect(await rows()).toEqual(missing)
+  })
 })

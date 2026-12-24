@@ -607,6 +607,66 @@ describe("a full storage", () => {
     expect(await savedTimetables()).toEqual(["two"])
   })
 
+  it("keeps the classes from an edit that makes room when the refresh arrives", async () => {
+    room.bytes = used()
+    const { transaction } = backend
+    let isFull = false
+    let refreshed: Promise<void> | undefined
+    backend.transaction = (work) =>
+      transaction((tables) =>
+        work({
+          all: async (table) => {
+            const rows = await tables.all(table)
+            if (isFull && table === "subjects" && !refreshed) {
+              refreshed = workspaceActions.applySyncResults([], at(5), ["two"])
+              await new Promise((resolve) => setTimeout(resolve))
+            }
+            return rows
+          },
+          save: (...writes) =>
+            tables.save(...writes).catch((error: unknown) => {
+              isFull = true
+              throw error
+            }),
+        }),
+      )
+    expect(await note(20)).not.toBeNull()
+    expect(refreshed).toBeDefined()
+    await refreshed
+    expect(await savedTimetables()).toEqual(["two"])
+  })
+
+  it("keeps the last classes of a calendar added again until its first refresh", async () => {
+    await workspaceActions.applySyncResults([], at(5), ["two"])
+    const saved = await workspaceActions.replaceCalendar(
+      { id: calendarOf("two")!.id, token: "two" },
+      { token: "two-again", name: "Nom two" },
+    )
+    room.bytes = used()
+    expect(await note(20)).not.toBeNull()
+    expect(await savedTimetables()).toEqual(["two-again"])
+    room.bytes = Infinity
+    await saved!.undo!()
+    await reload()
+    expect(calendarOf("two")).toMatchObject({
+      missingAt: at(5),
+      lastSyncedAt: at(0),
+    })
+    expect(classesOf("two")).toEqual(["two-old"])
+  })
+
+  it("can give up the classes of a calendar added again after its first refresh", async () => {
+    await workspaceActions.applySyncResults([], at(5), ["two"])
+    await workspaceActions.replaceCalendar(
+      { id: calendarOf("two")!.id, token: "two" },
+      { token: "two-again", name: "Nom two" },
+    )
+    await workspaceActions.applySyncResults([answerOf("two-again", "x")], at(6))
+    room.bytes = used()
+    expect(await note(20)).not.toBeNull()
+    expect(await savedTimetables()).toEqual([])
+  })
+
   describe("without room for a refresh that says that it is missing", () => {
     beforeEach(async () => {
       room.bytes = 0

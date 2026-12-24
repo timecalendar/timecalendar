@@ -90,6 +90,11 @@ export type TimetableRow = {
   token: string
   events: CalendarEventData[]
   syncedAt: string
+  /**
+   * The last classes of the calendar that this one replaces, until its first
+   * refresh: the server cannot send them again.
+   */
+  ofReplaced?: true
 }
 
 /** One value of the store's own bookkeeping. */

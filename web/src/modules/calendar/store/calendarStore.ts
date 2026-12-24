@@ -219,7 +219,7 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   const attempt = (withTimetables: boolean) =>
     writeWorkspace(backend, work, {
       withTimetables,
-      verdicts: heardOf(backend),
+      verdicts: () => heardOf(backend),
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {
