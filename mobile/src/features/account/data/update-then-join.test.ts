@@ -9,7 +9,10 @@ import { db, legacyMigrationRepository, newId, syncStorage } from "@/db"
 import migrations from "@/db/migrations/migrations"
 import { saveSubscriptionsAtStart } from "@/features/calendar-sources/data/user-calendars/repository"
 import { startClassMarks } from "@/features/class-marks/data"
-import { saveTaskOwnersAtStart } from "@/features/event-checklists/data"
+import {
+  saveTaskOwnersAtStart,
+  saveTaskPositionsAtStart,
+} from "@/features/event-checklists/data"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
 import { withRecordImport } from "@/features/legacy-migration/data/record-import"
 import { withTaskImport } from "@/features/legacy-migration/data/task-import"
@@ -207,6 +210,7 @@ const importOldApp = createLegacyImporter({
 async function startUpdatedApp(isFromOldApp: boolean): Promise<AppUnderTest> {
   await migrateAppDatabase()
   saveTaskOwnersAtStart()
+  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
   if (isFromOldApp) await importOldApp()
   startClassMarks()

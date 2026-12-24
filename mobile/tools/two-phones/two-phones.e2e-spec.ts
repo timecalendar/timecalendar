@@ -20,6 +20,7 @@ import {
 } from "@/features/account/data/session/id-token"
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import { addCalendarFromToken } from "@/features/calendar-sources/data/user-calendars/add-from-token"
+import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
 import {
   type AppUnderTest,
   type Disk,
@@ -221,6 +222,7 @@ function newPhone(): Phone {
       resetLoginServer()
       eraseIdentity()
       if (phone.disk) writeDisk(database, phone.disk)
+      saveTaskPositionsAtStart()
       const app = await openApp()
       try {
         await what(app)
