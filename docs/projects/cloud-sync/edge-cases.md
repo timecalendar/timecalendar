@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**106 cases:** 13 impossible, 70 covered, 20 accepted, 1 later, 2 out.
+**108 cases:** 13 impossible, 71 covered, 21 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -89,7 +89,7 @@ design. Tickets refer to these numbers.
 | 51 | A calendar removed on one device | Covered | Removed from all devices of the account, after a sentence that says so, with "Hide it instead" | D05 |
 | 52 | A calendar removed by somebody who shares its token | Impossible | The others keep it. Removing never deletes the shared calendar. The server deletes only what nobody opened for a year | D05 |
 | 53 | A calendar unused for a year inside an account | Covered | Kept while the account exists | D05 |
-| 54 | A calendar the server no longer has | Covered | Said on that calendar. Its classes stay as they were, and no other calendar is affected. It stays on this device and does not enter the account | D05 |
+| 54 | A calendar the server no longer has | Covered | Said on that calendar. Its classes stay as they were, and no other calendar is affected. If it was never in the account, it stays on this device and does not enter it | D05 |
 | 55 | Renaming a calendar | Covered | Signed in, the name belongs to the student and changes for nobody else. Without an account it changes the shared name, as today | D05 |
 | 56 | The school moves or renames a class | Covered | Tasks and marks follow when the match is certain | D06 |
 | 57 | The school recreates a class with a new id | Covered | Found by title and time | D06 |
@@ -162,3 +162,5 @@ design. Tickets refer to these numbers.
 | 104 | The account refuses an item, then the student signs out and removes the data | Covered | The screen says how many items are not in the account, and asks | D04 |
 | 105 | On a shared tablet, Apple confirms a deletion for somebody else | Impossible | The server compares both people. Nothing is deleted | D07, D10 |
 | 106 | A phone comes back more than 400 days after the account was deleted | Accepted | It reads "sync paused" instead of "account deleted". Its data stays | D10 |
+| 107 | A calendar the server no longer has is added again | Covered | Same name, same colour and same place on every device | D05 |
+| 108 | It is added again on two devices with two different links | Accepted | The first to arrive stays | D02, D05 |
