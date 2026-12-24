@@ -19,12 +19,15 @@ import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 
 import type { Student } from "./account-servers"
 import { dump } from "./app-database"
+import { missAsHermes } from "./hermes"
 import { secureItems } from "./login-server"
 import type { NodeExpoDatabase } from "./node-expo-sqlite"
 
 // The app of a phone without its screens: what AccountConnection and the sheet do, in
 // the same order. A test file mocks expo-sqlite and expo-secure-store (see
 // node-expo-sqlite.ts and login-server.ts), and gives `fetch` the servers.
+
+missAsHermes()
 
 export type AppUnderTest = {
   readonly session: PhoneSession

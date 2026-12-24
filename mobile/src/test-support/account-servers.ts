@@ -13,6 +13,7 @@ import { getIssuer } from "@/features/account/data/session/login-settings"
 // The server of the simulator of client-core: the rules of D02 and D11, in memory.
 // eslint-disable-next-line no-restricted-imports -- a file of the tests of client-core, which its package does not export
 import { createModel } from "../../../client-core/test/sync/simulator/server"
+import { withNode } from "./hermes"
 
 // The login server and our server behind `fetch`, for the tests of a phone that is
 // whole: its session, its engine, its storage and its calls are the real ones.
@@ -60,11 +61,13 @@ export const toResponse = (
   }) as unknown as Response
 
 export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
-  const model = createModel({
-    now: Date.now,
-    newId: () => globalThis.crypto.randomUUID(),
-    pageSize,
-  })
+  const model = withNode(
+    createModel({
+      now: Date.now,
+      newId: () => globalThis.crypto.randomUUID(),
+      pageSize,
+    }),
+  )
   const requests: Request[] = []
   /** The refresh tokens that still work, and whose they are. */
   const sessions = new Map<string, string>()

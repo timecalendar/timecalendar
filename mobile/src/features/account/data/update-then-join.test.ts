@@ -219,7 +219,7 @@ type Shown = Pick<LocalRecord, "kind" | "record" | "fields">
 const toShown = (records: readonly Shown[]) =>
   records
     .map(({ kind, record, fields }) => ({ kind, record, fields }))
-    .toSorted((a, b) =>
+    .sort((a, b) =>
       `${a.kind}/${a.record}` < `${b.kind}/${b.record}` ? -1 : 1,
     )
 const readPhone = async () => toShown((await syncStorage.read("all")).records)

@@ -265,7 +265,7 @@ async function read(): Promise<Record<string, Record<string, unknown>>> {
         ({ kind, record, fields }) =>
           [`${kind}/${record}`, { ...fields }] as const,
       )
-      .toSorted(([a], [b]) => (a < b ? -1 : 1)),
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
   )
 }
 
