@@ -2,7 +2,14 @@
 
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
-import { classMarks, db, eq, personalEvents, userCalendars } from "@/db"
+import {
+  classMarks,
+  db,
+  eq,
+  personalEvents,
+  userCalendars,
+  writeStudentEdits,
+} from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { remove, upsert } from "@/features/personal-events/data"
 import {
@@ -37,6 +44,10 @@ jest.mock("expo-sqlite", () =>
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("@/db", () => {
+  const actual = jest.requireActual<Record<string, () => void>>("@/db")
+  return { ...actual, writeStudentEdits: jest.fn(actual.writeStudentEdits) }
+})
 
 let database: NodeExpoDatabase
 
@@ -262,9 +273,21 @@ describe("a personal event", () => {
 it("the copy given to an old mark is a repair, not an edit of the student", async () => {
   saveOldTexts({ uidHiddenEvents: ["LATER"] })
   marksOfToday()
+  jest.mocked(writeStudentEdits).mockClear()
   await commitSync([ALGEBRA, LAW, classRow({ uid: "LATER", start: at(9) })])
   const [row] = readMarkTable()
   expect(row?.class).toContain("LATER")
+  expect(
+    jest.mocked(writeStudentEdits).mock.calls.flatMap(([edits]) => edits),
+  ).toEqual([
+    {
+      do: "change",
+      kind: "classMark",
+      record: row?.key,
+      fields: { class: expect.objectContaining({ uid: "LATER" }) },
+      isRepair: true,
+    },
+  ])
   // Written once: the school moves the class, the copy stays.
   await commitSync([ALGEBRA, LAW, classRow({ uid: "LATER", start: at(10) })])
   expect(readMarkTable()).toEqual([row])
