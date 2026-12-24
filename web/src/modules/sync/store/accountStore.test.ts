@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
 import { markClass } from "../../calendar/store/classMarkEdits"
 import { classMarkOf } from "../../calendar/store/workspaceRows"
+import { ClosedCalendarError } from "../../calendar/store/storeErrors"
 import { undoWork, writeWorkspace } from "../../calendar/store/workspaceWriter"
 import { makeEventData } from "../../calendar/testing/workspace"
 import {
@@ -16,16 +17,12 @@ import {
   type Backend,
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
-import { JOINED } from "../testing/memory"
+import { join, JOINED } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
 import type { AccountRows } from "./accountRows"
-import {
-  AccountGoneError,
-  type AccountStore,
-  createAccountStore,
-} from "./accountStore"
+import { type AccountStore, createAccountStore } from "./accountStore"
 
 /** Rows whose table of the queue can refuse to be written, as on a full disk. */
 function breakable(rows: Backend<AccountRows>, keeps: "device" | "nothing") {
@@ -62,6 +59,7 @@ function breakable(rows: Backend<AccountRows>, keeps: "device" | "nothing") {
 const fail = () => {
   throw new Error("Not expected")
 }
+const OPEN = { key: "status", value: "open" }
 
 async function openStorage(keeps: "device" | "nothing") {
   const name = `test-${crypto.randomUUID()}`
@@ -75,6 +73,10 @@ async function openStorage(keeps: "device" | "nothing") {
     queueEdit,
   })
   await begin(new Map())
+  // The cases start with an account that can be edited.
+  await rows.transaction(({ save }) =>
+    save(new Map([["state", new Map([["status", OPEN]])]])),
+  )
   return {
     storage,
     workspace,
@@ -111,6 +113,7 @@ describe("an edit that is under way when the page is done with the account", () 
       })
     const store = await open()
     await store.begin(new Map())
+    await join(store.storage)
     await closeInTheMiddle(store)
     const { workspace } = await open()
     expect(await workspace.transaction(({ all }) => all("meta"))).toEqual([
@@ -125,7 +128,8 @@ describe("an edit that is under way when the page is done with the account", () 
       queueEdit,
     })
     await store.begin(new Map())
-    await expect(closeInTheMiddle(store)).rejects.toThrow(AccountGoneError)
+    await join(store.storage)
+    await expect(closeInTheMiddle(store)).rejects.toThrow(ClosedCalendarError)
   })
 })
 
@@ -400,6 +404,7 @@ describe("a storage that is full", () => {
       expect(await saved()).toEqual(spared)
 
       isFull = false
+      await join(storage)
       await workspace.transaction(({ save }) =>
         save(new Map([["timetables", new Map([["one", timetables[0]!]])]])),
       )

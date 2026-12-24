@@ -1,382 +1,566 @@
 import "fake-indexeddb/auto"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { GIVEN_KEY } from "../../calendar/store/givenToAccount"
 import { readBrowserStorage } from "../testing/browserStorage"
 import { installBrowserLocks } from "../testing/browserLocks"
 import {
   emptyBrowser,
   openTab,
+  server,
   type Tab,
   tellTabs,
   wakeTabs,
 } from "../testing/tabs"
 
-// Three pages of one browser and two students, at random: edits, sign-ins that
-// keep the account here or not, sign-outs, answers of the server that come late
-// or for somebody else, pages that hear nothing, close, or cannot write. What
-// must hold after each step:
+// Three pages of one browser and two students, at random. Pages fall asleep in
+// the middle of anything, are closed between any two writes, lose the lock that
+// lets them send, and cannot always open a database. After each step:
 //
 // - a page only shows, and only sends, what is of its own student;
-// - an edit that was confirmed is in the account, or still in this browser for
-//   its owner, or was counted when the student agreed to lose it.
+// - an edit that was confirmed is in the account, or still in this browser, or
+//   was counted when the student agreed to lose it;
+// - an edit that was refused is nowhere;
+// - what a page keeps in memory is nowhere in the browser.
+//
+// Nothing here follows how the pages do it: each edit writes a text of its own,
+// and the test reads which texts are where.
 
 const env = import.meta.env as Record<string, string | undefined>
 const STEPS = Number(env.VITE_RANDOM_STEPS ?? 60)
 const SEEDS = (env.VITE_RANDOM_SEEDS ?? "1,2,3,4,5,6").split(",").map(Number)
 
 const PEOPLE = ["A", "B"]
-const SUBJECTS = ["Algo", "Maths", "Droit"]
 
-/** Notes that are kept together: of this browser, or of one account in it. */
+/** Where edits go together: this browser without an account, or an account. */
 type Place = {
+  /** Null without an account. */
   person: string | null
-  /** An account that lives in one page only. */
-  isInMemory: boolean
-  isJoined: boolean
+  isInBrowser: boolean
+  /** The confirmed texts, by the name of their subject. */
   notes: Map<string, string>
+  /** What this browser held when the account came. Null until it is read. */
+  given: ReadonlySet<string> | null
+  /** Whether that was added to the account, once the student answered. */
+  isAdded: boolean | null
+  /** The student agreed that it goes away: only what is counted can be lost. */
+  isEnding: boolean
+  /** The pages that sign it out: the first one counted, the last one knows. */
+  leaving: Set<Page>
+  counted: number
+  /** All that can be read in it. */
+  all: Set<string>
 }
 
-function openModel(seed: number) {
+const newPlace = (person: string | null, isInBrowser: boolean): Place => ({
+  person,
+  isInBrowser,
+  notes: new Map(),
+  given: null,
+  isAdded: null,
+  isEnding: false,
+  leaving: new Set(),
+  counted: 0,
+  all: new Set(),
+})
+
+type Page = {
+  /** Each one has subjects of its own: the last text of one is known. */
+  name: string
+  tab: Tab
+  /** Ends once what the page was doing is over. */
+  work: Promise<void>
+  /** Set while it sleeps. */
+  wakeUp: (() => void) | null
+  isDead: boolean
+  /** Forms that are open, to save later. */
+  forms: (() => Promise<void>)[]
+  /** Its last account in memory: it says how many edits went with it. */
+  memory: Place | null
+}
+
+const newPage = (name: string, tab: Tab): Page => ({
+  name,
+  tab,
+  work: Promise.resolve(),
+  wakeUp: null,
+  isDead: false,
+  forms: [],
+  memory: null,
+})
+
+/** Mulberry32: the same steps for the same seed. */
+function createRandom(seed: number) {
   let state = seed
-  /** Mulberry32: the same steps for the same seed. */
-  const random = () => {
+  return () => {
     state = (state + 0x6d2b79f5) | 0
     let t = Math.imul(state ^ (state >>> 15), 1 | state)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+const textsIn = (text: string) => new Set(text.match(/note-\d+\./g) ?? [])
+
+/** Which texts are where, whatever the pages think. */
+async function readTexts() {
+  const all = await readBrowserStorage()
+  const { databases } = JSON.parse(all) as {
+    databases: [name: string, version: number, tables: unknown][]
+  }
+  const given = new RegExp(`${GIVEN_KEY}","value":\\{"database":"([^"]+)`)
+  return {
+    all: textsIn(all),
+    of: (name: string) =>
+      textsIn(JSON.stringify(databases.find(([one]) => one === name) ?? [])),
+    kept: given.exec(all)?.[1] ?? null,
+  }
+}
+
+const SENDING = "tc-web-sync"
+const heldLocks = async () =>
+  ((await navigator.locks.query()).held ?? []).map(({ name }) => name!)
+const steal = (name: string) =>
+  navigator.locks.request(name, { steal: true }, () => {})
+
+/** Whether it is the lock of the account in memory of this page. */
+const holds = ({ tab }: Page, lock: string) => {
+  const id = tab.account()?.id
+  return id !== undefined && lock.includes(id)
+}
+
+const FAULTS = ["sleep", "die", "refuse"] as const
+
+/**
+ * What happens to a page once it did `after` steps in its databases. Resolves
+ * when it stops there.
+ */
+function injectFault(
+  page: Page,
+  fault: (typeof FAULTS)[number],
+  after: number,
+) {
+  const stopped = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<void>()
+  let left = after
+  page.tab.onStep((step) => {
+    if (left > 0) {
+      left -= 1
+      return
+    }
+    if (fault === "refuse") {
+      if (step === "open") throw new Error("This database cannot be opened")
+      return
+    }
+    if (fault === "die") {
+      page.isDead = true
+      stopped.resolve()
+      // Nothing can wait inside a transaction: it is given up.
+      if (step === "save") throw new Error("This page is closed")
+      return new Promise(() => {})
+    }
+    if (step === "save") return
+    page.wakeUp ??= () => {
+      page.wakeUp = null
+      page.tab.onStep(null)
+      gate.resolve()
+    }
+    stopped.resolve()
+    return gate.promise
+  })
+  return stopped.promise
+}
+
+function openModel(seed: number) {
+  const random = createRandom(seed)
   const pick = <T>(items: readonly T[]) =>
     items[Math.floor(random() * items.length)]!
 
-  const newPlace = (person: string | null, isInMemory = false): Place => ({
-    person,
-    isInMemory,
-    isJoined: false,
-    notes: new Map(),
-  })
-  const browser = newPlace(null)
-  /** The account of each student in this browser, on hold or not. */
-  const kept = new Map<string, Place>()
-  let shownPerson: string | null = null
+  const local = newPlace(null, true)
   const places = new Map<string, Place>()
-  /** All that a student wrote or was given, to tell it from what others did. */
-  const own = new Map<string | null, Set<string>>()
-  const sent = new Set<string>()
-  /** Whose session the browser has with the server. */
-  let session: string | null = null
-  const tabs: Tab[] = []
-  let texts = 0
-  type Late = { resolve: () => void; done: Promise<unknown>; notes: unknown[] }
-  let late: Late | null = null
+  const pages: Page[] = []
+  /** What our server has. */
+  const accepted = new Set<string>()
+  const refused = new Set<string>()
+  const failures: unknown[] = []
   const log: string[] = []
+  let texts = 0
 
-  const allow = (person: string | null, notes: Iterable<string>) => {
-    const all = own.get(person) ?? new Set()
-    for (const note of notes) all.add(note)
-    own.set(person, all)
-  }
-  const placeOf = (tab: Tab): Place | null => {
+  const unsentOf = ({ notes }: Place) =>
+    [...notes.values()].filter((note) => !accepted.has(note))
+
+  /** Where the edits of a page go now; null when it shows no calendar. */
+  const placeOf = ({ tab }: Page): Place | null => {
     const account = tab.account()
-    if (!account) return tab.state().left ? null : browser
-    const known = places.get(account.id)
-    if (known) return known
-    const isKept = account.storage.keeps === "device"
-    const place = isKept
-      ? kept.get(account.person)
-      : newPlace(account.person, true)
-    if (!place) throw new Error(`${account.person} shows an unknown account`)
-    places.set(account.id, place)
-    return place
-  }
-  const unsentOf = (place: Place | undefined) =>
-    place?.isJoined
-      ? [...place.notes.values()].filter((note) => !sent.has(note))
-      : []
-  const memoryOf = (person: string) =>
-    tabs
-      .map(placeOf)
-      .filter((place) => place?.isInMemory && place.person === person)
-  /**
-   * A page that keeps nothing counts the edits of the one that does just before
-   * it ends it, and not in one step with it as everywhere else.
-   */
-  const canMissEdit = (leaving: Tab, editing: Tab) =>
-    placeOf(leaving)?.isInMemory === true &&
-    placeOf(editing)?.isInMemory === false &&
-    placeOf(editing)?.person === placeOf(leaving)?.person
-  const move = (from: Place, to: Place) => {
-    for (const [subject, note] of from.notes) to.notes.set(subject, note)
-    allow(to.person, from.notes.values())
-    from.notes.clear()
-  }
-  /** Somebody else is there now: an account that never joined gives all back. */
-  const putOnHold = (person: string) => {
-    const place = kept.get(person)
-    if (shownPerson === person) shownPerson = null
-    if (!place || place.isJoined) return
-    move(place, browser)
-    kept.delete(person)
+    if (account) {
+      const { id, person, storage } = account
+      const place =
+        places.get(id) ?? newPlace(person, storage.keeps === "device")
+      places.set(id, place)
+      return place
+    }
+    const { left, question } = tab.state()
+    const { status, storage } = tab.workspace()
+    if (left || question || status === "loading") return null
+    // When the browser keeps nothing, the edits are of this visit.
+    return storage === "saved" ? local : null
   }
 
-  const steps = {
-    edit: async (tab: Tab, meanwhile?: () => Promise<() => void>) => {
-      const before = placeOf(tab)
-      if (before?.isInMemory && !before.isJoined) return
-      const subject = pick(SUBJECTS)
-      const note = `note-${(texts += 1)}.`
-      const other = meanwhile?.()
-      const edit = await tab.note(subject, note)
-      const isLeft = tab.state().left !== null
-      const id = tab.account()?.id
-      const isNew = id !== undefined && before === browser
-      const save = () => {
-        if (!edit) return
-        let place = isLeft || !isNew ? before : (places.get(id) ?? placeOf(tab))
-        if (before && !id && !isLeft) place = browser
-        if (!place) throw new Error("An edit was confirmed on an empty page")
-        log.push(`  ${note} for ${place.person}`)
-        place.notes.set(subject, note)
-        allow(place.person, [note])
+  const save = async (
+    { tab, name }: Page,
+    place: Place,
+    subject: string,
+    { saveSubject }: Pick<ReturnType<Tab["actions"]>, "saveSubject">,
+  ) => {
+    const note = `note-${(texts += 1)}.`
+    log.push(`      ${note} of ${name} in ${place.person}`)
+    const isThere = placeOf({ tab } as Page) === place
+    if (isThere) place.all.add(note)
+    if (await saveSubject({ rawTitle: subject, note })) {
+      expect(isThere, "a form was saved in another calendar").toBe(true)
+      place.notes.set(subject, note)
+    } else refused.add(note)
+  }
+
+  /** `end` resolves to how many edits the student agreed to lose. */
+  const leave = async (
+    page: Page,
+    place: Place,
+    end: () => Promise<number | null>,
+  ) => {
+    place.isEnding = true
+    place.leaving.add(page)
+    const counted = await end()
+    place.leaving.delete(page)
+    if (counted === null) return
+    place.counted = Math.max(place.counted, counted)
+    const lost = unsentOf(place)
+    if (place.leaving.size === 0)
+      expect(place.counted, `lost ${lost.join()}`).toBeGreaterThanOrEqual(
+        lost.length,
+      )
+  }
+
+  const confirmRemoval = async (page: Page) => {
+    const { kept } = await readTexts()
+    const { question } = page.tab.state()
+    const place = kept && places.get(kept)
+    if (!question || !place) return
+    await leave(page, place, async () => {
+      let { unsent } = question
+      for (;;) {
+        log.push(`      loses ${unsent}`)
+        const answer = await question.remove(unsent)
+        // Its own student can be back meanwhile: nothing is removed then.
+        if (answer.status === "done" && (await readTexts()).kept !== kept)
+          return unsent
+        if (answer.status !== "ask") return null
+        ;({ unsent } = answer)
       }
-      const follow = await other
-      if (isNew) follow?.()
-      save()
-      if (!isNew) follow?.()
+    })
+  }
+
+  const ops = {
+    edit: async (page: Page) => {
+      const place = placeOf(page)
+      const isAgain = random() < 0.2
+      const subject = `${page.name}${isAgain ? "" : ` ${texts}`}`
+      if (place) await save(page, place, subject, page.tab.actions())
     },
+    openForm: (page: Page) => {
+      const place = placeOf(page)
+      const actions = page.tab.openForm()
+      const subject = `${page.name} form ${texts}`
+      if (place) page.forms.push(() => save(page, place, subject, actions))
+      return Promise.resolve()
+    },
+    saveForm: async (page: Page) => page.forms.shift()?.(),
     signIn: async (
-      tab: Tab,
+      page: Page,
       person = pick(PEOPLE),
       keep = random() < 0.6,
-    ): Promise<() => void> => {
-      log.push(`  as ${person}, kept: ${keep}`)
-      const before = tab.account() && placeOf(tab)
-      const shown = tab.account()?.id
-      const unsent = before?.isInMemory ? unsentOf(before).length : 0
-      const unheard = late?.notes.length ?? 0
-      await tab.signIn(person, keep)
-      return () => {
-        session = person
-        if (shown && tab.account()?.id === shown) return
-        if (before?.isInMemory) {
-          // The server has those of a late answer, and the page does not know.
-          const { lost } = tab.state()
-          expect(lost).toBeGreaterThanOrEqual(unsent)
-          expect(lost).toBeLessThanOrEqual(unsent + unheard)
-        } else if (before) putOnHold(before.person!)
-        if (keep || kept.size > 0)
-          if (shownPerson !== person && shownPerson) putOnHold(shownPerson)
-        if (keep && !kept.has(person)) {
-          const place = newPlace(person)
-          move(browser, place)
-          kept.set(person, place)
-        }
-        if (kept.has(person)) shownPerson = person
-        expect(tab.account()?.person).toBe(person)
-        placeOf(tab)
-      }
+    ) => {
+      log.push(`      as ${person}, kept: ${keep}`)
+      page.forms = []
+      page.memory = null
+      await page.tab.signIn(person, keep)
     },
-    join: async (tab: Tab) => {
-      const place = tab.account() && placeOf(tab)
-      if (!place || place.isJoined) return
-      if ((await tab.join()) === "stale") return
-      place.isJoined = true
-      // The question was answered: what this browser held went with it.
-      for (const note of place.notes.values()) sent.add(note)
+    reload: async (page: Page) => {
+      page.forms = []
+      page.memory = null
+      await page.tab.reload()
     },
-    signOut: async (tab: Tab): Promise<() => void> => {
-      const place = tab.account() && placeOf(tab)
-      if (!place) return () => {}
-      const person = place.person!
-      const isMemory = place.isInMemory
-      const before = place.isJoined ? "erase" : "putBack"
-      const mine = isMemory ? kept.get(person) : place
-      const isShown = shownPerson === person && kept.get(person) === mine
-      const pages = memoryOf(person)
-      const { confirmed } = await tab.signOut(before)
-      return () => {
-        const ended = [...pages, isShown ? mine : undefined]
-        const lost = ended.flatMap((one) => unsentOf(one ?? undefined))
-        expect(confirmed, `lost ${lost.join()}`).toBeGreaterThanOrEqual(
-          lost.length,
-        )
-        if (isShown && mine) {
-          if (!mine.isJoined) move(mine, browser)
-          kept.delete(person)
-          shownPerson = null
-        }
-        if (session === person) session = null
-        expect(tab.state()).toMatchObject({ account: null, left: "signedOut" })
-      }
+    join: async (page: Page) => {
+      const place = placeOf(page)
+      if (!place?.person || place.isAdded !== null) return
+      const isAdded = random() < 0.6
+      log.push(`      added: ${isAdded}`)
+      const { join, joinWithoutAdding } = page.tab
+      if ((await (isAdded ? join() : joinWithoutAdding())) !== "applied") return
+      place.isAdded = isAdded
+      if (!isAdded) for (const note of place.given ?? []) place.all.delete(note)
     },
-    send: async (tab: Tab) => {
-      const place = tab.account() && placeOf(tab)
-      if (!place?.isJoined || late) return
-      const person = place.person!
+    signOut: async (page: Page) => {
+      const place = placeOf(page)
+      if (!place?.person) return
+      page.memory = null
+      // The one that this browser keeps goes too, and the page says so.
+      if (!place.isInBrowser && (await page.tab.account()!.hasOtherTabs()))
+        for (const one of places.values())
+          if (one.person === place.person) one.isEnding = true
+      await leave(page, place, async () => (await page.tab.signOut()).confirmed)
+    },
+    answer: async (page: Page) => {
+      if (random() < 0.6) return confirmRemoval(page)
+      log.push("      cancels")
+      await page.tab.state().question?.cancel()
+    },
+    send: async (page: Page) => {
+      const place = placeOf(page)
+      if (!place?.person || place.isAdded === null) return
+      // The page that sends has been asleep for too long.
+      if ((await heldLocks()).includes(SENDING)) await steal(SENDING)
       const isLate = random() < 0.4
-      const waiting = Promise.withResolvers<void>()
-      const { lost } = tab.state()
-      const unsent = unsentOf(place).length
-      const underWay: unknown[] = []
-      const done = tab.send(async (notes) => {
-        underWay.push(...notes)
-        const isTheirs = session === person
-        for (const note of notes) {
-          expect(own.get(person), "sent for somebody else").toContain(note)
-          if (isTheirs) sent.add(note as string)
+      await page.tab.send(async (notes) => {
+        const { session } = server
+        const isSignedIn = session.status === "signedIn"
+        const isTheirs = isSignedIn && session.person === place.person
+        for (const note of notes as string[]) {
+          expect(place.all, "sent for somebody else").toContain(note)
+          if (isTheirs) accepted.add(note)
         }
-        if (isLate) await waiting.promise
+        if (isLate) await new Promise((resolve) => setTimeout(resolve, 15))
         if (isTheirs) return "accepted"
-        if (session === null) return { status: "none", isOffline: false }
-        return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
+        if (isSignedIn)
+          return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
+        return { status: "none", isOffline: session.status === "unknown" }
       })
-      const settle = async () => {
-        await done
-        if (tab.state().left !== "otherAccount") return
-        if (place.isInMemory)
-          expect(tab.state().lost).toBeGreaterThanOrEqual(unsent - lost)
-        else putOnHold(person)
-      }
-      if (isLate) {
-        late = { resolve: waiting.resolve, done: settle(), notes: underWay }
-      } else await settle()
     },
-    answer: async () => {
-      late?.resolve()
-      await late?.done
-      late = null
+    closeLeft: async (page: Page) => {
+      if (random() < 0.5) await page.tab.cleanLeft()
+      await page.tab.closeLeft()
     },
-    closeLeft: async (tab: Tab) => {
-      await tab.closeLeft()
-    },
-    reload: async (tab: Tab) => {
-      await tab.close()
-      tabs[tabs.indexOf(tab)] = await openTab()
-    },
-    tell: () => {
-      tellTabs()
-      return Promise.resolve()
-    },
-    wake: () => {
-      wakeTabs()
-      return Promise.resolve()
-    },
-    /** Nothing to read is left, whatever the page managed to clean up. */
-    signOutBlocked: async (tab: Tab) => {
-      // Without the marker, this page cannot know of the pages that keep it.
-      if (placeOf(tab)?.isInMemory) return
-      const spies = (["getItem", "setItem", "removeItem"] as const).map(
-        (name) =>
-          vi.spyOn(Storage.prototype, name).mockImplementation(() => {
-            throw new DOMException("blocked", "SecurityError")
-          }),
-      )
-      const follow = await steps.signOut(tab)
-      spies.forEach((spy) => spy.mockRestore())
-      follow()
-    },
+    follow: (page: Page) => page.tab.follow(),
+  }
+  type Op = keyof typeof ops
+  const choose = (page: Page): Op => {
+    const place = placeOf(page)
+    const { question, left } = page.tab.state()
+    const often: Op[] = question
+      ? ["answer", "answer", "answer"]
+      : left
+        ? ["closeLeft", "closeLeft", "closeLeft"]
+        : place?.person && place.isAdded === null
+          ? ["join", "join", "join", "edit"]
+          : place
+            ? ["edit", "edit", "edit", "openForm", "saveForm"]
+            : ["reload"]
+    if (place?.isAdded !== null && place?.person)
+      often.push("send", "send", "signOut")
+    return pick([...often, "signIn", "signIn", "reload", "follow", "saveForm"])
+  }
+  /**
+   * Two pages cannot load at the same time here: they would share their code.
+   * And a page would wait too long for one that sleeps while it sends.
+   */
+  const ALONE: readonly Op[][] = [["signIn", "reload"], ["send"]]
+
+  const run = async (page: Page, name: Op) => {
+    const fault = random() < 0.35 ? pick(FAULTS) : null
+    log.push(`    ${page.name} ${name} ${fault ?? ""}`)
+    const stopped = fault && injectFault(page, fault, Math.floor(random() * 12))
+    page.work = ops[name](page).catch((error: unknown) => {
+      // A page can say that it failed, and nothing can be lost or mixed up.
+      if (!fault || (error as Error).name === "AssertionError")
+        failures.push(error)
+      else log.push(`      failed: ${String(error)}`)
+    })
+    await Promise.race([page.work, stopped ?? page.work])
+    if (!page.wakeUp && !page.isDead) page.tab.onStep(null)
   }
 
-  /** Each page shows notes of its own student; all of them once it is awake. */
-  const check = async (isAwake: boolean) => {
-    for (const tab of tabs) {
-      const shown = await tab.notes()
-      const place = placeOf(tab)
-      const their = own.get(place?.person ?? null) ?? new Set()
-      for (const note of place ? shown : [])
-        expect(their, "a page shows what is not its own").toContain(note)
-      if (!place) expect(shown, "a signed-out page shows notes").toEqual([])
-      if (!isAwake) continue
+  /** Reads what came with each account, and what went with it. */
+  const learn = async () => {
+    const { of } = await readTexts()
+    const isLocal = of("tc-local")
+    // What was added to an account goes with it.
+    const isErased = [...places.values()].filter(
+      ({ isEnding, isAdded }) => isEnding && isAdded !== false,
+    )
+    for (const [subject, note] of local.notes)
+      if (!isLocal.has(note) && isErased.some(({ given }) => given?.has(note)))
+        local.notes.delete(subject)
+    for (const page of pages) {
+      const place = placeOf(page)
+      if (!place?.person) continue
+      if (!place.isInBrowser) page.memory = place
+      const { id } = page.tab.account()!
+      if (!place.isInBrowser || place.given) continue
+      place.given = of(id)
+      for (const note of place.given) place.all.add(note)
+      for (const note of local.notes.values())
+        expect(place.given, "it came without an edit").toContain(note)
+    }
+  }
+
+  const shownBy = ({ tab }: Page) =>
+    Object.values(tab.workspace().subjects).flatMap(({ note }) => note ?? [])
+
+  const check = async () => {
+    if (failures.length > 0) throw failures[0]
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await learn()
+    for (const page of pages) {
+      const place = placeOf(page)
+      const { left } = page.tab.state()
+      for (const note of place ? shownBy(page) : [])
+        expect(place?.all, `${page.name} shows another one's`).toContain(note)
+      if (!place && page.tab.workspace().storage === "saved")
+        expect(shownBy(page), `${page.name} is not empty`).toEqual([])
+      if (!left || !page.memory || page.wakeUp) continue
+      const lost = unsentOf(page.memory).length
+      expect(left.lost, "lost and not said").toBeGreaterThanOrEqual(lost)
+      page.memory = null
+    }
+    const { all } = await readTexts()
+    for (const { notes, isInBrowser, isEnding } of [local, ...places.values()])
+      for (const note of notes.values())
+        if (!isInBrowser)
+          expect(all, "written in the browser").not.toContain(note)
+        else if (!isEnding)
+          expect(all, "a confirmed edit is gone").toContain(note)
+    for (const note of refused)
+      expect(all, "refused, and saved").not.toContain(note)
+  }
+
+  /** Every page that is awake shows what is there now. */
+  const checkAwake = async () => {
+    wakeTabs()
+    for (const page of pages.filter(({ wakeUp }) => !wakeUp))
       await vi.waitFor(
         async () => {
-          const now = await tab.notes()
-          const its = placeOf(tab)
-          if (shownPerson) expect(its, "a page that heard").not.toBe(browser)
-          expect(now, `the page of ${its?.person}`).toEqual(
-            [...(its?.notes.values() ?? [])].toSorted(),
+          const place = placeOf(page)
+          if (!place) return
+          const { kept } = await readTexts()
+          const { name, tab } = page
+          if (!place.person) expect(kept, `${name} did not hear`).toBeNull()
+          if (place.isInBrowser && place.person)
+            expect(tab.account()!.id, `${name} did not hear`).toBe(kept)
+          const notes = [...place.notes.values()]
+          if (place.isAdded === null) notes.push(...(place.given ?? []))
+          expect(shownBy(page), `${name}`).toEqual(
+            expect.arrayContaining(notes),
           )
         },
-        { interval: 5, timeout: 500 },
+        { interval: 5, timeout: 1000 },
       )
-    }
-    const all = await readBrowserStorage()
-    for (const place of [browser, ...kept.values()])
-      for (const note of place.notes.values())
-        expect(all, "a confirmed edit is gone").toContain(note)
-    for (const place of places.values())
-      if (place.isInMemory)
-        for (const note of place.notes.values())
-          expect(all, "a note was written in the browser").not.toContain(note)
   }
 
-  const run = async () => {
-    for (let i = 0; i < 3; i += 1) tabs.push(await openTab())
-    await tabs[0]!.addCalendar("one", "L3")
-    for (let i = 0; i < STEPS; i += 1) {
-      const tab = pick(tabs)
-      const other = pick(tabs.filter((one) => one !== tab))
-      const chance = random()
-      const step = async (
-        name: string,
-        work: () => Promise<void | (() => void)>,
-      ) => {
-        log.push(`${i} ${name} (${tabs.indexOf(tab)})`)
-        const follow = await work()
-        follow?.()
-      }
-      if (chance < 0.3) await step("edit", () => steps.edit(tab))
-      else if (chance < 0.42) await step("sign in", () => steps.signIn(tab))
-      else if (chance < 0.5)
-        await step("edit during a sign-in", () =>
-          steps.edit(tab, () => steps.signIn(other)),
-        )
-      else if (chance < 0.6) await step("join", () => steps.join(tab))
-      else if (chance < 0.7) await step("send", () => steps.send(tab))
-      else if (chance < 0.75) await step("answer", steps.answer)
-      else if (chance < 0.8) await step("sign out", () => steps.signOut(tab))
-      else if (chance < 0.84)
-        await step("edit during a sign-out", () =>
-          steps.edit(tab, () =>
-            canMissEdit(other, tab)
-              ? Promise.resolve(() => {})
-              : steps.signOut(other),
-          ),
-        )
-      else if (chance < 0.86)
-        await step("sign out, blocked", () => steps.signOutBlocked(tab))
-      else if (chance < 0.91) await step("done", () => steps.closeLeft(tab))
-      else if (chance < 0.95) await step("reload", () => steps.reload(tab))
-      else await step("tell", steps.tell)
-      const isAwake = random() < 0.3
-      if (isAwake) {
-        log.push("  all awake")
-        await steps.wake()
-      }
-      await check(isAwake)
-    }
-    await steps.answer()
+  const wake = async (page: Page) => {
+    if (!page.wakeUp) return
+    log.push(`    ${page.name} wakes`)
+    page.wakeUp()
+    await page.work
+    await learn()
+  }
 
-    // Each student comes back in a new page, and finds everything.
-    for (const tab of tabs) await tab.close()
-    for (const person of PEOPLE) {
-      const tab = await openTab()
-      tabs.splice(0, tabs.length, tab)
-      ;(await steps.signIn(tab, person, false))()
-      const place = placeOf(tab)!
-      expect(await tab.notes()).toEqual([...place.notes.values()].toSorted())
-      const { queue } = await tab.storage().read([])
-      expect(queue.length).toBeGreaterThanOrEqual(unsentOf(place).length)
-      ;(await steps.signOut(tab))()
-      await tab.close()
+  let online: typeof server.session | null = null
+  const setOnline = (isOnline: boolean) => {
+    if (isOnline === !online) return
+    log.push(`    online: ${isOnline}`)
+    if (online && server.session.status === "unknown") server.session = online
+    online = isOnline ? null : server.session
+    if (!isOnline) server.session = { status: "unknown" }
+  }
+
+  const step = async () => {
+    const locks = await heldLocks()
+    const awake = pages.filter(({ wakeUp }) => !wakeUp)
+    for (const page of pages)
+      if (awake.length === 0 || random() < 0.25) await wake(page)
+    if (random() < 0.1) setOnline(online !== null)
+    const free = pages.filter(({ wakeUp }) => !wakeUp)
+    const first = pick(free)
+    const op = choose(first)
+    const second = pick(free)
+    const other = choose(second)
+    const isPair =
+      random() < 0.3 &&
+      second !== first &&
+      !ALONE.some((ones) => ones.includes(op) && ones.includes(other))
+    await Promise.all([run(first, op), isPair ? run(second, other) : undefined])
+    for (const [i, dead] of pages.entries()) {
+      if (!dead.isDead) continue
+      const { name } = dead
+      log.push(`      ${name} is closed`)
+      // The browser gives back what a closed page held.
+      for (const lock of await heldLocks())
+        if (!locks.includes(lock) || holds(dead, lock))
+          if (!pages.some((one) => !one.isDead && holds(one, lock)))
+            await steal(lock)
+      pages[i] = newPage(`${name}'`, await openTab())
     }
-    const last = await openTab()
-    tabs.splice(0, tabs.length, last)
-    const left = [...browser.notes.values()].toSorted()
-    expect(await last.notes()).toEqual(left)
-    const all = await readBrowserStorage()
-    expect([...new Set(all.match(/note-\d+\./g) ?? [])].toSorted()).toEqual(
-      left,
+    if (random() < 0.2) tellTabs()
+  }
+
+  /** Each student comes back in a new page, finds everything, and leaves. */
+  const comeBack = async (person: string) => {
+    const page = newPage(person, await openTab())
+    pages.splice(0, pages.length, page)
+    await ops.signIn(page, person, false)
+    await confirmRemoval(page)
+    await check()
+    const place = placeOf(page)!
+    expect(place.person).toBe(person)
+    expect(shownBy(page)).toEqual(
+      expect.arrayContaining([...place.notes.values()]),
     )
+    await ops.signOut(page)
+    await page.tab.closeLeft()
+    await check()
+    await page.tab.close()
   }
-  return { run, tabs, log }
+
+  return {
+    log,
+    pages,
+    run: async () => {
+      for (const name of ["one", "two", "three"])
+        pages.push(newPage(name, await openTab()))
+      for (let i = 0; i < STEPS; i += 1) {
+        log.push(`  ${i}`)
+        await step()
+        await check()
+        if (random() < 0.3) await checkAwake()
+      }
+      for (const page of pages) await wake(page)
+      setOnline(true)
+      await check()
+      for (const { tab } of pages) await tab.close()
+      for (const lock of await heldLocks()) await steal(lock)
+      const { kept } = await readTexts()
+      const isFirst = (person: string) =>
+        kept !== null && places.get(kept)?.person === person
+      for (const person of PEOPLE.toSorted(
+        (a, b) => Number(isFirst(b)) - Number(isFirst(a)),
+      ))
+        await comeBack(person)
+      const last = newPage("last", await openTab())
+      pages.splice(0, pages.length, last)
+      await check()
+      expect(shownBy(last)).toEqual(
+        expect.arrayContaining([...local.notes.values()]),
+      )
+      expect([...(await readTexts()).all]).toEqual(
+        expect.arrayContaining(shownBy(last)),
+      )
+      // The last page still removes what a closed one left.
+      await vi.waitFor(async () =>
+        expect([...local.all]).toEqual(
+          expect.arrayContaining([...(await readTexts()).all]),
+        ),
+      )
+    },
+  }
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -387,15 +571,17 @@ describe("the pages and the students of one browser, at random", () => {
     async (seed) => {
       installBrowserLocks()
       vi.spyOn(console, "error").mockImplementation(() => {})
-      const { run, tabs, log } = openModel(seed)
+      const { run, pages, log } = openModel(seed)
       try {
         await run()
       } catch (error) {
-        ;(error as Error).message += `\n${log.slice(-25).join("\n")}`
-        throw error
+        const steps = log.slice(-60).join("\n")
+        throw new Error(`${String(error)}\n${steps}`, { cause: error })
       } finally {
-        vi.restoreAllMocks()
-        for (const tab of tabs) await tab.close()
+        for (const { tab, wakeUp } of pages) {
+          wakeUp?.()
+          await tab.close()
+        }
         await emptyBrowser()
       }
     },

@@ -5,6 +5,7 @@ import {
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
+  type QueueRow,
   type RecordRef,
 } from "@timecalendar/client-core/sync"
 import { canComeAgain } from "../../calendar/store/missingAt"
@@ -94,14 +95,18 @@ export type EditContext = {
 
 /**
  * Saves what the engine adds to an edit, before the edit itself. `records` are
- * the items that it changes, as they are.
+ * the items that it changes, as they are. `without` are the rows of the queue
+ * that this edit does not touch.
  */
 async function queue(
   draft: AccountDraft,
   { queueEdit, now, newId }: EditContext,
   edit: Edit,
   records: readonly RecordRow[],
-  { isRepair = false } = {},
+  {
+    isRepair = false,
+    without = [],
+  }: { isRepair?: boolean; without?: readonly QueueRow[] } = {},
 ) {
   if (isOfThisBrowser(edit)) return
   await draft.load("queue")
@@ -109,7 +114,7 @@ async function queue(
   const keys = new Set([edit, ...records].map(recordKey))
   const isIts = (ref: RecordRef) => keys.has(recordKey(ref))
   const rows = queueOf(draft)
-    .filter(isIts)
+    .filter((row) => isIts(row) && !without.some(({ id }) => id === row.id))
     .map(({ order: _, ...row }) => row)
   const hasTasks = edit.do === "delete" && edit.kind === "personalEvent"
   const isItsTask = isTaskOf(edit.record)
@@ -227,25 +232,39 @@ function changesOf(shown: Record<string, unknown>, row: object): JsonFields {
 /**
  * Another link behind a calendar of the account. Only a creation carries one, so
  * the calendar is sent as one again, shown, with what the student changed in it:
- * the values that nobody changed here may be newer in the account.
+ * the values that nobody changed here may be newer in the account. A value that
+ * the server refused stays refused until the student changes it.
  */
-async function creationOf(
+async function queueNewLink(
   draft: AccountDraft,
-  item: LocalRecord,
+  context: EditContext,
+  item: RecordRow,
+  present: RecordRow,
   changed: readonly string[],
-): Promise<Edit> {
+) {
   await draft.load("queue")
   const waiting = queueOf(draft).filter(
     ({ kind, record, accepted }) =>
       kind === item.kind && record === item.record && accepted === null,
   )
+  const without = waiting.filter(
+    ({ action, fields, refused }) =>
+      action === "set" &&
+      refused.some(({ field }) => field !== null) &&
+      !fields.some((name) => changed.includes(name)),
+  )
   const names = new Set([
     "visible",
     ...changed,
-    ...waiting.flatMap(({ fields }) => fields),
+    ...waiting.flatMap((row) => (without.includes(row) ? [] : row.fields)),
   ])
   const fields = Object.entries(item.fields).filter(([name]) => names.has(name))
-  return { do: "create", ...item, fields: Object.fromEntries(fields) }
+  const edit: Edit = {
+    do: "create",
+    ...toRecord(item),
+    fields: Object.fromEntries(fields),
+  }
+  await queue(draft, context, edit, [present], { without })
 }
 
 /** Saves the fields of `row` that the account does not hold yet. */
@@ -302,10 +321,9 @@ async function saveItem(
     },
     local: { ...present.local, ...local },
   }
-  if (isNewLink) {
-    const edit = await creationOf(draft, toRecord(saved), Object.keys(others))
-    await queue(draft, context, edit, [present])
-  } else if (Object.keys(others).length > 0)
+  if (isNewLink)
+    await queueNewLink(draft, context, saved, present, Object.keys(others))
+  else if (Object.keys(others).length > 0)
     await queue(draft, context, change(others), [present], { isRepair })
   putRow(saved)
 }

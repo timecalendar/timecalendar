@@ -1,7 +1,7 @@
 import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
 import { copyCutSubjects, copiesOf } from "./cutSubjects"
-import { GivenToAccountError, readGiven } from "./givenToAccount"
+import { readGiven } from "./givenToAccount"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -18,6 +18,7 @@ import {
   saveMissing,
   type Verdicts,
 } from "./missingAt"
+import { ClosedCalendarError } from "./storeErrors"
 import { newId } from "./workspaceEdits"
 import {
   keyOf,
@@ -281,7 +282,7 @@ export async function writeWorkspace<R>(
       const draft = openDraft(tables, keyOf)
       const unrecorded = recordInto(draft, [], isAccount)
       if (!isAccount && (await readGiven(unrecorded)))
-        throw new GivenToAccountError()
+        throw new ClosedCalendarError()
       let comparison = isAccount
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))

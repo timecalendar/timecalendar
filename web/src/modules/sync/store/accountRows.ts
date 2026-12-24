@@ -52,20 +52,22 @@ export type AccountRows = RecordTables & {
   timetables: TimetableRow
   meta: MetaRow
 }
-/** `closed` says how the account ends here: no screen can edit it any more. */
 export type StateKey =
   | "revision"
   | "memory"
   | "download"
   | "setAside"
-  | "closed"
+  | "status"
+  | "notAdded"
 
 /**
- * What becomes of an account that this browser no longer shows: `erase` with
- * what was given to it, `putBack` to have again what was here before, or `hold`
- * until its owner comes back, because somebody else signed in.
+ * How an account is in this browser. `joining` until the student said what to do
+ * with the calendar of before: the screens show it and cannot edit it. Then
+ * `open`. At its end, `erase` when that calendar went to the account, and
+ * `putBack` when it did not: the student has it again.
  */
-export type Ending = "erase" | "putBack" | "hold"
+export type Ending = "erase" | "putBack"
+export type AccountStatus = "joining" | "open" | Ending
 export type AccountTable = keyof AccountRows
 
 const KIND_TABLES = {

@@ -18,7 +18,7 @@ import {
 } from "../../calendar/store/workspaceEdits"
 import { writeWorkspace } from "../../calendar/store/workspaceWriter"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
-import { JOINED } from "../testing/memory"
+import { join, JOINED } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
 import { openAccountDatabase } from "./accountDatabase"
 import { createAccountStore } from "./accountStore"
@@ -37,6 +37,7 @@ async function openMissing() {
     { keeps: "device", queueEdit },
   )
   await begin(new Map())
+  await join(storage)
   const screen: WorkspaceBackend = {
     ...workspace,
     account: { leavesNoTrace: false, keptIn: null, leave: fail },
@@ -229,6 +230,24 @@ describe("a missing calendar in an account", () => {
         { ...sent, record: opened.id, set: { name: "Maths", visible: true } },
       ])
       expect((await opened.rows()).calendars).toMatchObject([{ name: "Maths" }])
+    })
+
+    it("leaves a value that the server refused as it is", async () => {
+      const opened = await openSent()
+      const { screen, id, queued } = opened
+      await writeWorkspace(screen, recolorCalendar(id, "#ABCD45"))
+      const [color] = await queued()
+      const refused = [{ field: "color", reason: "invalid" }] as const
+      await apply(opened, { do: "queue", row: { ...color!, refused } })
+      await writeWorkspace(screen, renameCalendar(id, "Maths"))
+      await addAgain(opened)
+      expect(await queued()).toMatchObject([
+        { action: "set", fields: ["color"], refused },
+        { action: "create", refused: [] },
+      ])
+      expect((await linksOf(opened))[1]).toMatchObject({
+        set: { name: "Maths", visible: true },
+      })
     })
 
     it("sends its link once, whatever is changed after it", async () => {

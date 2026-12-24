@@ -1,144 +1,182 @@
 import "fake-indexeddb/auto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  getNotInAccount,
-  type SyncNetwork,
-  type SyncOperation,
-} from "@timecalendar/client-core/sync"
-import {
-  closeWorkspace,
-  openWorkspace,
-  useWorkspaceStore,
-  workspaceActions,
-} from "../../calendar/store/calendarStore"
+import { getNotInAccount } from "@timecalendar/client-core/sync"
 import { LEGACY_STORAGE_KEY } from "../../calendar/store/legacyWorkspace"
 import { DATABASE_NAME } from "../../calendar/store/localDatabase"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
-import { engine } from "../engine"
-import { openAccountDatabase } from "../store/accountDatabase"
-import { createAccountStore } from "../store/accountStore"
 import { readBrowserStorage } from "../testing/browserStorage"
 import { installBrowserLocks } from "../testing/browserLocks"
-import { JOINED } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
-import {
-  ACCOUNT_STORAGE_KEY,
-  readAccountMarker,
-  updateAccountMarker,
-} from "./accountMarker"
-import { closeLeft, openAccount, useAccountSession } from "./accountSession"
-import { createSender } from "./sender"
+import { emptyBrowser, openTab, server, type Tab } from "../testing/tabs"
+import { ACCOUNT_STORAGE_KEY } from "./accountMarker"
 
-const workspace = () => useWorkspaceStore.getState()
-const names = () => workspace().calendars.map(({ name }) => name)
-const notes = () => Object.values(workspace().subjects).map(({ note }) => note)
-const session = () => useAccountSession.getState()
-const account = () => session().account!
-const storage = () => account().storage
-/** A sign-in of the same student, unless the test says who. */
-const signIn = ({ keep = true, person = "student" } = {}) =>
-  openAccount({ keep, person })
-/** What the screens do: `leave` empties the page, whatever it shows then. */
-const signOut = (before: "erase" | "putBack") => account().leave({ before })
+// One page of a browser, where one student signs in and out.
+
+let tab: Tab
+const workspace = () => tab.workspace()
+const storage = () => tab.storage()
+const saveNote = (note: string) => tab.note("Réseaux", note)
 const databases = async () =>
   (await indexedDB.databases()).map(({ name }) => name!)
-const accountDatabase = () => readAccountMarker()!.account!.database
-
-/** What the engine does once the account is joined. */
-async function join() {
-  const { revision } = await storage().read([])
-  await storage().apply([{ do: "remember", memory: JOINED }], revision)
-}
-
-/** Closes the page and opens it again. */
-async function reload() {
-  await closeWorkspace()
-  useAccountSession.setState({ account: null, left: null, lost: 0 })
-  await openWorkspace()
-}
-
-const addCalendar = (token: string, name: string) =>
-  workspaceActions.addCalendar(
-    { token, name },
-    {
-      result: makeSynced(token, name, [makeEventData()]),
-      syncedAt: "2026-12-14T08:00:00.000Z",
-    },
+const blockStorage = (...names: ("getItem" | "removeItem" | "setItem")[]) =>
+  names.map((name) =>
+    vi.spyOn(Storage.prototype, name).mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError")
+    }),
   )
+/** What the browser's own database holds, but for the row of the account. */
+const readBefore = async () => {
+  const { databases: all } = JSON.parse(await readBrowserStorage()) as {
+    databases: [string, number, [string, { key?: string }[]][]][]
+  }
+  const [, , tables] = all.find(([name]) => name === DATABASE_NAME)!
+  return tables.map(([name, rows]) => [
+    name,
+    rows.filter(({ key }) => key !== "givenToAccount"),
+  ])
+}
+const LATE = 31 * 86_400_000
 
 installBrowserLocks()
 beforeEach(async () => {
-  engine.queueEdit = queueEdit
   vi.spyOn(console, "error").mockImplementation(() => {})
-  await closeWorkspace()
-  useAccountSession.setState({ account: null, left: null, lost: 0 })
-  localStorage.clear()
-  for (const name of await databases())
-    await new Promise((resolve) => {
-      indexedDB.deleteDatabase(name).addEventListener("success", resolve)
-    })
-  await openWorkspace()
-  await addCalendar("one", "L3")
-  await workspaceActions.saveSubject({ rawTitle: "Réseaux", note: "PC" })
+  tab = await openTab()
+  await tab.addCalendar("one", "L3")
+  await saveNote("PC")
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  await tab.close()
+  await emptyBrowser()
+})
 
 describe("signed in with the box ticked", () => {
-  it("shows what this browser held, and keeps the first copy aside", async () => {
-    await signIn()
-    expect(names()).toEqual(["L3"])
-    expect(notes()).toEqual(["PC"])
+  it("shows what this browser held, to read until it is joined", async () => {
+    await tab.signIn("A")
+    expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
     expect(workspace().eventCache.one?.events).toHaveLength(1)
-    await workspaceActions.renameCalendar(workspace().calendars[0]!.id, "Mine")
-    await reload()
-    expect(names()).toEqual(["Mine"])
-    expect(session()).toMatchObject({
-      account: { storage: { keeps: "device" } },
-    })
-    await signOut("erase")
-  })
+    expect(storage().keeps).toBe("device")
 
-  it("queues the edits once the account is joined", async () => {
-    await signIn()
-    await workspaceActions.saveSubject({ rawTitle: "Réseaux", note: "TP" })
-    expect((await storage().read([])).queue).toEqual([])
-    await join()
-    await workspaceActions.saveSubject({ rawTitle: "Réseaux", note: "TD" })
+    expect(await saveNote("Too early")).toBeNull()
+    expect(workspace().failure).toEqual({ reason: "failed" })
+    expect(await tab.notes()).toEqual(["PC"])
+
+    await tab.join()
+    await saveNote("TD")
     expect((await storage().read([])).queue).toMatchObject([
       { kind: "subject", record: "réseaux", action: "set", fields: ["note"] },
     ])
+    await tab.reload()
+    expect(await tab.notes()).toEqual(["TD"])
   })
 
-  it("changes nothing when the browser has no room for it", async () => {
+  it("never writes in the calendar of before", async () => {
+    const before = await readBefore()
+    await tab.signIn("A")
+    expect(await readBefore()).toEqual(before)
+    await tab.join()
+    await saveNote("Of the account")
+    await tab.addCalendar("two", "M1")
+    expect(await readBefore()).toEqual(before)
+  })
+
+  it.each([
+    ["no room", () => blockStorage("setItem")],
+    [
+      "a database that does not open",
+      () => {
+        tab.onStep((step, name) =>
+          step === "open" && name !== DATABASE_NAME
+            ? Promise.reject(new Error("Not opened"))
+            : undefined,
+        )
+        return []
+      },
+    ],
+  ])("changes nothing when there is %s", async (_, refuse) => {
     const before = await readBrowserStorage()
-    const setItem = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw Object.assign(new Error("Full"), { name: "QuotaExceededError" })
-      })
-    await expect(signIn()).rejects.toThrow("Full")
-    setItem.mockRestore()
-    expect(names()).toEqual(["L3"])
-    expect(session()).toEqual({ account: null, left: null, lost: 0 })
-    expect(await readBrowserStorage()).toBe(before)
+    const spies = refuse()
+    await expect(tab.signIn("A")).rejects.toThrow(/blocked|Not opened/)
+    spies.forEach((spy) => spy.mockRestore())
+    expect(tab.calendars()).toEqual(["L3"])
+    expect(tab.state()).toEqual({ account: null, question: null, left: null })
+    await vi.waitFor(async () =>
+      expect(await readBrowserStorage()).toBe(before),
+    )
+    expect(await saveNote("After")).not.toBeNull()
   })
 
-  it("erases what was set aside after 30 days", async () => {
-    await signIn()
+  it("erases the calendar of before after 30 days, and keeps it closed", async () => {
     localStorage.setItem(LEGACY_STORAGE_KEY, "{}")
-    const since = new Date(Date.now() - 31 * 86_400_000).toISOString()
-    updateAccountMarker(({ account: kept }) => ({
-      account: { ...kept!, since },
-    }))
-    await reload()
-    await vi.waitFor(() =>
-      expect(readAccountMarker()?.account?.isAsideErased).toBe(true),
-    )
+    await tab.signIn("A")
+    await tab.join()
+    await saveNote("Of the account")
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + LATE })
+    await tab.reload()
     expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull()
-    expect(await readBrowserStorage()).not.toContain(
-      '["tc-local",20,[["calendars",[{',
+    expect((await readBefore()).flatMap(([, rows]) => rows)).toEqual([])
+    expect([tab.calendars(), await tab.notes()]).toEqual([
+      ["L3"],
+      ["Of the account"],
+    ])
+    await tab.reload()
+    expect(tab.account()?.person).toBe("A")
+  })
+
+  it("shows nothing until our server says who came back", async () => {
+    await tab.close()
+    server.session = { status: "signedIn", person: "A", keep: true }
+    tab = await openTab({ isBack: true })
+    expect(workspace()).toMatchObject({ status: "loading", calendars: [] })
+    expect(await saveNote("Too early")).toBeNull()
+    await tab.follow()
+    expect(tab.account()?.person).toBe("A")
+    expect(await tab.notes()).toEqual(["PC"])
+  })
+})
+
+describe("the account of the same student", () => {
+  const signOutElsewhere = () => {
+    server.session = { status: "none" }
+  }
+
+  it.each([true, false])(
+    "is found again with its edits, box ticked: %s",
+    async (keep) => {
+      await tab.signIn("A")
+      await tab.join()
+      await saveNote("Not sent")
+      const { id } = tab.account()!
+      signOutElsewhere()
+      await tab.reload()
+      expect(await tab.notes()).toEqual(["Not sent"])
+
+      await tab.signIn("A", keep)
+      expect(tab.account()).toMatchObject({ id, person: "A" })
+      expect(await tab.notes()).toEqual(["Not sent"])
+      expect((await storage().read([])).queue).toHaveLength(1)
+    },
+  )
+
+  it("is there without our server", async () => {
+    await tab.signIn("A")
+    await tab.join()
+    await saveNote("Offline")
+    server.session = { status: "unknown" }
+    await tab.reload()
+    expect(await tab.notes()).toEqual(["Offline"])
+    expect(await saveNote("Again")).not.toBeNull()
+  })
+
+  it("leaves without a question when it was never joined", async () => {
+    await tab.signIn("A")
+    signOutElsewhere()
+    await tab.reload()
+    expect(tab.state()).toEqual({ account: null, question: null, left: null })
+    expect(await saveNote("After")).not.toBeNull()
+    await vi.waitFor(async () =>
+      expect(await databases()).toEqual([DATABASE_NAME]),
     )
-    expect(names()).toEqual(["L3"])
   })
 })
 
@@ -176,14 +214,14 @@ describe("the student's own events, with an account", () => {
     await storage().apply([{ do: "unqueue", ids }], revision)
   }
   const add = async () => {
-    const event = await workspaceActions.addPersonalEvent(added)
+    const event = await tab.actions().addPersonalEvent(added)
     return { id: event!.value, undo: event!.undo }
   }
   const shown = () => workspace().personalEvents
 
   beforeEach(async () => {
-    await signIn()
-    await join()
+    await tab.signIn("A")
+    await tab.join()
   })
 
   it("are created with the fields that were filled in", async () => {
@@ -198,8 +236,8 @@ describe("the student's own events, with an account", () => {
     const { id } = await add()
     await send()
     const time = { ...added.time, endsAt: new Date("2026-12-14T10:00:00.000Z") }
-    await workspaceActions.changePersonalEvent(id, { time })
-    await workspaceActions.changePersonalEvent(id, { location: null })
+    await tab.actions().changePersonalEvent(id, { time })
+    await tab.actions().changePersonalEvent(id, { location: null })
     expect(await saved()).toEqual({
       queue: [
         ["set", id, ["time"]],
@@ -237,7 +275,7 @@ describe("the student's own events, with an account", () => {
       const [event] = (await saved()).events
       const whole = { ...event!.fields, exam: "yes" }
       await storage().apply([{ do: "put", ...event!, fields: whole }], revision)
-      const removed = await workspaceActions.removePersonalEvent(id)
+      const removed = await tab.actions().removePersonalEvent(id)
       await vi.waitFor(() => expect(shown()).toEqual([]))
       expect(await saved()).toEqual({ queue: [["delete", id, []]], events: [] })
       if (when === "sent after it") await send()
@@ -262,359 +300,191 @@ describe("the student's own events, with an account", () => {
 describe("signing out with the box ticked", () => {
   beforeEach(async () => {
     localStorage.setItem(LEGACY_STORAGE_KEY, "{}")
-    await signIn()
+    await tab.signIn("A")
   })
 
   it("erases the account and what was given to it", async () => {
-    await join()
-    await signOut("erase")
-    expect(session()).toEqual({ account: null, left: "signedOut", lost: 0 })
-    expect(names()).toEqual([])
-    expect(await databases()).toEqual([DATABASE_NAME])
+    await tab.join()
+    const { id } = tab.account()!
+    await tab.signOut()
+    expect(tab.state()).toEqual({
+      account: null,
+      question: null,
+      left: { because: "signedOut", lost: 0, isCleaned: true },
+    })
+    expect(tab.calendars()).toEqual([])
     const left = await readBrowserStorage()
     for (const text of ["L3", "PC", "Réseaux", "one", LEGACY_STORAGE_KEY])
       expect(left).not.toContain(text)
-    expect(localStorage.getItem(ACCOUNT_STORAGE_KEY)).toBeNull()
-    await closeLeft()
-    expect(session()).toEqual({ account: null, left: null, lost: 0 })
-    expect(names()).toEqual([])
-    await addCalendar("two", "M1")
-    await reload()
-    expect(names()).toEqual(["M1"])
-  })
-
-  it("puts back what this browser held, with the edits made meanwhile", async () => {
-    await workspaceActions.saveSubject({ rawTitle: "Réseaux", note: "TP" })
-    await signOut("putBack")
-    await closeLeft()
-    expect(names()).toEqual(["L3"])
-    expect(notes()).toEqual(["TP"])
-    expect(await databases()).toEqual([DATABASE_NAME])
-  })
-
-  it("puts back only what was there before joining", async () => {
-    await join()
-    await workspaceActions.saveSubject({ rawTitle: "Réseaux", note: "TP" })
-    await signOut("putBack")
-    await closeLeft()
-    expect(notes()).toEqual(["PC"])
-  })
-
-  it("is finished by the next page when this one closes in the middle", async () => {
-    await join()
-    const rows = await openAccountDatabase(
-      accountDatabase(),
-      () => {},
-      () => {},
+    await vi.waitFor(() =>
+      expect(localStorage.getItem(ACCOUNT_STORAGE_KEY)).toBeNull(),
     )
-    await createAccountStore(rows, { keeps: "device", queueEdit }).end("erase")
-    rows.close()
-    await reload()
-    expect(names()).toEqual([])
-    expect(readAccountMarker()).toBeNull()
     expect(await databases()).toEqual([DATABASE_NAME])
+    await tab.closeLeft()
+    expect(tab.state().left).toBeNull()
+    expect(tab.calendars()).toEqual([])
+    await tab.addCalendar("two", "M1")
+    await tab.reload()
+    expect(tab.calendars()).toEqual(["M1"])
+    await tab.signIn("A")
+    expect(tab.account()!.id).not.toBe(id)
+  })
+
+  it.each([true, false])(
+    "gives back exactly what was there when it was not joined, our server answers: %s",
+    async (isOnline) => {
+      const before = await readBefore()
+      if (!isOnline) server.session = { status: "unknown" }
+      await tab.signOut()
+      expect(await readBefore()).toEqual(before)
+      expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe("{}")
+      await tab.closeLeft()
+      expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
+      expect(workspace().eventCache.one?.events).toHaveLength(1)
+      expect(await saveNote("After")).not.toBeNull()
+    },
+  )
+
+  it("gives back what the student did not add to the account", async () => {
+    await tab.joinWithoutAdding()
+    expect(await tab.notes()).toEqual([])
+    await saveNote("Of the account")
+    await tab.signOut()
+    await tab.closeLeft()
+    expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
+    expect(await readBrowserStorage()).not.toContain("Of the account")
+  })
+
+  it("gives back what was there when the student cancels the joining", async () => {
+    await tab.joinWithoutAdding()
+    await saveNote("Of the account")
+    await tab.apply({ do: "putBack" })
+    expect(await saveNote("Late")).toBeNull()
+    await tab.account()?.leave()
+    await tab.closeLeft()
+    expect(await tab.notes()).toEqual(["PC"])
   })
 
   it("lets no undo and no late edit into this browser", async () => {
-    const edit = await workspaceActions.saveSubject({
-      rawTitle: "Réseaux",
-      note: "TP",
-    })
-    await signOut("erase")
-    await addCalendar("late", "Late")
-    await closeLeft()
-    await edit?.undo()
-    expect(names()).toEqual([])
+    await tab.join()
+    const edit = await saveNote("TP")
+    await tab.signOut()
+    await tab.addCalendar("late", "Late")
+    await tab.closeLeft()
+    await edit!.undo()
+    expect(tab.calendars()).toEqual([])
+    expect(workspace().failure).toEqual({ reason: "outdated" })
     expect(await readBrowserStorage()).not.toMatch(/Late|PC|TP/)
+  })
+
+  it("refuses an edit made just after the engine erased the account", async () => {
+    await tab.join()
+    await tab.apply({
+      do: "erase",
+      parts: ["records", "queue", "memory", "download", "offers", "setAside"],
+    })
+    expect(await saveNote("Late")).toBeNull()
+    await vi.waitFor(() => expect(tab.state().left?.because).toBe("signedOut"))
   })
 })
 
-describe("another page signs out", () => {
-  /** What the other page does, up to the deletion of the database. */
-  const clearElsewhere = async () => {
-    const database = accountDatabase()
-    const rows = await openAccountDatabase(
-      database,
-      () => {},
-      () => {},
+describe("a sign-out that cannot erase", () => {
+  beforeEach(async () => {
+    localStorage.setItem(LEGACY_STORAGE_KEY, "{}")
+    await tab.signIn("A")
+    await tab.join()
+    await saveNote("Secret")
+  })
+  const refuse = () =>
+    tab.onStep((step) =>
+      step === "open" ? Promise.reject(new Error("Not opened")) : undefined,
     )
-    const other = createAccountStore(rows, { keeps: "device", queueEdit })
-    await other.clear()
-    rows.close()
-    return database
-  }
 
-  it("empties this one when it is told", async () => {
-    await signIn()
-    await clearElsewhere()
-    localStorage.removeItem(ACCOUNT_STORAGE_KEY)
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: ACCOUNT_STORAGE_KEY }),
-    )
-    expect(session()).toEqual({ account: null, left: "signedOut", lost: 0 })
-    await openWorkspace()
-    expect(names()).toEqual([])
+  it.each([
+    ["the database", refuse],
+    ["the storage", () => void blockStorage("removeItem")],
+  ])("of %s empties the page, says so, and goes on later", async (_, block) => {
+    block()
+    await tab.signOut()
+    const left = { because: "signedOut", lost: 0, isCleaned: false }
+    expect(tab.state()).toMatchObject({ account: null, left })
+    expect(await tab.notes()).toEqual([])
+    await tab.closeLeft()
+    expect(tab.state().left).toEqual(left)
+
+    vi.restoreAllMocks()
+    tab.onStep(null)
+    await tab.cleanLeft()
+    expect(tab.state().left).toEqual({ ...left, isCleaned: true })
+    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
+    await tab.closeLeft()
+    expect(tab.state().left).toBeNull()
   })
 
-  it("lets this one write nothing when it was not told", async () => {
-    await signIn()
-    await join()
-    const asleep = storage()
-    const { revision } = await asleep.read([])
-    const database = await clearElsewhere()
-    expect(await asleep.apply([], revision)).toBe("stale")
-    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "TP" })
-    expect(session().left).toBe("signedOut")
-    await openWorkspace()
-    const left = JSON.parse(await readBrowserStorage()) as {
-      databases: [string, number, [string, unknown[]][]][]
-    }
-    const [, , stores] = left.databases.find(([name]) => name === database)!
-    expect(stores.flatMap(([, rows]) => rows)).toEqual([])
+  it("is finished by the next page", async () => {
+    refuse()
+    await tab.signOut()
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    tab.onStep(null)
+    await tab.reload()
+    expect([tab.account(), await tab.notes()]).toEqual([null, []])
+    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
+  })
+
+  it("is not needed when only the other pages cannot be told", async () => {
+    blockStorage("setItem")
+    await tab.signOut()
+    expect(tab.state().left).toMatchObject({ isCleaned: true })
+    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
   })
 })
 
 describe("signed in with the box unticked", () => {
   it("leaves the storage of the browser as it was", async () => {
     const before = await readBrowserStorage()
-    await signIn({ keep: false })
-    expect(names()).toEqual([])
+    await tab.signIn("A", false)
+    expect(tab.calendars()).toEqual([])
     expect(storage().keeps).toBe("nothing")
-    await join()
-    await addCalendar("mine", "M2")
-    await workspaceActions.saveSubject({ rawTitle: "Algo", note: "TP" })
-    workspaceActions.setPreferences({ sidebarOpen: false })
-    expect(names()).toEqual(["M2"])
+    await tab.join()
+    await tab.addCalendar("mine", "M2")
+    await tab.note("Algo", "TP")
+    tab.actions().setPreferences({ sidebarOpen: false })
+    expect(tab.calendars()).toEqual(["M2"])
     expect((await storage().read([])).queue).not.toEqual([])
     expect(await readBrowserStorage()).toBe(before)
-    await signOut("erase")
-    expect(names()).toEqual([])
+    await tab.signOut()
+    expect(tab.calendars()).toEqual([])
+    await tab.closeLeft()
+    expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
     expect(await readBrowserStorage()).toBe(before)
-    await closeLeft()
-    expect(names()).toEqual(["L3"])
-    expect(notes()).toEqual(["PC"])
-    expect(await readBrowserStorage()).toBe(before)
-  })
-})
-
-/** A server where the session belongs to somebody else. */
-const otherAccount = () =>
-  Promise.resolve({
-    status: "error",
-    code: "OTHER_ACCOUNT",
-    retryAfter: null,
-  } as const)
-const none = () =>
-  Promise.resolve({ status: "none", isOffline: false } as const)
-const networkOf = (sync: SyncNetwork["sync"]): SyncNetwork => ({
-  sync,
-  readAccount: none,
-  startAccount: none,
-  matchCalendars: none,
-})
-const syncWith = (sync: SyncNetwork["sync"]) => {
-  const { network, run } = createSender(networkOf(sync), account())
-  return run(() => network.sync({} as never))
-}
-const saveNote = (note: string) =>
-  workspaceActions.saveSubject({ rawTitle: "Réseaux", note })
-const apply = async (...operations: SyncOperation[]) => {
-  const { revision } = await storage().read([])
-  expect(await storage().apply(operations, revision)).toBe("applied")
-}
-/** A browser that refuses `localStorage`, until the end of the test. */
-const blockLocalStorage = () => {
-  for (const name of ["getItem", "setItem", "removeItem"] as const)
-    vi.spyOn(Storage.prototype, name).mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError")
-    })
-}
-
-describe("the session of somebody else", () => {
-  beforeEach(async () => {
-    await signIn({ person: "A" })
-    await join()
-    await saveNote("Of A")
-  })
-
-  it("keeps the data of the first student closed until they are back", async () => {
-    expect(await syncWith(otherAccount)).toMatchObject({
-      code: "OTHER_ACCOUNT",
-    })
-    expect(session()).toEqual({ account: null, left: "otherAccount", lost: 0 })
-    expect(names()).toEqual([])
-    await saveNote("Late")
-    await closeLeft()
-    expect([names(), notes()]).toEqual([[], []])
-
-    await signIn({ person: "B" })
-    expect([names(), notes()]).toEqual([[], []])
-    await join()
-    await addCalendar("two", "Of B")
-    expect((await storage().read("all")).queue).toHaveLength(1)
-
-    await signIn({ person: "A", keep: false })
-    expect([names(), notes()]).toEqual([["L3"], ["Of A"]])
-    expect((await storage().read([])).queue).toMatchObject([
-      { kind: "subject", fields: ["note"] },
-    ])
-    await reload()
-    expect(account().person).toBe("A")
-    await signOut("erase")
-    expect(await readBrowserStorage()).not.toContain("Of A")
-    await signIn({ person: "B" })
-    expect(names()).toEqual(["Of B"])
-    expect((await storage().read([])).queue).toHaveLength(1)
-  })
-
-  it("hides from the first student what the browser held meanwhile", async () => {
-    await account().giveWay()
-    await closeLeft()
-    await addCalendar("two", "Of a visitor")
-    await signIn({ person: "A" })
-    expect(names()).toEqual(["L3"])
-    await signOut("erase")
-    await closeLeft()
-    expect(names()).toEqual(["Of a visitor"])
-  })
-
-  it("is not ended by a sign-out of before that comes late", async () => {
-    const first = account()
-    await first.giveWay()
-    await closeLeft()
-    await signIn({ person: "B" })
-    await join()
-    await saveNote("Of B")
-    expect(await first.leave({ before: "erase" })).toEqual({ status: "left" })
-    expect(notes()).toEqual(["Of B"])
-    expect((await storage().read([])).queue).toHaveLength(1)
-    expect(new Set(await databases())).toEqual(
-      new Set([accountDatabase(), DATABASE_NAME]),
-    )
-    expect(await readBrowserStorage()).not.toContain("Of A")
-  })
-
-  it.each([true, false])(
-    "is not emptied by an answer of before that comes late, kept: %s",
-    async (keep) => {
-      const { promise, resolve } = Promise.withResolvers<void>()
-      const answer = syncWith(() => promise.then(otherAccount))
-      await signIn({ person: "B", keep })
-      await join()
-      await saveNote("Of B")
-      resolve()
-      expect(await answer).toEqual({ status: "none", isOffline: false })
-      await vi.waitFor(() => expect(notes()).toEqual(["Of B"]))
-      expect((await storage().read([])).queue).toHaveLength(1)
-    },
-  )
-
-  it("gives this browser its own data back when nothing was joined", async () => {
-    await signOut("erase")
-    await closeLeft()
-    await addCalendar("two", "M1")
-    await signIn({ person: "A" })
-    await account().giveWay()
-    await closeLeft()
-    expect(names()).toEqual(["M1"])
-  })
-})
-
-describe("a sign-out that cannot erase", () => {
-  beforeEach(async () => {
-    await signIn()
-    await join()
-    await saveNote("Secret")
-  })
-
-  it("empties the page, says so, and can be done again", async () => {
-    blockLocalStorage()
-    const leaving = account()
-    expect(await leaving.leave({ before: "erase" })).toEqual({
-      status: "notCleaned",
-    })
-    expect(session()).toMatchObject({ account: null, left: "signedOut" })
-    expect(notes()).toEqual([])
-    expect(await closeLeft()).toEqual({ status: "notCleaned" })
-    expect(session().left).toBe("signedOut")
-
-    vi.restoreAllMocks()
-    expect(await leaving.leave({ before: "erase" })).toEqual({ status: "left" })
-    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
-    expect(await closeLeft()).toEqual({ status: "left" })
-  })
-
-  it("is finished by the next page", async () => {
-    blockLocalStorage()
-    await signOut("erase")
-    vi.restoreAllMocks()
-    vi.spyOn(console, "error").mockImplementation(() => {})
-    await reload()
-    expect([session().account, notes()]).toEqual([null, []])
-    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
-  })
-
-  it("leaves nothing to read when only the marker cannot be written", async () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("full", "QuotaExceededError")
-    })
-    expect(await signOut("erase")).toEqual({ status: "left" })
-    expect(notes()).toEqual([])
-    vi.restoreAllMocks()
-    await reload()
-    expect(session().account).toBeNull()
-    expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
   })
 })
 
 describe("what this browser held before the account", () => {
   /** An old block that was imported, then changed here. */
   beforeEach(async () => {
-    const math = { rawTitle: "Réseaux", customTitle: null, note: "Old" }
+    const network = { rawTitle: "Réseaux", customTitle: null, note: "Old" }
     localStorage.setItem(
       LEGACY_STORAGE_KEY,
-      JSON.stringify({ subjects: { réseaux: math } }),
+      JSON.stringify({ subjects: { réseaux: network } }),
     )
-    await reload()
-    expect(notes()).toEqual(["Old"])
+    await tab.reload()
+    expect(await tab.notes()).toEqual(["Old"])
     await saveNote("Newer")
   })
 
-  it("is exactly the same after a sign-in that is cancelled", async () => {
-    // A field that is null and one that is not there are the same for a row.
-    const read = async () =>
-      JSON.parse(await readBrowserStorage(), (_, value: unknown) =>
-        value === null ? undefined : value,
-      ) as unknown
-    const before = await read()
-    await signIn()
-    await signOut("putBack")
-    expect(await read()).toEqual(before)
-    await closeLeft()
-    expect(notes()).toEqual(["Newer"])
-    expect(workspace().eventCache.one?.events).toHaveLength(1)
-  })
-
-  it("comes back from the copy that joining set aside", async () => {
-    await signIn()
-    await apply(
-      { do: "setAside", savedAt: new Date().toISOString() },
-      { do: "erase", parts: ["records", "queue", "offers"] },
-      { do: "remember", memory: JOINED },
-    )
-    await saveNote("Of the account")
-    await apply({ do: "putBack" })
-    await signOut("putBack")
-    await closeLeft()
-    expect([names(), notes()]).toEqual([["L3"], ["Newer"]])
-    expect(workspace().eventCache.one?.events).toHaveLength(1)
+  it("is not imported once more after a sign-in that is cancelled", async () => {
+    await tab.signIn("A")
+    await tab.signOut()
+    await tab.closeLeft()
+    expect(await tab.notes()).toEqual(["Newer"])
   })
 
   it("keeps the last classes of a calendar that the server no longer has", async () => {
     const miss = (token: string, day: number) =>
-      workspaceActions.applySyncResults([], `2026-12-${day}T08:00:00.000Z`, [
-        token,
-      ])
+      tab
+        .actions()
+        .applySyncResults([], `2026-12-${day}T08:00:00.000Z`, [token])
     const isWhole = () =>
       vi.waitFor(() => {
         expect(workspace().calendars).toMatchObject([
@@ -623,85 +493,75 @@ describe("what this browser held before the account", () => {
         expect(workspace().eventCache.new?.events).toHaveLength(1)
       })
     await miss("one", 15)
-    await workspaceActions.replaceCalendar(workspace().calendars[0]!, {
+    await tab.actions().replaceCalendar(workspace().calendars[0]!, {
       token: "new",
       name: "L3",
     })
     await miss("new", 16)
     await isWhole()
-    await signIn()
+    await tab.signIn("A")
     await isWhole()
-    await signOut("putBack")
-    await closeLeft()
+    await tab.signOut()
+    await tab.closeLeft()
     await isWhole()
-    expect(await readBrowserStorage()).toContain('"ofReplaced":true')
   })
 
-  it("comes back with the edits of an account that stayed in memory", async () => {
-    const setItem = vi
-      .spyOn(Storage.prototype, "setItem")
-      .mockImplementation(() => {
-        throw new DOMException("blocked", "SecurityError")
-      })
-    await signIn()
-    setItem.mockRestore()
-    expect(storage().keeps).toBe("blocked")
-    await saveNote("Changed")
-    await signOut("putBack")
-    await closeLeft()
-    expect([names(), notes()]).toEqual([["L3"], ["Changed"]])
-    await reload()
-    expect(notes()).toEqual(["Changed"])
+  it("is changed by the next account only when it was added", async () => {
+    await tab.signIn("A")
+    await tab.joinWithoutAdding()
+    await saveNote("Of A")
+    await tab.signOut()
+    await tab.signIn("B")
+    expect(await tab.notes()).toEqual(["Newer"])
+    await tab.join()
+    await tab.signOut()
+    await tab.closeLeft()
+    expect(await readBrowserStorage()).not.toMatch(/Of A|Newer|Old/)
   })
 
-  it("cannot be put back any more after 30 days, from any copy", async () => {
-    const savedAt = new Date(Date.now() - 31 * 86_400_000).toISOString()
-    await signIn()
-    await apply(
-      { do: "setAside", savedAt },
-      { do: "erase", parts: ["records", "queue", "offers"] },
-      { do: "remember", memory: JOINED },
-    )
-    updateAccountMarker(({ account: kept }) => ({
-      account: { ...kept!, since: savedAt },
-    }))
-    await reload()
-    expect((await storage().read([])).setAside).toBeNull()
-    expect(await readBrowserStorage()).not.toMatch(/Newer|Old|L3/)
-    await signOut("putBack")
-    await closeLeft()
-    expect([names(), notes()]).toEqual([[], []])
+  it("cannot come back after 30 days", async () => {
+    await tab.signIn("A")
+    await tab.joinWithoutAdding()
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + LATE })
+    await tab.reload()
+    expect(JSON.stringify(await readBefore())).not.toMatch(/Newer|Old|L3/)
+    expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull()
   })
-})
 
-describe("an edit of the screens, at the moment of a sign-out", () => {
-  it("is refused once the engine erased the account", async () => {
-    await signIn()
-    await join()
-    await apply({
-      do: "erase",
-      parts: ["records", "queue", "memory", "download", "offers", "setAside"],
+  it("is in memory when the browser has no database, and comes back", async () => {
+    await tab.close()
+    const open = vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("blocked", "InvalidStateError")
     })
-    expect(await saveNote("Late")).toBeNull()
-    expect(session().left).toBe("signedOut")
+    tab = await openTab()
+    expect(await tab.notes()).toEqual(["Old"])
+    await tab.signIn("A")
+    expect(storage().keeps).toBe("blocked")
+    expect(await tab.notes()).toEqual(["Old"])
+    await tab.signOut()
+    await tab.closeLeft()
+    expect(await tab.notes()).toEqual(["Old"])
+    open.mockRestore()
   })
 })
 
 describe("a mark on a class that no account can know", () => {
   const long = makeEventData({ uid: "é".repeat(290), title: "Algo" })
   const mark = async () => {
-    const [calendar] = workspace().calendars
-    return workspaceActions.setEventExamStatus(
-      { ...long, calendarId: calendar!.id },
-      true,
-      "occurrence",
-    )
+    await vi.waitFor(() => expect(tab.calendars()).toContain("M1"))
+    const calendar = workspace().calendars.find(({ name }) => name === "M1")
+    return tab
+      .actions()
+      .setEventExamStatus(
+        { ...long, calendarId: calendar!.id },
+        true,
+        "occurrence",
+      )
   }
   const notInAccount = async () =>
     getNotInAccount((await storage().read([])).queue)
   beforeEach(async () => {
-    await signIn()
-    await workspaceActions.addCalendar(
+    await tab.actions().addCalendar(
       { token: "long", name: "M1" },
       {
         result: makeSynced("long", "M1", [long]),
@@ -711,7 +571,8 @@ describe("a mark on a class that no account can know", () => {
   })
 
   it("counts among what a sign-out would lose, and says so when saved", async () => {
-    await join()
+    await tab.signIn("A")
+    await tab.join()
     const edit = await mark()
     expect(edit).not.toBeNull()
     expect(workspace().keptHere).not.toBeNull()
@@ -724,10 +585,25 @@ describe("a mark on a class that no account can know", () => {
     expect((await notInAccount()).count).toBe(0)
   })
 
+  it("stays when a download takes the place of what the account holds", async () => {
+    await tab.signIn("A")
+    await tab.join()
+    await mark()
+    const { records } = await storage().read("all")
+    await tab.apply(
+      { do: "erase", parts: ["records"] },
+      ...records.map((record) => ({ do: "put" as const, ...record })),
+    )
+    expect(await notInAccount()).toMatchObject({ count: 1 })
+    await tab.reload()
+    expect(workspace().classMarks).toMatchObject([{ exam: "forced" }])
+  })
+
   it("counts too when it was there before joining", async () => {
     await mark()
+    await tab.signIn("A")
     expect((await notInAccount()).count).toBe(0)
-    await join()
+    await tab.join()
     expect((await notInAccount()).count).toBe(1)
   })
 })
@@ -736,28 +612,30 @@ describe("an event with a task, removed then put back", () => {
   it.each([true, false])(
     "are both in the account under new ids, kept: %s",
     async (keep) => {
-      await signIn({ keep })
-      await join()
+      await tab.signIn("A", keep)
+      await tab.join()
       const time = {
         startsAt: new Date("2026-12-14T08:30:00.000Z"),
         endsAt: new Date("2026-12-14T09:00:00.000Z"),
       }
-      const event = await workspaceActions.addPersonalEvent({
+      const event = await tab.actions().addPersonalEvent({
         title: "Dentiste",
         color: "#E91E63",
         time,
         location: null,
         description: null,
       })
-      const task = await workspaceActions.addTask(
-        { ...makeEventData(), personalId: event!.value },
-        "Carte vitale",
-      )
+      const task = await tab
+        .actions()
+        .addTask(
+          { ...makeEventData(), personalId: event!.value },
+          "Carte vitale",
+        )
       expect(task).not.toBeNull()
       const { queue } = await storage().read([])
-      await apply({ do: "unqueue", ids: queue.map(({ id }) => id) })
+      await tab.apply({ do: "unqueue", ids: queue.map(({ id }) => id) })
 
-      const removed = await workspaceActions.removePersonalEvent(event!.value)
+      const removed = await tab.actions().removePersonalEvent(event!.value)
       await removed!.undo()
       const { records, queue: waiting } = await storage().read("all")
       const back = records.find(({ kind }) => kind === "personalEvent")!

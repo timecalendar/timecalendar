@@ -47,6 +47,7 @@ export function createSender(
       startAccount: guard(network.startAccount),
       matchCalendars: guard(network.matchCalendars),
     },
+    // Once all is sent, a page that keeps nothing can show the kept account.
     run: (work) =>
       withLock(LOCK, PATIENCE_MS, async (isMine) => {
         isSending = isMine
@@ -54,6 +55,7 @@ export function createSender(
           return await work()
         } finally {
           isSending = () => true
+          void account.check()
         }
       }),
   }

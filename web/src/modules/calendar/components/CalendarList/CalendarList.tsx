@@ -8,7 +8,12 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { countTasksLeftBy } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import {
+  tieActions,
+  useWorkspaceStore,
+  type WorkspaceActions,
+  workspaceActions,
+} from "../../store/calendarStore"
 import { CalendarChangedError } from "../../store/workspaceEdits"
 import type { SavedCalendar } from "../../types"
 import { MissingCalendarNoticeUI } from "../MissingCalendar/MissingCalendarNoticeUI"
@@ -25,10 +30,11 @@ export type CalendarListProps = {
   onAddAgain: (calendar: SavedCalendar) => void
 }
 
-type PendingAction =
-  | { type: "rename"; calendar: SavedCalendar }
-  | { type: "recolor"; calendar: SavedCalendar }
-  | { type: "remove"; calendar: SavedCalendar }
+type PendingAction = {
+  type: "rename" | "recolor" | "remove"
+  calendar: SavedCalendar
+  actions: WorkspaceActions
+}
 
 type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
 
@@ -51,6 +57,9 @@ export function CalendarList({
       ? calendars.find(({ id }) => id === pending.calendar.id)
       : undefined
 
+  const ask = (type: PendingAction["type"], calendar: SavedCalendar) =>
+    setPending({ type, calendar, actions: tieActions() })
+
   const closeMenu = () => setMenu(null)
   const fromMenu = (run: (calendar: SavedCalendar) => void) => () => {
     if (menu) run(menu.calendar)
@@ -69,7 +78,7 @@ export function CalendarList({
         personalEvents,
       ),
     })
-    setPending({ type: "remove", calendar })
+    ask("remove", calendar)
   }
 
   const addAgain = (calendar: SavedCalendar) => {
@@ -85,7 +94,7 @@ export function CalendarList({
     if (pending?.type !== "remove") return
     const { id, name, token } = pending.calendar
     try {
-      if (await workspaceActions.removeCalendar(id, token))
+      if (await pending.actions.removeCalendar(id, token))
         toast.success(savedMessage(t("calendarList.removed", { name })))
     } catch (error) {
       if (!(error instanceof CalendarChangedError)) throw error
@@ -95,12 +104,12 @@ export function CalendarList({
 
   const hideInstead = (id: string) => {
     setPending(null)
-    void workspaceActions.toggleCalendar(id)
+    void pending?.actions.toggleCalendar(id)
   }
 
   const saveName = async (id: string, name: string) => {
     setPending(null)
-    if (await workspaceActions.renameCalendar(id, name))
+    if (await pending?.actions.renameCalendar(id, name))
       // The server has the new name too: it lasts, whatever this browser can do.
       toast.success(t("calendarList.renamed", { name }))
   }
@@ -150,17 +159,14 @@ export function CalendarList({
         anchor={menu?.anchor ?? null}
         open={menu !== null}
         onClose={closeMenu}
-        onRename={fromMenu((calendar) =>
-          setPending({ type: "rename", calendar }),
-        )}
-        onRecolor={fromMenu((calendar) =>
-          setPending({ type: "recolor", calendar }),
-        )}
+        onRename={fromMenu((calendar) => ask("rename", calendar))}
+        onRecolor={fromMenu((calendar) => ask("recolor", calendar))}
         onRemove={fromMenu(askToRemove)}
       />
 
       <RenameCalendarSheet
         calendar={pending?.type === "rename" ? pending.calendar : null}
+        isRefused={() => pending?.actions.refuseWhenOutdated() ?? false}
         onClose={() => setPending(null)}
         onRenamed={(id, name) => void saveName(id, name)}
       />
@@ -174,7 +180,7 @@ export function CalendarList({
         }
         onClose={() => setPending(null)}
         onChange={(id, color) =>
-          void workspaceActions.recolorCalendar(id, color)
+          void pending?.actions.recolorCalendar(id, color)
         }
       />
 

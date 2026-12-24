@@ -3,7 +3,6 @@ import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
-import { refuseWhenOutdated } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"
 
@@ -15,6 +14,8 @@ const renameErrorMessage = (error: unknown, t: TFunction<"calendar">) =>
 export type RenameCalendarSheetProps = {
   /** The calendar to rename; null while the sheet is closed. */
   calendar: SavedCalendar | null
+  /** Says so, before the server has a name that this page cannot save. */
+  isRefused: () => boolean
   onClose: () => void
   onRenamed: (id: string, name: string) => void
 }
@@ -22,6 +23,7 @@ export type RenameCalendarSheetProps = {
 /** Renames a saved calendar on the backend before persisting the server name locally. */
 export function RenameCalendarSheet({
   calendar,
+  isRefused,
   onClose,
   onRenamed,
 }: RenameCalendarSheetProps) {
@@ -72,7 +74,7 @@ export function RenameCalendarSheet({
           error={error}
           onSubmit={({ name }) => {
             if (submitting.current || mutation.isPending) return
-            if (refuseWhenOutdated()) return
+            if (isRefused()) return
             submitting.current = true
             mutation.mutate(
               { token: calendar.token, name },
