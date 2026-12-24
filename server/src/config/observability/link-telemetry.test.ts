@@ -96,7 +96,7 @@ describe("telemetry of a student's link", () => {
       "success",
       // The connection to a closed port fails: most systems refuse it, some
       // let it time out.
-      expect.stringMatching(/^(unknown|timeout)$/),
+      expect.stringMatching(/^(connection_refused|timeout)$/),
       "refused",
       "refused",
       "dns_permanent",
