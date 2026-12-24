@@ -1,5 +1,4 @@
 import type { ExamMark } from "@timecalendar/client-core/classes"
-import { followCutItems, movedItem } from "./cutItems"
 import {
   parseLegacyBlock,
   readLegacyBlock,
@@ -14,7 +13,7 @@ import {
   MAX_CALENDARS,
 } from "./workspaceDefaults"
 import { newId, nextPosition } from "./workspaceEdits"
-import { classMarkKey, type CalendarRow, type ItemTable } from "./workspaceRows"
+import { classMarkOf, type CalendarRow, type ItemTable } from "./workspaceRows"
 import { isInFuture } from "./workspaceView"
 import type { ItemChange, WorkspaceTransaction } from "./workspaceWriter"
 
@@ -223,15 +222,13 @@ async function importSubjects(
   unread: string[],
 ) {
   const imported = { ...last.subjects }
-  for (const [oldKey, subject] of Object.entries(subjects)) {
-    const previous = last.subjects[oldKey]
+  for (const [key, subject] of Object.entries(subjects)) {
+    const previous = last.subjects[key]
     const changed = changedFields(previous ?? {}, subject)
-    imported[oldKey] = nextBase(previous, subject)
+    imported[key] = nextBase(previous, subject)
     const { damaged } = subject
     if (Object.keys(changed).length + damaged.length === 0) continue
-    const { key } = await movedItem(tx, "subjects", { key: oldKey })
     for (const field of damaged) unread.push(fieldId("subjects", key, field))
-    if (key !== oldKey) delete changed.rawTitle
     await tx.set("subjects", key, changed, { key })
   }
 
@@ -239,9 +236,8 @@ async function importSubjects(
     examOverrides.forcedSubjects,
     examOverrides.dismissedSubjects,
   )
-  for (const [oldKey, exam] of Object.entries(exams)) {
-    if (last.subjectExams[oldKey] === exam) continue
-    const { key } = await movedItem(tx, "subjects", { key: oldKey })
+  for (const [key, exam] of Object.entries(exams)) {
+    if (last.subjectExams[key] === exam) continue
     await tx.set("subjects", key, { exam }, { key })
   }
   return {
@@ -258,9 +254,8 @@ async function importMarks(
   const marks = examsOf(examOverrides.forcedUids, examOverrides.dismissedUids)
   for (const [uid, exam] of Object.entries(marks)) {
     if (last[uid] === exam) continue
-    const mark = { key: classMarkKey(uid), uid }
-    const { key } = await movedItem(tx, "classMarks", mark)
-    await tx.set("classMarks", key, { exam }, mark)
+    const mark = classMarkOf(uid)
+    await tx.set("classMarks", mark.key, { exam }, mark)
   }
   return { ...last, ...marks }
 }
@@ -301,8 +296,6 @@ export async function importLegacyBlock(
   )
   if (saved && isSameImport(saved, imported))
     return { raw, importId: saved.id, isWaiting }
-  // A cut title or id can come after the whole one.
-  await followCutItems(tx)
   return { raw, importId: saveImport(tx, imported), isWaiting }
 }
 

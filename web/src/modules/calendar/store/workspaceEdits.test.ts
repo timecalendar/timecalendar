@@ -215,20 +215,6 @@ describe("exam marks", () => {
       dismissedSubjects: ["réseaux"],
     })
   })
-
-  it("tells apart two ids that only differ after 299 characters", async () => {
-    const ids = ["-a", "-b"].map((end) => `${"9".repeat(299)}${end}`)
-    await workspaceActions.markExamByUid(ids[0]!)
-    await workspaceActions.markExamByUid(` ${ids[1]} `)
-    await workspaceActions.clearExamByUid(ids[1]!)
-    expect(state().examOverrides).toEqual({ ...NONE, forcedUids: [ids[0]] })
-  })
-
-  it("marks a class whose id is too long for an account", async () => {
-    const uid = "é".repeat(400)
-    await workspaceActions.markExamByUid(uid)
-    expect(state().examOverrides.forcedUids).toEqual([uid])
-  })
 })
 
 describe("subjects", () => {

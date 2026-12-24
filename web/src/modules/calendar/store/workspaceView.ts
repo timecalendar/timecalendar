@@ -47,11 +47,8 @@ export const toExamOverrides = (
   subjects: readonly SubjectRow[],
   marks: readonly ClassMarkRow[],
 ): ExamOverridesSet => ({
-  // Compared with ids that are trimmed too, whatever version saved the mark.
-  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid.trim()),
-  dismissedUids: marks
-    .filter((m) => m.exam === "dismissed")
-    .map((m) => m.uid.trim()),
+  forcedUids: marks.filter((m) => m.exam === "forced").map((m) => m.uid),
+  dismissedUids: marks.filter((m) => m.exam === "dismissed").map((m) => m.uid),
   forcedSubjects: subjects.filter((s) => s.exam === "forced").map((s) => s.key),
   dismissedSubjects: subjects
     .filter((s) => s.exam === "dismissed")

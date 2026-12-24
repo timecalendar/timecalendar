@@ -51,7 +51,7 @@ const FUSE_OPTIONS: IFuseOptions<SearchableEvent> = {
  */
 const SCORE_TIER = 0.1
 
-// The subject, not the title on screen: two long titles can look the same.
+// The whole title, not the one on screen: two long titles can look the same.
 const courseKey = (event: SearchableEvent) =>
   normalizeSubjectKey(event.originalTitle ?? event.title)
 

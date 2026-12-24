@@ -1,12 +1,12 @@
-const CUT_ID_MAX_LENGTH = 300
+const SAVED_ID_MAX_LENGTH = 300
 
 /**
- * An id as it was saved until ids were kept whole. It only serves to find the
- * exam marks of then (`cutItems.ts`): several classes can share it.
+ * The id of a class as an exam mark keeps it: the version before saved it so,
+ * and an old tab still does. A timetable has the whole id.
  */
 export const cutClassId = (id: string) => {
   const trimmed = id.trim()
-  return trimmed.length > CUT_ID_MAX_LENGTH
-    ? `${trimmed.slice(0, CUT_ID_MAX_LENGTH - 1)}…`
+  return trimmed.length > SAVED_ID_MAX_LENGTH
+    ? `${trimmed.slice(0, SAVED_ID_MAX_LENGTH - 1)}…`
     : trimmed
 }

@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
+import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { ExamScope } from "../../store/workspaceEdits"
@@ -10,7 +11,7 @@ import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
 import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
-import { collectUpcomingExams, subjectKeyOf } from "./upcomingExams"
+import { collectUpcomingExams } from "./upcomingExams"
 import { useTranslation } from "react-i18next"
 
 export type UpcomingExamsPanelProps = {
@@ -39,7 +40,7 @@ export function UpcomingExamsPanel({
   if (upcoming.length === 0 && dismissed.length === 0) return null
 
   const countOf = (event: WorkspaceEvent) =>
-    subjectCounts.get(subjectKeyOf(event)) ?? 0
+    subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
   const scopeTarget = scopeTargetKey
     ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
     : null

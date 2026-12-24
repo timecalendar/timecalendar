@@ -52,13 +52,16 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A write reads first, then sends all its changes at once: a page that closes
   saves all of it or nothing. When the storage is full, the whole write is tried
   again without the timetables, which the server can send again.
-- The version before cut titles and class ids at 300 characters. Rows use whole
-  ones, and `cutItems.ts` gives a cut one to the only whole one that it fits,
-  also when an edit comes from a screen that still shows the cut one.
+- The version before cut titles and class ids at 300 characters. Timetables now
+  hold them whole, and the rows of subjects and class marks keep the cut text,
+  so that the old block, an old tab, an undo and an open editor all reach the
+  same row. Find a subject with `subjectKeyOf` (`business/longTitles.ts`), never
+  with `normalizeSubjectKey` alone, and a mark with `classMarkOf`. As before,
+  two titles or two ids with the same first 299 characters share their edits.
 - A class mark is keyed by `getIdOnlyMarkKey` of
   `@timecalendar/client-core/classes`, with the id of the class next to it. An
   id that an account cannot use, such as one above 512 bytes, has a key of this
-  browser only (`classMarkKey`).
+  browser only.
 
 ## Getting started
 

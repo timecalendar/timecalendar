@@ -107,12 +107,6 @@ describe("the calendar follows the shared rules", () => {
     const long = "Droit ".repeat(50)
     expect(typeOf(`${long}Jury`)).toBe("exam")
     expect(typeOf(`Jury ${long}`)).toBe("exam")
-    const subjects = collectDistinctSubjects(
-      [feedEvent({ title: `${long}Jury` }), feedEvent({ title: `${long}TD` })],
-      {},
-      EMPTY_WORKSPACE.examOverrides,
-    )
-    expect(subjects.map((subject) => subject.occurrences)).toEqual([1, 1])
   })
 
   // The website has no personal event, and its parser drops untitled ones.

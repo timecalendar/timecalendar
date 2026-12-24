@@ -3,10 +3,8 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
-import {
-  normalizeSubjectKey,
-  type SubjectKey,
-} from "@timecalendar/client-core/subjects"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import { cutTitle, subjectKeyOf } from "../business/longTitles"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -21,17 +19,12 @@ import type {
   SyncedCalendar,
   WorkspaceEvent,
 } from "../types"
-import { followCutItems, wholeItem } from "./cutItems"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
   pickCalendarColor,
 } from "./workspaceDefaults"
-import {
-  classMarkKey,
-  type CalendarRow,
-  type SubjectRow,
-} from "./workspaceRows"
+import { classMarkOf, type CalendarRow, type SubjectRow } from "./workspaceRows"
 import { isLater, toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -77,7 +70,6 @@ export const applySyncResults =
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
     }
-    await followCutItems(tx)
   }
 
 /**
@@ -154,10 +146,7 @@ const setExamOfClass = async (
   uid: string,
   exam: ExamMark | null,
 ) => {
-  const mark = await wholeItem(tx, "classMarks", {
-    key: classMarkKey(uid),
-    uid,
-  })
+  const mark = classMarkOf(uid)
   // There is nothing to clear on a class that was never marked.
   const created = exam === null ? undefined : mark
   await tx.set("classMarks", mark.key, { exam }, created)
@@ -177,7 +166,7 @@ export type SaveSubjectInput = SubjectChanges & {
 export const saveSubject =
   ({ rawTitle, key: savedKey, examRule, ...changes }: SaveSubjectInput) =>
   async (tx: WorkspaceTransaction): Promise<void> => {
-    const key = savedKey ?? normalizeSubjectKey(rawTitle)
+    const key = savedKey ?? subjectKeyOf(rawTitle)
     if (!key) return
     const rule = buildSubjectRule({ rawTitle, ...changes })
     const fields: Partial<SubjectRow> = {
@@ -187,9 +176,8 @@ export const saveSubject =
       ...("note" in changes ? { note: rule?.note ?? null } : {}),
       ...(examRule ? { exam: examRule === "auto" ? null : examRule } : {}),
     }
-    const subject = { key, rawTitle: rawTitle.trim() }
-    const whole = await wholeItem(tx, "subjects", subject)
-    await tx.set("subjects", whole.key, fields, whole)
+    const created = { key, rawTitle: cutTitle(rawTitle) }
+    await tx.set("subjects", key, fields, created)
   }
 
 const EMPTY_SUBJECT = {
@@ -210,8 +198,7 @@ const emptySubject = async (tx: WorkspaceTransaction, row: SubjectRow) => {
 export const resetSubject =
   (key: SubjectKey): WorkspaceWork<void> =>
   async (tx) => {
-    const whole = await wholeItem(tx, "subjects", { key })
-    const row = await tx.get("subjects", whole.key)
+    const row = await tx.get("subjects", key)
     if (row) await emptySubject(tx, row)
   }
 
@@ -235,16 +222,16 @@ export type ExamEvent = Pick<
 export const setEventExamStatus =
   (event: ExamEvent, isExam: boolean, scope: ExamScope): WorkspaceWork<void> =>
   async (tx) => {
-    const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
-    const whole = await wholeItem(tx, "subjects", { key, rawTitle })
+    const rawTitle = cutTitle(event.originalTitle ?? event.title)
+    const key = subjectKeyOf(rawTitle)
     if (scope === "subject" && key) {
       // An explicit mark: sibling sessions may not share this one's detection.
-      await tx.set("subjects", whole.key, { exam: examMark(isExam) }, whole)
+      const created = { key, rawTitle }
+      await tx.set("subjects", key, { exam: examMark(isExam) }, created)
       await setExamOfClass(tx, event.uid, null)
       return
     }
-    const subject = await tx.get("subjects", whole.key)
+    const subject = await tx.get("subjects", key)
     const wanted = examMark(isExam)
     const otherwise =
       subject?.exam ?? examMark(event.examResolution?.autoDetected ?? false)

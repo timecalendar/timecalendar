@@ -2,6 +2,7 @@ import {
   getIdOnlyMarkKey,
   type ExamMark,
 } from "@timecalendar/client-core/classes"
+import { cutClassId } from "../business/classId"
 import type { CalendarEventData } from "../types"
 
 // The rows of the browser's own database: one row per item. In an item, a
@@ -23,8 +24,12 @@ export type CalendarRow = {
 }
 
 export type SubjectRow = {
-  /** The subject key, stored as it was computed and never normalised again. */
+  /**
+   * The key that `subjectKeyOf` gave to the title, never normalised again. Two
+   * titles with the same first 299 characters share it.
+   */
   key: string
+  /** Cut at 300 characters (`cutTitle`). */
   rawTitle?: string
   title?: string | null
   color?: string | null
@@ -32,20 +37,13 @@ export type SubjectRow = {
   note?: string | null
   /** On every class of the subject. */
   exam?: ExamMark | null
-  /** The key this subject had while long titles were cut (`cutItems.ts`). */
-  cutKey?: string
 }
 
 export type ClassMarkRow = {
   key: string
-  /**
-   * The id of the class as the school gives it. In a mark that comes from the
-   * old block it may be trimmed, and cut at 300 characters.
-   */
+  /** The id of the class, cut at 300 characters (`cutClassId`). */
   uid: string
   exam?: ExamMark | null
-  /** The key this mark had while long ids were cut (`cutItems.ts`). */
-  cutKey?: string
 }
 
 /**
@@ -88,9 +86,11 @@ export const keyOf = (table: WorkspaceTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
 
 /**
- * The key of a mark known by the id of its class alone, which is the one an
- * account gives it. An id that an account cannot use, for example a longer one,
- * keeps a key of this browser, so that the student does not lose the mark.
+ * The mark of a class known by its id alone, whole or cut. Its key is the one
+ * that an account gives it. An id that an account cannot use, for example one
+ * above 512 bytes, keeps a key of this browser, so that the mark is not lost.
  */
-export const classMarkKey = (uid: string): string =>
-  getIdOnlyMarkKey(uid) ?? `id:${uid.trim()}`
+export const classMarkOf = (classId: string): ClassMarkRow => {
+  const uid = cutClassId(classId)
+  return { key: getIdOnlyMarkKey(uid) ?? `id:${uid}`, uid }
+}

@@ -4,13 +4,11 @@ import {
   resolveExamStatus,
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
-import {
-  normalizeSubjectKey,
-  type SubjectKey,
-} from "@timecalendar/client-core/subjects"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { CALENDAR_COLORS } from "../store/workspaceDefaults"
 import type { CalendarEventData, SavedCalendar, WorkspaceEvent } from "../types"
-import { cutTitle } from "./longTitles"
+import { cutClassId } from "./classId"
+import { cutTitle, subjectKeyOf } from "./longTitles"
 import {
   formatSubjectDisplayTitle,
   type DistinctSubject,
@@ -32,15 +30,16 @@ export function applyWorkspaceOverrides(
   const lookup = toExamOverridesLookup(examOverrides)
   return events.map((event) => {
     const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const key = subjectKeyOf(rawTitle)
     const rule = key ? subjects[key] : undefined
     const displayTitle = formatSubjectDisplayTitle(cutTitle(rawTitle), rule)
     const resolution = resolveExamStatus(
       {
-        uid: event.uid.trim(),
+        // It looks both up in what the student saved, which is cut.
+        uid: cutClassId(event.uid),
+        originalTitle: cutTitle(rawTitle),
         type: event.type,
         title: rule?.customTitle ?? rawTitle,
-        originalTitle: rawTitle,
         tags: event.tags.map((tag) => tag.name),
       },
       lookup,
@@ -78,7 +77,7 @@ export function collectDistinctSubjects(
   >()
   for (const event of rawEvents) {
     const rawTitle = event.originalTitle ?? event.title
-    const key = normalizeSubjectKey(rawTitle)
+    const key = subjectKeyOf(rawTitle)
     if (!key) continue
     const existing = byKey.get(key)
     if (existing) {

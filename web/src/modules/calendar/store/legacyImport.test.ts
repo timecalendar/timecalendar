@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import {
   applyWorkspaceOverrides,
   mergeVisibleEvents,
 } from "../business/workspaceEvents"
-import { makeEventData, makeSynced } from "../testing/workspace"
+import { makeEventData } from "../testing/workspace"
 import { syncCalendarsInput } from "../data/calendarSchemas"
 import type { WorkspaceEvent, WorkspaceState } from "../types"
 import {
@@ -494,59 +493,6 @@ describe("a refresh made by the old version", () => {
   })
 })
 
-describe("exam marks saved while long ids were cut", () => {
-  const start = "9".repeat(299)
-  const cut = `${start}…`
-  const [first, second] = [`${start}-a`, `${start}-b`]
-  const old = { ...block, examOverrides: { forcedUids: [cut] } }
-  const refresh = (uids: string[], minute = 0) =>
-    workspaceActions.applySyncResults(
-      [
-        makeSynced(
-          "token-one",
-          "L3",
-          uids.map((uid) => makeEventData({ uid })),
-        ),
-      ],
-      `2026-12-12T10:0${minute}:00.000Z`,
-    )
-  const types = () => events().map((event) => event.type)
-
-  it("follow the only class that matches", async () => {
-    await oldTabSaves(old)
-    await open()
-    await refresh([first])
-    expect(types()).toEqual(["exam"])
-    // It is now a mark of this class only.
-    await refresh([first, second], 1)
-    expect(types()).toEqual(["exam", "cm"])
-    // And it still receives what an old tab changes.
-    await oldTabSaves({ ...old, examOverrides: { dismissedUids: [cut] } })
-    expect(state().examOverrides).toMatchObject({
-      forcedUids: [],
-      dismissedUids: [first],
-    })
-  })
-
-  it("apply to none, and are kept, when two classes match", async () => {
-    await oldTabSaves(old)
-    await open()
-    await refresh([first, second])
-    expect(types()).toEqual(["cm", "cm"])
-    expect(state().examOverrides.forcedUids).toEqual([cut])
-    await refresh([second], 1)
-    expect(types()).toEqual(["exam"])
-  })
-
-  it("are found when they come from an old tab after the whole ids", async () => {
-    await oldTabSaves({ ...block, examOverrides: {} })
-    await open()
-    await refresh([first])
-    await oldTabSaves(old)
-    expect(types()).toEqual(["exam"])
-  })
-})
-
 describe("view preferences", () => {
   it("start from the block, then live on their own", async () => {
     localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(block))
@@ -558,94 +504,5 @@ describe("view preferences", () => {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, "{oops")
     await open()
     expect(state().preferences).toEqual(EMPTY_WORKSPACE.preferences)
-  })
-})
-
-describe("a subject saved under a cut title", () => {
-  const start = "Groupe ".repeat(50)
-  const [first, second] = [`${start}A`, `${start}B`]
-  const cut = `${start.slice(0, 299)}…`
-  const cutKey = normalizeSubjectKey(cut)
-  const rule = { rawTitle: cut, customTitle: "Court", customColor: "#2E7D32" }
-  const refresh = (titles: string[], minute = 0) =>
-    workspaceActions.applySyncResults(
-      [
-        makeSynced(
-          "token-one",
-          "L3",
-          titles.map((title, i) => makeEventData({ uid: `ev-${i}`, title })),
-        ),
-      ],
-      `2026-12-12T10:0${minute}:00.000Z`,
-    )
-  const saved = {
-    ...block,
-    eventCache: {
-      "token-one": {
-        syncedAt: "2026-12-11T10:00:00.000Z",
-        events: [makeEventData({ title: cut })],
-      },
-    },
-    subjects: { [cutKey]: rule },
-    examOverrides: { forcedSubjects: [cutKey] },
-  }
-
-  beforeEach(async () => {
-    localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(saved))
-    await open()
-  })
-
-  it("applies until the whole title is known, then follows it", async () => {
-    expect(events()[0]).toMatchObject({ title: "Court", type: "exam" })
-    await refresh([first])
-    expect(events()[0]).toMatchObject({
-      title: "Court",
-      originalTitle: first,
-      color: "#2E7D32",
-      type: "exam",
-    })
-    expect(Object.keys(state().subjects)).toEqual([normalizeSubjectKey(first)])
-  })
-
-  it("still receives what an old tab changes", async () => {
-    await refresh([first])
-    await oldTabSaves({
-      ...saved,
-      subjects: { [cutKey]: { ...rule, customTitle: "Plus court" } },
-    })
-    expect(events()[0]).toMatchObject({ title: "Plus court" })
-    expect(Object.keys(state().subjects)).toHaveLength(1)
-  })
-
-  it("does not bring back a field cleared since", async () => {
-    await workspaceActions.saveSubject({ rawTitle: first, customTitle: "Neuf" })
-    await workspaceActions.resetSubject(normalizeSubjectKey(first))
-    await refresh([first])
-    // The colour was never set under the whole title.
-    expect(state().subjects).toEqual({
-      [normalizeSubjectKey(first)]: { rawTitle: first, customColor: "#2E7D32" },
-    })
-  })
-
-  it("follows at once when it comes after the whole title", async () => {
-    await oldTabSaves({ ...saved, subjects: {}, examOverrides: {} })
-    await workspaceActions.resetAllSubjects()
-    await refresh([first])
-    const note = { rawTitle: cut, note: "PC" }
-    await oldTabSaves({ ...saved, subjects: { [cutKey]: note } })
-    expect(events()[0]).toMatchObject({ subjectNote: "PC" })
-  })
-
-  it("applies to nothing, and is kept, when two titles match", async () => {
-    await refresh([first, second])
-    expect(events()).toMatchObject([
-      { title: cut, isCustomized: false, type: "cm" },
-      { title: cut, isCustomized: false, type: "cm" },
-    ])
-    expect(state().subjects).toEqual({ [cutKey]: rule })
-    expect(state().examOverrides.forcedSubjects).toEqual([cutKey])
-    // One of the two is over: the other one is then the only match.
-    await refresh([second], 1)
-    expect(events()[0]).toMatchObject({ title: "Court" })
   })
 })
