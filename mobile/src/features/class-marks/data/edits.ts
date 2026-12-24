@@ -122,9 +122,9 @@ export function clearFormerMarks(
         ? changeRecords(marked.records, marks, marked)
         : [],
     ),
-    ...matched.notFound
-      .filter(isFormer)
-      .flatMap((record) => changeRecords([record], marks, record)),
+    ...matched.notFound.flatMap((record) =>
+      isFormer(record) ? changeRecords([record], marks, record) : [],
+    ),
   ]
 }
 

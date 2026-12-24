@@ -8,11 +8,11 @@ import {
   calendarEvents,
   db,
   eq,
-  ID_PADDING,
   isoToDate,
   or,
   personalEvents,
   sql,
+  trimmedId,
   useLiveQuery,
 } from "@/db"
 import { parseJsonArray } from "@/storage"
@@ -211,7 +211,7 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       .where(
         or(
           eq(personalEvents.uid, trimmedUid),
-          sql`trim(${personalEvents.uid}, ${ID_PADDING}) = ${trimmedUid}`,
+          eq(trimmedId(personalEvents.uid), trimmedUid),
         ),
       ),
     [uid],

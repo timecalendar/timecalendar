@@ -168,7 +168,12 @@ export type {
   RecordKind,
   SavedClass,
 } from "./record-kinds"
-export { ID_PADDING, readFields, readTaskOwner } from "./record-kinds"
+export {
+  ID_PADDING,
+  readFields,
+  readTaskOwner,
+  trimmedId,
+} from "./record-kinds"
 export type {
   DeviceWrite,
   StudentEdit,
