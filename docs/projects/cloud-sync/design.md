@@ -452,7 +452,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
 | Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
 | Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket | Encrypted dumps, deletion records | Terraform | No |
-| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays offline with the owner | Yes |
+| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster | Yes |
 | App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
 
 Locally, `pnpm worker up` starts a Keycloak from an exported realm with a seeded student and a stand-in for
