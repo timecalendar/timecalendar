@@ -186,17 +186,93 @@ describe("deleting the account", () => {
     )
   })
 
-  it("keeps everything when it fails", async () => {
+  it.each([
+    [
+      "says that the account exists when the server still knows it",
+      STATES.upToDate,
+      "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    ],
+    [
+      "claims nothing when the server does not answer",
+      STATES.offline,
+      "Nous ne savons pas si votre compte a été supprimé. Réessayez.",
+    ],
+  ])("after a lost answer, %s", async (_, state, text) => {
     const account = open(
-      { state: STATES.upToDate },
+      { state },
       { deleteAccount: () => Promise.reject(new Error("offline")) },
     )
     const question = within(await ask())
     await press("Supprimer mon compte")
-    expect(await question.findByRole("alert")).toHaveTextContent(
-      "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    expect(await question.findByRole("alert")).toHaveTextContent(text)
+    expect(names(account)).toEqual(["syncNow"])
+  })
+
+  it("goes on after a lost answer when the account is gone", async () => {
+    const end = vi.fn(() => Promise.resolve())
+    const account = open(
+      { state: STATES.upToDate },
+      {
+        end,
+        deleteAccount: () => {
+          account.client.show({ state: STATES.accountDeleted })
+          return Promise.reject(new Error("offline"))
+        },
+      },
     )
-    expect(names(account)).toEqual([])
+    await ask()
+    await press("Supprimer mon compte")
+    await screen.findByText(/^Compte supprimé\. Vos données ont été retirées/)
+    expect(end).toHaveBeenCalledOnce()
+  })
+
+  it("says that the data is still here when it is, ends the session, and tries again", async () => {
+    const end = vi.fn(() => Promise.resolve())
+    const account = open({ state: STATES.upToDate }, { end })
+    const remove = vi
+      .spyOn(account.client, "accountDeleted")
+      .mockRejectedValueOnce(new Error("blocked"))
+    await ask()
+    await press("Supprimer mon compte")
+    const page = await gonePage("Compte et synchronisation")
+    await waitFor(() =>
+      expect(within(page).getByRole("status")).toHaveTextContent(
+        "Compte supprimé. Vos données n’ont pas pu être retirées de ce navigateur. Réessayez.",
+      ),
+    )
+    expect(screen.queryByRole("button", { name: "Terminé" })).toBeNull()
+    expect(end).toHaveBeenCalledOnce()
+
+    await press("Réessayer")
+    await waitFor(() =>
+      expect(within(page).getByRole("status")).toHaveTextContent(
+        /^Compte supprimé\. Vos données ont été retirées/,
+      ),
+    )
+    expect(remove).toHaveBeenCalledTimes(2)
+    await press("Terminé")
+    await menuItem()
+  })
+
+  it("cannot be dismissed once it has started", async () => {
+    const answer = Promise.withResolvers<{ apple: "skipped" }>()
+    open({ state: STATES.upToDate }, { deleteAccount: () => answer.promise })
+    const question = await ask()
+    const layer = question.closest<HTMLElement>(".MuiDialog-root")!
+    await press("Supprimer mon compte")
+    for (const key of ["{Escape}", "{Tab}{Escape}", "{Tab}{Enter}"]) {
+      await userEvent.keyboard(key)
+      expect(layer).toContainElement(document.activeElement as HTMLElement)
+    }
+    // Around the dialog.
+    await userEvent.click(question.parentElement!)
+    expect(question).toBeVisible()
+    expect(
+      within(question).queryByRole("button", { name: "Fermer" }),
+    ).toBeNull()
+
+    answer.resolve({ apple: "skipped" })
+    await gonePage("Compte et synchronisation")
   })
 
   it("passes by Apple, or tells how to finish without it", async () => {
@@ -213,7 +289,7 @@ describe("deleting the account", () => {
       await question.findByRole("link", { name: "Continuer avec Apple" }),
     ).toHaveAttribute("href", "#confirm-with-apple")
     // The same key pressed twice does not skip the step.
-    expect(question.getByText(/^Confirmez avec Apple/)).toHaveFocus()
+    expect(document.activeElement).toHaveTextContent(/^Confirmez avec Apple/)
     await userEvent.keyboard("{Enter}")
     expect(deleteAccount).not.toHaveBeenCalled()
     await press("Supprimer sans cette étape")

@@ -1,16 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, screen, waitFor } from "storybook/test"
 import {
   IDENTITIES,
+  NOT_IN_ACCOUNT,
   OFFERS,
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import {
   AccountStory,
+  checkLayout,
   inEnglishDark,
   onPhone,
+  playPath,
+  press,
+  shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
+import { openUnsentItems } from "../testing/unsentItems"
 
 /** 14:05 of today. */
 const today = new Date(new Date().setHours(14, 5, 0, 0)).toISOString()
@@ -81,6 +88,37 @@ export const UpdateRequiredUnsaved: Story = {
 export const UpdateRequiredUnsavedEnglishDark = inEnglishDark(
   UpdateRequiredUnsaved,
 )
+
+/** A reload empties a temporary session: it says first what would be lost. */
+export const ReloadLosesEdits: Story = {
+  beforeEach: openUnsentItems,
+  args: {
+    scene: {
+      state: { ...STATES.updateRequired, ...UNSAVED },
+      notInAccount: NOT_IN_ACCOUNT,
+    },
+    path: ["title", "state.reload"],
+  },
+}
+export const ReloadLosesEditsEnglishDark = inEnglishDark(ReloadLosesEdits)
+export const ReloadLosesEditsPhone = onPhone(ReloadLosesEdits)
+
+/** An edit was made after the list: the new list has the focus. */
+export const ReloadAsksAgain: Story = {
+  ...ReloadLosesEdits,
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByText(/^3 /)
+    shownAccount().client.show({
+      notInAccount: { ...NOT_IN_ACCOUNT, count: 4 },
+    })
+    await press(context.globals, "state.reload")
+    const alert = await screen.findByText(/^4 /)
+    await waitFor(() => expect(alert.closest('[role="alert"]')).toHaveFocus())
+    await checkLayout()
+  },
+}
+export const ReloadAsksAgainEnglishDark = inEnglishDark(ReloadAsksAgain)
 
 export const SessionEnded: Story = {
   args: { scene: { state: STATES.sessionEnded } },

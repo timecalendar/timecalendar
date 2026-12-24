@@ -6,11 +6,12 @@ import { joiningTitle } from "../business/joiningSheet"
 import { useAction } from "../business/useAction"
 import { useJoin } from "../business/useJoin"
 import { useUnsentWarning } from "../business/useUnsentWarning"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 import { AccountSheetContent } from "./AccountSheetContent"
 import { DeleteAccountSheet } from "./DeleteAccountSheet"
 import { OtherDevicesSheet } from "./OtherDevicesSheet"
 import { RefusedSheet } from "./RefusedSheet"
+import { ReloadSheet } from "./ReloadSheet"
 import type { AccountDialog } from "./SignedInPanel"
 import { SignOutSheet } from "./SignOutSheet"
 
@@ -21,30 +22,30 @@ import { SignOutSheet } from "./SignOutSheet"
  */
 export function AccountSheet() {
   const { t } = useTranslation("account")
-  const { state, session, sheet } = useAccount()
+  const { state, arrival: why } = useAccount()
+  const sheet = useAccountSheet()
   const join = useJoin()
   const { isRunning, run } = useAction()
   const [dialog, setDialog] = useState<AccountDialog | null>(
-    session.arrival === "appleConfirmed" ? "delete" : null,
+    why === "appleConfirmed" ? "delete" : null,
   )
-  const [arrival, setArrival] = useState(session.arrival)
+  const [arrival, setArrival] = useState(why)
   useUnsentWarning(state)
 
   const arrive = useEffectEvent(() => {
-    if (!session.arrival) return
+    if (!why) return
     sheet.open()
-    if (session.arrival === "signedIn") void join.begin()
+    if (why === "signedIn") void join.begin()
   })
   useEffect(() => arrive(), [])
 
-  const { ending } = sheet
-  const question = join.view?.step === "ask" ? join.view.sheet : null
+  const question = sheet.joined ? null : join.question
 
   const close = () => {
     setArrival(null)
     setDialog(null)
     // Closing the question is [Cancel]: nothing changes on either side.
-    if (question && !ending) {
+    if (question) {
       void run(async () => {
         await join.cancel()
         sheet.close()
@@ -55,15 +56,12 @@ export function AccountSheet() {
   }
 
   const title = () => {
-    if (!ending && question) return t(joiningTitle(question))
+    if (question) return t(joiningTitle(question))
     return t("title")
   }
 
-  // It stays there without a word, so that an arrival is dealt with only once.
-  if (sheet.isGone) return null
-
   // Never before the sheet: the dialog opened last is the one on top.
-  const canLeave = sheet.isOpen && isSignedIn(state) && !ending
+  const canLeave = sheet.isOpen && isSignedIn(state) && !sheet.joined
   const closeDialog = () => setDialog(null)
   return (
     <>
@@ -101,6 +99,10 @@ export function AccountSheet() {
       />
       <RefusedSheet
         open={canLeave && dialog === "refused"}
+        onClose={closeDialog}
+      />
+      <ReloadSheet
+        open={canLeave && dialog === "reload"}
         onClose={closeDialog}
       />
     </>

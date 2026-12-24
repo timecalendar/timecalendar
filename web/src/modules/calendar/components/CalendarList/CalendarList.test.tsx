@@ -9,6 +9,7 @@ import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { calendarKeys } from "../../data/queries/calendars"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { createMemoryBackend } from "../../store/workspaceBackend"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import {
   makeEventData,
@@ -364,6 +365,45 @@ describe("CalendarList: renaming on a page that cannot save", () => {
       sent ? "M1" : "L3 Info",
     )
   })
+})
+
+describe("CalendarList: renaming in an account", () => {
+  it.each([
+    ["online", true, false],
+    ["offline", false, false],
+    ["in a temporary session", true, true],
+  ])(
+    "keeps the name for the student and never tells the shared calendar, %s",
+    async (_, isOnline, leavesNoTrace) => {
+      const success = vi.spyOn(toast, "success")
+      const patched = vi.fn()
+      server.use(http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, patched))
+      const backend = createMemoryBackend()
+      const write = vi.spyOn(backend, "transaction")
+      await openTestWorkspace({
+        ...backend,
+        account: { leavesNoTrace, keptIn: null, leave: vi.fn() },
+      })
+      await addCalendar()
+      onlineManager.setOnline(isOnline)
+      const { user } = renderList()
+      const field = await openRenameSheet(user)
+      write.mockClear()
+      await user.clear(field)
+      await user.type(field, "Mon année")
+      await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+
+      await waitFor(() =>
+        expect(success).toHaveBeenCalledWith(
+          "Calendrier renommé en « Mon année »",
+        ),
+      )
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Mon année")
+      expect(write).toHaveBeenCalledOnce()
+      expect(patched).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe("CalendarList: visibility and menu", () => {

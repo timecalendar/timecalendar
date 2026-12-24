@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import {
   changedEventFields,
   eventFieldsOf,
   type EventFormValues,
 } from "@timecalendar/client-core/events"
+import { useToast } from "@/lib/useToast"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { useFormActions, useWorkspaceStore } from "../../store/calendarStore"
@@ -24,6 +24,7 @@ export function PersonalEventEditor({
   onPlaced,
 }: PersonalEventEditorProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const actions = useFormActions()
   const gone = useWorkspaceStore(

@@ -2,8 +2,8 @@ import VisibilityOffOutlined from "@mui/icons-material/VisibilityOffOutlined"
 import Stack from "@mui/material/Stack"
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { EmptyState, ResponsiveSheet } from "@timecalendar/design/components"
+import { useToast } from "@/lib/useToast"
 import { formatClassDate } from "../../business/dateHelpers"
 import type { HiddenClasses } from "../../business/hiddenClasses"
 import { useSavedMessage } from "../../business/useSavedMessage"
@@ -24,6 +24,7 @@ export function HiddenClassesSheet({
   onClose,
 }: HiddenClassesSheetProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const listRef = useRef<HTMLDivElement>(null)
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { Toaster } from "@timecalendar/design/components"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PageVisitContext } from "@/lib/pageVisit"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import * as taskEdits from "../../store/taskEdits"
@@ -266,6 +267,27 @@ describe("a text being typed", () => {
     ;(await button("Annuler")).focus()
     await userEvent.keyboard("{Enter}")
     await waitFor(() => expect(saved()).toHaveLength(2))
+  })
+
+  it.each([
+    ["is saved when the page goes away", false, "Lire le chapitre 3"],
+    ["is not saved for the next person of the page", true, "Lire"],
+  ])("%s", async (_, isOver, text) => {
+    await add(algo, "Lire")
+    const visit = { isOver: false }
+    const { unmount } = renderWithProviders(
+      <PageVisitContext value={visit}>
+        <TasksStory now={NOW} />
+      </PageVisitContext>,
+    )
+    await click("Algo TD 14")
+    await click("Modifier : Lire")
+    await userEvent.type(await field(), " le chapitre 3")
+    const write = vi.spyOn(backend, "transaction")
+    visit.isOver = isOver
+    unmount()
+    await waitFor(() => expect(saved()[0]!.text).toBe(text))
+    expect(write).toHaveBeenCalledTimes(isOver ? 0 : 1)
   })
 
   it("is given up with Escape, which leaves the details open", async () => {

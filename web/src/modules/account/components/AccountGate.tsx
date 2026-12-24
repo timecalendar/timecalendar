@@ -16,7 +16,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
       const screens = await import("../screens")
       if (isCurrent) setOpened({ account, screens })
     }
-    void open()
+    open().catch((error: unknown) => {
+      // The calendar works without it. The name only: a message can quote data.
+      const name = error instanceof Error ? error.name : typeof error
+      console.error(`[account] open: ${name}`)
+    })
     return () => {
       isCurrent = false
     }

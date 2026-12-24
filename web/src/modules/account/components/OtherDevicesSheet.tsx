@@ -1,7 +1,7 @@
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import { useToast } from "@/lib/useToast"
 import { useAction } from "../business/useAction"
 import { useAccount } from "../data/accountContext"
 
@@ -10,6 +10,7 @@ export type OtherDevicesSheetProps = { open: boolean; onClose: () => void }
 /** Signs out every device but this browser. */
 export function OtherDevicesSheet({ open, onClose }: OtherDevicesSheetProps) {
   const { t } = useTranslation("account")
+  const toast = useToast()
   const { session } = useAccount()
   const { isRunning, run } = useAction()
   const confirm = () =>

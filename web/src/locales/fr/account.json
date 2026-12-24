@@ -36,6 +36,7 @@
     "events": "{count, plural, one {# événement personnel} other {# événements personnels}}",
     "tasks": "{count, plural, one {# tâche} other {# tâches}}",
     "subjects": "{count, plural, one {# matière} other {# matières}}",
+    "classMarks": "{count, plural, one {# cours marqué ou masqué} other {# cours marqués ou masqués}}",
     "accountEmpty": "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l’indique dans Compte et synchronisation.",
     "shared": "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
     "add": "Ajouter",
@@ -129,7 +130,9 @@
     "anyway": "Retirer quand même",
     "putBack": "Remettre les données d’avant le {date}",
     "done": "Vous êtes déconnecté.",
-    "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi."
+    "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
+    "copy": "Copier les textes",
+    "copied": "Textes copiés"
   },
   "otherDevices": {
     "open": "Déconnecter mes autres appareils",
@@ -143,7 +146,10 @@
     "apple": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
     "withoutApple": "Supprimer sans cette étape",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    "unknown": "Nous ne savons pas si votre compte a été supprimé. Réessayez.",
     "done": "Compte supprimé. Vos données ont été retirées de ce navigateur.",
+    "removing": "Compte supprimé. Vos données sont en cours de retrait de ce navigateur.",
+    "removalFailed": "Compte supprimé. Vos données n’ont pas pu être retirées de ce navigateur. Réessayez.",
     "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",
     "elsewhereKept": "Ce compte a été supprimé. Vos données restent sur cet appareil."

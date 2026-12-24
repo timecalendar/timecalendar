@@ -1,12 +1,11 @@
-import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { dayOf } from "../business/moments"
-import { useSignOut } from "../business/useSignOut"
+import { useLosing } from "../business/useLosing"
 import { useAccount } from "../data/accountContext"
+import { LossWarning } from "./LossWarning"
 
 export type SignOutQuestionProps = {
   onClose: () => void
@@ -23,26 +22,17 @@ export function SignOutQuestion({
   onViewRefused,
 }: SignOutQuestionProps) {
   const { t, i18n } = useTranslation("account")
-  const { state } = useAccount()
-  const warning = useRef<HTMLDivElement>(null)
-  const { list, askedAgain, isRunning, read, remove, putBack } = useSignOut()
+  const { state, client, session } = useAccount()
+  const losing = useLosing()
+  const { list, isRunning, read, confirm } = losing
   const count = list?.count ?? 0
   const onlyRefused = count > 0 && list?.waiting.length === 0
   const setAside = "setAside" in state ? state.setAside : null
 
-  // A second press of the same key must not confirm the new number.
-  useEffect(() => {
-    if (askedAgain > 0) warning.current?.focus()
-  }, [askedAgain])
-
   return (
     <Stack spacing={4}>
       <Typography>{t("signOut.body")}</Typography>
-      {count > 0 && (
-        <Alert ref={warning} severity="warning" tabIndex={-1}>
-          {t("signOut.lost", { count })}
-        </Alert>
-      )}
+      <LossWarning losing={losing} />
       <Stack spacing={2}>
         {onlyRefused && (
           <AppButton disabled={isRunning} onClick={onViewRefused}>
@@ -59,7 +49,10 @@ export function SignOutQuestion({
           variant={count > 0 ? "outlined" : "contained"}
           loading={isRunning}
           disabled={!list}
-          onClick={remove}
+          onClick={confirm(
+            ({ revision }) => client.signOut("remove", revision),
+            session.end,
+          )}
         >
           {t(count > 0 ? "signOut.anyway" : "signOut.open")}
         </AppButton>
@@ -67,7 +60,10 @@ export function SignOutQuestion({
           <AppButton
             variant="outlined"
             disabled={isRunning || !list}
-            onClick={putBack}
+            onClick={confirm(
+              ({ revision }) => client.putBack(revision),
+              session.end,
+            )}
           >
             {t("signOut.putBack", {
               date: dayOf(setAside.savedAt, i18n.language),

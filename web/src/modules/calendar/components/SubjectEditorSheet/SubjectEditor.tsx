@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { normalizeHexColor } from "@timecalendar/client-core/subjects"
+import { useToast } from "@/lib/useToast"
 import {
   SUBJECT_PALETTE,
   type DistinctSubject,
@@ -43,6 +43,7 @@ export function SubjectEditor({
   onClose: () => void
 }) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const actions = useFormActions()
   const feedColor =

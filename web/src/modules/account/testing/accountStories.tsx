@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { StandInScene } from "@timecalendar/client-core/sync/testing"
 import { useState, type ReactNode } from "react"
 import { expect, userEvent, waitFor, within } from "storybook/test"
@@ -24,11 +25,12 @@ export const shownAccount = () => shown!
 
 export function AccountStory({ scene, session, children }: AccountStoryProps) {
   const [account] = useState(() => (shown = makeAccount(scene, session)))
+  const [queries] = useState(() => new QueryClient())
   return (
-    <>
+    <QueryClientProvider client={queries}>
       <AccountPlaces account={account}>{children}</AccountPlaces>
       <Toaster />
-    </>
+    </QueryClientProvider>
   )
 }
 

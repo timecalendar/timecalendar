@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, EmptyState } from "@timecalendar/design/components"
 import type { LeftBecause } from "@/modules/sync/session/accountSession"
-import type { Ending } from "../data/accountContext"
+import type { Deletion } from "../data/accountContext"
 import type { SignInMethod } from "../data/accountSource"
 
 /** Why there is nothing of the account on this page any more. */
@@ -16,12 +16,14 @@ export type Gone =
       method: SignInMethod | null
     }
   | { kind: Extract<LeftBecause, "otherAccount"> }
-  | Extract<Ending, { kind: "deleted" }>
+  | ({ kind: "deleted" } & Deletion)
 
 export type AccountGonePageUIProps = {
   gone: Gone
   isClosing: boolean
   onClose: () => void
+  /** Tries again to remove the data of this browser. */
+  onRetry: () => void
 }
 
 /** The last words of the account, on a page that needs nothing around it. */
@@ -29,6 +31,7 @@ export function AccountGonePageUI({
   gone,
   isClosing,
   onClose,
+  onRetry,
 }: AccountGonePageUIProps) {
   const { t } = useTranslation("account")
   const page = useRef<HTMLElement>(null)
@@ -37,6 +40,7 @@ export function AccountGonePageUI({
   useEffect(() => page.current?.focus(), [])
 
   const title = gone.kind === "deleted" ? t("title") : t("signOut.done")
+  const removal = gone.kind === "deleted" ? gone.removal : "done"
   const provider =
     gone.kind === "signedOut" && gone.method !== "email" ? gone.method : null
   return (
@@ -63,19 +67,32 @@ export function AccountGonePageUI({
               </Typography>
             )}
             {gone.kind === "deleted" && (
-              <Typography>{t("delete.done")}</Typography>
+              <Typography role="status">
+                {t(
+                  removal === "done"
+                    ? "delete.done"
+                    : removal === "failed"
+                      ? "delete.removalFailed"
+                      : "delete.removing",
+                )}
+              </Typography>
             )}
-            {gone.kind === "deleted" &&
-              gone.apple !== null &&
-              gone.apple !== "withdrawn" && (
-                <Typography>{t("delete.appleByHand")}</Typography>
-              )}
+            {gone.kind === "deleted" && gone.apple === "byHand" && (
+              <Typography>{t("delete.appleByHand")}</Typography>
+            )}
           </Stack>
         }
         action={
-          <AppButton loading={isClosing} onClick={onClose}>
-            {t("joining.finish")}
-          </AppButton>
+          removal === "failed" ? (
+            <AppButton onClick={onRetry}>{t("signOut.retry")}</AppButton>
+          ) : (
+            <AppButton
+              loading={isClosing || removal === "running"}
+              onClick={onClose}
+            >
+              {t("joining.finish")}
+            </AppButton>
+          )
         }
       />
     </Box>

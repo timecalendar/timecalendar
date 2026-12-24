@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, screen, waitFor } from "storybook/test"
+import { expect, screen, userEvent, waitFor } from "storybook/test"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -16,9 +16,11 @@ import {
   shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
+import { openUnsentItems } from "../testing/unsentItems"
 
 const SIGN_OUT = ["title", "signOut.open"]
 const DELETE = ["title", "delete.open"]
+const DELETE_NOW = [...DELETE, "delete.open"]
 const apple = { identity: IDENTITIES.apple }
 /** An edit made in another tab, once the question is on screen. */
 const oneMore = {
@@ -41,8 +43,9 @@ export const SignOut: Story = {
 export const SignOutEnglishDark = inEnglishDark(SignOut)
 export const SignOutPhone = onPhone(SignOut)
 
-/** Two items wait, and the account refused a third one. */
+/** Two items wait, and the account refused a third one. Their texts can be copied. */
 export const SignOutLosesEdits: Story = {
+  beforeEach: openUnsentItems,
   args: {
     scene: { state: STATES.waiting, notInAccount: NOT_IN_ACCOUNT },
     path: SIGN_OUT,
@@ -140,7 +143,7 @@ export const DeleteWithApple: Story = {
   args: {
     scene: { state: STATES.upToDate },
     session: apple,
-    path: [...DELETE, "delete.open"],
+    path: DELETE_NOW,
   },
 }
 export const DeleteWithAppleEnglishDark = inEnglishDark(DeleteWithApple)
@@ -160,13 +163,59 @@ export const DeleteFailed: Story = {
   args: {
     scene: { state: STATES.upToDate },
     session: { deleteAccount: () => Promise.reject(new Error("offline")) },
-    path: [...DELETE, "delete.open"],
+    path: DELETE_NOW,
   },
 }
 export const DeleteFailedEnglishDark = inEnglishDark(DeleteFailed)
 
+/** The answer was lost, and the server cannot be asked again. */
+export const DeleteUnknown: Story = {
+  args: { ...DeleteFailed.args, scene: { state: STATES.offline } },
+}
+export const DeleteUnknownEnglishDark = inEnglishDark(DeleteUnknown)
+export const DeleteUnknownPhone = onPhone(DeleteUnknown)
+
+const never = () => new Promise<never>(() => undefined)
+
+/** It cannot be dismissed any more. */
+export const DeleteRunning: Story = {
+  args: { ...DeleteFailed.args, session: { deleteAccount: never } },
+  play: async (context) => {
+    await playPath(context)
+    await userEvent.keyboard("{Escape}")
+    await expect(screen.getAllByRole("dialog")).toHaveLength(1)
+    await checkLayout()
+  },
+}
+export const DeleteRunningEnglishDark = inEnglishDark(DeleteRunning)
+export const DeleteRunningPhone = onPhone(DeleteRunning)
+
+/** Deleted on the server. The data of this browser goes next. */
+export const DeletedRemoving: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: { end: never },
+    path: DELETE_NOW,
+  },
+}
+export const DeletedRemovingEnglishDark = inEnglishDark(DeletedRemoving)
+
+/** The browser refused: the data is still here. */
+export const DeletedRemovalFailed: Story = {
+  args: { scene: { state: STATES.upToDate }, path: DELETE_NOW },
+  play: async (context) => {
+    const { client } = shownAccount()
+    client.accountDeleted = () => Promise.reject(new Error("blocked"))
+    await playPath(context)
+    await screen.findByRole("button", { name: /^(Réessayer|Try again)$/ })
+  },
+}
+export const DeletedRemovalFailedEnglishDark =
+  inEnglishDark(DeletedRemovalFailed)
+export const DeletedRemovalFailedPhone = onPhone(DeletedRemovalFailed)
+
 export const Deleted: Story = {
-  args: { scene: { state: STATES.upToDate }, path: [...DELETE, "delete.open"] },
+  args: { scene: { state: STATES.upToDate }, path: DELETE_NOW },
 }
 export const DeletedEnglishDark = inEnglishDark(Deleted)
 export const DeletedPhone = onPhone(Deleted)

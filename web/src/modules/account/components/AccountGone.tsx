@@ -4,22 +4,22 @@ import { AccountGonePageUI, type Gone } from "./AccountGonePageUI"
 
 /** The page that replaces the calendar, until the student has read it. */
 export function AccountGone() {
-  const { client, session, sheet } = useAccount()
+  const { session, deleting } = useAccount()
   const { isRunning, run } = useAction()
-  const { ending } = sheet
+  const { deletion } = deleting
 
-  const gone: Gone =
-    ending?.kind === "deleted"
-      ? ending
-      : session.left.get() === "otherAccount"
-        ? { kind: "otherAccount" }
-        : { kind: "signedOut", method: session.identity?.method ?? null }
+  const gone: Gone = deletion
+    ? { kind: "deleted", ...deletion }
+    : session.left.get() === "otherAccount"
+      ? { kind: "otherAccount" }
+      : { kind: "signedOut", method: session.identity?.method ?? null }
 
-  const close = () =>
-    void run(async () => {
-      if (ending?.kind === "deleted") await client.closeAccountDeleted()
-      await session.left.close()
-      sheet.close()
-    })
-  return <AccountGonePageUI gone={gone} isClosing={isRunning} onClose={close} />
+  return (
+    <AccountGonePageUI
+      gone={gone}
+      isClosing={isRunning}
+      onClose={() => void run(deletion ? deleting.close : session.left.close)}
+      onRetry={() => void deleting.retry()}
+    />
+  )
 }

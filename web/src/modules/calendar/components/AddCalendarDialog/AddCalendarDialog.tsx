@@ -5,8 +5,8 @@ import Tabs from "@mui/material/Tabs"
 import Typography from "@mui/material/Typography"
 import { useId, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useToast } from "@/lib/useToast"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { useFormActions, useWorkspaceStore } from "../../store/calendarStore"
 import {
@@ -39,6 +39,7 @@ export function AddCalendarDialog({
   replaces = null,
 }: AddCalendarDialogProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [tab, setTab] = useState<AddCalendarTab>(initialTab)
   const tabsId = useId()

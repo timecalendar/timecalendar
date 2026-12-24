@@ -5,7 +5,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import { countTasksLeftBy } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import {
@@ -45,6 +45,7 @@ export function CalendarList({
   onAddAgain,
 }: CalendarListProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
@@ -107,11 +108,12 @@ export function CalendarList({
     void pending?.actions.toggleCalendar(id)
   }
 
-  const saveName = async (id: string, name: string) => {
+  const saveName = async (id: string, name: string, isShared: boolean) => {
     setPending(null)
-    if (await pending?.actions.renameCalendar(id, name))
-      // The server has the new name too: it lasts, whatever this browser can do.
-      toast.success(t("calendarList.renamed", { name }))
+    if (!(await pending?.actions.renameCalendar(id, name))) return
+    const message = t("calendarList.renamed", { name })
+    // A name that the server has lasts, whatever this browser can do.
+    toast.success(isShared ? message : savedMessage(message))
   }
 
   return (
@@ -168,7 +170,7 @@ export function CalendarList({
         calendar={pending?.type === "rename" ? pending.calendar : null}
         isRefused={() => pending?.actions.refuseWhenOutdated() ?? false}
         onClose={() => setPending(null)}
-        onRenamed={(id, name) => void saveName(id, name)}
+        onRenamed={(...renamed) => void saveName(...renamed)}
       />
 
       <CalendarColorSheetUI

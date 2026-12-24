@@ -188,6 +188,18 @@ describe("the calendar", () => {
     expect(screens.loads).toBe(0)
   })
 
+  it("stays usable, and shows nothing, when the account cannot be opened", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined)
+    opened.mockRejectedValue(new TypeError("lea.m@example.fr"))
+    await openCalendar("on")
+    await waitFor(() =>
+      expect(logged.mock.calls).toEqual([["[account] open: TypeError"]]),
+    )
+    logged.mockRestore()
+    expect(screen.getByRole("menu")).toBeVisible()
+    expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
+  })
+
   it("offers the account in the menu and on the empty calendar", async () => {
     opened.mockResolvedValue(makeAccount())
     const menu = await openCalendar("on")

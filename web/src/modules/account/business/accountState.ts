@@ -12,6 +12,10 @@ export const keepsNothing = (state: SyncState) =>
 export const hasUnsent = (state: SyncState) =>
   isSignedIn(state) && state.waiting + state.refused > 0
 
+/** Leaving or reloading the page now would lose edits for good. */
+export const wouldLoseEdits = (state: SyncState) =>
+  keepsNothing(state) && hasUnsent(state)
+
 /** Sync waits for the student, who must do something. */
 export const isStopped = (state: SyncState) =>
   state.status === "sessionEnded" ||

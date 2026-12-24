@@ -1,8 +1,8 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
-import { toast } from "sonner"
 import type { ClassCopy } from "@timecalendar/client-core/classes"
+import { useToast } from "@/lib/useToast"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
@@ -35,6 +35,7 @@ export function UpcomingExamsPanel({
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(

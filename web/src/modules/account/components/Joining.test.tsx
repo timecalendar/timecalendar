@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { FieldDifference } from "@timecalendar/client-core/sync"
 import {
   DIFFERENCES,
   IDENTITIES,
@@ -10,6 +11,7 @@ import {
 import { describe, expect, it, vi } from "vitest"
 import {
   dialog,
+  gonePage,
   leaveWithEscape,
   menuItem,
   names,
@@ -49,15 +51,15 @@ describe("signing in", () => {
 })
 
 describe("joining", () => {
-  const arriving = (joinStep: StandInScene["joinStep"]) =>
+  const arriving = (
+    joinStep: StandInScene["joinStep"],
+    differences: readonly FieldDifference[] = DIFFERENCES,
+  ) =>
     open(
       {
         state: STATES.joining,
         joinStep,
-        joinResult: {
-          contents: SHEETS.full.inAccount,
-          differences: DIFFERENCES,
-        },
+        joinResult: { contents: SHEETS.full.inAccount, differences },
       },
       { arrival: "signedIn" },
     )
@@ -71,16 +73,65 @@ describe("joining", () => {
       "Dans ce navigateur : L3 Info · 4 événements personnels, 7 tâches",
     )
     await press("Ajouter")
+    // The button is gone with the question: the result is read out instead.
+    const result = await screen.findByRole("status")
+    expect(result).toHaveFocus()
+    expect(result).toHaveTextContent("L3 Info, Anglais B2")
+    expect(result).toHaveTextContent(/^Vos calendriers et vos modifications/)
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(values).toHaveTextContent("Algèbre linéaire · Nom")
     expect(values).toHaveTextContent("Maths")
+    // A colour is a dot with a name. Its code means nothing to a student.
+    expect(within(values).getAllByRole("img")).toHaveLength(2)
+    expect(values).not.toHaveTextContent("#")
     await leaveWithEscape("Comparer")
     expect(screen.getByRole("button", { name: "Comparer" })).toHaveFocus()
     expect(account.client.calls).toEqual([
       ["beginJoin", IDENTITIES.google],
       ["answerJoin", "add"],
     ])
+  })
+
+  it("leaves the words of a student as they are written", async () => {
+    const [subject] = DIFFERENCES
+    arriving({ step: "ask", sheet: SHEETS.full }, [
+      { ...subject!, field: "note", onDevice: "yes", inAccount: "no" },
+      { ...subject!, field: "exam", onDevice: "yes", inAccount: "no" },
+    ])
+    await press("Ajouter")
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(within(values).getByText("yes")).toBeVisible()
+    expect(within(values).getByText("no")).toBeVisible()
+    expect(within(values).getByText("Oui")).toBeVisible()
+    expect(within(values).getByText("Non")).toBeVisible()
+  })
+
+  it.each([
+    [{ classMarks: 2 }, "2 cours marqués ou masqués"],
+    [{ subjects: 1, classMarks: 1 }, "1 matière"],
+  ])("says what is here when it is only %o", async (only, text) => {
+    const onDevice = { ...SHEETS.bothEmpty.onDevice, ...only }
+    arriving({ step: "ask", sheet: { ...SHEETS.full, onDevice } })
+    expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
+      `Dans ce navigateur : ${text}`,
+    )
+  })
+
+  it("forgets the question once somebody else is signed in", async () => {
+    const account = arriving({ step: "ask", sheet: SHEETS.full })
+    await dialog(/^Ajouter les données/)
+    account.client.show({ state: { status: "otherAccount" } })
+    await gonePage("Vous êtes déconnecté.")
+    account.client.show({ state: STATES.signedOut })
+    await press("Terminé")
+    const sheet = await openSheet()
+    expect(sheet).toHaveTextContent("Continuer avec Google")
+    expect(sheet).not.toHaveTextContent("L3 Info")
+    expect(sheet).not.toHaveTextContent(IDENTITIES.google.address!)
+    // The address of the page still says "signedIn": it joins nothing again.
+    expect(names(account)).toEqual(["beginJoin"])
   })
 
   it("asks what each button does before it is pressed", async () => {
