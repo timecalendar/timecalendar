@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
 import { getRepositoryToken } from "@nestjs/typeorm"
 import { CalendarFailure } from "modules/calendar-sync/models/calendar-failure.entity"
-import { CottoClient } from "modules/contact/clients/cotto.client"
+import { FeedbackWebhookClient } from "modules/contact/clients/feedback-webhook.client"
 import { ContactModule } from "modules/contact/contact.module"
 import {
   FEEDBACK_PROVIDER_TOKEN,
@@ -28,7 +28,7 @@ jest.mock("config/constants", () => ({
 const mockedConstants = jest.requireMock<FeedbackEnv>("config/constants")
 
 const WEBHOOK_URL =
-  "https://cotto.example.com/api/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/secret-webhook-token"
+  "https://feedback.example.com/api/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/secret-webhook-token"
 
 const compileContactModule = (env: Partial<FeedbackEnv>) => {
   Object.assign(mockedConstants, {
@@ -59,10 +59,10 @@ describe("ContactModule feedback provider configuration", () => {
     })
 
     const provider = module.get<FeedbackProvider>(FEEDBACK_PROVIDER_TOKEN)
-    expect(provider).toBeInstanceOf(CottoClient)
-    expect(provider.name).toBe("cotto")
+    expect(provider).toBeInstanceOf(FeedbackWebhookClient)
+    expect(provider.name).toBe("webhook")
     expect(Logger.prototype.log).toHaveBeenCalledWith(
-      "Feedback submissions are delivered to Cotto",
+      "Feedback submissions are delivered to the feedback webhook",
     )
     expect(module.get(ContactService)).toBeInstanceOf(ContactService)
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -122,7 +122,7 @@ describe("ContactModule feedback provider configuration", () => {
       )
       expect(errorLog).toHaveBeenCalledTimes(1)
       expect(JSON.stringify(errorLog.mock.calls)).not.toMatch(
-        /secret-webhook-token|cotto\.example\.com/,
+        /secret-webhook-token|feedback\.example\.com/,
       )
     })
   })

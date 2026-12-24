@@ -2,17 +2,17 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { Logger } from "@nestjs/common"
 import {
-  buildCottoFeedbackBody,
-  COTTO_REQUEST_TIMEOUT_MS,
-  COTTO_TEXT_MAX_LENGTH,
-  CottoClient,
-  type CottoFeedbackBody,
-  CottoDeliveryError,
-} from "modules/contact/clients/cotto.client"
+  buildFeedbackWebhookBody,
+  REQUEST_TIMEOUT_MS,
+  TEXT_MAX_LENGTH,
+  FeedbackWebhookClient,
+  type FeedbackWebhookBody,
+  WebhookDeliveryError,
+} from "modules/contact/clients/feedback-webhook.client"
 import type { FeedbackSubmission } from "modules/contact/providers/feedback-provider"
 
 const TOKEN = "secret-webhook-token"
-const WEBHOOK_URL = `https://cotto.example.com/api/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`
+const WEBHOOK_URL = `https://feedback.example.com/api/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`
 
 const privateSubmission: FeedbackSubmission = {
   message: "private submitted message",
@@ -30,11 +30,11 @@ const privateSubmission: FeedbackSubmission = {
 }
 
 const PRIVATE_PATTERN =
-  /secret-webhook-token|cotto\.example\.com|private|example\.fr|Licence/
+  /secret-webhook-token|feedback\.example\.com|private|example\.fr|Licence/
 
-describe("buildCottoFeedbackBody", () => {
+describe("buildFeedbackWebhookBody", () => {
   const build = (submission: FeedbackSubmission) =>
-    buildCottoFeedbackBody(submission, "feedback-1")
+    buildFeedbackWebhookBody(submission, "feedback-1")
 
   it("maps the message, author and diagnostic context onto the webhook body", () => {
     expect(build(privateSubmission)).toEqual({
@@ -82,7 +82,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it.each(["élève@example.fr", "student@example", "not-an-email", "a@b.c"])(
-    "sends an address Cotto would reject (%s) as the author's name, never in the text",
+    "sends an address the feedback tool would reject (%s) as the author's name, never in the text",
     (email) => {
       const body = build({
         message: "Message",
@@ -108,7 +108,7 @@ describe("buildCottoFeedbackBody", () => {
     expect(body.text).not.toContain("example.fr")
   })
 
-  it("caps the author name at Cotto's 200 characters", () => {
+  it("caps the author name at the feedback tool's 200 characters", () => {
     const body = build({
       message: "Message",
       email: "student@example.fr",
@@ -120,7 +120,7 @@ describe("buildCottoFeedbackBody", () => {
     expect(body.author_name?.endsWith("…")).toBe(true)
   })
 
-  it("truncates an oversized message so the text, context included, fits Cotto's 20,000 characters", () => {
+  it("truncates an oversized message so the text, context included, fits the feedback tool's 20,000 characters", () => {
     const { text } = build({
       message: "m".repeat(30_000),
       email: "student@example.fr",
@@ -128,7 +128,7 @@ describe("buildCottoFeedbackBody", () => {
       data: { deviceInfo: "Pixel 9" },
     })
 
-    expect(text).toHaveLength(COTTO_TEXT_MAX_LENGTH)
+    expect(text).toHaveLength(TEXT_MAX_LENGTH)
     expect(text.endsWith("…\n\n---\nDevice: Pixel 9")).toBe(true)
   })
 
@@ -140,7 +140,7 @@ describe("buildCottoFeedbackBody", () => {
       data: {},
     })
 
-    expect(text.length).toBeLessThanOrEqual(COTTO_TEXT_MAX_LENGTH)
+    expect(text.length).toBeLessThanOrEqual(TEXT_MAX_LENGTH)
     expect(text).toBe(`${"😀".repeat(9_999)}…`)
   })
 
@@ -169,7 +169,7 @@ describe("buildCottoFeedbackBody", () => {
     expect(text).toBe(`line one\nline\ttwo${String.fromCharCode(0xfffd)}`)
   })
 
-  it("stays under Cotto's 64 kB body limit for a worst-case submission", () => {
+  it("stays under the feedback tool's 64 kB body limit for a worst-case submission", () => {
     const body = build({
       message: "\u0001ह".repeat(40_000),
       email: `${"a".repeat(240)}@example.fr`,
@@ -184,7 +184,7 @@ describe("buildCottoFeedbackBody", () => {
     expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(64 * 1024)
   })
 
-  it("never sends an empty text, which Cotto rejects", () => {
+  it("never sends an empty text, which the feedback tool rejects", () => {
     expect(
       build({
         message: "   ",
@@ -196,7 +196,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 })
 
-describe("CottoClient", () => {
+describe("FeedbackWebhookClient", () => {
   let fetchSpy: jest.SpiedFunction<typeof fetch>
   let warn: jest.SpiedFunction<Logger["warn"]>
 
@@ -210,10 +210,10 @@ describe("CottoClient", () => {
   })
 
   const client = (timeoutMs?: number) =>
-    new CottoClient({ webhookUrl: WEBHOOK_URL }, timeoutMs)
+    new FeedbackWebhookClient({ webhookUrl: WEBHOOK_URL }, timeoutMs)
 
-  it("identifies itself as the cotto provider", () => {
-    expect(client().name).toBe("cotto")
+  it("identifies itself as the webhook provider", () => {
+    expect(client().name).toBe("webhook")
   })
 
   it("POSTs the mapped body as JSON to the board webhook URL with a timeout signal", async () => {
@@ -235,17 +235,17 @@ describe("CottoClient", () => {
       },
     })
     expect(init?.signal).toBeInstanceOf(AbortSignal)
-    const body = JSON.parse(init?.body as string) as CottoFeedbackBody
+    const body = JSON.parse(init?.body as string) as FeedbackWebhookBody
     expect(body.external_id).toMatch(
       /^timecalendar-feedback-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     )
     expect(body).toEqual(
-      buildCottoFeedbackBody(privateSubmission, body.external_id),
+      buildFeedbackWebhookBody(privateSubmission, body.external_id),
     )
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it("gives identical submissions distinct external ids, so Cotto keeps both", async () => {
+  it("gives identical submissions distinct external ids, so the feedback tool keeps both", async () => {
     fetchSpy.mockImplementation(async () => new Response(null, { status: 202 }))
 
     await client().send(privateSubmission)
@@ -253,7 +253,7 @@ describe("CottoClient", () => {
 
     const [first, second] = fetchSpy.mock.calls.map(
       ([, init]) =>
-        (JSON.parse(init?.body as string) as CottoFeedbackBody).external_id,
+        (JSON.parse(init?.body as string) as FeedbackWebhookBody).external_id,
     )
     expect(first).not.toBe(second)
   })
@@ -264,20 +264,23 @@ describe("CottoClient", () => {
 
     await client().send(privateSubmission)
 
-    expect(COTTO_REQUEST_TIMEOUT_MS).toBe(10_000)
+    expect(REQUEST_TIMEOUT_MS).toBe(10_000)
     expect(timeout).toHaveBeenCalledWith(10_000)
   })
 
   it.each([
-    [400, "Cotto rejected the body"],
+    [400, "the feedback tool rejected the body"],
     [
       404,
       "the board ID or token in COTTO_FEEDBACK_WEBHOOK_URL is wrong, or the webhook URL was regenerated",
     ],
-    [413, "the body is over Cotto's 64 kB limit"],
-    [429, "rate limited by Cotto (60 calls a minute per webhook URL)"],
-    [500, "Cotto is unavailable"],
-    [503, "Cotto is unavailable"],
+    [413, "the body is over the feedback tool's 64 kB limit"],
+    [
+      429,
+      "rate limited by the feedback tool (60 calls a minute per webhook URL)",
+    ],
+    [500, "the feedback tool is unavailable"],
+    [503, "the feedback tool is unavailable"],
   ])(
     "propagates a %i as a response-stage delivery error with an actionable, private-free log",
     async (status, hint) => {
@@ -295,24 +298,24 @@ describe("CottoClient", () => {
         .send(privateSubmission)
         .catch((caught: unknown) => caught)
 
-      expect(error).toBeInstanceOf(CottoDeliveryError)
+      expect(error).toBeInstanceOf(WebhookDeliveryError)
       expect(error).toMatchObject({
         stage: "response",
         status,
         message: "Contact delivery failed",
-        name: "CottoDeliveryError",
+        name: "WebhookDeliveryError",
       })
       expect(JSON.stringify(error)).toBe(
         JSON.stringify({ stage: "response", status }),
       )
       expect(warn).toHaveBeenCalledWith(
-        `Cotto feedback webhook answered ${status}: ${hint}`,
+        `Feedback webhook answered ${status}: ${hint}`,
       )
       expect(JSON.stringify(warn.mock.calls)).not.toMatch(PRIVATE_PATTERN)
     },
   )
 
-  it("aborts a request Cotto does not answer within the timeout", async () => {
+  it("aborts a request the feedback tool does not answer within the timeout", async () => {
     fetchSpy.mockImplementationOnce(
       (_url, init) =>
         new Promise((_resolve, reject) => {
@@ -326,10 +329,10 @@ describe("CottoClient", () => {
       .send(privateSubmission)
       .catch((caught: unknown) => caught)
 
-    expect(error).toBeInstanceOf(CottoDeliveryError)
+    expect(error).toBeInstanceOf(WebhookDeliveryError)
     expect(error).toMatchObject({ stage: "request", status: undefined })
     expect(warn).toHaveBeenCalledWith(
-      "Cotto feedback webhook request failed: timed out",
+      "Feedback webhook request failed: timed out",
     )
   })
 
@@ -344,11 +347,11 @@ describe("CottoClient", () => {
       .send(privateSubmission)
       .catch((caught: unknown) => caught)
 
-    expect(error).toBeInstanceOf(CottoDeliveryError)
+    expect(error).toBeInstanceOf(WebhookDeliveryError)
     expect(error).toMatchObject({ stage: "request" })
     expect(String(error)).not.toMatch(PRIVATE_PATTERN)
     expect(warn).toHaveBeenCalledWith(
-      "Cotto feedback webhook request failed: network error (ECONNREFUSED)",
+      "Feedback webhook request failed: network error (ECONNREFUSED)",
     )
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(PRIVATE_PATTERN)
   })
@@ -364,19 +367,19 @@ describe("CottoClient", () => {
     const { port } = server.address() as AddressInfo
 
     try {
-      const error = await new CottoClient({
+      const error = await new FeedbackWebhookClient({
         webhookUrl: `http://127.0.0.1:${port}/hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`,
       })
         .send(privateSubmission)
         .catch((caught: unknown) => caught)
 
-      expect(error).toBeInstanceOf(CottoDeliveryError)
+      expect(error).toBeInstanceOf(WebhookDeliveryError)
       expect(error).toMatchObject({ stage: "request" })
       expect(requests).toEqual([
         `POST /hooks/boards/0b3c4f1e-8f2a-4c55-9d1e-6a7b8c9d0e1f/feedback/${TOKEN}`,
       ])
       expect(warn).toHaveBeenCalledWith(
-        "Cotto feedback webhook request failed: network error",
+        "Feedback webhook request failed: network error",
       )
     } finally {
       await new Promise((resolve) => server.close(resolve))

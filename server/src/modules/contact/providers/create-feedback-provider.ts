@@ -1,23 +1,23 @@
 import { Logger } from "@nestjs/common"
 import { COTTO_FEEDBACK_WEBHOOK_URL } from "config/constants"
-import { CottoClient } from "modules/contact/clients/cotto.client"
+import { FeedbackWebhookClient } from "modules/contact/clients/feedback-webhook.client"
 import {
-  type CottoFeedbackConfig,
+  type FeedbackWebhookConfig,
   FeedbackProviderConfigError,
   parseFeedbackProviderConfig,
 } from "modules/contact/config/feedback-provider.config"
 import type { FeedbackProvider } from "modules/contact/providers/feedback-provider"
 import { UnconfiguredFeedbackProvider } from "modules/contact/providers/unconfigured-feedback-provider"
 
-export type FeedbackProviderName = CottoClient["name"]
+export type FeedbackProviderName = FeedbackWebhookClient["name"]
 
 const logger = new Logger("FeedbackProvider")
 
 export const createFeedbackProvider = (
-  config: CottoFeedbackConfig,
+  config: FeedbackWebhookConfig,
 ): FeedbackProvider => {
-  logger.log("Feedback submissions are delivered to Cotto")
-  return new CottoClient(config)
+  logger.log("Feedback submissions are delivered to the feedback webhook")
+  return new FeedbackWebhookClient(config)
 }
 
 /**
@@ -27,7 +27,7 @@ export const createFeedbackProvider = (
  * over a feedback setting could take the whole API down.
  */
 export const createConfiguredFeedbackProvider = (): FeedbackProvider => {
-  let config: CottoFeedbackConfig
+  let config: FeedbackWebhookConfig
   try {
     config = parseFeedbackProviderConfig({
       COTTO_FEEDBACK_WEBHOOK_URL,

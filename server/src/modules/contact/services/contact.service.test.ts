@@ -1,5 +1,5 @@
 import { Logger, ServiceUnavailableException } from "@nestjs/common"
-import { CottoDeliveryError } from "modules/contact/clients/cotto.client"
+import { WebhookDeliveryError } from "modules/contact/clients/feedback-webhook.client"
 import type {
   FeedbackDeliveryStage,
   FeedbackProviderLabel,
@@ -141,8 +141,8 @@ describe("ContactService", () => {
     FeedbackDeliveryStage,
     Error,
   ][] = [
-    ["cotto", "request", new CottoDeliveryError("request")],
-    ["cotto", "response", new CottoDeliveryError("response", 404)],
+    ["webhook", "request", new WebhookDeliveryError("request")],
+    ["webhook", "response", new WebhookDeliveryError("response", 404)],
     ["unconfigured", "config", new FeedbackNotConfiguredError()],
   ]
 
