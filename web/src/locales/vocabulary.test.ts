@@ -37,6 +37,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "account:state.updateRequiredUnsaved": "The account waits for an update",
   "account:state.itemsRefused": "The account refused an item",
   "account:state.pausedSince": "The session has ended",
+  "account:tooLong.saved": "The account cannot take a class",
   "account:tooLong.hint": "The account refused an item",
 }
 

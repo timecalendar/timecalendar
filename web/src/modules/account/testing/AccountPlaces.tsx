@@ -3,7 +3,7 @@ import MenuList from "@mui/material/MenuList"
 import Paper from "@mui/material/Paper"
 import Stack from "@mui/material/Stack"
 import { REFUSED } from "@timecalendar/client-core/sync/testing"
-import { useState, type ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { AccountProvider } from "../components/AccountProvider"
 import * as screens from "../screens"
@@ -20,7 +20,7 @@ export type AccountPlacesProps = {
  */
 export function AccountPlaces({ account, children }: AccountPlacesProps) {
   const { t } = useTranslation("calendar")
-  const [opened] = useState({ account, screens })
+  const opened = useMemo(() => ({ account, screens }), [account])
   return (
     <AccountProvider opened={opened}>
       <Box component="main" tabIndex={-1} sx={{ minHeight: "100vh" }}>

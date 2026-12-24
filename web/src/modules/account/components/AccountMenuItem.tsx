@@ -5,12 +5,13 @@ import MenuItem from "@mui/material/MenuItem"
 import { useTranslation } from "react-i18next"
 import { isSignedIn, isStopped } from "../business/accountState"
 import { useStorageLine } from "../business/useStorageLine"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 
 /** "Account and sync" in the menu of the calendar, with its state once signed in. */
 export function AccountMenuItem({ onSelect }: { onSelect: () => void }) {
   const { t } = useTranslation("account")
-  const { state, sheet } = useAccount()
+  const { state } = useAccount()
+  const sheet = useAccountSheet()
   const storageLine = useStorageLine(state)
   const secondary = isStopped(state)
     ? t("paused")

@@ -14,9 +14,25 @@ export type StoredRecord = {
   record: string
   version: number
   fields?: Record<string, StoredField>
+  /** Kind `calendar`: the id of its calendar, null when it is gone. */
+  calendar?: string | null
   deleted?: true
   discarded?: Record<string, unknown>
   mergedInto?: string
+}
+
+export type StoredCalendar = {
+  address: string
+  customData: Record<string, unknown> | null
+  calendar: {
+    id: string
+    token: string
+    name: string
+    schoolName: string | null
+    schoolId: string | null
+    lastUpdatedAt: string
+    createdAt: string
+  }
 }
 
 export type ServerState = {
@@ -28,7 +44,7 @@ export type ServerState = {
     restores: AccountRestore[]
   }
   nextEpoch?: string
-  calendars: unknown[]
+  calendars: StoredCalendar[]
   records: StoredRecord[]
   accepted: {
     result: { id: string } & Record<string, unknown>

@@ -1,54 +1,34 @@
+import { isAccountOffered } from "@/lib/env"
 import {
   readBrowserText,
   removeBrowserText,
 } from "../../calendar/store/browserText"
 
-// What tells the pages of this browser that an account is kept here. Read at
-// once when a page starts, so without an account nothing else is loaded. Never
-// written when the student did not ask to stay signed in.
+// What a page reads at once when it starts, before any database. Without it no
+// account was ever kept in this browser: nothing of the account is loaded, and
+// the calendar opens as it always did.
+//
+// It only says to look, and its value means nothing. Which account is kept is in
+// the browser's own database (`givenToAccount.ts`).
 
 export const ACCOUNT_STORAGE_KEY = "tc_web_account_v1"
 
-/** What becomes of the data that this browser held before the account. */
-export type BeforeAccount = "erase" | "putBack"
+export const hasAccountSignal = () =>
+  Boolean(readBrowserText(ACCOUNT_STORAGE_KEY))
 
-export type AccountMarker = {
-  /** The account's data, null when no account is kept here. */
-  account: {
-    database: string
-    /** Since when the data of before is set aside. */
-    since: string
-    isAsideErased?: boolean
-    /** The student signs out, and a page has to finish it. */
-    leaving?: BeforeAccount
-  } | null
-  /** Databases to delete: a sleeping tab can hold one open for days. */
-  leftovers: string[]
-}
+/**
+ * Written before anything of an account is. Each time it changes, the other
+ * pages look again. Throws when the browser cannot save it.
+ */
+export const raiseSignal = () =>
+  window.localStorage.setItem(ACCOUNT_STORAGE_KEY, crypto.randomUUID())
 
-export function readAccountMarker(): AccountMarker | null {
-  const text = readBrowserText(ACCOUNT_STORAGE_KEY)
-  if (!text) return null
-  try {
-    const { account, leftovers } = JSON.parse(text) as Partial<AccountMarker>
-    return {
-      account: account?.database ? account : null,
-      leftovers: Array.isArray(leftovers) ? leftovers : [],
-    }
-  } catch {
-    return null
-  }
-}
+export const dropSignal = () => removeBrowserText(ACCOUNT_STORAGE_KEY)
 
-/** Throws when the browser cannot save it. */
-export function writeAccountMarker(marker: AccountMarker) {
-  if (marker.account || marker.leftovers.length > 0)
-    window.localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(marker))
-  else removeBrowserText(ACCOUNT_STORAGE_KEY)
-}
+/** In the address of the page that the sign-in page sends back to. */
+export const SIGNED_IN_PARAMETER = "signedIn"
 
-/** The database that a page of this browser shows, null without an account. */
-export const readAccountDatabase = () => {
-  const account = readAccountMarker()?.account
-  return account && !account.leaving ? account.database : null
-}
+/** The student just signed in: nobody knows yet whose calendar comes. */
+export const isBackFromSignIn = () =>
+  isAccountOffered() &&
+  new URLSearchParams(window.location.search).has(SIGNED_IN_PARAMETER)

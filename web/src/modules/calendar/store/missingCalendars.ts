@@ -37,7 +37,8 @@ export const applyRefresh =
  * is added when it was removed meanwhile. `held` are the timetables of this page,
  * which a full storage did not save.
  *
- * Resolves with the work that brings the old one back; null when it was added.
+ * Resolves with the work that brings the old one back; null when it was added,
+ * and in an account, whose other devices already have the new one.
  */
 export const replaceCalendar =
   (
@@ -78,14 +79,15 @@ export const replaceCalendar =
     if (synced) await applySyncResults([synced.result], synced.syncedAt)(tx)
     return {
       calendar: toSavedCalendars([(await tx.get("calendars", seen.id))!])[0]!,
-      undo: putBack(replaced, input.token, timetable),
+      undo: tx.isAccount ? null : putBack(replaced, input.token, timetable),
     }
   }
 
 /**
  * Brings a replaced calendar back with its classes, which the server cannot send
  * again. The refreshes of the new one changed fields too: they all go back. What
- * the student changed since stays, and nothing happens once the new one is gone.
+ * the student changed since stays, and nothing happens once the new one is gone,
+ * or was given to an account.
  */
 const putBack =
   (
@@ -94,6 +96,7 @@ const putBack =
     timetable: EventCache[string] | undefined,
   ): WorkspaceWork<void> =>
   async (tx) => {
+    if (tx.isAccount) return
     const { id, token, name, visible, missingAt } = replaced
     const row = await tx.get("calendars", id)
     if (row?.token !== newToken) return
@@ -101,8 +104,7 @@ const putBack =
     if (timetable) await tx.keep("timetables", { ...timetable, token })
     await tx.set("calendars", id, {
       token,
-      // The server gives the name, except in an account.
-      ...(tx.isAccount ? {} : { name }),
+      name,
       missingAt,
       visible: visible && row.visible,
       lastSyncedAt: replaced.lastSyncedAt,

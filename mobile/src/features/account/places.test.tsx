@@ -22,6 +22,8 @@ const PLACES = [
   // The line of the first launch and the row of Settings, tested beside each screen.
   "features/school-selection/ui/school-picker-screen.tsx",
   "features/settings/ui/settings-screen.tsx",
+  // Shows nothing, and starts nothing without an account.
+  "features/sync/data/runtime.tsx",
 ]
 
 const mockOffered = jest.fn<boolean | null, []>()

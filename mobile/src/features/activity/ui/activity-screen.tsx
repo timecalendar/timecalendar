@@ -27,6 +27,7 @@ import {
 } from "@/features/activity/data"
 import { resolveLocale } from "@/features/calendar/data/format"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { checkAccount } from "@/features/sync/data/pull"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { PageRhythm, useTheme } from "@/theme"
 import { useWorkspaceLayout, useWorkspaceNavigation } from "@/workspace"
@@ -146,6 +147,7 @@ export function ActivityView({
       onRefresh={() => {
         haptics.selection()
         refresh()
+        checkAccount()
       }}
       tintColor={theme.primary}
       colors={[theme.primary]}

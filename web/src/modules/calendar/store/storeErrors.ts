@@ -6,6 +6,14 @@ export class OutdatedPageError extends Error {
   override name = "OutdatedPageError"
 }
 
+/**
+ * The calendar of this edit is no longer the one of this browser: another page
+ * signed in or out. The edit belongs to no other calendar.
+ */
+export class ClosedCalendarError extends Error {
+  override name = "ClosedCalendarError"
+}
+
 const namesOf = (error: unknown): string[] => {
   if (typeof error !== "object" || error === null) return []
   // Dexie wraps the browser's own errors.
@@ -23,7 +31,11 @@ const namesOf = (error: unknown): string[] => {
 export const failureOf = (error: unknown): SaveFailure => {
   const names = namesOf(error)
   if (names.includes("QuotaExceededError")) return "full"
-  if (names.includes("OutdatedPageError")) return "outdated"
+  if (
+    names.includes("OutdatedPageError") ||
+    names.includes("ClosedCalendarError")
+  )
+    return "outdated"
   return "failed"
 }
 

@@ -1,0 +1,306 @@
+import { Dexie } from "dexie"
+import type { SyncStorage } from "@timecalendar/client-core/sync"
+import { markOutdated } from "../../calendar/store/calendarStore"
+import { copiesOf } from "../../calendar/store/cutSubjects"
+import {
+  GIVEN_KEY,
+  givenRow,
+  type KeptAccount,
+  readGiven,
+} from "../../calendar/store/givenToAccount"
+import {
+  LEGACY_STORAGE_KEY,
+  readLegacyBlock,
+} from "../../calendar/store/legacyWorkspace"
+import { openLocalDatabase } from "../../calendar/store/localDatabase"
+import {
+  ClosedCalendarError,
+  reportStoreError,
+} from "../../calendar/store/storeErrors"
+import type {
+  Backend,
+  TableAccess,
+  TableWrites,
+  WorkspaceBackend,
+} from "../../calendar/store/workspaceBackend"
+import {
+  keyOf,
+  type SubjectRow,
+  WORKSPACE_TABLES,
+} from "../../calendar/store/workspaceRows"
+import { writeWorkspace } from "../../calendar/store/workspaceWriter"
+import { engine } from "../engine"
+import { openAccountDatabase } from "../store/accountDatabase"
+import { type AccountRows, type Ending, isSame } from "../store/accountRows"
+import {
+  type AccountState,
+  type AccountStore,
+  createAccountStore,
+} from "../store/accountStore"
+import { removeDatabase } from "../store/databaseRemoval"
+import { dropSignal, hasAccountSignal, raiseSignal } from "./accountMarker"
+
+// The account kept in this browser, in a database of its own. The row `given` of
+// the browser's own database names it, and nothing else says that it is there.
+//
+// One transaction there makes it, and one ends it. Any page can finish what
+// comes after, and what a page that closed left before is removed.
+
+const PREFIX = "tc-account-"
+const ASIDE_DAYS = 30
+
+export const createStore = (
+  rows: Backend<AccountRows>,
+  keeps: SyncStorage["keeps"],
+  onGone?: () => void,
+) =>
+  createAccountStore(rows, {
+    keeps,
+    onGone,
+    queueEdit: (...edit) => engine.queueEdit(...edit),
+  })
+
+export const openStore = async (database: string, onGone = () => {}) =>
+  createStore(
+    await openAccountDatabase(database, markOutdated, onGone),
+    "device",
+    onGone,
+  )
+
+/** Runs `work` on the rows of an account, whether a page shows it or not. */
+async function withStore<R>(
+  database: string,
+  work: (store: AccountStore) => Promise<R>,
+) {
+  const store = await openStore(database)
+  try {
+    return await work(store)
+  } finally {
+    store.close()
+  }
+}
+
+/** Runs `work` on what this browser has without an account. */
+async function withLocal<R>(work: (local: WorkspaceBackend) => Promise<R>) {
+  const local = await openLocalDatabase(markOutdated)
+  try {
+    return await work(local)
+  } finally {
+    local.close()
+  }
+}
+
+/** Rejects when the browser cannot read it: that is not "no account". */
+export const readKept = () =>
+  withLocal((local) => local.transaction(readGiven)).catch((error: unknown) => {
+    if (hasAccountSignal()) throw error
+    // No account was ever kept here.
+    return null
+  })
+
+/** Tells the other pages to look again. They also do when they wake. */
+function tellPages() {
+  try {
+    raiseSignal()
+  } catch (error) {
+    reportStoreError("tell the pages", error)
+  }
+}
+
+const readRows = async ({ all }: Pick<TableAccess, "all">) => {
+  const rows: TableWrites = new Map()
+  for (const table of WORKSPACE_TABLES) {
+    const found = await all(table)
+    rows.set(table, new Map(found.map((row) => [keyOf(table, row), row])))
+  }
+  return rows
+}
+
+const isSameRows = (a: TableWrites, b: TableWrites) =>
+  [...a].every(([table, rows]) => {
+    const others = b.get(table)!
+    return (
+      rows.size === others.size &&
+      [...rows].every(([key, row]) => isSame(row, others.get(key)))
+    )
+  })
+
+/** What an account starts with, from the rows of this browser. */
+function rowsToGive(rows: TableWrites): TableWrites {
+  const given = new Map(rows)
+  // The history of the import is about the old block, which stays here.
+  given.delete("meta")
+  const subjects = [...rows.get("subjects")!.values()] as SubjectRow[]
+  // Without the subjects of a cut title that whole titles took the place of.
+  given.set(
+    "subjects",
+    new Map(
+      subjects
+        .filter(({ key }) => copiesOf(subjects, key).length === 0)
+        .map((row) => [row.key, row]),
+    ),
+  )
+  return given
+}
+
+/** Everything of a workspace, once what the old block holds is in it. */
+export async function copyToGive(workspace: WorkspaceBackend) {
+  const { value } = await writeWorkspace(workspace, readRows)
+  return rowsToGive(value)
+}
+
+/**
+ * Makes the account that this browser keeps, with a copy of what it holds. That
+ * stays where it is, closed. Null when another page was faster, to edit or to
+ * sign in: look again. Rejects, with nothing changed, when there is no room.
+ */
+export async function createKept(person: string): Promise<KeptAccount | null> {
+  const kept: KeptAccount = {
+    database: PREFIX + crypto.randomUUID(),
+    person,
+    since: new Date().toISOString(),
+  }
+  const { database } = kept
+  // Nobody waits for this lock. It tells the other pages that this database is
+  // not one that a closed page left.
+  return navigator.locks
+    .request(database, () =>
+      withLocal(async (local) => {
+        const block = readLegacyBlock()
+        const { value: seen } = await writeWorkspace(local, readRows)
+        let isMade = false
+        try {
+          await withStore(database, async (store) => {
+            raiseSignal()
+            await store.begin(rowsToGive(seen))
+          })
+          isMade = await local.transaction(async (tables) => {
+            const isUnchanged =
+              readLegacyBlock() === block &&
+              isSameRows(seen, await readRows(tables))
+            if (!isUnchanged) return false
+            const row = new Map([[GIVEN_KEY, givenRow(kept)]])
+            await tables.save(new Map([["meta", row]]))
+            return true
+          })
+        } finally {
+          if (!isMade) await removeLeft(database).catch(() => undefined)
+        }
+        if (isMade) tellPages()
+        return isMade ? kept : null
+      }),
+    )
+    .catch((error: unknown) => {
+      if (error instanceof ClosedCalendarError) return null
+      throw error
+    })
+}
+
+/**
+ * Removes a database that is not the one of the account kept here. Resolves to
+ * whether it is gone: a page can hold it open, then only its rows are.
+ */
+async function removeLeft(database: string) {
+  if ((await readKept())?.database === database) return false
+  await withStore(database, (store) => store.clear())
+  return removeDatabase(database)
+}
+
+export type FoundAccount = {
+  kept: KeptAccount
+  isJoined: boolean
+  /** Null when the browser cannot open its database. */
+  state: AccountState | null
+}
+
+/** The account kept here. One that ended is first removed, to the end. */
+export async function findKept(): Promise<FoundAccount | null> {
+  const kept = await readKept()
+  if (!kept) return null
+  let state: AccountState
+  try {
+    state = await withStore(kept.database, (store) => store.readState())
+  } catch (error) {
+    reportStoreError("read account", error)
+    return { kept, isJoined: true, state: null }
+  }
+  const { status } = state
+  if (status === "open" || status === "joining")
+    return { kept, isJoined: status === "open", state }
+  await finish(kept, status === "erase" ? "erase" : "putBack")
+  return null
+}
+
+/**
+ * Ends the account in its own database: from there on no page edits it, and it
+ * cannot come back. Null, with nothing changed, when an edit came after
+ * `revision`. Rejects with nothing changed too.
+ */
+export const endKept = (
+  { database }: KeptAccount,
+  revision?: AccountState["revision"],
+) => withStore(database, (store) => store.end(revision))
+
+/**
+ * Empties the browser's own database while the account is there: `erase` opens
+ * it again, and the old block goes first, or a page would import it once more.
+ */
+const eraseBefore = (kept: KeptAccount, { isOpen }: { isOpen: boolean }) =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      if ((await readGiven(tables))?.database !== kept.database) return
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+      const rows = await readRows(tables)
+      const writes: TableWrites = new Map(
+        [...rows].map(([table, found]) => [
+          table,
+          new Map([...found.keys()].map((key) => [key, null])),
+        ]),
+      )
+      if (!isOpen) writes.get("meta")!.delete(GIVEN_KEY)
+      await tables.save(writes)
+    }),
+  )
+
+const putBack = (kept: KeptAccount) =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      if ((await readGiven(tables))?.database !== kept.database) return
+      await tables.save(new Map([["meta", new Map([[GIVEN_KEY, null]])]]))
+    }),
+  )
+
+/**
+ * Takes an account that ended out of this browser. Each step can be done again:
+ * rejecting means that some of its data can still be here.
+ */
+export async function finish(kept: KeptAccount, ending: Ending) {
+  await (ending === "erase"
+    ? eraseBefore(kept, { isOpen: true })
+    : putBack(kept))
+  await withStore(kept.database, (store) => store.clear())
+  tellPages()
+}
+
+/** The calendar of before is kept for a while, then erased. It stays closed. */
+export async function forgetBefore({ kept, isJoined, state }: FoundAccount) {
+  const since = Date.parse(state?.setAsideAt ?? kept.since)
+  const age = Date.now() - since
+  if (!isJoined || age < ASIDE_DAYS * 24 * 60 * 60 * 1000) return
+  await eraseBefore(kept, { isOpen: false })
+}
+
+/** Removes the databases that a closed or sleeping page left behind. */
+export async function cleanUp() {
+  const names = await Dexie.getDatabaseNames()
+  const isGone = await Promise.all(
+    names
+      .filter((name) => name.startsWith(PREFIX))
+      .map((name) =>
+        navigator.locks.request(name, { ifAvailable: true }, (lock) =>
+          lock ? removeLeft(name) : false,
+        ),
+      ),
+  )
+  if (isGone.every(Boolean) && !(await readKept())) dropSignal()
+}

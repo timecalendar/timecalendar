@@ -1,10 +1,14 @@
 import { useState, type ReactElement } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { workspaceActions } from "../../store/calendarStore"
+import {
+  tieActions,
+  type WorkspaceActions,
+  workspaceActions,
+} from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
@@ -24,16 +28,17 @@ export function useHideClass(
   onHidden: () => void,
 ): HideClass {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<WorkspaceActions | null>(null)
   // A class that cannot be hidden on its own can still be hidden by its name.
   const asksScope =
     subjectKeyOfEvent(event) !== "" &&
     (occurrenceCount > 1 || !canCopy(asSchoolGives(event)))
 
   const hide = async (scope: SessionScope) => {
-    setAsking(false)
-    const saved = await workspaceActions.hideClass(event, scope)
+    setAsking(null)
+    const saved = await (asking ?? workspaceActions).hideClass(event, scope)
     if (!saved) return
     if (!saved.value) {
       toast.error(t("hiddenClasses.notAlone"))
@@ -57,14 +62,14 @@ export function useHideClass(
 
   return {
     start: () => {
-      if (asksScope) setAsking(true)
+      if (asksScope) setAsking(tieActions())
       else void hide("occurrence")
     },
     dialog: (
       <SessionScopeDialogUI
-        open={asking}
+        open={asking !== null}
         title={t("hiddenClasses.hide")}
-        onCancel={() => setAsking(false)}
+        onCancel={() => setAsking(null)}
         onConfirm={(scope) => void hide(scope)}
       />
     ),

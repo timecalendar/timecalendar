@@ -3,7 +3,7 @@ import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
 import { isSignedIn } from "../business/accountState"
 import type { Join } from "../business/useJoin"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 import { deletedElsewhereKey } from "../business/deletedElsewhere"
 import { IdentityLineUI } from "./IdentityLineUI"
 import { JoinedPanel } from "./JoinedPanel"
@@ -28,14 +28,12 @@ export function AccountSheetContent({
   onClose,
 }: AccountSheetContentProps) {
   const { t } = useTranslation("account")
-  const { state, session, sheet } = useAccount()
-  const { ending } = sheet
+  const { state, session } = useAccount()
+  const { joined } = useAccountSheet()
 
-  if (ending?.kind === "joined") return <JoinedPanel result={ending.result} />
-  if (join.view?.step === "ask")
-    return (
-      <JoinQuestion sheet={join.view.sheet} join={join} onCancel={onClose} />
-    )
+  if (joined) return <JoinedPanel result={joined} />
+  if (join.question)
+    return <JoinQuestion sheet={join.question} join={join} onCancel={onClose} />
   if (join.view?.step === "failed")
     return <JoinProblem reason={join.view.reason} join={join} />
   if (join.view?.step === "running" || state.status === "joining")

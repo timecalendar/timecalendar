@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
@@ -33,6 +33,7 @@ export function PersonalEventDialogs({
   taskEditing,
 }: PersonalEventDialogsProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent

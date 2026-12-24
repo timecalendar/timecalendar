@@ -1,11 +1,15 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
-import { toast } from "sonner"
 import type { ClassCopy } from "@timecalendar/client-core/classes"
+import { useToast } from "@/lib/useToast"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { workspaceActions } from "../../store/calendarStore"
+import {
+  tieActions,
+  type WorkspaceActions,
+  workspaceActions,
+} from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
@@ -35,8 +39,12 @@ export function UpcomingExamsPanel({
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
-  const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
+  const [asking, setAsking] = useState<{
+    key: string
+    actions: WorkspaceActions
+  } | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(
     () => collectUpcomingExams(events, now),
     [events, now],
@@ -46,16 +54,17 @@ export function UpcomingExamsPanel({
 
   const countOf = (event: WorkspaceEvent) =>
     subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
-  const scopeTarget = scopeTargetKey
-    ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
+  const scopeTarget = asking
+    ? (upcoming.find((event) => event.key === asking.key) ?? null)
     : null
 
   const dismissWithUndo = async (
     event: WorkspaceEvent | ClassCopy,
     scope: SessionScope,
+    actions = workspaceActions,
   ) => {
-    setScopeTargetKey(null)
-    const saved = await workspaceActions.setEventExamStatus(event, false, scope)
+    setAsking(null)
+    const saved = await actions.setEventExamStatus(event, false, scope)
     if (!saved) return
     toast(
       savedMessage(
@@ -72,7 +81,7 @@ export function UpcomingExamsPanel({
       event.examResolution?.source !== "manual-occurrence" &&
       countOf(event) > 1
     )
-      setScopeTargetKey(event.key)
+      setAsking({ key: event.key, actions: tieActions() })
     else void dismissWithUndo(event, "occurrence")
   }
 
@@ -109,9 +118,10 @@ export function UpcomingExamsPanel({
       <SessionScopeDialogUI
         open={scopeTarget !== null && countOf(scopeTarget) > 1}
         title={t("examMenu.notAnExam")}
-        onCancel={() => setScopeTargetKey(null)}
+        onCancel={() => setAsking(null)}
         onConfirm={(scope) => {
-          if (scopeTarget) void dismissWithUndo(scopeTarget, scope)
+          if (scopeTarget)
+            void dismissWithUndo(scopeTarget, scope, asking?.actions)
         }}
       />
       {goneExams.length > 0 && (

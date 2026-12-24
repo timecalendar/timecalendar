@@ -55,7 +55,7 @@ export class RequiresSyncGuard implements CanActivate {
 }
 
 /**
- * For a whole controller, in place of `@NotOffered()`. Its routes answer
+ * For a whole controller. Its routes answer
  * `SYNC_PAUSED` when sync is off, and `UPDATE_REQUIRED` to an app that is too
  * old, before anything about the person or the request is read. An account
  * blocked by support is paused as well, with `@NamedAccountRoute()`.

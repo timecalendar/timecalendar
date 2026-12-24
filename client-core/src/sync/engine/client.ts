@@ -10,6 +10,7 @@ import {
   type NetworkAnswer,
   type PageAnswer,
   type RecordRef,
+  type NotInAccount,
   type RefusedItem,
   type SignInIdentity,
   type SignOutList,
@@ -57,7 +58,65 @@ const ALL_PARTS = [
   "setAside",
 ] as const
 
+/** Every record, or those that the state read so far asks for. */
+type ReadRefs = "all" | ((snapshot: Snapshot) => readonly RecordRef[])
 const NO_REFS = () => []
+
+/**
+ * A restore of the server erased this account, and with it all that it had. The
+ * last error keeps saying so when the device stops for another reason, or signs
+ * out: the next good answer of an account clears it.
+ */
+const isAccountErased = (memory: SyncMemory | null) =>
+  memory?.stopped?.reason === "notStarted" ||
+  memory?.lastError === "ACCOUNT_NOT_STARTED"
+const keepErased = (
+  memory: SyncMemory,
+  lastError: SyncMemory["lastError"],
+): SyncMemory["lastError"] =>
+  isAccountErased(memory) ? "ACCOUNT_NOT_STARTED" : lastError
+
+/**
+ * The server was restored, and the comparison that finds what it lost is not
+ * done. A download of the same epoch has another reason, and takes nothing away.
+ */
+const isRestoreUnread = ({ memory, download }: Snapshot) =>
+  download !== null &&
+  download.account === memory?.account &&
+  download.epoch !== memory.epoch
+
+/** The account was deleted, or left: a copy without a memory is in no account. */
+const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
+  memory ? memory.status === "deleted" : setAside !== null
+
+/**
+ * What leaving would lose, read with every record. The queue is not enough when
+ * the account may lack what was sent before: then every item is listed, because
+ * one too many is better than one too few. A deletion that waits is listed too,
+ * unless there is no account left where its item could come back.
+ */
+function getLeft(snapshot: Snapshot): NotInAccount {
+  const { memory, queue, records } = snapshot
+  const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)
+  const inQueue = getNotInAccount(queue)
+  if (!isInNoAccount && !isRestoreUnread(snapshot)) return inQueue
+  const present = new Set(records.map(keyOf))
+  const { waiting, refused } = inQueue
+  const deletions = waiting.filter((ref) => !present.has(keyOf(ref)))
+  const gone = isInNoAccount ? [] : deletions
+  const refusedHere = refused.filter((ref) => present.has(keyOf(ref)))
+  const isRefused = new Set(refusedHere.map(keyOf))
+  return {
+    waiting: [
+      ...records
+        .filter((one) => !isRefused.has(keyOf(one)))
+        .map(({ kind, record }) => ({ kind, record })),
+      ...gone,
+    ],
+    refused: refusedHere,
+    count: records.length + gone.length,
+  }
+}
 
 /**
  * What is new in the account, up to a page that others follow. It is not saved:
@@ -180,9 +239,14 @@ class Engine {
 
   /** Reads until nothing that `getRefs` asks for is missing. */
   async #read(
-    getRefs: (snapshot: Snapshot) => readonly RecordRef[],
+    getRefs: ReadRefs,
     first: readonly RecordRef[] = [],
   ): Promise<Snapshot> {
+    if (getRefs === "all") {
+      const snapshot = await this.#options.storage.read("all")
+      this.#show(snapshot)
+      return snapshot
+    }
     let refs = first
     for (;;) {
       const snapshot = await this.#options.storage.read(refs)
@@ -202,7 +266,7 @@ class Engine {
    */
   async #write(
     decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
-    getRefs: (snapshot: Snapshot) => readonly RecordRef[] = NO_REFS,
+    getRefs: ReadRefs = NO_REFS,
   ): Promise<boolean> {
     for (;;) {
       const snapshot = await this.#read(getRefs)
@@ -522,6 +586,17 @@ class Engine {
     ]
   }
 
+  /**
+   * The pages go. That the server was restored stays known, as a download that
+   * has not begun, until this account is compared or left.
+   */
+  #leaveDownload(snapshot: Snapshot): readonly SyncOperation[] {
+    const { download } = snapshot
+    return download && isRestoreUnread(snapshot)
+      ? this.#getEmptyDownload(download.account, download)
+      : [{ do: "erase", parts: ["download"] }]
+  }
+
   #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
     return this.#write(({ memory, download }) =>
       memory?.account === account && download?.account !== account
@@ -621,7 +696,9 @@ class Engine {
   async #fail(account: string, failure: Failure): Promise<SyncRun> {
     if (failure.status === "none") {
       this.#network = failure.isOffline ? "offline" : "paused"
-      await this.#remember(account, () => ({ lastError: "NO_ANSWER" }))
+      await this.#remember(account, (memory) => ({
+        lastError: keepErased(memory, "NO_ANSWER"),
+      }))
       return this.#tryLater()
     }
     const { code, retryAfter } = failure
@@ -641,11 +718,13 @@ class Engine {
           ? "notStarted"
           : null
     this.#network = reason ? "works" : "paused"
-    await this.#remember(account, ({ stopped }) => ({
-      lastError: code,
+    await this.#remember(account, (memory) => ({
+      lastError: keepErased(memory, code),
       ...(reason && {
         stopped:
-          stopped?.reason === reason ? stopped : { reason, since: this.#now() },
+          memory.stopped?.reason === reason
+            ? memory.stopped
+            : { reason, since: this.#now() },
       }),
     }))
     return reason ? this.#end() : this.#tryLater(retryAfter)
@@ -709,8 +788,8 @@ class Engine {
     this.#changeSession()
     // A page that is being written now would come after the erasing.
     await this.#written.catch(this.#ignoreWriteFailure)
-    await this.#write(({ download }) =>
-      download ? [{ do: "erase", parts: ["download"] }] : null,
+    await this.#write((snapshot) =>
+      snapshot.download ? this.#leaveDownload(snapshot) : null,
     )
   }
 
@@ -772,9 +851,13 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
-    await this.#write(({ download }) =>
-      download ? [{ do: "erase", parts: ["download"] }] : null,
-    )
+    await this.#write((snapshot) => {
+      const { download } = snapshot
+      if (!download) return null
+      return download.account === account
+        ? this.#leaveDownload(snapshot)
+        : [{ do: "erase", parts: ["download"] }]
+    })
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
@@ -837,8 +920,8 @@ class Engine {
 
   prepareSignOut = async (): Promise<SignOutList> => {
     await this.syncNow()
-    const { queue, revision } = await this.#read(NO_REFS)
-    return { ...getNotInAccount(queue), revision }
+    const snapshot = await this.#read("all")
+    return { ...getLeft(snapshot), revision: snapshot.revision }
   }
 
   /**
@@ -852,11 +935,11 @@ class Engine {
     this.#changeSession()
     let list: SignOutList | null = null
     await this.#write((snapshot) => {
-      const left = getNotInAccount(snapshot.queue)
+      const left = getLeft(snapshot)
       const isAsShown = snapshot.revision === revision || left.count === 0
       list = isAsShown ? null : { ...left, revision: snapshot.revision }
       return isAsShown ? decide(snapshot) : null
-    })
+    }, "all")
     return list ? { step: "ask", list } : { step: "done" }
   }
 
@@ -868,12 +951,16 @@ class Engine {
         { do: "erase", parts: ALL_PARTS },
       ])
     this.#changeSession()
-    await this.#write(({ memory }) => {
+    await this.#write((snapshot) => {
+      const { memory } = snapshot
       if (!memory) return null
-      const kept = { status: "kept", stopped: null, lastError: null } as const
+      const lastError = keepErased(memory, null)
       return [
-        { do: "erase", parts: ["download"] },
-        { do: "remember", memory: { ...memory, ...kept } },
+        ...this.#leaveDownload(snapshot),
+        {
+          do: "remember",
+          memory: { ...memory, status: "kept", stopped: null, lastError },
+        },
       ]
     })
     return { step: "done" }
@@ -892,7 +979,11 @@ class Engine {
         ? [
             {
               do: "remember",
-              memory: { ...memory, stopped: { reason: "sessionEnded", since } },
+              memory: {
+                ...memory,
+                stopped: { reason: "sessionEnded", since },
+                lastError: keepErased(memory, memory.lastError),
+              },
             },
           ]
         : null,

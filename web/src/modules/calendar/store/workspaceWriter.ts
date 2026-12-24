@@ -6,6 +6,7 @@ import {
   copyCutSubjects,
   longTitlesOf,
 } from "./cutSubjects"
+import { readGiven } from "./givenToAccount"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -16,13 +17,19 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
-import { missingSince, saveMissing, type Verdicts } from "./missingAt"
+import {
+  canComeAgain,
+  missingSince,
+  saveMissing,
+  type Verdicts,
+} from "./missingAt"
+import { ClosedCalendarError } from "./storeErrors"
 import { newId } from "./workspaceEdits"
 import {
+  type CalendarRow,
   keyOf,
   type ItemTable,
   type SupportTable,
-  type CalendarRow,
   type TimetableRow,
   type WorkspaceRows,
   type WorkspaceTable,
@@ -280,6 +287,8 @@ export async function writeWorkspace<R>(
     async (tables) => {
       const draft = openDraft(tables, keyOf)
       const unrecorded = recordInto(draft, [], isAccount, held)
+      if (!isAccount && (await readGiven(unrecorded)))
+        throw new ClosedCalendarError()
       let comparison = isAccount
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))
@@ -317,12 +326,14 @@ export async function writeWorkspace<R>(
       // Every read is over: nothing is waited for from here to the last write, so
       // what the page heard during the reads counts too.
       const heard = verdicts()
-      const isMissing = (row: CalendarRow) =>
-        row.missingAt || missingSince(row, heard)
-      const spared = new Set(calendars.filter(isMissing).map((c) => c.token))
-      for (const { token, ofReplaced } of timetables)
-        if (!ofReplaced && !spared.has(token))
-          draft.write("timetables", token, null)
+      const canGo = canComeAgain(
+        calendars.map((row) => ({
+          token: row.token,
+          missingAt: row.missingAt || missingSince(row, heard),
+        })),
+      )
+      for (const row of timetables.filter(canGo))
+        draft.write("timetables", row.token, null)
       await tables.save(draft.writes, {
         order: draft.order,
         copies: new Set(
