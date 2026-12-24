@@ -12,6 +12,11 @@ export const SCREEN_TEXTS = {
       updateRequired: [
         "Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent sur ce téléphone.",
       ],
+      notStarted: [
+        "Synchronisation en pause depuis le 12 mars",
+        "Votre compte n’a plus les données de ce téléphone. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre.",
+        "Reprendre la synchronisation",
+      ],
       offline: [
         "Hors ligne. Vos modifications partiront à la prochaine connexion.",
       ],
@@ -65,6 +70,11 @@ export const SCREEN_TEXTS = {
       ],
       updateRequired: [
         "Update TimeCalendar to resume syncing. Your changes stay on this phone.",
+      ],
+      notStarted: [
+        "Sync paused since 12 March",
+        "Your account no longer has the data from this phone. It is still here. Resume syncing to put it back.",
+        "Resume syncing",
       ],
       offline: ["Offline. Your changes will be sent when you are back online."],
       paused: [

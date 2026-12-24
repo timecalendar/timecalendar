@@ -142,7 +142,7 @@ describe("when sync stops", () => {
     expect(screen.getAllByText(/No internet connection/)).toHaveLength(1)
   })
 
-  it("starts an account lost by our server again, through the joining sheet", async () => {
+  it("puts the data back in an account that lost it, through the joining sheet", async () => {
     const client = createStandInClient({ state: STATES.notStarted })
     await open(<Stopped status="notStarted" />, client)
     await press("account-resume")

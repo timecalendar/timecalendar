@@ -766,7 +766,7 @@
   "account.trouble.wasSignedInHidden": "You were signed in with Apple (hidden address)",
   "account.trouble.signInFailed": "Sign-in did not go through. Your changes stay on {{device}}. Try again.",
   "account.trouble.updateRequired": "Update TimeCalendar to resume syncing. Your changes stay on {{device}}.",
-  "account.trouble.notStarted": "Your account is empty. Your data is still on {{device}}. Resume syncing to put it back.",
+  "account.trouble.notStarted": "Your account no longer has the data from {{device}}. It is still here. Resume syncing to put it back.",
   "account.trouble.resume": "Resume syncing",
   "account.trouble.offline": "Offline. Your changes will be sent when you are back online.",
   "account.trouble.paused": "Sync did not go through. Your changes stay on {{device}}. It will try again on its own.",

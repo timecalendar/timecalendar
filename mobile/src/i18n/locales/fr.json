@@ -766,7 +766,7 @@
   "account.trouble.wasSignedInHidden": "Vous étiez connecté avec Apple (adresse masquée)",
   "account.trouble.signInFailed": "La connexion n’a pas abouti. Vos modifications restent sur {{device}}. Réessayez.",
   "account.trouble.updateRequired": "Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent sur {{device}}.",
-  "account.trouble.notStarted": "Votre compte est vide. Vos données sont toujours sur {{device}}. Reprenez la synchronisation pour les y remettre.",
+  "account.trouble.notStarted": "Votre compte n’a plus les données de {{device}}. Elles sont toujours ici. Reprenez la synchronisation pour les y remettre.",
   "account.trouble.resume": "Reprendre la synchronisation",
   "account.trouble.offline": "Hors ligne. Vos modifications partiront à la prochaine connexion.",
   "account.trouble.paused": "La synchronisation n’a pas abouti. Vos modifications restent sur {{device}}. Nouvel essai automatique.",

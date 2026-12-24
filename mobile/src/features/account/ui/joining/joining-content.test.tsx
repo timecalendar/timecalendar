@@ -6,10 +6,13 @@ import {
   IDENTITIES,
   SHEETS,
   type StandInClient,
+  STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
 
+import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
+import { SyncStoppedNotice } from "@/features/account/ui/trouble/sync-stopped"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { DifferencesContent } from "./differences-content"
@@ -110,6 +113,44 @@ describe("before the answer", () => {
     const { client } = await open({ identity: null })
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
     expect(client.calls).toEqual([])
+  })
+})
+
+describe("[Resume syncing], when another device started the account again", () => {
+  it.each([
+    ["add", ["answerJoin", "add"]],
+    ["do-not-add", ["answerJoin", "doNotAdd"]],
+    ["cancel", ["cancelJoin"]],
+  ])("does nothing before the answer: %s", async (button, call) => {
+    const client = createStandInClient({
+      state: STATES.notStarted,
+      joinStep: ASK,
+      joinResult: RESULT,
+    })
+    const identity = IDENTITIES.apple
+    const notice = await render(
+      <AccountProvider
+        value={{ client, identity, signIn: () => Promise.resolve("signedIn") }}
+      >
+        <SyncStoppedNotice state={STATES.notStarted} device="phone" />
+      </AccountProvider>,
+    )
+    await fireEvent.press(screen.getByTestId("account-resume"))
+    expect(mockRouter.push.mock.calls).toEqual([["/account/joining"]])
+    expect(client.calls).toEqual([])
+    await notice.unmount()
+
+    await render(<JoiningContent client={client} identity={identity} />)
+    await settle()
+    expect(screen.getByText(`In your account: ${COUNTS}`)).toBeOnTheScreen()
+    expect(screen.queryByText(/account is empty/)).toBeNull()
+    expect(client.calls).toEqual([["beginJoin", identity]])
+    expect(client.getState()).toEqual(STATES.notStarted)
+    expect(mockSync).not.toHaveBeenCalled()
+
+    await fireEvent.press(screen.getByTestId(`joining-question-${button}`))
+    await settle()
+    expect(client.calls.slice(1)).toEqual([call])
   })
 })
 

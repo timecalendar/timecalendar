@@ -149,7 +149,10 @@ function SessionEnded({
   )
 }
 
-/** Our server lost the account. The sheet of T28 fills it again from the phone. */
+/**
+ * A restore erased the account this phone was using. Another device may have
+ * started it again since, so it is not always empty. The sheet of T28 asks.
+ */
 function NotStarted({
   state,
   device,
