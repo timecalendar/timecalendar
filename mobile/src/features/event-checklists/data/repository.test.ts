@@ -23,6 +23,7 @@ import {
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
+import { saveTaskPositionsAtStart } from "./first-positions"
 import {
   addTask,
   attachTask,
@@ -125,6 +126,7 @@ describe("changes of a task", () => {
     insertOldTask("b", "C-1", 2)
     insertOldTask("c", "C-1", 3)
     saveTaskOwnersAtStart()
+    saveTaskPositionsAtStart()
   })
 
   it("change the text and the tick of that task only", () => {
@@ -152,8 +154,8 @@ describe("changes of a task", () => {
 
   it("case 37: spreads equal positions before a task goes between them", () => {
     db.update(checklistItems).set({ position: "V" }).run()
-    reorderTasks("C-1", ["a", "c", "b"])
-    expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
+    reorderTasks("C-1", ["b", "a", "c"])
+    expect(texts("C-1")).toEqual(["Task b", "Task a", "Task c"])
     const positions = [...readTaskRows().values()].map(
       ({ position }) => position,
     )

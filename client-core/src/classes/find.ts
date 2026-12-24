@@ -40,12 +40,38 @@ const titleKeyOf = ({ titleKey, title }: SavedClass, timetable: Timetable) =>
     ? titleKey
     : timetable.keyOf(title)
 
+type Located<T> = { rule: ClassRule; entry: ClassEntry<T> } | null
+
+const known = new WeakMap<object, WeakMap<SavedClass, Located<unknown>>>()
+
+/**
+ * Searched once for each copy: ticking a task changes neither the timetable nor the
+ * copies, and none of them is ever changed in place.
+ */
 export function locate<T extends TimetableClass>(
   saved: SavedClass | null | undefined,
   timetable: Timetable<T>,
-): { rule: ClassRule; entry: ClassEntry<T> } | null {
-  const start = readInstant(saved?.start)
-  if (!saved || start === null) return null
+): Located<T> {
+  if (!saved) return null
+  let ofTimetable = known.get(timetable)
+  if (!ofTimetable) {
+    ofTimetable = new WeakMap()
+    known.set(timetable, ofTimetable)
+  }
+  let located = ofTimetable.get(saved) as Located<T> | undefined
+  if (located === undefined) {
+    located = search(saved, timetable)
+    ofTimetable.set(saved, located)
+  }
+  return located
+}
+
+function search<T extends TimetableClass>(
+  saved: SavedClass,
+  timetable: Timetable<T>,
+): Located<T> {
+  const start = readInstant(saved.start)
+  if (start === null) return null
   const uid = readClassId(saved.uid)
   const titleKey = titleKeyOf(saved, timetable)
 

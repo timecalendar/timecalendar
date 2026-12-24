@@ -1,4 +1,10 @@
 import {
+  compareTasks,
+  type PlacedTask,
+  placeTask,
+} from "@timecalendar/client-core/tasks"
+
+import {
   db,
   eq,
   ID_PADDING,
@@ -10,7 +16,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 
-import { planLast, planOrder, type Positioned } from "./task-positions"
+import { saveTaskPositions } from "./first-positions"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
 
@@ -21,22 +27,39 @@ import { copyPresentClass, readTimetable } from "./timetable"
 export type TaskUndo = readonly StudentEdit[]
 
 /** The tasks of a class or an event, in the order the student sees. */
-const readList = (eventUid: string): Positioned[] =>
-  (loadTasks().byEvent.get(eventUid) ?? []).map(({ item, position }) => ({
-    uuid: item.uuid,
-    position,
+function readList(eventUid: string): PlacedTask[] {
+  const read = () => loadTasks().byEvent.get(eventUid) ?? []
+  let tasks = read()
+  // The start of the app could not give them, for example without room to write.
+  if (tasks.some(({ position }) => position === null)) {
+    db.transaction(saveTaskPositions)
+    tasks = read()
+  }
+  return tasks.map(({ item, position }) => ({
+    id: item.uuid,
+    position: position!,
   }))
+}
 
-const place = (
-  { uuid, position }: Positioned,
-  isRepair?: true,
-): StudentEdit => ({
+const place = ({ id, position }: PlacedTask): StudentEdit => ({
   do: "change",
   kind: "task",
-  record: uuid,
-  fields: { position: position! },
-  isRepair,
+  record: id,
+  fields: { position },
 })
+
+/**
+ * The position of a task after those of `list`, and the edits of its neighbours when
+ * nothing fits after them.
+ */
+function placeLast(list: readonly PlacedTask[], uuid: string) {
+  let position = ""
+  const neighbours: StudentEdit[] = []
+  for (const task of placeTask(list, uuid, list.length))
+    if (task.id === uuid) position = task.position
+    else neighbours.push(place(task))
+  return { position, neighbours }
+}
 
 /**
  * The owner of a task that the student puts on this class or event. When both have
@@ -58,17 +81,18 @@ function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
 /** Adds a task after those of its class or event, and gives its id. */
 export function addTask(event: string, text: string): string {
   const eventUid = event.trim()
-  const { repairs, position } = planLast(readList(eventUid))
-  const { records } = writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
+  const uuid = newId()
+  const { position, neighbours } = placeLast(readList(eventUid), uuid)
+  writeStudentEdits([
+    ...neighbours,
     {
       do: "create",
       kind: "task",
-      record: newId(),
+      record: uuid,
       fields: { owner: ownerOf(eventUid), text, position },
     },
   ])
-  return records.at(-1)!.record
+  return uuid
 }
 
 /**
@@ -81,10 +105,10 @@ export function attachTask(
   text?: string,
 ): TaskUndo {
   const eventUid = event.trim()
-  const list = readList(eventUid).filter((task) => task.uuid !== uuid)
-  const { repairs, position } = planLast(list)
+  const list = readList(eventUid).filter(({ id }) => id !== uuid)
+  const { position, neighbours } = placeLast(list, uuid)
   return writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
+    ...neighbours,
     {
       do: "change",
       kind: "task",
@@ -115,18 +139,33 @@ export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
  * after, and only the tasks that moved are written.
  */
 export function reorderTasks(event: string, order: readonly string[]): void {
-  const list = readList(event.trim())
-  const present = new Set(list.map(({ uuid }) => uuid))
-  const named = new Set(order)
-  const { repairs, moves } = planOrder(list, [
-    ...[...named].filter((uuid) => present.has(uuid)),
-    ...[...present].filter((uuid) => !named.has(uuid)),
-  ])
-  if (moves.length === 0) return
-  writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
-    ...moves.map((task) => place(task)),
-  ])
+  let list = readList(event.trim())
+  const present = new Set(list.map(({ id }) => id))
+  const target = [
+    ...new Set([...order.filter((id) => present.has(id)), ...present]),
+  ]
+  const positions = new Map<string, string>()
+  const move = (uuid: string, index: number) => {
+    for (const { id, position } of placeTask(list, uuid, index))
+      positions.set(id, position)
+    list = list
+      .map((task) => ({
+        ...task,
+        position: positions.get(task.id) ?? task.position,
+      }))
+      .sort(compareTasks)
+  }
+  for (const [index, uuid] of target.entries()) {
+    const here = list[index]!.id
+    if (here === uuid) continue
+    // When the next one is right, the student moved this one down.
+    if (list[index + 1]?.id === uuid) move(here, target.indexOf(here))
+    else move(uuid, index)
+  }
+  if (positions.size === 0) return
+  writeStudentEdits(
+    [...positions].map(([id, position]) => place({ id, position })),
+  )
 }
 
 export const removeTask = (uuid: string): TaskUndo =>

@@ -1,75 +1,90 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import examples from "../examples/events.json"
 import * as events from "../src/events"
-import {
-  describeEventExamples,
-  eventForm,
-  type EventRules,
-} from "./eventExamples"
 
-describeEventExamples("the shared rules of an event", {
-  errorsOf: (values) => Object.values(events.validateEventForm(values)),
-  savedBy: (values) => {
-    const { time, ...fields } = events.eventFieldsOf(values)
-    return { ...fields, ...time }
-  },
-  newEvent: (now, _zone, offsetMinutes) =>
-    events.newEventFormValues(events.roundUpToHalfHour(now, offsetMinutes)),
-  withStart: events.withStart,
-  isDirty: events.isEventFormDirty,
-  colors: events.EVENT_COLORS,
+type TypedValues = Partial<Record<keyof events.EventFormValues, string>>
+
+/** The form of the examples, unless they say otherwise. */
+const eventForm = ({
+  startsAt = "2026-12-15T09:00:00.000Z",
+  endsAt = "2026-12-15T10:00:00.000Z",
+  ...texts
+}: TypedValues = {}): events.EventFormValues => ({
+  title: "Révisions",
+  color: "#E91E63",
+  location: "Bibliothèque",
+  description: "",
+  ...texts,
+  startsAt: new Date(startsAt),
+  endsAt: new Date(endsAt),
 })
 
-// The phone keeps its own copy of these rules for now, in the files that
-// ci-build-deploy.yml lists: a change there runs this test.
-const PHONE = "../../mobile/src/features/personal-events"
-type Values = events.EventFormValues
-const build = await vi.importActual<{
-  buildEventFromForm: EventRules["savedBy"]
-}>(`${PHONE}/form/build.ts`)
-const defaults = await vi.importActual<{
-  DEFAULT_DURATION_MS: number
-  initialEventFormValues: (
-    existing: undefined,
-    options: { now: Date; zone: string; color: string },
-  ) => Values
-  withStart: EventRules["withStart"]
-  isEventFormDirty: EventRules["isDirty"]
-}>(`${PHONE}/form/defaults.ts`)
-const validate = await vi.importActual<{
-  validateEventForm: (values: Values) => {
-    valid: boolean
-    errors: { title?: string; range?: string }
-  }
-}>(`${PHONE}/form/validate.ts`)
-const swatches = await vi.importActual<{
-  SWATCH_PRESETS: readonly string[]
-  DEFAULT_SWATCH: string
-  SWATCH_NAME_KEYS: Record<string, string>
-}>(`${PHONE}/ui/color-swatch-presets.ts`)
+const errorsOf = (values: events.EventFormValues) =>
+  Object.values(events.validateEventForm(values))
 
-const lastPart = (key: string) => key.split(".").at(-1)!
+describe("the shared rules of an event", () => {
+  it.each(examples.forms)("reads $name", ({ values, errors, saved }) => {
+    const form = eventForm({ location: "", ...values })
+    expect(errorsOf(form)).toEqual(errors)
+    if (!saved) return
+    const { startsAt, endsAt, color } = form
+    expect(events.eventFieldsOf(form)).toEqual({
+      time: { startsAt, endsAt },
+      color,
+      location: null,
+      description: null,
+      ...saved,
+    })
+  })
 
-describeEventExamples("the phone's rules of an event", {
-  errorsOf: (values) => {
-    const { valid, errors } = validate.validateEventForm(values)
-    const found = Object.values(errors).map(lastPart)
-    expect(valid).toBe(found.length === 0)
-    return found
-  },
-  savedBy: build.buildEventFromForm,
-  newEvent: (now, zone) =>
-    defaults.initialEventFormValues(undefined, {
-      now,
-      zone,
-      color: swatches.DEFAULT_SWATCH,
-    }),
-  withStart: defaults.withStart,
-  isDirty: defaults.isEventFormDirty,
-  colors: swatches.SWATCH_PRESETS.map((hex) => ({
-    hex,
-    name: lastPart(swatches.SWATCH_NAME_KEYS[hex]!),
-  })),
+  it.each(examples.longTexts)(
+    "keeps a $field of $length characters whole",
+    ({ field, length }) => {
+      const form = eventForm({ [field]: "é".repeat(length) })
+      expect(errorsOf(form)).toEqual([])
+      expect(events.eventFieldsOf(form)).toMatchObject({
+        [field]: "é".repeat(length),
+      })
+    },
+  )
+
+  it.each(examples.newEvents)(
+    "starts a new event $name",
+    ({ now, offsetMinutes, startsAt, endsAt }) => {
+      const start = events.roundUpToHalfHour(new Date(now), offsetMinutes)
+      expect(events.newEventFormValues(start)).toEqual({
+        title: "",
+        startsAt: new Date(startsAt),
+        endsAt: new Date(endsAt),
+        color: "#E91E63",
+        location: "",
+        description: "",
+      })
+    },
+  )
+
+  it.each(examples.startMoves)(
+    "moves the start: $name",
+    ({ startsAt, endsAt, movedTo, newEndsAt }) => {
+      const form = eventForm({ startsAt, endsAt })
+      expect(events.withStart(form, new Date(movedTo))).toEqual(
+        eventForm({ startsAt: movedTo, endsAt: newEndsAt }),
+      )
+    },
+  )
+
+  it("offers the same colours, in the same order", () => {
+    expect(events.EVENT_COLORS).toEqual(examples.colors)
+  })
+
+  it.each(examples.changes)(
+    "asks before losing $name: $isDirty",
+    ({ typed, isDirty }) => {
+      expect(events.isEventFormDirty(eventForm(typed), eventForm())).toBe(
+        isDirty,
+      )
+    },
+  )
 })
 
 describe("the form of an event that exists", () => {

@@ -63,10 +63,8 @@ export interface RecordDetails {
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
   task: {
-    /** Its place in its list, from 1, for a task that comes back. */
+    /** Its place among the tasks that have no position, for one that comes back. */
     order?: number
-    /** The ids of that list when the edit was done: unchanged, the place is exact. */
-    listAfter?: readonly string[]
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null

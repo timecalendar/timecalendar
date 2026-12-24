@@ -1,4 +1,5 @@
 import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
+import { cleanTaskText } from "@timecalendar/client-core/tasks"
 
 import { and, calendarEvents, db, eq, gt, useLiveQuery } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
@@ -78,13 +79,14 @@ function useOwnedTasks(): {
     hiddenNames: new Set(namedHiddenEvents),
     visibleCalendarIds,
   }
+  // The classes come last: like everywhere else, one wins over an event with its id.
   // A class of a calendar that is not in the list any more cannot be shown again.
   const present = [
+    ...decodePersonalEventRows(book.eventRows).accepted,
     ...decodeSyncedEventRows(book.classRows).accepted.filter(
       ({ userCalendarId }) =>
         userCalendarId !== undefined && calendarIds.has(userCalendarId),
     ),
-    ...decodePersonalEventRows(book.eventRows).accepted,
   ]
   // Hide-by-name matches the feed title, so the filter runs first; the owner
   // rows then take the student's custom title and color like every other
@@ -257,12 +259,19 @@ export function useTaskActions(): TaskActions {
     setChecked: (uuid, isChecked) =>
       run("setChecked", async () => void setTaskDone(uuid, isChecked)),
     addTask: (eventUid, content) =>
-      run("add", async () => void addTaskToEvent(eventUid, content.trim())),
+      run(
+        "add",
+        async () => void addTaskToEvent(eventUid, cleanTaskText(content)),
+      ),
     changeTask: (uuid, { content, eventUid }) =>
       runWithUndo("change", () =>
         eventUid === undefined
-          ? setTaskText(uuid, content?.trim() ?? "")
-          : attachTask(uuid, eventUid, content?.trim()),
+          ? setTaskText(uuid, cleanTaskText(content ?? ""))
+          : attachTask(
+              uuid,
+              eventUid,
+              content === undefined ? undefined : cleanTaskText(content),
+            ),
       ),
     removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
     undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),

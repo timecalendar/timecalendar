@@ -190,6 +190,34 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).not.toHaveBeenCalled()
   })
 
+  it("refuses a text that an account would refuse, and never cuts it", async () => {
+    mockParams.mockReturnValue({ eventUid: "td-bdd" })
+    const view = await render(<QuickAddTaskScreen />)
+    const input = () => view.getByTestId("task-add-content-input")
+    const message = "2,000 characters at most."
+
+    // One emoji is one character, and the spaces around do not count.
+    await fireEvent.changeText(input(), ` ${"😀".repeat(2000)} `)
+    expect(view.queryByText(message)).toBeNull()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: false,
+    })
+
+    const long = "é".repeat(2001)
+    await fireEvent.changeText(input(), long)
+    expect(view.getByText(message)).toBeTruthy()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+    await act(async () => void fireEvent(input(), "submitEditing"))
+    expect(addTask).not.toHaveBeenCalled()
+    expect(input().props.value).toBe(long)
+    expect(input().props.maxLength).toBeUndefined()
+
+    await act(async () => void (await i18n.changeLanguage("fr")))
+    expect(view.getByText(/^2\s000 caractères au maximum\.$/u)).toBeTruthy()
+  })
+
   it("explains when there is no upcoming class, keeping the task field", async () => {
     mockUseTasksHub.mockReturnValue(hub([]))
     const view = await render(<QuickAddTaskScreen />)
@@ -299,6 +327,27 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
       eventUid: "td-bdd",
+    })
+  })
+
+  it("attaches a text too long for an account as it is", async () => {
+    const long = "é".repeat(2500)
+    const view = await open(long)
+    expect(view.queryByTestId("task-add-content-input-error")).toBeNull()
+    await fireEvent.press(view.getByTestId("task-add-event-td-bdd"))
+    await save(view)
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: undefined,
+      eventUid: "td-bdd",
+    })
+
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      `${long}!`,
+    )
+    expect(view.getByTestId("task-add-content-input-error")).toBeTruthy()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
     })
   })
 

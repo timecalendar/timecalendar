@@ -45,7 +45,10 @@ import {
   useClassRemindersSync,
 } from "@/features/class-reminders"
 import { EnvironmentRuntimeGate } from "@/features/environment"
-import { saveTaskOwnersAtStart } from "@/features/event-checklists"
+import {
+  saveTaskOwnersAtStart,
+  saveTaskPositionsAtStart,
+} from "@/features/event-checklists"
 import {
   BootstrapGate,
   createBootstrapStage,
@@ -96,6 +99,8 @@ const initializeSchema = createBootstrapStage(async () => {
   // Before anything can replace the timetable: a task of an older version takes a
   // copy of its class while that class is still there.
   saveTaskOwnersAtStart()
+  // Before a screen shows them: the order is the one of the version before.
+  saveTaskPositionsAtStart()
   saveSubscriptionsAtStart()
 })
 
