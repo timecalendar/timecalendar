@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import { OFFERS, STATES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it } from "vitest"
 import { names, open, openSheet, press } from "../testing/accountTests"
@@ -19,6 +19,31 @@ describe("one line above the calendar", () => {
     expect(names(account)).toEqual(["restoreOffer", "closeOffer"])
     // Closed is not lost: the account screen still offers it.
     expect(await openSheet()).toHaveTextContent("Rendre le TP avant midi")
+  })
+})
+
+describe("the deleted texts of the account screen", () => {
+  it("are told apart by all that each line holds", async () => {
+    const [event] = OFFERS
+    const earlier = {
+      ...event!,
+      record: "earlier",
+      fields: {
+        ...event!.fields,
+        location: "Cabinet du centre",
+        description: "Demander un devis",
+      },
+      tasks: [],
+    }
+    open({ state: STATES.upToDate, offers: [event!, earlier] })
+    const sheet = await openSheet()
+    const [line, other] = await within(sheet).findAllByRole("listitem")
+    expect(line).toHaveTextContent("Apporter la carte Vitale")
+    expect(line).not.toHaveTextContent("Demander un devis")
+    expect(other).toHaveTextContent("Cabinet du centre")
+    expect(other).toHaveTextContent("Demander un devis")
+    // The day is in both.
+    for (const one of [line, other]) expect(one).toHaveTextContent("20 mars")
   })
 })
 

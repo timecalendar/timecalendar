@@ -3,10 +3,14 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { useAction } from "../business/useAction"
+import { readOffer } from "../business/unsentItems"
 import { readOffers, useClientList } from "../business/useClientList"
 import { useAccount } from "../data/accountContext"
 
-/** Texts that a deletion threw away. They stay here once their line is closed. */
+/**
+ * Texts that a deletion threw away. They stay here once their line is closed. One
+ * event can have two lines, which only their texts tell apart.
+ */
 export function OfferedTexts() {
   const { t } = useTranslation("account")
   const { client } = useAccount()
@@ -17,6 +21,7 @@ export function OfferedTexts() {
     <Stack component="ul" spacing={3} sx={{ listStyle: "none", m: 0, p: 0 }}>
       {offers.map((offer) => {
         const { kind, record, name, deletedHere } = offer
+        const { text } = readOffer(offer)
         return (
           <Stack
             component="li"
@@ -29,6 +34,18 @@ export function OfferedTexts() {
                 name,
               })}
             </Typography>
+            {text && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  overflowWrap: "anywhere",
+                  whiteSpace: "pre-line",
+                }}
+              >
+                {text}
+              </Typography>
+            )}
             <AppButton
               variant="text"
               disabled={isRunning}
