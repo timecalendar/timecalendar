@@ -5,6 +5,10 @@ export const DELETION_PATHS = {
   en: "/account-deletion/en",
 } as const satisfies Record<DeletionLanguage, string>
 
+/** Apple made it for a student who hides their own address. */
+export const isHiddenAddress = (address: string) =>
+  address.toLowerCase().endsWith("@privaterelay.appleid.com")
+
 /**
  * The address of a sign-in that returns to this page. A link and not a form:
  * the content policy stops a form that ends at the login server.

@@ -4,6 +4,7 @@ import type { ErrorCode, NetworkAnswer } from "@timecalendar/client-core/sync"
 import { callAccountApi, unlessAway } from "@/lib/session/accountApi.server"
 import { fingerprint } from "@/lib/session/sealing.server"
 import {
+  addressOf,
   appleConfirmation,
   type WebSessions,
 } from "@/lib/session/webSessions.server"
@@ -62,6 +63,7 @@ export const readDeletionState = (
       return {
         status: "signedIn",
         person: session.person,
+        address: addressOf(session),
         session: fingerprint(id),
         account: toAccount(answer),
         isAppleConfirmed: appleConfirmation(session, Date.now()) !== null,

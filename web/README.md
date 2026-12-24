@@ -215,8 +215,14 @@ mentions an account.
   and of no other: when somebody else signed in meanwhile, the page comes back
   with `?notice=changed`. The confirmation serves once: `sessions.forgetApple(id)`
   after its use, or when the student cancels.
-- **No address opens a dialog that deletes.** A tab can be loaded again after
-  another student signed in, with the same address.
+- **A sign-in never goes by itself.** Every one sends `max_age=0`: when the login
+  server still knows somebody, because their sign-in did not finish here, it asks
+  for the password again and offers another account. Never `prompt=login`, which
+  would travel to Google and Apple.
+- **The address of the student** is read from the token (`addressOf`), for their
+  own page only: never in a log, an error or a web address.
+- **No link opens a dialog that deletes.** A tab can be loaded again after
+  another student signed in, with the same web address.
 - **Call an account route** with `callAccountApi(sessions, id, call)`, on the web
   server only. It adds the access token and renews it when needed, once for the
   requests that arrive together: the login server ends a session whose renewal

@@ -117,6 +117,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     },
     dialog: {
       session: student?.session ?? "",
+      address: student?.address ?? null,
       isOpen,
       step,
       problem,

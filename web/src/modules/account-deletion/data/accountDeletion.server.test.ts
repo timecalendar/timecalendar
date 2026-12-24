@@ -82,12 +82,34 @@ describe("the state of the page", () => {
     expect(state).toEqual({
       status: "signedIn",
       person: ALICE,
+      address: null,
       session: fingerprint(id),
       account: { status: "open", id: ACCOUNT },
       isAppleConfirmed: false,
     })
     expect(calls).toEqual([{ method: "GET", token: "Bearer access-alice-1" }])
     expect(JSON.stringify(state)).not.toMatch(/access-|refresh-/)
+  })
+
+  it.each([
+    [
+      "the address of the token",
+      { email: "alice@example.test" },
+      "alice@example.test",
+    ],
+    ["none when the token has none", { sub: "alice" }, null],
+    ["none when it is not a text", { email: 12 }, null],
+  ])("gives %s", async (_, claims, address) => {
+    const { sessions, signedIn } = await setUp()
+    accountRoutes()
+    const payload = Buffer.from(JSON.stringify(claims)).toString("base64url")
+    const alice = signedIn()
+    const id = await sessions.start(
+      { ...alice, tokens: { ...alice.tokens, access: `e30.${payload}.sign` } },
+      false,
+      null,
+    )
+    expect(await readDeletionState(sessions, id)).toMatchObject({ address })
   })
 
   it("is signed out without a session", async () => {

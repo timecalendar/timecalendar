@@ -4,7 +4,11 @@ import Typography from "@mui/material/Typography"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
-import { signInAddress, type DeletionLanguage } from "../constants"
+import {
+  isHiddenAddress,
+  signInAddress,
+  type DeletionLanguage,
+} from "../constants"
 
 export type DeletionStep = "confirm" | "apple"
 export type DeletionProblem = "failed" | "otherPerson"
@@ -13,6 +17,8 @@ export type DeletionDialogUIProps = {
   lang: DeletionLanguage
   /** Whose account it is, for the step with Apple. */
   session: string
+  /** Whose account it is, for the student to read. */
+  address: string | null
   isOpen: boolean
   step: DeletionStep
   isAppleConfirmed: boolean
@@ -28,6 +34,7 @@ export type DeletionDialogUIProps = {
 export function DeletionDialogUI({
   lang,
   session,
+  address,
   isOpen,
   step,
   isAppleConfirmed,
@@ -101,6 +108,13 @@ export function DeletionDialogUI({
         )}
         {!isApple && isAppleConfirmed && !problem && (
           <Alert severity="info">{t("dialog.appleConfirmed")}</Alert>
+        )}
+        {address && (
+          <Typography sx={{ overflowWrap: "anywhere" }}>
+            {isHiddenAddress(address)
+              ? t("dialog.accountWithApple")
+              : t("dialog.account", { address })}
+          </Typography>
         )}
         <Typography
           ref={text}

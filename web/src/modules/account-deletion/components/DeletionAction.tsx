@@ -41,6 +41,7 @@ export function DeletionAction({ lang, state, notice }: DeletionActionProps) {
       {state.status === "signedIn" && !isDeleted && (
         <SignedInUI
           lang={lang}
+          address={state.address}
           account={state.account.status}
           isSigningOut={actions.isSigningOut}
           onDelete={actions.open}

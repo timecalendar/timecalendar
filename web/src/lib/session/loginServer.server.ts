@@ -100,6 +100,9 @@ export function createLoginServer(
         code_challenge: await oidc.calculatePKCECodeChallenge(pending.verifier),
         code_challenge_method: "S256",
         ui_locales: lang,
+        // Whoever signed in there before never signs in again by themselves.
+        // Not `prompt=login`: it would travel to Google and Apple.
+        max_age: "0",
         ...(withApple && { kc_idp_hint: "apple" }),
       })
       return { url: url.href, pending }
@@ -115,6 +118,7 @@ export function createLoginServer(
           expectedState: state,
           expectedNonce: nonce,
           idTokenExpected: true,
+          // No `maxAge`: with 0, the seconds since the password refuse everybody.
         })
         const claims = answer.claims()
         return claims

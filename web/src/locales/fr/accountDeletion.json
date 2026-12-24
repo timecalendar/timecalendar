@@ -19,6 +19,8 @@
     "signInButton": "Se connecter et supprimer",
     "session": "Vous serez déconnecté à la fermeture du navigateur, et après 12 heures au plus.",
     "signedIn": "Vous êtes connecté.",
+    "signedInAs": "Vous êtes connecté avec l’adresse {address}.",
+    "signedInWithApple": "Vous êtes connecté avec Apple (adresse masquée).",
     "delete": "Supprimer mon compte",
     "signOut": "Se déconnecter",
     "retry": "Réessayer"
@@ -31,6 +33,8 @@
   },
   "dialog": {
     "title": "Supprimer votre compte ?",
+    "account": "Compte : {address}",
+    "accountWithApple": "Compte : Apple (adresse masquée)",
     "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
     "confirm": "Supprimer mon compte",
     "cancel": "Annuler",

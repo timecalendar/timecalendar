@@ -35,9 +35,11 @@ const signedIn = (
     id: ACCOUNT,
   },
   isAppleConfirmed = false,
+  address: string | null = null,
 ): DeletionState => ({
   status: "signedIn",
   person: PERSON,
+  address,
   session: "the-session",
   account,
   isAppleConfirmed,
@@ -234,6 +236,45 @@ describe("AccountDeletionPage", () => {
       screen.getByText(/La connexion est indisponible/),
     ).toBeInTheDocument()
     expect(button("Réessayer")).toBeEnabled()
+  })
+})
+
+describe("Whose account it is", () => {
+  it.each([
+    [
+      "fr",
+      "lea@example.test",
+      "Vous êtes connecté avec l’adresse lea@example.test.",
+      "Compte : lea@example.test",
+    ],
+    [
+      "en",
+      "lea@example.test",
+      "You are signed in with the address lea@example.test.",
+      "Account: lea@example.test",
+    ],
+    [
+      "fr",
+      "noreply@privaterelay.appleid.com",
+      "Vous êtes connecté avec Apple (adresse masquée).",
+      "Compte : Apple (adresse masquée)",
+    ],
+    [
+      "en",
+      "noreply@privaterelay.appleid.com",
+      "You are signed in with Apple (hidden address).",
+      "Account: Apple (hidden address)",
+    ],
+    ["fr", null, "Vous êtes connecté.", null],
+    ["en", null, "You are signed in.", null],
+  ] as const)("is said in %s for %s", async (lang, address, page, line) => {
+    const user = await open(signedIn(undefined, false, address), { lang })
+    expect(screen.getByText(page)).toBeInTheDocument()
+    await user.click(
+      button(lang === "fr" ? "Supprimer mon compte" : "Delete my account"),
+    )
+    if (line) expect(dialog().getByText(line)).toBeInTheDocument()
+    else expect(dialog().queryByText(/^(Compte|Account)/)).toBeNull()
   })
 })
 

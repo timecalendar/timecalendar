@@ -1,3 +1,4 @@
+import { z } from "zod"
 import type { LoginServer, SignedIn } from "./loginServer.server"
 import type {
   Session,
@@ -126,6 +127,21 @@ export function createWebSessions({
 }
 
 export type WebSessions = ReturnType<typeof createWebSessions>
+
+const addressClaim = z.object({ email: z.string().min(1) })
+
+/**
+ * The address of the student, only to show it to them. The token needs no
+ * check: it came from the login server itself.
+ */
+export const addressOf = ({ tokens }: Session): string | null => {
+  try {
+    const claims = Buffer.from(tokens.access.split(".")[1] ?? "", "base64url")
+    return addressClaim.parse(JSON.parse(claims.toString())).email
+  } catch {
+    return null
+  }
+}
 
 /** The token of the second sign-in, while it is valid. */
 export const appleConfirmation = (session: Session, now: number) =>

@@ -8,6 +8,7 @@ const meta = {
   args: {
     lang: "fr",
     session: "the-session",
+    address: "lea.martin@example.test",
     isOpen: true,
     step: "confirm",
     isAppleConfirmed: false,
@@ -34,6 +35,14 @@ export const AppleOtherPerson: Story = {
 }
 export const Deleting: Story = { args: { isDeleting: true } }
 export const Failed: Story = { args: { problem: "failed" } }
+export const HiddenAddress: Story = {
+  args: { address: "noreply@privaterelay.appleid.com" },
+}
+export const NoAddress: Story = { args: { address: null } }
+export const LongAddress: Story = {
+  args: { address: `${"lea-martin-".repeat(8)}@example.test` },
+  globals: { viewport: { value: "phone" } },
+}
 export const Phone: Story = {
   args: { step: "apple" },
   globals: { viewport: { value: "phone" } },

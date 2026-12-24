@@ -31,6 +31,8 @@ const test = base.extend<{ student: Student }, { site: Site }>({
     const student = await site.newStudent()
     const account = site.accounts.open(student.person)
     await provide({ ...student, account })
+    // The page shows the address to the student, and nothing else holds it.
+    expect(site.output()).not.toMatch(/@example\.test/)
     // Whatever the test did, the next one starts from here.
     site.redis.open()
     site.accounts.offer(true)
@@ -102,6 +104,22 @@ const answerAsApple = async (page: Page, email: string) => {
   const form = page.locator("form#other")
   await form.locator("input[name=email]").fill(email)
   await form.getByRole("button", { name: "Continue" }).click()
+}
+
+/** Nobody at the site, but still somebody at the login server. */
+const leaveSignInHalfway = async (
+  page: Page,
+  answer: () => Promise<unknown>,
+) => {
+  await page.goto("/auth/sign-in?to=/account-deletion&lang=fr")
+  await expect(page.locator("input[name=password]")).toBeVisible()
+  await page.context().clearCookies({ name: "__Host-tc_signing_in" })
+  await answer()
+  await expect(
+    page.getByText("La connexion n’a pas abouti. Réessayez."),
+  ).toBeVisible()
+  // Keycloak counts in whole seconds: it asks again from the next one.
+  await page.waitForTimeout(1100)
 }
 
 const sessionCookie = async (context: BrowserContext) =>
@@ -234,8 +252,18 @@ test("a tab that stayed open neither signs out nor deletes the next student", as
     oldTab.getByText("ou une autre personne s’est connectée"),
   ).toBeVisible()
   expect(site.accounts.deletions).toHaveLength(deletions)
-  await page.reload()
-  await expect(signOutButton(page)).toBeVisible()
+  // Both tabs now show the next student, on the page and in the dialog.
+  for (const tab of [page, oldTab]) {
+    await tab.reload()
+    await expect(
+      tab.getByText(`Vous êtes connecté avec l’adresse ${next.email}.`),
+    ).toBeVisible()
+    await deleteButton(tab).click()
+    await expect(
+      tab.getByRole("dialog").getByText(`Compte : ${next.email}`),
+    ).toBeVisible()
+    await expect(tab.getByText(student.email)).toHaveCount(0)
+  }
 })
 
 test("a cancelled sign-in returns to the page, without an error", async ({
@@ -325,6 +353,74 @@ for (const [when, isBobFirst] of [
     await tab.reload()
     await expect(signOutButton(tab)).toBeVisible()
   })
+
+for (const method of ["a password", "Apple"])
+  test(`never signs in as the student before, whose sign-in with ${method} did not finish`, async ({
+    page,
+    site,
+    student: bob,
+  }) => {
+    let alice = newAddress()
+    await leaveSignInHalfway(page, async () => {
+      if (method === "Apple") {
+        await page.locator("a[href*='/broker/apple/']").click()
+        return answerAsApple(page, alice)
+      }
+      alice = (await site.newStudent()).email
+      return fillPassword(page, alice)
+    })
+    await signInLink(page).click()
+    // The login server asks for Alice again, and shows who it asks for.
+    await expect(page.locator("#kc-attempted-username")).toHaveValue(alice)
+    // "Utiliser un autre compte" in our theme, which this login server lacks.
+    await page.locator("#reset-login").click()
+    await fillPassword(page, bob.email)
+    await expect(
+      page.getByText(`Vous êtes connecté avec l’adresse ${bob.email}.`),
+    ).toBeVisible()
+    await expect(page.getByText(alice)).toHaveCount(0)
+  })
+
+for (const answersAs of ["Bob", "Alice"])
+  test(`confirms nothing with Apple as ${answersAs} while the login server still knows Alice`, async ({
+    page,
+    context,
+    site,
+  }) => {
+    const bob = await signInWithApple(page, site)
+    const deletions = site.accounts.deletions.length
+    const alice = newAddress()
+    const tab = await context.newPage()
+    await leaveSignInHalfway(tab, async () => {
+      await tab.locator("a[href*='/broker/apple/']").click()
+      await answerAsApple(tab, alice)
+    })
+
+    await continueWithApple(page)
+    await answerAsApple(page, answersAs === "Bob" ? bob.email : alice)
+    if (answersAs === "Bob") {
+      // The login server stops there, on an error page of its own.
+      await expect(page.locator("#kc-error-message")).toBeVisible()
+      await page.goto("/account-deletion")
+    } else
+      await expect(
+        page.getByText("Apple a répondu pour un autre compte."),
+      ).toBeVisible()
+    await expect(page.getByText(bob.email)).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    expect(site.accounts.deletions).toHaveLength(deletions)
+  })
+
+test("asks one press at Google for an ordinary sign-in", async ({ page }) => {
+  const email = newAddress()
+  await page.goto("/account-deletion")
+  await signInLink(page).click()
+  await page.locator("a[href*='/broker/google/']").click()
+  await answerAsApple(page, email)
+  await expect(
+    page.getByText("vous n’avez pas de compte TimeCalendar"),
+  ).toBeVisible()
+})
 
 test("a deletion or a sign-out without network never goes by itself later", async ({
   page,
@@ -428,6 +524,7 @@ test("gives no token to the browser, and writes none in its log", async ({
   student,
 }) => {
   const answers: string[] = []
+  const elsewhere: string[] = []
   const stored: string[] = []
   const reads: Promise<void>[] = []
   page.on("response", (response) => {
@@ -435,15 +532,15 @@ test("gives no token to the browser, and writes none in its log", async ({
     reads.push(
       (async () => {
         const headers = await response.allHeaders()
-        answers.push(response.url(), JSON.stringify(headers))
-        if (
-          /^\/(account-deletion|_serverFn|auth)/.test(
-            new URL(response.url()).pathname,
-          )
+        const isOfStudent = /^\/(account-deletion|_serverFn|auth)/.test(
+          new URL(response.url()).pathname,
         )
-          stored.push(headers["cache-control"] ?? "nothing said")
+        if (isOfStudent) stored.push(headers["cache-control"] ?? "nothing said")
         // A redirection has no text to read.
-        answers.push(await response.text().catch(() => ""))
+        const text = await response.text().catch(() => "")
+        answers.push(response.url(), JSON.stringify(headers), text)
+        elsewhere.push(response.url(), JSON.stringify(headers))
+        if (!isOfStudent) elsewhere.push(text)
       })(),
     )
   })
@@ -465,12 +562,15 @@ test("gives no token to the browser, and writes none in its log", async ({
   await Promise.all(reads)
 
   expect(site.accounts.tokens.size).toBeGreaterThan(0)
-  expect(answers.join()).toContain("Vous êtes connecté.")
-  for (const text of [answers.join("\n"), kept, cookies, site.output()]) {
+  // The page of the student shows their address, and nothing stores it.
+  expect(answers.join()).toContain(student.email)
+  for (const text of [answers.join("\n"), kept, cookies, site.output()])
     // Every token of the login server is a JWT.
     expect(text).not.toMatch(/eyJ[\w-]+\.[\w-]+\.[\w-]+/)
-    expect(text).not.toContain(student.email)
-  }
+  // Without its domain: a web address writes "@" another way.
+  const name = student.email.split("@")[0]
+  for (const text of [elsewhere.join("\n"), kept, cookies, site.output()])
+    expect(text).not.toContain(name)
   expect(new Set(stored)).toEqual(new Set(["no-store"]))
 })
 
@@ -513,7 +613,7 @@ test("renews the token once for requests that arrive together", async ({
       (await context.request.get("/account-deletion")).text(),
     ),
   )
-  for (const text of pages) expect(text).toContain("Vous êtes connecté.")
+  for (const text of pages) expect(text).toContain(student.email)
   const renewed = [...site.accounts.tokens].filter((it) => !before.has(it))
   expect(renewed).toHaveLength(1)
 })

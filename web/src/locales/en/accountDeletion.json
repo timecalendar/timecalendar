@@ -19,6 +19,8 @@
     "signInButton": "Sign in and delete",
     "session": "You will be signed out when the browser closes, and after 12 hours at most.",
     "signedIn": "You are signed in.",
+    "signedInAs": "You are signed in with the address {address}.",
+    "signedInWithApple": "You are signed in with Apple (hidden address).",
     "delete": "Delete my account",
     "signOut": "Sign out",
     "retry": "Try again"
@@ -31,6 +33,8 @@
   },
   "dialog": {
     "title": "Delete your account?",
+    "account": "Account: {address}",
+    "accountWithApple": "Account: Apple (hidden address)",
     "body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy.",
     "confirm": "Delete my account",
     "cancel": "Cancel",
