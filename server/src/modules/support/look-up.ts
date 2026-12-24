@@ -150,7 +150,7 @@ const describeClosed = (closed: ClosedAccount): string[] => [
 
 /** Enough to choose, and nothing of the person. */
 const describeChoice = ({ open, closed }: Found): string[] => [
-  "Several accounts match. Ask the person when they started, then look up the whole id:",
+  "Several accounts match. Look up the address of the person instead. When it is hidden, ask when they started, then look up the whole id:",
   ...open.map(
     ({ id, createdAt, lastUsedAt }) =>
       `${id}, created ${date(createdAt)}, last used ${date(lastUsedAt)}`,

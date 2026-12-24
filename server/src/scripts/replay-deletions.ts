@@ -8,8 +8,9 @@
 import { dataSourceOptions } from "data-source"
 import { deletionSettingsFromEnv } from "modules/account/deletion/deletion-settings"
 import { DeletionRecords } from "modules/account/deletion/outside/deletion-records"
-import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
+import { describeDatabase } from "modules/support/describe-database"
+import { describeForSupport, SupportError } from "modules/support/support-error"
 import { DataSource } from "typeorm"
 
 export interface ReplayCounts {
@@ -54,6 +55,11 @@ export const replayDeletions = async (
   const missed = records.filter(({ account }) => !closed.has(account))
 
   if (apply) {
+    // The copy was made between a deletion and its record. Written again, the
+    // record would be kept 40 days more.
+    for (const { id, recordWrittenAt } of await repository.findUnfinished())
+      if (!recordWrittenAt && byAccount.has(id))
+        await repository.setRecordWritten(id)
     // With the person, so the job erases the login too if it was restored.
     for (const { account, record } of toDelete)
       await repository.close(account, ({ id }) => id === account.id, {
@@ -78,11 +84,11 @@ export const replayDeletions = async (
 const main = async () => {
   const options = process.argv.slice(2)
   if (options.some((option) => option !== "--apply"))
-    throw new Error("The only option is --apply")
+    throw new SupportError("The only option is --apply")
   const apply = options.includes("--apply")
   const storage = new DeletionRecords(deletionSettingsFromEnv())
   if (!storage.isConfigured)
-    throw new Error(
+    throw new SupportError(
       "DELETION_RECORD_S3_URL or ACCOUNT_DELETION_HASH_KEY is absent or unreadable",
     )
   const dataSource = await new DataSource({
@@ -90,6 +96,7 @@ const main = async () => {
     logging: false,
   }).initialize()
   try {
+    for (const line of await describeDatabase(dataSource)) console.log(line)
     const counts = await replayDeletions(
       new AccountDeletionRepository(dataSource),
       storage,
@@ -112,12 +119,7 @@ const main = async () => {
 
 if (require.main === module) {
   main().catch((error: unknown) => {
-    // An error of the database holds the parameters of its query.
-    console.error(
-      error instanceof Error && error.constructor === Error
-        ? error.message
-        : describeSafely(error),
-    )
+    console.error(describeForSupport(error))
     process.exitCode = 1
   })
 }
