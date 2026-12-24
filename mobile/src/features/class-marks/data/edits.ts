@@ -4,7 +4,7 @@ import {
 } from "@timecalendar/client-core/classes"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
-import type { StudentEdit } from "@/db"
+import type { SavedClass, StudentEdit } from "@/db"
 import { copyPresentClass } from "@/features/event-checklists/data/timetable"
 
 import type { MarkRows, PlacedMarks } from "./match"
@@ -28,6 +28,7 @@ function changeRecords(
   records: readonly MarkRecord[],
   marks: Marks,
   shown: Pick<MarkRecord, "hidden" | "exam">,
+  copy?: SavedClass | null,
 ): StudentEdit[] {
   if (isClearing(marks) && !records.some((record) => isSet(record, marks)))
     return []
@@ -35,7 +36,7 @@ function changeRecords(
     do: "change",
     kind: "classMark",
     record: key,
-    fields: { ...marks },
+    fields: { ...(copy && { class: copy }), ...marks },
     shown: { hidden: shown.hidden, exam: shown.exam },
   }))
 }
@@ -51,8 +52,11 @@ function markClass(
   marks: Marks,
 ): StudentEdit[] | null {
   const present = timetable.classes.get(uid)
+  const copy = present && copyPresentClass(timetable, uid)
   const known = present && matched.marksOf(present)
-  if (known) return changeRecords(known.records, marks, known)
+  // A mark of an account that only has an id may wait for its copy (`saveMarkCopies`).
+  // The student now marked this class, so it is the one. A copy that is there stays.
+  if (known) return changeRecords(known.records, marks, known, copy)
 
   if (!present) {
     const former = records.filter(({ classUid }) => classUid === uid)
@@ -60,7 +64,6 @@ function markClass(
   }
   if (isClearing(marks)) return []
 
-  const copy = present && copyPresentClass(timetable, uid)
   const key = present ? getClassMarkKey(present) : getIdOnlyMarkKey(uid)
   if (key === null || (present && !copy)) return null
   return [
@@ -130,7 +133,10 @@ export function unmarkUid(
   if (today && hasMark)
     return [...onEvent, ...changeRecords(today.records, marks, today)]
 
-  const isFormer = ({ classUid }: MarkRecord) => classUid === uid
+  // Another value was set since, by the student or on the class that has this id now.
+  const isFormer = ({ classUid, hidden, exam }: MarkRecord) =>
+    classUid === uid &&
+    (mark.hidden === undefined ? exam === mark.exam : hidden === mark.hidden)
   return [
     ...onEvent,
     ...matched.marked.flatMap((marked) =>

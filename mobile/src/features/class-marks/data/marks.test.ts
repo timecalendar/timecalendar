@@ -520,6 +520,23 @@ describe("a mark by id alone that comes from an account", () => {
     expect(readMarkTable()[0]?.class).toContain("Anglais")
   })
 
+  it("stays on the class that the student marks meanwhile", async () => {
+    insertCalendars("cal-2")
+    putMark("C-1")
+    await commitSync([ALGEBRA, LAW])
+    hideClass("C-1")
+    const other = classRow({
+      uid: "C-1",
+      title: "Anglais",
+      start: at(28),
+      calendarId: "cal-2",
+    })
+    await commitSync([{ ...ALGEBRA, uid: "NEW" }, LAW, other])
+    expect(hidden()).toEqual(["NEW"])
+    expect(exams()).toEqual(["NEW"])
+    expect(readMarkTable()).toHaveLength(1)
+  })
+
   it("made on this phone takes its copy at once", async () => {
     insertCalendars("cal-2")
     saveOldTexts({ forcedUids: ["LATER"] })

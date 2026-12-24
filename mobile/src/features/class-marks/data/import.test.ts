@@ -363,6 +363,19 @@ describe("the next starts", () => {
     expect(marksOfToday()).toEqual(NOTHING)
   })
 
+  it("keep what the student said of the class that has the id now", async () => {
+    const [first, second] = [TIMETABLE[0]!, TIMETABLE[1]!]
+    saveOldTexts({ forcedUids: ["C-1"] })
+    marksOfToday()
+    await commitSync([
+      { ...first, uid: "C-2" },
+      { ...second, uid: "C-1" },
+    ])
+    setClassExam("C-1", "dismissed")
+    saveOldTexts({})
+    expect(marksOfToday()).toEqual({ ...NOTHING, dismissedUids: ["C-1"] })
+  })
+
   it("change a mark that went from one list to the other", () => {
     saveOldTexts({ forcedUids: ["C-1"], forcedSubjects: ["jury"] })
     marksOfToday()
