@@ -42,7 +42,7 @@ export function SearchResultsUI({
       </Box>
     )
   return (
-    <Box sx={{ px: 2, pb: 2, overflowY: "auto", flex: 1, minHeight: 0 }}>
+    <>
       <Box
         component="ul"
         role="listbox"
@@ -50,7 +50,15 @@ export function SearchResultsUI({
         aria-label={
           hasQuery ? t("search.resultsLabel") : t("search.upcomingCourses")
         }
-        sx={{ listStyle: "none", m: 0, p: 0 }}
+        sx={{
+          listStyle: "none",
+          m: 0,
+          px: 2,
+          pb: 2,
+          overflowY: "auto",
+          flex: 1,
+          minHeight: 0,
+        }}
       >
         {results.map((event, index) => (
           <SearchResultUI
@@ -65,16 +73,17 @@ export function SearchResultsUI({
         ))}
       </Box>
       {hasMore && (
-        <Button
-          fullWidth
-          // The field keeps the focus, and a phone does not open its keyboard.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => onShowMore(event.detail === 0)}
-          sx={{ mt: 1 }}
-        >
-          {t("search.showMore")}
-        </Button>
+        <Box sx={{ px: 2, py: 1, flexShrink: 0 }}>
+          <Button
+            fullWidth
+            // The field keeps the focus, and a phone does not open its keyboard.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => onShowMore(event.detail === 0)}
+          >
+            {t("search.showMore")}
+          </Button>
+        </Box>
       )}
-    </Box>
+    </>
   )
 }

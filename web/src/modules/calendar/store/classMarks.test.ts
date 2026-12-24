@@ -272,13 +272,12 @@ describe("with a full storage, a mark known by its id", () => {
   it("also when nothing at all could be saved meanwhile", async () => {
     await closeWorkspace()
     let refuses = false
-    await openWorkspace(() =>
-      Promise.resolve({
-        ...backend,
-        transaction: (work) =>
-          refuses ? Promise.reject(FULL) : backend.transaction(work),
-      }),
-    )
+    const refusing: WorkspaceBackend = {
+      ...backend,
+      transaction: (work) =>
+        refuses ? Promise.reject(FULL) : backend.transaction(work),
+    }
+    await openWorkspace(() => Promise.resolve(refusing))
     refuses = true
     await refresh({ a: [algo, maths] })
     refuses = false
