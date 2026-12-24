@@ -22,6 +22,9 @@ describe("isLoginCode", () => {
     `https://school.example/?next=${encodeURIComponent(MOODLE)}`,
     encodeURIComponent(encodeURIComponent(MOODLE)),
     JSON.stringify({ message: `Cannot read ${HYPERPLANNING}` }),
+    JSON.stringify({ message: `Cannot read\n${MOODLE}` }),
+    `https://school.example/?${new URLSearchParams({ next: '{"jeton" : "SECRET"}' }).toString()}`,
+    encodeURIComponent('{"jeton"\n\t: "SECRET"}'),
   ])("recognises %s", (text) => {
     expect(isLoginCode(text)).toBe(true)
   })
@@ -38,18 +41,31 @@ describe("isLoginCode", () => {
 })
 
 describe("withoutLoginCodes", () => {
+  const message = "J'ai scanné ceci : "
+
+  it("leaves another text as it is", () => {
+    const text = 'Mon "lien" {ADE} ne marche pas'
+    expect(withoutLoginCodes(text)).toBe(text)
+  })
+
   it.each([
-    ["Bonjour, rien ne marche", "Bonjour, rien ne marche"],
-    [
-      `J'ai scanné ${HYPERPLANNING} et rien`,
-      "J'ai scanné [login code, not kept] et rien",
-    ],
-    [
-      `Voici\n${MOODLE}\n${MOODLE}`,
-      "Voici\n[login code, not kept]\n[login code, not kept]",
-    ],
-    [`Voici ${encodeURIComponent(MOODLE)}`, "[login code, not kept]"],
-  ])("keeps the words around the code", (text, clean) => {
-    expect(withoutLoginCodes(text)).toBe(clean)
+    HYPERPLANNING,
+    '{"login":"SECRET","jeton":"{SECRET}"}',
+    MOODLE,
+    "otpauth://totp/My School:student?secret=SECRET",
+    `${MOODLE}\n${HYPERPLANNING}`,
+  ])("keeps the words before the code %s", (code) => {
+    expect(withoutLoginCodes(`${message}${code} SECRET`)).toBe(
+      `${message}[login code, not kept]`,
+    )
+  })
+
+  it.each([
+    encodeURIComponent(MOODLE),
+    `${encodeURIComponent(HYPERPLANNING)} "rien"`,
+  ])("keeps nothing around the encoded code %s", (code) => {
+    expect(withoutLoginCodes(`${message}${code}`)).toBe(
+      "[login code, not kept]",
+    )
   })
 })

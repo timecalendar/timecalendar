@@ -29,6 +29,8 @@ export const UNREADABLE_LINK = "unreadable link"
 export const REPORTED_LINK_ERROR = "Reported from the contact form"
 export const REPORTED_LINK_MAX_LENGTH = 2_048
 
+const written = (text?: string) => text && withoutLoginCodes(text)
+
 const siteOf = (link: string) => {
   if (isLoginCode(link)) return LOGIN_CODE
   try {
@@ -61,10 +63,9 @@ export class ContactService {
         name: emailToName(message.email),
         data: removeUndefinedValues({
           schoolId: message.schoolId,
-          schoolName: message.schoolName,
-          gradeName: message.gradeName,
-          calendarName:
-            message.calendarName && withoutLoginCodes(message.calendarName),
+          schoolName: written(message.schoolName),
+          gradeName: written(message.gradeName),
+          calendarName: written(message.calendarName),
           deviceInfo: message.deviceInfo,
           calendarSite: link ? siteOf(link) : undefined,
           linkReference,

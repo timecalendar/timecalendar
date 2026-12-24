@@ -119,14 +119,20 @@ describe("ContactService", () => {
     it("takes the code out of the message too", async () => {
       await buildService().sendMessage({
         message: 'My code {"jeton":"private"} fails',
+        schoolName: "otpauth://totp/private",
+        gradeName: "L3 fido:/123",
         calendarName: "otpauth://totp/private",
         email: "a@b.fr",
       })
       expect(send).toHaveBeenCalledWith({
-        message: "My code [login code, not kept] fails",
+        message: "My code [login code, not kept]",
         email: "a@b.fr",
         name: "A",
-        data: { calendarName: "[login code, not kept]" },
+        data: {
+          schoolName: "[login code, not kept]",
+          gradeName: "L3 [login code, not kept]",
+          calendarName: "[login code, not kept]",
+        },
       })
     })
 
