@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: tmp-two-devices
+  group: tmp-two-devices-android
   cancel-in-progress: true
 
 jobs:
@@ -91,7 +91,7 @@ jobs:
           status=0
           for p in $a $b $c; do wait "$p" || status=$?; done
           docker stats --no-stream; free -m
-          cat ~/.android/avd/*.avd/config.ini | grep -E 'ramSize|ncore|dataPartition' || true
+          cat ~/.android/avd/*/config.ini | grep -E 'ramSize|ncore|dataPartition' || true
           exit "$status"
 
       - name: Install the app on both
@@ -172,6 +172,8 @@ jobs:
 
   ios-keycloak:
     name: Keycloak from its archive (macOS)
+    # Still queued in run 51557837068.
+    if: false
     runs-on: macos-26
     timeout-minutes: 25
     steps:

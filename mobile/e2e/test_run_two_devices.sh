@@ -62,6 +62,9 @@ cat > "$TEST_ROOT/sdk/emulator/emulator" <<'SH'
 #!/usr/bin/env bash
 echo "emulator $*" >> "$CALLS"
 echo 'the log of the emulator'
+[ -z "${CRASH:-}" ] || exit 1
+# Alive until the test ends, like a real one.
+while [ -d "$(dirname "$0")" ]; do sleep 0.2; done
 SH
 chmod +x "$TEST_ROOT"/bin/* "$TEST_ROOT/sdk/emulator/emulator"
 
@@ -172,25 +175,30 @@ done
 
 # --- Two emulators ------------------------------------------------------------
 boot() {
-  local expected="$1" status=0
-  shift
-  CASE="$TEST_ROOT/boot-$expected"
+  local name="$1" expected="$2" status=0
+  shift 2
+  CASE="$TEST_ROOT/boot-$name"
   mkdir -p "$CASE"
   : > "$CASE/calls"
-  env PATH="$TEST_ROOT/bin:$PATH" CALLS="$CASE/calls" ANDROID_HOME="$TEST_ROOT/sdk" "$@" \
+  env PATH="$TEST_ROOT/bin:$PATH" CALLS="$CASE/calls" ANDROID_HOME="$TEST_ROOT/sdk" \
+    ANDROID_AVD_HOME="$CASE/avd" "$@" \
     "$EMULATORS" "$CASE/logs" > "$CASE/output" 2>&1 || status=$?
-  [ "$status" -eq "$expected" ] || fail "boot returned $status instead of $expected: $(cat "$CASE/output")"
+  [ "$status" -eq "$expected" ] || fail "boot $name returned $status instead of $expected: $(cat "$CASE/output")"
 }
 
-boot 0
+boot both 0
 for port in 5554 5556; do
   grep -q -- "avdmanager create avd --name two-devices-$port" "$CASE/calls" || fail "no device for $port"
   grep -q "emulator-$port ready" "$CASE/output" || fail "emulator-$port was not reported"
   grep -q "adb -s emulator-$port shell settings put global window_animation_scale 0" "$CASE/calls" || \
     fail "animations are still on for $port"
 done
-boot 1 DEAD_DEVICE=emulator-5556 BOOT_LIMIT=1
+boot never 1 DEAD_DEVICE=emulator-5556 BOOT_LIMIT=1
 grep -q 'emulator-5556 did not boot' "$CASE/output" || fail 'the dead emulator was not named'
 grep -q 'the log of the emulator' "$CASE/output" || fail "the dead emulator's log was not shown"
+
+# An emulator that stops at once is reported at once, not after the limit.
+boot crash 1 DEAD_DEVICE=emulator-5554 CRASH=1 BOOT_LIMIT=60
+grep -Eq 'given up after [0-9] s' "$CASE/output" || fail 'a stopped emulator was waited for'
 
 echo '[test_run_two_devices] PASS'

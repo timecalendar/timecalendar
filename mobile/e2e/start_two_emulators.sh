@@ -17,7 +17,9 @@ MEMORY_MB="${MEMORY_MB:-2048}"
 BOOT_LIMIT="${BOOT_LIMIT:-300}"
 LOG_DIR="${1:-${TMPDIR:-/tmp}/two-emulators}"
 SDK="${ANDROID_HOME:?ANDROID_HOME is not set}"
-mkdir -p "$LOG_DIR"
+# avdmanager and the emulator do not look in the same default folder.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$LOG_DIR" "$ANDROID_AVD_HOME"
 
 start() {
   local port="$1" name="two-devices-$1"
@@ -26,13 +28,14 @@ start() {
   nohup "$SDK/emulator/emulator" -avd "$name" -port "$port" -cores 2 -memory "$MEMORY_MB" \
     -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
     > "$LOG_DIR/$name.log" 2>&1 &
+  EMULATOR_PID=$!
 }
 
 wait_for_boot() {
-  local device="emulator-$1" setting
+  local device="emulator-$1" pid="$2" setting
   until [ "$(timeout 10 adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-    if [ "$SECONDS" -ge "$BOOT_LIMIT" ]; then
-      echo "[two_emulators] $device did not boot within $BOOT_LIMIT s" >&2
+    if ! kill -0 "$pid" 2>/dev/null || [ "$SECONDS" -ge "$BOOT_LIMIT" ]; then
+      echo "[two_emulators] $device did not boot, given up after $SECONDS s" >&2
       tail -n 40 "$LOG_DIR/two-devices-$1.log" >&2
       return 1
     fi
@@ -45,6 +48,8 @@ wait_for_boot() {
 }
 
 start 5554
+first=$EMULATOR_PID
 start 5556
-wait_for_boot 5554
-wait_for_boot 5556
+second=$EMULATOR_PID
+wait_for_boot 5554 "$first"
+wait_for_boot 5556 "$second"
