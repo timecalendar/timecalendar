@@ -1,9 +1,13 @@
 import { Injectable } from "@nestjs/common"
 import { DataSource } from "typeorm"
 
-/** A calendar removed from an account counts too, until support gives it up. */
+/**
+ * Only a live link keeps a calendar. One that was removed from its account goes
+ * after a year without use, as the privacy policy says, and its ended link too.
+ */
 const NOT_IN_AN_ACCOUNT = `NOT EXISTS (
-  SELECT 1 FROM "account_calendar" l WHERE l."calendarId" = c."id")`
+  SELECT 1 FROM "account_calendar" l
+  WHERE l."calendarId" = c."id" AND l."deletedAt" IS NULL)`
 
 @Injectable()
 export class DataRetentionRepository {

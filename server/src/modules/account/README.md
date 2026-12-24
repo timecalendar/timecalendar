@@ -53,8 +53,10 @@ row of `calendar` that other people may have too. `account_calendar` links the t
   deleted both answer `calendar_not_found`. The token is stored nowhere, and a school address is read only to compute its key.
 - **The same calendar** is the same cleaned address, school and import settings: `addressKeyOf`. The key holds the id of the account, so
   accounts cannot be compared. The unique index `UQ_account_calendar_live_address` is the last guard; the lock of the account comes first.
-- **A link keeps its calendar.** The job for unused calendars leaves every calendar with a row in `account_calendar`. When an item is
-  removed, its link gets a `deletedAt`, and the daily cleanup of the sync deletes the row 30 days later with the texts of the item.
+- **A live link keeps its calendar.** The job for unused calendars leaves every calendar with a live row in `account_calendar`. When an item
+  is removed, its link gets a `deletedAt`, and the daily cleanup of the sync deletes the row 30 days later with the texts of the item. An
+  ended link keeps nothing: when nobody used the calendar for a year, the job deletes it and the row. If support then brings the item back,
+  it is shown with `calendar: null`, and the student adds the calendar again.
 - **Locks.** A new link takes `FOR KEY SHARE` on the calendar before it reads it. Code that deletes a calendar locks the row, then looks for
   a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
 - When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`. A row of

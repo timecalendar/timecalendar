@@ -31,8 +31,8 @@ export class SyncCleanupRepository {
   /**
    * Erases the texts of these items of one account. Their markers stay, with
    * the version and `mergedInto`: a deleted id never comes back. The link of a
-   * removed calendar is deleted, so nothing keeps that calendar on the server. It
-   * locks the account first, as a sync does, so the two never block each other for good.
+   * removed calendar is deleted. It locks the account first, as a sync does, so the
+   * two never block each other for good.
    */
   blank(
     accountId: string,

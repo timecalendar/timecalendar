@@ -227,11 +227,16 @@ describe("DataRetentionService", () => {
     expect(remainingRevoked).toEqual([{ tokenHash: "b".repeat(64) }])
   })
 
-  it("keeps an unused calendar while an account holds it, and deletes the others", async () => {
-    const [held, removed, free, softDeleted] =
-      await calendarFactory().createList(4, {
+  it("keeps an unused calendar while an account holds it, not once it is removed", async () => {
+    const [held, removed, , softDeleted] = await calendarFactory().createList(
+      4,
+      {
         lastAccessedAt: subDays(NOW, 400),
-      })
+      },
+    )
+    const removedInUse = await calendarFactory().create({
+      lastAccessedAt: subDays(NOW, 1),
+    })
     const calendars = dataSource.getRepository(Calendar)
     await calendars.softDelete(softDeleted.id)
     const account = await dataSource.getRepository(Account).save({
@@ -240,13 +245,12 @@ describe("DataRetentionService", () => {
     })
     const links = dataSource.getRepository(AccountCalendar)
     await links.save(
-      [held, removed].map(({ id }, index) => ({
+      [held, removed, removedInUse].map(({ id }, index) => ({
         accountId: account.id,
         subscriptionId: `calendar-${index}`,
         calendarId: id,
         addressKey: `address-${index}`,
-        // Support can still bring this one back.
-        deletedAt: id === removed.id ? subDays(NOW, 3) : null,
+        deletedAt: id === held.id ? null : subDays(NOW, 3),
       })),
     )
     const deletedBy = async (options = {}) => {
@@ -255,18 +259,23 @@ describe("DataRetentionService", () => {
         .deletedRows
     }
 
-    // The held ones do not fill the batches.
-    expect(await deletedBy({ batchSize: 1 })).toBe(2)
-    const left = await calendars.find({ select: { id: true } })
+    // The held one does not fill the batches.
+    expect(await deletedBy({ batchSize: 1 })).toBe(3)
+    const left = await calendars.find({ withDeleted: true })
     expect(left.map(({ id }) => id).sort()).toEqual(
-      [held.id, removed.id].sort(),
+      [held.id, removedInUse.id].sort(),
     )
-    expect(await calendars.existsBy({ id: free.id })).toBe(false)
+    // An ended link goes with its calendar. Support can still use the other one.
+    const kept = await links.find({ order: { subscriptionId: "ASC" } })
+    expect(kept).toMatchObject([
+      { calendarId: held.id, deletedAt: null },
+      { calendarId: removedInUse.id, deletedAt: subDays(NOW, 3) },
+    ])
 
-    // Without the account, they are like any other.
+    // Without the account, it is like any other.
     await dataSource.getRepository(Account).delete(account.id)
     expect(await links.count()).toBe(0)
-    expect(await deletedBy()).toBe(2)
+    expect(await deletedBy()).toBe(1)
   })
 
   it("skips a calendar concurrently locked and refreshed by another transaction", async () => {
