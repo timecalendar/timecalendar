@@ -34,6 +34,12 @@ outdated asks to reload.
 | Session | 30 days without use | Ends with the browser, and after **12 hours at most, enforced by the server** |
 | What this browser held before | Offered to the account by the sheet of [D04](D04-joining-and-leaving.md) | Left alone and hidden. It returns after sign-out |
 
+**One account at a time.** The database kept with the box ticked belongs to one person, until they sign out or
+somebody removes it. When somebody else signs in, box ticked or not, the page shows nothing of either account but one
+question: remove the first account's data, with the number of changes that are not in that account, or cancel. Data
+that was set aside and never added is put back first. The same person who returns finds this database again, also
+without the box, which only decides whether a browser starts to keep an account.
+
 Both use the same code: every edit goes through one write function and one queue. Only the place where
 the queue lives changes. A Web Lock makes one tab send at a time.
 
@@ -44,14 +50,16 @@ forgery, and a test fails if that protection disappears.
 
 **Signing out** ends the session at Keycloak and in Redis, and erases the account's data. With the box ticked it also
 erases what this browser held before and gave to the account, the old block included. Data that was not added can be put
-back first, as on the phone. Unsent edits are sent first, or mentioned before confirming.
+back first, as on the phone. Unsent edits are sent first, or mentioned before confirming. Other tabs that keep nothing are
+emptied too. The screen says so, without a number.
 
 A page cannot close a tab that the student opened, so every other tab is told: it
 empties its memory, lets go of the database and shows the signed-out page. The rows are cleared before the database
 is removed, because an open tab can delay the removal but not the clearing.
 
 **A tab that slept through all this can do no harm.** Each request names the account of the data it holds. The server
-refuses it when the session belongs to somebody else ([D04](D04-joining-and-leaving.md)), and the tab empties itself.
+refuses it when the session belongs to somebody else ([D04](D04-joining-and-leaving.md)). A tab that keeps nothing
+then empties itself. A tab of the kept account hides it and asks the question above.
 
 Answers that hold account data carry `Cache-Control: no-store`.
 
@@ -82,3 +90,7 @@ Answers that hold account data carry `Cache-Control: no-store`.
 - D08: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D08-web-session-and-storage.md` body sha256 `5c631243d508`
+- D08, amendment (one account at a time in a browser): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
+  [receipt](../delivery-receipt.md)

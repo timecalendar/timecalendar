@@ -8,19 +8,26 @@ Run `web-parity-1`, generation 1. Backend: T3 Code delegated tasks. The mandate 
 | T04 | none | merged as `6eeecfdf` | 1 | #726 | `532c73c0`, approved in round 3 | workspace saved by the previous website reopened unchanged; rollback compared on 155 titles |
 | T08 | T04 | merged as `56981303` | 1 | #732 | `55b044e7`, approved in round 2 | deferred to E01, exercised by T12 for the website. The replay equals the research on 73,464 edits |
 | T11 | T04 | merged as `512f6679` | 1 | #735 | `5de7fc63`, changes asked in round 4; the repair at `37f580f6` read by the orchestrator, with 10,000 random edits | the previous website, then this one, with an old tab open, in Chromium, Firefox and WebKit |
-| T12 | T03, T08, T11 | merged as `54675361` | 1 | #753 | review R5 | test feed at 1280 and 390 px: a class moved, given another id, cancelled, back again, and printing |
-| T13 | T11 | dispatched | 1 | | | required, on the ticket |
+| T12 | T03, T08, T11 | merged as `54675361` | 1 | #753 | review R5 | test feed at 1280 and 390 px: a class moved, given another id, cancelled, back again, and printing. On preprod in the three browsers |
+| T13 | T11 | merged as `957ab8c7` | 1 | #751 | review R5 | add, change, repeat an edit from a class, remove and undo, on preprod in the three browsers |
 | T14 | T11, T12, T08 | waiting | | | | required, on the ticket |
 | E02 | T11 to T14 | waiting | | none | | integrated, Chromium, Firefox and WebKit |
 | T48 | none | merged as `988c69c0` | 1 | #742 | review R6 | every public page, the calendar and printing on the built server, in the three browsers |
-| T34 | T51, T53 | waiting | | | | required, on the ticket |
-| T45 | T11, T50 | dispatched | 1 | | | deferred to E04 |
-| T44 | T11, T50 | dispatched | 1 | | | deferred to E04 |
+| T34 | T51, T53 | merged as `b7d399ff` | 1 | #772 | review R7, changes asked, repair on its way | local login server. The sign-in stays off everywhere |
+| T45 | T11, T50 | merged as `dad42c76` | 1 | #758 | review R6, see below | deferred to E04. The change of the database was tried on preprod in the three browsers |
+| T44 | T11, T50 | merged as `91e8fbae` | 1 | #765 | review R6, see below | deferred to E04. On preprod no page has a word about an account, in the three browsers, at 390 and 1280 px |
 | T57 | T12 to T14, T17, T34, T44, T45, T48, T54 | waiting | | | | required, on the ticket |
 | E04 | T44, T45, T48, T57 | waiting | | none | | integrated, Chromium, Firefox and WebKit |
 
 At most three workers at a time. The order for the store, the menu and the details view, and the reviews R5, R6 and R7, are in the
 [roadmap](roadmap.md#parallel-work).
+
+## Review R6 (T44, T45, T48)
+
+Round 1, at `91e8fbae`: 18 findings, one of them for students of today, repaired by #779 (`e597d205`). The others need an
+account, which nobody can have. Round 2, on the repairs before their merge (#784 and #789): changes asked again, because
+several repairs held only for the case that was named. The [advisor](decisions/D08-web-session-and-storage.md#approval)
+then chose a design with fewer states, one account at a time in a browser, and #789 is written again to match.
 
 ## Found on the way, outside these tickets
 

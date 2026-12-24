@@ -82,6 +82,7 @@ question again. It never changes the account.
 | Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
 | Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
 | Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
 
 **Every request names its account,** and the server refuses it when the session belongs to another person. An old
@@ -117,3 +118,7 @@ registration cannot write into the next session.
 - D04, amendment (starting an account names the person of the sheet): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D04, amendment (another account in a browser that keeps one): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
+  [receipt](../delivery-receipt.md)

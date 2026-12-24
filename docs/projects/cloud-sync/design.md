@@ -180,7 +180,7 @@ answer without this shape, or a code it does not know, means "try later".
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
 | 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
-| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, erases what this tab shows, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
+| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
 | 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
