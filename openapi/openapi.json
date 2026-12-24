@@ -749,6 +749,1231 @@
           "Migration reports"
         ]
       }
+    },
+    "/v1/account": {
+      "get": {
+        "operationId": "AccountController_getAccount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`SYNC_PAUSED`, `NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "SYNC_PAUSED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "SYNC_PAUSED",
+                      "message": "Sync is paused."
+                    }
+                  },
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say whether the person signed in has an account",
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "post": {
+        "description": "Called only when the student confirms. Repeating it gives the same account.",
+        "operationId": "AccountController_startAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OTHER_ACCOUNT`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "OTHER_ACCOUNT": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_ACCOUNT",
+                      "message": "The request names the account of somebody else."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`ACCOUNT_DELETED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_DELETED": {
+                    "value": {
+                      "statusCode": 410,
+                      "code": "ACCOUNT_DELETED",
+                      "message": "The account was deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`SYNC_PAUSED`, `NEW_ACCOUNTS_PAUSED`, `NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "SYNC_PAUSED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "SYNC_PAUSED",
+                      "message": "Sync is paused."
+                    }
+                  },
+                  "NEW_ACCOUNTS_PAUSED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NEW_ACCOUNTS_PAUSED",
+                      "message": "No new account can start for now."
+                    }
+                  },
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start the account of the person signed in",
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "delete": {
+        "description": "It works while sync is paused.",
+        "operationId": "AccountDeletionController_deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_STARTED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_NOT_STARTED": {
+                    "value": {
+                      "statusCode": 404,
+                      "code": "ACCOUNT_NOT_STARTED",
+                      "message": "This person has not started an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OTHER_ACCOUNT`, `OTHER_PERSON`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "OTHER_ACCOUNT": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_ACCOUNT",
+                      "message": "The request names the account of somebody else."
+                    }
+                  },
+                  "OTHER_PERSON": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_PERSON",
+                      "message": "The confirmation with Apple is for somebody else."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`ACCOUNT_DELETED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_DELETED": {
+                    "value": {
+                      "statusCode": 410,
+                      "code": "ACCOUNT_DELETED",
+                      "message": "The account was deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete the account of the person signed in",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/v1/account/sign-out-others": {
+      "post": {
+        "description": "The other phones and browsers stop within 5 minutes. It works while sync is paused.",
+        "operationId": "AccountSessionsController_signOutOthers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOutOthersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignOutOthersAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_STARTED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_NOT_STARTED": {
+                    "value": {
+                      "statusCode": 404,
+                      "code": "ACCOUNT_NOT_STARTED",
+                      "message": "This person has not started an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OTHER_ACCOUNT`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "OTHER_ACCOUNT": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_ACCOUNT",
+                      "message": "The request names the account of somebody else."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`ACCOUNT_DELETED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_DELETED": {
+                    "value": {
+                      "statusCode": 410,
+                      "code": "ACCOUNT_DELETED",
+                      "message": "The account was deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End every other session of the person signed in",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/v1/closed-accounts/{id}": {
+      "get": {
+        "description": "Public. A device asks it when its session was refused, to say the right sentence.",
+        "operationId": "ClosedAccountController_wasAccountDeleted",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedAccountAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Say whether an account was deleted",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/v1/client-configuration": {
+      "get": {
+        "description": "Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.",
+        "operationId": "ClientConfigurationController_getClientConfiguration",
+        "parameters": [
+          {
+            "name": "TimeCalendar-Client",
+            "in": "header",
+            "description": "The app and its platform. An unknown one is never offered sign-in.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "TimeCalendar/4.0.0 (ios; build=57; channel=production; sync=1)"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfiguration"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Give the switches and the minimum versions",
+        "tags": [
+          "Client configuration"
+        ]
+      }
+    },
+    "/v1/sync": {
+      "post": {
+        "description": "Without changes and from position 0, a plain download. A repeated request gets the same result.",
+        "operationId": "SyncController_sync",
+        "parameters": [
+          {
+            "name": "TimeCalendar-Client",
+            "in": "header",
+            "description": "The app and its version. Below the minimum version, the answer is `UPDATE_REQUIRED`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "TimeCalendar/4.0.0 (ios; build=57; channel=production; sync=1)"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_STARTED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_NOT_STARTED": {
+                    "value": {
+                      "statusCode": 404,
+                      "code": "ACCOUNT_NOT_STARTED",
+                      "message": "This person has not started an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OTHER_ACCOUNT`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "OTHER_ACCOUNT": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_ACCOUNT",
+                      "message": "The request names the account of somebody else."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`ACCOUNT_DELETED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_DELETED": {
+                    "value": {
+                      "statusCode": 410,
+                      "code": "ACCOUNT_DELETED",
+                      "message": "The account was deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`TOO_LARGE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_LARGE": {
+                    "value": {
+                      "statusCode": 413,
+                      "code": "TOO_LARGE",
+                      "message": "The request is too large."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "`UPDATE_REQUIRED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UPDATE_REQUIRED": {
+                    "value": {
+                      "statusCode": 426,
+                      "code": "UPDATE_REQUIRED",
+                      "message": "This version of the app is too old for sync."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`SYNC_PAUSED`, `NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "SYNC_PAUSED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "SYNC_PAUSED",
+                      "message": "Sync is paused."
+                    }
+                  },
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send changes and receive what is new",
+        "tags": [
+          "Sync"
+        ]
+      }
+    },
+    "/v1/account/calendar-matches": {
+      "post": {
+        "description": "Asked before joining. It stores nothing.",
+        "operationId": "CalendarMatchesController_matchCalendars",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarMatchesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarMatchesAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_REQUEST`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "value": {
+                      "statusCode": 400,
+                      "code": "INVALID_REQUEST",
+                      "message": "The request is not valid."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHENTICATED",
+                      "message": "The access token is absent or refused."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_STARTED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_NOT_STARTED": {
+                    "value": {
+                      "statusCode": 404,
+                      "code": "ACCOUNT_NOT_STARTED",
+                      "message": "This person has not started an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OTHER_ACCOUNT`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "OTHER_ACCOUNT": {
+                    "value": {
+                      "statusCode": 409,
+                      "code": "OTHER_ACCOUNT",
+                      "message": "The request names the account of somebody else."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`ACCOUNT_DELETED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "ACCOUNT_DELETED": {
+                    "value": {
+                      "statusCode": 410,
+                      "code": "ACCOUNT_DELETED",
+                      "message": "The account was deleted."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`TOO_LARGE`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_LARGE": {
+                    "value": {
+                      "statusCode": 413,
+                      "code": "TOO_LARGE",
+                      "message": "The request is too large."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "`UPDATE_REQUIRED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "UPDATE_REQUIRED": {
+                    "value": {
+                      "statusCode": 426,
+                      "code": "UPDATE_REQUIRED",
+                      "message": "This version of the app is too old for sync."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`TOO_MANY_REQUESTS`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "TOO_MANY_REQUESTS": {
+                    "value": {
+                      "statusCode": 429,
+                      "code": "TOO_MANY_REQUESTS",
+                      "message": "Too many requests. Retry-After says how long to wait."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`SYNC_PAUSED`, `NOT_OFFERED`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountError"
+                },
+                "examples": {
+                  "SYNC_PAUSED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "SYNC_PAUSED",
+                      "message": "Sync is paused."
+                    }
+                  },
+                  "NOT_OFFERED": {
+                    "value": {
+                      "statusCode": 503,
+                      "code": "NOT_OFFERED",
+                      "message": "This service is not offered yet."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Find which calendars of a device are already in the account",
+        "tags": [
+          "Accounts"
+        ]
+      }
     }
   },
   "info": {
@@ -760,6 +1985,13 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
     "schemas": {
       "NotificationSubscriptionCreate": {
         "type": "object",
@@ -2120,6 +3352,1002 @@
         },
         "required": [
           "accepted"
+        ]
+      },
+      "AccountError": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "example": 409
+          },
+          "code": {
+            "type": "string",
+            "description": "The only field a device reads. A code it does not know means \"try later\". Known today: INVALID_REQUEST, UNAUTHENTICATED, ACCOUNT_NOT_STARTED, OTHER_ACCOUNT, OTHER_PERSON, ACCOUNT_DELETED, TOO_LARGE, UPDATE_REQUIRED, TOO_MANY_REQUESTS, SYNC_PAUSED, NEW_ACCOUNTS_PAUSED, NOT_OFFERED.",
+            "example": "OTHER_ACCOUNT"
+          },
+          "message": {
+            "type": "string",
+            "description": "For a developer, in English."
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
+        ]
+      },
+      "AccountSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Random. Every request about the account names it. Its first 8 characters are the support code."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt"
+        ]
+      },
+      "AccountState": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "none",
+              "open",
+              "closed"
+            ],
+            "type": "string",
+            "description": "`none`: this person never started an account. `closed`: it was deleted, and its login is about to be."
+          },
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountSummary"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "Null unless `status` is `open`."
+          },
+          "person": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "The person of the token, as an opaque text. Not kept on a device after joining."
+          }
+        },
+        "required": [
+          "status",
+          "account",
+          "person"
+        ]
+      },
+      "StartAccountRequest": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "The person of the last answer of `GET /v1/account`. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read or created."
+          }
+        },
+        "required": [
+          "person"
+        ]
+      },
+      "DeleteAccountRequest": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read."
+          },
+          "appleConfirmation": {
+            "type": "string",
+            "nullable": true,
+            "description": "The access token of a second sign-in with Apple, made just before. It lets the server withdraw the access given at Apple. Null when the person never used Apple."
+          }
+        },
+        "required": [
+          "account",
+          "appleConfirmation"
+        ]
+      },
+      "DeleteAccountAnswer": {
+        "type": "object",
+        "properties": {
+          "apple": {
+            "enum": [
+              "withdrawn",
+              "failed",
+              "skipped"
+            ],
+            "type": "string",
+            "description": "What happened at Apple. The account is deleted in every case. After `failed`, the student removes the access in their Apple settings."
+          }
+        },
+        "required": [
+          "apple"
+        ]
+      },
+      "SignOutOthersRequest": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read."
+          }
+        },
+        "required": [
+          "account"
+        ]
+      },
+      "SignOutOthersAnswer": {
+        "type": "object",
+        "properties": {
+          "currentSessionKept": {
+            "type": "boolean",
+            "description": "Always true: the device that asks stays signed in."
+          }
+        },
+        "required": [
+          "currentSessionKept"
+        ]
+      },
+      "ClosedAccountAnswer": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "boolean",
+            "description": "False for an open account and for an id that never existed alike."
+          }
+        },
+        "required": [
+          "closed"
+        ]
+      },
+      "SyncConfiguration": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False during a pause: edits wait on the device."
+          },
+          "minimumVersion": {
+            "type": "string",
+            "nullable": true,
+            "example": "4.0.0",
+            "description": "The lowest version of the phone app that may sync. Null: no limit."
+          }
+        },
+        "required": [
+          "enabled",
+          "minimumVersion"
+        ]
+      },
+      "SignInConfiguration": {
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "For the platform named by the request. False hides the account from a person who is signed out."
+          },
+          "minimumVersion": {
+            "type": "string",
+            "nullable": true,
+            "example": "4.0.0",
+            "description": "The first version of the phone app that may offer sign-in. Null: no limit."
+          }
+        },
+        "required": [
+          "offered",
+          "minimumVersion"
+        ]
+      },
+      "NewAccountsConfiguration": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False: existing accounts work, and nobody can start one."
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "ClientConfiguration": {
+        "type": "object",
+        "properties": {
+          "sync": {
+            "$ref": "#/components/schemas/SyncConfiguration"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/SignInConfiguration"
+          },
+          "newAccounts": {
+            "$ref": "#/components/schemas/NewAccountsConfiguration"
+          }
+        },
+        "required": [
+          "sync",
+          "signIn",
+          "newAccounts"
+        ]
+      },
+      "CalendarFields": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "color": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          }
+        }
+      },
+      "SubjectFields": {
+        "type": "object",
+        "properties": {
+          "rawTitle": {
+            "type": "string",
+            "description": "The title the school gives. Up to 2,000 characters."
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "The name the student chose."
+          },
+          "color": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "emoji": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "exam": {
+            "nullable": true,
+            "enum": [
+              "yes",
+              "no",
+              null
+            ],
+            "type": "string",
+            "description": "Null: decided by the title, as without an account."
+          },
+          "hidden": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "ClassCopy": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 2,000 characters."
+          },
+          "titleKey": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC."
+          },
+          "end": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "UTC."
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "calendarId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A hint: the calendar may have been replaced since."
+          },
+          "hadTwin": {
+            "type": "boolean",
+            "description": "Another class had the same title and start."
+          }
+        },
+        "required": [
+          "uid",
+          "title",
+          "titleKey",
+          "start",
+          "end",
+          "location",
+          "calendarId",
+          "hadTwin"
+        ]
+      },
+      "ClassMarkFields": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "description": "Set once. Absent for an old mark known by its id only.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClassCopy"
+              }
+            ]
+          },
+          "hidden": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "exam": {
+            "nullable": true,
+            "enum": [
+              "yes",
+              "no",
+              null
+            ],
+            "type": "string",
+            "description": "Null: decided by the title, as without an account."
+          }
+        }
+      },
+      "PersonalEventTime": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC."
+          }
+        },
+        "required": [
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "PersonalEventFields": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "time": {
+            "$ref": "#/components/schemas/PersonalEventTime"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "exam": {
+            "nullable": true,
+            "enum": [
+              "yes",
+              "no",
+              null
+            ],
+            "type": "string",
+            "description": "Null: decided by the title, as without an account."
+          }
+        }
+      },
+      "TaskOfClass": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/ClassCopy"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "TaskOfPersonalEvent": {
+        "type": "object",
+        "properties": {
+          "personalEvent": {
+            "type": "string",
+            "description": "The id of the event."
+          }
+        },
+        "required": [
+          "personalEvent"
+        ]
+      },
+      "TaskOfClassId": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "description": "The id the school gave to a class that is gone, 1 to 512 bytes."
+          }
+        },
+        "required": [
+          "classId"
+        ]
+      },
+      "TaskFields": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TaskOfClass"
+              },
+              {
+                "$ref": "#/components/schemas/TaskOfPersonalEvent"
+              },
+              {
+                "$ref": "#/components/schemas/TaskOfClassId"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{1,128}$",
+            "description": "Its place among the tasks of the same owner, compared byte by byte, then by record id."
+          }
+        }
+      },
+      "SyncFieldsByKind": {
+        "type": "object",
+        "properties": {
+          "calendar": {
+            "$ref": "#/components/schemas/CalendarFields"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectFields"
+          },
+          "classMark": {
+            "$ref": "#/components/schemas/ClassMarkFields"
+          },
+          "personalEvent": {
+            "$ref": "#/components/schemas/PersonalEventFields"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskFields"
+          }
+        }
+      },
+      "SyncSetChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Random, made when the student edits. Applied once."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "example": "personalEvent"
+          },
+          "record": {
+            "type": "string",
+            "description": "The id of the item, 1 to 512 bytes."
+          },
+          "at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "The time shown by the device at the edit. Null for a repair, which nobody typed."
+          },
+          "seen": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The counter the device had reached at the edit."
+          },
+          "replaces": {
+            "description": "Ids of earlier changes this one replaces, the oldest first. The server reads the last 500.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "set": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.",
+            "example": {
+              "title": "Dentiste"
+            }
+          },
+          "link": {
+            "type": "string",
+            "description": "Only for the creation of a calendar: the token of the school calendar. Checked, never stored."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "record",
+          "at",
+          "seen",
+          "set"
+        ]
+      },
+      "SyncDeleteChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Random, made when the student edits. Applied once."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "example": "personalEvent"
+          },
+          "record": {
+            "type": "string",
+            "description": "The id of the item, 1 to 512 bytes."
+          },
+          "at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "The time shown by the device at the edit. Null for a repair, which nobody typed."
+          },
+          "seen": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The counter the device had reached at the edit."
+          },
+          "replaces": {
+            "description": "Ids of earlier changes this one replaces, the oldest first. The server reads the last 500.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "delete": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "record",
+          "at",
+          "seen",
+          "delete"
+        ]
+      },
+      "SyncRequest": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read."
+          },
+          "epoch": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Null only with position 0."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The position of the last page applied. 0 downloads everything."
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time shown by the device now."
+          },
+          "format": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 1
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncChange"
+            },
+            "description": "In the order of the edits. Empty to download only."
+          }
+        },
+        "required": [
+          "account",
+          "epoch",
+          "position",
+          "sentAt",
+          "format",
+          "changes"
+        ]
+      },
+      "CalendarOnServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schoolName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastUpdatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "name",
+          "schoolName",
+          "lastUpdatedAt",
+          "createdAt"
+        ]
+      },
+      "SyncLiveRecord": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "example": "personalEvent"
+          },
+          "record": {
+            "type": "string",
+            "description": "The id of the item, 1 to 512 bytes."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared."
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarOnServer"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it."
+          }
+        },
+        "required": [
+          "kind",
+          "record",
+          "version",
+          "fields"
+        ]
+      },
+      "SyncDeletedRecord": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "example": "personalEvent"
+          },
+          "record": {
+            "type": "string",
+            "description": "The id of the item, 1 to 512 bytes."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deleted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "discarded": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days."
+          },
+          "mergedInto": {
+            "type": "string",
+            "description": "For a calendar that was merged: the id that stays."
+          }
+        },
+        "required": [
+          "kind",
+          "record",
+          "version",
+          "deleted"
+        ]
+      },
+      "SyncRestore": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The epoch before the restore."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The counter at that moment."
+          }
+        },
+        "required": [
+          "epoch",
+          "position"
+        ]
+      },
+      "SyncRefusal": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the whole item is refused.",
+            "example": "note"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Known today: too_long, invalid, unknown_field, unknown_kind, not_deletable, incomplete, calendar_not_found, too_many_calendars, account_full, record_too_large. A device treats another one like `invalid`.",
+            "example": "too_long"
+          }
+        },
+        "required": [
+          "field",
+          "reason"
+        ]
+      },
+      "SyncResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the change."
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "older",
+              "gone",
+              "merged",
+              "refused"
+            ],
+            "type": "string",
+            "description": "`older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With `ok`, `older` (the value that stays) and `gone` (the deletion)."
+          },
+          "older": {
+            "description": "With `ok` and `merged`, for a change of several fields: the names of those where the value of the account stays.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "into": {
+            "type": "string",
+            "description": "Only with `merged`."
+          },
+          "refused": {
+            "description": "With `refused`. Also with `ok`, `older` and `merged`, for the fields that were left out.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRefusal"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "SyncAnswer": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restart": {
+            "type": "boolean",
+            "description": "The device is not at a place this server knows. Nothing was applied, and it downloads from position 0."
+          },
+          "restores": {
+            "nullable": true,
+            "description": "The oldest first. Filled with `restart` and on the first page from position 0, null otherwise.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRestore"
+            }
+          },
+          "results": {
+            "description": "In the order of the changes sent. Empty on a page that is not the last. When the last page is full it stops early, with `more`. A change without a result was not applied.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncResult"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRecord"
+            },
+            "description": "One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Where the next request starts."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Another page is waiting."
+          },
+          "count": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "description": "How many live records the account holds. Null while `more` is true and with `restart`."
+          }
+        },
+        "required": [
+          "epoch",
+          "restart",
+          "restores",
+          "results",
+          "records",
+          "position",
+          "more",
+          "count"
+        ]
+      },
+      "CalendarMatchesRequest": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read."
+          },
+          "tokens": {
+            "maxItems": 100,
+            "description": "The tokens of the calendars on this device. Not stored.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "account",
+          "tokens"
+        ]
+      },
+      "CalendarMatch": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "subscription": {
+            "type": "string",
+            "description": "The id of the `calendar` record of this account."
+          }
+        },
+        "required": [
+          "token",
+          "subscription"
+        ]
+      },
+      "CalendarMatchesAnswer": {
+        "type": "object",
+        "properties": {
+          "matches": {
+            "description": "Only the tokens whose calendar is already in this account.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarMatch"
+            }
+          }
+        },
+        "required": [
+          "matches"
+        ]
+      },
+      "SyncChange": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SyncSetChange"
+          },
+          {
+            "$ref": "#/components/schemas/SyncDeleteChange"
+          }
+        ]
+      },
+      "SyncRecord": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SyncLiveRecord"
+          },
+          {
+            "$ref": "#/components/schemas/SyncDeletedRecord"
+          }
         ]
       }
     }

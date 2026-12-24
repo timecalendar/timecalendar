@@ -33,6 +33,7 @@
     "lint:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web --filter @timecalendar/keycloak-theme run lint:check",
     "format:check": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web --filter @timecalendar/keycloak-theme run format:check",
     "test": "pnpm --filter @timecalendar/timecalendar --filter @timecalendar/design --filter @timecalendar/client-core --filter @timecalendar/web --filter @timecalendar/keycloak-theme run test",
+    "generate:api-clients": "pnpm --filter @timecalendar/timecalendar run generate:openapi && ./openapi/generate-web-client.sh && pnpm --filter mobile run generate",
     "worker": "worker"
   },
   "lint-staged": {

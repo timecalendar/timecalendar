@@ -1,10 +1,12 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger"
+import { SYNC_UNIONS } from "modules/sync/models/sync-message.model"
 
 export const createOpenApiDocument = (app: NestExpressApplication) => {
   const config = new DocumentBuilder()
     .setTitle("TimeCalendar")
     .setDescription("TimeCalendar API")
+    .addBearerAuth()
     .build()
   const document = SwaggerModule.createDocument(app, config)
   // The database-backed health endpoint is an internal dependency/readiness
@@ -16,6 +18,12 @@ export const createOpenApiDocument = (app: NestExpressApplication) => {
   // public contract the mobile client is generated from.
   delete document.paths["/queue/add"]
   delete document.components?.schemas?.["QueueAddDto"]
+  // Nest cannot name a union by itself. The messages of `POST /v1/sync` refer to
+  // these two.
+  document.components = {
+    ...document.components,
+    schemas: { ...document.components?.schemas, ...SYNC_UNIONS },
+  }
   return document
 }
 

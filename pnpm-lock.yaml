@@ -221,6 +221,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       lint-staged:
         specifier: ^17.7.0
         version: 17.7.0
@@ -979,6 +982,9 @@ importers:
       '@babel/preset-env':
         specifier: ^7.29.17
         version: 7.29.17(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1)
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       babel-jest:
         specifier: ^30.5.2
         version: 30.5.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1)

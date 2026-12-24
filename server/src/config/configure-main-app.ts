@@ -7,6 +7,7 @@ import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
 import { countClientRequests } from "config/observability/client-requests"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
+import { readSyncBody } from "modules/sync/body/read-sync-body"
 
 const configureMainApp = (
   module: INestApplicationContext,
@@ -35,6 +36,7 @@ const configureMainApp = (
   // Browsers keep it for two hours.
   app.enableCors({ origin: "*", maxAge: 7200 })
   app.use(countClientRequests())
+  app.use("/v1/sync", readSyncBody())
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
   // row). Replaces the custom ErrorsInterceptor; same status, richer message
   // (includes the entity name when extractable).
