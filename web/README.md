@@ -97,6 +97,10 @@ inlined at build time. The root route serialises them into
 both sides. The legacy `NEXT_PUBLIC_BACKEND_URL` / `NEXT_PUBLIC_FRONTEND_URL`
 names are still accepted as fallbacks when the `VITE_*` value is unset.
 
+`OIDC_ISSUER` and `OIDC_CLIENT_ID` are for the web server only: `readOidcEnv()`
+from `src/lib/oidc-env.ts` reads them, and nothing sends them to the browser. No
+page uses them yet. Values: [server/README.md](../server/README.md).
+
 ## Container image
 
 `web/Dockerfile` builds from the repository root (the pnpm workspace);

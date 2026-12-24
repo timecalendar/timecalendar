@@ -25,6 +25,10 @@ the same ports as `server/docker-compose.yml`; when that stack already runs,
 worker-env uses it. The backend uses a throwaway Firebase key and the local
 `feature_flag` table. Configuration lives in `worker.config.mjs`.
 
+It also starts a local login server that every checkout shares (Keycloak, a
+mailbox, stand-ins for Google and Apple) and does not wait for it. Students,
+tokens for tests and how to leave it out: `server/README.md`.
+
 Mobile work still needs `pnpm run setup:worktree` (it links the Expo and
 Firebase secrets from the main checkout and installs the git hooks); see
 `mobile/AGENTS.md`.

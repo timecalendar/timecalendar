@@ -134,18 +134,22 @@ export const FLIPT_TOKEN = fliptEnv.FLIPT_TOKEN ?? ""
 
 export const OPENAI_API_KEY = env.OPENAI_API_KEY ?? ""
 
-// Accounts and sync. Every setting they need, named once: empty means absent,
+// Sign-in (server/README.md has the values of each environment). Empty means
+// that this environment has no login server. Nothing reads them at boot.
+export const OIDC_ISSUER = env.OIDC_ISSUER ?? ""
+export const OIDC_AUDIENCE = env.OIDC_AUDIENCE ?? ""
+/** Address of Keycloak itself, without a realm: the admin client adds the path. */
+export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
+
+// Accounts and sync. Every other setting they need, named once: empty means absent,
 // and what depends on it stays safely off. See modules/account/README.md.
 
 /** Decides a switch that has no row in `feature_flag`. */
 export const ACCOUNT_SWITCHES_DEFAULT = env.ACCOUNT_SWITCHES_DEFAULT ?? ""
 
-export const OIDC_ISSUER = env.OIDC_ISSUER ?? ""
-export const OIDC_AUDIENCE = env.OIDC_AUDIENCE ?? ""
 /** The apps a person signs in with, separated by commas (`azp`). */
 export const OIDC_CLIENTS = env.OIDC_CLIENTS ?? ""
 
-export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
 export const KEYCLOAK_ADMIN_CLIENT_ID = env.KEYCLOAK_ADMIN_CLIENT_ID ?? ""
 /** Secret. */
 export const KEYCLOAK_ADMIN_CLIENT_SECRET =

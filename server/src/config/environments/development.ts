@@ -13,4 +13,8 @@ export const developmentEnvVariables = {
   S3_PUBLIC_BUCKET_CLIENT_URL:
     "https://timecalendar-dev-public.fra1.digitaloceanspaces.com",
   OPENAI_API_KEY: "",
+  // The local login server (server/README.md).
+  OIDC_ISSUER: "http://localhost:37293/realms/timecalendar",
+  OIDC_AUDIENCE: "app",
+  KEYCLOAK_ADMIN_URL: "http://localhost:37293",
 }
