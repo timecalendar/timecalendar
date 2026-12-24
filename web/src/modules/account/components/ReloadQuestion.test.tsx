@@ -71,6 +71,30 @@ describe("reloading for a new version", () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["offline, with an edit that waits", waiting],
+    [
+      "with an edit that the account refused",
+      () => ({ ...waiting(), waiting: [], refused: waiting().waiting }),
+    ],
+  ])("asks once when only a sync ran meanwhile, %s", async (_, left) => {
+    const account = open({
+      state: { ...STATES.updateRequired, keeps: "nothing" },
+      notInAccount: left(),
+    })
+    // Like the real client: it sends first, which changes the revision.
+    const { prepareSignOut } = account.client
+    account.client.prepareSignOut = () => {
+      account.client.show({ notInAccount: left() })
+      return prepareSignOut()
+    }
+    await openSheet()
+    await press("Recharger")
+    await within(await dialog("Recharger")).findByText(/^1 modification/)
+    await press("Recharger")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
   it("asks nothing when this browser keeps the edits", async () => {
     mustUpdate("device")
     await openSheet()

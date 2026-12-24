@@ -1,11 +1,26 @@
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
+import type { SignOutList } from "@timecalendar/client-core/sync"
 import { AppButton } from "@timecalendar/design/components"
 import { reloadPage } from "../business/reloadPage"
 import { useLosing } from "../business/useLosing"
 import { useNews } from "../business/useNews"
 import { useAccount } from "../data/accountContext"
 import { LossWarning } from "./LossWarning"
+
+const itemsOf = ({ waiting, refused }: SignOutList) => [...waiting, ...refused]
+
+/**
+ * Whether `now` has an item that the student was not told of. The revision cannot
+ * say it: each sync changes it, also when nothing else did.
+ */
+const hasUnshown = (now: SignOutList, shown: SignOutList) =>
+  itemsOf(now).some(
+    ({ kind, record }) =>
+      !itemsOf(shown).some(
+        (item) => item.kind === kind && item.record === record,
+      ),
+  )
 
 /** The new version needs a reload, which empties a temporary session. */
 export function ReloadQuestion({ onClose }: { onClose: () => void }) {
@@ -16,11 +31,11 @@ export function ReloadQuestion({ onClose }: { onClose: () => void }) {
     return { count: own.count, own }
   })
   const news = useNews(askedAgain)
-  const reload = confirm(async ({ own: { revision } }) => {
+  const reload = confirm(async (shown) => {
     const own = await client.prepareSignOut()
-    return own.count === 0 || own.revision === revision
-      ? { step: "done" }
-      : { step: "ask", loss: { count: own.count, own } }
+    return hasUnshown(own, shown.own)
+      ? { step: "ask", loss: { count: own.count, own } }
+      : { step: "done" }
   }, reloadPage)
   // The dialog cuts what is above its content: room for the focus frame.
   return (
