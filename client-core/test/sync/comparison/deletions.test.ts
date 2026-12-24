@@ -115,7 +115,7 @@ describe("an item that the account deleted", () => {
     ])
   })
 
-  it("offers the last text of the account over one that is only sent back", async () => {
+  it("offers the last text of the account beside one that is only sent back", async () => {
     const compareRow = async (at: string | null) => {
       const { after, result } = await compareWith(
         {
@@ -128,7 +128,8 @@ describe("an item that the account deleted", () => {
       expect(result.differences).toEqual([])
       return after.offers.map(({ fields }) => fields["title"])
     }
-    expect(await compareRow(null)).toEqual(["Kiné"])
+    // Nothing says which was typed last, and the restore took this one.
+    expect(await compareRow(null)).toEqual([DENTIST["title"], "Kiné"])
     expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
   })
 

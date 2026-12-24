@@ -128,6 +128,13 @@ export class Plan {
     this.#present.set(key, { ...from, record: to })
   }
 
+  get offers(): readonly OfferedText[] {
+    const present = this.#device.offers.filter(
+      (offer) => !this.#offers.has(keyOf(offer)),
+    )
+    return [...present, ...[...this.#offers.values()].filter((one) => !!one)]
+  }
+
   offer(offer: OfferedText) {
     this.#offers.set(keyOf(offer), offer)
   }

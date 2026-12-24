@@ -22,6 +22,8 @@ type Lost = RecordRef & {
   readonly deletedHere: boolean
   /** The deletion threw away a text that its author may not have seen. */
   readonly isUnseen: boolean
+  /** As this device shows it, when a restore may have taken that from the account. */
+  readonly held?: LocalRecord
 }
 
 type Context = {
@@ -34,6 +36,11 @@ type Context = {
    * when joining, and after a restore when the deletion is newer than it.
    */
   readonly isUnseenAt: (version: number) => boolean
+  /**
+   * Then two texts may be of the same student, and nothing says which was last:
+   * both are offered. A device that joins says the difference instead.
+   */
+  readonly areBothOffered: boolean
   /**
    * This device has not heard of the deletions above it. It offers their texts
    * without holding the item, as it does when they come in a page: its tables
@@ -49,6 +56,13 @@ const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
 /** A value that is only sent back hides nothing: nobody typed it now. */
 const getTypedFields = (rows: readonly QueueRow[]) =>
   rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
+
+/** This device gives back a text that a restore took. */
+const isSentBack = (rows: readonly QueueRow[]) =>
+  rows.some(
+    ({ kind, at, fields }) =>
+      at === null && textsOf(kind).some((name) => fields.includes(name)),
+  )
 
 /** The last text of the account, with what was typed here and never sent. */
 function getLastText(
@@ -108,9 +122,12 @@ export function applyDeletions(context: Context) {
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
     if (!canBeRemoved(item.kind, rows)) continue
-    if (marker?.discarded && context.isUnseenAt(marker.version))
-      sayOtherText(plan, item, rows, marker.discarded)
+    const hasOtherText =
+      marker?.discarded !== undefined && context.isUnseenAt(marker.version)
+    if (hasOtherText) sayOtherText(plan, item, rows, marker.discarded)
     lost.push({
+      ...(context.areBothOffered &&
+        (hasOtherText || isSentBack(rows)) && { held: item }),
       kind: item.kind,
       record: item.record,
       fields: getLastText(item, rows, marker),
@@ -175,7 +192,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
   const offerItem = (
     item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
     tasks: readonly LocalRecord[],
-    joined: readonly OfferedText[] = [],
+    { joined, held }: Pick<Parameters<typeof offerOver>[1], "joined" | "held">,
   ) => {
     const { kind, record, fields } = item
     const old = offers.get(keyOf(item))
@@ -188,8 +205,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
       offeredAt: old?.offeredAt ?? now,
       closed: old?.closed ?? false,
     }
-    const olds = old ? [old, ...joined] : joined
-    for (const offer of offerOver(olds, next, now)) plan.offer(offer)
+    offerOver(plan, { offers: plan.offers, next, joined, held, now })
   }
 
   const offered = new Set<string>()
@@ -209,10 +225,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
       tasks.set(keyOf({ kind, record }), { kind, record, fields: content })
     for (const task of old?.tasks ?? []) add(task, task.fields)
     const joined = openTaskOffers.get(event) ?? []
-    for (const offer of joined) {
-      add(offer, offer.fields)
-      plan.dropOffer(offer)
-    }
+    for (const offer of joined) add(offer, offer.fields)
     // A task deleted for itself before its event was not part of it any more.
     const isPartOfIt = (task: RecordRef) => {
       const own = account.deleted.get(keyOf(task))
@@ -225,7 +238,10 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
         add(task, task.fields)
     const deletedHere = own?.deletedHere === true
     const item = { kind: "personalEvent", record: event, fields, deletedHere }
-    offerItem(item, [...tasks.values()], joined)
+    const held = [own, ...(tasksHere.get(event) ?? [])].flatMap(
+      (one) => one?.held ?? [],
+    )
+    offerItem(item, [...tasks.values()], { joined, held })
     return true
   }
 
@@ -238,7 +254,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
         ? item.record
         : getEventOf(item.kind, item.fields)
     if (event !== null && offerEvent(event)) continue
-    offerItem(item, [])
+    offerItem(item, [], { held: item.held ? [item.held] : [] })
   }
   // A task that is offered has nowhere to go back to without its event.
   for (const event of openTaskOffers.keys()) offerEvent(event)

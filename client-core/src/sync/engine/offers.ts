@@ -12,7 +12,7 @@ import {
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
-import { offerOver } from "./earlierOffers"
+import { getItems, offerOver } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
 import { isOnlyHere, isSame, keyOf } from "./rows"
 
@@ -34,12 +34,6 @@ const restoredRef = ({ kind, record }: RecordRef): RecordRef => ({
   kind,
   record: getRestoredId({ kind, record }),
 })
-
-/** The event of an offer, or of a single task, then its tasks. */
-const getItems = (offer: OfferedText): readonly LocalRecord[] => [
-  { kind: offer.kind, record: offer.record, fields: offer.fields },
-  ...offer.tasks,
-]
 
 /** The items that say whether an offer was restored, here or elsewhere. */
 export const getRestoredRefs = (
@@ -97,6 +91,8 @@ type Lost = {
   /** A text that the student may miss. */
   readonly isMissed: boolean
   readonly isDeletedHere: boolean
+  /** As this device shows it, with a text that it was sending back. */
+  readonly held: LocalRecord | null
 }
 
 /** The fields typed on this device that the account does not have. */
@@ -126,6 +122,10 @@ function lose(
   const offeredBack: readonly string[] = isKnownKind(kind)
     ? KINDS[kind].offeredBack
     : []
+  const isHeld = offeredBack.some(
+    (name) =>
+      name in own && !(name in typed) && discarded?.[name] !== undefined,
+  )
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
@@ -137,6 +137,7 @@ function lose(
       discarded !== undefined ||
       Object.keys(own).some((name) => offeredBack.includes(name)),
     isDeletedHere: rows.some(({ action }) => action === "delete"),
+    held: local && isHeld ? { ...ref, fields: local } : null,
   }
 }
 
@@ -171,7 +172,6 @@ function offerEvent(
   const isMissed = [event, ...tasks].some((lost) => lost.isMissed)
   const isOffered = isMissed || alone.length > 0 || present !== undefined
   if (!fields || !isOffered) return
-  for (const offer of alone) draft.dropOffer(offer)
   const offeredTasks = [
     ...(present?.tasks ?? []),
     ...alone.flatMap((offer) => getItems(offer)),
@@ -194,8 +194,13 @@ function offerEvent(
       ),
     ]),
   }
-  const olds = present ? [present, ...alone] : alone
-  for (const offer of offerOver(olds, next, now)) draft.offer(offer)
+  offerOver(draft, {
+    offers: draft.offers,
+    next,
+    joined: alone,
+    held: [event, ...tasks].flatMap(({ held }) => held ?? []),
+    now,
+  })
 }
 
 /** Creates an item again. It only fills: nobody typed it now. */
@@ -223,6 +228,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
   const { draft, has, now } = deletions
   const { ref, fields, isMissed, isDeletedHere } = task
   if (!fields) return
+  const held = task.held ? [task.held] : []
   const event = getOwnerEvent(fields)
   if (event !== null && !has(eventRef(event))) {
     const present = draft.offers.find(
@@ -232,8 +238,8 @@ function offerTask(deletions: Deletions, task: Lost): void {
       const isOffered = present.tasks.some((one) => keyOf(one) === keyOf(ref))
       if (isOffered && !isMissed) return
       const tasks = byKey([...present.tasks, { ...ref, fields }])
-      for (const offer of offerOver([present], { ...present, tasks }, now))
-        draft.offer(offer)
+      const next = { ...present, tasks }
+      offerOver(draft, { offers: draft.offers, next, held, now })
       return
     }
     // The student already brought the event back: the task joins it.
@@ -246,7 +252,6 @@ function offerTask(deletions: Deletions, task: Lost): void {
     }
   }
   if (!isMissed) return
-  const olds = draft.offers.filter((offer) => keyOf(offer) === keyOf(ref))
   const next = {
     ...ref,
     fields,
@@ -255,7 +260,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
     offeredAt: now,
     closed: false,
   }
-  for (const offer of offerOver(olds, next, now)) draft.offer(offer)
+  offerOver(draft, { offers: draft.offers, next, held, now })
 }
 
 /** Removes the items deleted in the account, and offers back their texts. */
@@ -314,7 +319,7 @@ function isWhole({ kind, fields }: LocalRecord, restored: Fields): boolean {
 
 /** Nothing is left to bring back. A text that is not shown stays readable. */
 function endOffer(
-  draft: Draft,
+  draft: Pick<Draft, "offer" | "dropOffer">,
   offer: OfferedText,
   find: (ref: RecordRef) => Fields | undefined,
 ): void {
@@ -331,7 +336,7 @@ function endOffer(
  * that, or replaced there, stays on the account screen.
  */
 export function closeRestored(
-  draft: Draft,
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
   find: (ref: RecordRef) => Fields | undefined,
 ): void {
   for (const offer of draft.offers)
