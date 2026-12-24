@@ -764,11 +764,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a long list of replaced edits forgets the first one, the only one that was sent",
     research: [],
     patches: [
-      [
-        `${ENGINE}/rows.ts`,
-        ".toSorted(([, a], [, b]) => a - b)",
-        ".toReversed()",
-      ],
+      [`${ENGINE}/rows.ts`, ".sort(([, a], [, b]) => a - b)", ".reverse()"],
     ],
   },
   {

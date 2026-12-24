@@ -1025,6 +1025,21 @@ export default defineConfig({
       rules: { "local/no-raw-radio-group": "error" },
     },
     {
+      // Node has it, so no test sees that it is missing on the phone.
+      files: ["src/**"],
+      excludeFiles: [...testFiles, "src/test-support/**"],
+      rules: {
+        "no-restricted-properties": [
+          "error",
+          {
+            property: "toSorted",
+            message:
+              "The JavaScript engine of the phone (Hermes) does not have it. Sort a copy.",
+          },
+        ],
+      },
+    },
+    {
       // Colocated tests assert against literal UI strings on purpose.
       files: testFiles,
       rules: { "i18next/no-literal-string": "off" },

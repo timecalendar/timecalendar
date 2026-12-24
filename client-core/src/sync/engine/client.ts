@@ -90,8 +90,8 @@ const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
   memory ? memory.status === "deleted" : setAside !== null
 
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
-  offers
-    .toSorted((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
+  [...offers]
+    .sort((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
     .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
 
 /**
