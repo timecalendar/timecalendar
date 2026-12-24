@@ -1,0 +1,138 @@
+import type {
+  JoinResult,
+  JoinStep,
+  NamedOffer,
+  NotInAccount,
+  RecordRef,
+  RefusedItem,
+  SyncClient,
+  SyncState,
+} from "../contract"
+import { later } from "./later"
+
+/** What the stand-in shows and answers. A screen gets exactly this. */
+export type StandInScene = {
+  state: SyncState
+  joinStep: JoinStep
+  joinResult: JoinResult
+  notInAccount: NotInAccount
+  refused: readonly RefusedItem[]
+  offers: readonly NamedOffer[]
+}
+
+export type StandInClient = SyncClient & {
+  /** Changes a part of the scene, and tells the screens. */
+  show: (scene: Partial<StandInScene>) => void
+  /** The calls received, for a test: `["signOut", "keep"]`. */
+  readonly calls: readonly (readonly [name: string, ...unknown[]])[]
+}
+
+const EMPTY = { calendars: [], personalEvents: 0, tasks: 0 }
+const NOTHING = { ...EMPTY, subjects: 0, classMarks: 0 }
+
+const SIGNED_OUT: SyncState = {
+  status: "signedOut",
+  keeps: "device",
+  setAside: null,
+}
+
+const isSame = (a: RecordRef, b: RecordRef) =>
+  a.kind === b.kind && a.record === b.record
+
+/**
+ * A sync client that sends nothing and stores nothing, for the screens. It does
+ * what it is told with `show`. By itself it only follows a button to its result:
+ * a sign-out ends signed out, a closed line closes, a restored text goes away.
+ */
+export function createStandInClient(
+  initial: Partial<StandInScene> = {},
+): StandInClient {
+  let scene: StandInScene = {
+    state: SIGNED_OUT,
+    joinResult: { contents: NOTHING, differences: [] },
+    joinStep: {
+      step: "done",
+      result: { contents: NOTHING, differences: [] },
+    },
+    notInAccount: { waiting: [], refused: [], count: 0 },
+    refused: [],
+    offers: [],
+    ...initial,
+  }
+  const listeners = new Set<() => void>()
+  const calls: [name: string, ...unknown[]][] = []
+
+  const show = (change: Partial<StandInScene>) => {
+    scene = { ...scene, ...change }
+    for (const listener of listeners) listener()
+  }
+  const call = (name: string, ...args: unknown[]) => {
+    calls.push([name, ...args])
+  }
+
+  return {
+    calls,
+    show,
+    getState: () => scene.state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    start: later(() => call("start")),
+    syncNow: later(() => {
+      call("syncNow")
+      return { state: scene.state, retryAfterMs: null }
+    }),
+    beginJoin: later(() => {
+      call("beginJoin")
+      return scene.joinStep
+    }),
+    answerJoin: later((choice) => {
+      call("answerJoin", choice)
+      return { step: "done", result: scene.joinResult }
+    }),
+    cancelJoin: later(() => {
+      call("cancelJoin")
+      show({ state: SIGNED_OUT })
+    }),
+    prepareSignOut: later(() => {
+      call("prepareSignOut")
+      return scene.notInAccount
+    }),
+    signOut: later((choice) => {
+      call("signOut", choice)
+      const setAside =
+        choice === "keep" && "setAside" in scene.state
+          ? scene.state.setAside
+          : null
+      show({ state: { ...SIGNED_OUT, setAside } })
+    }),
+    putBack: later(() => {
+      call("putBack")
+      show({ state: SIGNED_OUT })
+    }),
+    listRefused: later(() => scene.refused),
+    listOffers: later(() => scene.offers),
+    restoreOffer: later((offer) => {
+      call("restoreOffer", offer)
+      show({ offers: scene.offers.filter((other) => !isSame(other, offer)) })
+    }),
+    closeOffer: later((offer) => {
+      call("closeOffer", offer)
+      show({
+        offers: scene.offers.map((other) =>
+          isSame(other, offer) ? { ...other, closed: true } : other,
+        ),
+      })
+    }),
+    sessionEnded: later(() => call("sessionEnded")),
+    accountDeleted: later(() => {
+      call("accountDeleted")
+      show({ state: { status: "accountDeleted", isDataKept: true } })
+    }),
+    closeAccountDeleted: later(() => {
+      call("closeAccountDeleted")
+      show({ state: SIGNED_OUT })
+    }),
+  }
+}

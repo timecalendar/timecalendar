@@ -8,7 +8,9 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 | `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks |
 | `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning      |
 | `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                 |
-| `@timecalendar/client-core/limits`   | Longest texts, the calendar name being the same as the server's  |
+| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                      |
+| `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
+| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
 
 `web/` uses it. `mobile/` still has its own copy of these rules, and does not
 depend on the package yet.
@@ -25,6 +27,95 @@ depend on the package yet.
   `normalizeSubjectKey` loses them. Compute it once, from a raw title, and use a
   stored key as it is: the key of a key can be the key of another subject. The
   `SubjectKey` type tells the two apart.
+
+## Account sync
+
+The messages and the rules are in
+[design.md](../docs/projects/cloud-sync/design.md), "Data and contracts". This
+package gives them types, examples, and the interfaces between the parts. The
+engine itself is not written yet, and no app uses any of it.
+
+| Folder               | Import               | What it holds                                                                                          | Filled by |
+| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| `sync/contract`      | `sync`               | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
+| `sync/testing`       | `sync/testing`       | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
+| `sync/engine`        | `sync/engine`        | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
+| `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
+| `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+
+The last three folders do not exist yet: each ticket creates its own, with an
+`index.ts`, and changes nothing in `package.json`. A change of the contract is a
+pull request of its own.
+
+### A storage
+
+A storage does not decide anything. The engine calls `read`, decides, then hands
+`apply` a list of finished operations and the `revision` it had read. The storage
+writes the list in one transaction, or nothing.
+
+- **Why a list, and not a transaction the engine runs.** An IndexedDB transaction
+  closes as soon as something else is awaited, and one of SQLite is synchronous on
+  the phone. A list needs no wait, so both databases can write it at once. A page
+  and its position, a deletion and the text to offer back, the end of a download
+  and the data it replaces are each one list.
+- **Why a revision.** The student writes while the engine thinks, or in another
+  tab. `apply` compares the revision inside its transaction: when it changed, it
+  writes nothing and answers `stale`, and the engine reads and decides again. So a
+  late answer never writes over an edit, nor after a sign-out. A counter in memory
+  is enough for the phone, where one process writes. The website keeps it in the
+  database, because every tab writes.
+- **The student's edits** do not go through `apply`. The write function of each
+  app saves the item and the rows given by `QueueEdit` in one transaction, and
+  changes the revision.
+- Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
+- A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
+  `"no"` in the account: the storage of each app translates.
+
+Run the same cases on every storage, with Jest or Vitest:
+
+```ts
+import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
+
+for (const { name, run } of STORAGE_CASES)
+  it(name, async () => {
+    const { storage, save } = await openEmptyStorage()
+    await run({ storage, save })
+  })
+```
+
+### A screen
+
+```ts
+import {
+  createStandInClient,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
+
+const client = createStandInClient({ state: STATES.waiting })
+client.show({ state: STATES.offline }) // the screens are told
+```
+
+`SHEETS`, `DIFFERENCES`, `OFFERS`, `REFUSED`, `NOT_IN_ACCOUNT` and `IDENTITIES`
+hold the other contents of the screens.
+
+### The examples
+
+`examples/sync.json` is `{ format, examples }`. Every example has a `name`, what it
+shows (`about`), a `route` and a `status`, and says what it is:
+
+- `exchange`: the server in the state `before`, given `request`, gives `answer`.
+  The server runs it whole. The engine sends the request and applies the answer.
+- `pair`: a request and its answer, without the state.
+- `answer`: an answer alone, sometimes with `headers`.
+
+In `before`, each field has its value, its version and the time it was typed (1970
+for a repair). `accepted` lists the changes already known, `calendars` those of the
+server: two with one `address` show the same school link. `newer: true` marks an
+example that holds something this version does not know.
+
+The examples are written in `test/sync/examples/`, where the compiler checks them.
+Change them there, then run `pnpm run examples`. The tests run each exchange on a
+small model of the rules, and compare the first one with design.md.
 
 ## Finding a class again
 

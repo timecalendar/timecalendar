@@ -2,7 +2,7 @@
   "name": "@timecalendar/client-core",
   "version": "0.1.0",
   "private": true,
-  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection and limits.",
+  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, limits, and the contract of the account sync.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -10,8 +10,11 @@
     "./subjects": "./src/subjects/index.ts",
     "./exams": "./src/exams/index.ts",
     "./limits": "./src/limits/index.ts",
+    "./sync": "./src/sync/contract/index.ts",
+    "./sync/*": "./src/sync/*/index.ts",
     "./examples/classes.json": "./examples/classes.json",
-    "./examples/rules.json": "./examples/rules.json"
+    "./examples/rules.json": "./examples/rules.json",
+    "./examples/sync.json": "./examples/sync.json"
   },
   "scripts": {
     "format": "oxfmt",
@@ -21,6 +24,7 @@
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit -p test",
     "test": "vitest run",
     "test:watch": "vitest",
+    "examples": "node test/tools/run.mjs examples && oxfmt examples/sync.json",
     "replay": "node test/tools/run.mjs replay",
     "speed": "node test/tools/run.mjs speed"
   },
