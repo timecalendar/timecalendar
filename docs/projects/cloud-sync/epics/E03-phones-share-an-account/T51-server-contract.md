@@ -19,7 +19,8 @@ answers that the service is not offered until its own ticket fills it.
 ## Scope
 
 - One migration with the tables of [design.md](../../design.md): `account`, `closed_account`, `sync_record`,
-  `account_calendar`, `sync_accepted`. The foreign keys erase everything with the account.
+  `account_calendar`, `sync_accepted`, `client_version_limit`. The foreign keys erase everything with the account. The dates are
+  all there from the start: last use, warning sent, blocked, deletion record written, login erased.
 - All the routes in the OpenAPI document with their inputs, answers and error codes. `GET /v1/client-configuration`
   answers that nothing is offered. The others answer `503` and change nothing.
 - The folders `account/`, `sync/` and `client-configuration/`, with one file per kind of data in `sync/`, so that two
@@ -27,6 +28,8 @@ answers that the service is not offered until its own ticket fills it.
 - How a route receives the account of the request, with a signer of test tokens. T16 brings the real check.
 - The names of the metrics and of the settings, as constants. The alerts of T37 use them.
 - One command that generates both clients again.
+- T50 writes the same format in TypeScript. The second of the two to merge adds a test: every example of T50 is accepted by the
+  OpenAPI document.
 
 ## Definition of done
 

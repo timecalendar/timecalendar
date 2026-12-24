@@ -17,7 +17,7 @@ The website has the storage of the sync engine in two forms: a database of its o
 
 ## Scope
 
-- The storage with the interface of T50, on Dexie and in memory, with the same queue for both. The write function of T11 adds the rows of the queue.
+- The storage with the interface of T50, on Dexie and in memory, with the same queue for both: the result of a comparison is applied in one transaction, and a text thrown away by a deletion is saved with that deletion, to be offered back by T44. The write function of T11 adds the rows of the queue.
 - One tab sends at a time, the others repaint.
 - What the browser held before stays aside: its own copy for 30 days when the box was ticked, hidden and untouched when it was not. It can be put back before sign-out erases the rest.
 - Sign-out clears the rows, then removes the account's database, with what this browser had given to the account, the block of the old version included. The other tabs are told: they empty their memory, let go of the database and show the signed-out page.

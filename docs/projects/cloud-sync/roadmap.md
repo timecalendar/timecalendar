@@ -1,6 +1,6 @@
 ---
 kind: roadmap
-status: draft
+status: approved
 ---
 
 # Roadmap
@@ -49,14 +49,15 @@ T35, T48 and T49 depend on nothing and start with step 1.
 **First whole journeys:** T55 (a second phone shows what the first one has) and T57 (the website shows it too). Nobody waits
 for the last ticket to try the feature on preprod.
 
-**4.0.0 is not built for a public store track between the merge of T25 and that of T26,** because an app that syncs and
-forgets edits must never exist outside the team ([D03](decisions/D03-device-memory.md)). CI refuses it from T26 on.
+**No public build before T55.** Until then some screens can still save an edit without the queue, and an app that syncs and
+forgets edits must never exist outside the team ([D03](decisions/D03-device-memory.md)). One list names those write paths, and
+from T26 on CI refuses a production build or update while it is not empty.
 
 ## Parallel work
 
 About ten agents are useful at once. With more, the computer and the longest chain decide.
 
-**One owner for each shared place.** Two tickets never edit the same file at the same time:
+**One owner for each shared place,** or an order when several tickets need it:
 
 | Shared file or place | Who changes it |
 | --- | --- |
@@ -65,8 +66,12 @@ About ten agents are useful at once. With more, the computer and the longest cha
 | `client-core/` | T50 the types and stand-ins, T19 the engine, T42 the comparison, T16 the configuration, T13 the event rules, T14 the task rules. One folder each |
 | Server tables, OpenAPI document and generated clients | T51 only. T49 adds one list to an old route: the second to merge generates the clients again |
 | Server `sync/` | T20 the route and five kinds, T21 its own file for calendars |
-| Account screen on the phone | T25 makes it a list of parts. T27, T28, T29 and T30 each own a part |
-| Web store and menu | T11 first. Then T12, T13, T14, T44 and T45 in folders of their own |
+| Account screen on the phone | T25 begins with a small pull request that creates the list and its empty parts. T27, T28, T29 and T30 each fill theirs |
+| Phone: `personal-events/data/repository.ts` | T09 first, for its tasks. Then T43, for the events |
+| Phone: `legacy-migration/` | T09, then T10, then T43. Each adds a step in a file of its own |
+| Phone: `calendar-sources/data/user-calendars/` | T43 first, for the write paths. Then T49, T28 and T30 |
+| Phone: `calendar/data/sync/` | T05 (#730) first. Then T09, then T49 |
+| Web store and menu | T11 first. Then T12, T13, T44 and T45 in folders of their own. T14 after T12, because both change the details view of a class |
 | Keycloak image and realms in the platform repository | The setup below, then T39 |
 | Translation files | One group of keys per ticket. Merge often |
 
@@ -75,6 +80,8 @@ About ten agents are useful at once. With more, the computer and the longest cha
 
 **On the computer:** at most twelve agents, one Android emulator at a time, the tests of the files that changed. The complete
 tests in three browsers and on the phones run in CI.
+
+The threads run at most 3 agents (engine and server), 4 (phone), 3 (website) and 2 (login, operations, texts) at once.
 
 **Receipts:** one file per thread in `delivery/`, so that two threads never write the same page. The website keeps
 [delivery-receipt.md](delivery-receipt.md).
@@ -86,22 +93,35 @@ Then one independent review reads the whole group, preferably with another model
 
 | Review | Reads | Looks first at | Its findings are fixed in |
 | --- | --- | --- | --- |
-| R1 | T50, T51, T52, T53, T58 | The format, the tables, the columns of the phone: what every other ticket copies | Each contract, before its first user merges |
+| R1 | T50, T51, T52, T53, T58 | The format, the tables, the columns of the phone: what every other ticket copies | The contract itself, before its first user merges |
 | R2 | T19, T42, T16, T17, T20, T21 | One person reading another's data, lost edits, deletion | T54 |
-| R3 | T09, T10, T43, T25, T26, T27 | The students' present data, edits that forget the queue | T55 |
-| R4 | T28, T29, T30, T56 | What joining and leaving erase | T56 |
+| R3 | T09, T10, T43, T26, T27 | The students' present data, edits that forget the queue | T55 |
+| R4 | T28, T29, T30 | What joining and leaving erase | T56 |
 | R5 | T12, T13, T14 | Data already in the browser, accessibility | A pull request of its own |
-| R6 | T34, T44, T45, T48, T57 | Session, cross-site requests, what stays on a shared computer | T57 |
-| R7 | T02, T22, T35, T36, T37, T39, T49 | Commands that touch real data, restore, published texts | T39, T40 |
+| R6 | T44, T45, T48 | What stays on a shared computer, two tabs | T57 |
+| R7 | T22, T25, T34 | Sign-in on the phone and the website: tokens, session, cross-site requests | T55 for the phone, T57 for the website, T39 for the pages |
+| R8 | T02, T35, T36, T37, T40 | Commands that touch real data, restore, published texts | A pull request of its own |
 
-- A review starts as soon as the last build ticket of its group is merged. A joining ticket is merged only when the review of its
-  group is finished and its findings are fixed.
+**Read before their own merge,** one by one:
+
+- T51 and T52, because a change of a database cannot be rewritten once it is applied.
+- T54, T55, T56, T57 and T39, the joins: they put together what was built apart, and they repair what the reviews found.
+- T49, because it changes what happens to calendars that students already have.
+- Every pull request in the platform and Keycloak repositories (parts of T34, T36, T37 and T39), because merging applies it. When
+  it touches production or the shared login server, the owner agrees first.
+
+The rules:
+
+- A review starts as soon as the last ticket of its group is merged. A joining ticket is merged only when the reviews of what it
+  joins are finished and their findings are fixed. T55 needs R2, R3 and the part of R7 about T25.
 - A finding that loses data, shows it to another person or opens a security hole is fixed at once, in a pull request of
   its own.
 - T11 has a review of its own, already started.
-- **Nothing goes to production before the review that covers it is finished,** and every production deploy is asked to the owner.
+- **Accounts are switched on in preprod by T39 only,** after R2 and R7.
+- **Nothing goes to production before the review that covers it is finished.** A production deploy names a commit whose merges
+  are all reviewed, and each one is asked to the owner.
 
-**Size.** 44 tickets, of which T16, T34, T36, T37 and T39 also need small pull requests in another repository, plus about eight for
+**Size.** 44 tickets, of which T34, T36, T37 and T39 also need small pull requests in another repository, plus about eight for
 the setup: about 55 pull requests. If the work grows beyond this, the cuts listed in [product.md](product.md) apply, in that
 order: the page of tasks in T14 (reduced to tasks without a class), then [Restaurer] in T30 and T44, then signing out the
 other devices in T17, T29 and T44.
@@ -222,13 +242,13 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
    | Stage | Who | Lasts | Ends when |
    | --- | --- | --- | --- |
    | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes) |
-   | Volunteers | 50 to 200 students, TestFlight and Play test | 2 weeks | No open bug that loses data or blocks imports. The six alerts are quiet. Five people tried to find the option without help |
+   | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The six alerts are quiet. Five people tried to find the option without help |
    | Everyone, phones | 4.0.0 in both stores, staged release, between February and June | 1 to 2 weeks | No alert |
    | Everyone, website | The website's value of the sign-in switch is turned on | | |
 
-   If 4.0.0 has to be public earlier, it can: it contains the queue, sign-in stays hidden, and its review notes say so. The
-   first version reviewed with accounts then shows the option, by the minimum version of
-   [D11](decisions/D11-restore-pause-versions.md).
+   If 4.0.0 has to be public earlier, it can from T55 on, once review R3 is finished: every edit then goes through the queue,
+   sign-in stays hidden, and its review notes say so. The first version reviewed with accounts then shows the option, by the
+   minimum version of [D11](decisions/D11-restore-pause-versions.md).
 7. **Four weeks after 4.0.0 is public:** one query reads how many upgrading phones hold personal data, with the rule of
    [product.md](product.md).
 8. **Twice a year,** and after each change of the account tables: the restore workflow of T37. Once a year, the
@@ -248,3 +268,8 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
 - Roadmap, amendment (T05 goes before version 4 and ships in 4.0.0, phone and website): approved by human (owner),
   2026-12-23; T3 Code thread "Local vs. Cloud Sync": "yes add T05 to 4.0.0". It keeps its place and number here
+- Roadmap, with 4 epics and 44 tickets built in parallel before 4.0.0: approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

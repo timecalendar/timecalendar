@@ -4,7 +4,7 @@ id: T57
 epic: E04
 status: planned
 traces-to: [P01, P02, P04, P05, P06, P09, D02, D04, D08]
-depends-on: [T12, T13, T14, T34, T44, T45, T48, T19, T42, T16, T17, T20, T21]
+depends-on: [T12, T13, T14, T34, T44, T45, T48, T54, T17]
 size: L
 confidence: medium
 ---
@@ -49,4 +49,5 @@ QA: required. On a local environment: two tabs and a second browser, all six kin
 
 ## Size and confidence drivers
 
-Every part of the website meets here. It does not wait for the phone: the format is proven by T54.
+Every part of the website meets here. It does not wait for the phone: the engine, the comparison and the server arrive proven
+together by T54.

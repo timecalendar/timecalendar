@@ -81,8 +81,10 @@ After an update that brings a new field or kind, the app downloads the whole acc
 app keeps the last answer. Without an answer it does not offer sign-in.
 
 **4.0.0 is the first public version of the new app, and it contains the queue of [D03](D03-device-memory.md).** An update
-withdrawn later can then never leave an app that forgets edits. CI refuses a phone build or an update without the queue.
+withdrawn later can then never leave an app that forgets edits. **No public build exists before every write of the student goes
+through that queue:** the paths that do not yet are in one list, and CI refuses a public build or update while it is not empty.
 The public configuration also gives the first version that may offer sign-in: the first one the stores reviewed with accounts.
+Both versions are in a small table read like the switches, so a change also applies within a minute.
 If a version had to be public before it contains the queue, `fingerprint.config.js` separates the later ones from it.
 `expo-secure-store` is set with `configureAndroidBackup: false`, because the app has its own backup rules.
 
@@ -108,7 +110,7 @@ never deleted, so an older version still starts.
   with one device that missed two restores.
 - After a restore, when two devices hold different later versions of the same field, the first one to
   sync decides. An item deleted after the backup can come back ([D02](D02-conflict-rules.md)).
-- 4.0.0 waits for the queue. Between the merge of the account screen and that of the queue, no public build is made.
+- 4.0.0 waits until every kind of data goes through the queue.
 - The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
   restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
   device can replace a value written since the restore.
@@ -124,3 +126,8 @@ never deleted, so an older version still starts.
 - D11, amendment (v4.0 carries the version header, secure storage and the sign-in address): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync":
   "yes it can carry three small additions"; evidence `D11-restore-pause-versions.md` body sha256 `cb762a949137`
+- D11, amendment (no separate update channel, 4.0.0 contains the queue, minimum versions in a table): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

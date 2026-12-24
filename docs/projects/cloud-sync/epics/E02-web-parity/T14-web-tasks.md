@@ -4,7 +4,7 @@ id: T14
 epic: E02
 status: planned
 traces-to: [P07, D06, D09]
-depends-on: [T11, T08]
+depends-on: [T11, T12, T08]
 size: L
 confidence: medium
 ---
@@ -29,7 +29,7 @@ A student writes tasks on a class or on a personal event, ticks them, orders the
 - Tasks by date, then "Tâches sans cours" with the old name and date.
 - Tick, open the class, attach to another class, undo. No filter and no quick add.
 
-**Depends on:** tasks are rows of the store of T11, attached to the class copy of T08. It is written beside T12 and T13: whichever of T13 and T14 merges second connects tasks to personal events.
+**Depends on:** tasks are rows of the store of T11, attached to the class copy of T08. It starts after T12, which changes the same details view, and is written beside T13: the second of T13 and T14 to merge connects tasks to personal events.
 
 ## Definition of done
 

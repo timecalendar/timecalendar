@@ -18,7 +18,7 @@ On preprod, the phone and the website sign in with real Google and Apple account
 ## Scope
 
 - The theme of T22 joins the shared login image, by digest. The version of the server does not change. Then the theme name in the realm.
-- The settings of the phone, the website and the server on preprod.
+- The settings of the phone, the website and the server on preprod. Then the switches of preprod are turned on. This is the first time anybody sees accounts outside a local environment, so it comes after the reviews R2 and R7 of the [roadmap](../../roadmap.md#reviews), with their findings fixed.
 - The realm `timecalendarproduction` gets the theme and every change made on preprod since.
 - Production values of the server and the website, with sync, sign-in and new accounts off.
 

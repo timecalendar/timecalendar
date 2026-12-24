@@ -19,7 +19,7 @@ A phone signs in and confirms, its data goes up. An empty phone signs in, everyt
 
 - The real session, storage, engine and server take the place of the stand-ins in the runner.
 - The two simple cases: the account does not exist yet, and the phone is empty. A phone with data and an account with data stop at "not available yet" until T56.
-- The list of write paths outside the write function is empty: tasks, marks, events, subjects and calendars all go through it, and through the queue.
+- The list of T52 is empty: tasks, marks, events, subjects and calendars all go through the write function, and through the queue. From this merge on, CI accepts a public build.
 - The phone uses the form rules of T13 and the task rules of T14 when they are in `client-core/`, and its copies are deleted.
 - The simulator runs with the storage of the phone on SQLite.
 - The findings of the review of the group.

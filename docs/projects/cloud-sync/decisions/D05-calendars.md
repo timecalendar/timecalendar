@@ -87,3 +87,8 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
   evidence `D05-calendars.md` body sha256 `28856d777878`
 - D05, amendment (the change to deletion comes after version 4 and before accounts): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "Can I move this ticket to the cloud sync project?" "yes."
+- D05, amendment (one fact: the present removal is in production): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

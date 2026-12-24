@@ -20,16 +20,22 @@ and both are tested on a real database.
 
 - One migration that only adds: the copy of the class on each task, a table for the marks on a class, the marks for a whole
   subject on the subject, positions of tasks that allow an insertion, a random `subscription_id` and a colour for each calendar,
-  the queue and state tables of [D03](../../decisions/D03-device-memory.md), the copy of the phone's data set aside for 30 days of
-  [D04](../../decisions/D04-joining-and-leaving.md), and the texts offered back.
-- The write function, with its final signature: the kind, the id, the fields that changed. It saves the fields and nothing
-  else for now. T26 adds the queue inside it.
+  the queue and state tables of [D03](../../decisions/D03-device-memory.md), a place for the fields and kinds of a newer
+  version, the tables that hold a full download beside the data and the copy of the phone's data set aside for 30 days of
+  [D04](../../decisions/D04-joining-and-leaving.md), the state "no longer exists" of a calendar (T49), and the texts offered back.
+- The write function for the student's edits, with its final signature: create, change and delete, and several items in one
+  transaction. A change names its kind, its id and the fields that changed. It saves the data and nothing else for now. T26 adds
+  the queue inside it.
+- The second function of [D03](../../decisions/D03-device-memory.md), for what is not an edit of the student: import from the old
+  app, reset, demo data and names sent by the server.
+- One file lists the write paths that use neither function yet, one line each. T09, T10 and T43 remove theirs, T55 checks that
+  it is empty.
 - The adapter of the research that gives Node's SQLite the shape the app's database driver expects, in
   `mobile/src/test-support/`. The repositories of personal events, tasks and calendars, and the reset, leave the false database.
 
 ## Definition of done
 
-- T09, T10, T26, T28, T29, T30 and T43 need no other change of the schema.
+- T09, T10, T26, T28, T29, T30, T43 and T49 need no other change of the schema. The pull request goes through them one by one.
 - No test of these four files uses the false database.
 - An existing database opens after the migration with the same content.
 

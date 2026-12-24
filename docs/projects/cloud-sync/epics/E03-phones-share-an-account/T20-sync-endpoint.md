@@ -24,6 +24,7 @@ confidence: medium
 - Own validation, a body of 1 MB on this route only (the server accepts 100 kB by default), 60 requests a minute per account.
 - Text cleaning, limits on records and stored size. A refused field never stops the others. A full account refuses new items and still accepts edits and deletions (case 75 of [edge-cases.md](../../edge-cases.md)).
 - Daily job: blank the text of items deleted 30 days ago, forget accepted changes after 180 days.
+- Each accepted sync, even an empty one, moves the date of last use of the account, at most once a day. It takes no lock on the account when there is nothing else to write.
 - Metrics and one log line per request, without content. The test with marked text covers logs, traces, queues and error reports.
 
 **Depends on:** the format and the examples of T50, the tables and the route of T51. It uses the test tokens of T51 until T16 is merged.
@@ -35,7 +36,7 @@ confidence: medium
 
 ## Acceptance and verification
 
-- Two connections at the same moment, a sync during a deletion, a restore between two requests, the session of another person, a body cut in the middle, characters Postgres refuses, each limit reached.
+- Two connections at the same moment, a sync during a deletion, a restore between two requests, the session of another person, the date of last use after an empty sync, a body cut in the middle, characters Postgres refuses, each limit reached.
 
 ## Product QA
 

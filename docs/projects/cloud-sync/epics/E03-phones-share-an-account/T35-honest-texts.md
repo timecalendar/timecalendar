@@ -21,6 +21,7 @@ The privacy policy, the store pages, the review notes and the texts in the app a
 - The policy separates "without an account" from "with an account", with every retention period of [D10](../../decisions/D10-privacy-deletion-retention.md).
 - Files for the Apple label, the Google Play form and the review notes, and their test.
 - Support page: three answers, for lost notes, sign-in trouble and deletion.
+- `mobile/RELEASES.md`: the steps for the volunteers, an external TestFlight group, which Apple reviews once, and a closed test track on Play.
 - The present texts stay visible until a date is written in one constant. The texts are merged with that date empty. Setting it is a pull request of one line, after delivery.
 - A table in the project folder: each sentence, and the test or the ticket that makes it true. T40 checks it line by line on the finished apps.
 
@@ -39,7 +40,7 @@ QA: none. Texts only, approved by the owner after delivery.
 ## Likely work sites and reading
 
 - `web/src/locales/*/privacyPolicy.json`, `web/src/app/support/`
-- `mobile/store/app-privacy.md`, `data-safety.md`, `review-notes.md`
+- `mobile/store/app-privacy.md`, `data-safety.md`, `review-notes.md`, `mobile/RELEASES.md`
 
 ## Size and confidence drivers
 

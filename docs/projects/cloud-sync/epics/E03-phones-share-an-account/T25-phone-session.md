@@ -18,7 +18,7 @@ From Settings, a student opens "Compte et synchronisation", signs in with Google
 ## Scope
 
 - The row in Settings, the screen before sign-in, the signed-in state, the line on the school picker of the first launch. Texts and sizes from [screens.md](../../screens.md).
-- The account screen is a list of separate parts, one file each, so that T28, T29 and T30 write theirs without editing this one.
+- The account screen is a list of separate parts, one file each, so that T27, T28, T29 and T30 write theirs without editing this one. **This list, with its empty parts, is a small pull request of its own, merged first:** those four tickets do not wait for the rest of this one.
 - Sign-in in the system browser with PKCE and the scope `offline_access`. One module holds the tokens and refreshes, one request at a time, and repeats the same refresh at most twice, only after a network error.
 - At the first launch of an installation, an old token is erased. Three answers from secure storage: token, none, cannot tell.
 - Only `invalid_grant` ends a session. The app then asks `GET /v1/closed-accounts/{id}`, to say "deleted" or "session ended".

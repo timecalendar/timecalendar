@@ -36,7 +36,7 @@ sessions of their other devices.
 
 *Other devices*
 
-- `POST /v1/account/sign-out-others`: lists the offline sessions of the student at the login service and ends each one, except the session named in the token of the request.
+- `POST /v1/account/sign-out-others`: lists the offline sessions of the student at the login service and ends each one, except the session named in the token of the request. The others stop within five minutes, browsers included.
 
 **Depends on:** the tables and routes of T51 and the login server of T53. It starts next to T16 with the test tokens of T51.
 

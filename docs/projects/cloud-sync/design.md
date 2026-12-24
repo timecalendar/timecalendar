@@ -73,11 +73,12 @@ an edit made offline waits on the phone until the app is opened again.
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `account` | Own random id, issuer, subject, `epoch`, list of restores, `version`, stored size, creation date, date of last use | Unique on issuer and subject. No name, email or school |
-| `closed_account` | Id of a deleted account, issuer, subject, date | Not linked to `account`, so that deleting an account really deletes its row. Issuer and subject are erased a day after the deletion is complete, the id and the date after 400 days ([D10](decisions/D10-privacy-deletion-retention.md)) |
+| `account` | Own random id, issuer, subject, `epoch`, list of restores, `version`, stored size, creation date, date of last use, date of the warning for an unused account, date it was blocked by support | Unique on issuer and subject. No name, email or school |
+| `closed_account` | Id of a deleted account, issuer, subject, date, and the dates when the deletion record was written and the login erased | Not linked to `account`, so that deleting an account really deletes its row. Issuer and subject are erased a day after the deletion is complete, the id and the date after 400 days ([D10](decisions/D10-privacy-deletion-retention.md)) |
 | `sync_record` | Account, kind, record id, version, fields as JSON, version and typing time of each field, `deleted_at` | Primary key on account, kind and id. Index on account and version. Also holds the marker of a deleted id, even one the server never knew, and of a calendar id that was merged into another. Erased with the account |
 | `account_calendar` | Account, subscription id, `calendar_id`, address key | Foreign keys to both. One live row per account and address key ([D05](decisions/D05-calendars.md)) |
 | `sync_accepted` | Account, change id, result without any text, date | Lets a repeated change return its first result. Also holds the ids a change replaced. Kept 180 days |
+| `client_version_limit` | One row for sync and one for sign-in: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
 
 `version` on `account` is the counter. The address key is a hash of the cleaned address, the school and
 the import settings, so no copy of a school address enters an account table.
@@ -297,7 +298,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | --- | --- | --- | --- |
 | Keycloak 26.8.4 image with the Apple extension and the login theme | Sign-in | Keycloak and platform repositories | No |
 | Realms `timecalendarpreprod` and `timecalendarproduction` | Sign-in | Terraform, `app-realm` module extended with session lengths, refresh rules, language, Apple, a public phone client | No |
-| Host `sso.timecalendar.app` | Login address | Terraform and ingress | Owner confirms the name |
+| Host `sso.timecalendar.app` | Login address | Terraform and ingress | No |
 | Google Cloud, one project per environment, one web client each | Google sign-in | Project by Terraform. Client and branding in the console | Yes |
 | Google brand verification | Our name on Google's page | Console | Yes, 2 to 3 working days |
 | Apple App ID capability, two Services IDs, one key | Apple sign-in and withdrawal | Apple console | Yes |
@@ -308,7 +309,7 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Secret of the `account-deletion` client | Deleting the Keycloak user, ending other sessions | Sealed by a workflow, seen by nobody | No |
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
 | Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
-| Two storage buckets outside the database provider, preprod and production, with 30 and 40 day expiry | Encrypted dumps, deletion records | Terraform | Owner accepts the provider |
+| Two buckets at Cloudflare R2, preprod and production, with 30 and 40 day expiry | Encrypted dumps, deletion records | Terraform | No |
 | Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays offline with the owner | Yes |
 | App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
 
@@ -359,15 +360,15 @@ reference and last error) on the account screen.
 | Three switches in `feature_flag` ([D11](decisions/D11-restore-pause-versions.md)) | Pause sync, hide sign-in, stop new accounts. Within a minute, without a release |
 | Minimum version for sync | Stops one bad app version without touching the others |
 | First version that may offer sign-in, in the public configuration | A version the stores reviewed without accounts never shows sign-in |
-| Check of the queue in CI | No build and no update of the phone app lacks the queue |
+| Check of the queue in CI | No public build or update of the phone app exists while one write path avoids the queue |
 | TestFlight and Play test groups | Only testers have the version with accounts, so no list of people is needed |
 | Staged release in both stores | Limits the first public days |
 
 **Order imposed by compatibility:**
 
 1. The server's tables and routes, switched off. The phone's tables and data moves, and the website's store.
-2. The queue on the phone, before any public build of 4.0.0.
-3. Accounts and sync on preprod, for the phone and the website.
+2. The queue on the phone, with every write path through it, before any public build of 4.0.0.
+3. Accounts and sync on preprod, for the phone and the website, once the code of sign-in and of the server is reviewed.
 4. The setup of production, still switched off, then 4.0.0 in the stores, then sign-in offered on phones, then on the web. The web can
    be corrected in minutes, the phone cannot, so the phone's format is settled by tests before it ships.
 
@@ -439,7 +440,7 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 | The shared Postgres cluster runs an old version | The owner plans its move to the latest version as a project of its own. For our backups, the version is one value to change |
 | Calendars whose classes have random ids | Counted on a sample of production calendars on 2026-12-23: well below the limit of [D06](decisions/D06-class-identity.md) |
 | The queue and the winning rule never ran on a real phone, and four details have no prototype: one request that both sends and downloads, the discarded text sent to every device, the repair field by field after one or several restores, and the memory of merged calendars | They are written first in their tickets, and no version is public before the random scripts pass on the real server |
-| An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI checks every build and update |
+| An app without the queue on a phone that syncs would lose edits silently | 4.0.0, the first public version, contains the queue, and CI refuses a public build or update while one write path avoids it |
 | Parts built at the same time read a rule in two ways | One contract with example messages that both sides run, then a ticket that joins them and passes the random scripts |
 | Nightly device tests have failed since mid-November | Repaired in [Before version 4](../v4-launch/README.md). E01 is not finished until five nights pass |
 
@@ -451,3 +452,8 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment of `edge-cases.md` (cases 26 and 28): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-gate-roadmap-r1, round 1), 2026-12-23, verdict `approve_with_edits`, edits applied;
   mandate: "auto until the roadmap is approved"; evidence body sha256 of the three files `520f2b5c967f`
+- Design, amendment (built and opened before 4.0.0, dates of an account, table of minimum versions): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

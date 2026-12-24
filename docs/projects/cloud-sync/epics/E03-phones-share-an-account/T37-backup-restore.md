@@ -4,7 +4,7 @@ id: T37
 epic: E03
 status: planned
 traces-to: [P02, P06, P09, D10, D11]
-depends-on: [T51, T36]
+depends-on: [T51, T17, T36]
 size: L
 confidence: medium
 ---
@@ -28,7 +28,7 @@ An encrypted copy of the TimeCalendar database is made every day outside the clu
 
 - Alerts, dashboard and a probe of the login page, as code, on the names of T51. A pause on purpose raises nothing.
 
-**Depends on:** the names of T51, and the commands of T36: replay of deletions and new epoch.
+**Depends on:** the names of T51, the command of T17 that replays the deletions, and the one of T36 that starts a new epoch.
 
 ## Definition of done
 

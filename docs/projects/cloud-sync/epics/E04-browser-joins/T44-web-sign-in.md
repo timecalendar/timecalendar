@@ -32,7 +32,7 @@ From the menu of the calendar, a student signs in, joins the data of the browser
 - The states of [screens.md](../../screens.md): last sync, what waits, paused, session ended, deleted, items refused, too long.
 - Sign out, with the warning that counts everything that is not in the account, refused items included, and the sentence that Google or Apple may still be signed in. Sign out the other devices. Delete the account.
 - Warning before closing a tab with unsent edits, only when nothing is stored.
-- The text thrown away by a deletion is offered back with [Restaurer], as on the phone. Removing or renaming a calendar while signed in uses the same dialog.
+- The text thrown away by a deletion, saved by T45, is offered back with [Restaurer], as on the phone. Removing or renaming a calendar while signed in uses the same dialog.
 
 **Depends on:** the states and the stand-in of T50, and the store and menu of T11. T57 connects the session of T34 and the sync of T45.
 

@@ -25,10 +25,11 @@ a stand-in of the sync client are in `client-core/`, and nobody has to wait for 
   be too long, and gives an example of each.
 - One file of example messages, `client-core/examples/sync.json`: each kind, each result, several pages, a restore, a
   refused field, a discarded text, a field and a kind from a newer version. The engine (T19) and the server (T20) both
-  run it.
+  run it. T51 describes the same format in the OpenAPI document: the second of the two to merge adds the test that compares them.
 - The interfaces: what the engine asks of a storage (read the queue and the values, apply one page in one transaction,
-  hold a download beside the data), what it asks of the network, and what it offers to the apps (start, sync now, state,
-  compare, sign out).
+  hold a download beside the data, apply the result of a comparison in one transaction), what it asks of the network, and what
+  it offers to the apps (start, sync now, state, compare, sign out). When a page deletes an item and throws a text away, the
+  storage saves the text to offer back in the same transaction as the deletion.
 - Every state a screen can show, as one type: signed out, up to date, edits waiting, paused by us, no network, session
   ended, app too old, items refused, other account, account deleted. With the last sync date and the support code.
 - What the joining sheet needs: names and counts on both sides, and the list of differences. What the offer to restore

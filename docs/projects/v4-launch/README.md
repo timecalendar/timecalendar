@@ -105,7 +105,12 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
 - T05 of Cloud sync ships in 4.0.0: approved by human (owner), 2026-12-23; T3 Code thread "Local vs. Cloud Sync": "yes add
   T05 to 4.0.0", the answer to the proposal to take only that ticket of the epic. The agent of that thread passed it to
   this run, to deliver it under the mandate for delivery above. It must be merged before the 4.0.0 candidate is tagged. No
-  other ticket of that epic is authorised for the phone
+  other ticket of that epic is authorised for the phone in this run
+- Product, design and roadmap, amendment (4.0.0 contains Cloud sync and waits for it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
 
 ## Residual risks and caveats
 

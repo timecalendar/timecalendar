@@ -2,7 +2,7 @@
 kind: project
 id: cloud-sync
 profile: full
-status: shaping
+status: implementable
 decision: go
 autonomy: end
 ---
@@ -22,7 +22,8 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D12
-- Roadmap: draft, 4 epics and 44 tickets
+- Roadmap: `approved`, 4 epics and 44 tickets
+- Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
 - Merged: T03, T04 and T08. In delivery: T05, with [Before version 4](../v4-launch/README.md), and T11
 - Setup in the consoles and the platform repository: in progress in a thread of its own. Only T39 waits for all of it
 
@@ -33,9 +34,9 @@ reviews.
 
 | Thread | Tickets, in order | Agents at most | Receipt |
 | --- | --- | --- | --- |
-| Engine and server | T50, T51, then T19, T42, T16, T17, T20, T21, T36, then T54 | 4 | `delivery/server.md` |
+| Engine and server | T50, T51, then T19, T42, T20, T16, T17, T21, T36, then T54 | 3 | `delivery/server.md` |
 | Phone | T52, T58, then T09, T10, T43, T25, T26, T27, T28, T29, T30, then T55, T56, T40 | 4 | `delivery/phone.md` |
-| Website, the thread "Web parity" | T11, then T12, T13, T14, T34, T44, T45, T48, then T57 | 3 | [delivery-receipt.md](delivery-receipt.md) |
+| Website, the thread "Web parity" | T11, then T12, T13, T34, T44, T45, T48, then T14, then T57 | 3 | [delivery-receipt.md](delivery-receipt.md) |
 | Login, operations, texts | T53, then T22, T02, T49, T35, T37, then T39 | 2 | `delivery/operations.md` |
 
 T05 stays with the thread of [Before version 4](../v4-launch/README.md).
@@ -45,7 +46,7 @@ the preview app. It does not cover production deploys, store builds, spending, s
 production data. Each of these is asked to the owner.
 
 **Every merge leaves a working app.** The preview app and preprod receive each merge at once. No unfinished screen is visible after
-any single merge, and accounts stay hidden without the switch.
+any single merge. Accounts stay hidden everywhere, preprod included, until T39 turns them on there.
 
 ## Approval log
 
@@ -145,6 +146,43 @@ any single merge, and accounts stay hidden without the switch.
   was to start the delivery threads "in auto until the end mode, and still ask you before any production deploy". The answer:
   "just rework on the roadmap before", with the computer left on for the night. This thread reads it as: the roadmap
   first, then the start. The owner can stop it with one word
+- Roadmap, with 4 epics and 44 tickets built in parallel before 4.0.0: approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- Product, amendment (4.0.0 waits for the project, conditions before volunteers, freeze rule, order of opening): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- Design, amendment (built and opened before 4.0.0, dates of an account, table of minimum versions): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D03, amendment (no public build while one write path avoids the queue): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D05, amendment (one fact: the present removal is in production): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D09, amendment (three parts of web parity instead of a fixed order): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- D11, amendment (no separate update channel, 4.0.0 contains the queue, minimum versions in a table): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it
+- How the edit about sign-in on preprod is applied: the sign-in code of the phone, the website and the pages has one review
+  together (R7), and T39 turns preprod on after it. Decided by the planning thread, 2026-12-24, inside the advisor's edit
 
 ## Owner constraints
 
@@ -191,7 +229,7 @@ gate starts, and the research folder keeps plenty of material documentation.
 | Ticket | Question |
 | --- | --- |
 | T02 | Which tool records and replays the requests of installed versions |
-| T26 | How CI recognises a build or an update that lacks the queue |
+| T26 | How the release and update workflows read the list of write paths that avoid the queue |
 | T29 | How the phone comes back from the browser after the Apple confirmation |
 | T17 | Whether one offline session can be ended alone. The ticket has a fallback |
 | T39 | Who approves the visual check of the other products' sign-in pages |
@@ -212,8 +250,8 @@ that decides.
 **Accepted**
 
 - About 55 pull requests, setup included.
-- One review for a group of tickets, after they are merged to `main`. Preprod and the preview app can hold a fault for a few hours.
-  Production cannot: it receives nothing before the review.
+- One review for a group of tickets, after they are merged to `main`. Preprod and the preview app can hold a fault for a few hours,
+  on the phones of testers included. What cannot be undone is read before its merge, and production receives nothing unread.
 - Tickets are larger than one screen or one route. Fewer, larger tickets make the longest chain five instead of eleven.
 - A hidden class can still send an alert.
 - After a restore of the server, when two devices hold different values of one field, the first one to sync decides.

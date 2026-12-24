@@ -91,8 +91,8 @@ wait.
 ## Tradeoffs and consequences
 
 - **This choice relies on one condition:** no app without the queue can run on a phone that syncs. 4.0.0, the first public
-  version, contains the queue, and CI refuses any build or update without it ([D11](D11-restore-pause-versions.md)). If that
-  cannot be guaranteed, the triggers become necessary.
+  version, contains the queue, and every screen writes through it. While one write path does not, CI refuses any public build or
+  update ([D11](D11-restore-pause-versions.md)). If that cannot be guaranteed, the triggers become necessary.
 - If the app's tables are emptied while an edit waits, that edit is lost, because only its name is in the queue.
 - The queue was tested in Node with SQLite files, never on a real phone. The shipped code runs the same scripts
   on the phone's database layer before any student uses it.
@@ -103,3 +103,8 @@ wait.
 - D03: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D03-device-memory.md` body sha256 `a11edd2e71bd`
+- D03, amendment (no public build while one write path avoids the queue): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

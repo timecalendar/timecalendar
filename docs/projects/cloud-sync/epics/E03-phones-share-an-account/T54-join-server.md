@@ -25,6 +25,9 @@ The simulator gives the same results with the real server on Postgres as with it
 - The load scenario: 60 requests a second for 10 minutes, then 1,000 devices returning at once.
 - The findings of the review of the group.
 
+**Depends on:** its half with the model (restores, joining, planted bugs) starts when T19 and T42 are merged. The half with the
+real server follows T16, T20 and T21.
+
 ## Definition of done
 
 - The 54 planted bugs of the research are all found.

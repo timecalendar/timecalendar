@@ -26,7 +26,7 @@ When the session has ended or the app is too old, Home and the account screen sa
 *A text thrown away by a deletion*
 
 - Two sentences: one on the device where the text was typed, one on the others.
-- The offer is saved in the same transaction as the deletion, before the text is removed.
+- This ticket shows the text and restores it. T26 saves it, in the same transaction as the deletion.
 - One line on the next opening, and the entry kept for 30 days on the account screen. It closes by itself when another device restored the item.
 - [Restaurer] creates a new item with its tasks, under ids computed from the old ones, so that two devices that both restore write the same item.
 

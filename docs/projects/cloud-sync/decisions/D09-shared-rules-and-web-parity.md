@@ -67,3 +67,8 @@ task list.
 - D09: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve`; mandate: "auto until the roadmap is approved";
   evidence `D09-shared-rules-and-web-parity.md` body sha256 `3c93ec391146`
+- D09, amendment (three parts of web parity instead of a fixed order): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

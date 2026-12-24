@@ -21,7 +21,7 @@ Edits of personal events, subjects and calendars go through the write function, 
 - The forms of personal events and of subjects save only the changed fields and keep what is typed.
 - Undo restores only what its action changed. "Reset all subjects" resets only the subjects known on this phone.
 - Existing calendars receive their `subscription_id`. The present key stays the id of the server's calendar. The import from the old Flutter app fills it too.
-- In tests only, database triggers record every write to a table of the six kinds. A write outside the function fails the test. While T09 and T10 are not merged, their write paths are on a list of exceptions that T55 empties.
+- In tests only, database triggers record every write to a table of the six kinds. A write outside the two functions of T52 fails the test, unless its path is still in the list of T52. This ticket removes the paths of its three kinds, T09 and T10 remove theirs.
 
 **Depends on:** the write function and the columns of T52, and the shared text rules on the phone (T58).
 

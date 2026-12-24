@@ -43,16 +43,14 @@ Labels used below: **observed** (seen in code, stores or live systems, with the 
 **What the current code would do if sync were simply added on top** (observed, 2026-12-23)
 
 - Removing a calendar on one phone erases the server copy that the student's other devices would
-  use. This is on `main` and not in production yet, so it can still be corrected before an
-  installed app depends on it.
+  use. This is in production since 2026-12-23.
 - Tasks, hidden classes and exam marks point to a class by its position in the school's file. When
   the school moves the class, they can detach from it.
 - Several sentences we publish would become false. The store page says that the student's data
   "restent sur votre appareil" and that there is "aucun compte".
 
 The second hurts students who will never have an account. The first must be fixed before two
-devices share a calendar, and before that server change reaches production. Both are part of this
-project.
+devices share a calendar. Both are part of this project.
 
 ## Users and desired outcomes
 
@@ -371,7 +369,7 @@ Sign-ups are counted and never targeted, because a target would push towards pro
 `go`, built at once and opened in steps:
 
 1. **Built in parallel, before 4.0.0:** what everybody gains (P07, P08) and the account side by side. Each part is on `main` as
-   soon as it is ready, and accounts are switched off everywhere except on preprod.
+   soon as it is ready, and accounts are switched off everywhere. Preprod is switched on when the code of sign-in and of the server is reviewed.
 2. **Opened** to the team, then to volunteers, then to everyone with 4.0.0, between February and June.
 
 What everybody gains is worth its cost on its own. Accounts can stay hidden, or be removed later with notice. That makes a feature
@@ -397,3 +395,8 @@ Two texts show the account outside Settings. The owner confirmed both:
   confirmed): approved by human (owner), 2026-12-23;
   T3 Code thread "Local vs. Cloud Sync": "yes it can carry three small additions" and
   "yes i'm fine"; evidence `product.md` body sha256 `853a28be45f6`
+- Product, amendment (4.0.0 waits for the project, conditions before volunteers, freeze rule, order of opening): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-gate-parallel-roadmap-r1, round 1),
+  2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
+  the edits in the commits after it

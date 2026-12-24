@@ -21,7 +21,7 @@ request can reach another person's account. Three switches pause sync, hide sign
 *The account*
 
 - Token check: signature, issuer, audience, `typ`, `azp`. An account is found by issuer and subject.
-- `GET /v1/account` and `POST /v1/account`. Both answers give the random id of the account.
+- `GET /v1/account` and `POST /v1/account`. Both answers give the random id of the account. The app calls the first at each sign-in, and it moves the date of last use, at most once a day. T17 erases accounts by that date.
 - A guard for routes that name an account in the request: `409 OTHER_ACCOUNT` when it is not the one of the token, before anything is read.
 - A test built from the list of routes calls every account route with another person's token, and fails when a new route is not covered.
 - Request and duration metrics by outcome.
@@ -29,10 +29,10 @@ request can reach another person's account. Three switches pause sync, hide sign
 *The switches*
 
 - `GET /v1/client-configuration` with the switches, the minimum version for sync, the first version that may offer sign-in, and
-  nothing personal. Cached for 60 seconds.
+  nothing personal. Cached for 60 seconds. The two versions are in the table `client_version_limit` of T51.
 - The switches in `feature_flag`. The account routes read them too. Signing out and deleting ignore them.
 - The sign-in switch has one value for the phones and one for the website. The answer gives the one for the platform named in the version header. An unknown platform gets off.
-- Without a row in the table, the setting `ACCOUNT_SWITCHES_DEFAULT` decides: on in preprod and in local work, off everywhere else and when absent. The preprod value is a small pull request in the platform repository. The module's README says that enabling Flipt stops the table from being read, so the flags must exist there first.
+- Without a row in the table, the setting `ACCOUNT_SWITCHES_DEFAULT` decides: on in local work, off everywhere else and when absent. T39 turns preprod on. The module's README says that enabling Flipt stops the table from being read, so the flags must exist there first.
 - In `client-core/`: how an app reads the answer, keeps the last one, and hides sign-in when it never had one.
 
 **Depends on:** it fills the routes and tables of T51, and its token check is proven with the login server of T53.

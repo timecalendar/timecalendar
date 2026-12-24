@@ -4,7 +4,7 @@ id: T40
 epic: E03
 status: planned
 traces-to: [P01, P02, P06, P09, D11]
-depends-on: [T54, T56, T36]
+depends-on: [T54, T56, T35, T36]
 size: L
 confidence: low
 ---
@@ -24,7 +24,7 @@ A nightly run signs in on two emulators, edits on both, and checks that each sho
 - The list of journeys checked by `test_run_e2e.sh` is updated.
 - The table of T35 is checked line by line on the finished apps, and the texts corrected where they differ.
 
-**Depends on:** it drives the finished screens. The restore uses the command of T36.
+**Depends on:** it drives the finished screens. The restore uses the command of T36, and the texts to check are those of T35.
 
 ## Definition of done
 
