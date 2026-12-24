@@ -8,17 +8,13 @@ import {
   readEvents,
 } from "../testing/workspace"
 import {
-  switchWorkspace,
+  emptyWorkspace,
   useWorkspaceStore,
   workspaceActions,
 } from "./calendarStore"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
-import {
-  addCalendar,
-  CalendarChangedError,
-  removeCalendar,
-} from "./workspaceEdits"
+import { CalendarChangedError, removeCalendar } from "./workspaceEdits"
 import { keyOf, WORKSPACE_TABLES } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
@@ -168,9 +164,9 @@ describe("two tabs", () => {
   })
 })
 
-describe("another workspace opened during a refresh", () => {
+describe("a page emptied during a refresh", () => {
   it.each(["fails", "is saved"])(
-    "learns nothing from it when it %s late",
+    "shows nothing of it when it %s late",
     async (end) => {
       vi.spyOn(console, "error").mockReturnValue()
       await addAll(["one", "two"])
@@ -181,30 +177,16 @@ describe("another workspace opened during a refresh", () => {
         if (end === "fails") throw new Error("no")
         return transaction(work)
       }
-      const refreshed = workspaceActions.applySyncResults(
-        [answerOf("two", "two-new")],
-        at(5),
-        ["one"],
-      )
-      const next = createMemoryBackend()
-      for (const token of ["one", "two"])
-        await writeWorkspace(
-          next,
-          addCalendar(
-            { token, name: "Nom" },
-            { result: answerOf(token, `${token}-next`), syncedAt: at(1) },
-          ),
-        )
-      await switchWorkspace(() => Promise.resolve(next))
-      const { calendars, eventCache } = state()
+      const answer = [answerOf("two", "two-new")]
+      const refreshed = workspaceActions.applySyncResults(answer, at(5), [
+        "one",
+      ])
+      emptyWorkspace()
       late.resolve()
       await refreshed
+      await workspaceActions.applySyncResults(answer, at(6))
 
-      expect(state().calendars).toEqual(calendars)
-      expect(state().eventCache).toEqual(eventCache)
-      const id = calendarOf("two")!.id
-      await workspaceActions.toggleCalendar(id)
-      expect(calendarOf("one")).not.toHaveProperty("missingAt")
+      expect(state()).toMatchObject({ calendars: [], eventCache: {} })
     },
   )
 })

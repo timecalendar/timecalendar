@@ -20,18 +20,6 @@ describe("one line above the calendar", () => {
     // Closed is not lost: the account screen still offers it.
     expect(await openSheet()).toHaveTextContent("Rendre le TP avant midi")
   })
-
-  it("says once that the account was deleted elsewhere", async () => {
-    const account = open({
-      state: { status: "accountDeleted", isDataKept: false, setAside: null },
-    })
-    await screen.findByText(
-      "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",
-    )
-    await press("Fermer")
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
-    expect(names(account)).toEqual(["closeAccountDeleted"])
-  })
 })
 
 describe("closing the tab", () => {

@@ -1,18 +1,10 @@
-import { act, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { SHEETS, STATES } from "@timecalendar/client-core/sync/testing"
-import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
 import type { KeptAccountAnswer } from "@/modules/sync/session/accountSession"
 import type { KeptAccountQuestion } from "../data/accountSource"
-import {
-  dialog,
-  gonePage,
-  menuItem,
-  names,
-  open,
-  press,
-} from "../testing/accountTests"
+import { gonePage, names, open, press, reload } from "../testing/accountTests"
 import { makeQuestion } from "../testing/fakeAccount"
 
 const TITLE = "Ce navigateur garde déjà un autre compte"
@@ -91,29 +83,23 @@ describe("a browser that keeps another account", () => {
   it.each([
     [CANCEL, REMOVE],
     [REMOVE, CANCEL],
-  ])("runs [%s] alone, until the page goes", async (pressed, other) => {
-    const answer = Promise.withResolvers<KeptAccountAnswer>()
-    const run = vi.fn(() => answer.promise)
-    const { account } = await ask({ cancel: run, remove: run })
+  ])("runs [%s] alone, then loads the page", async (pressed, other) => {
+    const answer = Promise.withResolvers<{ status: "done" }>()
+    const cancel = vi.fn(() => answer.promise.then(() => undefined))
+    const remove = vi.fn(() => answer.promise)
+    const { account } = await ask({ cancel, remove })
     await press(pressed)
     expect(button(other)).toBeDisabled()
+    expect(reload).not.toHaveBeenCalled()
     await act(async () => {
       answer.resolve({ status: "done" })
       await answer.promise
     })
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
     // The page is still here for a moment: nothing can be pressed in it.
     for (const one of screen.getAllByRole("button")) expect(one).toBeDisabled()
-    expect(run).toHaveBeenCalledOnce()
-
-    act(() => account.ask(null))
-    await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull())
-  })
-
-  it("then goes on with the sign-in, as if it had not asked", async () => {
-    const { account } = await ask()
-    act(() => account.ask(null))
-    await dialog(/^Ajouter les données/)
-    expect(names(account)).toEqual(["beginJoin"])
+    expect(cancel.mock.calls.length + remove.mock.calls.length).toBe(1)
+    expect(names(account)).toEqual([])
   })
 
   it("asks again with the new number, which a second press does not confirm", async () => {
@@ -141,59 +127,30 @@ describe("a browser that keeps another account", () => {
     expect(remove.mock.calls).toEqual([[0], [2], [null]])
   })
 
-  it.each([CANCEL, REMOVE])(
-    "says that nothing changed when [%s] did nothing",
-    async (name) => {
-      const answer = answers({ status: "failed" }, { status: "done" })
-      await ask({ cancel: () => answer(0), remove: answer })
-      await press(name)
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Cela n’a pas abouti. Rien n’a changé. Réessayez.",
-      )
-      await press(name)
-      expect(answer).toHaveBeenCalledTimes(2)
-    },
-  )
+  it("says that nothing changed when [Retirer] did nothing", async () => {
+    const remove = answers({ status: "failed" }, { status: "done" })
+    await ask({ remove })
+    await press(REMOVE)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cela n’a pas abouti. Rien n’a changé. Réessayez.",
+    )
+    expect(reload).not.toHaveBeenCalled()
+    await press(REMOVE)
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
 
   it("goes on with a removal that stopped halfway", async () => {
     const remove = answers({ status: "notCleaned" }, { status: "done" })
-    const cancel = answers({ status: "failed" })
-    await ask({ unsent: 2, remove, cancel: () => cancel(0) })
+    await ask({ unsent: 2, remove })
     await press(ANYWAY)
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Des données sont peut-être encore dans ce navigateur. Réessayez.",
     )
-    expect(button("Réessayer")).toBeEnabled()
-    await press(CANCEL)
-    await screen.findByText(/^Cela n’a pas abouti/)
-    // A part is gone: this is not true any more, whatever comes next.
+    // A part is gone: this is not true any more.
     expect(screen.queryByText(/^Rien n’est retiré/)).toBeNull()
-    await press(ANYWAY)
-    expect(remove.mock.calls).toEqual([[2], [2]])
-  })
-
-  it("can be used again after something broke", async () => {
-    const failed = vi.spyOn(toast, "error")
-    const remove = answers()
-    remove.mockRejectedValueOnce(new Error("blocked"))
-    await ask({ remove })
-    await press(REMOVE)
-    await waitFor(() => expect(failed).toHaveBeenCalledOnce())
-    await waitFor(() => expect(button(REMOVE)).toBeEnabled())
     expect(button(CANCEL)).toBeEnabled()
-    // Nobody knows how far the removal went.
-    expect(screen.queryByText(/^Rien n’est retiré/)).toBeNull()
-  })
-
-  it("takes the place of a calendar that was on screen", async () => {
-    const account = open({ state: STATES.upToDate })
-    await press(/^Compte et synchronisation/, "menuitem")
-    await dialog("Compte et synchronisation")
-    act(() => account.ask(makeQuestion()))
-    const page = within(await gonePage(TITLE))
-    expect(page.getAllByRole("button")).toHaveLength(2)
-    act(() => account.ask(null))
-    await menuItem()
-    expect(screen.queryByRole("dialog")).toBeNull()
+    await press("Réessayer")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(remove.mock.calls).toEqual([[2], [2]])
   })
 })

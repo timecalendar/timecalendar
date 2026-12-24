@@ -121,7 +121,7 @@ export const ReloadAsksAgain: Story = {
     })
     await press(context.globals, "state.reload")
     const alert = await screen.findByText(/^4 /)
-    await waitFor(() => expect(alert.closest('[role="alert"]')).toHaveFocus())
+    await waitFor(() => expect(document.activeElement).toContainElement(alert))
     await checkLayout()
   },
 }
@@ -142,11 +142,6 @@ export const SessionEndedHiddenAddress: Story = {
 export const SessionEndedHiddenAddressEnglishDark = inEnglishDark(
   SessionEndedHiddenAddress,
 )
-
-export const SessionEndedUnsaved: Story = {
-  args: { scene: { state: { ...STATES.sessionEnded, ...UNSAVED } } },
-}
-export const SessionEndedUnsavedEnglishDark = inEnglishDark(SessionEndedUnsaved)
 
 /** The method used last time is not known any more. */
 export const SessionEndedAnyMethod: Story = {

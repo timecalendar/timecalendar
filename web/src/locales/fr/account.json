@@ -94,8 +94,8 @@
     "view": "Voir",
     "pausedSince": "Synchronisation en pause depuis le {date}",
     "sessionEnded": "TimeCalendar fonctionne normalement. Vos modifications restent dans ce navigateur et rejoindront votre compte quand vous vous reconnecterez.",
-    "sessionEndedUnsaved": "Pas encore envoyé. Gardez cette page ouverte.",
     "signInAgain": "Se reconnecter",
+    "notStartedTitle": "Votre compte n’a plus vos données",
     "notStarted": "Vos modifications restent dans ce navigateur."
   },
   "tooLong": {
@@ -135,6 +135,7 @@
     "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
     "copy": "Copier les textes",
     "copied": "Textes copiés",
+    "sessionOver": "Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte.",
     "unfinished": "La déconnexion n’est pas terminée",
     "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
     "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
@@ -172,7 +173,6 @@
     "removing": "Compte supprimé. Nous retirons vos données de ce navigateur.",
     "removalFailed": "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
     "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
-    "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",
-    "elsewhereKept": "Ce compte a été supprimé. Vos données restent sur cet appareil."
+    "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur."
   }
 }

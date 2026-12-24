@@ -5,11 +5,7 @@ import type { ClassCopy } from "@timecalendar/client-core/classes"
 import { useToast } from "@/lib/useToast"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import {
-  tieActions,
-  type WorkspaceActions,
-  workspaceActions,
-} from "../../store/calendarStore"
+import { workspaceActions } from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
@@ -41,10 +37,7 @@ export function UpcomingExamsPanel({
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
-  const [asking, setAsking] = useState<{
-    key: string
-    actions: WorkspaceActions
-  } | null>(null)
+  const [askingKey, setAskingKey] = useState<string | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(
     () => collectUpcomingExams(events, now),
     [events, now],
@@ -54,17 +47,14 @@ export function UpcomingExamsPanel({
 
   const countOf = (event: WorkspaceEvent) =>
     subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
-  const scopeTarget = asking
-    ? (upcoming.find((event) => event.key === asking.key) ?? null)
-    : null
+  const scopeTarget = upcoming.find(({ key }) => key === askingKey) ?? null
 
   const dismissWithUndo = async (
     event: WorkspaceEvent | ClassCopy,
     scope: SessionScope,
-    actions = workspaceActions,
   ) => {
-    setAsking(null)
-    const saved = await actions.setEventExamStatus(event, false, scope)
+    setAskingKey(null)
+    const saved = await workspaceActions.setEventExamStatus(event, false, scope)
     if (!saved) return
     toast(
       savedMessage(
@@ -81,7 +71,7 @@ export function UpcomingExamsPanel({
       event.examResolution?.source !== "manual-occurrence" &&
       countOf(event) > 1
     )
-      setAsking({ key: event.key, actions: tieActions() })
+      setAskingKey(event.key)
     else void dismissWithUndo(event, "occurrence")
   }
 
@@ -118,10 +108,9 @@ export function UpcomingExamsPanel({
       <SessionScopeDialogUI
         open={scopeTarget !== null && countOf(scopeTarget) > 1}
         title={t("examMenu.notAnExam")}
-        onCancel={() => setAsking(null)}
+        onCancel={() => setAskingKey(null)}
         onConfirm={(scope) => {
-          if (scopeTarget)
-            void dismissWithUndo(scopeTarget, scope, asking?.actions)
+          if (scopeTarget) void dismissWithUndo(scopeTarget, scope)
         }}
       />
       {goneExams.length > 0 && (

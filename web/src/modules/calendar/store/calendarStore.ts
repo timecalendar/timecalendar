@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { create } from "zustand"
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
@@ -7,8 +7,9 @@ import type { Task, TaskTarget } from "../business/tasks"
 import {
   ACCOUNT_STORAGE_KEY,
   hasAccountSignal,
-  isBackFromSignIn,
+  readSignedIn,
 } from "../../sync/session/accountMarker"
+import { loadAccountSession } from "../../sync/session/loadAccountSession"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -16,7 +17,6 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
-import type * as AccountSession from "../../sync/session/accountSession"
 import { readGiven } from "./givenToAccount"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
@@ -137,12 +137,9 @@ type OpenedCalendar = {
 const heardVerdicts = new WeakMap<WorkspaceBackend, Verdicts>()
 const heardOf = (backend: WorkspaceBackend) => heardVerdicts.get(backend) ?? {}
 
-/**
- * The workspace of this page. The promise itself tells which one it is: a form
- * keeps the one of its opening, and saves into no other.
- */
+/** The workspace of this page: one, for as long as the page is open. */
 let opened: Promise<OpenedCalendar> | null = null
-/** The one on the screens. */
+/** The same once it is on the screens, or nothing once the page is emptied. */
 let shown: OpenedCalendar | null = null
 const isShown = (backend: WorkspaceBackend) => shown?.backend === backend
 
@@ -221,7 +218,7 @@ function mirror(backend: WorkspaceBackend) {
         ),
       )
   })
-  // Nobody waits for a view that another one replaced.
+  // Nobody waits for a view of a page that is empty.
   loaded.catch(() => undefined)
   return {
     loaded,
@@ -275,47 +272,34 @@ async function importOldBlock(backend: WorkspaceBackend) {
 
 export const markOutdated = () => setState({ outdated: true })
 
-/** What this visit holds without an account when the browser keeps nothing. */
-let ofThisVisit: WorkspaceBackend | null = null
-export const forgetThisVisit = () => {
-  ofThisVisit = null
-}
-
 /** The workspace of this browser without an account. */
 export async function openOwnBackend(): Promise<WorkspaceBackend> {
   try {
     return await openLocalDatabase(markOutdated)
   } catch (error) {
     reportStoreError("open", error)
-    return (ofThisVisit ??= { ...createMemoryBackend(), storage: "blocked" })
+    return { ...createMemoryBackend(), storage: "blocked" }
   }
 }
 
-let accountSession: typeof AccountSession | null = null
-
-/** What to show when an account is kept here; null when that is `previous`. */
-async function openWithAccount(previous: WorkspaceBackend | null) {
-  accountSession ??= await import("../../sync/session/accountSession")
-  return accountSession.openShown(previous)
-}
-
 /**
- * What to show when a page opens. When the browser cannot read which account it
- * keeps, never the calendar of before in its place: the page stays in loading,
+ * What an account can have to do with. When the browser cannot read which account
+ * it keeps, never the calendar of before in its place: the page stays in loading,
  * and offers to reload.
  */
-const openFirst = async () => {
+async function openFirst() {
   try {
-    return (await openWithAccount(null)) ?? createEmptyBackend()
+    const { openShown } = await loadAccountSession()
+    return await openShown()
   } catch (error) {
     reportStoreError("open account", error)
     return createEmptyBackend()
   }
 }
 
-/** Opens what this browser keeps: an account, or the workspace without one. */
+/** Without an account here and nobody signed in, no code of it is loaded. */
 const openBackend = () =>
-  hasAccountSignal() || isBackFromSignIn() ? openFirst() : openOwnBackend()
+  hasAccountSignal() || readSignedIn() ? openFirst() : openOwnBackend()
 
 /**
  * A copy of the workspace for this visit only, with what the old block holds.
@@ -342,25 +326,20 @@ function onOtherTab(key: string, callBack: () => void) {
   return () => window.removeEventListener("storage", onStorage)
 }
 
-/** Shows the account that another page gave this workspace to. */
-async function leaveIfGiven(backend: WorkspaceBackend) {
+/**
+ * Compares this page with the account of this browser. The calendar of before an
+ * account only stops taking edits: it is closed, and the student can still read it.
+ */
+async function checkAccount(backend: WorkspaceBackend) {
+  if (backend.account) return backend.account.check()
   const given = await backend.transaction(readGiven).catch(() => null)
-  if (given && isShown(backend))
-    await switchWorkspace(openWithAccount).catch((error: unknown) =>
-      reportStoreError("open account", error),
-    )
-}
-
-/** Looks whether another page signed in or out in this browser. */
-function checkAccount(backend: WorkspaceBackend) {
-  if (backend.account) void backend.account.check()
-  else void leaveIfGiven(backend)
+  if (given && isShown(backend)) markOutdated()
 }
 
 /** Follows the other pages of this browser. */
 function follow(backend: WorkspaceBackend) {
   const check = () => {
-    if (backend.account || hasAccountSignal()) checkAccount(backend)
+    if (backend.account || hasAccountSignal()) void checkAccount(backend)
   }
   const stops = [
     onOtherTab(ACCOUNT_STORAGE_KEY, check),
@@ -371,11 +350,13 @@ function follow(backend: WorkspaceBackend) {
   ]
   // A page that comes back as it was left heard nothing meanwhile.
   window.addEventListener("pageshow", check)
+  window.addEventListener("focus", check)
   document.addEventListener("visibilitychange", check)
   check()
   return () => {
     stops.forEach((stop) => stop())
     window.removeEventListener("pageshow", check)
+    window.removeEventListener("focus", check)
     document.removeEventListener("visibilitychange", check)
   }
 }
@@ -476,13 +457,17 @@ async function prepare(opening: WorkspaceBackend): Promise<OpenedCalendar> {
   }
 }
 
-/** Puts `next` on the screens in the place of what they show. */
-function replaceShown(next: OpenedCalendar) {
-  shown?.stop()
-  shown?.backend.close()
-  shown = next
-  next.show()
-  return next
+function close({ stop, backend }: OpenedCalendar) {
+  stop()
+  backend.close()
+}
+
+/** A page shows one calendar in its whole life: a second one throws. */
+function show(calendar: OpenedCalendar) {
+  if (shown) throw new Error("This page already shows a calendar")
+  shown = calendar
+  calendar.show()
+  return calendar
 }
 
 /**
@@ -498,58 +483,32 @@ export function openWorkspace(
 ): Promise<OpenedCalendar> {
   opened ??= (async () => {
     setState({ preferences: readPreferences() })
-    return replaceShown(await prepare(await open()))
+    for (;;) {
+      const signedIn = readSignedIn()?.signIn
+      const calendar = await prepare(await open())
+      // Nothing was shown yet: somebody else is there now, so it starts again.
+      if (readSignedIn()?.signIn === signedIn) return show(calendar)
+      close(calendar)
+    }
   })()
   return opened
 }
 
-let switching: Promise<unknown> = Promise.resolve()
-
-/**
- * Opens another workspace, which takes the place of this one once it is all
- * read. Until then, and when `open` rejects, the page shows what it did. `open`
- * resolves to null when that is what the page has to show.
- */
-export function switchWorkspace(
-  open: (previous: WorkspaceBackend) => Promise<WorkspaceBackend | null>,
-): Promise<void> {
-  const next = switching.then(async () => {
-    const { backend: first } = await openWorkspace()
-    const backend = await open(shown?.backend ?? first)
-    if (!backend) return
-    const calendar = await prepare(backend)
-    opened = Promise.resolve(calendar)
-    replaceShown(calendar)
-  })
-  switching = next.catch(() => undefined)
-  return next
-}
-
-/** Takes everything off the screens at once. Only a switch brings a calendar. */
-export function hideWorkspace() {
-  const calendar: OpenedCalendar = {
-    backend: createEmptyBackend(),
-    show: () =>
-      setState({
-        ...INITIAL,
-        preferences: readPreferences(),
-        outdated: getState().outdated,
-      }),
-    stop: () => {},
-  }
-  opened = Promise.resolve(calendar)
-  replaceShown(calendar)
+/** Takes everything off the screens at once, for as long as this page is open. */
+export function emptyWorkspace() {
+  if (shown) close(shown)
+  shown = { backend: createEmptyBackend(), show: () => {}, stop: () => {} }
+  opened = Promise.resolve(shown)
+  const { outdated } = getState()
+  setState({ ...INITIAL, outdated, preferences: readPreferences() })
 }
 
 /** Closes the workspace and empties the store (tests). */
 export async function closeWorkspace() {
   await opened?.catch(() => null)
-  await switching
-  shown?.stop()
-  shown?.backend.close()
+  if (shown) close(shown)
   shown = null
   opened = null
-  forgetThisVisit()
   setState(INITIAL, true)
 }
 
@@ -566,21 +525,19 @@ export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
 /**
  * Saves a student's edit. Every write of the screens goes through here.
  * Resolves to null when it could not be saved: the student is then told, and
- * the screens keep showing what is really saved. `calendar` is the workspace
- * that the student was editing: the edit goes to no other one.
+ * the screens keep showing what is really saved. Refused on an emptied page.
  */
 export async function saveEdit<R>(
   work: WorkspaceWork<R>,
-  calendar = openWorkspace(),
 ): Promise<SavedEdit<R> | null> {
+  const { backend } = await openWorkspace()
   try {
-    const { backend } = await calendar
-    if (calendar !== opened) throw new ClosedCalendarError()
+    if (!isShown(backend)) throw new ClosedCalendarError()
     const { value, changes } = await write(backend, work)
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
     const takeBack = undoWork(changes)
     const undo = async () => {
-      await saveEdit(takeBack, calendar)
+      await saveEdit(takeBack)
     }
     return { value, undo }
   } catch (error) {
@@ -589,10 +546,9 @@ export async function saveEdit<R>(
       error instanceof edits.CalendarChangedError
     )
       throw error
-    if (error instanceof ClosedCalendarError && shown)
-      checkAccount(shown.backend)
+    if (error instanceof ClosedCalendarError) void checkAccount(backend)
     // A database that this page closed says that it failed.
-    const reason = calendar === opened ? failureOf(error) : "outdated"
+    const reason = isShown(backend) ? failureOf(error) : "outdated"
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })
     return null
@@ -600,8 +556,8 @@ export async function saveEdit<R>(
 }
 
 /** Refuses, and says so, an edit that would reach the server and not this page. */
-function refuseWhenOutdated(calendar: Promise<OpenedCalendar>): boolean {
-  const isOutdated = getState().outdated || calendar !== opened
+function refuseWhenOutdated(): boolean {
+  const isOutdated = getState().outdated || shown?.backend.isEmpty === true
   if (isOutdated) setState({ failure: { reason: "outdated" } })
   return isOutdated
 }
@@ -613,8 +569,8 @@ async function applySyncResults(
   /** The tokens of the calendars that the server no longer has. */
   missing: readonly string[] = [],
 ) {
-  const calendar = openWorkspace()
-  const { backend } = await calendar
+  const { backend } = await openWorkspace()
+  if (backend.isEmpty) return
   const refresh: Refresh = {
     calendars: [...results],
     missing: [...missing],
@@ -632,10 +588,9 @@ async function applySyncResults(
       backend,
       applyRefresh(refresh),
     )
-    if (!withTimetables && calendar === opened) hold(value, syncedAt)
+    if (!withTimetables && isShown(backend)) hold(value, syncedAt)
   } catch (error) {
-    if (calendar === opened)
-      hold(newsOf(refresh, getState().calendars), syncedAt)
+    if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
     if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
   }
 }
@@ -659,111 +614,80 @@ const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
  * student saw; `undo` is null when there is none (`replaceCalendar`).
  */
 async function replaceMissingCalendar(
-  calendar: Promise<OpenedCalendar>,
   seen: Pick<SavedCalendar, "id" | "token">,
   input: NewCalendarInput,
   synced?: { result: SyncedCalendar; syncedAt: string },
 ) {
-  await calendar
   const { eventCache } = getState()
-  const saved = await saveEdit(
-    replaceCalendar(seen, input, synced, eventCache),
-    calendar,
-  )
+  const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
   if (!saved) return null
   const { calendar: value, undo } = saved.value
   return {
     value,
-    undo: undo && (() => saveEdit(undo, calendar).then(() => {})),
+    undo: undo && (() => saveEdit(undo).then(() => {})),
   }
 }
 
-/** The edits of the workspace that `current` tells when one of them is made. */
-const createActions = (current: () => Promise<OpenedCalendar>) => {
-  const save = <R>(work: WorkspaceWork<R>) => saveEdit(work, current())
-  return {
-    /** Adds (or shows again) a calendar; rejects when the workspace is full. */
-    addCalendar: (
-      input: NewCalendarInput,
-      synced?: { result: SyncedCalendar; syncedAt: string },
-    ): Promise<SavedEdit<SavedCalendar> | null> =>
-      save(edits.addCalendar(input, synced)),
-    replaceCalendar: (
-      ...args: DropFirst<Parameters<typeof replaceMissingCalendar>>
-    ) => replaceMissingCalendar(current(), ...args),
-    /** Refuses, and says so, before an edit that reaches the server first. */
-    refuseWhenOutdated: () => refuseWhenOutdated(current()),
-    renameCalendar: (id: string, name: string) =>
-      save(edits.renameCalendar(id, name)),
-    toggleCalendar: (id: string) => save(edits.toggleCalendar(id)),
-    recolorCalendar: (id: string, color: string) =>
-      save(edits.recolorCalendar(id, color)),
-    removeCalendar: (id: string, seenToken?: string) =>
-      save(edits.removeCalendar(id, seenToken)),
-    applySyncResults,
-    setPreferences: (patch: Partial<WorkspacePreferences>) => {
-      const preferences = { ...getState().preferences, ...patch }
-      setState({ preferences })
-      if (!shown?.backend.account?.leavesNoTrace) savePreferences(preferences)
-    },
-    saveSubject: (input: edits.SaveSubjectInput) =>
-      save(edits.saveSubject(input)),
-    resetSubject: (key: SubjectKey) => save(edits.resetSubject(key)),
-    resetAllSubjects: () => save(edits.resetAllSubjects),
-    setEventExamStatus: (
-      event: edits.ExamEvent,
-      isExam: boolean,
-      scope: edits.SessionScope,
-    ) =>
-      save(
-        edits.setEventExamStatus(event, isExam, scope, getState().eventCache),
-      ),
-    /** Its value is false when this class cannot be hidden on its own. */
-    hideClass: (event: MarkableClass, scope: edits.SessionScope) =>
-      save(edits.hideClass(event, scope, getState().eventCache)),
-    showClass: (event: MarkableClass) =>
-      save(edits.showClass(event, getState().eventCache)),
-    showSubject: (key: SubjectKey) => save(edits.showSubject(key)),
-    addPersonalEvent: (fields: EventFields) =>
-      save(edits.addPersonalEvent(fields)),
-    changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
-      save(edits.changePersonalEvent(id, changes)),
-    removePersonalEvent: (id: string) => save(edits.removePersonalEvent(id)),
-    /** Its value is false when no copy can be made of this class. */
-    addTask: (target: TaskTarget, text: string) =>
-      save(taskEdits.addTask(target, text, getState().eventCache)),
-    saveTaskText: (task: Task, text: string, again?: string) =>
-      save(taskEdits.saveTaskText(task, text, again)),
-    setTaskDone: (id: string, done: boolean) =>
-      save(taskEdits.setTaskDone(id, done)),
-    moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>
-      save(taskEdits.moveTask(target, id, direction, getState().eventCache)),
-    attachTask: (id: string, target: TaskTarget) =>
-      save(taskEdits.attachTask(id, target, getState().eventCache)),
-    removeTask: (id: string) => save(taskEdits.removeTask(id)),
-  }
+/** The workspace actions; a stable object, safe in effect dependencies. */
+export const workspaceActions = {
+  /** Adds (or shows again) a calendar; rejects when the workspace is full. */
+  addCalendar: (
+    input: NewCalendarInput,
+    synced?: { result: SyncedCalendar; syncedAt: string },
+  ): Promise<SavedEdit<SavedCalendar> | null> =>
+    saveEdit(edits.addCalendar(input, synced)),
+  replaceCalendar: replaceMissingCalendar,
+  /** Refuses, and says so, before an edit that reaches the server first. */
+  refuseWhenOutdated,
+  renameCalendar: (id: string, name: string) =>
+    saveEdit(edits.renameCalendar(id, name)),
+  toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),
+  recolorCalendar: (id: string, color: string) =>
+    saveEdit(edits.recolorCalendar(id, color)),
+  removeCalendar: (id: string, seenToken?: string) =>
+    saveEdit(edits.removeCalendar(id, seenToken)),
+  applySyncResults,
+  setPreferences: (patch: Partial<WorkspacePreferences>) => {
+    const preferences = { ...getState().preferences, ...patch }
+    setState({ preferences })
+    if (!shown?.backend.account?.leavesNoTrace) savePreferences(preferences)
+  },
+  saveSubject: (input: edits.SaveSubjectInput) =>
+    saveEdit(edits.saveSubject(input)),
+  resetSubject: (key: SubjectKey) => saveEdit(edits.resetSubject(key)),
+  resetAllSubjects: () => saveEdit(edits.resetAllSubjects),
+  setEventExamStatus: (
+    event: edits.ExamEvent,
+    isExam: boolean,
+    scope: edits.SessionScope,
+  ) =>
+    saveEdit(
+      edits.setEventExamStatus(event, isExam, scope, getState().eventCache),
+    ),
+  /** Its value is false when this class cannot be hidden on its own. */
+  hideClass: (event: MarkableClass, scope: edits.SessionScope) =>
+    saveEdit(edits.hideClass(event, scope, getState().eventCache)),
+  showClass: (event: MarkableClass) =>
+    saveEdit(edits.showClass(event, getState().eventCache)),
+  showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
+  addPersonalEvent: (fields: EventFields) =>
+    saveEdit(edits.addPersonalEvent(fields)),
+  changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
+    saveEdit(edits.changePersonalEvent(id, changes)),
+  removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** Its value is false when no copy can be made of this class. */
+  addTask: (target: TaskTarget, text: string) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
+  saveTaskText: (task: Task, text: string, again?: string) =>
+    saveEdit(taskEdits.saveTaskText(task, text, again)),
+  setTaskDone: (id: string, done: boolean) =>
+    saveEdit(taskEdits.setTaskDone(id, done)),
+  moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>
+    saveEdit(taskEdits.moveTask(target, id, direction, getState().eventCache)),
+  attachTask: (id: string, target: TaskTarget) =>
+    saveEdit(taskEdits.attachTask(id, target, getState().eventCache)),
+  removeTask: (id: string) => saveEdit(taskEdits.removeTask(id)),
 }
-
-type DropFirst<T extends unknown[]> = T extends [unknown, ...infer Rest]
-  ? Rest
-  : never
-
-export type WorkspaceActions = ReturnType<typeof createActions>
-
-/**
- * The workspace actions; a stable object, safe in effect dependencies. For what
- * is done at once on what the screen shows: a form has `useFormActions`.
- */
-export const workspaceActions = createActions(() => openWorkspace())
-
-/** The actions on the workspace of now, refused once the page shows another. */
-export function tieActions(): WorkspaceActions {
-  const calendar = openWorkspace()
-  return createActions(() => calendar)
-}
-
-/** Those of a form: what it holds was made for the workspace of its opening. */
-export const useFormActions = () => useState(tieActions)[0]
 
 /** Opens the workspace with the page; false until it is ready. */
 export function useOpenWorkspace(): boolean {

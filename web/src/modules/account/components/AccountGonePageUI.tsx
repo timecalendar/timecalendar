@@ -3,116 +3,85 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import type { Left } from "@/modules/sync/session/accountSession"
-import type { Deletion } from "../data/accountContext"
 import type { SignInMethod } from "../data/accountSource"
 import { AccountPageUI } from "./AccountPageUI"
 import { PageProblemUI } from "./PageProblemUI"
 
-/** Why there is nothing of the account on this page any more. */
-export type Gone =
-  | (Extract<Left, { because: "signedOut" }> & {
-      method: SignInMethod | null
-    })
-  | Extract<Left, { because: "otherAccount" }>
-  | ({ because: "deleted" } & Deletion)
-
 export type AccountGonePageUIProps = {
-  gone: Gone
-  isRunning: boolean
-  /** The last try to close the page left it empty. */
-  isStuck: boolean
-  onClose: () => void
+  /** Why there is nothing of the account on this page any more. */
+  because: Left["because"] | "deletedHere"
+  /** The edits that only this page had. */
+  lost: number
+  /** Null while the data is being removed, false when that failed. */
+  isCleaned: Left["isCleaned"]
+  isRetrying: boolean
+  method: SignInMethod | null
+  /** The student must still remove the website from their Apple Account. */
+  isAppleByHand: boolean
+  onLoad: () => void
   /** Tries again to remove the data of this browser. */
   onRetry: () => void
 }
 
 /** The last words of the account. */
 export function AccountGonePageUI({
-  gone,
-  isRunning,
-  isStuck,
-  onClose,
+  because,
+  lost,
+  isCleaned,
+  isRetrying,
+  method,
+  isAppleByHand,
+  onLoad,
   onRetry,
 }: AccountGonePageUIProps) {
   const { t } = useTranslation(["account", "common"])
+  const isDeleted = because === "deleted" || because === "deletedHere"
+  const isRunning = isRetrying || isCleaned === null
+  const isOther = because === "otherAccount"
 
-  if (gone.because === "deleted") {
-    const { removal, apple } = gone
-    const text = {
-      done: t("delete.done"),
-      failed: t("delete.removalFailed"),
-      running: t("delete.removing"),
-    }[removal]
-    return (
-      <AccountPageUI
-        title={t("title")}
-        action={
-          removal === "failed" ? (
-            <AppButton onClick={onRetry}>{t("signOut.retry")}</AppButton>
-          ) : (
-            <AppButton
-              loading={isRunning || removal === "running"}
-              onClick={onClose}
-            >
-              {t("joining.finish")}
-            </AppButton>
-          )
-        }
-      >
-        <Stack spacing={2}>
-          <Typography role="status">{text}</Typography>
-          {apple === "byHand" && (
-            <Typography>{t("delete.appleByHand")}</Typography>
-          )}
-        </Stack>
-      </AccountPageUI>
-    )
+  const title = () => {
+    if (isDeleted) return t("title")
+    if (isOther) return t("otherAccount.title")
+    return t(isCleaned === false ? "signOut.unfinished" : "signOut.done")
   }
-
-  const lostHere = gone.lost > 0 && (
-    <Typography>{t("signOut.lostHere", { count: gone.lost })}</Typography>
-  )
-  const stuck = isStuck && !isRunning && (
-    <PageProblemUI>{t("keptAccount.failed")}</PageProblemUI>
-  )
-  if (gone.because === "otherAccount")
-    return (
-      <AccountPageUI
-        title={t("otherAccount.title")}
-        action={
-          <AppButton loading={isRunning} onClick={onClose}>
-            {t("navigation.openCalendar", { ns: "common" })}
-          </AppButton>
-        }
-      >
-        <Stack spacing={2}>
-          <Typography>{t("otherAccount.body")}</Typography>
-          {lostHere}
-          {stuck}
-        </Stack>
-      </AccountPageUI>
-    )
-
-  const { method, isCleaned } = gone
+  const deletion = () => {
+    if (isRunning) return t("delete.removing")
+    if (!isCleaned) return t("delete.removalFailed")
+    return t(because === "deleted" ? "delete.elsewhere" : "delete.done")
+  }
   return (
     <AccountPageUI
-      title={t(isCleaned ? "signOut.done" : "signOut.unfinished")}
+      title={title()}
       action={
-        // Until the data is gone, the calendar cannot come back.
-        <AppButton loading={isRunning} onClick={isCleaned ? onClose : onRetry}>
-          {t(isCleaned ? "joining.finish" : "signOut.retry")}
-        </AppButton>
+        isCleaned === false ? (
+          <AppButton loading={isRunning} onClick={onRetry}>
+            {t("signOut.retry")}
+          </AppButton>
+        ) : (
+          <AppButton loading={isRunning} onClick={onLoad}>
+            {isOther
+              ? t("navigation.openCalendar", { ns: "common" })
+              : t("joining.finish")}
+          </AppButton>
+        )
       }
     >
       <Stack spacing={2}>
-        {!isCleaned && !isRunning && (
+        {isDeleted && <Typography role="status">{deletion()}</Typography>}
+        {isOther && <Typography>{t("otherAccount.body")}</Typography>}
+        {because === "sessionOver" && (
+          <Typography>{t("signOut.sessionOver")}</Typography>
+        )}
+        {!isDeleted && isCleaned === false && !isRunning && (
           <PageProblemUI>{t("signOut.notCleaned")}</PageProblemUI>
         )}
-        {lostHere}
-        {method && method !== "email" && (
+        {lost > 0 && (
+          <Typography>{t("signOut.lostHere", { count: lost })}</Typography>
+        )}
+        {!isDeleted && !isOther && method && method !== "email" && (
           <Typography>{t("signOut.provider", { method })}</Typography>
         )}
-        {isCleaned && stuck}
+        {isAppleByHand && <Typography>{t("delete.appleByHand")}</Typography>}
       </Stack>
     </AccountPageUI>
   )

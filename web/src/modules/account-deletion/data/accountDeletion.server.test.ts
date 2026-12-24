@@ -228,7 +228,7 @@ describe("a deletion", () => {
     ["NOT_OFFERED", "notOffered"],
     ["OTHER_PERSON", "otherPerson"],
     ["OTHER_ACCOUNT", "changed"],
-    ["ACCOUNT_NOT_STARTED", "changed"],
+    ["ACCOUNT_NOT_STARTED", "none"],
     ["TOO_MANY_REQUESTS", "failed"],
     ["INVALID_REQUEST", "failed"],
   ] as const)(

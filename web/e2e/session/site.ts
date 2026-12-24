@@ -1,17 +1,6 @@
-import { execFileSync, spawn } from "node:child_process"
+import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { request as httpRequest } from "node:http"
-import { createServer as createHttpsServer } from "node:https"
-import {
-  connect,
-  createServer as createTcpServer,
-  type AddressInfo,
-  type Server,
-  type Socket,
-} from "node:net"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { connect, createServer as createTcpServer, type Socket } from "node:net"
 import { getPerson } from "@timecalendar/client-core/sync"
 import { Redis } from "ioredis"
 import {
@@ -22,6 +11,7 @@ import {
   dropRealm,
 } from "../../../server/keycloak/tokens.mjs"
 import { startAccountRoutes } from "./accountRoutes"
+import { listen, startHttps } from "./https"
 
 // The built website with a sign-in, for one Playwright worker: a realm of its
 // own on the local login server, its own keys in Redis, and https in front,
@@ -31,64 +21,11 @@ const REDIS_PORT = Number(process.env.TIMECALENDAR_REDIS_PORT ?? 37292)
 /** Only for this file: the local secret of the realm file. */
 const CLIENT_SECRET = "timecalendar-local-web-secret"
 
-const listen = async (server: Server) => {
-  await new Promise<void>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve()),
-  )
-  return (server.address() as AddressInfo).port
-}
-
 const freePort = async () => {
   const server = createTcpServer()
   const port = await listen(server)
   await new Promise((resolve) => server.close(resolve))
   return port
-}
-
-const newCertificate = () => {
-  const directory = mkdtempSync(join(tmpdir(), "web-session-e2e-"))
-  const [key, cert] = [join(directory, "key.pem"), join(directory, "cert.pem")]
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore" },
-  )
-  const certificate = { key: readFileSync(key), cert: readFileSync(cert) }
-  rmSync(directory, { recursive: true })
-  return certificate
-}
-
-/** Ends https, as the proxy in front of the real website does. */
-const startHttps = async (appPort: number) => {
-  const server = createHttpsServer(newCertificate(), (request, response) => {
-    const { method, url, headers } = request
-    const toApp = httpRequest(
-      { host: "127.0.0.1", port: appPort, method, path: url, headers },
-      (answer) => {
-        response.writeHead(answer.statusCode ?? 502, answer.headers)
-        answer.pipe(response)
-      },
-    )
-    toApp.on("error", () => response.destroy())
-    request.pipe(toApp)
-  })
-  return { server, port: await listen(server) }
 }
 
 /** The way to Redis, that a test can close and open again. */
@@ -212,7 +149,8 @@ export async function startSite() {
       return { email, person: getPerson(`${KEYCLOAK_URL}/realms/${realm}`, id) }
     },
     stop: async () => {
-      app.kill()
+      // It waits for its open connections with a gentler signal, and stays.
+      app.kill("SIGKILL")
       https.server.closeAllConnections()
       https.server.close()
       wayToRedis.close()

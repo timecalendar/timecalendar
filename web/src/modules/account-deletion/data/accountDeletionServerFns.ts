@@ -2,9 +2,8 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start"
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server"
 import { z } from "zod"
 import {
-  SESSION_COOKIE,
-  expiredCookie,
-  readCookie,
+  expiredSessionCookies,
+  readSessionId,
 } from "@/lib/session/cookies.server"
 import { NO_STORE } from "@/lib/session/noStore"
 import { getSessionServices } from "@/lib/session/services.server"
@@ -37,18 +36,22 @@ const openRequest = createServerOnlyFn(() => {
     setResponseHeader(name, value)
   return {
     sessions: getSessionServices()?.sessions,
-    id: readCookie(getRequest(), SESSION_COOKIE),
+    id: readSessionId(getRequest()),
   }
 })
 
 const forgetSession = createServerOnlyFn(() =>
-  setResponseHeader("Set-Cookie", expiredCookie(SESSION_COOKIE)),
+  setResponseHeader("Set-Cookie", expiredSessionCookies()),
 )
 
 export const getDeletionState = createServerFn({ method: "GET" }).handler(
-  (): Promise<DeletionState> | DeletionState => {
+  async (): Promise<DeletionState> => {
     const { sessions, id } = openRequest()
-    return sessions ? readDeletionState(sessions, id) : { status: "notOffered" }
+    if (!sessions) return { status: "notOffered" }
+    const state = await readDeletionState(sessions, id)
+    // The session ended by itself: the browser keeps nothing of it.
+    if (id && state.status === "signedOut") forgetSession()
+    return state
   },
 )
 

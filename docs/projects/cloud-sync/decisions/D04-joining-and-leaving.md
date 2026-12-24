@@ -88,7 +88,8 @@ question again. It never changes the account. It ends the offers of this device,
 | Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back. A text thrown away stays offered on this device and is not counted. | Nothing changes |
 | Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting, refused, or a text thrown away by a deletion that this device still offers,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
-| Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| Session ended by us or by Keycloak, on a phone or in a browser that keeps the account | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| The same, in a browser page that keeps nothing | The page empties itself and says how many edits were not sent ([D08](D08-web-session-and-storage.md)) | Nothing changes |
 | Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
 | Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
 

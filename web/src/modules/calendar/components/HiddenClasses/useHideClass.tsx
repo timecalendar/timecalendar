@@ -4,11 +4,7 @@ import { useToast } from "@/lib/useToast"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import {
-  tieActions,
-  type WorkspaceActions,
-  workspaceActions,
-} from "../../store/calendarStore"
+import { workspaceActions } from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
@@ -30,15 +26,15 @@ export function useHideClass(
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
-  const [asking, setAsking] = useState<WorkspaceActions | null>(null)
+  const [isAsking, setIsAsking] = useState(false)
   // A class that cannot be hidden on its own can still be hidden by its name.
   const asksScope =
     subjectKeyOfEvent(event) !== "" &&
     (occurrenceCount > 1 || !canCopy(asSchoolGives(event)))
 
   const hide = async (scope: SessionScope) => {
-    setAsking(null)
-    const saved = await (asking ?? workspaceActions).hideClass(event, scope)
+    setIsAsking(false)
+    const saved = await workspaceActions.hideClass(event, scope)
     if (!saved) return
     if (!saved.value) {
       toast.error(t("hiddenClasses.notAlone"))
@@ -62,14 +58,14 @@ export function useHideClass(
 
   return {
     start: () => {
-      if (asksScope) setAsking(tieActions())
+      if (asksScope) setIsAsking(true)
       else void hide("occurrence")
     },
     dialog: (
       <SessionScopeDialogUI
-        open={asking !== null}
+        open={isAsking}
         title={t("hiddenClasses.hide")}
-        onCancel={() => setAsking(null)}
+        onCancel={() => setIsAsking(false)}
         onConfirm={(scope) => void hide(scope)}
       />
     ),

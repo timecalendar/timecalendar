@@ -36,8 +36,8 @@ type StateValues = {
   download: Download
   setAside: SetAside
   status: AccountStatus
-  /** The calendar of before did not go to the account. */
-  notAdded: true
+  /** Since when the calendar of before is kept out of the account. */
+  notAdded: string
 }
 
 export const stateOf = <K extends StateKey>(draft: AccountDraft, key: K) =>
@@ -82,7 +82,8 @@ const TABLES_OF = {
   setAside: ["aside"],
 } as const satisfies Record<StoredPart, readonly AccountTable[]>
 
-const isWholeErase = (operation: SyncOperation) =>
+/** Only a sign-out or a deletion erases everything. */
+export const isWholeErase = (operation: SyncOperation) =>
   operation.do === "erase" &&
   Object.keys(TABLES_OF).every((part) =>
     operation.parts.includes(part as StoredPart),
@@ -96,8 +97,9 @@ export const endingOf = (draft: AccountDraft): Ending =>
 
 /**
  * What these operations change to the status of the account. Those that sign out
- * end it in the same transaction: an edit saved after them would be in no
- * warning. Must run before the operations, which erase what it reads.
+ * or delete it end it in the same transaction, whatever comes after them: an edit
+ * saved later would be in no warning. Must run before the operations, which erase
+ * what it reads.
  */
 export function followStatus(
   draft: AccountDraft,
@@ -105,18 +107,18 @@ export function followStatus(
 ) {
   const status = stateOf(draft, "status")
   if (status !== "joining" && status !== "open") return
-  const last = operations.findLast(
-    (one) => one.do === "remember" || isWholeErase(one) || one.do === "putBack",
-  )
-  if (last?.do === "putBack") setState(draft, "status", "putBack")
-  else if (last?.do === "erase") setState(draft, "status", endingOf(draft))
-  else if (last) setState(draft, "status", "open")
+  if (operations.some((one) => one.do === "putBack"))
+    setState(draft, "status", "putBack")
+  else if (operations.some(isWholeErase))
+    setState(draft, "status", endingOf(draft))
+  else if (operations.some((one) => one.do === "remember"))
+    setState(draft, "status", "open")
   // A copy is made when the student answers. Erased next, it is not added.
-  const copy = operations.findIndex((one) => one.do === "setAside")
+  const copy = operations.find((one) => one.do === "setAside")
   const isErased = (one: SyncOperation) =>
     one.do === "erase" && one.parts.includes("records")
-  if (copy !== -1 && operations.slice(copy).some(isErased))
-    setState(draft, "notAdded", true)
+  if (copy && operations.slice(operations.indexOf(copy)).some(isErased))
+    setState(draft, "notAdded", copy.savedAt)
 }
 
 /** Runs the operations of one list, in order. */

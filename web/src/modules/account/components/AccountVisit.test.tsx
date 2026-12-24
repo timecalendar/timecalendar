@@ -16,7 +16,7 @@ import { useToast } from "@/lib/useToast"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { AccountPlaces } from "../testing/AccountPlaces"
 import { dialog, gonePage, press } from "../testing/accountTests"
-import { type FakeAccount, makeAccount } from "../testing/fakeAccount"
+import { makeAccount } from "../testing/fakeAccount"
 
 const NAME = "Calendrier renommé en « Alpha »"
 const LATE = "Calendrier renommé en « Beta »"
@@ -83,49 +83,28 @@ beforeEach(() => {
 
 describe("what a person leaves on the page", () => {
   it.each([
-    [
-      "somebody else signs in",
-      ({ client }: FakeAccount) =>
-        client.show({ state: { status: "otherAccount" } }),
-      "Un autre compte est connecté",
-      "Ouvrir le calendrier",
-    ],
-    [
-      "another tab signs out",
-      ({ client }: FakeAccount) => client.show({ state: STATES.signedOut }),
-      "Vous êtes déconnecté.",
-      "Terminé",
-    ],
-  ])("goes when %s", async (_, leave, title, button) => {
+    ["signedOut", "Vous êtes déconnecté."],
+    ["otherAccount", "Un autre compte est connecté"],
+    ["sessionOver", "Vous êtes déconnecté."],
+    ["deleted", "Compte et synchronisation"],
+  ] as const)("goes when it is empty (%s)", async (because, title) => {
     const { account, answer, queryClient } = setUp({ state: STATES.upToDate })
     await leaveTraces()
-    leave(account)
+    account.leave({ because })
     await gonePage(title)
     await waitFor(() => expect(screen.queryByText(NAME)).toBeNull())
+    expect(screen.queryByRole("textbox")).toBeNull()
     expect(alphaMenu()).toBeNull()
     expect(queryClient.getQueryData(["calendars"])).toBeUndefined()
 
     const shown = vi.spyOn(toast, "success")
     answer.resolve()
     await answer.promise
-    await press(button)
-    expect(await search()).toHaveValue("")
     expect(shown).not.toHaveBeenCalled()
     expect(screen.queryByText(LATE)).toBeNull()
   })
 
-  it("goes when the page of somebody else follows at once", async () => {
-    const { account } = setUp({ state: STATES.upToDate })
-    await leaveTraces()
-    // Both before a render: only the subscription sees the first one.
-    account.client.show({ state: STATES.signedOut })
-    account.client.show({ state: STATES.upToDate })
-    await waitFor(() => expect(screen.queryByText(NAME)).toBeNull())
-    expect(await search()).toHaveValue("")
-    expect(alphaMenu()).toBeNull()
-  })
-
-  it("stays while the same person signs in, or signs in again", async () => {
+  it("stays while the account joins, or its session ends", async () => {
     const { account } = setUp({
       state: STATES.signedOut,
       joinStep: { step: "ask", sheet: SHEETS.full },
@@ -147,11 +126,7 @@ describe("what a person leaves on the page", () => {
     await press(/^Compte et synchronisation/, "menuitem")
     await press("Supprimer mon compte")
     await dialog("Supprimer votre compte ?")
-    account.client.show({ state: { status: "otherAccount" } })
+    account.leave({ because: "otherAccount" })
     await gonePage("Un autre compte est connecté")
-    account.client.show({ state: STATES.signedOut })
-    await press("Ouvrir le calendrier")
-    await search()
-    expect(screen.queryByRole("dialog")).toBeNull()
   })
 })

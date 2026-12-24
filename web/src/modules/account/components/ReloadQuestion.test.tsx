@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { STATES } from "@timecalendar/client-core/sync/testing"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import {
   useWorkspaceStore,
   workspaceActions,
@@ -10,10 +10,7 @@ import {
   makeEventData,
   openTestWorkspace,
 } from "@/modules/calendar/testing/workspace"
-import * as page from "../business/reloadPage"
-import { dialog, open, openSheet, press } from "../testing/accountTests"
-
-const reload = vi.spyOn(page, "reloadPage").mockImplementation(() => undefined)
+import { dialog, open, openSheet, press, reload } from "../testing/accountTests"
 
 const TEXT = "Rendre le TP avant midi"
 const algo = { ...makeEventData({ title: "Algo TD" }), calendarId: "none" }
@@ -33,7 +30,6 @@ const mustUpdate = (keeps: "nothing" | "device") =>
   })
 
 beforeEach(async () => {
-  reload.mockClear()
   await openTestWorkspace()
   await workspaceActions.addTask(algo, TEXT)
 })

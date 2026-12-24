@@ -89,6 +89,26 @@ describe("the commands of support around a restore", () => {
     expect(outside.logins.has(subject)).toBe(false)
   })
 
+  it("does not write a record again that the copy did not know of", async () => {
+    const { id } = await test.addStudent()
+    await test.change("delete", id)
+    const [[name, record]] = outside.records
+    // The copy was made after the deletion and before its record.
+    await test.db.query(`UPDATE "closed_account" SET "recordWrittenAt" = NULL`)
+    // Another one has no record at all, and must still get it.
+    const { id: other } = await test.addStudent()
+    outside.down.add("storage")
+    await test.change("delete", other)
+    outside.down.clear()
+    outside.records.set(name, `${record} `)
+
+    await replay()
+    expect(await finish()).toEqual({ code: 0, output: counts(0, 0) })
+    // Written again, it would be kept 40 days more than the students were told.
+    expect(outside.records.get(name)).toBe(`${record} `)
+    expect(outside.records.size).toBe(2)
+  })
+
   it("can hand the logins over to the copy when the login server is down", async () => {
     const { id, subject } = await test.addStudent()
     outside.down.add("login")
