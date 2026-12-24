@@ -71,13 +71,28 @@ describe("the body of a request", () => {
     expect(answer.headers["access-control-allow-origin"]).toBe("*")
   })
 
-  it("keeps the limit and the answer of the other routes", async () => {
-    const tooLarge = await post("/v1/account", bodyOf(150 * KB)).expect(413)
-    expect(tooLarge.body).toEqual({
-      statusCode: 413,
-      message: "request entity too large",
-    })
-    const cut = await post("/v1/account", "{").expect(400)
-    expect(cut.body).toMatchObject({ statusCode: 400, error: "Bad Request" })
+  it.each([
+    ["is above 100 kB", bodyOf(150 * KB), "TOO_LARGE"],
+    ["is cut", '{"person": "a private text', "INVALID_REQUEST"],
+  ] as const)("of /v1/account that %s", async (_name, body, code) => {
+    for (const path of ["/v1/account", "/v1/account/sign-out-others"]) {
+      const answer = await post(path, body).expect(ACCOUNT_ERRORS[code].status)
+      expect(answer.body).toEqual(answerOf(code))
+    }
+  })
+
+  it("is of no cache, even when it was refused before the route", async () => {
+    const closed = "/v1/closed-accounts/0d52a1f3-0000-4000-8000-000000000001"
+    const answers = await Promise.all([
+      post("/v1/account", "{"),
+      post("/v1/sync", "{"),
+      request(app.getHttpServer()).get("/v1/account"),
+      request(app.getHttpServer()).get(closed),
+    ])
+    for (const { headers } of answers)
+      expect(headers).toMatchObject({
+        "cache-control": "no-store",
+        "cdn-cache-control": "no-store",
+      })
   })
 })

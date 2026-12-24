@@ -1,6 +1,7 @@
 import {
   type ClassRule,
   findClass,
+  indexTimetable,
   type SavedClass,
 } from "@timecalendar/client-core/classes"
 import { useSyncExternalStore } from "react"
@@ -196,6 +197,31 @@ export function readTasks(): TaskBook {
   const now = revision()
   if (known?.revision !== now) known = { revision: now, book: loadTasks() }
   return known.book
+}
+
+/**
+ * How many tasks will be on no class once this calendar is removed. The question that
+ * removes it opens even when they cannot be read.
+ */
+export function countTasksOnlyOn(calendarId: string): number {
+  try {
+    const { classes, calendars } = readTimetable()
+    const onIt = readTasks().tasks.filter(
+      ({ place, item }) =>
+        (place === "id" || typeof place === "number") &&
+        classes.get(item.eventUid)?.calendarId === calendarId,
+    )
+    if (onIt.length === 0) return 0
+    const others = indexTimetable(
+      [...classes.values()].filter((one) => one.calendarId !== calendarId),
+      calendars.filter(({ id }) => id !== calendarId),
+    )
+    return onIt.filter(({ savedClass }) => !findClass(savedClass, others))
+      .length
+  } catch (error) {
+    recordUnknownError(error, "event-checklists/count-on-calendar")
+    return 0
+  }
 }
 
 export interface TasksSnapshot extends TaskBook {

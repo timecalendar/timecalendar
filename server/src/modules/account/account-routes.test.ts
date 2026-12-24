@@ -7,6 +7,7 @@ import { ClientConfigurationModule } from "modules/client-configuration/client-c
 import { SyncModule } from "modules/sync/sync.module"
 import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
+import { noRateLimit } from "test-utils/account/no-rate-limit"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
@@ -52,7 +53,7 @@ describe("the routes of accounts and sync", () => {
   beforeAll(async () => {
     app = await createTestApp(
       { imports: [AccountModule, ClientConfigurationModule, SyncModule] },
-      { overrides: [tokens.override] },
+      { overrides: [tokens.override, noRateLimit] },
     )
     dataSource = app.get(DataSource)
     const document = createOpenApiDocument(app)

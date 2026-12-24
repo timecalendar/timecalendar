@@ -7,6 +7,7 @@ import {
   eventRoute,
   parseExamOverrides,
   resolveLocale,
+  startOfDayInZone,
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -34,9 +35,9 @@ export const widgetEventPath = (uid: string) =>
   (eventRoute(uid) as string).slice(1)
 
 /**
- * The read anchor. The native widgets drop ended events on their own, so the
- * window only has to move when the app comes back to the foreground (a new day,
- * a week of classes consumed while closed), not every minute.
+ * The native widgets drop ended events on their own, so this only has to move when
+ * the app comes back to the foreground (a new day, a week of classes consumed while
+ * closed), not every minute.
  */
 function useForegroundNow(): Date {
   const [now, setNow] = useState(() => new Date())
@@ -64,10 +65,12 @@ export function useWidgetSnapshotSync({
   const timeZone = useDisplayZone()
   const now = useForegroundNow()
 
-  // React Compiler memoizes the range and the uid list on their inputs.
+  // From the start of the day, so a return on the same day reads nothing again. Two days
+  // more than the horizon: `now` can be a day of 25 hours later than that start.
+  const from = startOfDayInZone(now, timeZone)
   const source = useCalendarEventsSnapshot({
-    from: now,
-    to: new Date(now.getTime() + WIDGET_SNAPSHOT_HORIZON_DAYS * DAY_MS),
+    from,
+    to: new Date(from.getTime() + (WIDGET_SNAPSHOT_HORIZON_DAYS + 2) * DAY_MS),
   })
   const selectedUids = selectWidgetEvents(source.events, now).map(
     (event) => event.id,

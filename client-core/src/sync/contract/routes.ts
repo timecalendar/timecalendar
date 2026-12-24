@@ -7,8 +7,12 @@ import type { Instant } from "./kinds"
 export const ERROR_STATUS = {
   INVALID_REQUEST: 400,
   UNAUTHENTICATED: 401,
+  /**
+   * No account for this person, or the account named exists nowhere: a restore
+   * erased it.
+   */
   ACCOUNT_NOT_STARTED: 404,
-  /** The account or the person named is not the one of the token. */
+  /** The account or the person named exists and is not the one of the token. */
   OTHER_ACCOUNT: 409,
   /** Deletion: Apple confirmed for somebody else. */
   OTHER_PERSON: 409,

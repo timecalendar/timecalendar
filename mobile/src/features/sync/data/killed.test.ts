@@ -92,6 +92,7 @@ it("gets everything at the next start when the app was killed during a download"
       memory: {
         status: "on",
         account: "account-1",
+        person: "person-1",
         server: SERVER,
         epoch: EPOCH,
         position: 0,

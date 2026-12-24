@@ -656,8 +656,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = restoredRef({ kind, record })",
-        "for (const { kind, record, fields } of getItems(offer)) {\n    const ref = { kind, record: crypto.randomUUID() }",
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing) restore(item, crypto.randomUUID())",
       ],
     ],
   },
@@ -748,6 +748,54 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/calendars.ts`,
         "if (value !== undefined && !isTaken(field)) move(row, field, value)",
         "",
+      ],
+    ],
+  },
+  {
+    name: "forgetsFirst",
+    what: "a long list of replaced edits forgets the first one, the only one that was sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        ".toSorted(([, a], [, b]) => a - b)",
+        ".toReversed()",
+      ],
+    ],
+  },
+  {
+    name: "lateDeletion",
+    what: "a late answer about a deleted account ends the account that came after it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "({ account }) => session === this.#session && account === asked.account,",
+        "() => true,",
+      ],
+    ],
+  },
+  {
+    name: "takenText",
+    what: "a text that only a restore took is not offered back when its item is deleted",
+    research: [],
+    patches: [
+      [
+        COMPARISON,
+        "if (!isAhead || one.version <= commonPoint || !isKnownKind(one.kind))",
+        "if (one.kind || !isKnownKind(one.kind))",
+      ],
+    ],
+  },
+  {
+    name: "silentRestore",
+    what: "nothing happens when the student brings back a task whose event is gone",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (offered) {\n",
+        "    if (!offered) return\n    if (offered) {\n",
       ],
     ],
   },

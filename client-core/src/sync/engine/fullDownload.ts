@@ -66,7 +66,7 @@ export function meetAccount(
     ...input
   }: Pick<
     ComparisonInput,
-    "device" | "downloaded" | "calendarMatches" | "now" | "newId"
+    "device" | "downloaded" | "person" | "calendarMatches" | "now" | "newId"
   > & {
     readonly download: Download
     readonly server: string
@@ -83,6 +83,7 @@ export function meetAccount(
   const next: SyncMemory = {
     status: "on",
     account,
+    person: input.person,
     server,
     epoch,
     position,

@@ -17,6 +17,7 @@ import * as repository from "./repository"
 jest.mock("@/api/mutator")
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.spyOn(repository, "updateName").mockResolvedValue(undefined)
+jest.spyOn(repository, "hasOwnNames").mockReturnValue(false)
 
 const mockFetch = customFetch as jest.Mock
 const mockUpdateName = repository.updateName as jest.Mock
@@ -98,6 +99,19 @@ describe("useRenameCalendar", () => {
     // and the dialog offers Retry.
     expect(mockUpdateName).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
+    await waitFor(() => expect(result.current.isError).toBe(true))
+  })
+
+  it("sends nothing when the phone cannot say whose name it is", async () => {
+    jest.mocked(repository.hasOwnNames).mockImplementationOnce(() => {
+      throw new Error("sqlite boom")
+    })
+    const { result } = await renderHook(() => useRenameCalendar(), { wrapper })
+    await act(async () => {
+      await expect(result.current.rename(input)).rejects.toThrow("sqlite boom")
+    })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(result.current.isError).toBe(true))
   })
 

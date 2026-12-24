@@ -18,6 +18,7 @@ jest.mock("./pending-deletes", () => ({
 }))
 jest.mock("./repository", () => ({
   getById: jest.fn(),
+  hasOwnNames: () => false,
   setVisible: jest.fn(),
   remove: jest.fn(),
 }))

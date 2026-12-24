@@ -1,12 +1,12 @@
 import { act, fireEvent, render } from "@testing-library/react-native"
 import { createElement } from "react"
-import type { TestInstance } from "test-renderer"
 
 import { buildGalleryEntries } from "@/design/gallery/stories"
 import { GalleryStoryContent } from "@/design/gallery/story-content"
 import i18n from "@/i18n"
 import { SCREEN_TEXTS } from "@/test-support/leaving-texts"
 import { usePlatform } from "@/test-support/platform"
+import { readTexts as read } from "@/test-support/read-texts"
 
 import * as stories from "./leaving.gallery"
 
@@ -37,23 +37,6 @@ const open = (story: string) => {
   const entry = entries.find(({ id }) => id === `account-leaving--${story}`)
   if (!entry) throw new Error(`No story ${story}`)
   return render(createElement(GalleryStoryContent, { entry }))
-}
-
-/** What the student reads, a line for each text. */
-function read(node: TestInstance): string[] {
-  const textOf = (one: TestInstance): string =>
-    one.children
-      .map((child) => (typeof child === "string" ? child : textOf(child)))
-      .join("")
-  const isText = (one: TestInstance) => one.type === "Text"
-  return node
-    .queryAll(isText)
-    .filter((one) => {
-      let { parent } = one
-      while (parent && !isText(parent)) parent = parent.parent
-      return parent === null
-    })
-    .map(textOf)
 }
 
 beforeEach(() => {

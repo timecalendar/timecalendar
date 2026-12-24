@@ -4,23 +4,23 @@ The routes a signed-in student uses. An account can be read, started and deleted
 `POST /v1/account/calendar-matches` are written too. The design is in
 [`docs/projects/cloud-sync`](../../../../docs/projects/cloud-sync/design.md).
 
-| Folder                            | Holds                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------- |
-| `account/controllers`             | Read and start an account                                                     |
-| `account/identity`                | Who sent the request                                                          |
-| `account/access`                  | The switch, the minimum version, and the account a request names              |
-| `account/deletion`                | Delete an account, end the other sessions, say whether an account was deleted |
-| `account/deletion/outside`        | The login server, Apple, the storage of the records, the mail server          |
-| `account/deletion/jobs`           | What finishes the deletions, and the two cleanings                            |
-| `account/errors`                  | The one shape of an error, and every code                                     |
-| `sync/controllers`, `sync/models` | `POST /v1/sync` and its messages                                              |
-| `sync/body`                       | The reader of the body of `/v1/sync`: 1 MB, and errors in our shape           |
-| `sync/engine`                     | One sync, from the request to the answer. `SyncService.sync` is the entry     |
-| `sync/kinds`                      | One model and one set of rules for each kind of data                          |
-| `sync/report`                     | The metrics and the log line of a request                                     |
-| `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                        |
-| `sync/calendars`                  | The link between an account and the calendars of the server                   |
-| `client-configuration`            | What an app may offer: `AccountSwitches`                                      |
+| Folder                            | Holds                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `account/controllers`             | Read and start an account                                                                                          |
+| `account/identity`                | Who sent the request                                                                                               |
+| `account/access`                  | The switch, the minimum version, and the account a request names                                                   |
+| `account/deletion`                | Delete an account, end the other sessions, say whether an account was deleted                                      |
+| `account/deletion/outside`        | The login server, Apple, the storage of the records, the mail server                                               |
+| `account/deletion/jobs`           | What finishes the deletions, and the two cleanings                                                                 |
+| `account/errors`                  | The one shape of an error, and every code                                                                          |
+| `sync/controllers`, `sync/models` | `POST /v1/sync` and its messages                                                                                   |
+| `body`                            | The reader of the bodies: 1 MB for sync, 100 kB for the account, and errors in our shape. No cache keeps an answer |
+| `sync/engine`                     | One sync, from the request to the answer. `SyncService.sync` is the entry                                          |
+| `sync/kinds`                      | One model and one set of rules for each kind of data                                                               |
+| `sync/report`                     | The metrics and the log line of a request                                                                          |
+| `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                                                             |
+| `sync/calendars`                  | The link between an account and the calendars of the server                                                        |
+| `client-configuration`            | What an app may offer: `AccountSwitches`                                                                           |
 
 ## Writing a route
 
@@ -29,8 +29,8 @@ The routes a signed-in student uses. An account can be read, started and deleted
    `GET /v1/account` has neither as well, because the website reads there which account it deletes.
 2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
    `@NamedAccount() account: Account`. The guard finds it by the token, never by the id of the request, and answers
-   `ACCOUNT_DELETED`, `ACCOUNT_NOT_STARTED` or `OTHER_ACCOUNT` before the route runs. It read the account outside your transaction:
-   lock the row and read it again before you write.
+   `ACCOUNT_DELETED`, `OTHER_ACCOUNT` (the named one exists, open or deleted) or `ACCOUNT_NOT_STARTED` (it exists nowhere)
+   before the route runs. It read the account outside your transaction: lock the row and read it again before you write.
 3. Otherwise keep `@SignedInRoute()`, and take the person with `@SignedInPerson() person: AccountIdentity`.
 4. Add the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
 5. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.

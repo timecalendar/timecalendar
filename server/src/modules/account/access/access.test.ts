@@ -93,12 +93,22 @@ describe("the guards of the routes about an account", () => {
       await call({ account: alice.toUpperCase() }).expect(200)
     })
 
-    it("refuses the account of another person, or an unknown one", async () => {
-      for (const account of [bob, "0d52a1f3-0000-4000-8000-000000000001"]) {
-        const { body } = await call({ account }).expect(409)
-        expect(body.code).toBe("OTHER_ACCOUNT")
-      }
-    })
+    it.each([
+      ["with an account", "alice"],
+      ["without one", "carol"],
+    ])(
+      "tells a person %s that the named one is somebody else's",
+      async (_who, subject) => {
+        const deleted = "0d52a1f3-0000-4000-8000-00000000000c"
+        await db.query(`INSERT INTO "closed_account" ("id") VALUES ($1)`, [
+          deleted,
+        ])
+        for (const account of [bob, deleted]) {
+          const { body } = await call({ account }, subject).expect(409)
+          expect(body.code).toBe("OTHER_ACCOUNT")
+        }
+      },
+    )
 
     it.each([{}, { account: null }, { account: "nonsense" }, [], { id: "x" }])(
       "refuses the body %j",
@@ -108,10 +118,17 @@ describe("the guards of the routes about an account", () => {
       },
     )
 
-    it("says that the account was never started", async () => {
-      const { body } = await call({ account: alice }, "carol").expect(404)
-      expect(body.code).toBe("ACCOUNT_NOT_STARTED")
-    })
+    it.each([
+      ["with another account", "alice"],
+      ["without one", "carol"],
+    ])(
+      "tells a person %s that the named one exists nowhere",
+      async (_who, subject) => {
+        const account = "0d52a1f3-0000-4000-8000-000000000001"
+        const { body } = await call({ account }, subject).expect(404)
+        expect(body.code).toBe("ACCOUNT_NOT_STARTED")
+      },
+    )
 
     it("says that the account was deleted", async () => {
       await db.query(

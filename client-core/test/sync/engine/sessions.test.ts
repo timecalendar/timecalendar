@@ -11,6 +11,7 @@ import type {
   SyncOperation,
   SyncStorage,
 } from "../../../src/sync/contract"
+import { compare } from "../../../src/sync/comparison"
 import {
   ACCOUNT,
   createDevice,
@@ -35,6 +36,7 @@ import {
   task,
   TASK,
 } from "./device"
+import { compare as realCompare } from "../../../src/sync/comparison"
 import { standInCompare } from "../simulator/compare"
 
 // Answers that come late, two tabs, and what an account does to a device when it
@@ -53,6 +55,12 @@ const readAccount =
     answers = others.length > 0 ? others : [first]
     return Promise.resolve(first)
   }
+
+const askStep = async (step: Promise<JoinStep>) => {
+  const answer = await step
+  if (answer.step !== "ask") throw new Error(`No sheet: ${answer.step}`)
+  return answer.sheet
+}
 
 const getDownload = async ({
   read,
@@ -107,6 +115,70 @@ describe("a late answer", () => {
     expect(records).toEqual([event({ title: "Of the other account" })])
     expect(memory).toMatchObject({ account: OTHER_ACCOUNT, position: 7 })
   })
+
+  it.each([
+    ["before the answer", false],
+    ["after the decision", true],
+  ])(
+    "about a deleted account leaves the next one alone, joined %s",
+    async (_, isAfter) => {
+      const device = await createDevice(joined(), { whenDeleted: "removeData" })
+      const join = async () => {
+        await device.write(...OTHER)
+        await device.save([setTitle("Not sent yet")])
+      }
+      device.answer(async () => {
+        if (isAfter) device.beforeNextWrite(join)
+        else await join()
+        return { status: "error", code: "ACCOUNT_DELETED", retryAfter: null }
+      })
+      await device.client.syncNow()
+      const { records, memory, queue } = await device.read()
+      expect(records).toEqual([event({ title: "Not sent yet" })])
+      expect(queue).toHaveLength(1)
+      expect(memory).toMatchObject({ account: OTHER_ACCOUNT, status: "on" })
+    },
+  )
+
+  it("about somebody else does not stop the account of that person", async () => {
+    const device = await createDevice(joined())
+    device.answer(async () => {
+      await device.write(...OTHER)
+      return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
+    })
+    await device.client.syncNow()
+    device.answer(page({ epoch: EPOCH_B, position: 7 }))
+    const { state } = await device.client.syncNow()
+    expect(state.status).toBe("upToDate")
+    expect(device.requests.at(-1)?.account).toBe(OTHER_ACCOUNT)
+  })
+
+  it.each([
+    ["kept", { status: "kept" }],
+    ["ended", { stopped: { reason: "sessionEnded", since: iso(NOW) } }],
+  ] as const)("changes nothing for a session that is %s", async (_, change) => {
+    const device = await createDevice(joined())
+    const memory = { ...MEMORY, ...change }
+    device.answer(() => {
+      device.beforeNextWrite(() => device.write({ do: "remember", memory }))
+      return { status: "error", code: "UPDATE_REQUIRED", retryAfter: null }
+    })
+    await device.client.syncNow()
+    expect((await device.read()).memory).toEqual(memory)
+  })
+
+  it.each(["accountDeleted", "sessionEnded"] as const)(
+    "%s is about the account that this tab showed",
+    async (tell) => {
+      const device = await createDevice(joined(), { whenDeleted: "removeData" })
+      await device.client.start()
+      device.beforeNextWrite(() => device.write(...OTHER))
+      await device.client[tell]()
+      const { records, memory } = await device.read()
+      expect(records).toEqual([event({ title: "Of the other account" })])
+      expect(memory).toMatchObject({ status: "on", stopped: null })
+    },
+  )
 
   it.each([
     ["another position", { position: 60 }],
@@ -606,11 +678,6 @@ describe("joining an account", () => {
     records: [live(task("of the account"), 3)],
     position: 3,
   })
-  const askStep = async (step: Promise<JoinStep>) => {
-    const answer = await step
-    if (answer.step !== "ask") throw new Error(`No sheet: ${answer.step}`)
-    return answer.sheet
-  }
 
   it("changes nothing until the answer, and nothing when it is cancelled", async () => {
     const device = await alone()
@@ -666,6 +733,44 @@ describe("joining an account", () => {
       step: "done",
     })
     expect((await device.read()).queue).toHaveLength(2)
+  })
+
+  it("asks when another device started the account again after a restore", async () => {
+    const stopped = { reason: "notStarted", since: iso(NOW) } as const
+    const again = {
+      ...OPEN,
+      account: { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" },
+    }
+    const device = await createDevice(joined({ stopped }), {
+      compare,
+      network: { readAccount: readAccount(ok(again)) },
+    })
+    const before = await device.read()
+    device.answer(inAccount)
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet).toMatchObject({
+      account: "full",
+      isFromOtherAccount: false,
+      inAccount: { tasks: 1 },
+      added: { personalEvents: 1 },
+    })
+    const shown = await device.read()
+    expect([shown.records, shown.queue, shown.memory]).toEqual([
+      before.records,
+      [],
+      before.memory,
+    ])
+    expect(device.requests.flatMap(({ changes }) => changes)).toEqual([])
+
+    device.answer(inAccount)
+    expect(await device.client.answerJoin("add")).toMatchObject({
+      step: "done",
+    })
+    const after = await device.read()
+    expect(after.memory).toMatchObject({ account: OTHER_ACCOUNT })
+    expect(after.records).toEqual(
+      expect.arrayContaining([event(), task("of the account")]),
+    )
   })
 
   it("sets the data aside, and puts it back", async () => {
@@ -892,6 +997,84 @@ function makeSlow(storage: SyncStorage, steps: number): void {
 }
 
 // The website closes its database for the account on these.
+describe("whose data an erased account leaves", () => {
+  const SOMEBODY_ELSE = "b".repeat(32)
+  const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+
+  /** A restore erased the account that `PERSON` joined, and the device knows. */
+  const erased = async (person: string) => {
+    const device = await createDevice(joined({}, [event()]), {
+      compare: realCompare,
+      network: {
+        readAccount: readAccount(ok({ person, status: "none", account: null })),
+        startAccount: () =>
+          Promise.resolve(ok({ person, status: "open", account: again })),
+      },
+    })
+    device.answer(() => ({
+      status: "error",
+      code: "ACCOUNT_NOT_STARTED",
+      retryAfter: null,
+    }))
+    await device.client.syncNow()
+    expect(device.client.getState().status).toBe("notStarted")
+    return device
+  }
+
+  it("says it to somebody else, although the end of the session was never written", async () => {
+    const { client } = await erased(SOMEBODY_ELSE)
+    const sheet = await askStep(
+      client.beginJoin({ ...IDENTITY, person: SOMEBODY_ELSE }),
+    )
+    expect(sheet.isFromOtherAccount).toBe(true)
+  })
+
+  it.each([
+    ["who is still signed in", false],
+    ["who signed out and kept the data", true],
+  ])("does not say it to the student %s", async (_, isSignedOut) => {
+    const { client } = await erased(PERSON)
+    if (isSignedOut) await client.signOut("keep")
+    const sheet = await askStep(client.beginJoin(IDENTITY))
+    expect(sheet.isFromOtherAccount).toBe(false)
+  })
+
+  it("remembers who joins the next account", async () => {
+    const { answer, client, read } = await erased(SOMEBODY_ELSE)
+    await askStep(client.beginJoin({ ...IDENTITY, person: SOMEBODY_ELSE }))
+    expect((await read()).memory?.person).toBe(PERSON)
+    answer(page({ restores: [], position: 0, count: 0 }))
+    expect((await client.answerJoin("add")).step).toBe("done")
+    expect((await read()).memory).toMatchObject({
+      account: OTHER_ACCOUNT,
+      person: SOMEBODY_ELSE,
+    })
+  })
+
+  it("keeps the person after a restore, and forgets it with the data", async () => {
+    const { answer, client, read } = await createDevice(joined({}, [event()]), {
+      compare: realCompare,
+    })
+    answer(restart(EPOCH_B, []))
+    answer(
+      page({
+        epoch: EPOCH_B,
+        restores: [],
+        records: [live(event(), 5)],
+        position: 5,
+      }),
+    )
+    await client.syncNow()
+    expect((await read()).memory).toMatchObject({
+      epoch: EPOCH_B,
+      person: PERSON,
+    })
+    const { revision } = await client.prepareSignOut()
+    await client.signOut("remove", revision)
+    expect((await read()).memory).toBeNull()
+  })
+})
+
 describe("putting back what was there before the account", () => {
   const BEFORE = event({ title: "Before the account" })
   const createJoined = async (

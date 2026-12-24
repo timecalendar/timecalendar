@@ -22,6 +22,14 @@ export class AccountService {
     return this.accounts.find(identity)
   }
 
+  /** The account that a request names, when it is the one of this person. */
+  async findNamed(identity: AccountIdentity, named: string): Promise<Account> {
+    const found = await this.accounts.find(identity)
+    if (found.status === "open" && found.account.id === named)
+      return found.account
+    throw new AccountException(await this.accounts.whyRefused(identity, named))
+  }
+
   /**
    * Never creates anything. Ignores a pause and a block by support: a student
    * who leaves reads here which account they delete.

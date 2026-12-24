@@ -1,3 +1,5 @@
+import { useAccount } from "@/features/account/data/account-context"
+import { isSignedIn } from "@/features/account/data/is-signed-in"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -5,7 +7,7 @@ import {
   drainPendingServerCalendarDeletes,
   recordPendingServerCalendarDelete,
 } from "./pending-deletes"
-import { getById, remove, setVisible } from "./repository"
+import { getById, hasOwnNames, remove, setVisible } from "./repository"
 
 export interface UserCalendarActions {
   // Each resolves `true` when the write persisted, `false` when it rejected (and
@@ -27,12 +29,16 @@ export interface UserCalendarActions {
 // async (Promise<void>), so this uses the async run overload (Promise<boolean>).
 export function useUserCalendarActions(): UserCalendarActions {
   const { run, failed } = useRecordedAction("user-calendars")
+  const { client } = useAccount()
 
   return {
     setVisible: (id: string, visible: boolean) =>
       run("setVisible", () => setVisible(id, visible)),
     remove: (id: string) =>
       run("remove", async () => {
+        // A calendar of the account. Signed in, the account tells the other devices.
+        // After a sign-out that kept the data, it only leaves this phone.
+        if (isSignedIn(client.getState()) || hasOwnNames()) return remove(id)
         const existing = await getById(id)
         if (existing?.token) {
           // Write-ahead before removing from SQLite so a crash between the two

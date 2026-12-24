@@ -259,3 +259,62 @@ describe("queueEdit, for a calendar that is added again", () => {
     })
   })
 })
+
+describe("the ids that an edit replaces", () => {
+  const idsOf = (name: string, count: number) =>
+    Array.from({ length: count }, (_, n) => `${name}-${n}`)
+  const held = (name: string, count: number, field: string) => {
+    const ids = idsOf(name, count)
+    const id = ids.at(-1) ?? ""
+    return row({ id, replaces: ids.slice(0, -1), fields: [field] })
+  }
+  const replacedBy = (
+    edit: Parameters<QueueEdit>[0],
+    rows: readonly QueueRow[],
+  ) => rowsOf(queueEdit(edit, withContext({ rows }))).at(-1)?.replaces ?? []
+
+  it("are all there, up to 500", () => {
+    const rows = [held("title", 500, "title")]
+    expect(replacedBy(setTitle("New"), rows)).toEqual(idsOf("title", 500))
+  })
+
+  it("keep both ends of a longer list, in their order", () => {
+    let rows = [held("title", 1, "title")]
+    for (let n = 1; n <= 800; n += 1)
+      rows = rowsOf(
+        queueEdit(
+          setTitle(`Title ${n}`),
+          withContext({ rows, newId: () => `title-${n}` }),
+        ),
+      ) as QueueRow[]
+    const ids = idsOf("title", 800)
+    expect(rows[0]?.replaces).toEqual([
+      ...ids.slice(0, 250),
+      ...ids.slice(-250),
+    ])
+  })
+
+  it("keep the first and the last of each row that a deletion replaces", () => {
+    const rows = [
+      held("title", 500, "title"),
+      held("color", 500, "color"),
+      held("time", 3, "time"),
+    ]
+    const deletion = {
+      do: "delete",
+      kind: "personalEvent",
+      record: EVENT,
+    } as const
+    const replaced = replacedBy(deletion, rows)
+    expect(replaced).toHaveLength(500)
+    expect(replaced).toEqual(
+      expect.arrayContaining([
+        "title-0",
+        "title-499",
+        "color-0",
+        "color-499",
+        ...idsOf("time", 3),
+      ]),
+    )
+  })
+})

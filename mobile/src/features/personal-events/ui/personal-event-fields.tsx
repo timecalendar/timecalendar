@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz"
 import { enUS, fr } from "date-fns/locale"
 import type { TFunction } from "i18next"
-import { useRef } from "react"
+import { type ReactNode, useRef } from "react"
 import { StyleSheet } from "react-native"
 
 import {
@@ -38,6 +38,8 @@ type PersonalEventFieldsProps = {
   errors: EventFormErrors
   /** A save or delete failure, shown above the form. */
   failure: string | undefined
+  /** What the account says of this event, shown above the form. */
+  notice?: ReactNode
   autoFocusTitle: boolean
   locale: AppLocale
   displayZone: string
@@ -58,6 +60,7 @@ export function PersonalEventFields({
   values,
   errors,
   failure,
+  notice,
   autoFocusTitle,
   locale,
   displayZone,
@@ -90,6 +93,7 @@ export function PersonalEventFields({
           style={styles.notice}
         />
       ) : null}
+      {notice}
 
       <ListSection testID="personal-event-section-details">
         <ListCell testID="personal-event-title-cell">

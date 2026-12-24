@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useState } from "react"
 import {
   type LayoutChangeEvent,
   type StyleProp,
@@ -10,42 +10,40 @@ import {
 
 import {
   resolveResponsiveLayout,
+  ResponsiveBreakpoints,
   type ResponsiveLane,
-  type ResponsiveLayoutMetrics,
 } from "@/theme"
 
 export type AdaptiveLayout = {
-  metrics: ResponsiveLayoutMetrics
   laneStyle: ViewStyle
   onLayout: (event: LayoutChangeEvent) => void
 }
 
 export function useAdaptiveLayout(lane: ResponsiveLane): AdaptiveLayout {
-  const [ownerWidth, setOwnerWidth] = useState(0)
-  const metrics = useMemo(
-    () => resolveResponsiveLayout(ownerWidth, lane),
-    [lane, ownerWidth],
-  )
-  const onLayout = useCallback((event: LayoutChangeEvent) => {
+  // Not the width: a page starts compact, and measuring it on a phone would draw it a
+  // second time, the same.
+  const [isTablet, setIsTablet] = useState(false)
+  const onLayout = (event: LayoutChangeEvent) => {
     const nextWidth = event.nativeEvent.layout.width
     if (Number.isFinite(nextWidth) && nextWidth > 0) {
-      setOwnerWidth(nextWidth)
+      setIsTablet(nextWidth >= ResponsiveBreakpoints.tablet)
     }
-  }, [])
-  const laneStyle = useMemo<ViewStyle>(() => {
-    if (metrics.maxContentWidth === null) {
-      return styles.fullBleed
-    }
+  }
+  const { gutter, maxContentWidth } = resolveResponsiveLayout(
+    isTablet ? ResponsiveBreakpoints.tablet : 0,
+    lane,
+  )
+  const laneStyle: ViewStyle =
+    maxContentWidth === null
+      ? styles.fullBleed
+      : {
+          alignSelf: "center",
+          width: "100%",
+          maxWidth: maxContentWidth + 2 * gutter,
+          paddingHorizontal: gutter,
+        }
 
-    return {
-      alignSelf: "center",
-      width: "100%",
-      maxWidth: metrics.maxContentWidth + 2 * metrics.gutter,
-      paddingHorizontal: metrics.gutter,
-    }
-  }, [metrics])
-
-  return { metrics, laneStyle, onLayout }
+  return { laneStyle, onLayout }
 }
 
 export type AdaptiveContentProps = ViewProps & {

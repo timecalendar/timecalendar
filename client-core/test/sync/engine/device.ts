@@ -41,6 +41,7 @@ export const iso = (time: number) => new Date(time).toISOString()
 export const MEMORY: SyncMemory = {
   status: "on",
   account: ACCOUNT,
+  person: PERSON,
   server: SERVER,
   epoch: EPOCH_A,
   position: 41,

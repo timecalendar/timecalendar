@@ -3,7 +3,9 @@
 import { performance } from "node:perf_hooks"
 
 import { calendarEvents, checklistItems, db, eq } from "@/db"
+import { remove as removeCalendar } from "@/features/calendar-sources/data/user-calendars/repository"
 import { commitSync } from "@/features/calendar/data/sync/repository"
+import { recordUnknownError } from "@/firebase"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -18,13 +20,21 @@ import {
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
-import { readTasks } from "./tasks"
+import { countTasksOnlyOn, readTasks } from "./tasks"
+import * as timetable from "./timetable"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 
 let database: NodeExpoDatabase
 
@@ -93,6 +103,77 @@ describe("readTasks", () => {
       ])
       expect(readTaskRows().get("a")?.owner).toBe(owner)
     }
+  })
+})
+
+describe("countTasksOnlyOn", () => {
+  const lost = () =>
+    readTasks()
+      .tasks.filter(({ place }) => place === "notFound")
+      .map(({ item }) => item.uuid)
+
+  const seed = () => {
+    insertCalendars("cal-1", "cal-2")
+    insertPersonalEvent("pers-1")
+    const later = "2026-10-06T06:00:00.000Z"
+    db.insert(calendarEvents)
+      .values([
+        classRow({ uid: "only-1" }),
+        classRow({ uid: "shared-1", title: "Physique", start: later }),
+        classRow({
+          uid: "shared-2",
+          title: "Physique",
+          start: later,
+          calendarId: "cal-2",
+        }),
+        classRow({ uid: "only-2", title: "Chimie", calendarId: "cal-2" }),
+      ])
+      .run()
+    insertOldTask("a", "only-1")
+    insertOldTask("done", "only-1", 2)
+    insertOldTask("shared", "shared-1")
+    insertOldTask("other", "only-2")
+    insertOldTask("event", "pers-1")
+    insertOldTask("gone", "nowhere")
+    db.update(checklistItems)
+      .set({ isChecked: true })
+      .where(eq(checklistItems.uuid, "done"))
+      .run()
+  }
+
+  it("counts the tasks that the removal leaves without a class", async () => {
+    seed()
+    saveTaskOwnersAtStart()
+    expect(lost()).toEqual(["gone"])
+    expect(countTasksOnlyOn("cal-1")).toBe(2)
+    expect(countTasksOnlyOn("cal-2")).toBe(1)
+    await removeCalendar("cal-1")
+    // "shared" is on the same class of the other calendar now.
+    expect(lost().sort()).toEqual(["a", "done", "gone"])
+  })
+
+  it("counts a task that has no copy of its class yet", () => {
+    insertCalendars("cal-1")
+    db.insert(calendarEvents)
+      .values([classRow({ uid: "only-1" })])
+      .run()
+    insertOldTask("a", "only-1")
+    expect(readTasks().tasks[0]?.place).toBe("id")
+    expect(countTasksOnlyOn("cal-1")).toBe(1)
+    expect(countTasksOnlyOn("cal-2")).toBe(0)
+  })
+
+  it("answers none, and reports it, when the tasks cannot be read", () => {
+    seed()
+    const error = new Error("locked")
+    jest.spyOn(timetable, "readTimetable").mockImplementationOnce(() => {
+      throw error
+    })
+    expect(countTasksOnlyOn("cal-1")).toBe(0)
+    expect(recordUnknownError).toHaveBeenCalledWith(
+      error,
+      "event-checklists/count-on-calendar",
+    )
   })
 })
 

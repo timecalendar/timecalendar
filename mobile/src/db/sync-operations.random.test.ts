@@ -173,6 +173,7 @@ describe("against the storage in memory", () => {
           download: DOWNLOAD,
           downloaded,
           account: "open",
+          person: "person-1",
           calendarMatches: [],
           now: NOW.toISOString(),
           newId: () => `row-${(count += 1)}`,
