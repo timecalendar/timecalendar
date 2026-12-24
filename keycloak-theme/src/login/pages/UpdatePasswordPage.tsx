@@ -37,7 +37,7 @@ export const UpdatePasswordPage = ({
           id="password-new"
           name="password-new"
           autoComplete="new-password"
-          label={msgStr("passwordNew")}
+          label={msgStr(hasPassword ? "passwordNew" : "password")}
           hint={
             minLength ? msgStr("tcPasswordRule", String(minLength)) : undefined
           }
