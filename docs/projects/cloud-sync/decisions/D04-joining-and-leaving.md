@@ -31,13 +31,13 @@ changes, until this step is settled.** To recognise a school timetable imported 
 the tokens of its calendars, which the server issued. The answer names the matching calendars of
 this account only. Nothing is stored.
 
-| Situation                                                                 | Result                                                                                                                  |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| The account exists, and the device holds nothing it lacks                 | Joins without a question                                                                                                |
-| The device was using this same account                                    | Resumes without a question                                                                                              |
-| The device holds a calendar, or anything typed, that the account lacks    | **One sheet:** [Ajouter], [Ne pas ajouter], [Annuler], with the method, the address, and names and counts on both sides |
-| The account does not exist yet, whether the device holds something or not | The same sheet. It says the account is empty and asks whether another method was used before                            |
-| The data comes from another account                                       | The same sheet, with a title that says so                                                                               |
+| Situation | Result |
+| --- | --- |
+| The account exists, and the device holds nothing it lacks | Joins without a question |
+| The device was using this same account | Resumes without a question |
+| The device holds a calendar, or anything typed, that the account lacks | **One sheet:** [Ajouter], [Ne pas ajouter], [Annuler], with the method, the address, and names and counts on both sides |
+| The account does not exist yet, whether the device holds something or not | The same sheet. It says the account is empty and asks whether another method was used before |
+| The data comes from another account | The same sheet, with a title that says so |
 
 A field that has another value on the device is a difference, not something the account lacks. It opens no sheet, and the
 last screen says it.
@@ -80,14 +80,14 @@ question again. It never changes the account.
 
 ### Leaving
 
-| Action                                                   | On this device                                                                                                                                                                                                                                                                                          | In the account and elsewhere |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Sign out, keep                                           | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back | Nothing changes              |
-| Sign out, remove                                         | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased                        | Nothing changes              |
-| Sign out on the web                                      | Always removes, with the same warning                                                                                                                                                                                                                                                                   | Nothing changes              |
-| Session ended by us or by Keycloak                       | Nothing changes. Edits wait. One sign-in resumes                                                                                                                                                                                                                                                        | Nothing changes              |
-| Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md))                                                                                                                                                                            | Nothing changes              |
-| Sign in with another account after keeping               | The sheet, with its "another account" title                                                                                                                                                                                                                                                             | Only what the student adds   |
+| Action | On this device | In the account and elsewhere |
+| --- | --- | --- |
+| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back | Nothing changes |
+| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
+| Sign out on the web | Always removes, with the same warning | Nothing changes |
+| Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
+| Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
 
 **Every request names its account,** and the server refuses it when the session belongs to another person. An old
 browser tab of one student can therefore never write into the account of the next. Work that started before a sign-out
@@ -96,14 +96,14 @@ registration cannot write into the next session.
 
 ## Options considered
 
-| Option                                             | Why not                                                                                            |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Always merge silently                              | Puts a sibling's or a classmate's notes into an account, where they cannot be sorted out again     |
-| Silent when the school timetable is the same       | The same error, on the most common shared tablet                                                   |
-| Always ask                                         | Adds a question for an empty phone, where nothing can go wrong                                     |
-| Ask which side to keep                             | A choice between two losses, before the student has seen either                                    |
-| Undo a merge in the account                        | Another device may already have edited the merged data. A local copy is honest and simple          |
-| Combine tasks with the same text                   | "Réviser" may exist twice on purpose                                                               |
+| Option | Why not |
+| --- | --- |
+| Always merge silently | Puts a sibling's or a classmate's notes into an account, where they cannot be sorted out again |
+| Silent when the school timetable is the same | The same error, on the most common shared tablet |
+| Always ask | Adds a question for an empty phone, where nothing can go wrong |
+| Ask which side to keep | A choice between two losses, before the student has seen either |
+| Undo a merge in the account | Another device may already have edited the merged data. A local copy is honest and simple |
+| Combine tasks with the same text | "Réviser" may exist twice on purpose |
 | Two states only, forgetting edits after a sign-out | A student who signs out for a term, then returns, would see months of edits replaced by old values |
 
 ## Tradeoffs and consequences
