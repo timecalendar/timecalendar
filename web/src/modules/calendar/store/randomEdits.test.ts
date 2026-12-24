@@ -456,7 +456,58 @@ function editUnseen(
   return { note, color }
 }
 
-type Undo = { run: () => Promise<void>; from: Values; to: Values }
+/** A page that cannot save says that its edits do not last. */
+const isSaving = (tab: Tab) => {
+  const { storage, status } = tab.useWorkspaceStore.getState()
+  return storage === "saved" && status === "ready"
+}
+
+const saveNote = (tab: Tab, step: number) =>
+  tab.workspaceActions.saveSubject({ rawTitle: "algo", note: `New ${step}` })
+
+type Undo = {
+  /** Resolves to false when it was not saved. */
+  run: () => Promise<boolean>
+  from: Values
+  to: Values
+  madeAt: number
+  /** The fields that anything can have changed since the edit. */
+  touched: Set<string>
+}
+
+/** The field has its value of before again, unless it changed since the edit. */
+function expectedUndone(
+  { from, to, touched }: Undo,
+  truth: Values,
+  before: Values,
+) {
+  const expected: Record<string, unknown[]> = {}
+  for (const [field, value] of Object.entries(from))
+    if ([truth[field], before[field]].includes(value))
+      expected[field] = touched.has(field)
+        ? [to[field], truth[field]]
+        : [to[field]]
+  return expected
+}
+
+/** Notes the fields that a later step can have changed. */
+function touch(
+  { touched }: Undo,
+  allowed: Record<string, unknown[]>,
+  truth: Values,
+) {
+  for (const [field, values] of Object.entries(allowed))
+    if (values.length !== 1 || !Object.is(values[0], truth[field]))
+      touched.add(field)
+}
+
+/** Undoes an edit of `tab`, which says so when it cannot. */
+const undoIn = (tab: Tab, undo: () => Promise<void>) => async () => {
+  const { failure } = tab.useWorkspaceStore.getState()
+  await undo()
+  return tab.useWorkspaceStore.getState().failure === failure
+}
+
 const firstOf = (values: Record<string, unknown[]>): Values =>
   Object.fromEntries(
     Object.entries(values).map(([field, [value]]) => [field, value]),
@@ -514,12 +565,15 @@ async function run(seed: number) {
   } else writeBlock(JSON.stringify(old))
 
   const { tabs, openTab, closeTab } = makeTabs()
-  await Promise.all([openTab(0), openTab(1)])
+  // One after the other: opened together, they would share one store.
+  await openTab(0)
+  await openTab(1)
+  expect(tabs[0]!.useWorkspaceStore).not.toBe(tabs[1]!.useWorkspaceStore)
 
   let { saved: truth } = await nextVisit()
   /** What the server calls each calendar: a refresh brings it. */
   const serverNames: Record<string, string> = { c1: "Name c1", c2: "Name c2" }
-  const counts = { edits: 0, refused: 0, old: 0, broken: 0 }
+  const counts = { edits: 0, refused: 0, undos: 0, old: 0, broken: 0 }
 
   let undo: Undo | null = null
 
@@ -589,12 +643,7 @@ async function run(seed: number) {
       const tab = pick(tabs)
       old.subjects.algo!.note = `Old ${step}`
       saveOld()
-      const result =
-        tab?.useWorkspaceStore.getState().storage === "saved" &&
-        (await tab.workspaceActions.saveSubject({
-          rawTitle: "algo",
-          note: `New ${step}`,
-        }))
+      const result = tab && isSaving(tab) && (await saveNote(tab, step))
       log += result ? " saved" : " refused"
       tellTabs()
       allowed["algo.note"] = result
@@ -602,12 +651,14 @@ async function run(seed: number) {
         : [`Old ${step}`, ...(isUnsure ? [truth["algo.note"]] : [])]
     } else if (action === "undo") {
       if (undo) {
-        const { from, to } = undo
-        await undo.run()
-        for (const [field, value] of Object.entries(from)) {
-          if (![truth[field], before[field]].includes(value)) continue
-          allowed[field] = [to[field], truth[field]]
-          if (hidden[field]) hidden[field].push(...allowed[field])
+        const isSaved = await undo.run()
+        log += isSaved ? " saved" : " refused"
+        if (isSaved) {
+          counts.undos += 1
+          const undone = expectedUndone(undo, truth, before)
+          Object.assign(allowed, undone)
+          for (const [field, values] of Object.entries(undone))
+            hidden[field]?.push(...values)
         }
         undo = null
       }
@@ -615,11 +666,7 @@ async function run(seed: number) {
       const chosen = action === "both" ? [0, 1] : [pick([0, 1])]
       const working = chosen.flatMap((index) => {
         const tab = tabs[index]
-        // A page that cannot save says that its edits do not last.
-        const isSaving =
-          tab?.useWorkspaceStore.getState().storage === "saved" &&
-          tab.useWorkspaceStore.getState().status === "ready"
-        return tab && isSaving ? [tab] : []
+        return tab && isSaving(tab) ? [tab] : []
       })
       if (action === "refresh") {
         await refresh(working, serverNames, step, `seed ${seed}, ${log}`)
@@ -649,9 +696,11 @@ async function run(seed: number) {
         const [result] = results
         if (result && edits.length === 1 && !saved[0]!.isWhole)
           undo = {
-            run: result.undo,
+            run: undoIn(working[0]!, result.undo),
             to: shown,
             from: firstOf(expected),
+            madeAt: step,
+            touched: new Set(Object.keys(hidden)),
           }
       }
     }
@@ -663,7 +712,9 @@ async function run(seed: number) {
     vi.spyOn(console, "error").mockReturnValue()
     for (const index of [0, 1]) if (!tabs[index]) await openTab(index)
 
-    truth = await checkStep(tabs, allowed, `seed ${seed}, ${log}`)
+    const next = await checkStep(tabs, allowed, `seed ${seed}, ${log}`)
+    if (undo && undo.madeAt < step) touch(undo, allowed, truth)
+    truth = next
   }
   await Promise.all([closeTab(0), closeTab(1)])
   return counts
