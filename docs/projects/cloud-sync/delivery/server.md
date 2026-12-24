@@ -6,7 +6,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | proofs read on `c52cc6c6`, must take in #744 and #749 | 1 | #745 | | R1, round 1 running, before the merge |
+| T51 | none | six repairs, then #744 and #749 to take in | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
 | T50 corrections | T50 | proofs read, checks green on `da15758d` | 1 | #749 | | check: `change needed`, two repairs and one test gap being fixed |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | ready, starts when a place is free | | | | R2 |
@@ -69,5 +69,8 @@ the thread "Sign-in setup".
 
 - T16: look at `closed_account` again after inserting an account, because a deletion can happen at the same moment. The configuration answer
   depends on the version header and is cached: send `Vary`. When the login server is down, answer 503 without a code of ours: the device tries later.
-- T20: raise the size limit of `/v1/sync` to 1 MB and give `TOO_LARGE` its shape. The number of full downloads counts only what the server sees by itself
-  (position 0, other epoch, difference of count).
+- T16 and T17: starting and deleting an account wait for each other by login, also when no account row exists yet, and look again after the lock.
+- T20: the number of full downloads counts only what the server sees by itself (position 0, other epoch, difference of count). The document can say which
+  names come with each status of a result.
+- T36: two accounts can have the same support code. The command shows both and asks for more.
+- T27, phone thread: the generated client loses `Retry-After`.
