@@ -3,6 +3,7 @@ import EditOutlined from "@mui/icons-material/EditOutlined"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { WorkspaceEvent } from "../../types"
 import { EventBadgesUI } from "../EventDetailSheet/EventBadgesUI"
 import { EventDetailTitleUI } from "../EventDetailSheet/EventDetailTitleUI"
@@ -26,6 +27,7 @@ export function PersonalEventDetailSheetUI({
   onRemove,
 }: PersonalEventDetailSheetUIProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   return (
     <ResponsiveSheet
       open={open && event !== null}
@@ -52,6 +54,12 @@ export function PersonalEventDetailSheetUI({
         <Stack spacing={4} sx={{ pb: 2 }}>
           <EventBadgesUI event={event} />
           <EventInfoRowsUI event={event} />
+          {account && event.personalId && (
+            <account.AccountItemNotice
+              kind="personalEvent"
+              id={event.personalId}
+            />
+          )}
         </Stack>
       )}
     </ResponsiveSheet>

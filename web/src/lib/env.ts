@@ -15,7 +15,10 @@ export const PUBLIC_ENV_KEYS = [
 ] as const
 
 export type PublicEnvKey = (typeof PUBLIC_ENV_KEYS)[number]
-export type PublicEnv = Record<PublicEnvKey, string>
+export type PublicEnv = Record<PublicEnvKey, string> & {
+  /** Offers the account. Any other value is off, and then it is not sent. */
+  VITE_ACCOUNT_SIGN_IN?: "on"
+}
 
 /** The former name of each key, read only when the canonical one is unset. */
 export const LEGACY_PUBLIC_ENV_KEYS = {
@@ -30,7 +33,7 @@ export const PUBLIC_ENV_GLOBAL = "__TIMECALENDAR_ENV__"
 declare global {
   interface Window {
     [PUBLIC_ENV_GLOBAL]?: Partial<
-      Record<PublicEnvKey | LegacyPublicEnvKey, string>
+      Record<PublicEnvKey | LegacyPublicEnvKey | "VITE_ACCOUNT_SIGN_IN", string>
     >
   }
 }
@@ -44,6 +47,7 @@ const resolvePublicEnv = (
   return {
     VITE_BACKEND_URL: pick("VITE_BACKEND_URL"),
     VITE_FRONTEND_URL: pick("VITE_FRONTEND_URL"),
+    ...(source.VITE_ACCOUNT_SIGN_IN === "on" && { VITE_ACCOUNT_SIGN_IN: "on" }),
   }
 }
 
@@ -59,6 +63,10 @@ export const readPublicEnv = (): PublicEnv => {
 }
 
 export const getPublicEnv = (key: PublicEnvKey): string => readPublicEnv()[key]
+
+/** The sign-in switch of the website: off unless the deployment says "on". */
+export const isAccountOffered = () =>
+  readPublicEnv().VITE_ACCOUNT_SIGN_IN === "on"
 
 /** The absolute site URL for a path, for canonical links, Open Graph and JSON-LD. */
 export const siteUrl = (path = "") =>
