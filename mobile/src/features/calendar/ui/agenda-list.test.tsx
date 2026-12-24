@@ -108,8 +108,8 @@ beforeEach(() => {
   jest.mocked(useHideActions).mockReturnValue({
     hideByUid,
     hideByName: jest.fn(),
-    unhideUid: jest.fn(),
-    unhideName: jest.fn(),
+    showAgain: jest.fn(),
+    undo: jest.fn(),
     failed: false,
   } as never)
   jest.mocked(useDeleteEvent).mockReturnValue({ remove, failed: false })

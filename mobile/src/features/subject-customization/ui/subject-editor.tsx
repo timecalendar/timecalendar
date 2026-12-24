@@ -122,9 +122,9 @@ function applySubjectExamRule(
   key: SubjectKey,
   actions: ReturnType<typeof useExamOverrideActions>,
 ): boolean {
-  if (rule === "forced") return actions.markBySubject(key)
-  if (rule === "dismissed") return actions.dismissBySubject(key)
-  return actions.clearBySubject(key)
+  if (rule === "forced") return actions.markBySubject(key) !== undefined
+  if (rule === "dismissed") return actions.dismissBySubject(key) !== undefined
+  return actions.clearBySubject(key) !== undefined
 }
 
 function SubjectTilePreview({
@@ -368,7 +368,7 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
             void write(async () => {
               const ok = await reset(entry.key)
               if (ok && initialExamRule !== "auto") {
-                return examActions.clearBySubject(subjectKey)
+                return examActions.clearBySubject(subjectKey) !== undefined
               }
               return ok
             }),

@@ -1,0 +1,154 @@
+import {
+  getClassMarkKey,
+  getIdOnlyMarkKey,
+} from "@timecalendar/client-core/classes"
+import type { SubjectKey } from "@timecalendar/client-core/subjects"
+
+import type { StudentEdit } from "@/db"
+import { copyPresentClass } from "@/features/event-checklists/data/timetable"
+
+import type { MarkRows, PlacedMarks } from "./match"
+import type { MarkRecord, Marks } from "./types"
+
+// The edits behind one action of the student, or behind one line of an old text. They
+// all go to the write function in one call.
+
+const isSet = (record: MarkRecord, marks: Marks): boolean =>
+  (marks.hidden !== undefined && (record.hidden ?? null) !== null) ||
+  (marks.exam !== undefined && (record.exam ?? null) !== null)
+
+const isClearing = ({ hidden, exam }: Marks): boolean => !hidden && !exam
+
+/**
+ * A change goes to every record of the class: one that kept the former value could
+ * give it back the day the school moves the class. `shown` is what the class showed,
+ * for an undo.
+ */
+function changeRecords(
+  records: readonly MarkRecord[],
+  marks: Marks,
+  shown: Pick<MarkRecord, "hidden" | "exam">,
+): StudentEdit[] {
+  if (isClearing(marks) && !records.some((record) => isSet(record, marks)))
+    return []
+  return records.map(({ key }) => ({
+    do: "change",
+    kind: "classMark",
+    record: key,
+    fields: { ...marks },
+    shown: { hidden: shown.hidden, exam: shown.exam },
+  }))
+}
+
+/**
+ * Marks the class that has this id today, or the id alone when no class has it. Null
+ * when nothing could find the mark again: an id of more than 512 bytes, or a start
+ * that cannot be read.
+ */
+function markClass(
+  { timetable, records, matched }: PlacedMarks,
+  uid: string,
+  marks: Marks,
+): StudentEdit[] | null {
+  const present = timetable.classes.get(uid)
+  const known = present && matched.marksOf(present)
+  if (known) return changeRecords(known.records, marks, known)
+
+  if (!present) {
+    const former = records.filter(({ classUid }) => classUid === uid)
+    if (former.length > 0) return changeRecords(former, marks, former[0]!)
+  }
+  if (isClearing(marks)) return []
+
+  const copy = present && copyPresentClass(timetable, uid)
+  const key = present ? getClassMarkKey(present) : getIdOnlyMarkKey(uid)
+  if (key === null || (present && !copy)) return null
+  return [
+    {
+      do: "change",
+      kind: "classMark",
+      record: key,
+      fields: { ...(copy && { class: copy }), ...marks },
+      details: { classUid: uid },
+    },
+  ]
+}
+
+/** The exam mark of an event of the student is on the event itself. */
+function markEvent(
+  { events }: MarkRows,
+  uid: string,
+  exam: Marks["exam"],
+): StudentEdit[] {
+  // Hiding is for the classes of a school: no screen offers it for an event.
+  return exam === undefined || events.get(uid) === exam
+    ? []
+    : [{ do: "change", kind: "personalEvent", record: uid, fields: { exam } }]
+}
+
+/**
+ * Marks whatever has this id: a class and an event with the same id both take the
+ * mark, as they always did. Null when it cannot be marked.
+ */
+export function markUid(
+  rows: MarkRows,
+  placed: PlacedMarks,
+  paddedUid: string,
+  marks: Marks,
+): StudentEdit[] | null {
+  const uid = paddedUid.trim()
+  if (uid === "") return []
+  const isEvent = rows.events.has(uid)
+  const onEvent = isEvent ? markEvent(rows, uid, marks.exam) : []
+  if (isEvent && !placed.timetable.classes.has(uid)) return onEvent
+  const onClass = markClass(placed, uid, marks)
+  return onClass && [...onEvent, ...onClass]
+}
+
+/** Clears marks whose class is not in the timetable, by the key of their record. */
+export function clearLostMarks(
+  { records }: PlacedMarks,
+  keys: readonly string[],
+  marks: Marks,
+): StudentEdit[] {
+  const wanted = new Set(keys)
+  return records.flatMap((record) =>
+    wanted.has(record.key) ? changeRecords([record], marks, record) : [],
+  )
+}
+
+/** The name of a subject at the school. */
+export function findTitle(
+  { timetable }: PlacedMarks,
+  key: SubjectKey,
+): string | undefined {
+  for (const { title } of timetable.classes.values())
+    if (timetable.index.keyOf(title) === key) return title.trim()
+  return undefined
+}
+
+/** Marks a whole subject. `title` is its name at the school, when it is known. */
+export function markSubject(
+  { subjects }: MarkRows,
+  key: SubjectKey,
+  marks: Marks,
+  title: string | undefined,
+): StudentEdit[] {
+  if (key === "") return []
+  const row = subjects.get(key)
+  const isUnset =
+    (marks.hidden === undefined || (row?.hidden ?? null) === null) &&
+    (marks.exam === undefined || (row?.exam ?? null) === null)
+  // A subject has one record: nothing to clear when nothing was set.
+  if (isClearing(marks) && isUnset) return []
+  // The key stands in for a name that nobody gave yet.
+  const isNamed = row !== undefined && row.rawTitle !== key
+  return [
+    {
+      do: "change",
+      kind: "subject",
+      record: key,
+      fields: { ...marks, ...(!isNamed && title && { rawTitle: title }) },
+    },
+  ]
+}

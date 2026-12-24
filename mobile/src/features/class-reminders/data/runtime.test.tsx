@@ -33,6 +33,9 @@ import {
 import { useExamEventUids } from "./sources"
 import { CLASS_REMINDER_DEFAULTS } from "./types"
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("expo-router", () => ({ useRouter: jest.fn() }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar/data", () => ({

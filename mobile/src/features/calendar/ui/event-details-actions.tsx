@@ -169,8 +169,7 @@ function useHideMenu(
 } {
   const { t } = useTranslation()
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
-  const { hideByUid, hideByName, unhideUid, unhideName, failed } =
-    useHideActions()
+  const { hideByUid, hideByName, showAgain, failed } = useHideActions()
 
   const title = event.title
   const hiddenByUid = uidHiddenEvents.includes(event.id)
@@ -195,10 +194,10 @@ function useHideMenu(
             label: t("eventDetails.unhide.action"),
             icon: { ios: "eye", android: "visibility" },
             onPress: () => {
-              const shown = [
-                hiddenByUid ? unhideUid(event.id) : true,
-                title !== undefined && hiddenByName ? unhideName(title) : true,
-              ].every(Boolean)
+              const shown = showAgain({
+                classes: hiddenByUid ? [event.id] : [],
+                subjects: hiddenByName ? [title] : [],
+              })
               if (shown) haptics.success()
               else haptics.error()
             },
@@ -216,7 +215,7 @@ function useHideMenu(
   }
   const request: SessionScopeRequest = {
     title: label,
-    // Hide-by-name matches the exact title: an untitled event has no course.
+    // Hide-by-name goes by the title: an untitled event has no course.
     sessions: title === undefined ? 1 : sessions,
     destructive: true,
     onThisSession: hideThis,

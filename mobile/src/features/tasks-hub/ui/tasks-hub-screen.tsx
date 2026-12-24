@@ -1,4 +1,3 @@
-import type { ExamOverridesSet } from "@timecalendar/client-core/exams"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
@@ -24,9 +23,9 @@ import {
 } from "@/design"
 import {
   displayEventTitle,
+  type MarkUndo,
   resolveLocale,
   useExamOverrideActions,
-  useExamOverrides,
 } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
@@ -63,7 +62,7 @@ const addIcon = { ios: "plus", android: "add" } as const
 type Undo =
   | { kind: "completed"; uuid: string }
   | { kind: "deleted" | "attached"; uuid: string; edits: TaskUndo }
-  | { kind: "exam-dismissed"; id: string; snapshot: ExamOverridesSet }
+  | { kind: "exam-dismissed"; id: string; edits: MarkUndo }
 
 export type TasksHubViewProps = {
   onClose?: (() => void) | undefined
@@ -83,7 +82,6 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const accessibilityTextSize = useIsAccessibilityTextSize()
   const hub = useTasksHub()
   const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
-  const examOverrides = useExamOverrides()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
   const [showEmptyIgnored, setShowEmptyIgnored] = useState(false)
@@ -135,19 +133,18 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   }
 
   const dismissExam = (exam: UpcomingExam) => {
-    const snapshot = examOverrides
     const { event, source, autoDetected } = exam
     const rawTitle =
       event.identity.source === "synced"
         ? (event.originalTitle ?? event.title)
         : undefined
-    const applyDismiss = (ok: boolean) => {
-      if (!ok) {
+    const applyDismiss = (edits: MarkUndo | undefined) => {
+      if (!edits) {
         haptics.error()
         return
       }
       haptics.selection()
-      setUndo({ kind: "exam-dismissed", id: event.id, snapshot })
+      setUndo({ kind: "exam-dismissed", id: event.id, edits })
     }
 
     if (source === "manual-occurrence") {
@@ -196,11 +193,11 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     const { event, source } = exam
     // Per-row restore always targets just this session (markByUid overrides a
     // subject-wide dismissal without silently clearing the subject rule).
-    const ok =
+    const saved =
       source === "dismissed-subject"
         ? examActions.markByUid(event.id)
         : examActions.clearByUid(event.id)
-    if (ok) haptics.selection()
+    if (saved) haptics.selection()
     else haptics.error()
   }
 
@@ -208,8 +205,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (undo === null) return
     haptics.selection()
     if (undo.kind === "completed") void setChecked(undo.uuid, false)
-    else if (undo.kind === "exam-dismissed")
-      examActions.restoreSnapshot(undo.snapshot)
+    else if (undo.kind === "exam-dismissed") examActions.undo(undo.edits)
     else void undoEdit(undo.edits)
     setUndo(null)
   }

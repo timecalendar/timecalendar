@@ -5,11 +5,14 @@ import {
   screen,
   within,
 } from "@testing-library/react-native"
+import { emptyExamOverrides } from "@timecalendar/client-core/exams"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Alert, Dimensions, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
 import { useSyncedEvents } from "@/features/calendar/data"
-import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
+import type { LostHide } from "@/features/class-marks/data"
+import { useHideActions, useMarkBook } from "@/features/hidden-events/data"
 import i18n from "@/i18n"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
 
@@ -17,7 +20,7 @@ import { UNDO_TIMEOUT_MS } from "./hidden-events-query"
 import { HiddenEventsScreen } from "./hidden-events-screen"
 
 // Presentational management screen (70% floor): renders through the real theme +
-// i18n trees. The hidden set, the synced-events read (uid → title/time
+// i18n trees. The hidden classes, the synced-events read (uid → title/time
 // resolution), and the hide actions are mocked so the lists + un-hide wiring +
 // the empty state are provable without an MMKV/SQLite dependency. Stack.Screen is
 // a no-op (it sets the header title outside a navigator).
@@ -44,7 +47,7 @@ jest.mock("@/hooks/use-uses-24-hour-clock", () => ({
 }))
 
 jest.mock("@/features/hidden-events/data", () => ({
-  useHiddenEvents: jest.fn(),
+  useMarkBook: jest.fn(),
   useHideActions: jest.fn(),
 }))
 
@@ -52,16 +55,46 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
-const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseHideActions = useHideActions as jest.Mock
 const mockUseSyncedEvents = useSyncedEvents as jest.Mock
 
 const hideActions = {
   hideByUid: jest.fn(),
   hideByName: jest.fn(),
-  unhideUid: jest.fn(),
-  unhideName: jest.fn(),
+  showAgain: jest.fn(),
+  undo: jest.fn(),
   failed: false,
+}
+
+/** What takes the action back; the screen only carries it. */
+const EDITS = [{ do: "delete", kind: "classMark", record: "x" }]
+
+function hide({
+  uids = [],
+  titles = [],
+  lost = [],
+}: {
+  uids?: string[]
+  titles?: string[]
+  lost?: LostHide[]
+}) {
+  jest.mocked(useMarkBook).mockReturnValue({
+    hidden: { uidHiddenEvents: uids, namedHiddenEvents: titles },
+    exams: emptyExamOverrides(),
+    hiddenSubjects: titles.map((title) => ({
+      key: normalizeSubjectKey(title),
+      title,
+    })),
+    hiddenClasses: uids.map((uid) => ({
+      uid,
+      title: "",
+      start: "",
+      end: "",
+      location: null,
+      userCalendarId: "cal-1",
+    })),
+    lostHides: lost,
+  })
 }
 
 function syncedEvent(id: string, title: string) {
@@ -82,6 +115,20 @@ function syncedEvent(id: string, title: string) {
   }
 }
 
+const LOST: LostHide[] = [
+  {
+    key: "lost-1",
+    savedClass: {
+      uid: "gone-uid",
+      title: "Chemistry",
+      start: "2026-06-16T07:00:00.000Z",
+      end: "2026-06-16T08:30:00.000Z",
+    },
+  },
+  { key: "lost-2", savedClass: null },
+  { key: "lost-3", savedClass: null },
+]
+
 afterEach(() => stackToolbarMock.reset())
 
 beforeEach(async () => {
@@ -89,13 +136,9 @@ beforeEach(async () => {
   jest.clearAllMocks()
   mockUses24HourClock.mockReturnValue(true)
   mockUseSyncedEvents.mockReturnValue([])
-  hideActions.unhideName.mockReturnValue(true)
-  hideActions.unhideUid.mockReturnValue(true)
+  hideActions.showAgain.mockReturnValue(EDITS)
   mockUseHideActions.mockReturnValue({ ...hideActions, failed: false })
-  mockUseHiddenEvents.mockReturnValue({
-    uidHiddenEvents: [],
-    namedHiddenEvents: [],
-  })
+  hide({})
 })
 
 describe("HiddenEventsScreen", () => {
@@ -105,10 +148,7 @@ describe("HiddenEventsScreen", () => {
   ])(
     "uses one measured standard list lane at %ipx",
     async (width, gutter, maxWidth) => {
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: [],
-        namedHiddenEvents: ["Algorithms"],
-      })
+      hide({ titles: ["Algorithms"] })
       const view = await render(<HiddenEventsScreen />)
       await act(() =>
         fireEvent(view.getByTestId("hidden-events-layout-owner"), "layout", {
@@ -182,10 +222,7 @@ describe("HiddenEventsScreen", () => {
 
   it("lists name-hidden titles and un-hides one from its swipe action", async () => {
     const success = jest.spyOn(haptics, "success")
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: [],
-      namedHiddenEvents: ["Algorithms"],
-    })
+    hide({ titles: ["Algorithms"] })
     await render(<HiddenEventsScreen />)
     expect(screen.getByRole("header", { name: "Hidden by name" })).toBeTruthy()
     expect(screen.getByTestId("hidden-events-name-section")).toBeTruthy()
@@ -202,7 +239,11 @@ describe("HiddenEventsScreen", () => {
         includeHiddenElements: true,
       }),
     )
-    expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
+    expect(hideActions.showAgain).toHaveBeenCalledWith({
+      subjects: ["algorithms"],
+      classes: [],
+      lost: [],
+    })
     expect(success).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId("hidden-events-undo-message")).toHaveTextContent(
       "Event un-hidden",
@@ -211,10 +252,7 @@ describe("HiddenEventsScreen", () => {
   })
 
   it("lists a resolving uid-hidden event with its title + date + time and un-hides it", async () => {
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: ["ev-1"],
-      namedHiddenEvents: [],
-    })
+    hide({ uids: ["ev-1"] })
     mockUseSyncedEvents.mockReturnValue([syncedEvent("ev-1", "Lecture")])
     await render(<HiddenEventsScreen />)
     expect(screen.getByRole("header", { name: "Hidden events" })).toBeTruthy()
@@ -231,15 +269,16 @@ describe("HiddenEventsScreen", () => {
     await fireEvent(element, "accessibilityAction", {
       nativeEvent: { actionName: "unhide" },
     })
-    expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+    expect(hideActions.showAgain).toHaveBeenCalledWith({
+      subjects: [],
+      classes: ["ev-1"],
+      lost: [],
+    })
   })
 
   it("formats the hidden event's time on a 12-hour device clock", async () => {
     mockUses24HourClock.mockReturnValue(false)
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: ["ev-1"],
-      namedHiddenEvents: [],
-    })
+    hide({ uids: ["ev-1"] })
     mockUseSyncedEvents.mockReturnValue([syncedEvent("ev-1", "Lecture")])
     await render(<HiddenEventsScreen />)
     const row = screen.getByTestId("hidden-events-uid-ev-1")
@@ -253,10 +292,7 @@ describe("HiddenEventsScreen", () => {
   // hidden occurrences of one recurring class were indistinguishable, and an
   // all-day event read "00:00 – 00:00".
   it("tells hidden occurrences apart by date and labels an all-day event", async () => {
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: ["ev-1", "ev-2", "ev-3"],
-      namedHiddenEvents: [],
-    })
+    hide({ uids: ["ev-1", "ev-2", "ev-3"] })
     mockUseSyncedEvents.mockReturnValue([
       syncedEvent("ev-1", "Lecture"),
       {
@@ -289,10 +325,7 @@ describe("HiddenEventsScreen", () => {
 
   it("adds no all-day suffix to an all-day date in French", async () => {
     await i18n.changeLanguage("fr")
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: ["ev-3"],
-      namedHiddenEvents: [],
-    })
+    hide({ uids: ["ev-3"] })
     mockUseSyncedEvents.mockReturnValue([
       {
         ...syncedEvent("ev-3", "Journée portes ouvertes"),
@@ -310,23 +343,69 @@ describe("HiddenEventsScreen", () => {
     expect(screen.queryByText(/Toute la journée/)).toBeNull()
   })
 
-  it("does NOT list a uid-hidden event that no longer resolves (Flutter parity)", async () => {
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: ["gone-uid"],
-      namedHiddenEvents: [],
-    })
+  it("lists a class that left the timetable as it was, and shows it again", async () => {
+    hide({ lost: LOST.slice(0, 1) })
     mockUseSyncedEvents.mockReturnValue([syncedEvent("ev-1", "Lecture")])
     await render(<HiddenEventsScreen />)
-    // The non-resolving uid is not shown; with nothing else hidden, the screen
-    // shows the empty state.
-    expect(screen.getByText("No hidden events")).toBeTruthy()
+    expect(
+      screen.getByRole("header", { name: "No longer in your calendar" }),
+    ).toBeTruthy()
+    const row = screen.getByTestId("hidden-events-lost-gone-uid")
+    expect(within(row).getByText("Chemistry")).toBeTruthy()
+    expect(
+      within(row).getByText("Tuesday, June 16th, 2026, 09:00 – 10:30"),
+    ).toBeTruthy()
+    // The class that is there is not hidden by it.
+    expect(screen.queryByText("Lecture")).toBeNull()
+
+    await fireEvent.press(
+      screen.getByTestId("hidden-events-lost-gone-uid-swipe-unhide", {
+        includeHiddenElements: true,
+      }),
+    )
+    expect(hideActions.showAgain).toHaveBeenCalledWith({
+      subjects: [],
+      classes: [],
+      lost: ["lost-1"],
+    })
+  })
+
+  it("counts in one row the hidden classes of which only an id is known", async () => {
+    hide({ lost: LOST })
+    await render(<HiddenEventsScreen />)
+    expect(
+      within(screen.getByTestId("hidden-events-lost-nameless")).getByText(
+        i18n.t("hiddenEvents.nameless", { count: 2 }),
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/gone-id/)).toBeNull()
+    await fireEvent.press(
+      screen.getByTestId("hidden-events-lost-nameless-swipe-unhide", {
+        includeHiddenElements: true,
+      }),
+    )
+    expect(hideActions.showAgain).toHaveBeenCalledWith({
+      subjects: [],
+      classes: [],
+      lost: ["lost-2", "lost-3"],
+    })
+  })
+
+  it.each([
+    ["en", "You can still get notifications about a hidden event."],
+    [
+      "fr",
+      "Vous pouvez encore recevoir des notifications sur un événement masqué.",
+    ],
+  ])("says that alerts can still arrive, in %s", async (language, note) => {
+    await i18n.changeLanguage(language)
+    hide({ titles: ["Algorithms"] })
+    await render(<HiddenEventsScreen />)
+    expect(screen.getByText(note)).toBeTruthy()
   })
 
   it("surfaces an accessible failure state when an un-hide write failed", async () => {
-    mockUseHiddenEvents.mockReturnValue({
-      uidHiddenEvents: [],
-      namedHiddenEvents: ["Algorithms"],
-    })
+    hide({ titles: ["Algorithms"] })
     mockUseHideActions.mockReturnValue({ ...hideActions, failed: true })
     await render(<HiddenEventsScreen />)
     expect(
@@ -339,10 +418,7 @@ describe("HiddenEventsScreen", () => {
   describe("undo, menus and search", () => {
     beforeEach(() => {
       jest.useFakeTimers()
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: ["ev-1"],
-        namedHiddenEvents: ["Algorithms"],
-      })
+      hide({ uids: ["ev-1"], titles: ["Algorithms"] })
       mockUseSyncedEvents.mockReturnValue([syncedEvent("ev-1", "Lecture")])
     })
 
@@ -350,7 +426,7 @@ describe("HiddenEventsScreen", () => {
       jest.useRealTimers()
     })
 
-    it("re-hides exactly what was restored from the undo banner", async () => {
+    it("takes back that action, and nothing else, from the undo banner", async () => {
       const selection = jest.spyOn(haptics, "selection")
       await render(<HiddenEventsScreen />)
       await fireEvent.press(
@@ -358,10 +434,8 @@ describe("HiddenEventsScreen", () => {
           includeHiddenElements: true,
         }),
       )
-      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
       await fireEvent.press(screen.getByTestId("hidden-events-undo-action"))
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
-      expect(hideActions.hideByName).not.toHaveBeenCalled()
+      expect(hideActions.undo).toHaveBeenCalledWith(EDITS)
       expect(selection).toHaveBeenCalledTimes(1)
       expect(screen.queryByTestId("hidden-events-undo")).toBeNull()
       selection.mockRestore()
@@ -380,7 +454,7 @@ describe("HiddenEventsScreen", () => {
     })
 
     it("shows no undo when the un-hide write failed", async () => {
-      hideActions.unhideName.mockReturnValue(false)
+      hideActions.showAgain.mockReturnValue(undefined)
       await render(<HiddenEventsScreen />)
       await fireEvent.press(
         screen.getByTestId("hidden-events-name-Algorithms-swipe-unhide", {
@@ -404,10 +478,15 @@ describe("HiddenEventsScreen", () => {
       ).toMatchObject({ width: "100%" })
       await fireEvent(screen.getByText("Lecture"), "longPress")
       await fireEvent.press(screen.getByTestId("menu-action-unhide"))
-      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.showAgain).toHaveBeenCalledWith({
+        subjects: [],
+        classes: ["ev-1"],
+        lost: [],
+      })
     })
 
     it("un-hides everything after confirming the header action, with one undo", async () => {
+      hide({ uids: ["ev-1"], titles: ["Algorithms"], lost: LOST })
       const alert = jest.spyOn(Alert, "alert")
       await render(<HiddenEventsScreen />)
       await fireEvent.press(
@@ -417,18 +496,24 @@ describe("HiddenEventsScreen", () => {
       )
       const [title, , buttons] = alert.mock.lastCall ?? []
       expect(title).toBe("Un-hide all events?")
-      expect(hideActions.unhideName).not.toHaveBeenCalled()
+      expect(hideActions.showAgain).not.toHaveBeenCalled()
       await act(() =>
         buttons?.find((b) => b.text === "Un-hide all")?.onPress?.(),
       )
-      expect(hideActions.unhideName).toHaveBeenCalledWith("Algorithms")
-      expect(hideActions.unhideUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.showAgain.mock.calls).toEqual([
+        [
+          {
+            subjects: ["algorithms"],
+            classes: ["ev-1"],
+            lost: ["lost-1", "lost-2", "lost-3"],
+          },
+        ],
+      ])
       expect(
         screen.getByTestId("hidden-events-undo-message"),
-      ).toHaveTextContent("2 events un-hidden")
+      ).toHaveTextContent("5 events un-hidden")
       await fireEvent.press(screen.getByTestId("hidden-events-undo-action"))
-      expect(hideActions.hideByName).toHaveBeenCalledWith("Algorithms")
-      expect(hideActions.hideByUid).toHaveBeenCalledWith("ev-1")
+      expect(hideActions.undo.mock.calls).toEqual([[EDITS]])
       alert.mockRestore()
     })
 
@@ -452,18 +537,12 @@ describe("HiddenEventsScreen", () => {
       expect(screen.getByText("No matching hidden events")).toBeTruthy()
 
       // "Un-hide all": the list empties and the SearchBar unmounts.
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: [],
-        namedHiddenEvents: [],
-      })
+      hide({})
       await view.rerender(<HiddenEventsScreen />)
       expect(screen.queryByTestId("stack-search-bar")).toBeNull()
 
       // Undo: the rows come back under a fresh, empty search field.
-      mockUseHiddenEvents.mockReturnValue({
-        uidHiddenEvents: ["ev-1"],
-        namedHiddenEvents: ["Algorithms"],
-      })
+      hide({ uids: ["ev-1"], titles: ["Algorithms"] })
       await view.rerender(<HiddenEventsScreen />)
       expect(screen.queryByText("No matching hidden events")).toBeNull()
       expect(screen.getByText("Lecture")).toBeTruthy()

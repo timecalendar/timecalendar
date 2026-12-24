@@ -1,47 +1,5 @@
 [
   {
-    "file": "src/features/hidden-events/data/store.ts",
-    "function": "writeHiddenEvents",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/features/calendar/data/exam-overrides-store.ts",
-    "function": "writeExamOverrides",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/features/developer/data/screenshot-seed.ts",
-    "function": "seedScreenshotShowcase",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/features/developer/data/screenshot-seed.ts",
-    "function": "resetScreenshotShowcase",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/features/legacy-migration/data/engine.ts",
-    "function": "applyNative",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/storage/index.ts",
-    "function": "clearBackendBoundStorage",
-    "kinds": ["classMark", "subject"],
-    "removedBy": "T10"
-  },
-  {
-    "file": "src/features/personal-events/data/repository.ts",
-    "function": "upsert",
-    "kinds": ["personalEvent"],
-    "removedBy": "T43"
-  },
-  {
     "file": "src/features/subject-customization/data/repository.ts",
     "function": "upsertSubjectOverride",
     "kinds": ["subject"],
