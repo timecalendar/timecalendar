@@ -46,7 +46,7 @@ export const legacyMigrationReportOutbox = sqliteTable(
 // FIELD STATES (cloud sync, D02). For an account, a field that was never set and
 // a field the student cleared are two different things, and a null column cannot
 // tell them apart. `field_states` holds what the columns leave out, as a JSON
-// object of field names (those of records.ts):
+// object of field names (those of record-kinds.ts):
 //  - "cleared": emptied on purpose. Counts only while the column is null.
 //  - "unset": nobody chose this value. A NOT NULL column holds a stand-in.
 // A null column without a state was never set. Null for every row of an older

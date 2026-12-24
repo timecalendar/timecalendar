@@ -17,7 +17,11 @@ import {
 // This is the ONLY place the generated CalendarForPublic DTO type touches the
 // data layer, and it lives in data/ (B-1, the data/-only-seam rule).
 
-type UserCalendarRow = typeof userCalendars.$inferSelect
+// Only what this mapper reads: the cloud sync columns belong to `@/db`.
+type UserCalendarRow = Omit<
+  typeof userCalendars.$inferSelect,
+  "subscriptionId" | "color" | "unavailableSince" | "fieldStates"
+>
 type UserCalendarInsert = typeof userCalendars.$inferInsert
 
 export interface UserCalendar {

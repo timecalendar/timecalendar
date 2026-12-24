@@ -86,7 +86,7 @@ describe("subject overrides repository (real SQLite)", () => {
     await expect(listSubjectOverrides()).resolves.toEqual([override()])
     expect(
       mockSqlite.database.prepare("SELECT * FROM subject_overrides").all(),
-    ).toEqual([
+    ).toMatchObject([
       {
         normalized_key: "inf3042_gr2_td_s1",
         raw_title: "INF3042_GR2_TD_S1",

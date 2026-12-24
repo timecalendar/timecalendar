@@ -25,7 +25,9 @@ export type Writer = Pick<
   "delete" | "insert" | "select" | "update"
 >
 
-/** A new item: a field that can be cleared may be left out. */
+/**
+ * A new item. Leave out a field that nobody filled: `null` says it was emptied.
+ */
 export type NewFields<K extends RecordKind> = {
   [
     F in keyof RecordFields[K] as null extends RecordFields[K][F] ? never : F
@@ -124,7 +126,9 @@ function findRows(tx: Writer, kind: RecordKind, id: string): Row[] {
   const rows: Row[] = tx
     .select()
     .from(table)
-    .where(eq(kind === "personalEvent" ? trimmedId(column) : column, id))
+    .where(
+      kind === "personalEvent" ? eq(trimmedId(column), id) : eq(column, id),
+    )
     .all()
   // The exact id first: a padded double is what an older version left.
   return rows.sort((a, b) => Number(b.uid === id) - Number(a.uid === id))
@@ -143,6 +147,7 @@ function diff(
   const nextStates: Record<string, FieldState> = { ...states }
   const patch: Row = {}
   const before: Fields = {}
+  const isNewItem = !row && !NATURAL_KINDS.has(kind)
 
   for (const [name, value] of Object.entries(fields)) {
     if (value === undefined) continue
@@ -151,8 +156,10 @@ function diff(
     if (value === null) {
       if (required.has(name))
         throw new TypeError(`${kind}.${name} cannot be cleared`)
-      // An empty form field that was never filled is not an edit.
-      if (known[name] === null || (byStudent && !(name in known))) continue
+      // An empty form field that was never filled is not an edit. A new item is
+      // given its nulls: an undo brings back what the student had emptied.
+      if (known[name] === null || (byStudent && !isNewItem && !(name in known)))
+        continue
     } else if (canonicalJson(value) === canonicalJson(known[name])) continue
     if (name === "class" && known.class !== undefined) continue
 

@@ -12,7 +12,11 @@ import { checklistItems, dateToIso, isoToDate } from "@/db"
 // vestigial wire-format field kept only for verbatim importer fidelity (ADR 024 /
 // decision 3 — delete is hard, deletedAt is never set or read by the app).
 
-type ChecklistItemRow = typeof checklistItems.$inferSelect
+// Only what this mapper reads: the cloud sync columns belong to `@/db`.
+type ChecklistItemRow = Omit<
+  typeof checklistItems.$inferSelect,
+  "ownerClass" | "position"
+>
 type ChecklistItemInsert = typeof checklistItems.$inferInsert
 
 export interface ChecklistItem {
