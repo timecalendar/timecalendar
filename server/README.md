@@ -218,7 +218,8 @@ address of the calendar. Do not copy the token into a ticket or a message.
 ## After restoring the database
 
 A restored copy brings back the accounts that were deleted after it was made, and it is older than the phones. Repair both **before** the
-server opens, in this order. Remove `UNUSED_LOGINS_CRON` first: step 7 says why.
+server opens, in this order. Remove `UNUSED_LOGINS_CRON` first: step 7 says why. A job that already waits in Redis then does nothing
+either.
 
 Each deletion left a small record in the deletions bucket, for 40 days. It is not the bucket of the backups, and it has its own key.
 
@@ -257,8 +258,11 @@ Each deletion left a small record in the deletions bucket, for 40 days. It is no
    ```
 
    An account started after the copy was made is missing in it, but its login is still there. The job of unused logins would erase it before
-   the student comes back. Leave `UNUSED_LOGINS_CRON` out when the server opens, and count again each month. Put it back when the count is 0,
-   or at least 90 days after the restore, when it did not fall in the last 30 days. The summer does not count.
+   the student comes back, 30 days after the login was created. So read "Logins without an account", which counts the recent ones too, and
+   not the line below it, which counts only those the job would erase now.
+
+   Leave `UNUSED_LOGINS_CRON` out when the server opens, and count again each month. Put it back when "Logins without an account" is 0, or
+   at least 90 days after the restore, when the line below it did not fall in the last 30 days. The summer does not count.
 
 8. Start the server.
 

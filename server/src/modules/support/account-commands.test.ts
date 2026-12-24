@@ -185,17 +185,20 @@ describe("the commands of support for one account", () => {
     expect(await test.accounts()).toHaveLength(1)
   })
 
-  it("counts the logins that the cleaning would erase, and erases none", async () => {
+  it("counts every login without an account, a recent one too, and erases none", async () => {
     await test.addStudent()
     const old = subDays(new Date(), 45)
     outside.addLogin({ createdAt: old })
-    outside.addLogin({ createdAt: subDays(new Date(), 5) })
+    const recent = subDays(new Date(), 1)
+    outside.addLogin({ createdAt: recent })
     const { code, output } = await test.run(["unused-logins"])
     expect(code).toBe(0)
     expect(output).toContain("Logins: 3")
     expect(output).toContain("Accounts: 1")
-    expect(output).toContain("without an account: 1")
+    expect(output).toContain("Logins without an account: 2")
+    expect(output).toContain("which the job would erase now: 1")
     expect(output).toContain(old.toISOString().slice(0, 10))
+    expect(output).toContain(recent.toISOString().slice(0, 10))
     expect(outside.logins.size).toBe(3)
   })
 

@@ -58,7 +58,10 @@ export class UnusedLoginsService {
     }
   }
 
-  /** What a run would erase, the oldest first. For support: it only reads. */
+  /**
+   * The logins without an account, and those a run would erase, the oldest
+   * first. For support: it only reads.
+   */
   async findUnused(issuer: string, now = new Date()) {
     const { keptLogins } = this.settings
     if (!keptLogins)
@@ -69,11 +72,14 @@ export class UnusedLoginsService {
     const { open, closed } = await this.repository.findKnownSubjects(issuer)
     const known = new Set([...keptLogins, ...open, ...closed])
     const before = subDays(now, RETENTION_UNUSED_LOGINS_DAYS)
-    const unused = all
-      .filter(
-        ({ subject, createdAt }) => createdAt <= before && !known.has(subject),
-      )
+    const withoutAccount = all
+      .filter(({ subject }) => !known.has(subject))
       .sort((one, other) => +one.createdAt - +other.createdAt)
-    return { unused, logins: all.length, accounts: open.length }
+    return {
+      withoutAccount,
+      unused: withoutAccount.filter(({ createdAt }) => createdAt <= before),
+      logins: all.length,
+      accounts: open.length,
+    }
   }
 }

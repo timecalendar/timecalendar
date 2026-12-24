@@ -104,6 +104,9 @@ monthly one can be two months late. Each counts first, writes the count in the l
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.
 
+While its cron is empty, a job that erases does nothing, even one that already waited in Redis: `runWhileScheduled()`. It is the same for
+the cleanup of the sync and for the retention of the data.
+
 Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of its login server.
 
 ## Support
@@ -122,7 +125,7 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `bring-back`      | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`       | Writes everything we hold about an account in a new JSON file, for the person                              |
 | `new-epoch`       | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
-| `unused-logins`   | Counts the logins that the job `unused_logins` would erase, and erases none                                |
+| `unused-logins`   | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
 
 - **A command that changes something** first says what it would do and changes nothing. It does it with `--confirm` and the id of the
   account. `new-epoch` gives a sentence to type back, good for a day: the same sentence again never does an account twice.
