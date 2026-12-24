@@ -3,6 +3,7 @@ import Container from "@mui/material/Container"
 import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -20,8 +21,15 @@ const linkSx = {
   "&:hover": { color: "accent.fg" },
 } as const
 
+export type OpenSourceSectionUIProps = {
+  /** Whether the text mentions the optional account. */
+  withAccount?: boolean
+}
+
 /** Plain-scale privacy and open-source summary band. */
-export function OpenSourceSectionUI() {
+export function OpenSourceSectionUI({
+  withAccount = accountTextsArePublic(),
+}: OpenSourceSectionUIProps) {
   const { t } = useTranslation("home")
   const privacyId = useId()
 
@@ -39,7 +47,7 @@ export function OpenSourceSectionUI() {
             component="h2"
             sx={{ fontSize: { xs: "1.5rem", md: "1.85rem" } }}
           >
-            {t("privacy.title")}
+            {t(withAccount ? "privacy.titleWithAccount" : "privacy.title")}
           </Typography>
           <Typography
             sx={{
@@ -48,7 +56,7 @@ export function OpenSourceSectionUI() {
               lineHeight: 1.65,
             }}
           >
-            {t("privacy.body")}
+            {t(withAccount ? "privacy.bodyWithAccount" : "privacy.body")}
           </Typography>
           <Stack
             direction="row"

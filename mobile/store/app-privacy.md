@@ -1,6 +1,6 @@
 # App Store privacy label
 
-Answers for App Store Connect → App Privacy, written from the code of TimeCalendar 4, the iOS privacy manifest (`IOS_PRIVACY_MANIFESTS` in `app.config.ts`) and the privacy policy (https://timecalendar.app/privacy-policy/en). `store.test.ts` checks that the headings and the `Purposes:` lines below match the manifest's `NSPrivacyCollectedDataTypes` exactly.
+Answers for App Store Connect → App Privacy, written from the code of TimeCalendar 4, the iOS privacy manifest (`iosPrivacyManifests(false)` in `app.config.ts`) and the privacy policy (https://timecalendar.app/privacy-policy/en). `store.test.ts` checks that the headings and the `Purposes:` lines below match the manifest's `NSPrivacyCollectedDataTypes` exactly.
 
 - Do you or your third-party partners collect data from this app: Yes.
 - Data used to track you: No. There is no account, no advertising SDK, no third-party usage analytics SDK, and no App Tracking Transparency prompt. The manifest says `NSPrivacyTracking: false`.

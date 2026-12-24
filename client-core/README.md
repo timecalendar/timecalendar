@@ -13,6 +13,9 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 | `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
 | `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
 
+`@timecalendar/client-core/published-texts` holds no rule: it is the one date that
+makes the public texts about the account appear.
+
 `web/` and `mobile/` use it. The form of an event is the one rule that the phone
 still has twice: here, and in `mobile/src/features/personal-events/`.
 

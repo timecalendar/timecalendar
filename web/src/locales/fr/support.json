@@ -22,6 +22,18 @@
       "id": "qr-code",
       "title": "Le scan du QR code ne fonctionne pas"
     },
+    "lostNotes": {
+      "id": "notes-perdues",
+      "title": "Je ne retrouve pas mes notes ou mes tâches"
+    },
+    "signIn": {
+      "id": "connexion",
+      "title": "Je n’arrive pas à me connecter à mon compte"
+    },
+    "deletion": {
+      "id": "supprimer",
+      "title": "Supprimer mon compte ou mes données"
+    },
     "version4": {
       "id": "version-4",
       "title": "Passer de la version 3 à la version 4"
@@ -37,6 +49,7 @@
   },
   "import": {
     "intro": "TimeCalendar ne demande ni compte ni mot de passe. Au premier lancement, l’application vous guide jusqu’à votre emploi du temps.",
+    "introWithAccount": "TimeCalendar fonctionne sans compte ni mot de passe. Au premier lancement, l’application vous guide jusqu’à votre emploi du temps.",
     "listed": {
       "title": "Votre établissement est dans la liste",
       "steps": {
@@ -75,6 +88,36 @@
   },
   "qrCode": {
     "body": "La caméra sert uniquement à lire le QR code d’un calendrier : l’image n’est ni enregistrée ni envoyée. Si l’accès à la caméra a été refusé, l’écran de scan propose d’ouvrir les réglages de l’appareil pour l’autoriser. Vous pouvez aussi toujours coller le lien iCal à la place."
+  },
+  "lostNotes": {
+    "intro": "Sans compte, vos notes, vos tâches et vos événements personnels sont enregistrés uniquement sur l’appareil où vous les avez écrits. Désinstaller l’application, ou vider les données du site dans votre navigateur, les efface. Nous n’en avons pas de copie. Avec un compte, vérifiez ces points :",
+    "items": {
+      "sameAccount": "Sur chaque appareil, ouvrez <app>Réglages → Compte et synchronisation</app> et comparez la méthode et l’adresse. Une autre méthode de connexion peut ouvrir un autre compte.",
+      "waiting": "Le même écran indique les modifications en attente d’envoi. Elles partent quand l’appareil est connecté à Internet. S’il affiche <app>Synchronisation en pause</app>, touchez <app>Se reconnecter</app>.",
+      "withoutClass": "Une tâche dont le cours a disparu se trouve à la fin de la liste des tâches, dans <app>Tâches sans cours</app>.",
+      "setAside": "Vous avez choisi <app>Ne pas ajouter</app> en vous connectant ? Les données de l’appareil y sont mises de côté pendant 30 jours. L’écran de déconnexion propose de les remettre.",
+      "deleted": "Un élément a été supprimé par erreur depuis moins de 30 jours ? Écrivez à <contact/> : nous pouvons encore le rétablir dans votre compte."
+    }
+  },
+  "signIn": {
+    "intro": "TimeCalendar fonctionne entièrement sans compte, même quand la connexion n’aboutit pas.",
+    "items": {
+      "notSchool": "Le compte TimeCalendar n’est pas celui de votre établissement : ses identifiants ne fonctionnent pas ici.",
+      "sameButton": "Utilisez le même bouton que la première fois : Apple, Google ou adresse e-mail.",
+      "forgotten": "Mot de passe oublié ? Sur la page de connexion, touchez <app>Mot de passe oublié ?</app>. Rien reçu ? Regardez dans les indésirables.",
+      "clock": "Vérifiez la date et l’heure de votre appareil.",
+      "lostPhone": "Téléphone perdu ou volé ? Depuis un autre appareil, ouvrez <app>Réglages → Compte et synchronisation</app> et touchez <app>Déconnecter mes autres appareils</app>."
+    },
+    "help": "Toujours bloqué ? Écrivez à <contact/> en indiquant l’adresse e-mail du compte, jamais votre mot de passe."
+  },
+  "deletion": {
+    "items": {
+      "inApp": "<strong>Dans l’application</strong> : ouvrez <app>Réglages → Compte et synchronisation</app>, puis touchez <app>Supprimer mon compte</app>.",
+      "website": "<strong>Sans l’application</strong> : ouvrez <deletion>timecalendar.app/account-deletion</deletion>.",
+      "cannotSignIn": "<strong>Si vous ne pouvez plus vous connecter</strong> : écrivez à <contact/> en indiquant l’adresse e-mail du compte.",
+      "noAccount": "<strong>Sans compte</strong> : désinstallez l’application pour effacer ce qu’elle garde. Pour effacer aussi notre copie d’un calendrier, écrivez-nous depuis <app>Réglages → Retours et suggestions</app>, avant de le supprimer : le formulaire joint l’identifiant du calendrier."
+    },
+    "effect": "Le compte et tout ce qu’il contient sont effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie."
   },
   "version4": {
     "intro": "TimeCalendar 4 est une réécriture complète de l’application. La mise à jour se fait depuis l’App Store ou Google Play, comme d’habitude.",

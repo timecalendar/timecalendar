@@ -1,0 +1,344 @@
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
+import { describe, expect, it } from "vitest"
+import en from "@/locales/en/privacyPolicy.json"
+import fr from "@/locales/fr/privacyPolicy.json"
+
+// Every period of the privacy policy, against what decides it: a constant of
+// the server when it exists, and the decision (D10, D04, D07 or D08) in all
+// cases. A period whose ticket is not merged waits for its constant, and the
+// date of the texts cannot be set while one waits.
+// docs/projects/cloud-sync/published-texts.md explains each source.
+
+const repository = join(import.meta.dirname, "../../../..")
+const read = (path: string) => readFileSync(join(repository, path), "utf8")
+
+const serverConstants = read("server/src/config/constants.ts")
+const DECISIONS = "docs/projects/cloud-sync/decisions"
+
+const UNITS = {
+  hour: { hours: 1, fr: ["heure", "heures"], en: ["hour", "hours"] },
+  day: { hours: 24, fr: ["jour", "jours"], en: ["day", "days"] },
+  month: { hours: null, fr: ["mois", "mois"], en: ["month", "months"] },
+  year: { hours: 365 * 24, fr: ["an", "ans"], en: ["year", "years"] },
+} as const
+
+type Unit = keyof typeof UNITS
+type Item = keyof typeof fr.retention.items
+
+type Source =
+  /** Compared today with a constant of `server/src/config/constants.ts`. */
+  | { constant: string }
+  /**
+   * The constant does not exist yet: this ticket brings it. When it is merged,
+   * replace `waitsFor` by `constant`.
+   */
+  | { waitsFor: string; decision: string; written: string }
+  /** Decided outside this repository: nothing here can be compared. */
+  | { outside: string; decision?: string; written?: string }
+
+type Period = { items: Item[]; amount: number; unit: Unit; source: Source }
+
+const D04 = `${DECISIONS}/D04-joining-and-leaving.md`
+const D07 = `${DECISIONS}/D07-identity.md`
+const D08 = `${DECISIONS}/D08-web-session-and-storage.md`
+const D10 = `${DECISIONS}/D10-privacy-deletion-retention.md`
+
+const calendars: Item[] = ["identifiers", "identifiersWithAccount"]
+
+const PERIODS: Period[] = [
+  {
+    items: calendars,
+    amount: 1,
+    unit: "year",
+    source: { constant: "RETENTION_INACTIVE_CALENDARS_DAYS" },
+  },
+  {
+    items: calendars,
+    amount: 1,
+    unit: "year",
+    source: { constant: "RETENTION_CALENDAR_LOGS_DAYS" },
+  },
+  {
+    items: calendars,
+    amount: 90,
+    unit: "day",
+    source: { constant: "RETENTION_CALENDAR_FAILURES_DAYS" },
+  },
+  {
+    items: calendars,
+    amount: 90,
+    unit: "day",
+    source: { constant: "RETENTION_STALE_NOTIFICATION_SUBSCRIPTIONS_DAYS" },
+  },
+  {
+    items: calendars,
+    amount: 180,
+    unit: "day",
+    source: { constant: "RETENTION_MIGRATION_REPORTS_DAYS" },
+  },
+  {
+    items: ["identifiersWithAccount"],
+    amount: 1,
+    unit: "day",
+    source: { constant: "RETENTION_REVOKED_FCM_TOKENS_DAYS" },
+  },
+  {
+    items: ["crashReports"],
+    amount: 90,
+    unit: "day",
+    source: { outside: "Firebase Crashlytics" },
+  },
+  {
+    items: ["logs"],
+    amount: 15,
+    unit: "day",
+    source: {
+      outside: "platform repository",
+      decision: D10,
+      written: "| Logs | 15 days",
+    },
+  },
+  {
+    items: ["account"],
+    amount: 24,
+    unit: "month",
+    source: {
+      waitsFor: "T17",
+      decision: D10,
+      written: "24 months after the last use",
+    },
+  },
+  {
+    items: ["account"],
+    amount: 30,
+    unit: "day",
+    source: {
+      waitsFor: "T17",
+      decision: D10,
+      written: "with an email 30 days before",
+    },
+  },
+  {
+    items: ["deletedItems"],
+    amount: 30,
+    unit: "day",
+    source: {
+      waitsFor: "T20",
+      decision: D10,
+      written: "| Text of a deleted item | 30 days",
+    },
+  },
+  {
+    items: ["acceptedChanges"],
+    amount: 180,
+    unit: "day",
+    source: {
+      waitsFor: "T20",
+      decision: D10,
+      written: "| Memory of accepted requests | 180 days",
+    },
+  },
+  {
+    items: ["backups"],
+    amount: 30,
+    unit: "day",
+    source: {
+      outside: "platform repository (T37)",
+      decision: D10,
+      written: "| Encrypted backups | 30 days",
+    },
+  },
+  {
+    items: ["deletionProof"],
+    amount: 40,
+    unit: "day",
+    source: {
+      outside: "platform repository (T37)",
+      decision: D10,
+      written: "in the backup storage | 40 days",
+    },
+  },
+  {
+    items: ["closedAccount"],
+    amount: 400,
+    unit: "day",
+    source: {
+      waitsFor: "T17",
+      decision: D10,
+      written: "and the date | 400 days",
+    },
+  },
+  {
+    items: ["closedAccount"],
+    amount: 1,
+    unit: "day",
+    source: {
+      waitsFor: "T17",
+      decision: D10,
+      written: "A day after the Keycloak user is gone",
+    },
+  },
+  {
+    items: ["unusedSignIn"],
+    amount: 30,
+    unit: "day",
+    source: {
+      waitsFor: "T17",
+      decision: D04,
+      written: "confirmed is erased from Keycloak after 30 days",
+    },
+  },
+  {
+    items: ["setAside"],
+    amount: 30,
+    unit: "day",
+    source: {
+      waitsFor: "T28",
+      decision: D04,
+      written: "device's data on that device, for 30 days",
+    },
+  },
+  {
+    items: ["sessions"],
+    amount: 400,
+    unit: "day",
+    source: {
+      outside: "platform repository (T39)",
+      decision: D07,
+      written: "Ends after **400 days**",
+    },
+  },
+  {
+    items: ["sessions"],
+    amount: 30,
+    unit: "day",
+    source: {
+      outside: "platform repository (T39)",
+      decision: D08,
+      written: "| Session | 30 days without use",
+    },
+  },
+  {
+    items: ["sessions"],
+    amount: 12,
+    unit: "hour",
+    source: {
+      waitsFor: "T34",
+      decision: D08,
+      written: "**12 hours at most, enforced by the server**",
+    },
+  },
+]
+
+const catalogs = { fr, en }
+
+const phrase = ({ amount, unit }: Period, lang: "fr" | "en") =>
+  `${amount} ${UNITS[unit][lang][amount === 1 ? 0 : 1]}`
+
+/** Every "30 jours" or "30 days" a text says. */
+const periodsIn = (text: string, lang: "fr" | "en") => {
+  const units = Object.values(UNITS).flatMap((unit) => [...unit[lang]])
+  const pattern = new RegExp(`\\d+ (?:${units.join("|")})(?!\\p{L})`, "gu")
+  return [...text.matchAll(pattern)].map(([found]) => found)
+}
+
+/** The default of `export const NAME = parsePositiveInt(env.NAME, 365)`. */
+const serverConstant = (name: string) => {
+  const value = serverConstants.match(
+    new RegExp(
+      `export const ${name} = parsePositiveInt\\(\\s*env\\.${name},\\s*(\\d+),?\\s*\\)`,
+    ),
+  )?.[1]
+  return value === undefined ? undefined : Number(value)
+}
+
+const title = (period: Period) =>
+  `${period.items.join(" and ")}: ${phrase(period, "en")}`
+
+const compared = PERIODS.flatMap((period) =>
+  "constant" in period.source
+    ? [{ period, constant: period.source.constant }]
+    : [],
+)
+const decided = PERIODS.flatMap((period) =>
+  "decision" in period.source && period.source.decision
+    ? [{ period, source: period.source }]
+    : [],
+)
+const waiting = PERIODS.flatMap((period) =>
+  "waitsFor" in period.source
+    ? [`${title(period)}, waits for ${period.source.waitsFor}`]
+    : [],
+)
+
+describe("the retention periods of the privacy policy", () => {
+  it.each(compared.map((entry) => [entry.constant, entry] as const))(
+    "equal the server's %s",
+    (name, { period }) => {
+      const { hours } = UNITS[period.unit]
+      expect(hours).not.toBeNull()
+      expect(serverConstant(name)).toBe((period.amount * (hours ?? 0)) / 24)
+    },
+  )
+
+  it.each(decided.map((entry) => [title(entry.period), entry] as const))(
+    "equal the decision, %s",
+    (_, { source }) => {
+      expect(read(source.decision ?? "").replace(/\s+/g, " ")).toContain(
+        source.written,
+      )
+    },
+  )
+
+  it.each(["fr", "en"] as const)(
+    "are the ones the %s text says, no more and no less",
+    (lang) => {
+      for (const [item, text] of Object.entries(
+        catalogs[lang].retention.items,
+      )) {
+        const expected = PERIODS.filter((period) =>
+          period.items.includes(item as Item),
+        ).map((period) => phrase(period, lang))
+        expect(
+          { item, periods: [...new Set(periodsIn(text, lang))].sort() },
+          "add a period of the text to PERIODS, with its source",
+        ).toEqual({ item, periods: [...new Set(expected)].sort() })
+      }
+    },
+  )
+
+  it("cover every retention constant of the server", () => {
+    // T17 and T20 add theirs: each new one is compared here from its first day.
+    const declared = [
+      ...serverConstants.matchAll(/^export const (RETENTION_\w+)/gm),
+    ].map(([, name]) => name)
+    expect(
+      new Set(declared),
+      "replace `waitsFor` by `constant` in PERIODS",
+    ).toEqual(new Set(compared.map(({ constant }) => constant)))
+  })
+
+  it("repeat the period of the backups in the text about deletion", () => {
+    const [backups] = PERIODS.filter(({ items }) => items.includes("backups"))
+    for (const lang of ["fr", "en"] as const)
+      expect(periodsIn(catalogs[lang].account.deletion.body, lang)).toEqual([
+        backups && phrase(backups, lang),
+      ])
+  })
+})
+
+describe("the date that makes the texts about the account public", () => {
+  it("stays empty while a period waits for its constant or the deletion page is missing", () => {
+    const missing = [
+      ...waiting,
+      ...(["account-deletion.tsx", "account-deletion/index.tsx"].some((file) =>
+        existsSync(join(repository, "web/src/app", file)),
+      )
+        ? []
+        : ["the page /account-deletion, waits for T34"]),
+    ]
+    expect(accountTextsArePublic() ? missing : []).toEqual([])
+  })
+})

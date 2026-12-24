@@ -22,6 +22,18 @@
       "id": "qr-code",
       "title": "QR code scanning doesn’t work"
     },
+    "lostNotes": {
+      "id": "lost-notes",
+      "title": "I can’t find my notes or tasks"
+    },
+    "signIn": {
+      "id": "sign-in",
+      "title": "I can’t sign in to my account"
+    },
+    "deletion": {
+      "id": "deletion",
+      "title": "Delete my account or my data"
+    },
     "version4": {
       "id": "version-4",
       "title": "Upgrading from version 3 to version 4"
@@ -37,6 +49,7 @@
   },
   "import": {
     "intro": "TimeCalendar needs no account and no password. On first launch, the app walks you to your timetable.",
+    "introWithAccount": "TimeCalendar works without an account or a password. On first launch, the app walks you to your timetable.",
     "listed": {
       "title": "Your school is listed",
       "steps": {
@@ -75,6 +88,36 @@
   },
   "qrCode": {
     "body": "The camera is only used to read a calendar’s QR code: the image is neither saved nor sent. If camera access was denied, the scan screen offers to open the device settings to allow it. You can always paste the iCal link instead."
+  },
+  "lostNotes": {
+    "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy. With an account, check these points:",
+    "items": {
+      "sameAccount": "On each device, open <app>Settings → Account and sync</app> and compare the method and the address. Another sign-in method may open another account.",
+      "waiting": "The same screen shows the changes waiting to be sent. They leave when the device is online. If it shows <app>Sync paused</app>, tap <app>Sign in again</app>.",
+      "withoutClass": "A task whose class is gone is at the end of the task list, under <app>Tasks without a class</app>.",
+      "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. The sign-out screen offers to put it back.",
+      "deleted": "An item was deleted by mistake less than 30 days ago? Write to <contact/>: we can still bring it back in your account."
+    }
+  },
+  "signIn": {
+    "intro": "TimeCalendar works fully without an account, even when sign-in does not finish.",
+    "items": {
+      "notSchool": "A TimeCalendar account is not your school account: your school login does not work here.",
+      "sameButton": "Use the same button as the first time: Apple, Google or email address.",
+      "forgotten": "Forgot your password? On the sign-in page, tap <app>Forgot password?</app>. Nothing yet? Check your spam folder.",
+      "clock": "Check your device’s date and time.",
+      "lostPhone": "Phone lost or stolen? From another device, open <app>Settings → Account and sync</app> and tap <app>Sign out my other devices</app>."
+    },
+    "help": "Still stuck? Write to <contact/> with the account’s email address, never your password."
+  },
+  "deletion": {
+    "items": {
+      "inApp": "<strong>In the app</strong>: open <app>Settings → Account and sync</app>, then tap <app>Delete my account</app>.",
+      "website": "<strong>Without the app</strong>: open <deletion>timecalendar.app/account-deletion</deletion>.",
+      "cannotSignIn": "<strong>If you can no longer sign in</strong>: write to <contact/> with the account’s email address.",
+      "noAccount": "<strong>Without an account</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, write to us from <app>Settings → Feedback</app> before removing it: the form attaches the calendar’s identifier."
+    },
+    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy."
   },
   "version4": {
     "intro": "TimeCalendar 4 is a complete rewrite of the app. You update it from the App Store or Google Play as usual.",
