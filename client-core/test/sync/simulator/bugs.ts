@@ -744,11 +744,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "an edit sent again after a merge does not name the creation",
     research: [],
     patches: [
-      [
-        `${ENGINE}/calendars.ts`,
-        "replaces: finished.map(({ id }) => id)",
-        "replaces: []",
-      ],
+      [`${ENGINE}/calendars.ts`, "finished.map(({ id }) => id),", "[],"],
     ],
   },
   {
@@ -758,8 +754,20 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (value !== undefined && !isTaken(field)) move(row, field, value)",
+        "if (value !== undefined) move(row, field, value)",
         "",
+      ],
+    ],
+  },
+  {
+    name: "earlierOfTwo",
+    what: "of two edits on two copies of a calendar, a merge keeps the earlier one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "if (waiting.some((one) => timeOf(one) >= timeOf(row))) return",
+        "if (waiting.length > 0) return",
       ],
     ],
   },

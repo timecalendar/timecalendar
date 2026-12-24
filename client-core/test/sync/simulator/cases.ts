@@ -3770,6 +3770,50 @@ const COPIED_PHONE: readonly Case[] = [
   ),
 ]
 
+/**
+ * A phone was damaged and its student added the calendar again, so it shows two
+ * copies. The account has merged them, and the answer that says so is lost.
+ */
+const twoCopies = (...edits: readonly Action[]): Script =>
+  script([CALENDAR], 1, [
+    { a: "wipe", d: 1 },
+    step(1),
+    add(1),
+    {
+      a: "sync",
+      d: 1,
+      fates: ["ok", "loseAnswer", "loseAnswer", "loseAnswer"],
+    },
+    ...edits,
+  ])
+/** The first copy is the one that was added again, the other one stays. */
+const rename = (copy: "again" | "stays", value: string): Action => ({
+  ...type(1, value),
+  n: copy === "again" ? 0 : 1,
+})
+const COPIED_CALENDAR: readonly Case[] = [
+  define(
+    "two copies: both are renamed, the one that stays first",
+    twoCopies(rename("stays", "first name"), rename("again", "last name")),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+  define(
+    "two copies: both are renamed, the one that stays last",
+    twoCopies(rename("again", "first name"), rename("stays", "last name")),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+  define(
+    "two copies: both are renamed, and another phone renames the calendar in between",
+    twoCopies(
+      rename("stays", "first name"),
+      type(0, "name in between"),
+      sync(0),
+      rename("again", "last name"),
+    ),
+    { check: holds("calendar", { name: "last name" }) },
+  ),
+]
+
 /** Every script written by hand, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
@@ -3781,4 +3825,5 @@ export const CASES: readonly Case[] = [
   ...ADDED_AGAIN,
   ...REVIEWED,
   ...COPIED_PHONE,
+  ...COPIED_CALENDAR,
 ]

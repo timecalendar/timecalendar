@@ -1,7 +1,13 @@
 import type { Fields, QueueRow } from "../contract"
 import type { Draft } from "./draft"
 import { getDerivedId } from "./derivedIds"
-import { isDeleting, isOnlyHere, keyOf } from "./rows"
+import {
+  getReplaced,
+  isDeleting,
+  isOnlyHere,
+  joinReplaced,
+  keyOf,
+} from "./rows"
 
 type Context = {
   readonly draft: Draft
@@ -9,6 +15,9 @@ type Context = {
   /** The live items of the page, by key. */
   readonly comes: ReadonlySet<string>
 }
+
+/** A repair has no time: it is before everything that a student typed. */
+const timeOf = ({ at }: QueueRow): number => (at === null ? 0 : Date.parse(at))
 
 const calendarRef = (record: string) => ({ kind: "calendar", record })
 
@@ -34,17 +43,26 @@ export function mergeCalendar(
   const isRemoved = draft.rowsOf(ref).some(isDeleting)
   if (isRemoved) draft.remove(ref)
 
-  const isTaken = (field: string) =>
-    draft
-      .rowsOf(ref)
-      .some((row) => isOnlyHere(row) && row.fields.includes(field))
   const move = (row: QueueRow, field: string, value: Fields[string]) => {
+    const waiting = draft
+      .rowsOf(ref)
+      .filter((one) => isOnlyHere(one) && one.fields.includes(field))
+    // The student changed both calendars: the later change stays.
+    if (waiting.some((one) => timeOf(one) >= timeOf(row))) return
+    // A creation or a repair has other fields too, and reads this new value.
+    const replaced = waiting.filter(
+      ({ action, at }) => action === "set" && at !== null,
+    )
+    draft.unqueue(replaced)
     draft.putFields(ref, { [field]: value })
     draft.enqueue({
       ...row,
       record: into,
       id: getDerivedId("moved", row.id, into),
-      replaces: finished.map(({ id }) => id),
+      replaces: joinReplaced([
+        finished.map(({ id }) => id),
+        getReplaced(replaced),
+      ]),
     })
   }
   for (const row of rows) {
@@ -53,7 +71,7 @@ export function mergeCalendar(
     const [field = ""] = row.fields
     const value = values[field]
     if (isRemoved || row.action !== "set" || !isOnlyHere(row)) continue
-    if (value !== undefined && !isTaken(field)) move(row, field, value)
+    if (value !== undefined) move(row, field, value)
   }
   // This device lost the one that stays, or has not read it yet. The values here
   // are those of the copy: sent as a repair, they replace nothing, and the
