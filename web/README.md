@@ -181,6 +181,8 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   of the screens and an item of the account. A field that no screen knows goes
   through unchanged. The account only knows a cleared field: an undo that takes a
   field away sends it as cleared.
+- In an account, the name of a calendar is the student's own and stays in the
+  account: neither adding nor renaming sends it to the calendar that others share.
 - A calendar that is added again in the place of a missing one is sent as a
   creation once more, the only change that carries a link. In an account it has
   no undo: the old calendar no longer exists. When the account puts another
