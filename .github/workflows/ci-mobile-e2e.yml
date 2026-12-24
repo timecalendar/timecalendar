@@ -254,12 +254,35 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.target_sha }}
 
-      # JDK for Maestro (JVM-based).
-      - name: Set up Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
+      # JDK for Maestro (JVM-based). GitHub's macOS arm64 image already holds a
+      # Java 17, so nothing is downloaded: setup-java does not find that copy and
+      # asks api.adoptium.net, which refused every request from 2026-12-24.
+      # No fallback: the image's default Java is another version.
+      - name: Use the Java 17 of the macOS image
+        run: |
+          set -euo pipefail
+          java_home="${JAVA_HOME_17_arm64:-}"
+          [ -n "$java_home" ] || {
+            echo '::error::JAVA_HOME_17_arm64 is empty: this macOS image has no Java 17' >&2
+            exit 1
+          }
+          [ -x "$java_home/bin/java" ] || {
+            echo "::error::JAVA_HOME_17_arm64 has no bin/java: $java_home" >&2
+            exit 1
+          }
+          java_version="$("$java_home/bin/java" -version 2>&1)" || {
+            echo "::error::The Java of the macOS image does not start: $java_version" >&2
+            exit 1
+          }
+          java_17='version "17[."]'
+          [[ "$java_version" =~ $java_17 ]] || {
+            echo "::error::Expected Java 17 in $java_home, found: $java_version" >&2
+            exit 1
+          }
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+          echo "$java_home/bin" >> "$GITHUB_PATH"
+          echo "Java path: $java_home"
+          echo "$java_version"
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
