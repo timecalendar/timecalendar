@@ -51,8 +51,7 @@ const groupOfEvent = (
   event: WorkspaceEvent,
   tasks: readonly Task[],
 ): TaskGroup => ({
-  // Two classes can have one id and one start.
-  key: `${event.key} ${event.originalTitle ?? event.title}`,
+  key: event.key,
   title: event.title,
   start: event.start,
   end: event.end,

@@ -158,6 +158,20 @@ export class AccountDeletionRepository {
     )
   }
 
+  /**
+   * The 30 days of every account start again with a new email. After a pause, or
+   * after a restore of the database, a warning proves nothing: the student may
+   * have come back since, and nothing kept it.
+   */
+  async forgetWarnings(): Promise<number> {
+    const { affected } = await this.dataSource.manager.update(
+      Account,
+      { unusedWarningSentAt: Not(IsNull()) },
+      { unusedWarningSentAt: null },
+    )
+    return affected ?? 0
+  }
+
   /** The logins of this issuer that have an account, and that had one. */
   async findKnownSubjects(
     issuer: string,

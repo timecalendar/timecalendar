@@ -75,6 +75,10 @@ const rows = () => db.select().from(userCalendars).all()
 const subscriptions = () => rows().map(({ subscriptionId }) => subscriptionId)
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
 
+/** The calendars without their subscriptions, which are random. */
+const held = async () =>
+  (await findAll()).map(({ subscriptionId: _, ...calendar }) => calendar)
+
 const seedClass = (uid: string, userCalendarId: string) =>
   db
     .insert(calendarEvents)
@@ -104,7 +108,7 @@ const classes = () =>
 describe("user-calendars repository", () => {
   it("findAll, getById and getByToken read calendars back as they were", async () => {
     seed()
-    expect(await findAll()).toEqual([calendar, second])
+    expect(await held()).toEqual([calendar, second])
     expect(await getById("cal-2")).toEqual(second)
     expect(await getByToken("tok-1")).toEqual(calendar)
     expect(await getById("missing")).toBeUndefined()
@@ -113,7 +117,7 @@ describe("user-calendars repository", () => {
 
   it("upsert stores a new calendar, with its dates as ISO text", async () => {
     await upsert(calendar)
-    expect(await findAll()).toEqual([calendar])
+    expect(await held()).toEqual([calendar])
     expect(db.select().from(userCalendars).get()).toMatchObject({
       id: "cal-1",
       lastUpdatedAt: "2026-06-14T09:00:00.000Z",
@@ -123,7 +127,7 @@ describe("user-calendars repository", () => {
   it("upsert replaces the calendar that has the same id", async () => {
     seed()
     await upsert({ ...calendar, name: "Renamed" })
-    expect(await findAll()).toEqual([{ ...calendar, name: "Renamed" }, second])
+    expect(await held()).toEqual([{ ...calendar, name: "Renamed" }, second])
   })
 
   it("remove deletes the calendar and its synced classes only", async () => {
@@ -131,7 +135,7 @@ describe("user-calendars repository", () => {
     seedClass("e-1", "cal-1")
     seedClass("e-2", "cal-2")
     await remove("cal-1")
-    expect(await findAll()).toEqual([second])
+    expect(await held()).toEqual([second])
     expect(classes()).toEqual(["e-2"])
   })
 
@@ -150,7 +154,7 @@ describe("user-calendars repository", () => {
   it("setVisible changes that calendar only", async () => {
     seed()
     await setVisible("cal-1", false)
-    expect(await findAll()).toEqual([{ ...calendar, visible: false }, second])
+    expect(await held()).toEqual([{ ...calendar, visible: false }, second])
   })
 
   // The sync writes names through this. A full-row write there would carry
@@ -163,7 +167,7 @@ describe("user-calendars repository", () => {
       { id: "cal-2", name: "M1 Réseaux" },
       { id: "missing", name: "Nobody" },
     ])
-    expect(await findAll()).toEqual([
+    expect(await held()).toEqual([
       { ...calendar, name: "L3 Informatique" },
       { ...second, name: "M1 Réseaux" },
     ])
@@ -182,7 +186,7 @@ describe("user-calendars repository", () => {
         { id: "cal-2", name: "M1 Réseaux" },
       ]),
     ).rejects.toThrow("disk full")
-    expect(await findAll()).toEqual([calendar, second])
+    expect(await held()).toEqual([calendar, second])
   })
 
   it("updateNames with nothing to rename does not touch the database", async () => {
@@ -196,7 +200,7 @@ describe("user-calendars repository", () => {
     seed()
     await updateName("cal-2", "L3 Informatique")
     await expect(updateName("missing", "Anything")).resolves.toBeUndefined()
-    expect(await findAll()).toEqual([
+    expect(await held()).toEqual([
       calendar,
       { ...second, name: "L3 Informatique" },
     ])
@@ -236,7 +240,7 @@ describe("user-calendars repository", () => {
     expect(subscriptions()).toEqual([null, null])
 
     await setVisible("cal-1", false)
-    expect(await findAll()).toEqual([{ ...calendar, visible: false }, second])
+    expect(await held()).toEqual([{ ...calendar, visible: false }, second])
     expect(subscriptions()).toEqual([expect.stringMatching(UUID), null])
   })
 

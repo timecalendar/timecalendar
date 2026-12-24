@@ -98,16 +98,19 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again: what is typed is never lost.
+ * the student typed is added again, as `again`: what is typed is never lost.
  */
 export const saveTaskText =
-  (shown: Task, typed: string): WorkspaceWork<boolean> =>
+  (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
     const text = cleanTaskText(typed)
-    if (await tx.get("tasks", shown.id))
-      await tx.set("tasks", shown.id, { text })
-    else await tx.add("tasks", { ...rowOfTask(shown), id: newId(), text })
+    for (const id of [shown.id, again])
+      if (await tx.get("tasks", id)) {
+        await tx.set("tasks", id, { text })
+        return true
+      }
+    await tx.add("tasks", { ...rowOfTask(shown), id: again, text })
     return true
   }
 
@@ -117,17 +120,28 @@ export const setTaskDone =
   (tx) =>
     tx.set("tasks", id, { done })
 
-/** One place up or down in the list of its class or event. */
+/** Where a task is in the list of its class or event, from 1. */
+export type TaskPlace = { rank: number; total: number }
+
+/**
+ * One place up or down in the list of its class or event. Resolves to its new
+ * place, or to null when it did not move.
+ */
 export const moveTask =
   (
     target: TaskTarget,
     id: string,
     direction: "down" | "up",
     held?: EventCache,
-  ): WorkspaceWork<void> =>
+  ): WorkspaceWork<TaskPlace | null> =>
   async (tx) => {
-    const { tasksOf } = await readTasks(tx, held)
-    await savePositions(tx, findMove(tasksOf(target), id, direction))
+    const tasks = (await readTasks(tx, held)).tasksOf(target)
+    const placed = findMove(tasks, id, direction)
+    if (placed.length === 0) return null
+    await savePositions(tx, placed)
+    const from = tasks.findIndex((task) => task.id === id) + 1
+    const rank = direction === "up" ? from - 1 : from + 1
+    return { rank, total: tasks.length }
   }
 
 /** Gives a task to a class, after its other tasks. False when it cannot. */

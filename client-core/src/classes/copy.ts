@@ -21,6 +21,13 @@ export type ClassCopy = {
   hadTwin: boolean
 }
 
+/** A class on a screen, which can be older than the timetable. */
+export type ShownClass = TimetableClass & {
+  end?: string | null | undefined
+  /** As in a copy made when the screen opened it. */
+  hadTwin?: boolean | undefined
+}
+
 /** A stored copy: an older one, or one from elsewhere, may lack fields. */
 export type SavedClass = {
   [Field in keyof ClassCopy]?: ClassCopy[Field] | null | undefined
@@ -31,7 +38,7 @@ export type SavedClass = {
  * its id or its start cannot be used: nothing could find it again.
  */
 export function copyClass(
-  event: TimetableClass & { end?: string | null | undefined },
+  event: ShownClass,
   timetable: Timetable,
 ): ClassCopy | null {
   const uid = readClassId(event.uid)
@@ -49,6 +56,8 @@ export function copyClass(
     location: repairText(event.location ?? "").trim() || null,
     calendarId: event.calendarId || null,
     // `null` stands for several classes.
-    hadTwin: same === null || (same !== undefined && same.uid !== uid),
+    hadTwin:
+      event.hadTwin ??
+      (same === null || (same !== undefined && same.uid !== uid)),
   }
 }

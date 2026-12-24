@@ -10,7 +10,10 @@ import * as WebBrowser from "expo-web-browser"
 import { StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
-import { useAddCalendar } from "@/features/calendar-sources/data"
+import {
+  type AddOutcome,
+  useAddCalendar,
+} from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
 import { resolveResponsiveLayout } from "@/theme"
@@ -54,6 +57,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 // persisted school selection (TIM-391 / design D10) — that read is gone.
 let mockImportFields: { name: string; schoolId?: string; schoolName?: string }
 let mockGuardState: ImportJourneyState | null = null
+let mockMissingSubscriptionId: string | undefined
 const mockClearDraft = jest.fn()
 const mockImportDraftValue = () => {
   const draft =
@@ -105,6 +109,7 @@ const mockImportDraftValue = () => {
     state,
     draft: state.phase === "empty" ? null : state.draft,
     clearDraft: mockClearDraft,
+    missingSubscriptionId: mockMissingSubscriptionId,
     dispatch: jest.fn(),
   }
 }
@@ -118,7 +123,8 @@ const mockDismissAll = router.dismissAll as jest.Mock
 const mockReplace = router.replace as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
-const mockAddCalendarFromUrl = jest.fn<Promise<void>, [string, unknown]>()
+const ADDED: AddOutcome = { outcome: "added", calendarId: "srv-id" }
+const mockAddCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 const mockReset = jest.fn()
 
 let addState: { isPending: boolean; isError: boolean }
@@ -135,6 +141,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockMissingSubscriptionId = undefined
   mockGuardState = null
   addState = { isPending: false, isError: false }
   mockUseAddCalendar.mockImplementation(() => ({
@@ -213,7 +220,7 @@ describe("IcalUrlScreen", () => {
   })
 
   it("imports a valid URL: persists the durable row, dismisses", async () => {
-    mockAddCalendarFromUrl.mockResolvedValue(undefined)
+    mockAddCalendarFromUrl.mockResolvedValue(ADDED)
     const { getByTestId } = await render(<IcalUrlScreen />)
 
     await act(async () => {
@@ -229,7 +236,10 @@ describe("IcalUrlScreen", () => {
     // No draft ⇒ the direct-route contract: name "" and schoolName "" (which the
     // server's @ValidateIf pair accepts), and no journey to dismiss.
     await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/calendar-import-result",
+        params: { calendar: "srv-id" },
+      }),
     )
     expect(mockReplace).toHaveBeenCalledTimes(1)
     // Normalized before posting: the same rules the QR route applies (G3-M5).
@@ -246,7 +256,7 @@ describe("IcalUrlScreen", () => {
     const successHaptic = jest
       .spyOn(haptics, "success")
       .mockImplementation(() => undefined)
-    const pending = deferred<void>()
+    const pending = deferred<AddOutcome>()
     mockAddCalendarFromUrl.mockReturnValueOnce(pending.promise)
     const { getByTestId } = await render(<IcalUrlScreen />)
     await act(async () => {
@@ -273,9 +283,12 @@ describe("IcalUrlScreen", () => {
     })
     expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
 
-    await act(async () => pending.resolve())
+    await act(async () => pending.resolve(ADDED))
     await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/calendar-import-result",
+        params: { calendar: "srv-id" },
+      }),
     )
     expect(successHaptic).toHaveBeenCalledTimes(1)
   })
@@ -283,7 +296,7 @@ describe("IcalUrlScreen", () => {
   it.each(["resolve", "reject"] as const)(
     "makes a late %s inert after unmount",
     async (settlement) => {
-      const pending = deferred<void>()
+      const pending = deferred<AddOutcome>()
       mockAddCalendarFromUrl.mockReturnValueOnce(pending.promise)
       const { getByTestId, unmount } = await render(<IcalUrlScreen />)
       await act(async () => {
@@ -297,7 +310,7 @@ describe("IcalUrlScreen", () => {
       })
       await unmount()
       await act(async () => {
-        if (settlement === "resolve") pending.resolve()
+        if (settlement === "resolve") pending.resolve(ADDED)
         else pending.reject(new Error("late"))
       })
 
@@ -392,18 +405,21 @@ describe("IcalUrlScreen", () => {
     )
 
     // Retry re-runs the add; this time it resolves and leaves the journey.
-    mockAddCalendarFromUrl.mockResolvedValue(undefined)
+    mockAddCalendarFromUrl.mockResolvedValue(ADDED)
     await act(async () => {
       fireEvent.press(getByTestId("ical-url-submit"))
     })
     await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/calendar-import-result",
+        params: { calendar: "srv-id" },
+      }),
     )
   })
 
   it("replaces a direct legal route with the result (G3-C7)", async () => {
     mockCanDismiss.mockReturnValue(false)
-    mockAddCalendarFromUrl.mockResolvedValue(undefined)
+    mockAddCalendarFromUrl.mockResolvedValue(ADDED)
     const { getByTestId } = await render(<IcalUrlScreen />)
 
     await act(async () => {
@@ -415,10 +431,35 @@ describe("IcalUrlScreen", () => {
     await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
 
     await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith("/calendar-import-result"),
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/calendar-import-result",
+        params: { calendar: "srv-id" },
+      }),
     )
     expect(mockBack).not.toHaveBeenCalled()
     expect(mockDismissAll).not.toHaveBeenCalled()
+  })
+
+  it("adds a missing calendar again, and tells the result when it was back", async () => {
+    mockMissingSubscriptionId = "sub-1"
+    mockAddCalendarFromUrl.mockResolvedValue({ outcome: "availableAgain" })
+    const { getByTestId } = await render(<IcalUrlScreen />)
+    expect(mockUseAddCalendar).toHaveBeenLastCalledWith("sub-1")
+
+    await act(async () => {
+      fireEvent.changeText(
+        getByTestId("ical-url-input"),
+        "https://example.com/cal.ics",
+      )
+    })
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith({
+        pathname: "/calendar-import-result",
+        params: { outcome: "availableAgain" },
+      }),
+    )
   })
 
   it("reports only a recorded failure, with the draft's institution and programme", async () => {

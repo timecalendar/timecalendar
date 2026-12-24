@@ -1,4 +1,4 @@
-import { copyClass } from "../classes"
+import { copyClass, type ShownClass } from "../classes"
 import { locate } from "../classes/find"
 import { readClassId, readInstant } from "../classes/identity"
 import {
@@ -33,7 +33,7 @@ export type MatchedTasks<
    * The tasks of a class as a screen shows it, which can be older than the
    * timetable: one that moved since, or that disappeared, keeps its tasks there.
    */
-  tasksOfClass: (event: TimetableClass) => readonly T[]
+  tasksOfClass: (event: ShownClass) => readonly T[]
 }
 
 const copyOf = (owner: TaskOwner) => ("class" in owner ? owner.class : null)

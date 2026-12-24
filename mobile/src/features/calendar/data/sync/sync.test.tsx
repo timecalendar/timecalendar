@@ -9,6 +9,7 @@ import {
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { refreshAnswer } from "@/test-support/refresh-answer"
 
 import * as repository from "./repository"
 import {
@@ -19,7 +20,7 @@ import {
 
 // The sync-wiring proof: mocks at the customFetch mutator seam (the designed seam,
 // never the network) and drives the REAL generated sync mutation through a real
-// QueryClient. Asserts the success chain (read tokens → POST /calendars/sync →
+// QueryClient. Asserts the success chain (read tokens → POST /v1/calendars/sync →
 // flatten DTOs to VERBATIM rows → commitSync(rows)), the no-tokens no-op, and the
 // OBSERVABILITY SPLIT (D6): a fetch failure → isError, NO recordError; a commit
 // throw → recordError + isError. The flattened payload handed to commitSync is
@@ -91,12 +92,12 @@ const dtoEvent = {
   exportedAt: "2026-06-15T08:00:00.000Z",
 }
 
-const syncResponse = [
+const syncResponse = refreshAnswer([
   {
     calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
     events: [dtoEvent],
   },
-]
+])
 
 beforeEach(() => {
   resetCalendarSyncCoordinatorForTests()
@@ -123,8 +124,8 @@ describe("useSyncCalendars", () => {
       outcome = await result.current.sync()
     })
 
-    // POST /calendars/sync with the held tokens (batch, one call).
-    expect(mockFetch.mock.calls[0]?.[0]).toBe("/calendars/sync")
+    // POST /v1/calendars/sync with the held tokens (batch, one call).
+    expect(mockFetch.mock.calls[0]?.[0]).toBe("/v1/calendars/sync")
     expect(mockFetch.mock.calls[0]?.[1].body).toBe(
       JSON.stringify({ tokens: ["tok_123"] }),
     )
@@ -141,7 +142,10 @@ describe("useSyncCalendars", () => {
       { name: "CM", color: "#FF0000", icon: "book" },
     ])
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
-    expect(outcome).toEqual({ status: "events-ready", metadata: "current" })
+    expect(outcome).toMatchObject({
+      status: "events-ready",
+      metadata: "current",
+    })
   })
 
   it("is a no-op (no request) when there are no tokens", async () => {
@@ -208,9 +212,26 @@ describe("useSyncCalendars", () => {
   })
 
   it.each([
-    ["an empty list", []],
+    ["the list of an older server", syncResponse.calendars],
     ["a captive-portal string", "<html>Sign in</html>"],
-    ["a non-array object", { calendars: [] }],
+    ["an object without statuses", { calendars: [] }],
+    ["nothing about a held token", refreshAnswer([])],
+    ["an unknown status", { calendars: [], statuses: [{ token: "tok_123" }] }],
+    [
+      "found and not found",
+      refreshAnswer(syncResponse.calendars, { missing: ["tok_123"] }),
+    ],
+    [
+      "a calendar sent although it is not found",
+      {
+        ...refreshAnswer([], { missing: ["tok_123"] }),
+        calendars: syncResponse.calendars,
+      },
+    ],
+    [
+      "a calendar sent twice",
+      refreshAnswer([...syncResponse.calendars, ...syncResponse.calendars]),
+    ],
   ])(
     "keeps last-good rows when held tokens come back as %s",
     async (_, response) => {
@@ -251,16 +272,18 @@ describe("useSyncCalendars", () => {
     // .toISOString() would throw RangeError and discard the WHOLE sync. The row
     // is skipped instead, the skip is recorded once under its own context, and
     // the valid rows still commit.
-    mockFetch.mockResolvedValueOnce([
-      {
-        calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
-        events: [
-          { ...dtoEvent, uid: "broken", startsAt: "not-a-real-date" },
-          { ...dtoEvent, uid: "broken-end", endsAt: "" },
-          dtoEvent,
-        ],
-      },
-    ])
+    mockFetch.mockResolvedValueOnce(
+      refreshAnswer([
+        {
+          calendar: { id: "cal-1", token: "tok_123", name: "ENSEEIHT" },
+          events: [
+            { ...dtoEvent, uid: "broken", startsAt: "not-a-real-date" },
+            { ...dtoEvent, uid: "broken-end", endsAt: "" },
+            dtoEvent,
+          ],
+        },
+      ]),
+    )
 
     const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
     let outcome
@@ -268,7 +291,10 @@ describe("useSyncCalendars", () => {
       outcome = await result.current.sync()
     })
 
-    expect(outcome).toEqual({ status: "events-ready", metadata: "current" })
+    expect(outcome).toMatchObject({
+      status: "events-ready",
+      metadata: "current",
+    })
     expect(result.current.isError).toBe(false)
     const written = mockReplaceAll.mock.calls[0]?.[0]
     expect(written.map((row: { uid: string }) => row.uid)).toEqual(["ev-1"])
@@ -296,12 +322,12 @@ describe("useSyncCalendars", () => {
   })
 
   describe("name convergence", () => {
-    const renamed = [
+    const renamed = refreshAnswer([
       {
         calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
         events: [dtoEvent],
       },
-    ]
+    ])
 
     it("writes every changed server name in one batched updateNames call", async () => {
       mockFetch.mockResolvedValueOnce(renamed)
@@ -351,6 +377,7 @@ describe("useSyncCalendars", () => {
       expect(Object.keys(mockUpdateNames.mock.calls[0]?.[0][0])).toEqual([
         "id",
         "name",
+        "subscriptionId",
       ])
     })
 
@@ -374,7 +401,10 @@ describe("useSyncCalendars", () => {
       expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe(
         "calendar/sync-names",
       )
-      expect(outcome).toEqual({ status: "events-ready", metadata: "stale" })
+      expect(outcome).toMatchObject({
+        status: "events-ready",
+        metadata: "stale",
+      })
     })
   })
 
@@ -412,7 +442,9 @@ describe("useSyncCalendars", () => {
           .mockResolvedValueOnce([calendarToken, newCalendar])
         mockFetch.mockReturnValueOnce(firstResponse.promise)
         if (settlement === "success") {
-          mockFetch.mockResolvedValueOnce(syncResponse)
+          mockFetch.mockResolvedValueOnce(
+            refreshAnswer(syncResponse.calendars, { unsaved: ["tok_456"] }),
+          )
         } else {
           mockFetch.mockRejectedValueOnce(new Error("fresh offline"))
         }
@@ -563,12 +595,18 @@ describe("useSyncCalendars", () => {
       // The two are separate failure domains and the Activity trigger sits
       // between them. Hanging it behind name convergence would silently suppress
       // Activity whenever a metadata write failed.
-      mockFetch.mockResolvedValueOnce([
-        {
-          calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
-          events: [dtoEvent],
-        },
-      ])
+      mockFetch.mockResolvedValueOnce(
+        refreshAnswer([
+          {
+            calendar: {
+              id: "cal-1",
+              token: "tok_123",
+              name: "L3 Informatique",
+            },
+            events: [dtoEvent],
+          },
+        ]),
+      )
       mockUpdateNames.mockRejectedValueOnce(new Error("sqlite boom"))
 
       const { result } = await renderHook(() => useSyncCalendars(), { wrapper })

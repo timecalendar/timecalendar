@@ -76,8 +76,13 @@ describe("user-calendars mappers", () => {
       createdAt: "2026-06-10T08:00:00.000Z",
       visible: false,
     }
-    const calendar = rowToCalendar({ ...onServer, visible })
-    expect(calendar.visible).toBe(false)
+    const calendar = rowToCalendar({
+      ...onServer,
+      visible,
+      subscriptionId: "sub-1",
+      unavailableSince: null,
+    })
+    expect(calendar).toMatchObject({ visible: false, subscriptionId: "sub-1" })
     expect(calendarOnServer(calendar)).toEqual(onServer)
   })
 

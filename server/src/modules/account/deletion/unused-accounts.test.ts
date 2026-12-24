@@ -204,6 +204,21 @@ describe("the cleaning of unused accounts", () => {
     expect(outside.mails).toEqual([])
   })
 
+  it("starts the 30 days again after a pause, with a new email", async () => {
+    const { id } = await addUnused(24, subDays(NOW, 29))
+    await test.db.query(`UPDATE "feature_flag" SET "enabled" = false`)
+    await run()
+    await test.db.query(`UPDATE "feature_flag" SET "enabled" = true`)
+
+    // The student could not show that they came back.
+    await run(addDays(NOW, 2))
+    expect(await subjects()).toEqual([id])
+    expect(outside.mails).toHaveLength(1)
+
+    await run(addDays(NOW, 32))
+    expect(await subjects()).toEqual([])
+  })
+
   it("logs no address and no id", async () => {
     const lines: unknown[] = []
     for (const level of ["log", "warn", "error"] as const)

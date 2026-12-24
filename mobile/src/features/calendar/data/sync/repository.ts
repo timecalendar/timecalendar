@@ -1,4 +1,14 @@
-import { calendarEvents, db, sql, userCalendars } from "@/db"
+import {
+  calendarEvents,
+  db,
+  type DeviceWrite,
+  inArray,
+  notInArray,
+  sql,
+  type Transaction,
+  userCalendars,
+  writeDeviceData,
+} from "@/db"
 import {
   replaceMarkedClasses,
   showMarksOfNewTimetable,
@@ -6,7 +16,6 @@ import {
 import { replaceTimetable } from "@/features/event-checklists/data"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring user-calendars/repository.ts). Imports {db}, the table, and the
@@ -52,30 +61,103 @@ export interface SyncCommit {
   written: number
 }
 
+/** What the server said of the calendars it was asked for. */
+export interface SyncAnswer {
+  /** The ids of the calendars whose classes came. The others keep theirs. */
+  received: ReadonlySet<string>
+  /** The tokens of the calendars that the server has, and of those it has not. */
+  found: ReadonlySet<string>
+  missing: ReadonlySet<string>
+}
+
+/** Marks the calendars that the server no longer has, with the date of the first time. */
+function saveMissing(
+  tx: Transaction,
+  held: readonly {
+    id: string
+    token: string
+    unavailableSince: string | null
+  }[],
+  { found, missing }: SyncAnswer,
+): void {
+  const now = new Date().toISOString()
+  writeDeviceData(
+    held.flatMap(({ id, token, unavailableSince }): DeviceWrite[] => {
+      const isNews =
+        unavailableSince === null ? missing.has(token) : found.has(token)
+      return isNews
+        ? [
+            {
+              do: "describeCalendar",
+              calendarId: id,
+              unavailableSince: unavailableSince === null ? now : null,
+            },
+          ]
+        : []
+    }),
+    { tx },
+  )
+}
+
 /**
- * The sync's local commit: the drop+replace of `calendar_events`, restricted
- * to the calendars that still exist WHEN the transaction runs.
+ * The classes that the student sees through these calendars, each with its calendar.
+ * They stay there when another calendar comes with one of them, which only brings its
+ * newest content. Else it would leave the screen when that one is hidden, and the phone
+ * when that one no longer has it.
+ */
+const readClassesShownBy = (
+  tx: Transaction,
+  calendars: readonly { id: string; visible: boolean }[],
+): ReadonlyMap<string, string> => {
+  const shown = calendars.flatMap(({ id, visible }) => (visible ? [id] : []))
+  if (shown.length === 0) return new Map()
+  const rows = tx
+    .select({
+      uid: calendarEvents.uid,
+      userCalendarId: calendarEvents.userCalendarId,
+    })
+    .from(calendarEvents)
+    .where(inArray(calendarEvents.userCalendarId, shown))
+    .all()
+  return new Map(rows.map(({ uid, userCalendarId }) => [uid, userCalendarId]))
+}
+
+/**
+ * The sync's local commit. The classes of the calendars that came back replace those
+ * of the phone, and every other calendar keeps its own: no answer can empty a calendar
+ * that is not in it. Without `answer`, the rows are the whole timetable.
  *
- * The active calendars are re-read inside the same synchronous transaction, so
- * a calendar removed while the HTTP request was in flight never gets its events
- * written back: its rows are dropped, and when no calendar remains the table is
- * simply emptied.
+ * The calendars held are read again inside the same synchronous transaction, so one
+ * removed or added again during the request never gets the classes of before: they are
+ * dropped, and when no calendar remains the table is simply emptied.
  */
 export async function commitSync(
   rows: readonly CalendarEventInsert[],
+  answer?: SyncAnswer,
 ): Promise<SyncCommit> {
   const commit = db.transaction((tx) => {
-    const active = new Set(
-      tx
-        .select({ id: userCalendars.id })
-        .from(userCalendars)
-        .all()
-        .map((calendar) => calendar.id),
-    )
+    const held = tx
+      .select({
+        id: userCalendars.id,
+        token: userCalendars.token,
+        unavailableSince: userCalendars.unavailableSince,
+        visible: userCalendars.visible,
+      })
+      .from(userCalendars)
+      .all()
+    const heldIds = new Set(held.map(({ id }) => id))
+    const kept = answer ? held.filter(({ id }) => !answer.received.has(id)) : []
+    if (answer) saveMissing(tx, held, answer)
+    const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
-        rows.filter((row) => active.has(row.userCalendarId)),
+        rows.flatMap((row) => {
+          if (!heldIds.has(row.userCalendarId)) return []
+          const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
+          return [{ ...row, userCalendarId }]
+        }),
+        kept.map(({ id }) => id),
       ),
     }
   })
@@ -109,25 +191,42 @@ export function dedupeByUid(
 function writeRows(
   tx: Transaction,
   rows: readonly CalendarEventInsert[],
+  keptCalendars: readonly string[] = [],
 ): number {
   return replaceTimetable(tx, () =>
-    replaceMarkedClasses(tx, () => replaceRows(tx, dedupeByUid(rows))),
+    replaceMarkedClasses(tx, () =>
+      replaceRows(tx, dedupeByUid(rows), keptCalendars),
+    ),
   )
 }
 
 function replaceRows(
   tx: Transaction,
   unique: readonly CalendarEventInsert[],
+  keptCalendars: readonly string[],
 ): number {
-  // `1 = 1` keeps SQLite off its truncate optimization, which skips the update
-  // hook the calendar window store listens to.
   tx.delete(calendarEvents)
-    .where(sql`1 = 1`)
+    .where(
+      keptCalendars.length > 0
+        ? notInArray(calendarEvents.userCalendarId, [...keptCalendars])
+        : // `1 = 1` keeps SQLite off its truncate optimization, which skips the
+          // update hook the calendar window store listens to.
+          sql`1 = 1`,
+    )
     .run()
   for (let i = 0; i < unique.length; i += INSERT_CHUNK_SIZE) {
-    tx.insert(calendarEvents)
-      .values(unique.slice(i, i + INSERT_CHUNK_SIZE))
-      .run()
+    const chunk = unique.slice(i, i + INSERT_CHUNK_SIZE)
+    // A class that a kept calendar shares with one that came: the new content wins.
+    if (keptCalendars.length > 0)
+      tx.delete(calendarEvents)
+        .where(
+          inArray(
+            calendarEvents.uid,
+            chunk.map(({ uid }) => uid),
+          ),
+        )
+        .run()
+    tx.insert(calendarEvents).values(chunk).run()
   }
   return unique.length
 }
