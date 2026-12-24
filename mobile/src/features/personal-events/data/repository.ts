@@ -1,5 +1,8 @@
+import type { EventFields } from "@timecalendar/client-core/events"
+
 import {
   and,
+  dateToIso,
   db,
   eq,
   gt,
@@ -7,19 +10,15 @@ import {
   lt,
   or,
   personalEvents,
-  readRecord,
   writeStudentEdits,
 } from "@/db"
 
-import { eventToRow, type PersonalEvent, rowToEvent } from "./types"
+import { type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring Settings' prefs store). Imports {db}, the table, and the query
 // operators from @/db only; never drizzle-orm directly (lint-enforced). The
 // mappers convert at the row↔domain boundary.
-//
-// CI proves the query shape + the mapping against the mocked seam (D8); real
-// table materialization is on-device (the Maestro launch runs the migration).
 
 export async function findAll(): Promise<PersonalEvent[]> {
   const rows = await db.select().from(personalEvents)
@@ -45,16 +44,17 @@ export async function getById(uid: string): Promise<PersonalEvent | undefined> {
   return row ? rowToEvent(row) : undefined
 }
 
-// One write path for create and edit. An event of the old app stored with a padded uid
-// becomes one trimmed row, with its tasks, and an exam mark stays: this form does not
-// have it.
-export async function upsert(event: PersonalEvent): Promise<void> {
-  const uid = event.uid.trim()
-  if (uid.length === 0) throw new TypeError("Personal event uid is empty")
-  const { title, color, startsAt, endsAt, exportedAt, location, description } =
-    eventToRow({ ...event, uid })
-  // An empty field says "emptied" on an event that exists, and nothing on a new one.
-  const isNew = readRecord("personalEvent", uid) === undefined
+/** Adds an event. A place or notes left empty were never filled. */
+export async function create({
+  uid,
+  title,
+  color,
+  startsAt,
+  endsAt,
+  exportedAt,
+  location,
+  description,
+}: PersonalEvent): Promise<void> {
   writeStudentEdits([
     {
       do: "create",
@@ -63,13 +63,48 @@ export async function upsert(event: PersonalEvent): Promise<void> {
       fields: {
         title,
         color,
-        time: { startsAt, endsAt },
-        ...(location || !isNew ? { location: location ?? null } : {}),
-        ...(description || !isNew ? { description: description ?? null } : {}),
+        time: { startsAt: dateToIso(startsAt), endsAt: dateToIso(endsAt) },
+        ...(location !== undefined && { location }),
+        ...(description !== undefined && { description }),
       },
-      details: { exportedAt },
+      details: { exportedAt: dateToIso(exportedAt) },
     },
   ])
+}
+
+/**
+ * Saves the fields that the student changed: another device, or another screen, can
+ * have changed the others since. An event deleted meanwhile does not come back: the
+ * save fails, and the form keeps what is typed.
+ */
+export async function change(
+  uid: string,
+  { time, ...fields }: Partial<EventFields>,
+  now: Date = new Date(),
+): Promise<void> {
+  if (time === undefined && Object.keys(fields).length === 0) return
+  const { records } = writeStudentEdits(
+    [
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: uid,
+        fields: {
+          ...fields,
+          ...(time && {
+            time: {
+              startsAt: dateToIso(time.startsAt),
+              endsAt: dateToIso(time.endsAt),
+            },
+          }),
+        },
+        details: { exportedAt: dateToIso(now) },
+      },
+    ],
+    { now },
+  )
+  if (records[0]?.outcome === "missing")
+    throw new Error("The personal event is no longer there")
 }
 
 // A personal event's uid never comes back once deleted (unlike a synced uid a

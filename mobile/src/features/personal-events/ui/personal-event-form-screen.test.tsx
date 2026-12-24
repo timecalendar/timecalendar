@@ -55,7 +55,10 @@ const COLOR_NAMES = {
 // DateTimePicker is mocked suite-wide (setup-expo-ui.ts) — its mock fires
 // onValueChange with a fixed date so the picker→state wiring is assertable.
 
-const mockSave = jest.fn<Promise<boolean>, [PersonalEvent]>(() =>
+const mockCreate = jest.fn<Promise<boolean>, [PersonalEvent]>(() =>
+  Promise.resolve(true),
+)
+const mockChange = jest.fn<Promise<boolean>, [string, object]>(() =>
   Promise.resolve(true),
 )
 const mockRemove = jest.fn<Promise<boolean>, [string]>(() =>
@@ -136,10 +139,15 @@ beforeEach(() => {
   mockCanDismiss.mockReset().mockReturnValue(true)
   mockDismiss.mockReset()
   stackToolbarMock.reset()
-  mockSave.mockClear().mockResolvedValue(true)
+  mockCreate.mockClear().mockResolvedValue(true)
+  mockChange.mockClear().mockResolvedValue(true)
   mockRemove.mockClear().mockResolvedValue(true)
   mockUseLocalSearchParams.mockReturnValue({})
-  mockUseSaveEvent.mockReturnValue({ save: mockSave, failed: false })
+  mockUseSaveEvent.mockReturnValue({
+    create: mockCreate,
+    change: mockChange,
+    failed: false,
+  })
   mockUseDeleteEvent.mockReturnValue({ remove: mockRemove, failed: false })
   mockUseEventToEdit.mockReturnValue({ status: "idle" })
 })
@@ -202,7 +210,7 @@ describe("PersonalEventFormScreen", () => {
       expect(saveButton(view)).toBeEnabled()
       await typeTitle(view, "")
       expect(saveButton(view)).toBeDisabled()
-      expect(mockSave).not.toHaveBeenCalled()
+      expect(mockCreate).not.toHaveBeenCalled()
     })
 
     it("enables Save at once on an existing event", async () => {
@@ -213,7 +221,7 @@ describe("PersonalEventFormScreen", () => {
 
     it("swaps Save for a spinner, locks dismissal and admits one save", async () => {
       let resolveSave: ((saved: boolean) => void) | undefined
-      mockSave.mockImplementationOnce(
+      mockCreate.mockImplementationOnce(
         () =>
           new Promise<boolean>((resolve) => {
             resolveSave = resolve
@@ -232,7 +240,7 @@ describe("PersonalEventFormScreen", () => {
       expect(view.getByTestId("toolbar-view")).toBeOnTheScreen()
       expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(false)
       expect(cancelButton(view)).toBeDisabled()
-      expect(mockSave).toHaveBeenCalledTimes(1)
+      expect(mockCreate).toHaveBeenCalledTimes(1)
 
       await act(async () => {
         resolveSave?.(true)
@@ -256,7 +264,7 @@ describe("PersonalEventFormScreen", () => {
         fireEvent.press(right.getByTestId("personal-event-save"))
       })
       await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1))
-      expect(mockSave).toHaveBeenCalledTimes(1)
+      expect(mockCreate).toHaveBeenCalledTimes(1)
     })
 
     it("splits each time row into a date pill and a time pill", async () => {
@@ -397,7 +405,7 @@ describe("PersonalEventFormScreen", () => {
 
       await typeTitle(view, "Gym")
       await fireEvent(title, "submitEditing")
-      expect(mockSave).not.toHaveBeenCalled()
+      expect(mockCreate).not.toHaveBeenCalled()
       expect(mockBack).not.toHaveBeenCalled()
     })
 
@@ -475,8 +483,8 @@ describe("PersonalEventFormScreen", () => {
       )
       await typeTitle(view, "Lunch")
       await pressSave(view)
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           startsAt: fromZonedTime("2030-03-04T15:00:00", zone),
           endsAt: fromZonedTime("2030-03-04T16:00:00", zone),
@@ -514,7 +522,7 @@ describe("PersonalEventFormScreen", () => {
       expect(
         view.getByTestId("personal-event-end-picker-error"),
       ).toHaveTextContent("The end must be after the start.")
-      expect(mockSave).not.toHaveBeenCalled()
+      expect(mockCreate).not.toHaveBeenCalled()
       expect(mockBack).not.toHaveBeenCalled()
     })
   })
@@ -530,8 +538,8 @@ describe("PersonalEventFormScreen", () => {
       await typeTitle(view, "Lunch")
       await pressSave(view)
 
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      const saved = mockSave.mock.calls[0]?.[0]
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      const saved = mockCreate.mock.calls[0]?.[0]
       expect(saved).toEqual(
         expect.objectContaining({
           title: "Lunch",
@@ -554,20 +562,24 @@ describe("PersonalEventFormScreen", () => {
       await fireEvent.press(view.getByTestId("color-swatch-#3F51B5"))
       await pressSave(view)
 
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      expect(mockSave).toHaveBeenCalledWith(
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({ color: "#3F51B5" }),
       )
     })
 
     it("keeps the editor open with an error notice at the top of the form", async () => {
-      mockSave.mockResolvedValueOnce(false)
+      mockCreate.mockResolvedValueOnce(false)
       const view = await render(<PersonalEventFormScreen />)
       await typeTitle(view, "Lunch")
       await pressSave(view)
       expect(mockBack).not.toHaveBeenCalled()
 
-      mockUseSaveEvent.mockReturnValue({ save: mockSave, failed: true })
+      mockUseSaveEvent.mockReturnValue({
+        create: mockCreate,
+        change: mockChange,
+        failed: true,
+      })
       await view.rerender(<PersonalEventFormScreen />)
       const notice = view.getByTestId("personal-event-form-error")
       expect(notice).toHaveTextContent("Could not save the event.")
@@ -605,6 +617,26 @@ describe("PersonalEventFormScreen", () => {
       await typeTitle(view, "Typed value")
       await view.rerender(<PersonalEventFormScreen />)
       expect(view.getByDisplayValue("Typed value")).toBeTruthy()
+    })
+
+    it("keeps what is typed when the event changes elsewhere, and saves only that", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      await typeTitle(view, "Typed value")
+      mockUseEventToEdit.mockReturnValue(
+        found({ ...editEvent, title: "Theirs", location: "Room 5" }),
+      )
+      await view.rerender(<PersonalEventFormScreen />)
+      expect(titleInput(view)).toHaveProp("value", "Typed value")
+
+      await pressSave(view)
+      await waitFor(() =>
+        expect(mockChange.mock.calls).toEqual([
+          [editEvent.uid, { title: "Typed value" }],
+        ]),
+      )
+      expect(mockCreate).not.toHaveBeenCalled()
+      expect(mockBack).toHaveBeenCalled()
     })
 
     it("does not let a stale event overwrite a changed route uid", async () => {
@@ -658,7 +690,7 @@ describe("PersonalEventFormScreen", () => {
       expect(mockBack).toHaveBeenCalledTimes(1)
       await fireEvent.press(cancelButton(view))
       expect(mockBack).toHaveBeenCalledTimes(2)
-      expect(mockSave).not.toHaveBeenCalled()
+      expect(mockCreate).not.toHaveBeenCalled()
     })
 
     it("shows a load error instead of an editor when the read fails (G3-M11)", async () => {
@@ -909,8 +941,8 @@ describe("PersonalEventFormScreen", () => {
       expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(true)
 
       await pressSave(view)
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      const saved = mockSave.mock.calls[0]?.[0]
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      const saved = mockCreate.mock.calls[0]?.[0]
       expect(saved).toEqual(
         expect.objectContaining({
           uid: "generated-uid",
@@ -937,8 +969,8 @@ describe("PersonalEventFormScreen", () => {
       )
 
       await pressSave(view)
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           title: "Review Algo",
           startsAt: fromZonedTime("2030-03-10T09:00:00", zone),
@@ -962,8 +994,8 @@ describe("PersonalEventFormScreen", () => {
       )
 
       await pressSave(view)
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           startsAt: fromZonedTime("2030-03-04T15:00:00", zone),
           endsAt: fromZonedTime("2030-03-04T16:00:00", zone),
@@ -986,8 +1018,8 @@ describe("PersonalEventFormScreen", () => {
       )
 
       await pressSave(view)
-      await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-      expect(mockSave.mock.calls[0]?.[0]).toEqual(
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
           startsAt: fromZonedTime("2030-03-04T15:00:00", zone),
           endsAt: fromZonedTime("2030-03-04T16:00:00", zone),

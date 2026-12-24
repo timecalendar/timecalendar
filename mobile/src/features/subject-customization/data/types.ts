@@ -8,7 +8,7 @@ import {
   normalizeSubjectKey,
 } from "@timecalendar/client-core/subjects"
 
-import { dateToIso, type subjectOverrides } from "@/db"
+import type { RecordFields, subjectOverrides } from "@/db"
 
 import { normalizeSubjectEmoji } from "./emojis"
 
@@ -27,7 +27,7 @@ export interface SubjectOverride {
   updatedAt: Date
 }
 
-/** What the editor submits — the key is derived, the stamp is the writer's. */
+/** What the student changed: a field that is named and empty was emptied. */
 export interface SubjectOverrideInput {
   rawTitle: string
   customTitle?: string | undefined
@@ -35,6 +35,9 @@ export interface SubjectOverrideInput {
   emoji?: string | undefined
   note?: string | undefined
 }
+
+/** The key is the stored one: the key of a key can be another subject. */
+export type SubjectEdit = SubjectOverrideInput & { key: string }
 
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
 export type SubjectOverrideRow = Omit<
@@ -58,40 +61,47 @@ export function rowToSubjectOverride(row: SubjectOverrideRow): SubjectOverride {
   }
 }
 
-export function subjectOverrideToRow(
-  override: SubjectOverride,
-): SubjectOverrideRow {
-  return {
-    normalizedKey: override.normalizedKey,
-    rawTitle: override.rawTitle,
-    customTitle: override.customTitle ?? null,
-    customColor: override.customColor ?? null,
-    emoji: override.emoji ?? null,
-    note: override.note ?? null,
-    updatedAt: dateToIso(override.updatedAt),
-  }
-}
+type SubjectFields = Pick<
+  RecordFields["subject"],
+  "color" | "emoji" | "note" | "title"
+>
 
 /**
- * Normalize an editor submission into the override to persist, or `null` when
- * nothing is left to customize (the caller deletes instead of writing an empty
- * row). A custom title that only restates the feed title is not a rename.
+ * What an edit saves, for the fields it names only: null when nothing is left. A
+ * custom title that only restates the feed title is not a rename.
  */
+export function cleanSubjectFields(
+  input: SubjectOverrideInput,
+): Partial<SubjectFields> {
+  const title = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
+  const fields: Partial<SubjectFields> = {}
+  if ("customTitle" in input)
+    fields.title =
+      title === undefined || title === input.rawTitle.trim() ? null : title
+  if ("customColor" in input)
+    fields.color = normalizeHexColor(input.customColor) ?? null
+  if ("emoji" in input)
+    fields.emoji = normalizeSubjectEmoji(input.emoji) ?? null
+  if ("note" in input)
+    fields.note = cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH) ?? null
+  return fields
+}
+
+/** What an edit of a subject that had nothing gives, null when it is nothing. */
 export function buildSubjectOverride(
   input: SubjectOverrideInput,
   now: Date,
 ): SubjectOverride | null {
   const normalizedKey = normalizeSubjectKey(input.rawTitle)
   if (normalizedKey === "") return null
-  const rawTitle = input.rawTitle.trim()
-  const customTitle = cleanText(input.customTitle, SUBJECT_TITLE_MAX_LENGTH)
+  const fields = cleanSubjectFields(input)
   const override: SubjectOverride = {
     normalizedKey,
-    rawTitle,
-    customTitle: customTitle === rawTitle ? undefined : customTitle,
-    customColor: normalizeHexColor(input.customColor),
-    emoji: normalizeSubjectEmoji(input.emoji),
-    note: cleanText(input.note, SUBJECT_NOTE_MAX_LENGTH),
+    rawTitle: input.rawTitle.trim(),
+    customTitle: fields.title ?? undefined,
+    customColor: fields.color ?? undefined,
+    emoji: fields.emoji ?? undefined,
+    note: fields.note ?? undefined,
     updatedAt: now,
   }
   return hasCustomization(override) ? override : null

@@ -1,43 +1,51 @@
-// The central durability proof CI *can* run (D9). On-disk SQLite materialization
-// is on-device (the Maestro launch / the inboxed manual restart pass); here we
-// prove the repository's write-then-read-back CONTRACT against the shared stateful
-// in-memory @/db fake (createFakeDb — a Map-backed "disk" honoring insert /
-// onConflictDoUpdate / select / where / delete). The store lives inside the fake's
-// closure OUTSIDE the jest.mock factory and is NOT reset between the write and the
-// read, standing in for the on-disk store that survives a process restart — so
-// after jest.resetModules() a FRESHLY-imported repository module reads back exactly
-// what the prior module wrote (token + every field intact). Token correctness IS
-// the user's identity, so this is the load-bearing test of the whole ship. The fake
-// instance is `mock`-prefixed so the hoisted jest.mock factory may reference it.
+/** @jest-environment ./jest/node-environment.js */
 
-import { createFakeDb } from "@/test-support/fake-db"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import migrations from "@/db/migrations/migrations"
 
 import type { UserCalendar } from "./types"
 
-// require() (not dynamic import()) so jest.resetModules() yields a fresh module
-// instance under the CJS transform — a dynamic import() needs
-// --experimental-vm-modules, which this jest config doesn't enable. The fresh
-// require after resetModules() is the "restart": a new repository module + a new
-// @/db handle, while the fake's store (the "disk") survives.
-type Repository = typeof import("./repository")
-const loadRepository = (): Repository =>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("./repository") as Repository
+// What is written is read back after a restart: the same file, opened by modules that
+// start again. A token is the student's only link to a calendar, so it must survive.
 
-const mockFake = createFakeDb({
-  tables: {
-    userCalendars: { columns: ["id", "token"], pk: "id" },
-    calendarEvents: { columns: ["uid", "userCalendarId"], pk: "uid" },
-  },
+const mockFolder = mkdtempSync(join(tmpdir(), "timecalendar-restart-"))
+const mockFile = { name: "" }
+
+jest.mock("expo-sqlite", () => {
+  const actual = jest.requireActual<
+    typeof import("@/test-support/node-expo-sqlite")
+  >("@/test-support/node-expo-sqlite")
+  return {
+    ...actual,
+    openDatabaseSync: () =>
+      new actual.NodeExpoDatabase(`${mockFolder}/${mockFile.name}`),
+  }
 })
-
-// The row↔domain mappers now live on the @/db seam — the fake stubs the query
-// surface, so spread the real mapper impls back in (they are pure; stubbing them
-// would destroy the no-behavior-change oracle).
-jest.mock("@/db", () => ({
-  ...mockFake.module,
-  ...jest.requireActual<object>("@/db/mappers"),
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
 }))
+
+type Repository = typeof import("./repository")
+
+/** The app starts: new modules, on the database of the last start. */
+async function start(): Promise<Repository> {
+  jest.resetModules()
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { db } = require("@/db") as typeof import("@/db")
+  const { migrate } =
+    require("drizzle-orm/expo-sqlite/migrator") as typeof import("drizzle-orm/expo-sqlite/migrator")
+  await migrate(db, migrations)
+  return require("./repository") as Repository
+  /* eslint-enable @typescript-eslint/no-require-imports */
+}
 
 const calendar: UserCalendar = {
   id: "cal-restart",
@@ -50,50 +58,29 @@ const calendar: UserCalendar = {
   visible: true,
 }
 
+let count = 0
 beforeEach(() => {
-  mockFake.reset()
+  mockFile.name = `${(count += 1)}.db`
+})
+
+afterAll(() => {
+  rmSync(mockFolder, { recursive: true, force: true })
 })
 
 describe("user-calendars restart durability", () => {
-  it("reads back a prior write through a freshly-imported repository module", async () => {
-    // First "session": import the repository, write a calendar.
-    const first = loadRepository()
-    await first.upsert(calendar)
-
-    // Simulate a process restart: drop the module registry (a fresh handle), but
-    // the "disk" (the fake's store) survives — exactly what on-disk SQLite gives
-    // across a real restart.
-    jest.resetModules()
-    const second = loadRepository()
-
-    const restored = await second.getById("cal-restart")
-    expect(restored).toBeDefined()
-    expect(restored?.id).toBe(calendar.id)
-    // The irreplaceable identity field survives intact.
-    expect(restored?.token).toBe(calendar.token)
-    expect(restored?.name).toBe(calendar.name)
-    expect(restored?.schoolName).toBe(calendar.schoolName)
-    expect(restored?.schoolId).toBe(calendar.schoolId)
-    expect(restored?.lastUpdatedAt.getTime()).toBe(
-      calendar.lastUpdatedAt.getTime(),
-    )
-    expect(restored?.createdAt.getTime()).toBe(calendar.createdAt.getTime())
-    expect(restored?.visible).toBe(true)
+  it("reads back a prior write", async () => {
+    await (await start()).upsert(calendar)
+    expect(await (await start()).getById("cal-restart")).toEqual(calendar)
   })
 
   it("reads back the token via getByToken after a simulated restart", async () => {
-    const first = loadRepository()
-    await first.upsert(calendar)
-
-    jest.resetModules()
-    const second = loadRepository()
-
-    const byToken = await second.getByToken("AdWBldUNaMhQfLjGrsAlN")
+    await (await start()).upsert(calendar)
+    const byToken = await (await start()).getByToken("AdWBldUNaMhQfLjGrsAlN")
     expect(byToken?.id).toBe("cal-restart")
   })
 
   it("an upsert by the same id updates rather than duplicating", async () => {
-    const repo = loadRepository()
+    const repo = await start()
     await repo.upsert(calendar)
     await repo.upsert({ ...calendar, name: "Renamed" })
 
@@ -103,12 +90,9 @@ describe("user-calendars restart durability", () => {
   })
 
   it("a removed calendar is absent after a simulated restart", async () => {
-    const first = loadRepository()
+    const first = await start()
     await first.upsert(calendar)
     await first.remove("cal-restart")
-
-    jest.resetModules()
-    const second = loadRepository()
-    expect(await second.getById("cal-restart")).toBeUndefined()
+    expect(await (await start()).getById("cal-restart")).toBeUndefined()
   })
 })

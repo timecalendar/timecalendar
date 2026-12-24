@@ -45,6 +45,7 @@ import {
 import {
   SUBJECT_EMOJIS,
   type SubjectEntry,
+  type SubjectOverrideInput,
   useSubjectActions,
 } from "@/features/subject-customization/data"
 import { Spacing } from "@/theme"
@@ -80,26 +81,22 @@ function initialValues(
   }
 }
 
-function isDirty(values: EditorValues, initial: EditorValues): boolean {
-  return (
-    values.customTitle.trim() !== initial.customTitle.trim() ||
-    values.color !== initial.color ||
-    values.emoji !== initial.emoji ||
-    values.note.trim() !== initial.note.trim() ||
-    values.examRule !== initial.examRule
-  )
-}
-
-function subjectFieldsChanged(
+/** The fields the student changed since the form opened: all that a save writes. */
+function changedSubjectFields(
   values: EditorValues,
   initial: EditorValues,
-): boolean {
-  return (
-    values.customTitle.trim() !== initial.customTitle.trim() ||
-    values.color !== initial.color ||
-    values.emoji !== initial.emoji ||
-    values.note.trim() !== initial.note.trim()
-  )
+  feedColor: string,
+): Omit<SubjectOverrideInput, "rawTitle"> {
+  const { customTitle, color, emoji, note } = values
+  return {
+    ...(customTitle.trim() !== initial.customTitle.trim() && { customTitle }),
+    // Picking the feed's own color back is "no custom color".
+    ...(color !== initial.color && {
+      customColor: color === "" || color === feedColor ? undefined : color,
+    }),
+    ...(emoji !== initial.emoji && { emoji }),
+    ...(note.trim() !== initial.note.trim() && { note }),
+  }
 }
 
 function previewMetadata(entry: SubjectEntry, values: EditorValues) {
@@ -298,14 +295,15 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
   const { save, reset, failed } = useSubjectActions()
-  const dirty = isDirty(values, initial)
-
   const update = <K extends keyof EditorValues>(
     key: K,
     value: EditorValues[K],
   ) => setValues((previous) => ({ ...previous, [key]: value }))
 
   const feedColor = canonicalColor(entry.feedColor)
+  const changed = changedSubjectFields(values, initial, feedColor)
+  const isSubjectChanged = Object.keys(changed).length > 0
+  const dirty = isSubjectChanged || values.examRule !== initial.examRule
   const swatches: ColorSwatchOption[] = [
     ...(feedColor !== "" && !SUBJECT_PALETTE.some((hex) => hex === feedColor)
       ? [{ color: feedColor, label: t("subjects.editor.colorOriginal") }]
@@ -334,18 +332,8 @@ export function SubjectEditor({ entry }: { entry: SubjectEntry }) {
 
   const onSave = () =>
     void write(async () => {
-      const subjectOk = subjectFieldsChanged(values, initial)
-        ? await save({
-            rawTitle: entry.rawTitle,
-            customTitle: values.customTitle,
-            // Picking the feed's own color back is "no custom color".
-            customColor:
-              values.color === "" || values.color === feedColor
-                ? undefined
-                : values.color,
-            emoji: values.emoji,
-            note: values.note,
-          })
+      const subjectOk = isSubjectChanged
+        ? await save({ key: entry.key, rawTitle: entry.rawTitle, ...changed })
         : true
       if (!subjectOk) return false
       if (values.examRule !== initial.examRule) {

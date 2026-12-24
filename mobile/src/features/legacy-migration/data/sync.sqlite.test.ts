@@ -15,6 +15,13 @@ import { openMigrationTestDatabase } from "@/test-support/migration-sqlite"
 
 import { createLegacyImporter } from "./engine"
 
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+
 let mockDb: object
 jest.mock("@/db", () =>
   Object.defineProperty({ ...jest.requireActual<object>("@/db") }, "db", {

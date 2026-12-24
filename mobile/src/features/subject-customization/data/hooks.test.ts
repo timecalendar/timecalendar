@@ -59,7 +59,7 @@ jest.mock("@/db", () => {
 
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("./repository", () => ({
-  saveSubjectOverride: jest.fn(() => Promise.resolve("saved")),
+  saveSubjectOverride: jest.fn(() => Promise.resolve()),
   deleteSubjectOverride: jest.fn(() => Promise.resolve()),
   resetAllSubjectOverrides: jest.fn(() => Promise.resolve()),
   subjectOccurrencesQuery: () => ({ table: "calendar_events" }),
@@ -239,12 +239,13 @@ describe("useSubjectActions", () => {
     const { result } = await renderHook(() => useSubjectActions())
     await act(async () => {
       await expect(
-        result.current.save({ rawTitle: "X", note: "n" }),
+        result.current.save({ key: "x", rawTitle: "X", note: "n" }),
       ).resolves.toBe(true)
       await expect(result.current.reset("x")).resolves.toBe(true)
       await expect(result.current.resetAll()).resolves.toBe(true)
     })
     expect(saveSubjectOverride).toHaveBeenCalledWith({
+      key: "x",
       rawTitle: "X",
       note: "n",
     })
@@ -258,7 +259,9 @@ describe("useSubjectActions", () => {
     ;(saveSubjectOverride as jest.Mock).mockRejectedValueOnce(error)
     const { result } = await renderHook(() => useSubjectActions())
     await act(async () => {
-      await expect(result.current.save({ rawTitle: "X" })).resolves.toBe(false)
+      await expect(
+        result.current.save({ key: "x", rawTitle: "X", note: "n" }),
+      ).resolves.toBe(false)
     })
     expect(recordUnknownError).toHaveBeenCalledWith(
       error,

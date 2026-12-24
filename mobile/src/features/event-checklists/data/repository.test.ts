@@ -1,6 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { calendarEvents, checklistItems, db, eq } from "@/db"
+import {
+  calendarEvents,
+  checklistItems,
+  db,
+  eq,
+  writeSyncOperations,
+} from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -135,7 +141,7 @@ describe("changes of a task", () => {
       expect(after.get(uuid)?.position).toBe(before.get(uuid)?.position)
   })
 
-  it("spreads equal positions before a task goes between them", () => {
+  it("case 37: spreads equal positions before a task goes between them", () => {
     db.update(checklistItems).set({ position: "V" }).run()
     reorderTasks("C-1", ["a", "c", "b"])
     expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
@@ -167,6 +173,19 @@ describe("changes of a task", () => {
     expect(readTaskRows().get("a")).toMatchObject({
       owner: before.get("a")!.owner,
       createdAt: before.get("a")!.createdAt,
+    })
+  })
+
+  it("case 39: undo takes back what the action changed, and keeps what another device did since", () => {
+    const undo = attachTask("b", "C-2", "Bring the coat")
+    writeSyncOperations([
+      { do: "put", kind: "task", record: "b", fields: { done: true } },
+    ])
+    undoTaskEdit(undo)
+    expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
+    expect(readTaskRows().get("b")).toMatchObject({
+      content: "Task b",
+      isChecked: true,
     })
   })
 

@@ -11,7 +11,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
-import { remove, upsert } from "@/features/personal-events/data"
+import { change, remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -244,22 +244,11 @@ describe("a hidden subject", () => {
 })
 
 describe("a personal event", () => {
-  const event = {
-    uid: "pers-1",
-    title: "Dentist",
-    color: "#E91E63",
-    startsAt: new Date(at(8)),
-    endsAt: new Date(at(8, 7)),
-    exportedAt: new Date(at(1)),
-    location: undefined,
-    description: undefined,
-  }
-
   it("carries its mark through an edit, and takes it away with it", async () => {
     // Stored with blanks around its id, as the old app did.
     insertPersonalEvent(" pers-1 ")
     setClassExam("pers-1", "forced")
-    await upsert({ ...event, title: "Oral" })
+    await change("pers-1", { title: "Oral" })
     expect(examOfEvent("pers-1")).toBe("forced")
     expect(exams()).toEqual(["pers-1"])
     expect(db.select().from(personalEvents).all()).toHaveLength(1)
