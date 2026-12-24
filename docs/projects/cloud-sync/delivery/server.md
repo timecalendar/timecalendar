@@ -18,7 +18,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
 | T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
 | T36 | T51 | merged. The platform part (platform #540) was reviewed here and merged by the setup thread | 1 | #817 | `9c85ce3e` | R8: findings repaired in #844 by the thread "Login" |
-| T54, first half: joining and leaving, with the model | T19, T42, T16, T20, T21 | open, last check of the repairs | 1 | #824 | | Its own: rounds 1 and 2 `change needed`, round 3 running |
+| T54, first half: joining and leaving, with the model | T19, T42, T16, T20, T21 | open, last check of the repairs | 1 | #824 | | Its own: rounds 1, 2 and 3 `change needed`, all repaired, the last repair read by the orchestrator |
 | T54, the stricter judge of the simulator | #824 | building | 1 | | | Its own, before the merge |
 | T54, second half: the real server | #824 | building | 1 | | | Its own, before the merge |
 | R2 review | the six tickets of the group | round 1 `change needed`. Round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon: `change needed` | 3 | | | |
@@ -40,6 +40,7 @@ Repairs, each merged with its own tests. Independent review: the last round of R
 | Each missed deletion is counted once after a restore | #832 | `167d010d` |
 | The copy set aside stays when a device joins another account | #840 | `f9d0cfb1` |
 | A merged calendar keeps the later edit | #846 | `e381cb40` |
+| The server tests load a debugging tool only on request: the suite takes 2 to 3 minutes instead of 15 to 19 | #851 | `68ea67b0` |
 | Deleted texts follow the data they come from | #842 | open, after #824 |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
