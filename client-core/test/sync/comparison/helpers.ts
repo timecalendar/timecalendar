@@ -208,7 +208,10 @@ export async function compareWith(
   const present = state ?? account(0, [])
   const changes = changesOf(after)
   const sent = asPage(
-    answerOf(present, request(0, changes, { epoch: present.account.epoch })),
+    answerOf(present, {
+      ...request(0, [], { epoch: present.account.epoch }),
+      changes,
+    }),
   )
   const again = run({
     ...input,
