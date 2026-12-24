@@ -3,12 +3,13 @@
 export {
   hideClass,
   hideSubject,
+  removeLostExam,
   setClassExam,
   setSubjectExam,
   type ShowAgain,
   showAgain,
 } from "./actions"
-export type { LostHide, MarkBook } from "./book"
+export type { LostExam, LostHide, MarkBook } from "./book"
 export { replaceMarkedClasses } from "./copies"
 export {
   getMarkBook,

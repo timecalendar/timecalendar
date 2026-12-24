@@ -74,7 +74,7 @@
     },
     "signIn": {
       "title": "Votre connexion",
-      "body": "Vous vous connectez avec Apple, avec Google, ou avec une adresse e-mail et un mot de passe. Notre service de connexion garde votre adresse e-mail, l’identifiant donné par Apple ou Google, et une empreinte de votre mot de passe si vous en avez choisi un. Nous ne vous demandons ni nom, ni photo, ni date de naissance. Avec Apple, vous pouvez masquer votre adresse."
+      "body": "Vous vous connectez avec Apple, avec Google, ou avec une adresse e-mail et un mot de passe. Notre service de connexion garde votre adresse e-mail, l’identifiant donné par Apple ou Google, et une empreinte de votre mot de passe si vous en avez choisi un. L’application garde aussi votre adresse e-mail sur votre téléphone, pour indiquer quel compte vous utilisez, et la sauvegarde de votre téléphone (iCloud ou Google) peut en contenir une copie. Nous ne vous demandons ni nom, ni photo, ni date de naissance. Avec Apple, vous pouvez masquer votre adresse."
     },
     "reading": {
       "title": "Qui peut lire ces données",
@@ -116,7 +116,7 @@
       "anthropic": "<strong>Anthropic</strong> : modèle d’IA Claude, qui repère les demandes dans un message. Il est exécuté par Anthropic ou par un hébergeur (Amazon, Google ou Microsoft). <external>Politique de confidentialité</external>",
       "openAi": "<strong>OpenAI</strong> : modèle d’IA qui compare des extraits d’un message aux demandes déjà reçues. Il est exécuté par OpenAI ou Microsoft. <external>Politique de confidentialité</external>",
       "apple": "<strong>Apple Push Notification service</strong> : acheminement des notifications sur iPhone et iPad. <external>Politique de confidentialité</external>",
-      "cloudflareWithAccount": "<strong>Cloudflare</strong> : protection et acheminement du trafic du site, de nos serveurs et de la page de connexion, distribution des mises à jour de l’application et stockage des copies de sauvegarde chiffrées. <external>Politique de confidentialité</external>",
+      "cloudflareWithAccount": "<strong>Cloudflare</strong> : protection et acheminement du trafic du site, de nos serveurs et de la page de connexion, distribution des mises à jour de l’application et stockage des copies de sauvegarde chiffrées et des preuves de suppression. <external>Politique de confidentialité</external>",
       "amazon": "<strong>Amazon Web Services (SES)</strong> : envoi des e-mails liés à votre compte, depuis l’Union européenne (Francfort, Allemagne). <external>Politique de confidentialité</external>",
       "googleSignIn": "<strong>Google</strong> : connexion, uniquement si vous choisissez « Continuer avec Google ». <external>Politique de confidentialité</external>",
       "appleSignIn": "<strong>Apple</strong> : connexion, uniquement si vous choisissez « Continuer avec Apple ». <external>Politique de confidentialité</external>"
@@ -153,7 +153,7 @@
       "deletedItems": "Texte d’un élément supprimé : 30 jours, pour pouvoir réparer une erreur. Son identifiant, sans texte, reste tant que le compte existe.",
       "acceptedChanges": "Liste technique des modifications reçues, sans leur texte : 180 jours.",
       "backups": "Copies de sauvegarde chiffrées : 30 jours.",
-      "deletionProof": "Preuve de suppression d’un compte, rangée avec les copies de sauvegarde : 40 jours. Elle contient une empreinte de votre identifiant de connexion, l’identifiant aléatoire du compte et la date. Si nous devons restaurer une copie, elle nous permet de supprimer à nouveau le compte.",
+      "deletionProof": "Preuve de suppression d’un compte, rangée à part des copies de sauvegarde : 40 jours. Elle contient une empreinte de votre identifiant de connexion, l’identifiant aléatoire du compte et la date. Si nous devons restaurer une copie, elle nous permet de supprimer à nouveau le compte.",
       "closedAccount": "Identifiant aléatoire d’un compte supprimé, et date : 400 jours, pour qu’un appareil resté longtemps éteint apprenne la suppression. L’identifiant de connexion en est retiré 1 jour après la suppression de la connexion. Seule la preuve ci-dessus peut alors encore relier ce numéro à vous, jusqu’à sa propre suppression.",
       "unusedSignIn": "Connexion qui n’a jamais servi à créer un compte : 30 jours.",
       "setAside": "Données mises de côté sur votre appareil quand vous rejoignez un compte : 30 jours, sur cet appareil seulement.",

@@ -104,6 +104,8 @@ Such a change then ships with a plan: accept both forms for a time, or convert t
 
 - Some moves cannot be followed: to another week in Hyperplanning or CELCAT, or any move in a file
   with random ids. Those tasks go to "Tâches sans cours".
+- A class that differs from its copy by two of its id, title and start is not found, whether the school changed them at
+  once or one after the other. The edit is kept, and returns if the class matches its copy again.
 - Parallel groups with the same title, start and place can be confused with each other.
 - Two classes of one course that swap their times keep their edits on the date, not on the class.
 - The same class present in two calendars shares its marks. Two different classes with one id do not, although the

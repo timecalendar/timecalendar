@@ -49,8 +49,26 @@ permissions:
   contents: read
 
 jobs:
+  queue:
+    name: Require the queue of edits
+    if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the release check
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: mobile/scripts
+
+      - name: Require the queue of edits in this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node mobile/scripts/check-release.js --commit "$GITHUB_SHA" --channel preview
+
   preview:
     name: Publish to preview
+    needs: queue
     # Opt-in via repository variable MOBILE_OTA_AUTO_PREVIEW='true' once XPREM_TOKEN_PREVIEW
     # is configured and the mobile preview release gate is open.
     if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
@@ -69,6 +87,7 @@ jobs:
 
   preview-binary:
     name: Build preview binaries for new native fingerprints
+    needs: queue
     if: github.event_name == 'push' && vars.MOBILE_OTA_AUTO_PREVIEW == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -311,18 +330,19 @@ jobs:
 
       # From the revision of this workflow, not from the commit it checks.
       - name: Checkout the release check
-        if: inputs.channel == 'production' && inputs.action == 'publish'
+        if: inputs.action == 'publish'
         uses: actions/checkout@v7
         with:
           sparse-checkout: mobile/scripts
 
-      - name: Require the phone checks on this commit
-        if: inputs.channel == 'production' && inputs.action == 'publish'
+      - name: Require what this channel needs of the commit
+        if: inputs.action == 'publish'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ steps.target.outputs.ref }}
-        run: node mobile/scripts/check-release.js --commit "$COMMIT"
+          CHANNEL: ${{ inputs.channel }}
+        run: node mobile/scripts/check-release.js --commit "$COMMIT" --channel "$CHANNEL"
 
   preview-dispatch:
     name: Publish to preview

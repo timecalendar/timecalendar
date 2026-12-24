@@ -17,6 +17,13 @@ export interface LostHide {
   savedClass: SavedClass | null
 }
 
+/** An exam the student marked whose class is not in the timetable. */
+export interface LostExam {
+  key: string
+  /** The class as it was. A mark known by its id alone has no date, and is not here. */
+  savedClass: SavedClass & { start: string }
+}
+
 /** The marks of the student today. Every screen reads this one answer. */
 export interface MarkBook {
   hidden: HiddenEventsSet
@@ -25,6 +32,8 @@ export interface MarkBook {
   hiddenSubjects: readonly { key: SubjectKey; title: string }[]
   hiddenClasses: readonly StudentClass[]
   lostHides: readonly LostHide[]
+  /** Passed ones too: the screen that lists them knows the time. */
+  lostExams: readonly LostExam[]
 }
 
 export const emptyMarkBook = (): MarkBook => ({
@@ -33,6 +42,7 @@ export const emptyMarkBook = (): MarkBook => ({
   hiddenSubjects: [],
   hiddenClasses: [],
   lostHides: [],
+  lostExams: [],
 })
 
 const byStart = (a?: string | null, b?: string | null): number =>
@@ -76,6 +86,7 @@ export function buildMarkBook(
     if (marked.exam === "dismissed") exams.dismissedUids.push(...uids)
   }
 
+  const notFound = placed?.matched.notFound ?? []
   return {
     ...book,
     hiddenSubjects: [...hiddenKeys].map(([key, title]) => ({
@@ -83,10 +94,17 @@ export function buildMarkBook(
       title,
     })),
     hiddenClasses: hiddenClasses.sort((a, b) => byStart(a.start, b.start)),
-    lostHides: (placed?.matched.notFound ?? [])
+    lostHides: notFound
       .flatMap(({ key, hidden, class: savedClass }) =>
         hidden ? [{ key, savedClass: savedClass ?? null }] : [],
       )
       .sort((a, b) => byStart(a.savedClass?.start, b.savedClass?.start)),
+    lostExams: notFound
+      .flatMap(({ key, exam, hidden, class: savedClass }) =>
+        exam === "forced" && !hidden && savedClass?.start
+          ? [{ key, savedClass: { ...savedClass, start: savedClass.start } }]
+          : [],
+      )
+      .sort((a, b) => byStart(a.savedClass.start, b.savedClass.start)),
   }
 }

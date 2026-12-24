@@ -77,11 +77,30 @@ const keepErased = (
   isAccountErased(memory) ? "ACCOUNT_NOT_STARTED" : lastError
 
 /**
- * What leaving would lose, read with every record. An erased account has no item
- * of this device, whatever was sent before. A deletion that waits loses nothing.
+ * The server was restored, and the comparison that finds what it lost is not
+ * done. A download of the same epoch has another reason, and takes nothing away.
  */
-function getLeft({ memory, queue, records }: Snapshot): NotInAccount {
-  if (!isAccountErased(memory)) return getNotInAccount(queue)
+const isRestoreUnread = ({ memory, download }: Snapshot) =>
+  download !== null &&
+  download.account === memory?.account &&
+  download.epoch !== memory.epoch
+
+/** The account was deleted, or left: a copy without a memory is in no account. */
+const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
+  memory ? memory.status === "deleted" : setAside !== null
+
+/**
+ * What leaving would lose, read with every record. The queue is not enough when
+ * the account may lack what was sent before: then every item is listed, because
+ * one too many is better than one too few. A deletion that waits loses nothing.
+ */
+function getLeft(snapshot: Snapshot): NotInAccount {
+  const { memory, queue, records } = snapshot
+  const isQueueEnough =
+    !isAccountErased(memory) &&
+    !isRestoreUnread(snapshot) &&
+    !isAccountDeleted(snapshot)
+  if (isQueueEnough) return getNotInAccount(queue)
   const present = new Set(records.map(keyOf))
   const { refused } = getNotInAccount(queue)
   const refusedHere = refused.filter((ref) => present.has(keyOf(ref)))
@@ -559,6 +578,17 @@ class Engine {
     ]
   }
 
+  /**
+   * The pages go. That the server was restored stays known, as a download that
+   * has not begun, until this account is compared or left.
+   */
+  #leaveDownload(snapshot: Snapshot): readonly SyncOperation[] {
+    const { download } = snapshot
+    return download && isRestoreUnread(snapshot)
+      ? this.#getEmptyDownload(download.account, download)
+      : [{ do: "erase", parts: ["download"] }]
+  }
+
   #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
     return this.#write(({ memory, download }) =>
       memory?.account === account && download?.account !== account
@@ -750,8 +780,8 @@ class Engine {
     this.#changeSession()
     // A page that is being written now would come after the erasing.
     await this.#written.catch(this.#ignoreWriteFailure)
-    await this.#write(({ download }) =>
-      download ? [{ do: "erase", parts: ["download"] }] : null,
+    await this.#write((snapshot) =>
+      snapshot.download ? this.#leaveDownload(snapshot) : null,
     )
   }
 
@@ -813,9 +843,13 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
-    await this.#write(({ download }) =>
-      download ? [{ do: "erase", parts: ["download"] }] : null,
-    )
+    await this.#write((snapshot) => {
+      const { download } = snapshot
+      if (!download) return null
+      return download.account === account
+        ? this.#leaveDownload(snapshot)
+        : [{ do: "erase", parts: ["download"] }]
+    })
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
@@ -912,11 +946,12 @@ class Engine {
         { do: "erase", parts: ALL_PARTS },
       ])
     this.#changeSession()
-    await this.#write(({ memory }) => {
+    await this.#write((snapshot) => {
+      const { memory } = snapshot
       if (!memory) return null
       const lastError = keepErased(memory, null)
       return [
-        { do: "erase", parts: ["download"] },
+        ...this.#leaveDownload(snapshot),
         {
           do: "remember",
           memory: { ...memory, status: "kept", stopped: null, lastError },

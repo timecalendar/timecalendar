@@ -37,6 +37,7 @@ Every edit and its place in the queue are saved together. Without an account not
 - Return to the previous update of the same channel, edits, then update: the edits are sent.
 - Tables emptied by accident: the device downloads everything, and nothing is deleted elsewhere.
 - Time of a save with 6,000 records, with and without an account.
+- Time of "show all" and its undo with 100 and 1,000 marks, with and without an account, on an emulator. Above 170 ms for 100 marks, the write function prepares its statements once ([X05](../../research/X05-mobile-capture-spike.md), section 4).
 
 ## Product QA
 

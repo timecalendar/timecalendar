@@ -135,7 +135,9 @@ describe("Activity route capacity measurement", () => {
     ])
       expect(output).not.toContain(token)
     expect(output).not.toMatch(/nextCursor|"items"|calendarId|calendarName/)
-  })
+    // One long walk through the real route: 30 to 55 seconds on a CI runner. The
+    // time is no result here, so a slow runner must not make it fail.
+  }, 180_000)
 
   it("resolves the production-owned lateral query without a private copy", () => {
     expect(activityCapacityPageSql).toBe(fusedCalendarLogPageMetaSql)

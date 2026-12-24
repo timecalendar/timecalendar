@@ -898,6 +898,53 @@ describe("what the server says about a calendar", () => {
     expect(classes()).toEqual([["class-2", "cal-2"]])
   })
 
+  describe("when the student adds a missing calendar again", () => {
+    const renamed: Partial<RecordFields["calendar"]> = {
+      name: "Mon L3",
+      visible: false,
+      color: "#FF0000",
+    }
+    const addAgain = (subscription = "sub-1") =>
+      student(newCalendar(subscription, { id: "cal-2", token: "tok-2" }))
+    beforeEach(() => {
+      student(newCalendar("sub-1"))
+      student({
+        do: "change",
+        kind: "calendar",
+        record: "sub-1",
+        fields: renamed,
+      })
+      addClass("class-1", "cal-1")
+      device(change("sub-1", null))
+    })
+
+    it("puts the new one behind the same subscription, and shows it", () => {
+      const { records, undo } = addAgain()
+      expect(records).toEqual([{ record: "sub-1", outcome: "saved" }])
+      // The old calendar no longer exists.
+      expect(undo).toEqual([])
+      expect(db.select().from(userCalendars).all()).toMatchObject([
+        {
+          id: "cal-2",
+          token: "tok-2",
+          subscriptionId: "sub-1",
+          unavailableSince: null,
+          ...renamed,
+          visible: true,
+        },
+      ])
+      expect(classes()).toEqual([["class-1", "cal-2"]])
+    })
+
+    it("keeps one row when another subscription has that calendar", () => {
+      student(newCalendar("sub-2", { id: "cal-2" }))
+      addAgain()
+      expect(db.select().from(userCalendars).all()).toMatchObject([
+        { id: "cal-2", subscriptionId: "sub-1", ...renamed, visible: true },
+      ])
+    })
+  })
+
   it("gives the id of the account to a calendar this device already has", () => {
     student(newCalendar("here"))
     const { records } = device(newCalendar("in-account"))
