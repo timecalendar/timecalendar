@@ -36,7 +36,18 @@ tried again on preprod in the three browsers (`7237b31a`), with a calendar saved
 Round 1, at `91e8fbae`: 18 findings, one of them for students of today, repaired by #779 (`e597d205`), then for a full storage by
 #796 (`5c501038`). The others need an account, which nobody can have. Round 2, on the repairs before their merge (#784 and #789): changes asked again, because
 several repairs held only for the case that was named. The [advisor](decisions/D08-web-session-and-storage.md#approval)
-then chose a design with fewer states, one account at a time in a browser, and #789 is written again to match.
+then chose a design with fewer states, one account at a time in a browser, and #789 was written again to match.
+
+Round 3, on #789 (`c1b36669c`) and #784 (`85232b4be`): nothing for students of today, nine faults for the day accounts open. A
+random test of several pages, closed or asleep in the middle of their work, had found seven of them too. The advisor chose one
+more rule, a page shows one calendar in its whole life, and stopped the full rounds: one review of the difference, then T57,
+which has a review of its own.
+
+- #837 (`7934c1b3d`) follows this rule. Its review found nothing for students of today and seven gaps that need an account. It
+  was merged with the switch off, and #845 repairs the seven: each has the reviewer's own test, turned around. The random test
+  passes on 2,000 seeds. The orchestrator read all of #845; there was no other round.
+- Beside the review: a reload asks once (#829, `fbedb8167`), a calendar's name stays in the account (#838, `01281cc05`), and
+  the sessions of the website have a small Valkey of their own.
 
 ## Found on the way, outside these tickets
 

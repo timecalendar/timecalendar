@@ -136,3 +136,7 @@ registration cannot write into the next session.
 - D04, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D04, amendment (a page shows one calendar in its whole life): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](../delivery-receipt.md)
