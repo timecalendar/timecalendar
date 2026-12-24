@@ -83,6 +83,9 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
+Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
+([D04](D04-joining-and-leaving.md)).
+
 **An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
 all. A task deleted for itself is offered alone.
 
@@ -179,3 +182,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (one rare case where only a copied phone can offer a new text): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #827
+- D02, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
