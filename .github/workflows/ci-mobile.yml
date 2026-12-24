@@ -66,14 +66,15 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       # These proofs are pure bash + node against files in the repo — no device, no
-      # emulator, no Maestro (test_run_e2e.sh drives a fake one on PATH, and
-      # test_quiesce_ios_simulator.sh drives a fake xcrun). They live here, not only
+      # emulator, no Maestro (test_run_e2e.sh and test_run_two_devices.sh drive a fake
+      # one on PATH, test_quiesce_ios_simulator.sh drives a fake xcrun). They live here, not only
       # in the scheduled/manual native jobs, so that a change to ci-mobile-e2e.yml or
       # to the E2E harness is checked by a gate that actually runs on the pull request.
       - name: Check the native E2E harness
         run: |
           ./mobile/e2e/test_run_e2e.sh
           ./mobile/e2e/test_quiesce_ios_simulator.sh
+          ./mobile/e2e/test_run_two_devices.sh
 
       # The root workspace lockfile, filtered to the mobile app and its dependencies.
       - name: Install dependencies
