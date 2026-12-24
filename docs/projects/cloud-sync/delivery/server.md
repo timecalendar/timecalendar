@@ -60,9 +60,10 @@ the thread "Sign-in setup".
 
 | Run still open, done by the setup thread | Ticket | Handed over | Result |
 | --- | --- | --- | --- |
-| Each support workflow, once on preprod | T36 | yes | Passed, except the two below. No text, address or login id in 23 logs |
-| Look-up by support code, and a confirmed bring-back | T36 | yes | open: a version was being installed both times |
-| Bring-back, new epoch and replay of the deletions, each sent twice, with #844 | T36 | yes | open |
+| Each support workflow, once on preprod | T36 | yes | Passed. No text, address or login id in 23 logs |
+| Look-up by support code, and a confirmed bring-back | T36 | yes | Passed on `c4a43ebe`, with items written in the database |
+| Bring-back, new epoch and replay of the deletions, each sent twice, with #844 | T36 | yes | Passed on `c4a43ebe`: the second time changes nothing |
+| Bring-back with a real phone | T36 | yes | open, once T39 is on in preprod |
 | Rehearsal of a restore | T37 | with T37 | open |
 | Monthly job for unused accounts, on preprod | T17 | not yet | |
 | Warning mail from the real sender | T17 | not yet | |
