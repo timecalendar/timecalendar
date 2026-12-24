@@ -29,8 +29,8 @@ The routes a signed-in student uses. An account can be read, started and deleted
    `GET /v1/account` has neither as well, because the website reads there which account it deletes.
 2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
    `@NamedAccount() account: Account`. The guard finds it by the token, never by the id of the request, and answers
-   `ACCOUNT_DELETED`, `ACCOUNT_NOT_STARTED` or `OTHER_ACCOUNT` before the route runs. It read the account outside your transaction:
-   lock the row and read it again before you write.
+   `ACCOUNT_DELETED`, `OTHER_ACCOUNT` (the named one exists, open or deleted) or `ACCOUNT_NOT_STARTED` (it exists nowhere)
+   before the route runs. It read the account outside your transaction: lock the row and read it again before you write.
 3. Otherwise keep `@SignedInRoute()`, and take the person with `@SignedInPerson() person: AccountIdentity`.
 4. Add the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
 5. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.

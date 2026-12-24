@@ -32,16 +32,15 @@ export class NamedAccountGuard implements CanActivate {
     const named = readNamedAccount(request.body)
     if (!named) throw new AccountException("INVALID_REQUEST")
 
-    const found = await this.accounts.find(request.accountIdentity)
-    if (found.status === "closed") throw new AccountException("ACCOUNT_DELETED")
-    if (found.status === "none")
-      throw new AccountException("ACCOUNT_NOT_STARTED")
-    if (found.account.id !== named) throw new AccountException("OTHER_ACCOUNT")
+    const account = await this.accounts.findNamed(
+      request.accountIdentity,
+      named,
+    )
     // Leaving works for a blocked account too.
-    if (found.account.blockedAt && getRequiresSync(this.reflector, context))
+    if (account.blockedAt && getRequiresSync(this.reflector, context))
       throw new AccountException("SYNC_PAUSED")
 
-    request.namedAccount = found.account
+    request.namedAccount = account
     return true
   }
 }
@@ -56,8 +55,9 @@ const readNamedAccount = (body: unknown): string | null => {
 
 /**
  * In place of `@SignedInRoute()`, for a route whose body names an `account`. The
- * account comes from the token. When the body names another one, the answer is
- * `OTHER_ACCOUNT`, and nothing of either account is read.
+ * account comes from the token. When the body names another one, nothing of
+ * either account is read, and the answer is `OTHER_ACCOUNT` if the named one
+ * exists, open or deleted, or `ACCOUNT_NOT_STARTED` if it exists nowhere.
  */
 export const NamedAccountRoute = () =>
   applyDecorators(SignedInRoute(), UseGuards(NamedAccountGuard))

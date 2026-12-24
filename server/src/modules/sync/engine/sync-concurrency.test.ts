@@ -109,6 +109,21 @@ describe("a sync beside something else on the same account", () => {
     expect(await counts()).toEqual({ records: 1, accepted: 1 })
   })
 
+  it("finds the account gone, after waiting for what erased it", async () => {
+    await lockAccount()
+    const sync = service.sync(
+      ALICE,
+      requestOf(account, [eventChange("one", "event")]),
+    )
+    const refused = expect(sync).rejects.toMatchObject({
+      code: "ACCOUNT_NOT_STARTED",
+    })
+    await untilWaiting(1)
+    await other.manager.delete(Account, { id: account.id })
+    await other.commitTransaction()
+    await refused
+  })
+
   it("finds the account deleted, after waiting for the deletion", async () => {
     await lockAccount()
     const sync = service.sync(
@@ -276,7 +291,7 @@ describe("a sync beside something else on the same account", () => {
     })
 
     it.each([
-      ["of another person", personOf("bob"), "ACCOUNT_NOT_STARTED"],
+      ["of another person", personOf("bob"), "OTHER_ACCOUNT"],
       ["refused for its form", ALICE, "INVALID_REQUEST"],
     ])("stays after a request %s", async (_name, person, code) => {
       const before = new Date(NOW.getTime() - 25 * HOUR)

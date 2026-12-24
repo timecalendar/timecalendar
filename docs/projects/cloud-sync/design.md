@@ -179,8 +179,8 @@ answer without this shape, or a code it does not know, means "try later".
 | --- | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
-| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
-| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
+| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when another device has started the account again since | Asks nothing, waits. Offers to start again on the account screen |
+| 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, hides what this tab shows, erases nothing stored, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
 | 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
@@ -280,8 +280,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 The server, in one transaction:
 
 1. checks the switch, the minimum version, the token, the size;
-2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. None: `404 ACCOUNT_NOT_STARTED`. Not the
-   `account` named in the request: `409 OTHER_ACCOUNT`, and nothing is read or written;
+2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. When it is not the `account` named in the request, or
+   there is none: `409 OTHER_ACCOUNT` if the named one exists, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it
+   exists nowhere. Nothing is read or written;
 3. compares the epoch, and the position with the counter. If the epoch differs or the position is ahead, applies
    nothing and answers `restart` ([D11](decisions/D11-restore-pause-versions.md)). For a position ahead, it first gives the
    account a new epoch;
@@ -624,3 +625,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- Design, amendment (an account named in a request that exists nowhere is not started, never somebody else's): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence #811 at `ed21783a`

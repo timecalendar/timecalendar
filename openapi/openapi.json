@@ -1089,7 +1089,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1275,7 +1275,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1597,7 +1597,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1821,7 +1821,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }

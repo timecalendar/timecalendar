@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { InjectRepository } from "@nestjs/typeorm"
+import { whyRefused } from "modules/account/access/why-refused"
 import { AccountException } from "modules/account/errors/account.exception"
 import { lockLogin, type Login } from "modules/account/login-lock"
 import { Account } from "modules/account/models/account.entity"
@@ -19,6 +20,10 @@ export class AccountRepository {
 
   find(login: Login): Promise<FoundAccount> {
     return findIn(this.accounts.manager, login)
+  }
+
+  whyRefused(login: Login, named: string) {
+    return whyRefused(this.accounts.manager, login, named)
   }
 
   /**
