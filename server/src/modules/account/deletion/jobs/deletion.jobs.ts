@@ -18,6 +18,7 @@ import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
 import { UnusedAccountsService } from "modules/account/deletion/services/unused-accounts.service"
 import { UnusedLoginsService } from "modules/account/deletion/services/unused-logins.service"
+import { runWhileScheduled } from "modules/shared/helpers/run-while-scheduled"
 
 /**
  * The queue writes the error of a job in the log and in Redis, and an error of
@@ -42,7 +43,11 @@ export class AccountDeletionJob implements JobProcessorInterface {
   constructor(private readonly deletion: AccountDeletionService) {}
 
   process() {
-    return failSafely(() => this.deletion.finishAll())
+    return failSafely(() =>
+      runWhileScheduled(ACCOUNT_DELETION_JOB, ACCOUNT_DELETION_CRON, () =>
+        this.deletion.finishAll(),
+      ),
+    )
   }
 }
 
@@ -56,7 +61,11 @@ export class UnusedAccountsJob implements JobProcessorInterface {
   constructor(private readonly unusedAccounts: UnusedAccountsService) {}
 
   process() {
-    return failSafely(() => this.unusedAccounts.run())
+    return failSafely(() =>
+      runWhileScheduled(UNUSED_ACCOUNTS_JOB, UNUSED_ACCOUNTS_CRON, () =>
+        this.unusedAccounts.run(),
+      ),
+    )
   }
 }
 
@@ -70,6 +79,10 @@ export class UnusedLoginsJob implements JobProcessorInterface {
   constructor(private readonly unusedLogins: UnusedLoginsService) {}
 
   process() {
-    return failSafely(() => this.unusedLogins.run())
+    return failSafely(() =>
+      runWhileScheduled(UNUSED_LOGINS_JOB, UNUSED_LOGINS_CRON, () =>
+        this.unusedLogins.run(),
+      ),
+    )
   }
 }

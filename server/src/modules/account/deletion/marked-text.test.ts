@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common"
+import * as constants from "config/constants"
 import { addDays } from "date-fns"
 import { AccountDeletionJob } from "modules/account/deletion/jobs/deletion.jobs"
 import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
@@ -16,6 +17,7 @@ describe("a marked text, after a deletion", () => {
   afterAll(() => test.stop())
   beforeEach(async () => {
     await setAccountSwitches()
+    jest.replaceProperty(constants, "ACCOUNT_DELETION_CRON", "*/5 * * * *")
     for (const level of ["log", "warn", "error", "debug", "verbose"] as const)
       jest
         .spyOn(Logger.prototype, level)
