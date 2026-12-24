@@ -249,15 +249,14 @@ const SEEN: readonly Case[] = [
       [EVENT],
       1,
       [
-        type(0, "caf\u00e9"),
+        // Never sent, so the server did not write its accent in one character.
+        type(1, "cafe\u0301"),
+        remove(0),
         sync(0),
-        sync(1),
-        remove(2),
-        sync(2),
         sync(1),
         restoreServer,
         ...everybody,
-        type(0, "cafe\u0301"),
+        type(0, "caf\u00e9"),
         sync(0),
         sync(1),
         remove(2),
@@ -266,7 +265,7 @@ const SEEN: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { check: shows(1, { title: "caf\u00e9" }) },
+    { check: shows(1, { title: "cafe\u0301" }) },
   ),
   define(
     "line: closed, and a deletion that saw everything leaves it closed",

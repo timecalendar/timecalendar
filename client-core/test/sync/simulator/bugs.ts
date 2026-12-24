@@ -1364,7 +1364,7 @@ export const NEW_BUGS: readonly Bug[] = [
       [
         `${ENGINE}/earlierOffers.ts`,
         "!isSame(name, value, other[name] ?? null)",
-        "value !== other[name]",
+        '(typeof value === "string" ? value !== other[name] : !isSame(name, value, other[name] ?? null))',
       ],
     ],
   },
