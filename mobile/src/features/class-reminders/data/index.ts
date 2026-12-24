@@ -5,6 +5,7 @@
 export { isExamEvent, looksLikeExam } from "./exam"
 export {
   CLASS_REMINDER_CHANNEL_ID,
+  clearNotificationTray,
   isClassReminderId,
   parseClassReminderPayload,
 } from "./native"

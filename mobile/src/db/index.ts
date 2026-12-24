@@ -71,6 +71,34 @@ export function resetBackendDatabase(): void {
   writeDeviceData([{ do: "empty" }])
 }
 
+/**
+ * The student removed the data of this phone. SQLite then refuses every write,
+ * whoever makes it, until the app restarts and opens the database again: work that
+ * started before finds no way in.
+ */
+export function emptyAndCloseDatabase(): void {
+  // A second attempt finds it closed.
+  expoDb.execSync("PRAGMA query_only = OFF;")
+  forgetImportedPreferences()
+  resetBackendDatabase()
+  expoDb.execSync("PRAGMA query_only = ON;")
+}
+
+/** Or the next start reports the erased preferences as lost by the import. */
+function forgetImportedPreferences(): void {
+  try {
+    const run = legacyMigrationRepository.getRun()
+    if (!run || run.state === "IN_PROGRESS" || run.progress.integrityReportId)
+      return
+    legacyMigrationRepository.saveRun({
+      ...run,
+      progress: { ...run.progress, integrityReportId: "data-removed" },
+    })
+  } catch {
+    // An import that cannot be read is no reason to keep the data.
+  }
+}
+
 // Re-export only the query surface a feature consumer needs (the encoded form of
 // "the feature never imports drizzle-orm"): the operators the repositories build
 // queries with (from drizzle-orm), and the seam-owned coalescing reactive read

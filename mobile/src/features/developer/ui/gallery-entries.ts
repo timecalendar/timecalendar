@@ -7,11 +7,13 @@ import {
 } from "@/design/gallery"
 import * as accountScreen from "@/features/account/ui/account-content.gallery"
 import * as accountJoining from "@/features/account/ui/joining/joining.gallery"
+import * as accountLeaving from "@/features/account/ui/leaving/leaving.gallery"
 
 // Screens that no student may see yet: the gallery of the preview app hides them.
 const unreleasedModules: readonly GalleryModule[] = [
   accountScreen,
   accountJoining,
+  accountLeaving,
 ]
 
 export const unreleasedGalleryEntries = buildGalleryEntries(unreleasedModules)

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
+import { isRemovingData } from "@/config/data-removal"
 import {
   addDaysInZone,
   dayKey,
@@ -71,6 +72,7 @@ function apply(
   channelCopy: { name: string; description: string },
 ): void {
   running = running.then(async () => {
+    if (isRemovingData()) return
     const plan = build(new Date())
     const signature = signatureOf(plan)
     if (signature === lastAppliedSignature) return

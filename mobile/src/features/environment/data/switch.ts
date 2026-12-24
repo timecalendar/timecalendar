@@ -1,6 +1,3 @@
-import { reloadAppAsync } from "expo"
-import * as Updates from "expo-updates"
-
 import { clearQueryRuntime, quiesceQueryRuntime } from "@/api/query-client"
 import type { BackendEnvironment } from "@/config/backend-environment"
 import { setBackendRuntimeReady } from "@/config/backend-runtime"
@@ -12,6 +9,7 @@ import {
   clearBackendResetJournal,
   writeBackendResetJournal,
 } from "@/storage"
+import { restartApp } from "@/updates/restart-app"
 
 import { createBackendEnvironmentSwitcher } from "./orchestrator"
 import {
@@ -25,11 +23,6 @@ import {
   commitSelectedBackendEnvironment,
   getEffectiveBackendEnvironment,
 } from "./store"
-
-const reload = (): Promise<void> =>
-  Updates.isEnabled
-    ? Updates.reloadAsync()
-    : reloadAppAsync("environment-switch")
 
 const switcher = createBackendEnvironmentSwitcher({
   getCapability: getBackendEnvironmentCapability,
@@ -49,7 +42,7 @@ const switcher = createBackendEnvironmentSwitcher({
   recordSuccess: async (current, target) => {
     logMessage(`backend_environment_switched:${current}->${target}`)
   },
-  reload,
+  reload: () => restartApp("environment-switch"),
 })
 
 export function switchBackendEnvironment(target: unknown) {

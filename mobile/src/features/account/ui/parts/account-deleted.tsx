@@ -1,9 +1,9 @@
+import { useAccount } from "@/features/account/data"
 import { accountPart } from "@/features/account/ui/account-part"
+import { AccountDeletedNotice } from "@/features/account/ui/leaving"
 
-// T29. "This account was deleted", why, and the way to remove the data that this
-// phone keeps.
 function AccountDeleted() {
-  return null
+  return <AccountDeletedNotice client={useAccount().client} />
 }
 
 export const accountDeletedPart = accountPart(
