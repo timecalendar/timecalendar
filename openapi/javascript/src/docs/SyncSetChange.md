@@ -1,0 +1,34 @@
+# SyncSetChange
+
+
+## Properties
+
+Name | Type | Description | Notes
+------------ | ------------- | ------------- | -------------
+**id** | **string** | Random, made when the student edits. Applied once. | [default to undefined]
+**kind** | **string** | Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. | [default to undefined]
+**record** | **string** | The id of the item, 1 to 512 bytes. | [default to undefined]
+**at** | **string** | The time shown by the device at the edit. Null for a repair, which nobody typed. | [default to undefined]
+**seen** | **number** | The counter the device had reached at the edit. | [default to undefined]
+**replaces** | **Array&lt;string&gt;** | Ids of earlier changes this one replaces. | [optional] [default to undefined]
+**set** | **{ [key: string]: any; }** | One field, or all of them for a new item. By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
+**link** | **string** | Only for the creation of a calendar: the token of the school calendar. Checked, never stored. | [optional] [default to undefined]
+
+## Example
+
+```typescript
+import { SyncSetChange } from './api';
+
+const instance: SyncSetChange = {
+    id,
+    kind,
+    record,
+    at,
+    seen,
+    replaces,
+    set,
+    link,
+};
+```
+
+[[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

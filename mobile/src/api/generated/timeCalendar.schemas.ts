@@ -552,6 +552,465 @@ export interface CreateMigrationReportRepDto {
   accepted: boolean
 }
 
+export interface AccountError {
+  statusCode: number
+  /** The only field a device reads. A code it does not know means "try later". Known today: INVALID_REQUEST, UNAUTHENTICATED, ACCOUNT_NOT_STARTED, OTHER_ACCOUNT, OTHER_PERSON, ACCOUNT_DELETED, TOO_LARGE, UPDATE_REQUIRED, TOO_MANY_REQUESTS, SYNC_PAUSED, NEW_ACCOUNTS_PAUSED, NOT_OFFERED. */
+  code: string
+  /** For a developer, in English. */
+  message: string
+}
+
+export interface AccountSummary {
+  /** Random. Every request about the account names it. Its first 8 characters are the support code. */
+  id: string
+  createdAt: string
+}
+
+/**
+ * `none`: this person never started an account. `closed`: it was deleted, and its login is about to be.
+ */
+export type AccountStateStatus =
+  (typeof AccountStateStatus)[keyof typeof AccountStateStatus]
+
+export const AccountStateStatus = {
+  none: "none",
+  open: "open",
+  closed: "closed",
+} as const
+
+export interface AccountState {
+  /** `none`: this person never started an account. `closed`: it was deleted, and its login is about to be. */
+  status: AccountStateStatus
+  /** Null unless `status` is `open`. */
+  account: AccountSummary | null
+}
+
+export interface DeleteAccountRequest {
+  /** The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read. */
+  account: string
+  /**
+   * The access token of a second sign-in with Apple, made just before. It lets the server withdraw the access given at Apple. Null when the person never used Apple.
+   * @nullable
+   */
+  appleConfirmation: string | null
+}
+
+/**
+ * What happened at Apple. The account is deleted in every case. After `failed`, the student removes the access in their Apple settings.
+ */
+export type DeleteAccountAnswerApple =
+  (typeof DeleteAccountAnswerApple)[keyof typeof DeleteAccountAnswerApple]
+
+export const DeleteAccountAnswerApple = {
+  withdrawn: "withdrawn",
+  failed: "failed",
+  skipped: "skipped",
+} as const
+
+export interface DeleteAccountAnswer {
+  /** What happened at Apple. The account is deleted in every case. After `failed`, the student removes the access in their Apple settings. */
+  apple: DeleteAccountAnswerApple
+}
+
+export interface SignOutOthersRequest {
+  /** The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read. */
+  account: string
+}
+
+export interface SignOutOthersAnswer {
+  /** Always true: the device that asks stays signed in. */
+  currentSessionKept: boolean
+}
+
+export interface ClosedAccountAnswer {
+  /** False for an open account and for an id that never existed alike. */
+  closed: boolean
+}
+
+export interface SyncConfiguration {
+  /** False during a pause: edits wait on the device. */
+  enabled: boolean
+  /**
+   * The lowest version of the phone app that may sync. Null: no limit.
+   * @nullable
+   */
+  minimumVersion: string | null
+}
+
+export interface SignInConfiguration {
+  /** For the platform named by the request. False hides the account from a person who is signed out. */
+  offered: boolean
+  /**
+   * The first version of the phone app that may offer sign-in. Null: no limit.
+   * @nullable
+   */
+  minimumVersion: string | null
+}
+
+export interface NewAccountsConfiguration {
+  /** False: existing accounts work, and nobody can start one. */
+  enabled: boolean
+}
+
+export interface ClientConfiguration {
+  sync: SyncConfiguration
+  signIn: SignInConfiguration
+  newAccounts: NewAccountsConfiguration
+}
+
+export interface CalendarFields {
+  name?: string
+  visible?: boolean
+  /**
+   * @nullable
+   * @pattern ^#[0-9A-Fa-f]{6}$
+   */
+  color?: string | null
+}
+
+/**
+ * Null: decided by the title, as without an account.
+ * @nullable
+ */
+export type SubjectFieldsExam =
+  | (typeof SubjectFieldsExam)[keyof typeof SubjectFieldsExam]
+  | null
+
+export const SubjectFieldsExam = {
+  yes: "yes",
+  no: "no",
+} as const
+
+export interface SubjectFields {
+  /** The title the school gives. Up to 2,000 characters. */
+  rawTitle?: string
+  /**
+   * The name the student chose.
+   * @nullable
+   */
+  title?: string | null
+  /**
+   * @nullable
+   * @pattern ^#[0-9A-Fa-f]{6}$
+   */
+  color?: string | null
+  /** @nullable */
+  emoji?: string | null
+  /** @nullable */
+  note?: string | null
+  /**
+   * Null: decided by the title, as without an account.
+   * @nullable
+   */
+  exam?: SubjectFieldsExam
+  /** @nullable */
+  hidden?: boolean | null
+}
+
+export interface ClassCopy {
+  uid: string
+  /** Up to 2,000 characters. */
+  title: string
+  titleKey: string
+  /** UTC. */
+  start: string
+  /**
+   * UTC.
+   * @nullable
+   */
+  end: string | null
+  /** @nullable */
+  location: string | null
+  /**
+   * A hint: the calendar may have been replaced since.
+   * @nullable
+   */
+  calendarId: string | null
+  /** Another class had the same title and start. */
+  hadTwin: boolean
+}
+
+/**
+ * Null: decided by the title, as without an account.
+ * @nullable
+ */
+export type ClassMarkFieldsExam =
+  | (typeof ClassMarkFieldsExam)[keyof typeof ClassMarkFieldsExam]
+  | null
+
+export const ClassMarkFieldsExam = {
+  yes: "yes",
+  no: "no",
+} as const
+
+export interface ClassMarkFields {
+  /** Set once. Absent for an old mark known by its id only. */
+  class?: ClassCopy
+  /** @nullable */
+  hidden?: boolean | null
+  /**
+   * Null: decided by the title, as without an account.
+   * @nullable
+   */
+  exam?: ClassMarkFieldsExam
+}
+
+export interface PersonalEventTime {
+  /** UTC. */
+  startsAt: string
+  /** UTC. */
+  endsAt: string
+}
+
+export interface PersonalEventFields {
+  title?: string
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  color?: string
+  time?: PersonalEventTime
+  /** @nullable */
+  location?: string | null
+  /** @nullable */
+  description?: string | null
+}
+
+export interface TaskOfClass {
+  class: ClassCopy
+}
+
+export interface TaskOfPersonalEvent {
+  /** The id of the event. */
+  personalEvent: string
+}
+
+export interface TaskFields {
+  owner?: TaskOfClass | TaskOfPersonalEvent
+  text?: string
+  done?: boolean
+  /**
+   * Its place among the tasks of the same owner, compared byte by byte, then by record id.
+   * @pattern ^[0-9A-Za-z]{1,128}$
+   */
+  position?: string
+}
+
+export interface SyncFieldsByKind {
+  calendar?: CalendarFields
+  subject?: SubjectFields
+  classMark?: ClassMarkFields
+  personalEvent?: PersonalEventFields
+  task?: TaskFields
+}
+
+/**
+ * One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
+ */
+export type SyncSetChangeSet = { [key: string]: unknown }
+
+export interface SyncSetChange {
+  /** Random, made when the student edits. Applied once. */
+  id: string
+  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  kind: string
+  /** The id of the item, 1 to 512 bytes. */
+  record: string
+  /**
+   * The time shown by the device at the edit. Null for a repair, which nobody typed.
+   * @nullable
+   */
+  at: string | null
+  /**
+   * The counter the device had reached at the edit.
+   * @minimum 0
+   */
+  seen: number
+  /** Ids of earlier changes this one replaces. */
+  replaces?: string[]
+  /** One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
+  set: SyncSetChangeSet
+  /** Only for the creation of a calendar: the token of the school calendar. Checked, never stored. */
+  link?: string
+}
+
+export interface SyncDeleteChange {
+  /** Random, made when the student edits. Applied once. */
+  id: string
+  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  kind: string
+  /** The id of the item, 1 to 512 bytes. */
+  record: string
+  /**
+   * The time shown by the device at the edit. Null for a repair, which nobody typed.
+   * @nullable
+   */
+  at: string | null
+  /**
+   * The counter the device had reached at the edit.
+   * @minimum 0
+   */
+  seen: number
+  /** Ids of earlier changes this one replaces. */
+  replaces?: string[]
+  delete: true
+}
+
+export type SyncChange = SyncSetChange | SyncDeleteChange
+
+export interface SyncRequest {
+  /** The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read. */
+  account: string
+  /**
+   * Null only with position 0.
+   * @nullable
+   */
+  epoch: string | null
+  /**
+   * The position of the last page applied. 0 downloads everything.
+   * @minimum 0
+   */
+  position: number
+  /** The time shown by the device now. */
+  sentAt: string
+  /** @minimum 1 */
+  format: number
+  /** In the order of the edits. Empty to download only. */
+  changes: SyncChange[]
+}
+
+/**
+ * By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
+ */
+export type SyncLiveRecordFields = { [key: string]: unknown }
+
+export interface SyncLiveRecord {
+  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  kind: string
+  /** The id of the item, 1 to 512 bytes. */
+  record: string
+  /** @minimum 0 */
+  version: number
+  /** By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared. */
+  fields: SyncLiveRecordFields
+  /** Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it. */
+  calendar?: CalendarForPublic | null
+}
+
+/**
+ * The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days.
+ */
+export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
+
+export interface SyncDeletedRecord {
+  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  kind: string
+  /** The id of the item, 1 to 512 bytes. */
+  record: string
+  /** @minimum 0 */
+  version: number
+  deleted: true
+  /** The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days. */
+  discarded?: SyncDeletedRecordDiscarded
+  /** For a calendar that was merged: the id that stays. */
+  mergedInto?: string
+}
+
+export interface SyncRestore {
+  /** The epoch before the restore. */
+  epoch: string
+  /**
+   * The counter at that moment.
+   * @minimum 0
+   */
+  position: number
+}
+
+export interface SyncRefusal {
+  /**
+   * Null when the whole item is refused.
+   * @nullable
+   */
+  field: string | null
+  /** Known today: too_long, invalid, unknown_field, unknown_kind, not_deletable, incomplete, calendar_not_found, too_many_calendars, account_full, record_too_large. A device treats another one like `invalid`. */
+  reason: string
+}
+
+/**
+ * `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+ */
+export type SyncResultStatus =
+  (typeof SyncResultStatus)[keyof typeof SyncResultStatus]
+
+export const SyncResultStatus = {
+  ok: "ok",
+  older: "older",
+  gone: "gone",
+  merged: "merged",
+  refused: "refused",
+} as const
+
+export interface SyncResult {
+  /** The id of the change. */
+  id: string
+  /** `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
+  status: SyncResultStatus
+  /**
+   * With `ok`, `older` (the value that stays) and `gone` (the deletion).
+   * @minimum 0
+   */
+  version?: number
+  /** Only with `merged`. */
+  into?: string
+  /** With `refused`, or with `ok` when a new item was accepted without some of its fields. */
+  refused?: SyncRefusal[]
+}
+
+export type SyncRecord = SyncLiveRecord | SyncDeletedRecord
+
+export interface SyncAnswer {
+  epoch: string
+  /** The device is not at a place this server knows. Nothing was applied, and it downloads from position 0. */
+  restart: boolean
+  /**
+   * The oldest first. Filled with `restart` and on the first page from position 0, null otherwise.
+   * @nullable
+   */
+  restores: SyncRestore[] | null
+  /** One for each change sent. */
+  results: SyncResult[]
+  /** One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`. */
+  records: SyncRecord[]
+  /** @minimum 0 */
+  position: number
+  /** Another page is waiting. */
+  more: boolean
+  /**
+   * How many live records the account holds. Null while `more` is true and with `restart`.
+   * @minimum 0
+   * @nullable
+   */
+  count: number | null
+}
+
+export interface CalendarMatchesRequest {
+  /** The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read. */
+  account: string
+  /**
+   * The tokens of the calendars on this device. Not stored.
+   * @maxItems 100
+   */
+  tokens: string[]
+}
+
+export interface CalendarMatch {
+  token: string
+  /** The id of the `calendar` record of this account. */
+  subscription: string
+}
+
+export interface CalendarMatchesAnswer {
+  /** Only the tokens whose calendar is already in this account. */
+  matches: CalendarMatch[]
+}
+
 export type ExportGuideV1ControllerFindCatalogueParams = {
   locale: ExportGuideV1ControllerFindCatalogueLocale
   clientSchema: ExportGuideV1ControllerFindCatalogueClientSchema

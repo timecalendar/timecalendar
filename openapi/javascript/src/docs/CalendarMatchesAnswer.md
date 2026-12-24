@@ -1,19 +1,19 @@
-# HealthControllerCheck200ResponseInfoValue
+# CalendarMatchesAnswer
 
 
 ## Properties
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**status** | **string** |  | [default to undefined]
+**matches** | [**Array&lt;CalendarMatch&gt;**](CalendarMatch.md) | Only the tokens whose calendar is already in this account. | [default to undefined]
 
 ## Example
 
 ```typescript
-import { HealthControllerCheck200ResponseInfoValue } from './api';
+import { CalendarMatchesAnswer } from './api';
 
-const instance: HealthControllerCheck200ResponseInfoValue = {
-    status,
+const instance: CalendarMatchesAnswer = {
+    matches,
 };
 ```
 

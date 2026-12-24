@@ -23,6 +23,43 @@ import type { RequestArgs } from './base';
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS, BaseAPI, RequiredError, operationServerMap } from './base';
 
+export interface AccountError {
+    'statusCode': number;
+    /**
+     * The only field a device reads. A code it does not know means \"try later\". Known today: INVALID_REQUEST, UNAUTHENTICATED, ACCOUNT_NOT_STARTED, OTHER_ACCOUNT, OTHER_PERSON, ACCOUNT_DELETED, TOO_LARGE, UPDATE_REQUIRED, TOO_MANY_REQUESTS, SYNC_PAUSED, NEW_ACCOUNTS_PAUSED, NOT_OFFERED.
+     */
+    'code': string;
+    /**
+     * For a developer, in English.
+     */
+    'message': string;
+}
+export interface AccountState {
+    /**
+     * `none`: this person never started an account. `closed`: it was deleted, and its login is about to be.
+     */
+    'status': AccountStateStatusEnum;
+    /**
+     * Null unless `status` is `open`.
+     */
+    'account': AccountSummary | null;
+}
+
+export const AccountStateStatusEnum = {
+    None: 'none',
+    Open: 'open',
+    Closed: 'closed'
+} as const;
+
+export type AccountStateStatusEnum = typeof AccountStateStatusEnum[keyof typeof AccountStateStatusEnum];
+
+export interface AccountSummary {
+    /**
+     * Random. Every request about the account names it. Its first 8 characters are the support code.
+     */
+    'id': string;
+    'createdAt': string;
+}
 export interface CalendarChangeGet {
     'oldItems': Array<CalendarLogEventGet>;
     'newItems': Array<CalendarLogEventGet>;
@@ -56,6 +93,11 @@ export interface CalendarEventForPublic {
 }
 
 
+export interface CalendarFields {
+    'name'?: string;
+    'visible'?: boolean;
+    'color'?: string | null;
+}
 export interface CalendarForPublic {
     'id': string;
     'token': string;
@@ -81,6 +123,52 @@ export interface CalendarLogGet {
     'createdAt': string;
     'updatedAt': string;
 }
+export interface CalendarLogSearchV1Response {
+    'items': Array<CalendarLogV1>;
+    /**
+     * Opaque cursor for the next page, or `null` on the final page.
+     */
+    'nextCursor': string | null;
+    /**
+     * Snapshot watermark every page of this chain is bound to.
+     */
+    'asOf': string;
+    /**
+     * Present only on a request that carries `unreadSince` and no `cursor`.
+     */
+    'unreadCount'?: number;
+}
+export interface CalendarLogV1 {
+    'id': string;
+    'calendarId': string;
+    'calendarName': string;
+    'calendarChange': CalendarChangeGet;
+    'createdAt': string;
+    'updatedAt': string;
+}
+export interface CalendarMatch {
+    'token': string;
+    /**
+     * The id of the `calendar` record of this account.
+     */
+    'subscription': string;
+}
+export interface CalendarMatchesAnswer {
+    /**
+     * Only the tokens whose calendar is already in this account.
+     */
+    'matches': Array<CalendarMatch>;
+}
+export interface CalendarMatchesRequest {
+    /**
+     * The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read.
+     */
+    'account': string;
+    /**
+     * The tokens of the calendars on this device. Not stored.
+     */
+    'tokens': Array<string>;
+}
 export interface CalendarWithContent {
     'calendar': CalendarForPublic;
     'events': Array<CalendarEventForPublic>;
@@ -88,6 +176,61 @@ export interface CalendarWithContent {
 export interface Campus {
     'name': string;
     'location': string;
+}
+export interface ClassCopy {
+    'uid': string;
+    /**
+     * Up to 2,000 characters.
+     */
+    'title': string;
+    'titleKey': string;
+    /**
+     * UTC.
+     */
+    'start': string;
+    /**
+     * UTC.
+     */
+    'end': string | null;
+    'location': string | null;
+    /**
+     * A hint: the calendar may have been replaced since.
+     */
+    'calendarId': string | null;
+    /**
+     * Another class had the same title and start.
+     */
+    'hadTwin': boolean;
+}
+export interface ClassMarkFields {
+    /**
+     * Set once. Absent for an old mark known by its id only.
+     */
+    'class'?: ClassCopy;
+    'hidden'?: boolean | null;
+    /**
+     * Null: decided by the title, as without an account.
+     */
+    'exam'?: ClassMarkFieldsExamEnum | null;
+}
+
+export const ClassMarkFieldsExamEnum = {
+    Yes: 'yes',
+    No: 'no'
+} as const;
+
+export type ClassMarkFieldsExamEnum = typeof ClassMarkFieldsExamEnum[keyof typeof ClassMarkFieldsExamEnum];
+
+export interface ClientConfiguration {
+    'sync': SyncConfiguration;
+    'signIn': SignInConfiguration;
+    'newAccounts': NewAccountsConfiguration;
+}
+export interface ClosedAccountAnswer {
+    /**
+     * False for an open account and for an id that never existed alike.
+     */
+    'closed': boolean;
 }
 export interface CreateCalendarDto {
     'url': string;
@@ -97,6 +240,76 @@ export interface CreateCalendarDto {
     'customData': object | null;
 }
 export interface CreateCalendarRepDto {
+    'token': string;
+}
+export interface CreateMigrationReportDto {
+    'reportId': string;
+    'schemaVersion': number;
+    'platform': CreateMigrationReportDtoPlatformEnum;
+    'targetAppVersion': string;
+    'targetBuild': string;
+    'sourceAppVersion'?: string;
+    'sourceDatabaseVersion'?: number;
+    'osMajorVersion': number;
+    'startedAt': string;
+    'completedAt': string;
+    'durationMs': number;
+    'attemptCount': number;
+    'outcome': CreateMigrationReportDtoOutcomeEnum;
+    'reason': string;
+    'datasets': object;
+    'errors': Array<object>;
+    'examplesTruncated': boolean;
+    'calendarIds': Array<string>;
+    'calendarIdsTruncated': boolean;
+}
+
+export const CreateMigrationReportDtoPlatformEnum = {
+    Ios: 'ios',
+    Android: 'android'
+} as const;
+
+export type CreateMigrationReportDtoPlatformEnum = typeof CreateMigrationReportDtoPlatformEnum[keyof typeof CreateMigrationReportDtoPlatformEnum];
+export const CreateMigrationReportDtoOutcomeEnum = {
+    Success: 'success',
+    Partial: 'partial',
+    Failed: 'failed'
+} as const;
+
+export type CreateMigrationReportDtoOutcomeEnum = typeof CreateMigrationReportDtoOutcomeEnum[keyof typeof CreateMigrationReportDtoOutcomeEnum];
+
+export interface CreateMigrationReportRepDto {
+    'accepted': boolean;
+}
+export interface DeleteAccountAnswer {
+    /**
+     * What happened at Apple. The account is deleted in every case. After `failed`, the student removes the access in their Apple settings.
+     */
+    'apple': DeleteAccountAnswerAppleEnum;
+}
+
+export const DeleteAccountAnswerAppleEnum = {
+    Withdrawn: 'withdrawn',
+    Failed: 'failed',
+    Skipped: 'skipped'
+} as const;
+
+export type DeleteAccountAnswerAppleEnum = typeof DeleteAccountAnswerAppleEnum[keyof typeof DeleteAccountAnswerAppleEnum];
+
+export interface DeleteAccountRequest {
+    /**
+     * The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read.
+     */
+    'account': string;
+    /**
+     * The access token of a second sign-in with Apple, made just before. It lets the server withdraw the access given at Apple. Null when the person never used Apple.
+     */
+    'appleConfirmation': string | null;
+}
+export interface DeleteCalendarDto {
+    /**
+     * The secret calendar token identifying the calendar to delete.
+     */
     'token': string;
 }
 export interface EventTag {
@@ -118,6 +331,73 @@ export const EventTypeEnum = {
 export type EventTypeEnum = typeof EventTypeEnum[keyof typeof EventTypeEnum];
 
 
+export interface ExportGuideCatalogueV1Dto {
+    'schemaVersion': ExportGuideCatalogueV1DtoSchemaVersionEnum;
+    'catalogueVersion': string;
+    'locale': ExportGuideCatalogueV1DtoLocaleEnum;
+    'providers': Array<ExportGuideProviderV1Dto>;
+}
+
+export const ExportGuideCatalogueV1DtoSchemaVersionEnum = {
+    NUMBER_1: 1
+} as const;
+
+export type ExportGuideCatalogueV1DtoSchemaVersionEnum = typeof ExportGuideCatalogueV1DtoSchemaVersionEnum[keyof typeof ExportGuideCatalogueV1DtoSchemaVersionEnum];
+export const ExportGuideCatalogueV1DtoLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
+
+export type ExportGuideCatalogueV1DtoLocaleEnum = typeof ExportGuideCatalogueV1DtoLocaleEnum[keyof typeof ExportGuideCatalogueV1DtoLocaleEnum];
+
+export interface ExportGuideCompatibilityV1Dto {
+    'minClientSchema': number;
+    'maxClientSchema': number;
+}
+export interface ExportGuideErrorDto {
+    'statusCode': number;
+    'message': string;
+    'error': string;
+}
+export interface ExportGuideImageV1Dto {
+    'url': string;
+    'mimeType': ExportGuideImageV1DtoMimeTypeEnum;
+    'byteSize': number;
+    'width': number;
+    'height': number;
+    'altText': string;
+    'caption'?: string;
+}
+
+export const ExportGuideImageV1DtoMimeTypeEnum = {
+    ImagePng: 'image/png',
+    ImageJpeg: 'image/jpeg',
+    ImageWebp: 'image/webp'
+} as const;
+
+export type ExportGuideImageV1DtoMimeTypeEnum = typeof ExportGuideImageV1DtoMimeTypeEnum[keyof typeof ExportGuideImageV1DtoMimeTypeEnum];
+
+export interface ExportGuidePageV1Dto {
+    'title': string;
+    'description': string;
+    'image'?: ExportGuideImageV1Dto;
+}
+export interface ExportGuideProviderV1Dto {
+    'slug': string;
+    'label': string;
+    'kind': ExportGuideProviderV1DtoKindEnum;
+    'selectable': boolean;
+    'compatibility': ExportGuideCompatibilityV1Dto;
+    'thumbnail'?: ExportGuideImageV1Dto;
+    'pages': Array<ExportGuidePageV1Dto>;
+}
+
+export const ExportGuideProviderV1DtoKindEnum = {
+    Pages: 'pages'
+} as const;
+
+export type ExportGuideProviderV1DtoKindEnum = typeof ExportGuideProviderV1DtoKindEnum[keyof typeof ExportGuideProviderV1DtoKindEnum];
+
 export interface FindSchoolGroupsRepDto {
     'groups': Array<SchoolGroupItem>;
 }
@@ -133,12 +413,30 @@ export interface GetSchoolGroupsIcalUrlDto {
 export interface GetSchoolGroupsIcalUrlRepDto {
     'url': string;
 }
+export interface NewAccountsConfiguration {
+    /**
+     * False: existing accounts work, and nobody can start one.
+     */
+    'enabled': boolean;
+}
 export interface NotificationSubscriptionCreate {
     'frequency': NotificationSubscriptionCreateFrequencyEnum;
     'nbDaysAhead': number;
     'isActive': boolean;
     'calendarIds': Array<string>;
     'fcmToken': string;
+    /**
+     * Language used for notification texts. Defaults to `fr`.
+     */
+    'locale'?: NotificationSubscriptionCreateLocaleEnum;
+    /**
+     * IANA timezone used to render event times. Defaults to `Europe/Paris`.
+     */
+    'timezone'?: string;
+    /**
+     * Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
+     */
+    'clientGeneration'?: number;
 }
 
 export const NotificationSubscriptionCreateFrequencyEnum = {
@@ -148,9 +446,36 @@ export const NotificationSubscriptionCreateFrequencyEnum = {
 } as const;
 
 export type NotificationSubscriptionCreateFrequencyEnum = typeof NotificationSubscriptionCreateFrequencyEnum[keyof typeof NotificationSubscriptionCreateFrequencyEnum];
+export const NotificationSubscriptionCreateLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
 
-export interface OrleansGetIcalUrlFromStudentNumberDto {
-    'studentNumber': string;
+export type NotificationSubscriptionCreateLocaleEnum = typeof NotificationSubscriptionCreateLocaleEnum[keyof typeof NotificationSubscriptionCreateLocaleEnum];
+
+export interface NotificationSubscriptionUnsubscribe {
+    'fcmToken': string;
+    /**
+     * Monotonic client intent generation paired with PUT so an older in-flight registration cannot resurrect a subscription after revocation.
+     */
+    'clientGeneration'?: number;
+}
+export interface PersonalEventFields {
+    'title'?: string;
+    'color'?: string;
+    'time'?: PersonalEventTime;
+    'location'?: string | null;
+    'description'?: string | null;
+}
+export interface PersonalEventTime {
+    /**
+     * UTC.
+     */
+    'startsAt': string;
+    /**
+     * UTC.
+     */
+    'endsAt': string;
 }
 export interface SchoolAssistant {
     'slug': string;
@@ -158,9 +483,16 @@ export interface SchoolAssistant {
     'requireCalendarName': boolean;
     'isNative': boolean;
 }
+export interface SchoolExportGuideRefV1 {
+    /**
+     * Raw server-configured export-guide provider slug
+     */
+    'providerSlug': string;
+    'requireProgramme': boolean;
+    'requireConnect': boolean;
+    'catalogueVersion': string;
+}
 export interface SchoolForList {
-    'assistant': SchoolAssistant;
-    'fallbackAssistant'?: SchoolAssistant;
     'id': string;
     'code': string;
     'name': string;
@@ -170,15 +502,17 @@ export interface SchoolForList {
     'seoUrl'?: string;
     'siteUrl': string;
     'imageUrl': string;
+    'imageUrlDark': string | null;
     'intranetUrl': string | null;
     'visible': boolean;
     'createdAt': string;
     'updatedAt': string;
     'deletedAt'?: string;
+    'assistant': SchoolAssistant;
+    'fallbackAssistant'?: SchoolAssistant;
+    'exportGuide': SchoolExportGuideRefV1;
 }
 export interface SchoolForSeo {
-    'assistant': SchoolAssistant;
-    'fallbackAssistant'?: SchoolAssistant;
     'id': string;
     'code': string;
     'name': string;
@@ -188,11 +522,15 @@ export interface SchoolForSeo {
     'seoUrl'?: string;
     'siteUrl': string;
     'imageUrl': string;
+    'imageUrlDark': string | null;
     'intranetUrl': string | null;
     'visible': boolean;
     'createdAt': string;
     'updatedAt': string;
     'deletedAt'?: string;
+    'assistant': SchoolAssistant;
+    'fallbackAssistant'?: SchoolAssistant;
+    'exportGuide': SchoolExportGuideRefV1;
     'profile'?: SchoolProfileGet;
 }
 export interface SchoolGroupItem {
@@ -201,15 +539,60 @@ export interface SchoolGroupItem {
     'children': Array<SchoolGroupItem>;
 }
 export interface SchoolProfileGet {
+    /**
+     * The exhaustive list of campuses of the school
+     */
     'campuses'?: Array<Campus>;
+    /**
+     * The formations the school is known for If should contain maximum 6 formations
+     */
     'formations'?: Array<string>;
+    /**
+     * The description of the school
+     */
     'description'?: string;
+    /**
+     * The number of students the school has
+     */
     'studentCount'?: number;
+    /**
+     * The domains of study the school is known for If should contain maximum 5 domains
+     */
     'domains'?: Array<string>;
+    /**
+     * The title of the excellence of the school
+     */
     'excellenceTitle'?: string;
+    /**
+     * A paragraph explaining why the school is known for the domains
+     */
     'excellenceDescription'?: string;
+    /**
+     * The tags of the school
+     */
     'tags'?: Array<string>;
+    /**
+     * The region where the school is located
+     */
     'campusLocationContext'?: string;
+}
+export interface SearchCalendarLogsV1Dto {
+    /**
+     * Page size, 1–100. Defaults to 50.
+     */
+    'limit'?: number;
+    /**
+     * Calendar tokens to read. Duplicates are collapsed; at most 100 unique.
+     */
+    'tokens': Array<string>;
+    /**
+     * Opaque cursor from a previous page\'s `nextCursor`. Omit for the newest page.
+     */
+    'cursor'?: string;
+    /**
+     * ISO-8601 read watermark. When supplied without a `cursor`, the response carries `unreadCount`.
+     */
+    'unreadSince'?: string;
 }
 export interface SearchSchoolsDto {
     'seoUrl': string;
@@ -221,6 +604,7 @@ export interface SendMessageDto {
     'schoolId'?: string;
     'schoolName'?: string;
     'gradeName'?: string;
+    'calendarName'?: string;
     'deviceInfo'?: string;
     'calendarUrl'?: string;
 }
@@ -228,8 +612,310 @@ export interface SetSchoolGroupDto {
     'groups': Array<SchoolGroupItem>;
     'icalUrl': string;
 }
+export interface SignInConfiguration {
+    /**
+     * For the platform named by the request. False hides the account from a person who is signed out.
+     */
+    'offered': boolean;
+    /**
+     * The first version of the phone app that may offer sign-in. Null: no limit.
+     */
+    'minimumVersion': string | null;
+}
+export interface SignOutOthersAnswer {
+    /**
+     * Always true: the device that asks stays signed in.
+     */
+    'currentSessionKept': boolean;
+}
+export interface SignOutOthersRequest {
+    /**
+     * The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read.
+     */
+    'account': string;
+}
+export interface SubjectFields {
+    /**
+     * The title the school gives. Up to 2,000 characters.
+     */
+    'rawTitle'?: string;
+    /**
+     * The name the student chose.
+     */
+    'title'?: string | null;
+    'color'?: string | null;
+    'emoji'?: string | null;
+    'note'?: string | null;
+    /**
+     * Null: decided by the title, as without an account.
+     */
+    'exam'?: SubjectFieldsExamEnum | null;
+    'hidden'?: boolean | null;
+}
+
+export const SubjectFieldsExamEnum = {
+    Yes: 'yes',
+    No: 'no'
+} as const;
+
+export type SubjectFieldsExamEnum = typeof SubjectFieldsExamEnum[keyof typeof SubjectFieldsExamEnum];
+
+export interface SyncAnswer {
+    'epoch': string;
+    /**
+     * The device is not at a place this server knows. Nothing was applied, and it downloads from position 0.
+     */
+    'restart': boolean;
+    /**
+     * The oldest first. Filled with `restart` and on the first page from position 0, null otherwise.
+     */
+    'restores': Array<SyncRestore> | null;
+    /**
+     * One for each change sent.
+     */
+    'results': Array<SyncResult>;
+    /**
+     * One page above the position of the device, and the present state of the item of each change that was repeated, `older`, `gone` or `merged`.
+     */
+    'records': Array<SyncRecord>;
+    'position': number;
+    /**
+     * Another page is waiting.
+     */
+    'more': boolean;
+    /**
+     * How many live records the account holds. Null while `more` is true and with `restart`.
+     */
+    'count': number | null;
+}
 export interface SyncCalendarsDto {
     'tokens': Array<string>;
+}
+/**
+ * @type SyncChange
+ */
+export type SyncChange = SyncDeleteChange | SyncSetChange;
+
+export interface SyncConfiguration {
+    /**
+     * False during a pause: edits wait on the device.
+     */
+    'enabled': boolean;
+    /**
+     * The lowest version of the phone app that may sync. Null: no limit.
+     */
+    'minimumVersion': string | null;
+}
+export interface SyncDeleteChange {
+    /**
+     * Random, made when the student edits. Applied once.
+     */
+    'id': string;
+    /**
+     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     */
+    'kind': string;
+    /**
+     * The id of the item, 1 to 512 bytes.
+     */
+    'record': string;
+    /**
+     * The time shown by the device at the edit. Null for a repair, which nobody typed.
+     */
+    'at': string | null;
+    /**
+     * The counter the device had reached at the edit.
+     */
+    'seen': number;
+    /**
+     * Ids of earlier changes this one replaces.
+     */
+    'replaces'?: Array<string>;
+    'delete': boolean;
+}
+export interface SyncDeletedRecord {
+    /**
+     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     */
+    'kind': string;
+    /**
+     * The id of the item, 1 to 512 bytes.
+     */
+    'record': string;
+    'version': number;
+    'deleted': boolean;
+    /**
+     * The whole item as it was, when the deletion threw away a text the deleting device had not seen. For 30 days.
+     */
+    'discarded'?: { [key: string]: any; };
+    /**
+     * For a calendar that was merged: the id that stays.
+     */
+    'mergedInto'?: string;
+}
+export interface SyncFieldsByKind {
+    'calendar'?: CalendarFields;
+    'subject'?: SubjectFields;
+    'classMark'?: ClassMarkFields;
+    'personalEvent'?: PersonalEventFields;
+    'task'?: TaskFields;
+}
+export interface SyncLiveRecord {
+    /**
+     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     */
+    'kind': string;
+    /**
+     * The id of the item, 1 to 512 bytes.
+     */
+    'record': string;
+    'version': number;
+    /**
+     * By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
+     */
+    'fields': { [key: string]: any; };
+    /**
+     * Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it.
+     */
+    'calendar'?: CalendarForPublic | null;
+}
+/**
+ * @type SyncRecord
+ */
+export type SyncRecord = SyncDeletedRecord | SyncLiveRecord;
+
+export interface SyncRefusal {
+    /**
+     * Null when the whole item is refused.
+     */
+    'field': string | null;
+    /**
+     * Known today: too_long, invalid, unknown_field, unknown_kind, not_deletable, incomplete, calendar_not_found, too_many_calendars, account_full, record_too_large. A device treats another one like `invalid`.
+     */
+    'reason': string;
+}
+export interface SyncRequest {
+    /**
+     * The account this device holds. When it is not the one of the token, the answer is `OTHER_ACCOUNT` and nothing is read.
+     */
+    'account': string;
+    /**
+     * Null only with position 0.
+     */
+    'epoch': string | null;
+    /**
+     * The position of the last page applied. 0 downloads everything.
+     */
+    'position': number;
+    /**
+     * The time shown by the device now.
+     */
+    'sentAt': string;
+    'format': number;
+    /**
+     * In the order of the edits. Empty to download only.
+     */
+    'changes': Array<SyncChange>;
+}
+export interface SyncRestore {
+    /**
+     * The epoch before the restore.
+     */
+    'epoch': string;
+    /**
+     * The counter at that moment.
+     */
+    'position': number;
+}
+export interface SyncResult {
+    /**
+     * The id of the change.
+     */
+    'id': string;
+    /**
+     * `older`: changed later elsewhere, and that value stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+     */
+    'status': SyncResultStatusEnum;
+    /**
+     * With `ok`, `older` (the value that stays) and `gone` (the deletion).
+     */
+    'version'?: number;
+    /**
+     * Only with `merged`.
+     */
+    'into'?: string;
+    /**
+     * With `refused`, or with `ok` when a new item was accepted without some of its fields.
+     */
+    'refused'?: Array<SyncRefusal>;
+}
+
+export const SyncResultStatusEnum = {
+    Ok: 'ok',
+    Older: 'older',
+    Gone: 'gone',
+    Merged: 'merged',
+    Refused: 'refused'
+} as const;
+
+export type SyncResultStatusEnum = typeof SyncResultStatusEnum[keyof typeof SyncResultStatusEnum];
+
+export interface SyncSetChange {
+    /**
+     * Random, made when the student edits. Applied once.
+     */
+    'id': string;
+    /**
+     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     */
+    'kind': string;
+    /**
+     * The id of the item, 1 to 512 bytes.
+     */
+    'record': string;
+    /**
+     * The time shown by the device at the edit. Null for a repair, which nobody typed.
+     */
+    'at': string | null;
+    /**
+     * The counter the device had reached at the edit.
+     */
+    'seen': number;
+    /**
+     * Ids of earlier changes this one replaces.
+     */
+    'replaces'?: Array<string>;
+    /**
+     * One field, or all of them for a new item. By field name, with the values of `SyncFieldsByKind`. An absent field was never set, null was cleared.
+     */
+    'set': { [key: string]: any; };
+    /**
+     * Only for the creation of a calendar: the token of the school calendar. Checked, never stored.
+     */
+    'link'?: string;
+}
+export interface TaskFields {
+    'owner'?: TaskFieldsOwner;
+    'text'?: string;
+    'done'?: boolean;
+    /**
+     * Its place among the tasks of the same owner, compared byte by byte, then by record id.
+     */
+    'position'?: string;
+}
+/**
+ * @type TaskFieldsOwner
+ */
+export type TaskFieldsOwner = TaskOfClass | TaskOfPersonalEvent;
+
+export interface TaskOfClass {
+    'class': ClassCopy;
+}
+export interface TaskOfPersonalEvent {
+    /**
+     * The id of the event.
+     */
+    'personalEvent': string;
 }
 export interface UpdateCalendarDto {
     /**
@@ -237,6 +923,459 @@ export interface UpdateCalendarDto {
      */
     'name': string;
 }
+
+/**
+ * AccountsApi - axios parameter creator
+ */
+export const AccountsApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Say whether the person signed in has an account
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAccount: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/v1/account`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Called only when the student confirms. Repeating it gives the same account.
+         * @summary Start the account of the person signed in
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        startAccount: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/v1/account`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * It works while sync is paused.
+         * @summary Delete the account of the person signed in
+         * @param {DeleteAccountRequest} deleteAccountRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteAccount: async (deleteAccountRequest: DeleteAccountRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'deleteAccountRequest' is not null or undefined
+            assertParamExists('deleteAccount', 'deleteAccountRequest', deleteAccountRequest)
+            const localVarPath = `/v1/account`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(deleteAccountRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * The other phones and browsers stop within 5 minutes. It works while sync is paused.
+         * @summary End every other session of the person signed in
+         * @param {SignOutOthersRequest} signOutOthersRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        signOutOthers: async (signOutOthersRequest: SignOutOthersRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'signOutOthersRequest' is not null or undefined
+            assertParamExists('signOutOthers', 'signOutOthersRequest', signOutOthersRequest)
+            const localVarPath = `/v1/account/sign-out-others`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(signOutOthersRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Asked before joining. It stores nothing.
+         * @summary Find which calendars of a device are already in the account
+         * @param {CalendarMatchesRequest} calendarMatchesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        matchCalendars: async (calendarMatchesRequest: CalendarMatchesRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'calendarMatchesRequest' is not null or undefined
+            assertParamExists('matchCalendars', 'calendarMatchesRequest', calendarMatchesRequest)
+            const localVarPath = `/v1/account/calendar-matches`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(calendarMatchesRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Public. A device asks it when its session was refused, to say the right sentence.
+         * @summary Say whether an account was deleted
+         * @param {string} id 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        wasAccountDeleted: async (id: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'id' is not null or undefined
+            assertParamExists('wasAccountDeleted', 'id', id)
+            const localVarPath = `/v1/closed-accounts/{id}`
+                .replace(`{${"id"}}`, encodeURIComponent(String(id)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * AccountsApi - functional programming interface
+ */
+export const AccountsApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = AccountsApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Say whether the person signed in has an account
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAccount(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AccountState>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAccount(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.getAccount']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Called only when the student confirms. Repeating it gives the same account.
+         * @summary Start the account of the person signed in
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async startAccount(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<AccountState>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.startAccount(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.startAccount']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * It works while sync is paused.
+         * @summary Delete the account of the person signed in
+         * @param {DeleteAccountRequest} deleteAccountRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteAccount(deleteAccountRequest: DeleteAccountRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<DeleteAccountAnswer>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteAccount(deleteAccountRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.deleteAccount']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * The other phones and browsers stop within 5 minutes. It works while sync is paused.
+         * @summary End every other session of the person signed in
+         * @param {SignOutOthersRequest} signOutOthersRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async signOutOthers(signOutOthersRequest: SignOutOthersRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SignOutOthersAnswer>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.signOutOthers(signOutOthersRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.signOutOthers']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Asked before joining. It stores nothing.
+         * @summary Find which calendars of a device are already in the account
+         * @param {CalendarMatchesRequest} calendarMatchesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async matchCalendars(calendarMatchesRequest: CalendarMatchesRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CalendarMatchesAnswer>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.matchCalendars(calendarMatchesRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.matchCalendars']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Public. A device asks it when its session was refused, to say the right sentence.
+         * @summary Say whether an account was deleted
+         * @param {string} id 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async wasAccountDeleted(id: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ClosedAccountAnswer>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.wasAccountDeleted(id, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.wasAccountDeleted']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * AccountsApi - factory interface
+ */
+export const AccountsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = AccountsApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Say whether the person signed in has an account
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAccount(options?: RawAxiosRequestConfig): AxiosPromise<AccountState> {
+            return localVarFp.getAccount(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Called only when the student confirms. Repeating it gives the same account.
+         * @summary Start the account of the person signed in
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        startAccount(options?: RawAxiosRequestConfig): AxiosPromise<AccountState> {
+            return localVarFp.startAccount(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * It works while sync is paused.
+         * @summary Delete the account of the person signed in
+         * @param {DeleteAccountRequest} deleteAccountRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteAccount(deleteAccountRequest: DeleteAccountRequest, options?: RawAxiosRequestConfig): AxiosPromise<DeleteAccountAnswer> {
+            return localVarFp.deleteAccount(deleteAccountRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * The other phones and browsers stop within 5 minutes. It works while sync is paused.
+         * @summary End every other session of the person signed in
+         * @param {SignOutOthersRequest} signOutOthersRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        signOutOthers(signOutOthersRequest: SignOutOthersRequest, options?: RawAxiosRequestConfig): AxiosPromise<SignOutOthersAnswer> {
+            return localVarFp.signOutOthers(signOutOthersRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Asked before joining. It stores nothing.
+         * @summary Find which calendars of a device are already in the account
+         * @param {CalendarMatchesRequest} calendarMatchesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        matchCalendars(calendarMatchesRequest: CalendarMatchesRequest, options?: RawAxiosRequestConfig): AxiosPromise<CalendarMatchesAnswer> {
+            return localVarFp.matchCalendars(calendarMatchesRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Public. A device asks it when its session was refused, to say the right sentence.
+         * @summary Say whether an account was deleted
+         * @param {string} id 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        wasAccountDeleted(id: string, options?: RawAxiosRequestConfig): AxiosPromise<ClosedAccountAnswer> {
+            return localVarFp.wasAccountDeleted(id, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * AccountsApi - object-oriented interface
+ */
+export class AccountsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Say whether the person signed in has an account
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public getAccount(options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).getAccount(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Called only when the student confirms. Repeating it gives the same account.
+     * @summary Start the account of the person signed in
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public startAccount(options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).startAccount(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * It works while sync is paused.
+     * @summary Delete the account of the person signed in
+     * @param {DeleteAccountRequest} deleteAccountRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public deleteAccount(deleteAccountRequest: DeleteAccountRequest, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).deleteAccount(deleteAccountRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * The other phones and browsers stop within 5 minutes. It works while sync is paused.
+     * @summary End every other session of the person signed in
+     * @param {SignOutOthersRequest} signOutOthersRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public signOutOthers(signOutOthersRequest: SignOutOthersRequest, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).signOutOthers(signOutOthersRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Asked before joining. It stores nothing.
+     * @summary Find which calendars of a device are already in the account
+     * @param {CalendarMatchesRequest} calendarMatchesRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public matchCalendars(calendarMatchesRequest: CalendarMatchesRequest, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).matchCalendars(calendarMatchesRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Public. A device asks it when its session was refused, to say the right sentence.
+     * @summary Say whether an account was deleted
+     * @param {string} id 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public wasAccountDeleted(id: string, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).wasAccountDeleted(id, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
 
 /**
  * CalendarLogsApi - axios parameter creator
@@ -279,6 +1418,42 @@ export const CalendarLogsApiAxiosParamCreator = function (configuration?: Config
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCalendarLogs: async (searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'searchCalendarLogsV1Dto' is not null or undefined
+            assertParamExists('searchCalendarLogs', 'searchCalendarLogsV1Dto', searchCalendarLogsV1Dto)
+            const localVarPath = `/v1/calendar-logs/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(searchCalendarLogsV1Dto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -301,6 +1476,19 @@ export const CalendarLogsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['CalendarLogsApi.getCalendarLogs']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CalendarLogSearchV1Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.searchCalendarLogs(searchCalendarLogsV1Dto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarLogsApi.searchCalendarLogs']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -320,6 +1508,16 @@ export const CalendarLogsApiFactory = function (configuration?: Configuration, b
         getCalendarLogs(getCalendarLogsDto: GetCalendarLogsDto, options?: RawAxiosRequestConfig): AxiosPromise<Array<CalendarLogGet>> {
             return localVarFp.getCalendarLogs(getCalendarLogsDto, options).then((request) => request(axios, basePath));
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig): AxiosPromise<CalendarLogSearchV1Response> {
+            return localVarFp.searchCalendarLogs(searchCalendarLogsV1Dto, options).then((request) => request(axios, basePath));
+        },
     };
 };
 
@@ -336,6 +1534,17 @@ export class CalendarLogsApi extends BaseAPI {
      */
     public getCalendarLogs(getCalendarLogsDto: GetCalendarLogsDto, options?: RawAxiosRequestConfig) {
         return CalendarLogsApiFp(this.configuration).getCalendarLogs(getCalendarLogsDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Search calendar logs for given tokens, newest first
+     * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig) {
+        return CalendarLogsApiFp(this.configuration).searchCalendarLogs(searchCalendarLogsV1Dto, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -453,6 +1662,42 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
+         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+         * @summary Delete a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteCalendar: async (deleteCalendarDto: DeleteCalendarDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'deleteCalendarDto' is not null or undefined
+            assertParamExists('deleteCalendar', 'deleteCalendarDto', deleteCalendarDto)
+            const localVarPath = `/v1/calendars/delete`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(deleteCalendarDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -541,6 +1786,19 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+         * @summary Delete a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteCalendar(deleteCalendarDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarsApi.deleteCalendar']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -594,6 +1852,16 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendars(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
+         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+         * @summary Delete a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteCalendar(deleteCalendarDto, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -645,6 +1913,17 @@ export class CalendarsApi extends BaseAPI {
     }
 
     /**
+     * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+     * @summary Delete a calendar
+     * @param {DeleteCalendarDto} deleteCalendarDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig) {
+        return CalendarsApiFp(this.configuration).deleteCalendar(deleteCalendarDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
      * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
      * @summary Rename a calendar
      * @param {string} token The calendar token
@@ -654,6 +1933,107 @@ export class CalendarsApi extends BaseAPI {
      */
     public renameCalendar(token: string, updateCalendarDto: UpdateCalendarDto, options?: RawAxiosRequestConfig) {
         return CalendarsApiFp(this.configuration).renameCalendar(token, updateCalendarDto, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * ClientConfigurationApi - axios parameter creator
+ */
+export const ClientConfigurationApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * @summary Give the switches and the minimum versions
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getClientConfiguration: async (timeCalendarClient?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/v1/client-configuration`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            if (timeCalendarClient != null) {
+                localVarHeaderParameter['TimeCalendar-Client'] = String(timeCalendarClient);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * ClientConfigurationApi - functional programming interface
+ */
+export const ClientConfigurationApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = ClientConfigurationApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * @summary Give the switches and the minimum versions
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getClientConfiguration(timeCalendarClient?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ClientConfiguration>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getClientConfiguration(timeCalendarClient, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ClientConfigurationApi.getClientConfiguration']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * ClientConfigurationApi - factory interface
+ */
+export const ClientConfigurationApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = ClientConfigurationApiFp(configuration)
+    return {
+        /**
+         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * @summary Give the switches and the minimum versions
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getClientConfiguration(timeCalendarClient?: string, options?: RawAxiosRequestConfig): AxiosPromise<ClientConfiguration> {
+            return localVarFp.getClientConfiguration(timeCalendarClient, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * ClientConfigurationApi - object-oriented interface
+ */
+export class ClientConfigurationApi extends BaseAPI {
+    /**
+     * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+     * @summary Give the switches and the minimum versions
+     * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public getClientConfiguration(timeCalendarClient?: string, options?: RawAxiosRequestConfig) {
+        return ClientConfigurationApiFp(this.configuration).getClientConfiguration(timeCalendarClient, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -763,6 +2143,144 @@ export class ContactApi extends BaseAPI {
 
 
 /**
+ * ExportGuidesApi - axios parameter creator
+ */
+export const ExportGuidesApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        findCatalogue: async (locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'locale' is not null or undefined
+            assertParamExists('findCatalogue', 'locale', locale)
+            // verify required parameter 'clientSchema' is not null or undefined
+            assertParamExists('findCatalogue', 'clientSchema', clientSchema)
+            const localVarPath = `/v1/export-guides`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            if (locale !== undefined) {
+                localVarQueryParameter['locale'] = locale;
+            }
+
+            if (clientSchema !== undefined) {
+                localVarQueryParameter['clientSchema'] = clientSchema;
+            }
+
+            if (catalogueVersion !== undefined) {
+                localVarQueryParameter['catalogueVersion'] = catalogueVersion;
+            }
+
+
+    
+            if (ifNoneMatch != null) {
+                localVarHeaderParameter['If-None-Match'] = String(ifNoneMatch);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * ExportGuidesApi - functional programming interface
+ */
+export const ExportGuidesApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = ExportGuidesApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ExportGuideCatalogueV1Dto>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ExportGuidesApi.findCatalogue']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * ExportGuidesApi - factory interface
+ */
+export const ExportGuidesApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = ExportGuidesApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+         * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig): AxiosPromise<ExportGuideCatalogueV1Dto> {
+            return localVarFp.findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * ExportGuidesApi - object-oriented interface
+ */
+export class ExportGuidesApi extends BaseAPI {
+    /**
+     * 
+     * @summary Get an active or retained export-guide catalogue
+     * @param {ExportGuideV1ControllerFindCatalogueLocaleEnum} locale 
+     * @param {ExportGuideV1ControllerFindCatalogueClientSchemaEnum} clientSchema 
+     * @param {string} [catalogueVersion] 
+     * @param {string} [ifNoneMatch] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig) {
+        return ExportGuidesApiFp(this.configuration).findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+export const ExportGuideV1ControllerFindCatalogueLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
+export type ExportGuideV1ControllerFindCatalogueLocaleEnum = typeof ExportGuideV1ControllerFindCatalogueLocaleEnum[keyof typeof ExportGuideV1ControllerFindCatalogueLocaleEnum];
+export const ExportGuideV1ControllerFindCatalogueClientSchemaEnum = {
+    NUMBER_1: 1
+} as const;
+export type ExportGuideV1ControllerFindCatalogueClientSchemaEnum = typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum[keyof typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum];
+
+
+/**
  * FeatureFlagsApi - axios parameter creator
  */
 export const FeatureFlagsApiAxiosParamCreator = function (configuration?: Configuration) {
@@ -867,6 +2385,109 @@ export class FeatureFlagsApi extends BaseAPI {
 
 
 /**
+ * MigrationReportsApi - axios parameter creator
+ */
+export const MigrationReportsApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept: async (createMigrationReportDto: CreateMigrationReportDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createMigrationReportDto' is not null or undefined
+            assertParamExists('accept', 'createMigrationReportDto', createMigrationReportDto)
+            const localVarPath = `/v1/migration-reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createMigrationReportDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * MigrationReportsApi - functional programming interface
+ */
+export const MigrationReportsApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = MigrationReportsApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreateMigrationReportRepDto>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.accept(createMigrationReportDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['MigrationReportsApi.accept']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * MigrationReportsApi - factory interface
+ */
+export const MigrationReportsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = MigrationReportsApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig): AxiosPromise<CreateMigrationReportRepDto> {
+            return localVarFp.accept(createMigrationReportDto, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * MigrationReportsApi - object-oriented interface
+ */
+export class MigrationReportsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Submit a data migration report
+     * @param {CreateMigrationReportDto} createMigrationReportDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig) {
+        return MigrationReportsApiFp(this.configuration).accept(createMigrationReportDto, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
  * NotificationSubscriptionApi - axios parameter creator
  */
 export const NotificationSubscriptionApiAxiosParamCreator = function (configuration?: Configuration) {
@@ -907,6 +2528,42 @@ export const NotificationSubscriptionApiAxiosParamCreator = function (configurat
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unsubscribe: async (notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'notificationSubscriptionUnsubscribe' is not null or undefined
+            assertParamExists('unsubscribe', 'notificationSubscriptionUnsubscribe', notificationSubscriptionUnsubscribe)
+            const localVarPath = `/notification-subscription/unsubscribe`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(notificationSubscriptionUnsubscribe, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -929,6 +2586,19 @@ export const NotificationSubscriptionApiFp = function(configuration?: Configurat
             const localVarOperationServerBasePath = operationServerMap['NotificationSubscriptionApi.createOrUpdateSubscription']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.unsubscribe(notificationSubscriptionUnsubscribe, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['NotificationSubscriptionApi.unsubscribe']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -948,6 +2618,16 @@ export const NotificationSubscriptionApiFactory = function (configuration?: Conf
         createOrUpdateSubscription(notificationSubscriptionCreate: NotificationSubscriptionCreate, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.createOrUpdateSubscription(notificationSubscriptionCreate, options).then((request) => request(axios, basePath));
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.unsubscribe(notificationSubscriptionUnsubscribe, options).then((request) => request(axios, basePath));
+        },
     };
 };
 
@@ -964,6 +2644,17 @@ export class NotificationSubscriptionApi extends BaseAPI {
      */
     public createOrUpdateSubscription(notificationSubscriptionCreate: NotificationSubscriptionCreate, options?: RawAxiosRequestConfig) {
         return NotificationSubscriptionApiFp(this.configuration).createOrUpdateSubscription(notificationSubscriptionCreate, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+     * @summary Delete notification subscription and FCM token
+     * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig) {
+        return NotificationSubscriptionApiFp(this.configuration).unsubscribe(notificationSubscriptionUnsubscribe, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -1188,42 +2879,6 @@ export const SchoolsApiAxiosParamCreator = function (configuration?: Configurati
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getIcalUrlFromStudentNumber: async (orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'orleansGetIcalUrlFromStudentNumberDto' is not null or undefined
-            assertParamExists('getIcalUrlFromStudentNumber', 'orleansGetIcalUrlFromStudentNumberDto', orleansGetIcalUrlFromStudentNumberDto)
-            const localVarPath = `/schools/univ-orleans/students`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(orleansGetIcalUrlFromStudentNumberDto, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -1312,19 +2967,6 @@ export const SchoolsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['SchoolsApi.setSchoolGroups']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['SchoolsApi.getIcalUrlFromStudentNumber']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
     }
 };
 
@@ -1394,16 +3036,6 @@ export const SchoolsApiFactory = function (configuration?: Configuration, basePa
          */
         setSchoolGroups(schoolId: string, setSchoolGroupDto: SetSchoolGroupDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setSchoolGroups(schoolId, setSchoolGroupDto, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -1478,16 +3110,119 @@ export class SchoolsApi extends BaseAPI {
     public setSchoolGroups(schoolId: string, setSchoolGroupDto: SetSchoolGroupDto, options?: RawAxiosRequestConfig) {
         return SchoolsApiFp(this.configuration).setSchoolGroups(schoolId, setSchoolGroupDto, options).then((request) => request(this.axios, this.basePath));
     }
+}
 
+
+
+/**
+ * SyncApi - axios parameter creator
+ */
+export const SyncApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * Without changes and from position 0, a plain download. A repeated request gets the same result.
+         * @summary Send changes and receive what is new
+         * @param {SyncRequest} syncRequest 
+         * @param {string} [timeCalendarClient] The app and its version. Below the minimum version, the answer is &#x60;UPDATE_REQUIRED&#x60;.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        sync: async (syncRequest: SyncRequest, timeCalendarClient?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'syncRequest' is not null or undefined
+            assertParamExists('sync', 'syncRequest', syncRequest)
+            const localVarPath = `/v1/sync`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearer required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            if (timeCalendarClient != null) {
+                localVarHeaderParameter['TimeCalendar-Client'] = String(timeCalendarClient);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(syncRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * SyncApi - functional programming interface
+ */
+export const SyncApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = SyncApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * Without changes and from position 0, a plain download. A repeated request gets the same result.
+         * @summary Send changes and receive what is new
+         * @param {SyncRequest} syncRequest 
+         * @param {string} [timeCalendarClient] The app and its version. Below the minimum version, the answer is &#x60;UPDATE_REQUIRED&#x60;.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async sync(syncRequest: SyncRequest, timeCalendarClient?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SyncAnswer>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.sync(syncRequest, timeCalendarClient, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['SyncApi.sync']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * SyncApi - factory interface
+ */
+export const SyncApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = SyncApiFp(configuration)
+    return {
+        /**
+         * Without changes and from position 0, a plain download. A repeated request gets the same result.
+         * @summary Send changes and receive what is new
+         * @param {SyncRequest} syncRequest 
+         * @param {string} [timeCalendarClient] The app and its version. Below the minimum version, the answer is &#x60;UPDATE_REQUIRED&#x60;.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        sync(syncRequest: SyncRequest, timeCalendarClient?: string, options?: RawAxiosRequestConfig): AxiosPromise<SyncAnswer> {
+            return localVarFp.sync(syncRequest, timeCalendarClient, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * SyncApi - object-oriented interface
+ */
+export class SyncApi extends BaseAPI {
     /**
-     * 
-     * @summary Get the ICal URL from a student number
-     * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
+     * Without changes and from position 0, a plain download. A repeated request gets the same result.
+     * @summary Send changes and receive what is new
+     * @param {SyncRequest} syncRequest 
+     * @param {string} [timeCalendarClient] The app and its version. Below the minimum version, the answer is &#x60;UPDATE_REQUIRED&#x60;.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig) {
-        return SchoolsApiFp(this.configuration).getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options).then((request) => request(this.axios, this.basePath));
+    public sync(syncRequest: SyncRequest, timeCalendarClient?: string, options?: RawAxiosRequestConfig) {
+        return SyncApiFp(this.configuration).sync(syncRequest, timeCalendarClient, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

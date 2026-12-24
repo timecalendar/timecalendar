@@ -1,19 +1,19 @@
-# OrleansGetIcalUrlFromStudentNumberDto
+# DeleteCalendarDto
 
 
 ## Properties
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**studentNumber** | **string** |  | [default to undefined]
+**token** | **string** | The secret calendar token identifying the calendar to delete. | [default to undefined]
 
 ## Example
 
 ```typescript
-import { OrleansGetIcalUrlFromStudentNumberDto } from './api';
+import { DeleteCalendarDto } from './api';
 
-const instance: OrleansGetIcalUrlFromStudentNumberDto = {
-    studentNumber,
+const instance: DeleteCalendarDto = {
+    token,
 };
 ```
 

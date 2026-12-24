@@ -133,3 +133,42 @@ export const FLIPT_ENVIRONMENT = fliptEnv.FLIPT_ENVIRONMENT ?? ""
 export const FLIPT_TOKEN = fliptEnv.FLIPT_TOKEN ?? ""
 
 export const OPENAI_API_KEY = env.OPENAI_API_KEY ?? ""
+
+// Accounts and sync. Every setting they need, named once: empty means absent,
+// and what depends on it stays safely off. See modules/account/README.md.
+
+/** Decides a switch that has no row in `feature_flag`. */
+export const ACCOUNT_SWITCHES_DEFAULT = env.ACCOUNT_SWITCHES_DEFAULT ?? ""
+
+export const OIDC_ISSUER = env.OIDC_ISSUER ?? ""
+export const OIDC_AUDIENCE = env.OIDC_AUDIENCE ?? ""
+/** The apps a person signs in with, separated by commas (`azp`). */
+export const OIDC_CLIENTS = env.OIDC_CLIENTS ?? ""
+
+export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
+export const KEYCLOAK_ADMIN_CLIENT_ID = env.KEYCLOAK_ADMIN_CLIENT_ID ?? ""
+/** Secret. */
+export const KEYCLOAK_ADMIN_CLIENT_SECRET =
+  env.KEYCLOAK_ADMIN_CLIENT_SECRET ?? ""
+
+/** The Services ID of "Sign in with Apple". */
+export const APPLE_SIGN_IN_CLIENT_ID = env.APPLE_SIGN_IN_CLIENT_ID ?? ""
+/** Secret. Team, key id and key, on one line. */
+export const APPLE_SIGN_IN_KEY = env.APPLE_SIGN_IN_KEY ?? ""
+
+/** Secret. Hashes the person in a deletion record. */
+export const ACCOUNT_DELETION_HASH_KEY = env.ACCOUNT_DELETION_HASH_KEY ?? ""
+/** Secret. The storage of the deletion records, with its key. */
+export const DELETION_RECORD_S3_URL = env.DELETION_RECORD_S3_URL ?? ""
+/** Logins no job ever erases, separated by commas: the store reviewers. */
+export const ACCOUNT_KEPT_LOGINS = env.ACCOUNT_KEPT_LOGINS ?? ""
+
+/** Secret. The mail about an unused account leaves from its own sender. */
+export const ACCOUNT_SMTP_URL = env.ACCOUNT_SMTP_URL ?? ""
+export const ACCOUNT_SMTP_FROM = env.ACCOUNT_SMTP_FROM ?? ""
+
+/** When each job runs. Empty: never. */
+export const ACCOUNT_DELETION_CRON = env.ACCOUNT_DELETION_CRON ?? ""
+export const UNUSED_ACCOUNTS_CRON = env.UNUSED_ACCOUNTS_CRON ?? ""
+export const UNUSED_LOGINS_CRON = env.UNUSED_LOGINS_CRON ?? ""
+export const SYNC_CLEANUP_CRON = env.SYNC_CLEANUP_CRON ?? ""
