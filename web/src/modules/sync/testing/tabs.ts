@@ -131,8 +131,7 @@ export async function openTab() {
       await store.openWorkspace()
       await new Promise((resolve) => setTimeout(resolve, 5))
       return Object.values(store.useWorkspaceStore.getState().subjects)
-        .map(({ note }) => note)
-        .filter((note) => note !== null)
+        .flatMap(({ note }) => note ?? [])
         .toSorted((a, b) => (a < b ? -1 : 1))
     },
     calendars: () => store.useWorkspaceStore.getState().calendars,
