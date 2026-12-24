@@ -36,6 +36,12 @@ jest.mock("expo-sqlite", () =>
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 jest.mock("expo-secure-store", () => mockFakes().secureStore)
 jest.mock("expo-notifications", () => mockFakes().notifications)
 jest.mock("expo-image", () => mockFakes().image)

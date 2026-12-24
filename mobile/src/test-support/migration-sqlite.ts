@@ -6,9 +6,11 @@ import {
   type MigrationSqlite,
   type RunTransaction,
 } from "@/db/legacy-migration"
+import { withRecordImport } from "@/features/legacy-migration/data/record-import"
 import { withTaskImport } from "@/features/legacy-migration/data/task-import"
 
 import { NodeExpoDatabase } from "./node-expo-sqlite"
+import { watchWrites } from "./write-guard"
 
 export function openMigrationTestDatabase(path = ":memory:") {
   const client = new NodeExpoDatabase(path)
@@ -35,12 +37,15 @@ export function openMigrationTestDatabase(path = ":memory:") {
     for (const entry of journal.entries)
       database.exec(readFileSync(join(folder, `${entry.tag}.sql`), "utf8"))
   }
+  watchWrites(client)
   const transaction: RunTransaction = (task) => db.transaction(task)
   return {
     database,
     db,
     repository: withTaskImport(
-      createMigrationRepository(client as MigrationSqlite, transaction),
+      withRecordImport(
+        createMigrationRepository(client as MigrationSqlite, transaction),
+      ),
     ),
   }
 }

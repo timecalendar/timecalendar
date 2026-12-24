@@ -597,7 +597,8 @@ jobs:
         retention-days: 1
 
   # On main, pushes main-<sha>, sha-<sha> and <sha> immediately so preprod
-  # deploys without waiting for tests or other CI checks.
+  # deploys without waiting for tests or other CI checks. One exception: once
+  # the texts about the account have a date, the image waits for its two tests.
   build-web:
     name: Build web image
     needs: scope
@@ -612,6 +613,35 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
+
+    # These texts are public as soon as the image runs, and a wrong date
+    # publishes promises that are not true yet. While the line is exactly this
+    # one there is no date, so nothing to check and nothing to install.
+    - name: Look for a date on the texts about the account
+      id: account-texts
+      run: |
+        if ! grep -Fqx 'export const ACCOUNT_TEXTS_DATE: string = ""' client-core/src/published-texts/index.ts; then
+          echo "dated=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up pnpm
+      if: steps.account-texts.outputs.dated == 'true'
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      if: steps.account-texts.outputs.dated == 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Check the date of the texts about the account
+      if: steps.account-texts.outputs.dated == 'true'
+      run: |
+        pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web...
+        pnpm --filter @timecalendar/client-core exec vitest run test/published-texts.test.ts
+        pnpm --filter @timecalendar/web exec vitest run src/modules/privacy-policy/retention.test.ts
 
     # Same reason as build-server: a full layer-cache hit would otherwise
     # reuse an older `created` time, and newest-build would never advance.

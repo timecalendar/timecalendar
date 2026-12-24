@@ -3,9 +3,9 @@ import { isDevVariant } from "@/config/variant"
 import {
   calendarEvents,
   db,
-  personalEvents,
+  newId,
   resetBackendDatabase,
-  userCalendars,
+  writeDeviceData,
 } from "@/db"
 import {
   CHANGELOG_VERSION,
@@ -53,21 +53,21 @@ export async function seedScreenshotShowcase({
 
   resetBackendDatabase()
   db.transaction((tx) => {
-    if (dataset.calendars.length > 0) {
-      tx.insert(userCalendars)
-        .values([...dataset.calendars])
-        .run()
-    }
     if (dataset.events.length > 0) {
       tx.insert(calendarEvents)
         .values([...dataset.events])
         .run()
     }
-    if (dataset.personalEvents.length > 0) {
-      tx.insert(personalEvents)
-        .values([...dataset.personalEvents])
-        .run()
-    }
+    writeDeviceData(
+      dataset.calendars.map((calendar) => ({
+        do: "create",
+        kind: "calendar",
+        record: newId(),
+        fields: { name: calendar.name, visible: true },
+        calendar,
+      })),
+      { tx },
+    )
     importTasks(
       tx,
       dataset.checklistItems.map((task) => ({

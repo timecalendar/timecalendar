@@ -1,5 +1,6 @@
 import {
   fields,
+  identity,
   InstalledVersion,
   maybe,
   neverFilled,
@@ -20,7 +21,7 @@ const assistant = fields({
 })
 
 const calendar = fields({
-  id: "text",
+  id: identity("text"),
   token: "text",
   name: "text",
   schoolName: maybe("text"),
@@ -30,9 +31,9 @@ const calendar = fields({
 })
 
 const changedLesson = fields({
-  uid: "text",
-  title: "text",
-  startsAt: "date",
+  uid: identity("text"),
+  title: identity("text"),
+  startsAt: identity("date"),
   endsAt: "date",
   location: maybe("text"),
 })
@@ -69,13 +70,13 @@ const flutter310: InstalledVersion = {
           calendar,
           events: [
             fields({
-              uid: "text",
-              title: "text",
+              uid: identity("text"),
+              title: identity("text"),
               // A type it does not know makes the whole answer unreadable.
               type: oneOf("cm", "td", "tp", "tp2", "project", "exam", "class"),
               color: "text",
               groupColor: "text",
-              startsAt: "date",
+              startsAt: identity("date"),
               endsAt: "date",
               exportedAt: "date",
               allDay: "yes or no",
