@@ -3090,7 +3090,7 @@
         "type": "object",
         "properties": {
           "calendars": {
-            "description": "The calendars that were found.",
+            "description": "The calendars that were found and whose classes were saved.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CalendarWithContent"

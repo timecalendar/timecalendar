@@ -739,7 +739,7 @@ export interface SyncCalendarsDto {
 }
 export interface SyncCalendarsV1Response {
     /**
-     * The calendars that were found.
+     * The calendars that were found and whose classes were saved.
      */
     'calendars': Array<CalendarWithContent>;
     /**
