@@ -14,7 +14,12 @@ import {
   readEvents,
 } from "../testing/workspace"
 import type { CalendarEventData, WorkspaceEvent } from "../types"
-import { useWorkspaceStore, workspaceActions } from "./calendarStore"
+import {
+  closeWorkspace,
+  openWorkspace,
+  useWorkspaceStore,
+  workspaceActions,
+} from "./calendarStore"
 import type { TableWrites, WorkspaceBackend } from "./workspaceBackend"
 import { classMarkOf, type ClassMarkRow } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
@@ -210,6 +215,76 @@ describe("an exam mark known by its id receives the copy of its class", () => {
     await saved?.undo()
     expect(isExam("algo-1")).toBe(true)
     expect((await rows())[0]?.class).toBeDefined()
+  })
+})
+
+describe("with a full storage, a mark known by its id", () => {
+  const FULL = new DOMException("full", "QuotaExceededError")
+  const science = { ...algoLater, uid: "algo-1", title: "Science" }
+
+  /** The timetables do not fit any more, on this page or on the next ones. */
+  const openFull = async () => {
+    const refusing: WorkspaceBackend = {
+      ...backend,
+      close: () => {},
+      transaction: (work) =>
+        backend.transaction((tables) =>
+          work({
+            ...tables,
+            save: (writes, context) => {
+              const saved = [...(writes.get("timetables")?.values() ?? [])]
+              if (isFull && saved.some((row) => row !== null)) throw FULL
+              return tables.save(writes, context)
+            },
+          }),
+        ),
+    }
+    await closeWorkspace()
+    await openWorkspace(() => Promise.resolve(refusing))
+  }
+  let isFull = true
+
+  beforeEach(async () => {
+    isFull = true
+    await backend.transaction((tables) =>
+      tables.save(new Map([["timetables", new Map([["a", null]])]])),
+    )
+    await oldTab.mark("algo-1")
+    await openFull()
+  })
+
+  it.each([
+    ["on the same page", () => Promise.resolve()],
+    ["on another page", openFull],
+  ])(
+    "stays on its class when another one takes its id %s",
+    async (_, reopen) => {
+      await refresh({ a: [algo, maths] })
+      await reopen()
+      isFull = false
+      await refresh({ a: [renumbered, science, maths] })
+      await anyWrite()
+      expect((await rows())[0]?.class?.title).toBe("Algo TD")
+      expect([isExam("algo-new"), isExam("algo-1")]).toEqual([true, false])
+    },
+  )
+
+  it("also when nothing at all could be saved meanwhile", async () => {
+    await closeWorkspace()
+    let refuses = false
+    await openWorkspace(() =>
+      Promise.resolve({
+        ...backend,
+        transaction: (work) =>
+          refuses ? Promise.reject(FULL) : backend.transaction(work),
+      }),
+    )
+    refuses = true
+    await refresh({ a: [algo, maths] })
+    refuses = false
+    await refresh({ a: [renumbered, science, maths] })
+    await anyWrite()
+    expect((await rows())[0]?.class?.title).toBe("Algo TD")
   })
 })
 

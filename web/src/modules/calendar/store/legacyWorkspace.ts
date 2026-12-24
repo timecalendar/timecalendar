@@ -200,6 +200,22 @@ function parseSubjects(raw: unknown): Record<string, LegacySubject> {
   )
 }
 
+/** Whether every part and every item that is there is of the right kind. */
+const isWhole = ({
+  calendars = [],
+  subjects = {},
+  examOverrides = {},
+}: UnknownRecord) =>
+  Array.isArray(calendars) &&
+  calendars.every((calendar) => parseCalendar(calendar) !== null) &&
+  isRecord(subjects) &&
+  Object.values(subjects).every(isRecord) &&
+  isRecord(examOverrides) &&
+  Object.values(examOverrides).every(
+    (list) =>
+      Array.isArray(list) && list.every((item) => typeof item === "string"),
+  )
+
 function parseExamOverrides(raw: unknown): ExamOverridesSet {
   if (!isRecord(raw)) return EMPTY_EXAM_OVERRIDES
   return {
@@ -259,6 +275,8 @@ export function parseStoredPreferences(
 }
 
 export type LegacyBlock = {
+  /** False when a part or an item could not be read: it can come back later. */
+  isWhole: boolean
   calendars: LegacyCalendar[]
   subjects: Record<string, LegacySubject>
   examOverrides: ExamOverridesSet
@@ -276,6 +294,7 @@ export function parseLegacyBlock(raw: string): LegacyBlock | null {
   const entryOf = (token: string) =>
     Object.hasOwn(cache, token) ? cache[token] : undefined
   return {
+    isWhole: isWhole(data),
     calendars: parseCalendars(data.calendars),
     subjects: parseSubjects(data.subjects),
     examOverrides: parseExamOverrides(data.examOverrides),
