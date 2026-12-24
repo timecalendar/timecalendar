@@ -25,7 +25,7 @@ const privateSubmission: FeedbackSubmission = {
     calendarName: "Licence Informatique",
     deviceInfo:
       "iPhone 15 (iOS 18.1) · TimeCalendar 3.2.0 (412) · production · environment: production",
-    calendarUrl: "webcal://example.fr/calendar.ics",
+    calendarSite: "example.fr",
   },
 }
 
@@ -46,7 +46,7 @@ describe("buildCottoFeedbackBody", () => {
         "School: Private School",
         "School ID: school-1",
         "Programme: Licence Informatique",
-        "Calendar URL: webcal://example.fr/calendar.ics",
+        "Calendar site: example.fr",
         "Calendar IDs: calendar-1,calendar-2",
       ].join("\n"),
       external_id: "feedback-1",
@@ -82,7 +82,7 @@ describe("buildCottoFeedbackBody", () => {
   })
 
   it.each(["élève@example.fr", "student@example", "not-an-email", "a@b.c"])(
-    "moves an address Cotto would reject (%s) into the text instead of failing the report",
+    "sends an address Cotto would reject (%s) as the author's name, never in the text",
     (email) => {
       const body = build({
         message: "Message",
@@ -92,8 +92,9 @@ describe("buildCottoFeedbackBody", () => {
       })
 
       expect(body).toEqual({
-        text: `Message\n\n---\nEmail: ${email}\nDevice: Pixel 9`,
+        text: "Message\n\n---\nEmail: not a usable address, see the author's name\nDevice: Pixel 9",
         external_id: "feedback-1",
+        author_name: email,
       })
     },
   )
@@ -101,9 +102,10 @@ describe("buildCottoFeedbackBody", () => {
   it("does not attribute an address over the RFC 5321 length limit", () => {
     const email = `${"a".repeat(250)}@example.fr`
 
-    expect(
-      build({ message: "Message", email, name: "", data: {} }),
-    ).not.toHaveProperty("author_email")
+    const body = build({ message: "Message", email, name: "", data: {} })
+    expect(body).not.toHaveProperty("author_email")
+    expect(body.author_name).toHaveLength(200)
+    expect(body.text).not.toContain("example.fr")
   })
 
   it("caps the author name at Cotto's 200 characters", () => {
@@ -147,12 +149,12 @@ describe("buildCottoFeedbackBody", () => {
       message: "Message",
       email: "student@example.fr",
       name: "",
-      data: { calendarUrl: `https://example.fr/${"x".repeat(5_000)}` },
+      data: { calendarSite: "x".repeat(5_000) },
     })
 
     const lines = text.split("\n")
     const line = lines[lines.length - 1]
-    expect(line.length).toBeLessThanOrEqual("Calendar URL: ".length + 1_000)
+    expect(line.length).toBeLessThanOrEqual("Calendar site: ".length + 1_000)
     expect(line.endsWith("…")).toBe(true)
   })
 
@@ -173,7 +175,7 @@ describe("buildCottoFeedbackBody", () => {
       email: `${"a".repeat(240)}@example.fr`,
       name: "ह".repeat(500),
       data: Object.fromEntries(
-        ["deviceInfo", "schoolName", "calendarUrl", "calendarIds"].map(
+        ["deviceInfo", "schoolName", "calendarSite", "calendarIds"].map(
           (key) => [key, "ह".repeat(5_000)],
         ),
       ),

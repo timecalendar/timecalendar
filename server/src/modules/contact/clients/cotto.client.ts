@@ -48,8 +48,9 @@ const TRUNCATION_MARK = "…"
 const CONTEXT_SEPARATOR = "\n\n---\n"
 
 // Cotto validates author_email with zod 4's e-mail pattern and rejects the
-// whole submission on a mismatch. An address it would reject is kept in the
-// text instead, so the report still arrives with its reply-to.
+// whole submission on a mismatch. An address it would reject travels as the
+// author's name instead, so the report still arrives with its reply-to. The text
+// holds no address: it is read by more than the person who answers.
 const COTTO_EMAIL_PATTERN =
   /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
 
@@ -59,7 +60,8 @@ const CONTEXT_LABELS: Record<string, string> = {
   schoolId: "School ID",
   calendarName: "Programme",
   gradeName: "Grade",
-  calendarUrl: "Calendar URL",
+  calendarSite: "Calendar site",
+  linkReference: "Link reference",
   calendarIds: "Calendar IDs",
 }
 
@@ -88,10 +90,7 @@ const truncate = (value: string, maxLength: number) => {
   return `${kept}${TRUNCATION_MARK}`
 }
 
-const contextLines = (
-  data: Record<string, string>,
-  unattributedEmail: string | undefined,
-) => {
+const contextLines = (data: Record<string, string>, emailRefused: boolean) => {
   const known = Object.keys(CONTEXT_LABELS).filter((key) => key in data)
   const unknown = Object.keys(data)
     .filter((key) => !(key in CONTEXT_LABELS))
@@ -100,11 +99,8 @@ const contextLines = (
     const value = truncate(sanitize(data[key]).trim(), CONTEXT_VALUE_MAX_LENGTH)
     return value ? [`${CONTEXT_LABELS[key] ?? key}: ${value}`] : []
   })
-  return unattributedEmail
-    ? [
-        `Email: ${truncate(sanitize(unattributedEmail), CONTEXT_VALUE_MAX_LENGTH)}`,
-        ...lines,
-      ]
+  return emailRefused
+    ? ["Email: not a usable address, see the author's name", ...lines]
     : lines
 }
 
@@ -119,15 +115,13 @@ export const buildCottoFeedbackBody = (
   const attributable =
     normalizedEmail.length <= AUTHOR_EMAIL_MAX_LENGTH &&
     COTTO_EMAIL_PATTERN.test(normalizedEmail)
+  const emailRefused = !attributable && normalizedEmail !== ""
   const authorName = truncate(
-    sanitize(name).trim(),
+    sanitize(emailRefused ? normalizedEmail : name).trim(),
     COTTO_AUTHOR_NAME_MAX_LENGTH,
   ).trim()
 
-  const lines = contextLines(
-    data,
-    attributable || !normalizedEmail ? undefined : normalizedEmail,
-  )
+  const lines = contextLines(data, emailRefused)
   const context = lines.length ? `${CONTEXT_SEPARATOR}${lines.join("\n")}` : ""
   const body =
     truncate(
@@ -139,7 +133,7 @@ export const buildCottoFeedbackBody = (
     text: `${body}${context}`,
     external_id: externalId,
     ...(attributable ? { author_email: normalizedEmail } : {}),
-    ...(attributable && authorName ? { author_name: authorName } : {}),
+    ...(authorName && normalizedEmail ? { author_name: authorName } : {}),
   }
 }
 

@@ -1,5 +1,7 @@
 import { Logger } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
+import { getRepositoryToken } from "@nestjs/typeorm"
+import { CalendarFailure } from "modules/calendar-sync/models/calendar-failure.entity"
 import { CottoClient } from "modules/contact/clients/cotto.client"
 import { ContactModule } from "modules/contact/contact.module"
 import {
@@ -33,7 +35,10 @@ const compileContactModule = (env: Partial<FeedbackEnv>) => {
     COTTO_FEEDBACK_WEBHOOK_URL: "",
     ...env,
   })
-  return Test.createTestingModule({ imports: [ContactModule] }).compile()
+  return Test.createTestingModule({ imports: [ContactModule] })
+    .overrideProvider(getRepositoryToken(CalendarFailure))
+    .useValue({})
+    .compile()
 }
 
 describe("ContactModule feedback provider configuration", () => {
