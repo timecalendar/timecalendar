@@ -56,6 +56,21 @@ async function openCalendar(page: Page, name: string) {
   }
 }
 
+/**
+ * An event of today at 10:00, from the first visit's screen. The form proposes
+ * the present hour: late in the evening the event would be on two days.
+ */
+async function createEvent(page: Page, title: string) {
+  await page.goto("/app")
+  await page.getByRole("button", { name: /Créer un événement/ }).click()
+  await page.getByLabel("Titre").fill(title)
+  const today = new Date().toLocaleDateString("sv-SE")
+  await page.getByLabel("Date de début").fill(today)
+  await page.getByLabel("Heure de début").fill("10:00")
+  await expect(page.getByLabel("Date de fin")).toHaveValue(today)
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+}
+
 async function openTasks(page: Page) {
   await page.getByRole("button", { name: /^Tâches( \(\d+\))?$/ }).click()
   await expect(tasksPage(page)).toBeVisible()
@@ -78,10 +93,7 @@ test("adds three tasks to an event, orders and ticks them, removes the event and
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text())
   })
-  await page.goto("/app")
-  await page.getByRole("button", { name: /Créer un événement/ }).click()
-  await page.getByLabel("Titre").fill("Dentiste")
-  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await createEvent(page, "Dentiste")
   await tile(page, "Dentiste").click()
 
   // The keyboard alone, from here to the count.
@@ -255,10 +267,7 @@ test.describe("on a phone", () => {
   test("lists the tasks without a page wider than the screen", async ({
     page,
   }) => {
-    await page.goto("/app")
-    await page.getByRole("button", { name: /Créer un événement/ }).click()
-    await page.getByLabel("Titre").fill("Dentiste")
-    await page.getByRole("button", { name: "Enregistrer" }).click()
+    await createEvent(page, "Dentiste")
     await tile(page, "Dentiste").click()
     const word = "Anticonstitutionnellement".repeat(4)
     await addTasks(page, word, "Deux")
