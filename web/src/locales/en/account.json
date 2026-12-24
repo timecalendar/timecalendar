@@ -1,0 +1,150 @@
+{
+  "title": "Account and sync",
+  "welcomeLink": "I already have a TimeCalendar account",
+  "paused": "Sync paused",
+  "cancel": "Cancel",
+  "signIn": {
+    "worksWithout": "TimeCalendar works fully without an account.",
+    "whatItDoes": "A TimeCalendar account keeps your calendars and changes from now on, so you also have them on your other devices. It is not your school account.",
+    "stay": "Stay signed in on this computer. Tick only if it is yours.",
+    "with": {
+      "apple": "Continue with Apple",
+      "google": "Continue with Google",
+      "email": "Continue with an email address"
+    },
+    "savedTitle": "Saved in the account:",
+    "saved": "calendars, subject names, colours and notes, hidden events, personal events, tasks and marked exams.",
+    "ownTitle": "Set on each device:",
+    "own": "notifications, class reminders, theme and display.",
+    "servers": "This data is stored on our servers in Germany, without end-to-end encryption. No ads, no resale. Avoid writing health or other sensitive details.",
+    "deletable": "Once signed in, you can delete your account from this screen.",
+    "privacy": "Privacy policy",
+    "failed": "Sign-in did not finish. Try again, or continue without an account.",
+    "unavailable": "Sign-in is unavailable right now. The app works as usual.",
+    "retry": "Try again"
+  },
+  "identity": {
+    "address": "You are signed in with {method, select, apple {Apple} google {Google} other {an email address}}: {address}",
+    "hidden": "You are signed in with Apple (hidden address)"
+  },
+  "joining": {
+    "title": "Add this browser’s data to your account?",
+    "titleOther": "This data comes from another account",
+    "titleEmpty": "This account is empty",
+    "onDevice": "In this browser:",
+    "inAccount": "In your account:",
+    "events": "{count, plural, one {# personal event} other {# personal events}}",
+    "tasks": "{count, plural, one {# task} other {# tasks}}",
+    "subjects": "{count, plural, one {# subject} other {# subjects}}",
+    "accountEmpty": "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync.",
+    "shared": "Do you share this device? Check that these calendars are yours.",
+    "add": "Add",
+    "addHint": "Nothing is deleted.",
+    "doNotAdd": "Do not add",
+    "doNotAddHint": "This data is set aside in this browser for 30 days, then erased.",
+    "cancelHint": "Nothing changes and you stay signed out.",
+    "useAccount": "Use this account",
+    "tryAnother": "Try another sign-in",
+    "running": "Your data is on its way",
+    "done": "Your calendars and changes are on this device.",
+    "finish": "Done",
+    "differentSubjects": "{count, plural, one {# subject} other {# subjects}} had a different name, colour or note. The ones in your account were kept.",
+    "differentItems": "{count, plural, one {# item} other {# items}} had a different name, colour or note. The ones in your account were kept.",
+    "compare": "Compare"
+  },
+  "compare": {
+    "title": "Compare",
+    "onDevice": "In this browser",
+    "inAccount": "In your account",
+    "none": "None",
+    "yes": "Yes",
+    "no": "No",
+    "fields": {
+      "name": "Name",
+      "title": "Name",
+      "color": "Colour",
+      "emoji": "Emoji",
+      "note": "Note",
+      "exam": "Exam",
+      "hidden": "Hidden",
+      "visible": "Visible",
+      "time": "Time",
+      "location": "Place",
+      "description": "Description",
+      "text": "Text",
+      "done": "Done"
+    }
+  },
+  "state": {
+    "upToDate": "Up to date. Last synced at {time}.",
+    "upToDateOn": "Up to date. Last synced on {date} at {time}.",
+    "waiting": "{count, plural, one {# change waiting to be sent. It is saved in this browser.} other {# changes waiting to be sent. They are saved in this browser.}}",
+    "waitingUnsaved": "{count, plural, one {# change waiting to be sent.} other {# changes waiting to be sent.}} Keep this page open.",
+    "offline": "Offline. Your changes will be sent when you are back online.",
+    "offlineUnsaved": "Offline. Your changes will be sent when you are back online. Keep this page open.",
+    "paused": "Sync did not go through. Your changes stay in this browser. It will try again on its own.",
+    "pausedUnsaved": "Sync did not go through. Keep this page open. It will try again on its own.",
+    "updateRequired": "Update TimeCalendar to resume syncing. Your changes stay in this browser.",
+    "updateRequiredUnsaved": "Update TimeCalendar to resume syncing.",
+    "reload": "Reload",
+    "itemsRefused": "{count, plural, one {# item is} other {# items are}} too long to sync.",
+    "view": "View",
+    "pausedSince": "Sync paused since {date}",
+    "sessionEnded": "TimeCalendar works as usual. Your changes stay in this browser and will join your account when you sign in again.",
+    "sessionEndedUnsaved": "Not sent yet. Keep this page open.",
+    "signInAgain": "Sign in again",
+    "notStarted": "Your changes stay in this browser."
+  },
+  "tooLong": {
+    "hint": "Too long to sync. Shorten it to find it elsewhere."
+  },
+  "storage": {
+    "inAccount": "Saved in your account at {time}.",
+    "inAccountOn": "Saved in your account on {date} at {time}.",
+    "waiting": "Saved in this browser, not sent yet.",
+    "waitingUnsaved": "Not sent yet. Keep this page open.",
+    "temporary": "Temporary session. Nothing is kept on this computer.",
+    "blocked": "This browser blocks storage. Your changes will disappear when you close it."
+  },
+  "offer": {
+    "deletedHere": "“{name}” was deleted, but you had changed it on another device.",
+    "deletedElsewhere": "“{name}” was deleted on another device.",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "removeCalendar": {
+    "title": "Delete “{name}”?",
+    "everywhere": "It will be deleted from all your devices signed in to this account.",
+    "tasks": "{count, plural, one {# task linked to its classes} other {# tasks linked to its classes}} will stay in “Tasks without a class”.",
+    "hide": "Hide it instead",
+    "confirm": "Delete"
+  },
+  "signOut": {
+    "open": "Sign out",
+    "title": "Sign out of this browser?",
+    "body": "Your data will be removed from this computer. It stays in your account.",
+    "lost": "{count, plural, one {# change is not in your account. If you continue, it will be lost.} other {# changes are not in your account. If you continue, they will be lost.}}",
+    "retry": "Try again",
+    "anyway": "Remove anyway",
+    "putBack": "Put back the data from before {date}",
+    "done": "You are signed out.",
+    "provider": "{method, select, apple {Apple} other {Google}} may still be signed in on this computer: remember to sign out of it too."
+  },
+  "otherDevices": {
+    "open": "Sign out my other devices",
+    "body": "Your other devices will receive nothing more. What they already hold stays on them."
+  },
+  "delete": {
+    "open": "Delete my account",
+    "title": "Delete your account?",
+    "servers": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most.",
+    "devices": "Your data will also be removed from this browser. Your phones and tablets keep theirs. Other browsers remove their copy.",
+    "apple": "Confirm with Apple so that TimeCalendar is also removed from your Apple Account.",
+    "withoutApple": "Delete without this step",
+    "failed": "Deletion did not go through. Your account still exists. Try again.",
+    "done": "Account deleted. Your data was removed from this browser.",
+    "appleByHand": "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
+    "elsewhere": "This account was deleted. Its data was removed from this browser.",
+    "elsewhereKept": "This account was deleted. Your data stays on this device."
+  }
+}

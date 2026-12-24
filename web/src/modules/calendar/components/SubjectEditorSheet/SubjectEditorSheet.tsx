@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import { SubjectEditor } from "./SubjectEditor"
 
@@ -19,6 +20,7 @@ export function SubjectEditorSheet({
   onClose,
 }: SubjectEditorSheetProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   return (
     <ResponsiveSheet
       open={open && subject !== null}
@@ -26,6 +28,9 @@ export function SubjectEditorSheet({
       width={480}
       title={t("subjects.editor.title")}
     >
+      {account && subject && (
+        <account.AccountItemNotice kind="subject" subject={subject.key} />
+      )}
       {subject && (
         <SubjectEditor key={subject.key} subject={subject} onClose={onClose} />
       )}

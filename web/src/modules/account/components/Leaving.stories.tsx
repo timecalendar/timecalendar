@@ -1,0 +1,181 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, screen, waitFor } from "storybook/test"
+import {
+  IDENTITIES,
+  NOT_IN_ACCOUNT,
+  REFUSED,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
+import {
+  AccountStory,
+  checkLayout,
+  inEnglishDark,
+  onPhone,
+  playPath,
+  press,
+  shownAccount,
+  storyDefaults,
+} from "../testing/accountStories"
+
+const SIGN_OUT = ["title", "signOut.open"]
+const DELETE = ["title", "delete.open"]
+const apple = { identity: IDENTITIES.apple }
+/** An edit made in another tab, once the question is on screen. */
+const oneMore = {
+  waiting: [...NOT_IN_ACCOUNT.waiting, { kind: "subject", record: "maths" }],
+  refused: NOT_IN_ACCOUNT.refused,
+  count: 4,
+} as const
+
+const meta = {
+  ...storyDefaults,
+  title: "Account/Leaving",
+} satisfies Meta<typeof AccountStory>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const SignOut: Story = {
+  args: { scene: { state: STATES.upToDate }, path: SIGN_OUT },
+}
+export const SignOutEnglishDark = inEnglishDark(SignOut)
+export const SignOutPhone = onPhone(SignOut)
+
+/** Two items wait, and the account refused a third one. */
+export const SignOutLosesEdits: Story = {
+  args: {
+    scene: { state: STATES.waiting, notInAccount: NOT_IN_ACCOUNT },
+    path: SIGN_OUT,
+  },
+}
+export const SignOutLosesEditsEnglishDark = inEnglishDark(SignOutLosesEdits)
+export const SignOutLosesEditsPhone = onPhone(SignOutLosesEdits)
+
+/** Trying again would not help: the items are shown instead. */
+export const SignOutLosesRefused: Story = {
+  args: {
+    scene: {
+      state: STATES.itemsRefused,
+      refused: REFUSED,
+      notInAccount: { ...NOT_IN_ACCOUNT, waiting: [], count: 1 },
+    },
+    path: SIGN_OUT,
+  },
+}
+export const SignOutLosesRefusedEnglishDark = inEnglishDark(SignOutLosesRefused)
+
+/** The number changed after [Remove anyway]: nothing was erased. */
+export const SignOutAsksAgain: Story = {
+  ...SignOutLosesEdits,
+  play: async (context) => {
+    await playPath(context)
+    shownAccount().client.show({ notInAccount: oneMore })
+    await press(context.globals, "signOut.anyway")
+    const alert = await screen.findByText(/^4 /)
+    await waitFor(() => expect(alert.closest('[role="alert"]')).toHaveFocus())
+    await checkLayout()
+  },
+}
+export const SignOutAsksAgainEnglishDark = inEnglishDark(SignOutAsksAgain)
+
+export const SignOutWithDataSetAside: Story = {
+  args: {
+    scene: {
+      state: {
+        ...STATES.upToDate,
+        setAside: {
+          savedAt: "2026-03-12T07:30:00Z",
+        },
+      },
+    },
+    path: SIGN_OUT,
+  },
+}
+export const SignOutWithDataSetAsideEnglishDark = inEnglishDark(
+  SignOutWithDataSetAside,
+)
+
+export const SignedOutOfGoogle: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    path: [...SIGN_OUT, "signOut.open"],
+  },
+}
+export const SignedOutOfGoogleEnglishDark = inEnglishDark(SignedOutOfGoogle)
+
+export const SignedOutOfEmail: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: { identity: IDENTITIES.email },
+    path: [...SIGN_OUT, "signOut.open"],
+  },
+}
+export const SignedOutOfEmailEnglishDark = inEnglishDark(SignedOutOfEmail)
+
+export const SignedOutPhone = onPhone(SignedOutOfGoogle)
+
+/** Somebody else signed in from another tab: this one shows nothing more. */
+export const OtherAccount: Story = {
+  args: { scene: { state: { status: "otherAccount" } }, path: [] },
+}
+export const OtherAccountEnglishDark = inEnglishDark(OtherAccount)
+
+export const OtherDevices: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    path: ["title", "otherDevices.open"],
+  },
+}
+export const OtherDevicesEnglishDark = inEnglishDark(OtherDevices)
+export const OtherDevicesPhone = onPhone(OtherDevices)
+
+export const DeleteAccount: Story = {
+  args: { scene: { state: STATES.upToDate }, path: DELETE },
+}
+export const DeleteAccountEnglishDark = inEnglishDark(DeleteAccount)
+export const DeleteAccountPhone = onPhone(DeleteAccount)
+
+/** Who used Apple confirms there, or skips the step. */
+export const DeleteWithApple: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: apple,
+    path: [...DELETE, "delete.open"],
+  },
+}
+export const DeleteWithAppleEnglishDark = inEnglishDark(DeleteWithApple)
+export const DeleteWithApplePhone = onPhone(DeleteWithApple)
+
+/** Back from Apple: the deletion is confirmed once more. */
+export const DeleteAfterApple: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: { ...apple, arrival: "appleConfirmed" },
+    path: [],
+  },
+}
+export const DeleteAfterAppleEnglishDark = inEnglishDark(DeleteAfterApple)
+
+export const DeleteFailed: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: { deleteAccount: () => Promise.reject(new Error("offline")) },
+    path: [...DELETE, "delete.open"],
+  },
+}
+export const DeleteFailedEnglishDark = inEnglishDark(DeleteFailed)
+
+export const Deleted: Story = {
+  args: { scene: { state: STATES.upToDate }, path: [...DELETE, "delete.open"] },
+}
+export const DeletedEnglishDark = inEnglishDark(Deleted)
+export const DeletedPhone = onPhone(Deleted)
+
+export const DeletedWithoutApple: Story = {
+  args: {
+    scene: { state: STATES.upToDate },
+    session: apple,
+    path: [...DELETE, "delete.open", "delete.withoutApple"],
+  },
+}
+export const DeletedWithoutAppleEnglishDark = inEnglishDark(DeletedWithoutApple)

@@ -1,0 +1,90 @@
+import Box from "@mui/material/Box"
+import Stack from "@mui/material/Stack"
+import Typography from "@mui/material/Typography"
+import type { FieldDifference } from "@timecalendar/client-core/sync"
+import { useTranslation } from "react-i18next"
+import { ResponsiveSheet } from "@timecalendar/design/components"
+import { DifferenceValueUI } from "./DifferenceValueUI"
+
+const FIELDS = [
+  "name",
+  "title",
+  "color",
+  "emoji",
+  "note",
+  "exam",
+  "hidden",
+  "visible",
+  "time",
+  "location",
+  "description",
+  "text",
+  "done",
+] as const
+
+export type DifferencesSheetUIProps = {
+  open: boolean
+  differences: readonly FieldDifference[]
+  onClose: () => void
+}
+
+/** Both values of each field that differed. The one of the account was kept. */
+export function DifferencesSheetUI({
+  open,
+  differences,
+  onClose,
+}: DifferencesSheetUIProps) {
+  const { t } = useTranslation("account")
+  return (
+    <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
+      <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
+        {differences.map(({ kind, record, name, field, ...values }) => {
+          // A field of a newer version has no name here.
+          const known = FIELDS.find((each) => each === field)
+          return (
+            <li key={`${kind} ${record} ${field}`}>
+              <Typography
+                component="h3"
+                variant="label"
+                sx={{ overflowWrap: "anywhere" }}
+              >
+                {known ? `${name} · ${t(`compare.fields.${known}`)}` : name}
+              </Typography>
+              <Box
+                component="dl"
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  columnGap: 4,
+                  my: 1,
+                }}
+              >
+                {(["onDevice", "inAccount"] as const).map((side) => (
+                  <Box key={side} sx={{ minWidth: 0 }}>
+                    <Typography
+                      component="dt"
+                      variant="caption"
+                      sx={{ color: "text.secondary" }}
+                    >
+                      {t(`compare.${side}`)}
+                    </Typography>
+                    <Typography
+                      component="dd"
+                      sx={{
+                        m: 0,
+                        overflowWrap: "anywhere",
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      <DifferenceValueUI field={field} value={values[side]} />
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </li>
+          )
+        })}
+      </Stack>
+    </ResponsiveSheet>
+  )
+}
