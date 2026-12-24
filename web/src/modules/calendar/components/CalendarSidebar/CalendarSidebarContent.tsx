@@ -5,9 +5,11 @@ import Typography from "@mui/material/Typography"
 import { startOfMonth } from "date-fns"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import type { ClassCopy } from "@timecalendar/client-core/classes"
 import { AppButton } from "@timecalendar/design/components"
 import type { SavedCalendar, WorkspaceEvent } from "../../types"
 import { CalendarList } from "../CalendarList/CalendarList"
+import { HiddenClassesButtonUI } from "../HiddenClasses/HiddenClassesButtonUI"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
 import { findNextCourse } from "../../business/nextCourse"
 import { NextCourseCardUI } from "../NextCourseCardUI"
@@ -23,11 +25,14 @@ export type CalendarSidebarContentProps = {
   now: Date
   events: readonly WorkspaceEvent[]
   calendars: readonly SavedCalendar[]
+  goneExams: readonly ClassCopy[]
   customizedSubjectCount: number
+  hiddenCount: number
   onSelectDate: (date: Date) => void
   onOpenEvent: (event: WorkspaceEvent) => void
   onAddCalendar: () => void
   onOpenSubjects: () => void
+  onOpenHidden: () => void
 }
 
 /** Mini month, "Mes calendriers", subjects, upcoming exams and the next course. */
@@ -38,11 +43,14 @@ export function CalendarSidebarContent({
   now,
   events,
   calendars,
+  goneExams,
   customizedSubjectCount,
+  hiddenCount,
   onSelectDate,
   onOpenEvent,
   onAddCalendar,
   onOpenSubjects,
+  onOpenHidden,
 }: CalendarSidebarContentProps) {
   const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
@@ -87,8 +95,13 @@ export function CalendarSidebarContent({
       >
         {t("sidebar.subjects", { count: customizedSubjectCount })}
       </AppButton>
+      <HiddenClassesButtonUI
+        count={hiddenCount}
+        onOpen={closing(onOpenHidden)}
+      />
       <UpcomingExamsPanel
         events={events}
+        goneExams={goneExams}
         now={now}
         onOpenEvent={closing(onOpenEvent)}
       />

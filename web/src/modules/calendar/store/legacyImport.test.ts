@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 import {
-  applyWorkspaceOverrides,
-  mergeVisibleEvents,
-} from "../business/workspaceEvents"
-import { makeEventData } from "../testing/workspace"
+  type ExamMark,
+  getIdOnlyMarkKey,
+} from "@timecalendar/client-core/classes"
+import { makeEventData, readEvents } from "../testing/workspace"
 import { syncCalendarsInput } from "../data/calendarSchemas"
-import type { WorkspaceEvent, WorkspaceState } from "../types"
+import type { WorkspaceEvent } from "../types"
 import {
   closeWorkspace,
   openWorkspace,
@@ -24,7 +23,7 @@ import { EMPTY_WORKSPACE } from "./workspaceDefaults"
  */
 type Recorded = {
   raw: string
-  shown: WorkspaceState
+  shown: ReturnType<typeof shown>
   events: WorkspaceEvent[]
 }
 const recorded = import.meta.glob<Recorded>("./fixtures/v1/*.json", {
@@ -35,20 +34,18 @@ const recorded = import.meta.glob<Recorded>("./fixtures/v1/*.json", {
 let backend: WorkspaceBackend
 
 const state = () => useWorkspaceStore.getState()
-const shown = (): WorkspaceState => {
-  const { calendars, preferences, eventCache, subjects, examOverrides } =
-    state()
+/** What the previous version kept in memory: every mark by its id. */
+const shown = () => {
+  const { calendars, preferences, eventCache, subjects, ...rest } = state()
+  const uidsOf = (exam: ExamMark) =>
+    rest.classMarks.filter((mark) => mark.exam === exam).map(({ uid }) => uid)
+  const examOverrides = {
+    ...rest.examOverrides,
+    forcedUids: uidsOf("forced"),
+    dismissedUids: uidsOf("dismissed"),
+  }
   return { calendars, preferences, eventCache, subjects, examOverrides }
 }
-const events = () =>
-  applyWorkspaceOverrides(
-    mergeVisibleEvents(
-      state().calendars,
-      ({ token }) => state().eventCache[token]?.events ?? [],
-    ),
-    state().subjects,
-    state().examOverrides,
-  )
 
 /** Opens the page: the first time, or again. */
 const open = async () => {
@@ -109,10 +106,10 @@ describe("workspaces recorded with the previous version", () => {
       localStorage.setItem(LEGACY_STORAGE_KEY, raw)
       await open()
       expect(shown()).toEqual(before)
-      expect(events()).toEqual(eventsBefore)
+      expect(readEvents()).toEqual(eventsBefore)
       await open()
       expect(shown()).toEqual(before)
-      expect(events()).toEqual(eventsBefore)
+      expect(readEvents()).toEqual(eventsBefore)
       expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw)
     },
   )
@@ -124,7 +121,7 @@ describe("a damaged block", () => {
     async (raw) => {
       localStorage.setItem(LEGACY_STORAGE_KEY, raw)
       await open()
-      expect(shown()).toEqual(EMPTY_WORKSPACE)
+      expect({ ...EMPTY_WORKSPACE, ...shown() }).toEqual(EMPTY_WORKSPACE)
       expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw)
     },
   )
@@ -226,7 +223,11 @@ describe("an old tab still open after the update", () => {
         dismissedSubjects: ["réseaux"],
       },
     })
-    await workspaceActions.clearExamByUid("ev-1")
+    await workspaceActions.setEventExamStatus(
+      makeEventData({ uid: "ev-1" }),
+      false,
+      "occurrence",
+    )
     const [marks, subjects] = await backend.transaction((tables) =>
       Promise.all([tables.all("classMarks"), tables.all("subjects")]),
     )
@@ -249,7 +250,11 @@ describe("an old tab still open after the update", () => {
       rawTitle: "Algo",
       customTitle: "Neuf",
     })
-    await workspaceActions.clearExamByUid("ev-1")
+    await workspaceActions.setEventExamStatus(
+      makeEventData({ uid: "ev-1" }),
+      false,
+      "occurrence",
+    )
     await oldTabSaves({ ...block, preferences: { view: "agenda" } })
     expect(state().calendars[0]?.name).toBe("Nouveau")
     expect(state().subjects.algo?.customTitle).toBe("Neuf")

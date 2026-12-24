@@ -2,12 +2,14 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
+import type { ClassCopy } from "@timecalendar/client-core/classes"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
-import type { ExamScope } from "../../store/workspaceEdits"
+import type { SessionScope } from "../../store/workspaceEdits"
 import type { WorkspaceEvent } from "../../types"
 import { SessionScopeDialogUI } from "../SessionScopeDialogUI"
+import { GoneExamsUI } from "./GoneExamsUI"
 import { IgnoredExamsDrawer } from "./IgnoredExamsDrawer"
 import { UpcomingExamRowUI } from "./UpcomingExamRowUI"
 import { UpcomingExamsHeaderUI } from "./UpcomingExamsHeaderUI"
@@ -16,6 +18,8 @@ import { useTranslation } from "react-i18next"
 
 export type UpcomingExamsPanelProps = {
   events: readonly WorkspaceEvent[]
+  /** Marked by the student, and no longer in the timetable. */
+  goneExams: readonly ClassCopy[]
   now: Date
   onOpenEvent: (event: WorkspaceEvent) => void
 }
@@ -26,6 +30,7 @@ export type UpcomingExamsPanelProps = {
  */
 export function UpcomingExamsPanel({
   events,
+  goneExams,
   now,
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
@@ -37,7 +42,7 @@ export function UpcomingExamsPanel({
     [events, now],
   )
 
-  if (upcoming.length === 0 && dismissed.length === 0) return null
+  if (upcoming.length + dismissed.length + goneExams.length === 0) return null
 
   const countOf = (event: WorkspaceEvent) =>
     subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
@@ -45,7 +50,10 @@ export function UpcomingExamsPanel({
     ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
     : null
 
-  const dismissWithUndo = async (event: WorkspaceEvent, scope: ExamScope) => {
+  const dismissWithUndo = async (
+    event: WorkspaceEvent | ClassCopy,
+    scope: SessionScope,
+  ) => {
     setScopeTargetKey(null)
     const saved = await workspaceActions.setEventExamStatus(event, false, scope)
     if (!saved) return
@@ -71,10 +79,11 @@ export function UpcomingExamsPanel({
   const handleRestore = async (event: WorkspaceEvent) => {
     // Restoring a single row of a subject-wide dismissal adds an occurrence
     // override without silently clearing the rule for other sessions.
-    const saved =
-      event.examResolution?.source === "dismissed-subject"
-        ? await workspaceActions.markExamByUid(event.uid)
-        : await workspaceActions.clearExamByUid(event.uid)
+    const saved = await workspaceActions.setEventExamStatus(
+      event,
+      true,
+      "occurrence",
+    )
     if (saved) toast.success(savedMessage(t("exams.restoredOccurrence")))
   }
 
@@ -102,6 +111,12 @@ export function UpcomingExamsPanel({
           if (scopeTarget) void dismissWithUndo(scopeTarget, scope)
         }}
       />
+      {goneExams.length > 0 && (
+        <GoneExamsUI
+          exams={goneExams}
+          onRemove={(exam) => void dismissWithUndo(exam, "occurrence")}
+        />
+      )}
       {dismissed.length > 0 && (
         <IgnoredExamsDrawer
           events={dismissed}

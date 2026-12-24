@@ -16,6 +16,8 @@ export type EventDetailSheetProps = {
   occurrenceCount?: number
   /** Opens the subject editor for this event's subject. */
   onCustomizeSubject?: (event: WorkspaceEvent) => void
+  /** Called once the course is hidden; without it the menu has no Hide. */
+  onHidden?: () => void
 }
 
 /** The details of one course, a dialog on desktop and a bottom sheet on phones. */
@@ -26,6 +28,7 @@ export function EventDetailSheet({
   editable = false,
   occurrenceCount = 1,
   onCustomizeSubject,
+  onHidden,
 }: EventDetailSheetProps) {
   // An untitled course has no subject to customize.
   const customizeSubject =
@@ -34,7 +37,7 @@ export function EventDetailSheet({
       : undefined
   const hasOptions =
     event !== null &&
-    ((editable && event.examResolution !== undefined) ||
+    ((editable && (event.examResolution ?? onHidden) !== undefined) ||
       customizeSubject !== undefined)
   return (
     <ResponsiveSheet
@@ -48,6 +51,7 @@ export function EventDetailSheet({
             resolution={editable ? event.examResolution : undefined}
             occurrenceCount={occurrenceCount}
             onCustomizeSubject={customizeSubject}
+            onHidden={editable ? onHidden : undefined}
           />
         ) : undefined
       }

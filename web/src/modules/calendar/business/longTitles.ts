@@ -13,7 +13,7 @@ import {
  */
 export const MAX_TITLE_LENGTH = 2000
 
-const MAX_DISPLAYED_TITLE_LENGTH = 300
+export const MAX_DISPLAYED_TITLE_LENGTH = 300
 
 /** A title as the screens show it and as a subject saves it. */
 export const cutTitle = (rawTitle: string) => {

@@ -13,6 +13,7 @@ export function useWorkspaceDialogs() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [subjectsOpen, setSubjectsOpen] = useState(false)
+  const [hiddenOpen, setHiddenOpen] = useState(false)
   const [addDialog, setAddDialog] = useState<AddDialogState>({
     open: false,
     tab: "school",
@@ -29,6 +30,9 @@ export function useWorkspaceDialogs() {
     subjectsOpen,
     openSubjects: () => setSubjectsOpen(true),
     closeSubjects: () => setSubjectsOpen(false),
+    hiddenOpen,
+    openHidden: () => setHiddenOpen(true),
+    closeHidden: () => setHiddenOpen(false),
     addDialog,
     openAddDialog: (tab: AddCalendarTab = "school") =>
       setAddDialog((current) => ({

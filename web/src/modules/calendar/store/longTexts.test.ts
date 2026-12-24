@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { useWorkspaceSubjects } from "../business/useWorkspaceSubjects"
 import {
-  applyWorkspaceOverrides,
   collectDistinctSubjects,
   mergeVisibleEvents,
 } from "../business/workspaceEvents"
 import { collectUpcomingExams } from "../components/UpcomingExamsPanel/upcomingExams"
-import { makeEventData, makeSynced } from "../testing/workspace"
+import type { WorkspaceEvent } from "../types"
+import { makeEventData, makeSynced, readEvents } from "../testing/workspace"
 import {
   closeWorkspace,
   openWorkspace,
@@ -75,8 +75,9 @@ const raw = () =>
     state().calendars,
     ({ token }) => state().eventCache[token]?.events ?? [],
   )
-const events = () =>
-  applyWorkspaceOverrides(raw(), state().subjects, state().examOverrides)
+const events = readEvents
+const mark = (event: WorkspaceEvent, isExam: boolean) =>
+  workspaceActions.setEventExamStatus(event, isExam, "occurrence")
 const subjects = () =>
   collectDistinctSubjects(raw(), state().subjects, state().examOverrides)
 
@@ -189,7 +190,7 @@ describe("one row for the block, an open editor, an undo and an old tab", () => 
     expect(events()).toMatchObject([{ type: "exam" }, { type: "exam" }])
     await workspaceActions.setEventExamStatus(events()[1]!, false, "occurrence")
     expect(state().examOverrides).toEqual(NONE)
-    await workspaceActions.markExamByUid(` ${FIRST} `)
+    await mark(events()[0]!, true)
     expect(state().examOverrides.forcedUids).toEqual([CUT])
     const dismissed = { ...NONE, dismissedUids: [CUT] }
     await oldTabSaves({ ...block, examOverrides: dismissed })
@@ -203,7 +204,7 @@ it("keeps the exam mark of an id too long for an account", async () => {
   await visit({ ...block, examOverrides: { ...NONE, forcedUids: [uid] } })
   await refresh(uid)
   expect(events()).toMatchObject([{ type: "exam" }])
-  await workspaceActions.clearExamByUid(uid)
+  await mark(events()[0]!, false)
   expect(events()).toMatchObject([{ type: "cm" }])
 })
 
@@ -232,18 +233,18 @@ describe("two texts that are cut in the middle of an emoji", () => {
       [0, ["cm", "exam"]],
       [1, ["exam", "cm"]],
     ] as const) {
-      const cleared = await workspaceActions.clearExamByUid(texts[i]!)
+      const cleared = await mark(shown()[i]!, false)
       await visit()
       expect(types()).toEqual(others)
       await cleared?.undo()
       await visit()
       expect(types()).toEqual(["exam", "exam"])
-      await workspaceActions.clearExamByUid(texts[i]!)
-      await workspaceActions.markExamByUid(texts[i]!)
+      await mark(shown()[i]!, false)
+      await mark(shown()[i]!, true)
       await visit()
       expect(types()).toEqual(["exam", "exam"])
     }
-    expect(state().examOverrides.forcedUids).toEqual([one, two])
+    expect(state().classMarks).toMatchObject([{ uid: one }, { uid: two }])
   })
 
   it("keep their own edits as subjects", async () => {
