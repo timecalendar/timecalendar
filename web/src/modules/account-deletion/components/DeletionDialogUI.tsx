@@ -10,8 +10,8 @@ export type DeletionProblem = "failed" | "otherPerson"
 
 export type DeletionDialogUIProps = {
   lang: DeletionLanguage
-  /** `null` when the dialog is closed. */
-  step: DeletionStep | null
+  isOpen: boolean
+  step: DeletionStep
   isAppleConfirmed: boolean
   isDeleting: boolean
   problem: DeletionProblem | null
@@ -24,6 +24,7 @@ export type DeletionDialogUIProps = {
 /** Asks before deleting, then offers the confirmation with Apple. */
 export function DeletionDialogUI({
   lang,
+  isOpen,
   step,
   isAppleConfirmed,
   isDeleting,
@@ -36,7 +37,7 @@ export function DeletionDialogUI({
   const isApple = step === "apple"
   return (
     <ResponsiveSheet
-      open={step !== null}
+      open={isOpen}
       onClose={onCancel}
       dismissDisabled={isDeleting}
       closeLabel={t("dialog.close")}

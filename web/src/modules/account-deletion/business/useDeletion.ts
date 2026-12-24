@@ -32,7 +32,9 @@ const firstStep = (
 /** The steps of a deletion, and what the page says afterwards. */
 export function useDeletion(state: DeletionState, notice?: SignInNotice) {
   const router = useRouter()
-  const [step, setStep] = useState(() => firstStep(state, notice))
+  const [first] = useState(() => firstStep(state, notice))
+  const [isOpen, setIsOpen] = useState(first !== null)
+  const [step, setStep] = useState<DeletionStep>(first ?? "confirm")
   const [problem, setProblem] = useState<DeletionProblem | null>(
     notice === "otherPerson" ? "otherPerson" : null,
   )
@@ -41,8 +43,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
   )
 
   const finish = (next: Outcome) => {
-    setStep(null)
-    setProblem(null)
+    setIsOpen(false)
     setOutcome(next)
     void router.invalidate()
   }
@@ -85,21 +86,21 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     isSigningOut: signingOut.isPending,
     open: () => {
       setOutcome(null)
+      setProblem(null)
       setStep("confirm")
+      setIsOpen(true)
     },
     retry: () => {
       setOutcome(null)
       void router.invalidate()
     },
     dialog: {
+      isOpen,
       step,
       problem,
       isAppleConfirmed,
       isDeleting: deletion.isPending,
-      onCancel: () => {
-        setStep(null)
-        setProblem(null)
-      },
+      onCancel: () => setIsOpen(false),
       onConfirm: () => {
         if (isAppleConfirmed) return remove(true)
         setProblem(null)

@@ -120,6 +120,7 @@ them works as before.
 
 - **Server**: the first three, in `src/config/constants.ts`.
 - **Website**: `OIDC_ISSUER` and `OIDC_CLIENT_ID`, in `web/src/lib/oidc-env.ts`.
+  A sign-in needs four more settings, in [web/README.md](../web/README.md#runtime-configuration).
 - **Phone**: the issuer follows the backend environment, and the client is
   `timecalendar-mobile`, in `mobile/src/config/oidc.ts`.
 

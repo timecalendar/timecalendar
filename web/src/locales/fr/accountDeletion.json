@@ -8,9 +8,9 @@
     "title": "Ce qui est supprimé",
     "items": {
       "content": "Votre compte et tout ce qu’il contient sont effacés de nos serveurs : calendriers, matières, événements, tâches et examens.",
-      "backups": "Les copies de sécurité disparaissent en 30 jours au plus.",
-      "devices": "Vos téléphones et tablettes gardent leurs données. Les navigateurs retirent leur copie.",
-      "proof": "Nous gardons une preuve de la suppression pendant 40 jours, et un numéro aléatoire avec la date pendant 400 jours, pour que vos appareils sachent que le compte n’existe plus."
+      "backups": "Les copies de sauvegarde disparaissent en 30 jours au plus.",
+      "devices": "Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
+      "proof": "Nous gardons une preuve de la suppression pendant 40 jours, et un identifiant aléatoire avec la date pendant 400 jours, pour que vos appareils sachent que le compte n’existe plus."
     }
   },
   "action": {
@@ -31,7 +31,7 @@
   },
   "dialog": {
     "title": "Supprimer votre compte ?",
-    "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sécurité disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données. Les navigateurs retirent leur copie.",
+    "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
     "confirm": "Supprimer mon compte",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -49,7 +49,7 @@
   "result": {
     "deleted": "Compte supprimé.",
     "deletedDevices": "Vos téléphones et tablettes gardent leurs données.",
-    "apple": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+    "apple": "Si vous avez utilisé Apple, retirez aussi TimeCalendar de votre identifiant Apple : ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
     "unknown": "Nous ne savons pas si la suppression a abouti. Rechargez cette page pour le vérifier.",
     "notOffered": "La suppression n’est pas encore possible depuis cette page. Votre compte existe toujours. Écrivez-nous, comme indiqué plus bas.",

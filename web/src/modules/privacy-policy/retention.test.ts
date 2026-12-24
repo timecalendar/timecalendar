@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { describe, expect, it } from "vitest"
+import { SHORT_SESSION } from "@/lib/session/sessionStore.server"
 import en from "@/locales/en/privacyPolicy.json"
 import fr from "@/locales/fr/privacyPolicy.json"
 
@@ -30,6 +31,8 @@ type Item = keyof typeof fr.retention.items
 type Source =
   /** Compared today with a constant of `server/src/config/constants.ts`. */
   | { constant: string }
+  /** Compared today with a constant of the website, in milliseconds. */
+  | { milliseconds: number; decision: string; written: string }
   /**
    * The constant does not exist yet: this ticket brings it. When it is merged,
    * replace `waitsFor` by `constant`.
@@ -225,7 +228,7 @@ const PERIODS: Period[] = [
     amount: 12,
     unit: "hour",
     source: {
-      waitsFor: "T34",
+      milliseconds: SHORT_SESSION,
       decision: D08,
       written: "**12 hours at most, enforced by the server**",
     },
@@ -262,6 +265,11 @@ const compared = PERIODS.flatMap((period) =>
     ? [{ period, constant: period.source.constant }]
     : [],
 )
+const ownPeriods = PERIODS.flatMap((period) =>
+  "milliseconds" in period.source
+    ? [{ period, milliseconds: period.source.milliseconds }]
+    : [],
+)
 const decided = PERIODS.flatMap((period) =>
   "decision" in period.source && period.source.decision
     ? [{ period, source: period.source }]
@@ -280,6 +288,15 @@ describe("the retention periods of the privacy policy", () => {
       const { hours } = UNITS[period.unit]
       expect(hours).not.toBeNull()
       expect(serverConstant(name)).toBe((period.amount * (hours ?? 0)) / 24)
+    },
+  )
+
+  it.each(ownPeriods.map((entry) => [title(entry.period), entry] as const))(
+    "equal the website's constant, %s",
+    (_, { period, milliseconds }) => {
+      expect(milliseconds / 3_600_000).toBe(
+        period.amount * (UNITS[period.unit].hours ?? 0),
+      )
     },
   )
 

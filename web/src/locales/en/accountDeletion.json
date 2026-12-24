@@ -9,8 +9,8 @@
     "items": {
       "content": "Your account and everything in it are erased from our servers: calendars, subjects, events, tasks and exams.",
       "backups": "Backup copies disappear within 30 days at most.",
-      "devices": "Your phones and tablets keep their data. Browsers remove their copy.",
-      "proof": "We keep a proof of the deletion for 40 days, and a random number with the date for 400 days, so that your devices know that the account is gone."
+      "devices": "Your phones and tablets keep their data, browsers remove their copy.",
+      "proof": "We keep a proof of the deletion for 40 days, and a random identifier with the date for 400 days, so that your devices know that the account is gone."
     }
   },
   "action": {
@@ -31,7 +31,7 @@
   },
   "dialog": {
     "title": "Delete your account?",
-    "body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data. Browsers remove their copy.",
+    "body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy.",
     "confirm": "Delete my account",
     "cancel": "Cancel",
     "close": "Close",
@@ -49,7 +49,7 @@
   "result": {
     "deleted": "Account deleted.",
     "deletedDevices": "Your phones and tablets keep their data.",
-    "apple": "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
+    "apple": "If you used Apple, also remove TimeCalendar from your Apple Account: open Settings, your name, then Sign in with Apple.",
     "failed": "Deletion did not go through. Your account still exists. Try again.",
     "unknown": "We do not know whether the deletion went through. Reload this page to check.",
     "notOffered": "Deleting from this page is not possible yet. Your account still exists. Write to us, as explained below.",

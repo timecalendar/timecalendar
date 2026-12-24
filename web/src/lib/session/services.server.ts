@@ -20,10 +20,11 @@ const connect = (url: string) => {
     maxRetriesPerRequest: 1,
     retryStrategy: (attempt) => Math.min(attempt * 200, REDIS_TIMEOUT),
   })
-  // Without a listener, Node would stop at the first lost connection. One line
-  // each time it is lost, and never the error, whose text can hold the address.
+  // Without this listener, Node would stop at the first lost connection. The
+  // text of the error can hold the address, so it goes nowhere.
+  redis.on("error", () => undefined)
   let isLost = false
-  redis.on("error", () => {
+  redis.on("close", () => {
     if (!isLost) console.error("The Redis of the web sessions is away")
     isLost = true
   })

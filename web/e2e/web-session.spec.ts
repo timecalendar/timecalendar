@@ -1,0 +1,455 @@
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from "@playwright/test"
+import { PASSWORD, newAddress } from "../../server/keycloak/tokens.mjs"
+import { hasLoginServer, startSite, type Site } from "./session/site"
+
+// Signing in on the built website, with the real local login server and Redis,
+// in three browsers. The account routes are a stand-in (session/accountRoutes).
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const SESSION_COOKIE = "__Host-tc_session"
+
+const test = base.extend<{ student: Student }, { site: Site }>({
+  site: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright reads the pattern
+    async ({}, provide) => {
+      const site = await startSite()
+      await provide(site)
+      await site.stop()
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+  student: async ({ site }, provide) => {
+    const student = await site.newStudent()
+    const account = site.accounts.open(student.person)
+    await provide({ ...student, account })
+    // Whatever the test did, the next one starts from here.
+    site.redis.open()
+    site.accounts.offer(true)
+    await site.setClock(0)
+  },
+  baseURL: ({ site }, provide) => provide(site.origin),
+  ignoreHTTPSErrors: true,
+})
+
+interface Student {
+  email: string
+  person: string
+  account: string
+}
+
+test.beforeAll(async () => {
+  if (await hasLoginServer()) return
+  if (process.env.CI) throw new Error("The local login server does not run")
+  test.skip(true, "Start the local login server first: pnpm worker up")
+})
+
+const signInLink = (page: Page) =>
+  page.getByRole("link", { name: "Se connecter et supprimer" })
+const deleteButton = (page: Page) =>
+  page.getByRole("button", { name: "Supprimer mon compte" })
+const signOutButton = (page: Page) =>
+  page.getByRole("button", { name: "Se déconnecter" })
+
+const fillPassword = async (page: Page, email: string) => {
+  await page.locator("input[name=username]").fill(email)
+  await page.locator("input[name=password]").fill(PASSWORD)
+  await page.locator("input[name=password]").press("Enter")
+}
+
+const signIn = async (page: Page, email: string) => {
+  await page.goto("/account-deletion")
+  await signInLink(page).click()
+  await fillPassword(page, email)
+  await expect(signOutButton(page)).toBeVisible()
+}
+
+/** The answer of the stand-in for Apple, as this student. */
+const answerAsApple = async (page: Page, email: string) => {
+  const form = page.locator("form#other")
+  await form.locator("input[name=email]").fill(email)
+  await form.getByRole("button", { name: "Continue" }).click()
+}
+
+const sessionCookie = async (context: BrowserContext) =>
+  (await context.cookies()).find(({ name }) => name === SESSION_COOKIE)
+
+const deleteWithoutApple = async (page: Page) => {
+  await deleteButton(page).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
+  await dialog
+    .getByRole("button", { name: "Supprimer sans cette étape" })
+    .click()
+}
+
+test("signs in, deletes the account after two questions, and is signed out", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await signIn(page, student.email)
+  await deleteWithoutApple(page)
+  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  expect(site.accounts.deletions).toContainEqual({
+    person: student.person,
+    account: student.account,
+    confirmedBy: null,
+  })
+  expect(await sessionCookie(context)).toBeUndefined()
+  await page.reload()
+  await expect(signInLink(page)).toBeVisible()
+})
+
+test("ends the session 12 hours after the sign-in", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  // The clock is behind at the sign-in: from there, 11 then 12 hours pass.
+  await site.setClock(-11 * HOUR)
+  await signIn(page, student.email)
+  // A cookie without a date ends with the browser.
+  expect(await sessionCookie(context)).toMatchObject({
+    expires: -1,
+    httpOnly: true,
+    secure: true,
+    sameSite: "Lax",
+  })
+  await site.setClock(0)
+  await page.reload()
+  await expect(signOutButton(page)).toBeVisible()
+  await site.setClock(HOUR)
+  await page.reload()
+  await expect(signInLink(page)).toBeVisible()
+})
+
+test("lasts 30 days without use when the student stays signed in", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  const signInFor = async (offset: number) => {
+    await site.setClock(offset)
+    // No screen offers it yet (T44): the link it will use, from a page of ours.
+    await page.goto("/")
+    await page.evaluate(() => {
+      location.href = "/auth/sign-in?to=/app&stay=1"
+    })
+    await fillPassword(page, student.email)
+    await page.waitForURL("**/app")
+    await site.setClock(0)
+    await page.goto("/account-deletion")
+  }
+  await signInFor(-29 * DAY)
+  await expect(signOutButton(page)).toBeVisible()
+  expect((await sessionCookie(context))?.expires).toBeGreaterThan(
+    Date.now() / 1000 + 30 * 24 * 3600,
+  )
+  await signOutButton(page).click()
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
+
+  await signInFor(-30 * DAY)
+  await expect(signInLink(page)).toBeVisible()
+})
+
+test("signs out here and at the login server", async ({
+  page,
+  context,
+  student,
+}) => {
+  await signIn(page, student.email)
+  const before = await sessionCookie(context)
+  await signOutButton(page).click()
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
+  expect(await sessionCookie(context)).toBeUndefined()
+
+  // The old cookie opens nothing.
+  if (before) await context.addCookies([before])
+  await page.reload()
+  await signInLink(page).click()
+  // The login server asks who it is: nobody is signed in there any more.
+  await expect(page.locator("input[name=password]")).toBeVisible()
+})
+
+test("a tab that stayed open neither signs out nor deletes the next student", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await signIn(page, student.email)
+  const oldTab = await context.newPage()
+  await oldTab.goto("/account-deletion")
+  await expect(signOutButton(oldTab)).toBeVisible()
+  await signOutButton(page).click()
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
+  const next = await site.newStudent()
+  site.accounts.open(next.person)
+  await signIn(page, next.email)
+
+  const deletions = site.accounts.deletions.length
+  await deleteWithoutApple(oldTab)
+  await expect(
+    oldTab.getByText("ou une autre personne s’est connectée"),
+  ).toBeVisible()
+  expect(site.accounts.deletions).toHaveLength(deletions)
+  await page.reload()
+  await expect(signOutButton(page)).toBeVisible()
+})
+
+test("a cancelled sign-in returns to the page, without an error", async ({
+  page,
+  student,
+}) => {
+  await page.goto("/account-deletion/en")
+  await page.getByRole("link", { name: "Sign in and delete" }).click()
+  await expect(page.locator("input[name=password]")).toBeVisible()
+  // What the login server answers when the student gives up.
+  const state = new URL(page.url()).searchParams.get("state") ?? "state"
+  await page.goto(`/auth/callback?error=access_denied&state=${state}`)
+  await expect(page).toHaveURL(/\/account-deletion\/en$/)
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  await expect(
+    page.getByRole("link", { name: "Sign in and delete" }),
+  ).toBeVisible()
+  // The sign-in before was given up, and this one works.
+  await signIn(page, student.email)
+})
+
+test("asks Apple, then waits for the student before deleting", async ({
+  page,
+  site,
+}) => {
+  const email = newAddress()
+  await page.goto("/account-deletion")
+  await signInLink(page).click()
+  await page.locator("a[href*='/broker/apple/']").click()
+  await answerAsApple(page, email)
+  await expect(
+    page.getByText("vous n’avez pas de compte TimeCalendar"),
+  ).toBeVisible()
+  const token = [...site.accounts.tokens].at(-1) ?? ""
+  const person = site.accounts.personOf(token)
+  const account = site.accounts.open(person)
+  await page.reload()
+
+  await deleteButton(page).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
+  await dialog.getByRole("link", { name: "Continuer avec Apple" }).click()
+  await answerAsApple(page, email)
+  await expect(dialog.getByText(/Apple a confirmé/)).toBeVisible()
+  expect(site.accounts.deletions).not.toContainEqual(
+    expect.objectContaining({ person }),
+  )
+  await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
+  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  expect(site.accounts.deletions).toContainEqual({
+    person,
+    account,
+    confirmedBy: person,
+  })
+})
+
+test("refuses the requests of another site", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await signIn(page, student.email)
+  // The request that deletes, written by our page and stopped on its way.
+  let captured: Request | undefined
+  await page.route("**/_serverFn/**", (route) => {
+    captured = route.request()
+    return route.abort()
+  })
+  await deleteWithoutApple(page)
+  await expect.poll(() => captured).toBeDefined()
+  if (!captured) return
+  const url = captured.url()
+  const data = captured.postData() ?? ""
+  const { origin: _origin, referer: _referer, ...headers } = captured.headers()
+  const deletions = site.accounts.deletions.length
+
+  // A page of another site, in the browser of this student.
+  const otherSite = createServer((_, response) => {
+    response.setHeader("content-type", "text/html")
+    response.end("<!doctype html><title>Another site</title>")
+  })
+  await new Promise<void>((resolve) =>
+    otherSite.listen(0, "127.0.0.1", () => resolve()),
+  )
+  const { port } = otherSite.address() as AddressInfo
+  const otherPage = await context.newPage()
+  await otherPage.goto(`http://127.0.0.1:${port}/`)
+  await otherPage.evaluate(
+    ([address, body]) =>
+      fetch(address ?? "", {
+        method: "POST",
+        mode: "no-cors",
+        credentials: "include",
+        body,
+      }).catch(() => undefined),
+    [url, data],
+  )
+  await otherPage.evaluate((address) => {
+    const form = document.createElement("form")
+    form.method = "post"
+    form.action = address
+    document.body.append(form)
+    form.submit()
+  }, url)
+  await otherPage.waitForURL(url)
+  otherSite.close()
+
+  // The same request with the cookie, as if the browser had sent it.
+  const send = (from: Record<string, string>) =>
+    context.request.post(url, { headers: { ...headers, ...from }, data })
+  for (const from of [
+    { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-site": "same-site" },
+    { "sec-fetch-site": "", origin: "http://127.0.0.1" },
+  ])
+    expect((await send(from)).status()).toBe(403)
+  expect(site.accounts.deletions).toHaveLength(deletions)
+
+  // From our own page, it deletes: what refused was the other site.
+  expect((await send({ "sec-fetch-site": "same-origin" })).status()).toBe(200)
+  expect(site.accounts.deletions).toHaveLength(deletions + 1)
+})
+
+test("gives no token to the browser, and writes none in its log", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  const answers: string[] = []
+  const stored: string[] = []
+  const reads: Promise<void>[] = []
+  page.on("response", (response) => {
+    if (!response.url().startsWith(site.origin)) return
+    reads.push(
+      (async () => {
+        const headers = await response.allHeaders()
+        answers.push(response.url(), JSON.stringify(headers))
+        if (
+          /^\/(account-deletion|_serverFn|auth)/.test(
+            new URL(response.url()).pathname,
+          )
+        )
+          stored.push(headers["cache-control"] ?? "nothing said")
+        // A redirection has no text to read.
+        answers.push(await response.text().catch(() => ""))
+      })(),
+    )
+  })
+  await signIn(page, student.email)
+  await page.reload()
+  await expect(signOutButton(page)).toBeVisible()
+  const kept = await page.evaluate(async () => {
+    const databases = await indexedDB.databases()
+    return JSON.stringify([
+      Object.entries(localStorage),
+      Object.entries(sessionStorage),
+      document.cookie,
+      databases.map(({ name }) => name),
+    ])
+  })
+  const cookies = JSON.stringify(await context.cookies(site.origin))
+  await signOutButton(page).click()
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
+  await Promise.all(reads)
+
+  expect(site.accounts.tokens.size).toBeGreaterThan(0)
+  expect(answers.join()).toContain("Vous êtes connecté.")
+  for (const text of [answers.join("\n"), kept, cookies, site.output()]) {
+    // Every token of the login server is a JWT.
+    expect(text).not.toMatch(/eyJ[\w-]+\.[\w-]+\.[\w-]+/)
+    expect(text).not.toContain(student.email)
+  }
+  expect(new Set(stored)).toEqual(new Set(["no-store"]))
+})
+
+test("says when Redis is away, and goes on when it is back", async ({
+  page,
+  site,
+  student,
+}) => {
+  await signIn(page, student.email)
+  site.redis.close()
+  await page.reload()
+  await expect(
+    page.getByText("La connexion est indisponible pour le moment"),
+  ).toBeVisible()
+  // The rest of the website does not need it.
+  expect((await page.goto("/"))?.status()).toBe(200)
+
+  site.redis.open()
+  await page.goto("/account-deletion")
+  await expect(async () => {
+    await page.reload()
+    await expect(signOutButton(page)).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  expect(site.output()).toContain("The Redis of the web sessions is away")
+  expect(site.output()).not.toContain("redis://")
+})
+
+test("renews the token once for requests that arrive together", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await site.setClock(-HOUR)
+  await signIn(page, student.email)
+  await site.setClock(0)
+  const before = new Set(site.accounts.tokens)
+  const pages = await Promise.all(
+    Array.from({ length: 5 }, async () =>
+      (await context.request.get("/account-deletion")).text(),
+    ),
+  )
+  for (const text of pages) expect(text).toContain("Vous êtes connecté.")
+  const renewed = [...site.accounts.tokens].filter((it) => !before.has(it))
+  expect(renewed).toHaveLength(1)
+})
+
+test("deletes nothing while our server has no code for accounts", async ({
+  page,
+  site,
+  student,
+}) => {
+  site.accounts.offer(false)
+  await signIn(page, student.email)
+  await expect(
+    page.getByText("La suppression n’est pas encore possible"),
+  ).toBeVisible()
+  await expect(deleteButton(page)).toHaveCount(0)
+})
+
+base.describe("without the settings of a sign-in", () => {
+  base("the page only says where to write", async ({ page, request }) => {
+    await page.goto("/account-deletion")
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Écrivez-nous" }),
+    ).toBeVisible()
+    await expect(page.locator("main").getByRole("button")).toHaveCount(0)
+    await expect(page.locator("a[href^='/auth/']")).toHaveCount(0)
+    for (const path of ["/auth/sign-in", "/auth/callback"])
+      expect((await request.get(path)).status()).toBe(404)
+  })
+})
