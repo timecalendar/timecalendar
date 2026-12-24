@@ -30,11 +30,11 @@ export type StandInClient = SyncClient & {
 const EMPTY = { calendars: [], personalEvents: 0, tasks: 0 }
 const NOTHING = { ...EMPTY, subjects: 0, classMarks: 0 }
 
-const SIGNED_OUT: SyncState = {
+const SIGNED_OUT = {
   status: "signedOut",
   keeps: "device",
   setAside: null,
-}
+} as const satisfies SyncState
 
 const isSame = (a: RecordRef, b: RecordRef) =>
   a.kind === b.kind && a.record === b.record

@@ -26,6 +26,7 @@ import {
   request,
   server,
   stored,
+  storedCalendar,
   subjectId,
   TIME,
   VITALE,
@@ -139,21 +140,18 @@ const reading: Exchange[] = [
     before: server(
       9,
       [
-        stored(
-          "calendar",
+        storedCalendar(
           CALENDAR,
           1,
-          {
-            name: "Mon L3",
-            visible: true,
-            color: "#0F766E",
-          },
-          {},
+          { name: "Mon L3", visible: true, color: "#0F766E" },
+          INFO.id,
         ),
-        stored("calendar", OTHER_CALENDAR, 2, {
-          name: "Ancien semestre",
-          visible: false,
-        }),
+        storedCalendar(
+          OTHER_CALENDAR,
+          2,
+          { name: "Ancien semestre", visible: false },
+          null,
+        ),
         stored("subject", algebra, 3, {
           rawTitle: ALGEBRA,
           title: "Algèbre",
@@ -176,11 +174,7 @@ const reading: Exchange[] = [
         stored("task", EVENT_TASK, 7, VITALE),
         stored("task", CLASS_TASK, 8, REPORT),
         { kind: "task", record: id("a", 9), version: 9, deleted: true },
-      ].map((record) =>
-        record.kind === "calendar"
-          ? { ...record, calendar: record.record === CALENDAR ? INFO.id : null }
-          : record,
-      ),
+      ],
       { calendars: CALENDARS },
     ),
     request: request(0, [], { epoch: null }),
@@ -1032,13 +1026,12 @@ const deletions: Exchange[] = [
     before: server(
       41,
       [
-        {
-          ...stored("calendar", CALENDAR, 30, {
-            name: "Mon L3",
-            visible: true,
-          }),
-          calendar: INFO.id,
-        },
+        storedCalendar(
+          CALENDAR,
+          30,
+          { name: "Mon L3", visible: true },
+          INFO.id,
+        ),
       ],
       { calendars: CALENDARS },
     ),

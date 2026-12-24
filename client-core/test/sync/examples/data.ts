@@ -147,6 +147,17 @@ export function stored(
   return { kind, record, version: Math.max(...versions), fields: all }
 }
 
+/** `calendar` is the id of the calendar of the server, null when it is gone. */
+export const storedCalendar = (
+  record: string,
+  version: number,
+  fields: Fields,
+  calendar: string | null,
+): StoredRecord => ({
+  ...stored("calendar", record, version, fields),
+  calendar,
+})
+
 export const server = (
   version: number,
   records: StoredRecord[],
