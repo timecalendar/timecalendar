@@ -71,8 +71,10 @@ export const reportSync = () => {
     const id = randomBytes(4).toString("hex")
     res.once("close", () => {
       const seconds = (performance.now() - startedAt) / 1000
-      // Not finished: the connection closed while the server was working.
-      const outcome = res.writableFinished ? getOutcome(res) : "error"
+      const answered = getOutcome(res)
+      // The connection closed while the server was still working.
+      const isLost = answered === "ok" && !res.writableFinished
+      const outcome = isLost ? "error" : answered
       const client = parseClient(req.get(CLIENT_HEADER))
       const version = boundedVersion(client)
       requests.add(1, { outcome, platform: client.platform, version })

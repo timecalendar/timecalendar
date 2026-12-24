@@ -215,6 +215,10 @@ describe("POST /v1/sync", () => {
     sent.destroy(new Error("The phone lost its network"))
     await closed
 
+    // Not an error of the server: the alerts count those.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await lines()).toEqual([expect.stringContaining(": refused (400)")])
+
     // The device sends it again, and it is a first time.
     const { body } = await post(subject, whole).expect(200)
     expect(body.results).toEqual([{ id: "one", status: "ok", version: 1 }])

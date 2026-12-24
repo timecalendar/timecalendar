@@ -30,10 +30,10 @@ A boot-time switch with a few named values maps onto a variant flag, such as `{ 
 
 The provider is chosen once, when the server starts:
 
-| FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN | Source                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| all three set                             | Flipt, the only source of truth. A flag missing in the Flipt environment evaluates to its default, whatever the `feature_flag` table says.                                                                                                                                                                  |
-| any of them unset, empty or invalid       | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from any `fixtures/*.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
+| FLIPT_URL, FLIPT_ENVIRONMENT, FLIPT_TOKEN | Source |
+|---|---|
+| all three set | Flipt, the only source of truth. A flag missing in the Flipt environment evaluates to its default, whatever the `feature_flag` table says. |
+| any of them unset, empty or invalid | The local `feature_flag` table, as before Flipt: dev (seeded by `npm run db:init` from any `fixtures/*.yml`), Jest and CI e2e (which never read FLIPT_*), and every deployed environment Flipt has not been enabled for. One warning at startup says which variable is missing or invalid, never its value. |
 
 With Flipt:
 
@@ -67,14 +67,14 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
    ```yaml
    version: "1.6"
    namespace:
-     key: default
-     name: Default
+       key: default
+       name: Default
    flags:
-     - key: new-home-screen
-       name: New home screen
-       description: Serves the redesigned home screen.
-       type: BOOLEAN_FLAG_TYPE
-       enabled: true # the value of the environment's feature_flag row
+       - key: new-home-screen
+         name: New home screen
+         description: Serves the redesigned home screen.
+         type: BOOLEAN_FLAG_TYPE
+         enabled: true # the value of the environment's feature_flag row
    ```
 
 3. **TimeCalendar side** (the environment's deployment values for the `k8s/timecalendar` chart): add `FLIPT_TOKEN` (the token from step 1) to the server's environment secret (`timecalendar-env-secret`), then turn the chart on in the values:
