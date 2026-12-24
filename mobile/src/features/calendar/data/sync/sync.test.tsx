@@ -11,7 +11,11 @@ import { recordUnknownError } from "@/firebase"
 import { createTestQueryClient } from "@/test-support/query-client"
 
 import * as repository from "./repository"
-import { resetCalendarSyncCoordinatorForTests, useSyncCalendars } from "./sync"
+import {
+  isPassiveRefreshDue,
+  resetCalendarSyncCoordinatorForTests,
+  useSyncCalendars,
+} from "./sync"
 
 // The sync-wiring proof: mocks at the customFetch mutator seam (the designed seam,
 // never the network) and drives the REAL generated sync mutation through a real
@@ -153,6 +157,40 @@ describe("useSyncCalendars", () => {
     expect(mockReplaceAll).not.toHaveBeenCalled()
     expect(result.current.isError).toBe(false)
     expect(outcome).toEqual({ status: "no-calendars" })
+  })
+
+  it("does not ask for a calendar that has no token yet, until it has one", async () => {
+    const withoutToken = { ...calendarToken, id: "cal-2", token: "" }
+    mockFindAll.mockResolvedValue([calendarToken, withoutToken])
+    mockFetch.mockResolvedValueOnce(syncResponse)
+
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    await act(async () => {
+      await result.current.sync()
+    })
+
+    expect(mockFetch.mock.calls[0]?.[1].body).toBe(
+      JSON.stringify({ tokens: ["tok_123"] }),
+    )
+    await expect(isPassiveRefreshDue()).resolves.toBe(false)
+
+    mockFindAll.mockResolvedValue([
+      calendarToken,
+      { ...withoutToken, token: "tok_456" },
+    ])
+    await expect(isPassiveRefreshDue()).resolves.toBe(true)
+  })
+
+  it("asks for nothing when no calendar has a token yet", async () => {
+    mockFindAll.mockResolvedValue([{ ...calendarToken, token: "" }])
+
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    await act(async () => {
+      await result.current.sync()
+    })
+
+    expect(mockFetch).not.toHaveBeenCalled()
+    await expect(isPassiveRefreshDue()).resolves.toBe(false)
   })
 
   it("flips isError without recordError when the fetch fails (recoverable)", async () => {

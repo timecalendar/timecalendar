@@ -81,6 +81,18 @@ describe("readHeldCalendars", () => {
     expect(held.heldCalendarIds).toEqual(["cal-visible", "cal-hidden"])
   })
 
+  it("holds a calendar that has no token yet, and does not ask for it", async () => {
+    mockFindAll.mockResolvedValue([
+      calendar("cal-1", "tok-a"),
+      calendar("sub-2", ""),
+    ])
+
+    await expect(readHeldCalendars()).resolves.toEqual({
+      tokens: ["tok-a"],
+      heldCalendarIds: ["cal-1", "sub-2"],
+    })
+  })
+
   it("reads an empty device as empty, never as an error", async () => {
     mockFindAll.mockResolvedValue([])
 
