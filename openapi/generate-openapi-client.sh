@@ -42,10 +42,7 @@ fi
 
 # JavaScript
 if [ "$COMPILE_JS" = true ]; then
-  ./scripts/openapi-generator-cli.sh generate \
-    -i $API_URL \
-    -g typescript-axios \
-    -o ./javascript/src/
+  ./generate-web-client.sh
   cd javascript
   pnpm run build
   cd $OLDPWD

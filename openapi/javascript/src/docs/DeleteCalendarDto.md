@@ -1,19 +1,19 @@
-# HealthControllerCheck200ResponseInfoValue
+# DeleteCalendarDto
 
 
 ## Properties
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**status** | **string** |  | [default to undefined]
+**token** | **string** | The secret calendar token identifying the calendar to delete. | [default to undefined]
 
 ## Example
 
 ```typescript
-import { HealthControllerCheck200ResponseInfoValue } from './api';
+import { DeleteCalendarDto } from './api';
 
-const instance: HealthControllerCheck200ResponseInfoValue = {
-    status,
+const instance: DeleteCalendarDto = {
+    token,
 };
 ```
 

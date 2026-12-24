@@ -81,6 +81,29 @@ export interface CalendarLogGet {
     'createdAt': string;
     'updatedAt': string;
 }
+export interface CalendarLogSearchV1Response {
+    'items': Array<CalendarLogV1>;
+    /**
+     * Opaque cursor for the next page, or `null` on the final page.
+     */
+    'nextCursor': string | null;
+    /**
+     * Snapshot watermark every page of this chain is bound to.
+     */
+    'asOf': string;
+    /**
+     * Present only on a request that carries `unreadSince` and no `cursor`.
+     */
+    'unreadCount'?: number;
+}
+export interface CalendarLogV1 {
+    'id': string;
+    'calendarId': string;
+    'calendarName': string;
+    'calendarChange': CalendarChangeGet;
+    'createdAt': string;
+    'updatedAt': string;
+}
 export interface CalendarStatus {
     'status': CalendarStatusEnum;
     'token': string;
@@ -114,6 +137,51 @@ export interface CreateCalendarDto {
 export interface CreateCalendarRepDto {
     'token': string;
 }
+export interface CreateMigrationReportDto {
+    'reportId': string;
+    'schemaVersion': number;
+    'platform': CreateMigrationReportDtoPlatformEnum;
+    'targetAppVersion': string;
+    'targetBuild': string;
+    'sourceAppVersion'?: string;
+    'sourceDatabaseVersion'?: number;
+    'osMajorVersion': number;
+    'startedAt': string;
+    'completedAt': string;
+    'durationMs': number;
+    'attemptCount': number;
+    'outcome': CreateMigrationReportDtoOutcomeEnum;
+    'reason': string;
+    'datasets': object;
+    'errors': Array<object>;
+    'examplesTruncated': boolean;
+    'calendarIds': Array<string>;
+    'calendarIdsTruncated': boolean;
+}
+
+export const CreateMigrationReportDtoPlatformEnum = {
+    Ios: 'ios',
+    Android: 'android'
+} as const;
+
+export type CreateMigrationReportDtoPlatformEnum = typeof CreateMigrationReportDtoPlatformEnum[keyof typeof CreateMigrationReportDtoPlatformEnum];
+export const CreateMigrationReportDtoOutcomeEnum = {
+    Success: 'success',
+    Partial: 'partial',
+    Failed: 'failed'
+} as const;
+
+export type CreateMigrationReportDtoOutcomeEnum = typeof CreateMigrationReportDtoOutcomeEnum[keyof typeof CreateMigrationReportDtoOutcomeEnum];
+
+export interface CreateMigrationReportRepDto {
+    'accepted': boolean;
+}
+export interface DeleteCalendarDto {
+    /**
+     * The secret calendar token identifying the calendar to delete.
+     */
+    'token': string;
+}
 export interface EventTag {
     'name': string;
     'color': string;
@@ -132,6 +200,73 @@ export const EventTypeEnum = {
 
 export type EventTypeEnum = typeof EventTypeEnum[keyof typeof EventTypeEnum];
 
+
+export interface ExportGuideCatalogueV1Dto {
+    'schemaVersion': ExportGuideCatalogueV1DtoSchemaVersionEnum;
+    'catalogueVersion': string;
+    'locale': ExportGuideCatalogueV1DtoLocaleEnum;
+    'providers': Array<ExportGuideProviderV1Dto>;
+}
+
+export const ExportGuideCatalogueV1DtoSchemaVersionEnum = {
+    NUMBER_1: 1
+} as const;
+
+export type ExportGuideCatalogueV1DtoSchemaVersionEnum = typeof ExportGuideCatalogueV1DtoSchemaVersionEnum[keyof typeof ExportGuideCatalogueV1DtoSchemaVersionEnum];
+export const ExportGuideCatalogueV1DtoLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
+
+export type ExportGuideCatalogueV1DtoLocaleEnum = typeof ExportGuideCatalogueV1DtoLocaleEnum[keyof typeof ExportGuideCatalogueV1DtoLocaleEnum];
+
+export interface ExportGuideCompatibilityV1Dto {
+    'minClientSchema': number;
+    'maxClientSchema': number;
+}
+export interface ExportGuideErrorDto {
+    'statusCode': number;
+    'message': string;
+    'error': string;
+}
+export interface ExportGuideImageV1Dto {
+    'url': string;
+    'mimeType': ExportGuideImageV1DtoMimeTypeEnum;
+    'byteSize': number;
+    'width': number;
+    'height': number;
+    'altText': string;
+    'caption'?: string;
+}
+
+export const ExportGuideImageV1DtoMimeTypeEnum = {
+    ImagePng: 'image/png',
+    ImageJpeg: 'image/jpeg',
+    ImageWebp: 'image/webp'
+} as const;
+
+export type ExportGuideImageV1DtoMimeTypeEnum = typeof ExportGuideImageV1DtoMimeTypeEnum[keyof typeof ExportGuideImageV1DtoMimeTypeEnum];
+
+export interface ExportGuidePageV1Dto {
+    'title': string;
+    'description': string;
+    'image'?: ExportGuideImageV1Dto;
+}
+export interface ExportGuideProviderV1Dto {
+    'slug': string;
+    'label': string;
+    'kind': ExportGuideProviderV1DtoKindEnum;
+    'selectable': boolean;
+    'compatibility': ExportGuideCompatibilityV1Dto;
+    'thumbnail'?: ExportGuideImageV1Dto;
+    'pages': Array<ExportGuidePageV1Dto>;
+}
+
+export const ExportGuideProviderV1DtoKindEnum = {
+    Pages: 'pages'
+} as const;
+
+export type ExportGuideProviderV1DtoKindEnum = typeof ExportGuideProviderV1DtoKindEnum[keyof typeof ExportGuideProviderV1DtoKindEnum];
 
 export interface FindSchoolGroupsRepDto {
     'groups': Array<SchoolGroupItem>;
@@ -154,6 +289,18 @@ export interface NotificationSubscriptionCreate {
     'isActive': boolean;
     'calendarIds': Array<string>;
     'fcmToken': string;
+    /**
+     * Language used for notification texts. Defaults to `fr`.
+     */
+    'locale'?: NotificationSubscriptionCreateLocaleEnum;
+    /**
+     * IANA timezone used to render event times. Defaults to `Europe/Paris`.
+     */
+    'timezone'?: string;
+    /**
+     * Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
+     */
+    'clientGeneration'?: number;
 }
 
 export const NotificationSubscriptionCreateFrequencyEnum = {
@@ -163,9 +310,19 @@ export const NotificationSubscriptionCreateFrequencyEnum = {
 } as const;
 
 export type NotificationSubscriptionCreateFrequencyEnum = typeof NotificationSubscriptionCreateFrequencyEnum[keyof typeof NotificationSubscriptionCreateFrequencyEnum];
+export const NotificationSubscriptionCreateLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
 
-export interface OrleansGetIcalUrlFromStudentNumberDto {
-    'studentNumber': string;
+export type NotificationSubscriptionCreateLocaleEnum = typeof NotificationSubscriptionCreateLocaleEnum[keyof typeof NotificationSubscriptionCreateLocaleEnum];
+
+export interface NotificationSubscriptionUnsubscribe {
+    'fcmToken': string;
+    /**
+     * Monotonic client intent generation paired with PUT so an older in-flight registration cannot resurrect a subscription after revocation.
+     */
+    'clientGeneration'?: number;
 }
 export interface SchoolAssistant {
     'slug': string;
@@ -173,9 +330,16 @@ export interface SchoolAssistant {
     'requireCalendarName': boolean;
     'isNative': boolean;
 }
+export interface SchoolExportGuideRefV1 {
+    /**
+     * Raw server-configured export-guide provider slug
+     */
+    'providerSlug': string;
+    'requireProgramme': boolean;
+    'requireConnect': boolean;
+    'catalogueVersion': string;
+}
 export interface SchoolForList {
-    'assistant': SchoolAssistant;
-    'fallbackAssistant'?: SchoolAssistant;
     'id': string;
     'code': string;
     'name': string;
@@ -185,15 +349,17 @@ export interface SchoolForList {
     'seoUrl'?: string;
     'siteUrl': string;
     'imageUrl': string;
+    'imageUrlDark': string | null;
     'intranetUrl': string | null;
     'visible': boolean;
     'createdAt': string;
     'updatedAt': string;
     'deletedAt'?: string;
+    'assistant': SchoolAssistant;
+    'fallbackAssistant'?: SchoolAssistant;
+    'exportGuide': SchoolExportGuideRefV1;
 }
 export interface SchoolForSeo {
-    'assistant': SchoolAssistant;
-    'fallbackAssistant'?: SchoolAssistant;
     'id': string;
     'code': string;
     'name': string;
@@ -203,11 +369,15 @@ export interface SchoolForSeo {
     'seoUrl'?: string;
     'siteUrl': string;
     'imageUrl': string;
+    'imageUrlDark': string | null;
     'intranetUrl': string | null;
     'visible': boolean;
     'createdAt': string;
     'updatedAt': string;
     'deletedAt'?: string;
+    'assistant': SchoolAssistant;
+    'fallbackAssistant'?: SchoolAssistant;
+    'exportGuide': SchoolExportGuideRefV1;
     'profile'?: SchoolProfileGet;
 }
 export interface SchoolGroupItem {
@@ -216,15 +386,60 @@ export interface SchoolGroupItem {
     'children': Array<SchoolGroupItem>;
 }
 export interface SchoolProfileGet {
+    /**
+     * The exhaustive list of campuses of the school
+     */
     'campuses'?: Array<Campus>;
+    /**
+     * The formations the school is known for If should contain maximum 6 formations
+     */
     'formations'?: Array<string>;
+    /**
+     * The description of the school
+     */
     'description'?: string;
+    /**
+     * The number of students the school has
+     */
     'studentCount'?: number;
+    /**
+     * The domains of study the school is known for If should contain maximum 5 domains
+     */
     'domains'?: Array<string>;
+    /**
+     * The title of the excellence of the school
+     */
     'excellenceTitle'?: string;
+    /**
+     * A paragraph explaining why the school is known for the domains
+     */
     'excellenceDescription'?: string;
+    /**
+     * The tags of the school
+     */
     'tags'?: Array<string>;
+    /**
+     * The region where the school is located
+     */
     'campusLocationContext'?: string;
+}
+export interface SearchCalendarLogsV1Dto {
+    /**
+     * Page size, 1–100. Defaults to 50.
+     */
+    'limit'?: number;
+    /**
+     * Calendar tokens to read. Duplicates are collapsed; at most 100 unique.
+     */
+    'tokens': Array<string>;
+    /**
+     * Opaque cursor from a previous page\'s `nextCursor`. Omit for the newest page.
+     */
+    'cursor'?: string;
+    /**
+     * ISO-8601 read watermark. When supplied without a `cursor`, the response carries `unreadCount`.
+     */
+    'unreadSince'?: string;
 }
 export interface SearchSchoolsDto {
     'seoUrl': string;
@@ -236,6 +451,7 @@ export interface SendMessageDto {
     'schoolId'?: string;
     'schoolName'?: string;
     'gradeName'?: string;
+    'calendarName'?: string;
     'deviceInfo'?: string;
     'calendarUrl'?: string;
 }
@@ -304,6 +520,42 @@ export const CalendarLogsApiAxiosParamCreator = function (configuration?: Config
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCalendarLogs: async (searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'searchCalendarLogsV1Dto' is not null or undefined
+            assertParamExists('searchCalendarLogs', 'searchCalendarLogsV1Dto', searchCalendarLogsV1Dto)
+            const localVarPath = `/v1/calendar-logs/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(searchCalendarLogsV1Dto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -326,6 +578,19 @@ export const CalendarLogsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['CalendarLogsApi.getCalendarLogs']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CalendarLogSearchV1Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.searchCalendarLogs(searchCalendarLogsV1Dto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarLogsApi.searchCalendarLogs']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -345,6 +610,16 @@ export const CalendarLogsApiFactory = function (configuration?: Configuration, b
         getCalendarLogs(getCalendarLogsDto: GetCalendarLogsDto, options?: RawAxiosRequestConfig): AxiosPromise<Array<CalendarLogGet>> {
             return localVarFp.getCalendarLogs(getCalendarLogsDto, options).then((request) => request(axios, basePath));
         },
+        /**
+         * 
+         * @summary Search calendar logs for given tokens, newest first
+         * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig): AxiosPromise<CalendarLogSearchV1Response> {
+            return localVarFp.searchCalendarLogs(searchCalendarLogsV1Dto, options).then((request) => request(axios, basePath));
+        },
     };
 };
 
@@ -361,6 +636,17 @@ export class CalendarLogsApi extends BaseAPI {
      */
     public getCalendarLogs(getCalendarLogsDto: GetCalendarLogsDto, options?: RawAxiosRequestConfig) {
         return CalendarLogsApiFp(this.configuration).getCalendarLogs(getCalendarLogsDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Search calendar logs for given tokens, newest first
+     * @param {SearchCalendarLogsV1Dto} searchCalendarLogsV1Dto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public searchCalendarLogs(searchCalendarLogsV1Dto: SearchCalendarLogsV1Dto, options?: RawAxiosRequestConfig) {
+        return CalendarLogsApiFp(this.configuration).searchCalendarLogs(searchCalendarLogsV1Dto, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -514,6 +800,42 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteCalendar: async (deleteCalendarDto: DeleteCalendarDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'deleteCalendarDto' is not null or undefined
+            assertParamExists('deleteCalendar', 'deleteCalendarDto', deleteCalendarDto)
+            const localVarPath = `/v1/calendars/delete`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(deleteCalendarDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -615,6 +937,19 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteCalendar(deleteCalendarDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarsApi.deleteCalendar']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -678,6 +1013,16 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
+         * @param {DeleteCalendarDto} deleteCalendarDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteCalendar(deleteCalendarDto, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -737,6 +1082,17 @@ export class CalendarsApi extends BaseAPI {
      */
     public syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig) {
         return CalendarsApiFp(this.configuration).syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+     * @summary Accept that a device removed a calendar
+     * @param {DeleteCalendarDto} deleteCalendarDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public deleteCalendar(deleteCalendarDto: DeleteCalendarDto, options?: RawAxiosRequestConfig) {
+        return CalendarsApiFp(this.configuration).deleteCalendar(deleteCalendarDto, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -858,6 +1214,144 @@ export class ContactApi extends BaseAPI {
 
 
 /**
+ * ExportGuidesApi - axios parameter creator
+ */
+export const ExportGuidesApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {findCatalogueLocaleEnum} locale 
+         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        findCatalogue: async (locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'locale' is not null or undefined
+            assertParamExists('findCatalogue', 'locale', locale)
+            // verify required parameter 'clientSchema' is not null or undefined
+            assertParamExists('findCatalogue', 'clientSchema', clientSchema)
+            const localVarPath = `/v1/export-guides`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            if (locale !== undefined) {
+                localVarQueryParameter['locale'] = locale;
+            }
+
+            if (clientSchema !== undefined) {
+                localVarQueryParameter['clientSchema'] = clientSchema;
+            }
+
+            if (catalogueVersion !== undefined) {
+                localVarQueryParameter['catalogueVersion'] = catalogueVersion;
+            }
+
+
+    
+            if (ifNoneMatch != null) {
+                localVarHeaderParameter['If-None-Match'] = String(ifNoneMatch);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * ExportGuidesApi - functional programming interface
+ */
+export const ExportGuidesApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = ExportGuidesApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {findCatalogueLocaleEnum} locale 
+         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ExportGuideCatalogueV1Dto>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ExportGuidesApi.findCatalogue']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * ExportGuidesApi - factory interface
+ */
+export const ExportGuidesApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = ExportGuidesApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Get an active or retained export-guide catalogue
+         * @param {findCatalogueLocaleEnum} locale 
+         * @param {findCatalogueClientSchemaEnum} clientSchema 
+         * @param {string} [catalogueVersion] 
+         * @param {string} [ifNoneMatch] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig): AxiosPromise<ExportGuideCatalogueV1Dto> {
+            return localVarFp.findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * ExportGuidesApi - object-oriented interface
+ */
+export class ExportGuidesApi extends BaseAPI {
+    /**
+     * 
+     * @summary Get an active or retained export-guide catalogue
+     * @param {findCatalogueLocaleEnum} locale 
+     * @param {findCatalogueClientSchemaEnum} clientSchema 
+     * @param {string} [catalogueVersion] 
+     * @param {string} [ifNoneMatch] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public findCatalogue(locale: ExportGuideV1ControllerFindCatalogueLocaleEnum, clientSchema: ExportGuideV1ControllerFindCatalogueClientSchemaEnum, catalogueVersion?: string, ifNoneMatch?: string, options?: RawAxiosRequestConfig) {
+        return ExportGuidesApiFp(this.configuration).findCatalogue(locale, clientSchema, catalogueVersion, ifNoneMatch, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+export const findCatalogueLocaleEnum = {
+    Fr: 'fr',
+    En: 'en'
+} as const;
+export type findCatalogueLocaleEnum = typeof ExportGuideV1ControllerFindCatalogueLocaleEnum[keyof typeof ExportGuideV1ControllerFindCatalogueLocaleEnum];
+export const findCatalogueClientSchemaEnum = {
+    NUMBER_1: 1
+} as const;
+export type findCatalogueClientSchemaEnum = typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum[keyof typeof ExportGuideV1ControllerFindCatalogueClientSchemaEnum];
+
+
+/**
  * FeatureFlagsApi - axios parameter creator
  */
 export const FeatureFlagsApiAxiosParamCreator = function (configuration?: Configuration) {
@@ -962,6 +1456,109 @@ export class FeatureFlagsApi extends BaseAPI {
 
 
 /**
+ * MigrationReportsApi - axios parameter creator
+ */
+export const MigrationReportsApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept: async (createMigrationReportDto: CreateMigrationReportDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'createMigrationReportDto' is not null or undefined
+            assertParamExists('accept', 'createMigrationReportDto', createMigrationReportDto)
+            const localVarPath = `/v1/migration-reports`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createMigrationReportDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * MigrationReportsApi - functional programming interface
+ */
+export const MigrationReportsApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = MigrationReportsApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreateMigrationReportRepDto>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.accept(createMigrationReportDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['MigrationReportsApi.accept']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * MigrationReportsApi - factory interface
+ */
+export const MigrationReportsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = MigrationReportsApiFp(configuration)
+    return {
+        /**
+         * 
+         * @summary Submit a data migration report
+         * @param {CreateMigrationReportDto} createMigrationReportDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig): AxiosPromise<CreateMigrationReportRepDto> {
+            return localVarFp.accept(createMigrationReportDto, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * MigrationReportsApi - object-oriented interface
+ */
+export class MigrationReportsApi extends BaseAPI {
+    /**
+     * 
+     * @summary Submit a data migration report
+     * @param {CreateMigrationReportDto} createMigrationReportDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public accept(createMigrationReportDto: CreateMigrationReportDto, options?: RawAxiosRequestConfig) {
+        return MigrationReportsApiFp(this.configuration).accept(createMigrationReportDto, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
  * NotificationSubscriptionApi - axios parameter creator
  */
 export const NotificationSubscriptionApiAxiosParamCreator = function (configuration?: Configuration) {
@@ -1002,6 +1599,42 @@ export const NotificationSubscriptionApiAxiosParamCreator = function (configurat
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unsubscribe: async (notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'notificationSubscriptionUnsubscribe' is not null or undefined
+            assertParamExists('unsubscribe', 'notificationSubscriptionUnsubscribe', notificationSubscriptionUnsubscribe)
+            const localVarPath = `/notification-subscription/unsubscribe`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(notificationSubscriptionUnsubscribe, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -1024,6 +1657,19 @@ export const NotificationSubscriptionApiFp = function(configuration?: Configurat
             const localVarOperationServerBasePath = operationServerMap['NotificationSubscriptionApi.createOrUpdateSubscription']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.unsubscribe(notificationSubscriptionUnsubscribe, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['NotificationSubscriptionApi.unsubscribe']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -1043,6 +1689,16 @@ export const NotificationSubscriptionApiFactory = function (configuration?: Conf
         createOrUpdateSubscription(notificationSubscriptionCreate: NotificationSubscriptionCreate, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.createOrUpdateSubscription(notificationSubscriptionCreate, options).then((request) => request(axios, basePath));
         },
+        /**
+         * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+         * @summary Delete notification subscription and FCM token
+         * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.unsubscribe(notificationSubscriptionUnsubscribe, options).then((request) => request(axios, basePath));
+        },
     };
 };
 
@@ -1059,6 +1715,17 @@ export class NotificationSubscriptionApi extends BaseAPI {
      */
     public createOrUpdateSubscription(notificationSubscriptionCreate: NotificationSubscriptionCreate, options?: RawAxiosRequestConfig) {
         return NotificationSubscriptionApiFp(this.configuration).createOrUpdateSubscription(notificationSubscriptionCreate, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Idempotently removes the device\'s FCM channel and notification subscription. Takes the FCM token in the request body so tokens are not written to URL access logs.
+     * @summary Delete notification subscription and FCM token
+     * @param {NotificationSubscriptionUnsubscribe} notificationSubscriptionUnsubscribe 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public unsubscribe(notificationSubscriptionUnsubscribe: NotificationSubscriptionUnsubscribe, options?: RawAxiosRequestConfig) {
+        return NotificationSubscriptionApiFp(this.configuration).unsubscribe(notificationSubscriptionUnsubscribe, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -1283,42 +1950,6 @@ export const SchoolsApiAxiosParamCreator = function (configuration?: Configurati
                 options: localVarRequestOptions,
             };
         },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getIcalUrlFromStudentNumber: async (orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'orleansGetIcalUrlFromStudentNumberDto' is not null or undefined
-            assertParamExists('getIcalUrlFromStudentNumber', 'orleansGetIcalUrlFromStudentNumberDto', orleansGetIcalUrlFromStudentNumberDto)
-            const localVarPath = `/schools/univ-orleans/students`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-
-    
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(orleansGetIcalUrlFromStudentNumberDto, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
     }
 };
 
@@ -1407,19 +2038,6 @@ export const SchoolsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['SchoolsApi.setSchoolGroups']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['SchoolsApi.getIcalUrlFromStudentNumber']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
     }
 };
 
@@ -1489,16 +2107,6 @@ export const SchoolsApiFactory = function (configuration?: Configuration, basePa
          */
         setSchoolGroups(schoolId: string, setSchoolGroupDto: SetSchoolGroupDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.setSchoolGroups(schoolId, setSchoolGroupDto, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get the ICal URL from a student number
-         * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -1572,17 +2180,6 @@ export class SchoolsApi extends BaseAPI {
      */
     public setSchoolGroups(schoolId: string, setSchoolGroupDto: SetSchoolGroupDto, options?: RawAxiosRequestConfig) {
         return SchoolsApiFp(this.configuration).setSchoolGroups(schoolId, setSchoolGroupDto, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get the ICal URL from a student number
-     * @param {OrleansGetIcalUrlFromStudentNumberDto} orleansGetIcalUrlFromStudentNumberDto 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto: OrleansGetIcalUrlFromStudentNumberDto, options?: RawAxiosRequestConfig) {
-        return SchoolsApiFp(this.configuration).getIcalUrlFromStudentNumber(orleansGetIcalUrlFromStudentNumberDto, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

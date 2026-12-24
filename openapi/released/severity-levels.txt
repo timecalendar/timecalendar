@@ -1,0 +1,10 @@
+request-property-removed                             err
+request-parameter-removed                            err
+response-optional-property-removed                   err
+response-property-enum-value-added                   err
+response-media-type-name-changed                     err
+api-path-removed-with-deprecation                    err
+api-removed-with-deprecation                         err
+request-parameter-removed-with-deprecation           err
+request-property-removed-with-deprecation            err
+response-required-property-removed-with-deprecation  err

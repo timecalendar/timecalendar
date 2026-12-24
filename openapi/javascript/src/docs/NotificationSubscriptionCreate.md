@@ -10,6 +10,9 @@ Name | Type | Description | Notes
 **isActive** | **boolean** |  | [default to undefined]
 **calendarIds** | **Array&lt;string&gt;** |  | [default to undefined]
 **fcmToken** | **string** |  | [default to undefined]
+**locale** | **string** | Language used for notification texts. Defaults to &#x60;fr&#x60;. | [optional] [default to undefined]
+**timezone** | **string** | IANA timezone used to render event times. Defaults to &#x60;Europe/Paris&#x60;. | [optional] [default to undefined]
+**clientGeneration** | **number** | Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe. | [optional] [default to undefined]
 
 ## Example
 
@@ -22,6 +25,9 @@ const instance: NotificationSubscriptionCreate = {
     isActive,
     calendarIds,
     fcmToken,
+    locale,
+    timezone,
+    clientGeneration,
 };
 ```
 
