@@ -23,7 +23,7 @@ describe("one line above the calendar", () => {
 
   it("says once that the account was deleted elsewhere", async () => {
     const account = open({
-      state: { status: "accountDeleted", isDataKept: false },
+      state: { status: "accountDeleted", isDataKept: false, setAside: null },
     })
     await screen.findByText(
       "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",

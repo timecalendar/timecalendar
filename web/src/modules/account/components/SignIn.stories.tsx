@@ -32,7 +32,11 @@ export const UnavailableEnglishDark = inEnglishDark(Unavailable)
 
 /** The account was deleted from another device. */
 export const DeletedElsewhere: Story = {
-  args: { scene: { state: { status: "accountDeleted", isDataKept: false } } },
+  args: {
+    scene: {
+      state: { status: "accountDeleted", isDataKept: false, setAside: null },
+    },
+  },
 }
 export const DeletedElsewhereEnglishDark = inEnglishDark(DeletedElsewhere)
 

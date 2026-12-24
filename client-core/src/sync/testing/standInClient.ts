@@ -89,6 +89,9 @@ export function createStandInClient(
       revision,
     }
   }
+  /** The copy stays when the student signs out or the account is deleted. */
+  const getSetAside = () =>
+    "setAside" in scene.state ? scene.state.setAside : null
   /** The new list, when what was shown before erasing is no longer true. */
   const askAgain = (shown?: SignOutList["revision"]): SignOutStep | null => {
     const list = getLeft()
@@ -132,10 +135,7 @@ export function createStandInClient(
         call("signOut", choice)
         const again = choice === "remove" ? askAgain(shown) : null
         if (again) return again
-        const setAside =
-          choice === "keep" && "setAside" in scene.state
-            ? scene.state.setAside
-            : null
+        const setAside = choice === "keep" ? getSetAside() : null
         show({ state: { ...SIGNED_OUT, setAside } })
         return { step: "done" }
       },
@@ -164,11 +164,12 @@ export function createStandInClient(
     sessionEnded: later(() => call("sessionEnded")),
     accountDeleted: later(() => {
       call("accountDeleted")
-      show({ state: { status: "accountDeleted", isDataKept: true } })
+      const setAside = getSetAside()
+      show({ state: { status: "accountDeleted", isDataKept: true, setAside } })
     }),
     closeAccountDeleted: later(() => {
       call("closeAccountDeleted")
-      show({ state: SIGNED_OUT })
+      show({ state: { ...SIGNED_OUT, setAside: getSetAside() } })
     }),
   }
 }

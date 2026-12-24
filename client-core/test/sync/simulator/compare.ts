@@ -252,6 +252,7 @@ export const standInCompare: Compare = (input) => {
           onDevice: getContents(device.records),
           inAccount: getContents(inAccount),
           added: getContents(added),
+          replaces: device.records.length > 0 ? device.setAside : null,
         }
       : null,
     differences,

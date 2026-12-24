@@ -485,8 +485,11 @@ it("says that the data is still there when the sign-out fails", async () => {
   expect(client.getState().status).toBe("signedOut")
 })
 
-it("closes at once when nobody is signed in", async () => {
-  jest.mocked(router.canDismiss).mockReturnValue(false)
-  await open({ state: STATES.signedOut })
-  expect(router.replace).toHaveBeenCalledWith("/")
-})
+it.each([STATES.signedOut, STATES.accountDeleted])(
+  "closes at once when nobody is signed in: $status",
+  async (state) => {
+    jest.mocked(router.canDismiss).mockReturnValue(false)
+    await open({ state })
+    expect(router.replace).toHaveBeenCalledWith("/")
+  },
+)
