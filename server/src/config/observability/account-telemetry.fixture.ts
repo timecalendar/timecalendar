@@ -27,11 +27,28 @@ async function run() {
 
   const { NestFactory } = await import("@nestjs/core")
   const { Module } = await import("@nestjs/common")
-  // The controller alone: its module needs a database, for the other routes.
+  // The controller alone: its module needs a database and Redis.
   const { ClosedAccountController } =
     await import("modules/account/deletion/controllers/closed-account.controller")
+  const { ClosedAccountsService } =
+    await import("modules/account/deletion/services/closed-accounts.service")
+  const { RATE_LIMIT_MODULE_OPTIONS, RATE_LIMIT_STORAGE } =
+    await import("@lyrolab/nest-shared/rate-limit")
   class FixtureModule {}
-  Module({ controllers: [ClosedAccountController] })(FixtureModule)
+  Module({
+    controllers: [ClosedAccountController],
+    providers: [
+      {
+        provide: ClosedAccountsService,
+        useValue: { isClosed: () => Promise.resolve(true) },
+      },
+      { provide: RATE_LIMIT_MODULE_OPTIONS, useValue: {} },
+      {
+        provide: RATE_LIMIT_STORAGE,
+        useValue: { increment: () => Promise.resolve({ isBlocked: false }) },
+      },
+    ],
+  })(FixtureModule)
 
   const app = await NestFactory.create(FixtureModule, { logger: false })
   await app.listen(0, "127.0.0.1")

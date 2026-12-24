@@ -23,7 +23,7 @@ export class ClosedAccount {
   @Column("timestamptz", { default: () => "now()" })
   closedAt: Date
 
-  /** When the deletion record reached the backup storage. */
+  /** When the deletion record reached its bucket. */
   @Column("timestamptz", { nullable: true })
   recordWrittenAt: Date | null
 

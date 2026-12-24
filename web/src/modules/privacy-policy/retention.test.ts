@@ -173,11 +173,7 @@ const PERIODS: Period[] = [
     },
     amount: 24,
     unit: "month",
-    source: {
-      waitsFor: "T17",
-      decision: D10,
-      written: "24 months after the last use",
-    },
+    source: { constant: "RETENTION_UNUSED_ACCOUNT_MONTHS" },
   },
   {
     items: ["account"],
@@ -187,11 +183,7 @@ const PERIODS: Period[] = [
     },
     amount: 30,
     unit: "day",
-    source: {
-      waitsFor: "T17",
-      decision: D10,
-      written: "with an email 30 days before",
-    },
+    source: { constant: "RETENTION_UNUSED_ACCOUNT_WARNING_DAYS" },
   },
   {
     items: ["deletedItems"],
@@ -230,8 +222,8 @@ const PERIODS: Period[] = [
   {
     items: ["deletionProof"],
     says: {
-      fr: "rangée avec les copies de sauvegarde : {period}.",
-      en: "stored with the backup copies: {period}.",
+      fr: "rangée à part des copies de sauvegarde : {period}.",
+      en: "stored apart from the backup copies: {period}.",
     },
     amount: 40,
     unit: "day",
@@ -249,11 +241,7 @@ const PERIODS: Period[] = [
     },
     amount: 400,
     unit: "day",
-    source: {
-      waitsFor: "T17",
-      decision: D10,
-      written: "and the date | 400 days",
-    },
+    source: { constant: "RETENTION_CLOSED_ACCOUNT_DAYS" },
   },
   {
     items: ["closedAccount"],
@@ -263,11 +251,7 @@ const PERIODS: Period[] = [
     },
     amount: 1,
     unit: "day",
-    source: {
-      waitsFor: "T17",
-      decision: D10,
-      written: "A day after the Keycloak user is gone",
-    },
+    source: { constant: "RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS" },
   },
   {
     items: ["unusedSignIn"],
@@ -277,11 +261,7 @@ const PERIODS: Period[] = [
     },
     amount: 30,
     unit: "day",
-    source: {
-      waitsFor: "T17",
-      decision: D04,
-      written: "confirmed is erased from Keycloak after 30 days",
-    },
+    source: { constant: "RETENTION_UNUSED_LOGINS_DAYS" },
   },
   {
     items: ["setAside"],
@@ -350,6 +330,13 @@ const periodsIn = (text: string, lang: "fr" | "en") => {
   return [...text.matchAll(pattern)].map(([found]) => found)
 }
 
+/** In the unit of the constant: a month has no fixed number of days. */
+const inUnitOf = (constant: string, { amount, unit }: Period) => {
+  const { hours } = UNITS[unit]
+  if (constant.endsWith("_MONTHS")) return unit === "month" ? amount : null
+  return hours === null ? null : (amount * hours) / 24
+}
+
 /** The default of `export const NAME = parsePositiveInt(env.NAME, 365)`. */
 const serverConstant = (name: string) => {
   const value = serverConstants.match(
@@ -402,9 +389,7 @@ describe("the retention periods of the privacy policy", () => {
   it.each(compared.map((entry) => [entry.constant, entry] as const))(
     "equal the server's %s",
     (name, { period }) => {
-      const { hours } = UNITS[period.unit]
-      expect(hours).not.toBeNull()
-      expect(serverConstant(name)).toBe((period.amount * (hours ?? 0)) / 24)
+      expect(serverConstant(name)).toBe(inUnitOf(name, period))
     },
   )
 
@@ -480,7 +465,7 @@ describe("the retention periods of the privacy policy", () => {
   })
 
   it("cover every retention constant of the server", () => {
-    // T17 and T20 add theirs: each new one is compared here from its first day.
+    // Each new one is compared here from its first day.
     const declared = [
       ...serverConstants.matchAll(/^export const (RETENTION_\w+)/gm),
     ].map(([, name]) => name)

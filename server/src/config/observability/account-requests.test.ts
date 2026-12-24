@@ -102,8 +102,29 @@ describe("the metrics of the requests about an account", () => {
   it("never hold the id of an account", async () => {
     await request(app.getHttpServer())
       .get("/v1/closed-accounts/0d52a1f3-0000-4000-8000-000000000001")
+      .expect(200)
+    expectOne("GET /v1/closed-accounts/:id", "ok")
+  })
+
+  it("count a deleted account that is asked for during a pause", async () => {
+    await app.get(DataSource).query(`DELETE FROM "feature_flag"`)
+    await request(app.getHttpServer())
+      .get("/v1/closed-accounts/0d52a1f3-0000-4000-8000-000000000001")
+      .expect(200)
+    expectOne("GET /v1/closed-accounts/:id", "ok")
+  })
+
+  it("count what is not offered apart from an error", async () => {
+    const { body } = await start().expect(200)
+    add.mockClear()
+    record.mockClear()
+    // No login administration is set here.
+    await request(app.getHttpServer())
+      .post("/v1/account/sign-out-others")
+      .set("Authorization", tokens.header({ subject: "alice" }))
+      .send({ account: body.account.id })
       .expect(503)
-    expectOne("GET /v1/closed-accounts/:id", "paused")
+    expectOne("POST /v1/account/sign-out-others", "paused")
   })
 
   it("hold no address that somebody invents", async () => {

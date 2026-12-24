@@ -29,6 +29,7 @@ import {
   eventWhen,
   type HubTask,
   joinParts,
+  type LostExam,
   savedClassWhen,
   type TaskWithoutClass,
   type UpcomingExam,
@@ -541,6 +542,81 @@ export function LedgerExamRow({
     >
       {cell}
     </SwipeableRow>
+  )
+}
+
+export interface LedgerExamWithoutClassRowProps extends LedgerFormat {
+  exam: LostExam
+  onRemove: () => void
+}
+
+/** A marked exam that lost its class: when it was, and nothing to open or count down. */
+export function LedgerExamWithoutClassRow({
+  exam: { key, savedClass },
+  onRemove,
+  now,
+  locale,
+  zone,
+  uses24HourClock,
+}: LedgerExamWithoutClassRowProps) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  const title = displayEventTitle(
+    savedClass.title ?? undefined,
+    t("calendar.event.noTitle"),
+  )
+  const { day, time } = savedClassWhen(
+    savedClass,
+    now,
+    locale,
+    zone,
+    uses24HourClock,
+  )
+  const when =
+    day !== undefined && time !== undefined
+      ? t("tasksHub.exam.dayTime", { day, time })
+      : day
+
+  return (
+    <ListCell
+      testID={`tasks-hub-lost-exam-${key}`}
+      leadingWidth={GLYPH}
+      padded={false}
+    >
+      <View accessible style={[styles.examRow, styles.examRowWithAction]}>
+        <View style={styles.examLead}>
+          <Icon
+            ios="graduationcap.fill"
+            android="school"
+            size={GLYPH}
+            color={theme.outline}
+            scaling="fixed"
+          />
+        </View>
+        <View style={styles.body}>
+          <RowBody
+            title={title}
+            subtitle={t("tasksHub.examsWithoutClass.when", { when })}
+            struck={false}
+            trailing={null}
+            testID={`tasks-hub-lost-exam-${key}`}
+          />
+        </View>
+      </View>
+      <View style={styles.actionRow}>
+        <Button
+          variant="tonal"
+          size="small"
+          shape="capsule"
+          label={t("tasksHub.examsWithoutClass.remove")}
+          accessibilityLabel={t("tasksHub.examsWithoutClass.removeLabel", {
+            title,
+          })}
+          onPress={onRemove}
+          testID={`tasks-hub-lost-exam-remove-${key}`}
+        />
+      </View>
+    </ListCell>
   )
 }
 

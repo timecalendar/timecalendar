@@ -13,6 +13,7 @@ import {
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
+import { type LostExam, useMarkBook } from "@/features/class-marks/data"
 import {
   addTask as addTaskToEvent,
   attachTask,
@@ -40,6 +41,7 @@ import {
   MAX_EXAMS,
   selectAllUpcomingExams,
   selectDismissedUpcomingExams,
+  selectExamsWithoutClass,
   selectPickerEvents,
   selectTasksWithoutClass,
   summarizeTasks,
@@ -195,6 +197,14 @@ export function useTasksHub({
     pickerEvents,
     summary,
   }
+}
+
+/**
+ * The marked exams whose class is gone. They are not in `useTasksHub`: Home and the next
+ * exam read it, and only the page of the tasks shows these.
+ */
+export function useExamsWithoutClass(now: Date): LostExam[] {
+  return selectExamsWithoutClass(useMarkBook().lostExams, now)
 }
 
 /** One task, on a class or not. */

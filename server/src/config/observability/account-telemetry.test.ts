@@ -63,7 +63,7 @@ describe("the traces of GET /v1/closed-accounts/{id}", () => {
       .map(({ attributes }) => attributes[name])
 
   it("never hold the id, in any span", () => {
-    expect(proof.statuses).toEqual([503, 503, 404])
+    expect(proof.statuses).toEqual([200, 200, 404])
     expect(JSON.stringify(proof.spans)).not.toContain(ID)
   })
 

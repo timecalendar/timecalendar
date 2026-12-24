@@ -25,6 +25,7 @@ Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastf
 5. **Store submission, review and starting or widening a production rollout are human acts.**
 6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
 7. **Production needs the phone checks of the exact commit.** A production update, build or submission stops when "CI mobile checks" failed, still runs or never ran on it. A commit that changes nothing of the phone has no run: choose the last one that has, or start the checks on a tag at this commit. The preview channel and a production rollback do not wait for them.
+8. **Every build and update records the edits of the student.** With an account, an edit and its place in the queue are saved together (`src/db/account-hooks.ts`). An edit made in a version without the queue is never sent, so no build and no update may lack it, preview included: every version of the channel then remembers the edits, also after a rollback. In production, `src/db/write-paths.json` must be empty too: each line of it is a write that avoids the queue. `scripts/check-release.js` refuses both, on the exact commit. A branch from before the queue needs `main` merged into it first.
 
 ## Fingerprint runtime policy
 

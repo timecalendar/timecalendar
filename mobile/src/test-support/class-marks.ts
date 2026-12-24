@@ -20,52 +20,74 @@ import type * as ClassMarks from "@/features/class-marks/data"
 
 type Real = typeof ClassMarks
 
-let exams = emptyExamOverrides()
-const undone = new Map<ClassMarks.MarkUndo, ExamOverridesSet>()
-const listeners = new Set<() => void>()
-
-function show(next: ExamOverridesSet): ClassMarks.MarkUndo {
-  const undo: ClassMarks.MarkUndo = []
-  undone.set(undo, exams)
-  exams = next
-  for (const listener of listeners) listener()
-  return undo
-}
-
-export const resetMarks = (): void => void show(emptyExamOverrides())
-export const getExams = (): ExamOverridesSet => exams
-
 export const emptyHiddenEvents: Real["emptyHiddenEvents"] = () => ({
   uidHiddenEvents: [],
   namedHiddenEvents: [],
 })
 const nothingHidden = emptyHiddenEvents()
+const emptyBook = (): ClassMarks.MarkBook => ({
+  hidden: nothingHidden,
+  exams: emptyExamOverrides(),
+  hiddenSubjects: [],
+  hiddenClasses: [],
+  lostHides: [],
+  lostExams: [],
+})
+
+let book = emptyBook()
+const undone = new Map<ClassMarks.MarkUndo, ClassMarks.MarkBook>()
+const listeners = new Set<() => void>()
+
+function showBook(next: ClassMarks.MarkBook): ClassMarks.MarkUndo {
+  const undo: ClassMarks.MarkUndo = []
+  undone.set(undo, book)
+  book = next
+  for (const listener of listeners) listener()
+  return undo
+}
+const show = (exams: ExamOverridesSet) => showBook({ ...book, exams })
+
+export const resetMarks = (): void => void showBook(emptyBook())
+export const getExams = (): ExamOverridesSet => book.exams
+/** The marked exams whose class is gone. */
+export const setLostExams = (lostExams: readonly ClassMarks.LostExam[]): void =>
+  void showBook({ ...book, lostExams })
+
 export const useHiddenEvents: Real["useHiddenEvents"] = () => nothingHidden
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
 export const useExamOverrides: Real["useExamOverrides"] = () =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener)
-    return () => void listeners.delete(listener)
-  }, getExams)
+  useSyncExternalStore(subscribe, getExams)
+export const useMarkBook: Real["useMarkBook"] = () =>
+  useSyncExternalStore(subscribe, () => book)
 
 export const setClassExam: Real["setClassExam"] = (uid, exam) =>
   show(
     exam === "forced"
-      ? withForcedExamUid(exams, uid)
+      ? withForcedExamUid(book.exams, uid)
       : exam === "dismissed"
-        ? withDismissedExamUid(exams, uid)
-        : withClearedExamUid(exams, uid),
+        ? withDismissedExamUid(book.exams, uid)
+        : withClearedExamUid(book.exams, uid),
   )
 
 export const setSubjectExam: Real["setSubjectExam"] = (key, exam, uid) =>
   show(
     exam === "forced"
-      ? withForcedExamSubject(exams, key, uid)
+      ? withForcedExamSubject(book.exams, key, uid)
       : exam === "dismissed"
-        ? withDismissedExamSubject(exams, key, uid)
-        : withClearedExamSubject(exams, key, uid),
+        ? withDismissedExamSubject(book.exams, key, uid)
+        : withClearedExamSubject(book.exams, key, uid),
   )
 
+export const removeLostExam: Real["removeLostExam"] = (key) =>
+  showBook({
+    ...book,
+    lostExams: book.lostExams.filter((exam) => exam.key !== key),
+  })
+
 export const undoMarks: Real["undoMarks"] = (edits) => {
-  show(undone.get(edits) ?? exams)
+  showBook(undone.get(edits) ?? book)
 }

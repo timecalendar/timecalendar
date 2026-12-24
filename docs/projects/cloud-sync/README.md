@@ -201,6 +201,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - Sessions of the website in a small Valkey of their own, one for each environment, instead of the shared one: decided by
   advisor (Claude Opus 5.6 xhigh, one round), 2026-12-24; mandate: "auto until the end". The website must not hold the password
   of the production queues
+- T10, speed target, lost exam marks, a class changed twice: approved with edits by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-T10-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0cb45fe88`
 
 ## Owner constraints
 

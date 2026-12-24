@@ -246,7 +246,8 @@ About 3 hours of the owner in total, most of it in the consoles of Apple and Goo
 No ticket and no epic check waits for these. The owner opens the feature, step by step.
 
 1. **Real phones, first session (about 1 hour).** The seven checks of [R05](research/R05-auth.md), section 17, on
-   an iPhone and an Android phone with a preview build.
+   an iPhone and an Android phone with a preview build. The same session reads the times of T10 on the Android phone, if
+   T55 could not.
 2. **Texts.** The owner approves the privacy policy, the store pages and the review notes written by T35, and
    answers the forms of App Store Connect and the Play Console. Then one pull request sets the date in the constant of
    T35.

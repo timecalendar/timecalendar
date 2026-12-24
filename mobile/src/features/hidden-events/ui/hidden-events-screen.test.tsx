@@ -94,6 +94,7 @@ function hide({
       userCalendarId: "cal-1",
     })),
     lostHides: lost,
+    lostExams: [],
   })
 }
 

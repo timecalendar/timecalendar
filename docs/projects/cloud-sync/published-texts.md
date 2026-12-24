@@ -38,7 +38,7 @@ true.
 
 The policy and the code must say the same period. `retention.test.ts` compares them, in French and in English. It also fails
 when a text says a period that is not in its list, and when the server gets a new `RETENTION_*` constant that is not compared.
-So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by `constant` on the line.
+The ticket that adds one compares it on its line.
 
 | No. | What | Period | Compared with |
 | --- | --- | --- | --- |
@@ -50,15 +50,15 @@ So T17 and T20 see the test fail when they add theirs, and replace `waitsFor` by
 | RE06 | Hash of a token turned off | 1 day | Compared today: `RETENTION_REVOKED_FCM_TOKENS_DAYS` |
 | RE07 | Crash report | 90 days | Outside, by hand: [Firebase](https://firebase.google.com/support/privacy) |
 | RE08 | Server logs | 15 days | D10 today. Outside, by hand: platform repository |
-| RE09 | Account and content, unused | 24 months | D10 today. Constant of T17 |
-| RE10 | Warning before that | 30 days | D10 today. Constant of T17 |
+| RE09 | Account and content, unused | 24 months | Compared today: `RETENTION_UNUSED_ACCOUNT_MONTHS` |
+| RE10 | Warning before that | 30 days | Compared today: `RETENTION_UNUSED_ACCOUNT_WARNING_DAYS` |
 | RE11 | Text of a deleted item | 30 days | Compared today: `RETENTION_DELETED_ITEM_TEXTS_DAYS` |
 | RE12 | Memory of accepted changes | 180 days | Compared today: `RETENTION_ACCEPTED_CHANGES_DAYS` |
-| RE13 | Random id of a deleted account | 400 days | D10 today. Constant of T17 |
+| RE13 | Random id of a deleted account | 400 days | Compared today: `RETENTION_CLOSED_ACCOUNT_DAYS` |
 | RE14 | Encrypted backups | 30 days | D10 today. Outside, by hand: platform repository (T37) |
 | RE15 | Proof of deletion | 40 days | D10 today. Outside, by hand: platform repository (T37) |
-| RE16 | Sign-in identifier of a deleted account | 1 day | D10 today. Constant of T17 |
-| RE17 | Sign-in that never started an account | 30 days | D04 today. Constant of T17 |
+| RE16 | Sign-in identifier of a deleted account | 1 day | Compared today: `RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS` |
+| RE17 | Sign-in that never started an account | 30 days | Compared today: `RETENTION_UNUSED_LOGINS_DAYS` |
 | RE18 | Data set aside on a device | 30 days | Compared today: `SET_ASIDE_DAYS` of the phone. D04 |
 | RE19 | Session on a phone | 400 days | D07 today. Outside, by hand: sign-in service (T39) |
 | RE20 | Session in a browser, kept | 30 days | Compared today: `LONG_SESSION` of the website. D08. Outside, by hand: sign-in service (T39) |
@@ -114,6 +114,7 @@ do not change.
 | PP78 | `privacyPolicy.account.content.body` | The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account. | T51: `account_calendar` holds the identifiers of the calendars, and these three carry them too (PP10, PP13) |
 | PP22 | `privacyPolicy.account.signIn.body` | You sign in with Apple, with Google, or with an email address and a password. | D07. T22 the pages, T39 the real Google and Apple |
 | PP23 | `privacyPolicy.account.signIn.body` | Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. | D07. T39: the settings of the sign-in service |
+| PP112 | `privacyPolicy.account.signIn.body` | The app also keeps your email address on your phone, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. | T25: `identity.ts` keeps it in the storage of the app, which the backup holds (PP09). The sign-in tokens are not in it |
 | PP24 | `privacyPolicy.account.signIn.body` | We do not ask for your name, a photo or your date of birth. | D07, D10. T22: the pages ask for neither |
 | PP25 | `privacyPolicy.account.signIn.body` | With Apple, you can hide your address. | D07. **T39, to prove with a real Apple account** |
 | PP26 | `privacyPolicy.account.reading.body` | This data is stored in Germany, without end-to-end encryption: our servers can read it. | D10. The database is in Frankfurt (platform repository). T20 stores the text as it is |
@@ -137,7 +138,7 @@ do not change.
 | PP92 | `privacyPolicy.hosting.providers.openRouter` | OpenRouter (United States): passes the text of these messages to the AI models the tool uses. | The setup of the tool, read in its code on 2026-12-24 |
 | PP93 | `privacyPolicy.hosting.providers.anthropic` | Anthropic: the Claude AI model, which finds the requests in a message. It is run by Anthropic or by a cloud host (Amazon, Google or Microsoft). | The setup of the tool, read in its code on 2026-12-24. Hosts: https://openrouter.ai/models |
 | PP94 | `privacyPolicy.hosting.providers.openAi` | OpenAI: AI model that compares excerpts of a message with requests already received. It is run by OpenAI or Microsoft. | The setup of the tool, read in its code on 2026-12-24 |
-| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies |
+| PP37 | `privacyPolicy.hosting.providers.cloudflareWithAccount` | Cloudflare: protection and routing of the traffic of the website, our servers and the sign-in page, delivery of app updates and storage of the encrypted backup copies and of the proofs of deletion. | True today for the traffic of the website and our servers, and for the updates. T39 the sign-in page, T37 the copies, T17 the proofs |
 | PP38 | `privacyPolicy.hosting.providers.amazon` | Amazon Web Services (SES): sending the emails about your account, from the European Union (Frankfurt, Germany). | T39: the sign-in service sends through this provider. Region: platform repository |
 | PP39 | `privacyPolicy.hosting.providers.googleSignIn` | Google: sign-in, only if you choose “Continue with Google”. | D07. T39 |
 | PP40 | `privacyPolicy.hosting.providers.appleSignIn` | Apple: sign-in, only if you choose “Continue with Apple”. | D07. T39 |
@@ -162,7 +163,7 @@ do not change.
 | PP54 | `privacyPolicy.retention.items.deletedItems` | Its identifier, without text, stays while the account exists. | D10. T20 |
 | PP55 | `privacyPolicy.retention.items.acceptedChanges` | Technical list of the changes received, without their text: 180 days. | RE12. D10, design.md: only a hash of each request is kept. T20 |
 | PP56 | `privacyPolicy.retention.items.backups` | Encrypted backup copies: 30 days. | RE14 |
-| PP57 | `privacyPolicy.retention.items.deletionProof` | Proof that an account was deleted, stored with the backup copies: 40 days. | RE15 |
+| PP57 | `privacyPolicy.retention.items.deletionProof` | Proof that an account was deleted, stored apart from the backup copies: 40 days. | RE15. T17 writes it to a storage of its own, with its own key |
 | PP58 | `privacyPolicy.retention.items.deletionProof` | It holds a hash of your sign-in identifier, the account’s random identifier and the date. | D10. T17 writes it, T37 the storage |
 | PP59 | `privacyPolicy.retention.items.deletionProof` | If we have to restore a copy, it lets us delete the account again. | D10. T37: the restore plays the deletions again |
 | PP60 | `privacyPolicy.retention.items.closedAccount` | Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. | RE13. T17, T25: a late phone reads "deleted" |

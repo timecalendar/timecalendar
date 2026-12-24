@@ -178,18 +178,17 @@ jobs:
 
       # From the revision of this workflow, not from the commit it checks.
       - name: Checkout the release check
-        if: inputs.profile == 'production'
         uses: actions/checkout@v7
         with:
           sparse-checkout: mobile/scripts
 
-      - name: Require the phone checks on this commit
-        if: inputs.profile == 'production'
+      - name: Require what this channel needs of the commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ steps.target.outputs.ref }}
-        run: node mobile/scripts/check-release.js --commit "$COMMIT"
+          CHANNEL: ${{ inputs.profile }}
+        run: node mobile/scripts/check-release.js --commit "$COMMIT" --channel "$CHANNEL"
 
   release-ios:
     if: inputs.platform == 'all' || inputs.platform == 'ios'

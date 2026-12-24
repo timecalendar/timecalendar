@@ -72,6 +72,13 @@ export default {
         // Accounts are on in local work only.
         ACCOUNT_SWITCHES_DEFAULT: "true",
         KEYCLOAK_ADMIN_URL: keycloakUrl,
+        KEYCLOAK_ADMIN_CLIENT_ID: "account-deletion",
+        // Public, and only for the local login server.
+        KEYCLOAK_ADMIN_CLIENT_SECRET: "timecalendar-local-deletion-secret",
+        ACCOUNT_DELETION_CRON: "* * * * *",
+        // The login server is shared by every checkout: a database that does
+        // not know their accounts must never erase their logins.
+        UNUSED_LOGINS_CRON: "",
       },
       health: "/health",
     },

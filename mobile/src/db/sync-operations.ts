@@ -29,6 +29,7 @@ import {
   syncUnknown,
   userCalendars,
 } from "./schema"
+import { createStatements, type Statements } from "./statements"
 import type {
   createRecordWriter,
   DeviceWrite,
@@ -243,6 +244,8 @@ export type SyncOperationWriter = (
   tx: Transaction,
   operations: readonly SyncOperation[],
   now: Date,
+  /** Those of the call that this is a part of. */
+  statements?: Statements,
 ) => void
 
 /** Writes operations in order, inside a transaction that the caller opened. */
@@ -401,6 +404,7 @@ export function createSyncOperationWriter({
     tx: Transaction,
     operation: Exclude<SyncOperation, { do: "put" }>,
     now: Date,
+    statements: Statements,
   ): void {
     switch (operation.do) {
       case "remove":
@@ -409,21 +413,29 @@ export function createSyncOperationWriter({
         return moveCalendar(tx, operation.from, operation.to, now)
       case "queue": {
         const { id, fields, replaces, refused, ...row } = operation.row
-        const set = {
+        const values: typeof syncQueue.$inferInsert = {
           ...row,
+          changeId: id,
           fields: toText(fields),
           replaces: toText(replaces),
           refused: toText(refused),
         }
-        tx.insert(syncQueue)
-          .values({ changeId: id, ...set })
-          .onConflictDoUpdate({ target: syncQueue.changeId, set })
-          .run()
+        statements.insert(syncQueue, values, {
+          name: "changeId",
+          column: syncQueue.changeId,
+        })
         return
       }
       case "unqueue":
         for (const id of operation.ids)
-          tx.delete(syncQueue).where(eq(syncQueue.changeId, id)).run()
+          statements
+            .reuse("unqueue", () =>
+              tx
+                .delete(syncQueue)
+                .where(eq(syncQueue.changeId, sql.placeholder("id")))
+                .prepare(),
+            )
+            .run({ id })
         return
       case "remember":
         return setState(tx, { memory: toText(operation.memory) })
@@ -475,7 +487,7 @@ export function createSyncOperationWriter({
     }
   }
 
-  return (tx, operations, now) => {
+  return (tx, operations, now, statements = createStatements(tx)) => {
     let puts: LocalRecord[] = []
     const flush = () => {
       if (puts.length > 0) putAll(tx, puts, now)
@@ -485,7 +497,7 @@ export function createSyncOperationWriter({
       if (operation.do === "put") puts.push(operation)
       else {
         flush()
-        writeOne(tx, operation, now)
+        writeOne(tx, operation, now, statements)
       }
     flush()
   }
