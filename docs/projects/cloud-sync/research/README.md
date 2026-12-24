@@ -43,6 +43,7 @@ Invented by three different models. They show unclear words and missing cases, n
 | [X04](X04-keycloak-spike.md) | What does a real Keycloak 26.8.4 do? | Exact session, token and deletion settings, tested |
 | [X05](X05-mobile-capture-spike.md) | How does the real phone app record changes? | About 1,100 to 1,300 lines for all kinds, one transaction per page |
 | [X06](X06-disputed-rules.md) | Which of the disputed rules survive the same judge? | Last typed wins, per field, and a queue of field names with ids and times: 7,100 random scripts without a failure, 3 of 79 hand-written ones, all three explained |
+| [X07](X07-two-devices.md) | Can two phones react to each other on the CI runner? | Yes on Android: two emulators, the server and Keycloak on one runner, 6 plays out of 6. Keycloak also starts on the Mac runner |
 
 ## Designs, written to compete
 
