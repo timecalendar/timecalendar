@@ -6,7 +6,7 @@ import { SyncRecord } from "modules/sync/models/sync-record.entity"
 import type { ServerState, StoredField } from "test-utils/sync/sync-examples"
 import type { DataSource, DeepPartial } from "typeorm"
 
-/** What TestAccountTokens gives for this subject. */
+/** What a test token says for this subject. */
 export const personOf = (subject: string): AccountIdentity => ({
   issuer: "https://login.example.test/realms/timecalendar",
   subject,
