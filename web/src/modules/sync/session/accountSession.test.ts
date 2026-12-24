@@ -29,10 +29,10 @@ const readBefore = async () => {
     databases: [string, number, [string, { key?: string }[]][]][]
   }
   const [, , tables] = all.find(([name]) => name === DATABASE_NAME)!
-  return tables.map(([name, rows]) => [
-    name,
-    rows.filter(({ key }) => key !== "givenToAccount"),
-  ])
+  return tables.map(
+    ([name, rows]) =>
+      [name, rows.filter(({ key }) => key !== "givenToAccount")] as const,
+  )
 }
 const LATE = 31 * 86_400_000
 
