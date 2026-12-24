@@ -10,7 +10,7 @@ import type { LostExam } from "@/features/tasks-hub/data"
 
 import { ExamsWithoutClassSection } from "./ledger-stream"
 
-type Props = Omit<ComponentProps<typeof ExamsWithoutClassSection>, "format">
+type Props = Pick<ComponentProps<typeof ExamsWithoutClassSection>, "exams">
 
 const lostExam = (title: string, start: string, end: string): LostExam => ({
   key: start,
@@ -27,7 +27,7 @@ const lostExam = (title: string, start: string, end: string): LostExam => ({
 })
 
 /** The section on its page. The button takes the exam off, as the real page does. */
-function Page({ exams }: Pick<Props, "exams">) {
+function Page({ exams }: Props) {
   const { i18n } = useTranslation()
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   return (
@@ -58,7 +58,7 @@ function Page({ exams }: Pick<Props, "exams">) {
 const meta: GalleryMeta<Props> = {
   id: "exams-without-class",
   title: "gallery.examsWithoutClass.title",
-  component: ExamsWithoutClassSection,
+  component: Page,
   stories: ["Usual", "LongStrings"],
 }
 
