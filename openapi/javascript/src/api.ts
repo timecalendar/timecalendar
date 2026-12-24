@@ -81,6 +81,21 @@ export interface CalendarLogGet {
     'createdAt': string;
     'updatedAt': string;
 }
+export interface CalendarStatus {
+    'status': CalendarStatusEnum;
+    'token': string;
+}
+
+
+
+export const CalendarStatusEnum = {
+    Found: 'found',
+    NotFound: 'not_found'
+} as const;
+
+export type CalendarStatusEnum = typeof CalendarStatusEnum[keyof typeof CalendarStatusEnum];
+
+
 export interface CalendarWithContent {
     'calendar': CalendarForPublic;
     'events': Array<CalendarEventForPublic>;
@@ -230,6 +245,16 @@ export interface SetSchoolGroupDto {
 }
 export interface SyncCalendarsDto {
     'tokens': Array<string>;
+}
+export interface SyncCalendarsV1Response {
+    /**
+     * The calendars that were found.
+     */
+    'calendars': Array<CalendarWithContent>;
+    /**
+     * One status per distinct token, in the order of the request.
+     */
+    'statuses': Array<CalendarStatus>;
 }
 export interface UpdateCalendarDto {
     /**
@@ -453,6 +478,42 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
+         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        syncCalendarsWithStatuses: async (syncCalendarsDto: SyncCalendarsDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'syncCalendarsDto' is not null or undefined
+            assertParamExists('syncCalendarsWithStatuses', 'syncCalendarsDto', syncCalendarsDto)
+            const localVarPath = `/v1/calendars/sync`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(syncCalendarsDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -541,6 +602,19 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SyncCalendarsV1Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.syncCalendarsWithStatuses(syncCalendarsDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarsApi.syncCalendarsWithStatuses']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -594,6 +668,16 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendars(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
+         * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig): AxiosPromise<SyncCalendarsV1Response> {
+            return localVarFp.syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Possession of the calendar token is the only authorization: there is no owner, the rename is visible to every holder of that token, and the last write wins.
          * @summary Rename a calendar
          * @param {string} token The calendar token
@@ -642,6 +726,17 @@ export class CalendarsApi extends BaseAPI {
      */
     public syncCalendars(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig) {
         return CalendarsApiFp(this.configuration).syncCalendars(syncCalendarsDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+     * @summary Sync calendars, with a status for each token
+     * @param {SyncCalendarsDto} syncCalendarsDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig) {
+        return CalendarsApiFp(this.configuration).syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

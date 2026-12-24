@@ -30,6 +30,7 @@ import type {
   CreateCalendarRepDto,
   DeleteCalendarDto,
   SyncCalendarsDto,
+  SyncCalendarsV1Response,
   UpdateCalendarDto,
 } from "../timeCalendar.schemas"
 
@@ -315,8 +316,8 @@ export const getCalendarV1ControllerDeleteCalendarUrl = () => {
 }
 
 /**
- * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
- * @summary Delete a calendar
+ * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+ * @summary Accept that a device removed a calendar
  */
 export const calendarV1ControllerDeleteCalendar = async (
   deleteCalendarDto: DeleteCalendarDto,
@@ -375,7 +376,7 @@ export type CalendarV1ControllerDeleteCalendarMutationBody = DeleteCalendarDto
 export type CalendarV1ControllerDeleteCalendarMutationError = ErrorType<void>
 
 /**
- * @summary Delete a calendar
+ * @summary Accept that a device removed a calendar
  */
 export const useCalendarV1ControllerDeleteCalendar = <
   TError = ErrorType<void>,
@@ -589,6 +590,117 @@ export const useCalendarSyncControllerSyncCalendars = <
 > => {
   return useMutation(
     getCalendarSyncControllerSyncCalendarsMutationOptions(options),
+    queryClient,
+  )
+}
+export const getCalendarSyncV1ControllerSyncCalendarsWithStatusesUrl = () => {
+  return `/v1/calendars/sync`
+}
+
+/**
+ * A calendar whose school does not answer is `found`, with the last classes the server read. `not_found` means only that the server has no calendar for this token. A server fault is an error of the whole request, never a status.
+ * @summary Sync calendars, with a status for each token
+ */
+export const calendarSyncV1ControllerSyncCalendarsWithStatuses = async (
+  syncCalendarsDto: SyncCalendarsDto,
+  options?: RequestInit,
+): Promise<SyncCalendarsV1Response> => {
+  return customFetch<SyncCalendarsV1Response>(
+    getCalendarSyncV1ControllerSyncCalendarsWithStatusesUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(syncCalendarsDto),
+    },
+  )
+}
+
+export const getCalendarSyncV1ControllerSyncCalendarsWithStatusesMutationOptions =
+  <TError = ErrorType<unknown>, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>
+      >,
+      TError,
+      { data: SyncCalendarsDto },
+      TContext
+    >
+    request?: SecondParameter<typeof customFetch>
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>
+    >,
+    TError,
+    { data: SyncCalendarsDto },
+    TContext
+  > => {
+    const mutationKey = ["calendarSyncV1ControllerSyncCalendarsWithStatuses"]
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        "mutationKey" in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined }
+
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>
+      >,
+      { data: SyncCalendarsDto }
+    > = (props) => {
+      const { data } = props ?? {}
+
+      return calendarSyncV1ControllerSyncCalendarsWithStatuses(
+        data,
+        requestOptions,
+      )
+    }
+
+    return { mutationFn, ...mutationOptions }
+  }
+
+export type CalendarSyncV1ControllerSyncCalendarsWithStatusesMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>
+    >
+  >
+export type CalendarSyncV1ControllerSyncCalendarsWithStatusesMutationBody =
+  SyncCalendarsDto
+export type CalendarSyncV1ControllerSyncCalendarsWithStatusesMutationError =
+  ErrorType<unknown>
+
+/**
+ * @summary Sync calendars, with a status for each token
+ */
+export const useCalendarSyncV1ControllerSyncCalendarsWithStatuses = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>
+      >,
+      TError,
+      { data: SyncCalendarsDto },
+      TContext
+    >
+    request?: SecondParameter<typeof customFetch>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof calendarSyncV1ControllerSyncCalendarsWithStatuses>>,
+  TError,
+  { data: SyncCalendarsDto },
+  TContext
+> => {
+  return useMutation(
+    getCalendarSyncV1ControllerSyncCalendarsWithStatusesMutationOptions(
+      options,
+    ),
     queryClient,
   )
 }
