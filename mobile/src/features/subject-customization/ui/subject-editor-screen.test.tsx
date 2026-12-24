@@ -8,19 +8,21 @@ import {
 import { router, useLocalSearchParams } from "expo-router"
 import { Alert, StyleSheet } from "react-native"
 
-import { EXAM_OVERRIDES_KEYS, getExamOverrides } from "@/features/calendar/data"
 import {
   useDistinctSubjects,
   useSubjectActions,
 } from "@/features/subject-customization/data"
 import i18n from "@/i18n"
-import { remove } from "@/storage"
+import { getExams, resetMarks } from "@/test-support/class-marks"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { customizedEntry, subjectEntry } from "@/test-support/subject-entries"
 
 import { SubjectEditorScreen } from "./subject-editor-screen"
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/subject-customization/data", () => ({
   ...jest.requireActual("@/features/subject-customization/data/types"),
   ...jest.requireActual("@/features/subject-customization/data/emojis"),
@@ -46,7 +48,7 @@ const saveButton = (view: RenderResult) =>
 beforeEach(async () => {
   await i18n.changeLanguage("en")
   jest.clearAllMocks()
-  remove(EXAM_OVERRIDES_KEYS.set)
+  resetMarks()
   stackToolbarMock.reset()
   mockUseSubjectActions.mockReturnValue({ save, reset, failed: false })
   mockUseDistinctSubjects.mockReturnValue({
@@ -263,7 +265,7 @@ describe("SubjectEditorScreen", () => {
     await act(async () => {
       fireEvent.press(saveButton(view))
     })
-    expect(getExamOverrides().forcedSubjects).toEqual(["mat101"])
+    expect(getExams().forcedSubjects).toEqual(["mat101"])
     expect(router.back).toHaveBeenCalled()
   })
 

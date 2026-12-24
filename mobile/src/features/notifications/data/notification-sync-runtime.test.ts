@@ -173,6 +173,35 @@ describe("notification sync runtime", () => {
 
   // Regression (G3-M15): "waiting: registration" had no retry, so an APNs token
   // that arrived later was never picked up until the next foreground.
+  it("ends the registration of removed data before it makes a new one", async () => {
+    const order: string[] = []
+    let isLeft = true
+    let isOnline = false
+    const endRegistration = async () => {
+      if (!isOnline) throw new Error("offline")
+      order.push("ended")
+      isLeft = false
+    }
+    const { runtime, ready, transport } = harness({
+      hasRegistrationToEnd: () => isLeft,
+      endRegistration,
+    })
+    transport.mockImplementation(async () => {
+      order.push("registered")
+    })
+    runtime.start()
+    ready()
+    await flush()
+    expect(transport).not.toHaveBeenCalled()
+    expect(runtime.getSnapshot()).toEqual({ state: "error" })
+
+    isOnline = true
+    runtime.retry()
+    await flush()
+    expect(order).toEqual(["ended", "registered"])
+    runtime.dispose()
+  })
+
   it("polls for registration on the bounded backoff, then waits for a trigger", async () => {
     const timers: { callback: () => void; delay: number }[] = []
     const getToken = jest

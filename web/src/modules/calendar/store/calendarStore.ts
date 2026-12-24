@@ -222,6 +222,7 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
     writeWorkspace(backend, work, {
       withTimetables,
       verdicts: () => heardOf(backend),
+      held: () => getState().eventCache,
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {

@@ -76,13 +76,16 @@ jest.mock("@/api/query-managers", () => ({
 }))
 
 const mockHideByUid = jest.fn()
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/hidden-events/data", () => ({
   ...jest.requireActual("@/features/hidden-events/data"),
   useHideActions: () => ({
     hideByUid: mockHideByUid,
     hideByName: jest.fn(),
-    unhideUid: jest.fn(),
-    unhideName: jest.fn(),
+    showAgain: jest.fn(),
+    undo: jest.fn(),
     failed: false,
   }),
 }))

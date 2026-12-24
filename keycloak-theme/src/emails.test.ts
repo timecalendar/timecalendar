@@ -38,7 +38,8 @@ describe("the emails", () => {
   })
 
   it("have no straight apostrophe, which Keycloak removes", () => {
-    expect(Object.values({ ...fr, ...en }).join("")).not.toContain("'")
+    const texts = [...Object.values(fr), ...Object.values(en)]
+    expect(texts.join("")).not.toContain("'")
   })
 
   it("exist in HTML and in plain text", () => {

@@ -68,16 +68,17 @@ type CollectedDataType = [
   linked?: "linked",
 ]
 
-// What TimeCalendar v4 collects without an account: nothing is linked to an
-// identity, nothing is used for tracking, and Firebase Analytics is not bundled.
+// What TimeCalendar v4 collects without an account. Only a contact message is
+// linked to an identity: it carries the address of the student. Nothing is used
+// for tracking, and Firebase Analytics is not bundled.
 const COLLECTED_DATA_TYPES: CollectedDataType[] = [
   // FCM registration token (schedule-change push, only after notification consent).
   ["DeviceID", ["AppFunctionality"]],
   // Firebase Crashlytics.
   ["CrashData", ["AppFunctionality"]],
   // Optional feedback form: a reply-to email and the message itself.
-  ["EmailAddress", ["AppFunctionality"]],
-  ["CustomerSupport", ["AppFunctionality"]],
+  ["EmailAddress", ["AppFunctionality"], "linked"],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
   // Anonymous v3 → v4 migration report.
   ["OtherDiagnosticData", ["AppFunctionality"]],
 ]
@@ -352,10 +353,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // useFrameworks "static" set below — no new expo-build-properties (D8).
       // MMKV v4 autolinks with no plugin entry.
       "expo-sqlite",
-      // Secure storage for a later sign-in: no code uses it yet, but a native part
-      // has to be in the store build. ./plugins/with-android-backup.js keeps the
-      // backup rules (its allowlist leaves secure storage out), and no Face ID
-      // text is declared because nothing asks for biometrics.
+      // Secure storage of the sign-in (src/storage/secure.ts).
+      // ./plugins/with-android-backup.js keeps the backup rules (its allowlist
+      // leaves secure storage out), and no Face ID text is declared because nothing
+      // asks for biometrics.
       [
         "expo-secure-store",
         { configureAndroidBackup: false, faceIDPermission: false },

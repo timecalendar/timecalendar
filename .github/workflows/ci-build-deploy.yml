@@ -105,7 +105,8 @@ jobs:
         echo "$changed" | sed 's/^/  /'
         touches() { grep -Eq "$1" <<<"$changed" && echo true || echo false; }
         shared='^(\.github/workflows/ci-build-deploy\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|\.dockerignore)$'
-        server="$(touches "^(server/|openapi/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
+        # client-core: the server tests compare it with the server.
+        server="$(touches "^(server/|openapi/|client-core/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         # constants.ts: web compares the privacy policy with its retention periods.
         # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
         web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
@@ -666,7 +667,11 @@ jobs:
       run: docker compose --env-file ./ci/.env.test -f server/docker-compose.yml up -d postgres redis
 
     - name: Run tests
-      run: docker run --env-file="./ci/.env.test" -e CI=true --network host ghcr.io/timecalendar/timecalendar:${{ github.sha }} npm run test
+      # The image has no client-core, which some tests compare with the server.
+      run: |
+        docker run --env-file="./ci/.env.test" -e CI=true --network host \
+          -v "$PWD/client-core:/usr/src/client-core:ro" \
+          ghcr.io/timecalendar/timecalendar:${{ github.sha }} npm run test
 
     # The in-process Nest HTTP smoke (`server/test/*.e2e-spec.ts`). It has no
     # backing-service dependency; `ci/e2e-server.sh` still owns the real

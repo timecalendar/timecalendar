@@ -382,12 +382,12 @@ describe.each(states)("$folder app-privacy.md", ({ folder, withAccount }) => {
     expect(answered).toEqual(declared)
   })
 
-  it("says for each type whether it is linked, once an account exists", () => {
+  it("says for each type whether it is linked", () => {
     for (const [heading, body] of Object.entries(answers))
       expect({
         heading,
         answers: body.match(/^Linked: (Yes|No)$/gm)?.length ?? 0,
-      }).toEqual({ heading, answers: withAccount ? 1 : 0 })
+      }).toEqual({ heading, answers: 1 })
   })
 })
 
@@ -499,11 +499,11 @@ describe.each(states)("$folder data-safety.md", ({ folder, withAccount }) => {
 
 describe("the app's own privacy link", () => {
   it("opens localized privacy policy pages that web/ serves", () => {
-    const about = readFileSync(
-      join(mobileDirectory, "src/features/about/ui/about-screen.tsx"),
+    const source = readFileSync(
+      join(mobileDirectory, "src/features/about/data/privacy-url.ts"),
       "utf8",
     )
-    const block = about.match(/const PRIVACY_URLS = \{([\s\S]*?)\}/)?.[1] ?? ""
+    const block = source.match(/const PRIVACY_URLS = \{([\s\S]*?)\}/)?.[1] ?? ""
     const frUrl = block.match(/fr:\s*"([^"]+)"/)?.[1]
     const enUrl = block.match(/en:\s*"([^"]+)"/)?.[1]
     expect(frUrl).toBe(PRIVACY_URL.fr)

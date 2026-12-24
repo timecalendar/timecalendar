@@ -10,6 +10,7 @@ import type { HeaderMenuSection } from "@/components/chrome"
 import { haptics } from "@/design"
 import {
   type EventDetails,
+  type MarkUndo,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -65,8 +66,8 @@ export function useExamMenu({
       : undefined
   const target = !resolution.isExam
 
-  const feedback = (ok: boolean) => {
-    if (ok) haptics.selection()
+  const feedback = (saved: MarkUndo | undefined) => {
+    if (saved) haptics.selection()
     else haptics.error()
   }
 

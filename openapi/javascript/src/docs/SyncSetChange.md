@@ -12,7 +12,7 @@ Name | Type | Description | Notes
 **seen** | **number** | The counter the device had reached at the edit. | [default to undefined]
 **replaces** | **Array&lt;string&gt;** | Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. | [optional] [default to undefined]
 **set** | **{ [key: string]: any; }** | One field, or all of them for a new item. By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
-**link** | **string** | Only for the creation of a calendar: the token of the school calendar. Checked, never stored. | [optional] [default to undefined]
+**link** | **string** | Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored. | [optional] [default to undefined]
 
 ## Example
 

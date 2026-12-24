@@ -166,7 +166,7 @@ No authorization required
 # **calendarSyncV1ControllerSyncCalendarsWithStatuses**
 > SyncCalendarsV1Response calendarSyncV1ControllerSyncCalendarsWithStatuses(syncCalendarsDto)
 
-`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
 
 ### Example
 

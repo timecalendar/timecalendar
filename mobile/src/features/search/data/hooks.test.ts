@@ -15,6 +15,9 @@ import { useSearchIndex } from "./hooks"
 // Each table reads through the seam's live query; the mock answers per table.
 const mockReads = new Map<unknown, { data: unknown[]; error?: Error }>()
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/db", () => ({
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },

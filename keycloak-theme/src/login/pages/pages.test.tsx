@@ -105,6 +105,16 @@ describe("sign-in", () => {
     expect(second).toHaveReturnedWith(true)
   })
 
+  it("leaves the other buttons usable when one is opened in another tab", async () => {
+    await renderPage("signIn")
+    const google = screen.getByRole("link", { name: /Google/ })
+    const apple = screen.getByRole("link", { name: /Apple/ })
+    // False when the page stops the click.
+    expect(fireEvent.click(google, { ctrlKey: true })).toBe(true)
+    expect(fireEvent.click(apple)).toBe(true)
+    expect(fireEvent.click(google)).toBe(false)
+  })
+
   it("shows and hides the password", async () => {
     await renderPage("signIn")
     const password = screen.getByLabelText("Mot de passe")
@@ -117,12 +127,19 @@ describe("sign-in", () => {
 })
 
 describe("sign-up", () => {
-  it("links to the privacy policy", async () => {
-    await renderPage("register")
-    expect(
-      screen.getByRole("link", { name: "Politique de confidentialité" }),
-    ).toHaveAttribute("href", "https://timecalendar.app/privacy-policy")
-  })
+  it.each([
+    ["fr", "Politique de confidentialité", "/privacy-policy"],
+    ["en", "Privacy policy", "/privacy-policy/en"],
+  ] as const)(
+    "links to the privacy policy (%s)",
+    async (language, name, path) => {
+      await renderPage("register", language)
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        `https://timecalendar.app${path}`,
+      )
+    },
+  )
 
   it("offers a new link and the buttons when the address is taken", async () => {
     await renderPage("registerTaken")
@@ -178,11 +195,13 @@ describe("the new password", () => {
 
   it("does not sign out the other devices unless asked", async () => {
     await renderPage("newPasswordAgain")
-    expect(
-      screen.getByRole("checkbox", {
-        name: "Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé.",
-      }),
-    ).not.toBeChecked()
+    const others = screen.getByRole("checkbox", {
+      name: "Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé.",
+    })
+    expect(others).not.toBeChecked()
+    // What Keycloak reads.
+    expect(others).toHaveAttribute("name", "logout-sessions")
+    expect(others).toHaveAttribute("value", "on")
   })
 
   it("does not speak of a change to a student who has no password yet", async () => {

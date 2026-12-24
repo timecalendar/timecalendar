@@ -2,6 +2,7 @@ import {
   addNotificationResponseReceivedListener,
   AndroidImportance,
   cancelScheduledNotificationAsync,
+  dismissAllNotificationsAsync,
   getAllScheduledNotificationsAsync,
   getLastNotificationResponseAsync,
   type NotificationResponse,
@@ -20,7 +21,7 @@ import {
 
 // The single import site for expo-notifications. It is used for LOCAL
 // notifications only: remote push stays on @react-native-firebase/messaging
-// (the @/firebase seam). Every call here is scoped to the
+// (the @/firebase seam). Every call but clearNotificationTray is scoped to the
 // `tc-class-reminder:` id namespace, so FCM notifications and anything else
 // the OS holds are never read, cancelled or re-presented.
 
@@ -96,6 +97,14 @@ export async function scheduleClassReminder(
       channelId: CLASS_REMINDER_CHANNEL_ID,
     },
   })
+}
+
+/**
+ * The ONE call outside our namespace: when the student removes the data of the
+ * phone, alerts already shown name their classes too.
+ */
+export async function clearNotificationTray(): Promise<void> {
+  await dismissAllNotificationsAsync()
 }
 
 /** Create (or re-localize) the Android channel. A no-op elsewhere. */

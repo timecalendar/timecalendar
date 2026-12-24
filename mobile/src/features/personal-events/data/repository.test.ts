@@ -139,11 +139,12 @@ describe("personal-events repository", () => {
     expect(readTasks().tasks).toHaveLength(3)
   })
 
-  it("upsert keeps the padded event and its tasks when the new row fails", async () => {
+  it("upsert keeps the padded event and its tasks when the write fails", async () => {
     seedEvents(" uid-1 ")
     seedTasks(["padded", " uid-1 "])
     database.onExecute = (source) => {
-      if (/^insert/iu.test(source)) throw new Error("disk full")
+      if (/^update "personal_events"/iu.test(source))
+        throw new Error("disk full")
     }
     await expect(upsert(event)).rejects.toThrow("disk full")
     database.onExecute = undefined

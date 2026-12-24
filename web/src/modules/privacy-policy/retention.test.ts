@@ -130,21 +130,13 @@ const PERIODS: Period[] = [
     items: ["deletedItems"],
     amount: 30,
     unit: "day",
-    source: {
-      waitsFor: "T20",
-      decision: D10,
-      written: "| Text of a deleted item | 30 days",
-    },
+    source: { constant: "RETENTION_DELETED_ITEM_TEXTS_DAYS" },
   },
   {
     items: ["acceptedChanges"],
     amount: 180,
     unit: "day",
-    source: {
-      waitsFor: "T20",
-      decision: D10,
-      written: "| Memory of accepted requests | 180 days",
-    },
+    source: { constant: "RETENTION_ACCEPTED_CHANGES_DAYS" },
   },
   {
     items: ["backups"],

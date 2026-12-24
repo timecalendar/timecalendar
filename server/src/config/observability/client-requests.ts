@@ -46,23 +46,17 @@ export const parseClient = (header: string | undefined): Client => {
 const isHealthProbe = (path: string) => /^\/health(?:\/|$)/i.test(path)
 
 /**
- * Counts each request by platform and version, except health probes. Browser
- * preflights carry no client header: mount it after CORS, which answers them.
- *
- * The labels hold no identifier, and their number is bounded even when a caller
- * invents versions. Past MAX_SERIES pairs, a new version counts by release line
- * (`4.0.x`) until the process restarts, so a real phone that calls after such a
- * flood is still counted. There are 100 lines, from `0.0.x` to `9.9.x`, and
- * anything above is `other`: MAX_SERIES + 102 per platform at most.
+ * The version of a client, as a label. It holds no identifier, and the number of
+ * labels is bounded even when a caller invents versions. Past MAX_SERIES pairs,
+ * a new version counts by release line (`4.0.x`) until the process restarts, so
+ * a real phone that calls after such a flood is still counted. There are 100
+ * lines, from `0.0.x` to `9.9.x`, and anything above is `other`: MAX_SERIES +
+ * 102 per platform at most. Call it once for each metric.
  */
-export const countClientRequests = () => {
-  const counter = meter.createCounter("client_requests_total", {
-    description: "Count of HTTP requests by app platform and version",
-    unit: "{requests}",
-  })
+export const boundVersions = () => {
   const knownPairs = new Set<string>()
 
-  const boundedVersion = ({ platform, version }: Client) => {
+  return ({ platform, version }: Client) => {
     if (version === UNKNOWN) return version
     const pair = `${platform} ${version}`
     if (!knownPairs.has(pair)) {
@@ -74,6 +68,18 @@ export const countClientRequests = () => {
     }
     return version
   }
+}
+
+/**
+ * Counts each request by platform and version, except health probes. Browser
+ * preflights carry no client header: mount it after CORS, which answers them.
+ */
+export const countClientRequests = () => {
+  const counter = meter.createCounter("client_requests_total", {
+    description: "Count of HTTP requests by app platform and version",
+    unit: "{requests}",
+  })
+  const boundedVersion = boundVersions()
 
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!isHealthProbe(req.path)) {

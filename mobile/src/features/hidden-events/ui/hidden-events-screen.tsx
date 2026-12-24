@@ -10,6 +10,7 @@ import {
   headerScrollProps,
   ListRow,
   ListSection,
+  ListSectionFooter,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -19,47 +20,65 @@ import {
   UndoBanner,
 } from "@/design"
 import {
-  type CalendarEvent,
   displayEventTitle,
   formatEventDateRange,
   resolveLocale,
   useSyncedEvents,
 } from "@/features/calendar/data"
-import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
+import type { MarkUndo, ShowAgain } from "@/features/class-marks/data"
+import { useHideActions, useMarkBook } from "@/features/hidden-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout } from "@/theme"
 
 import { matchesHiddenQuery, UNDO_TIMEOUT_MS } from "./hidden-events-query"
 
-// Hide-by-name has no per-event surface, so un-hide must be reachable here.
-// Hidden uids that no longer resolve to a synced event are not listed (Flutter
-// parity); the stored set still keeps them for the importer round-trip.
+// A class hidden with its whole subject has no surface of its own, so it is shown again
+// from here. So is a class that the school took away: it hides nothing any more, and is
+// listed as it was when the student hid it.
 //
 // Un-hiding is a swipe (or the iOS long-press menu, or a row accessibility
 // action) and is reversible: a floating glass banner offers Undo for a few
-// seconds, which re-hides exactly what was restored.
+// seconds, which takes back that action and nothing else.
 
-interface UidEntry {
-  uid: string
+interface Row {
+  key: string
+  testID: string
   title: string
-  when: string
+  when?: string | undefined
+  /** What the student shows again with this row. */
+  shows: ShowAgain
 }
 
-/** What one un-hide restored, so Undo can hide it again. */
-interface Restored {
-  names: readonly string[]
-  uids: readonly string[]
+interface Section {
+  id: string
+  title: string
+  rows: Row[]
 }
+
+/** What one un-hide showed again, and what takes it back. */
+interface Restored {
+  count: number
+  edits: MarkUndo
+}
+
+// A saved class does not say it, but a whole day is stored from midnight to midnight.
+const isMidnight = (instant: string | null | undefined) =>
+  /T00:00(?::00(?:\.0+)?)?Z$/u.test(instant ?? "")
+
+const everything = (rows: readonly Row[]): ShowAgain => ({
+  subjects: rows.flatMap(({ shows }) => shows.subjects ?? []),
+  classes: rows.flatMap(({ shows }) => shows.classes ?? []),
+  lost: rows.flatMap(({ shows }) => shows.lost ?? []),
+})
 
 export function HiddenEventsScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const displayZone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
-  const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
-  const { unhideUid, unhideName, hideByUid, hideByName, failed } =
-    useHideActions()
+  const { hiddenSubjects, hiddenClasses, lostHides } = useMarkBook()
+  const { showAgain, undo: takeBack, failed } = useHideActions()
   const syncedEvents = useSyncedEvents()
   const [query, setQuery] = useState("")
   const [restored, setRestored] = useState<Restored | null>(null)
@@ -71,66 +90,112 @@ export function HiddenEventsScreen() {
     return () => clearTimeout(timer)
   }, [restored])
 
-  // Resolve each hidden uid to its current synced event (title + date/time).
-  // Only still-resolving uids are listed (Flutter parity — a uid with no current
-  // event is not shown, though the blob retains it for the importer round-trip).
-  // The date is what tells hidden occurrences of one recurring class apart
-  // (Flutter `eventDateTimeText`, G7-#3); an all-day event shows the date
-  // alone instead of a meaningless midnight range.
-  const describeWhen = (event: CalendarEvent): string =>
+  // The date tells hidden occurrences of one recurring class apart; an all-day event
+  // shows the date alone instead of a meaningless midnight range.
+  const describeWhen = (startsAt: Date, endsAt: Date, allDay: boolean) =>
     formatEventDateRange(
-      event.startsAt,
-      event.endsAt,
+      startsAt,
+      endsAt,
       locale,
-      event.allDay,
+      allDay,
       displayZone,
       uses24HourClock,
     )
+  const titleOf = (title: string | null | undefined) =>
+    displayEventTitle(title?.trim() || undefined, t("calendar.event.noTitle"))
 
-  const uidEntries: UidEntry[] = uidHiddenEvents.flatMap((uid) => {
-    const event = syncedEvents.find((candidate) => candidate.id === uid)
+  const eventsById = new Map(syncedEvents.map((event) => [event.id, event]))
+  const classRows = hiddenClasses.flatMap((hidden): Row[] => {
+    const uid = hidden.uid.trim()
+    const event = eventsById.get(uid)
     if (event === undefined) return []
     return [
       {
-        uid,
-        title: displayEventTitle(event.title, t("calendar.event.noTitle")),
-        when: describeWhen(event),
+        key: uid,
+        testID: `hidden-events-uid-${uid}`,
+        title: titleOf(event.title),
+        when: describeWhen(event.startsAt, event.endsAt, event.allDay),
+        shows: { classes: [uid] },
       },
     ]
   })
+  const lostRows = lostHides.flatMap(({ key, savedClass }): Row[] => {
+    if (savedClass === null) return []
+    const startsAt = new Date(savedClass.start ?? "")
+    const endsAt = new Date(savedClass.end ?? "")
+    const isDated = ![startsAt, endsAt].some((date) => isNaN(date.getTime()))
+    return [
+      {
+        key,
+        testID: `hidden-events-lost-${savedClass.uid ?? key}`,
+        title: titleOf(savedClass.title),
+        when: isDated
+          ? describeWhen(
+              startsAt,
+              endsAt,
+              isMidnight(savedClass.start) && isMidnight(savedClass.end),
+            )
+          : undefined,
+        shows: { lost: [key] },
+      },
+    ]
+  })
+  // Only an id is known of these: one row says how many there are.
+  const nameless = lostHides.filter(({ savedClass }) => savedClass === null)
+  if (nameless.length > 0)
+    lostRows.push({
+      key: "nameless",
+      testID: "hidden-events-lost-nameless",
+      title: t("hiddenEvents.nameless", { count: nameless.length }),
+      shows: { lost: nameless.map(({ key }) => key) },
+    })
 
-  const isEmpty = namedHiddenEvents.length === 0 && uidEntries.length === 0
+  const sections: Section[] = [
+    {
+      id: "name",
+      title: t("hiddenEvents.namedSection"),
+      rows: hiddenSubjects.map(({ key, title }) => ({
+        key,
+        testID: `hidden-events-name-${title}`,
+        title,
+        shows: { subjects: [key] },
+      })),
+    },
+    { id: "uid", title: t("hiddenEvents.uidSection"), rows: classRows },
+    { id: "lost", title: t("hiddenEvents.lostSection"), rows: lostRows },
+  ]
+  const allRows = sections.flatMap(({ rows }) => rows)
+
+  const isEmpty = allRows.length === 0
   // With nothing hidden the SearchBar unmounts, and its field comes back empty
   // and closed when a row reappears (an Undo after "Un-hide all"): drop the
   // query with it, or the list would still be filtered by text no one sees.
   if (isEmpty && query !== "") setQuery("")
-  const visibleNames = namedHiddenEvents.filter((name) =>
-    matchesHiddenQuery([name], query),
-  )
-  const visibleUids = uidEntries.filter((entry) =>
-    matchesHiddenQuery([entry.title, entry.when], query),
-  )
-  const noResults =
-    !isEmpty && visibleNames.length === 0 && visibleUids.length === 0
+  const visibleSections = sections
+    .map((section) => ({
+      ...section,
+      rows: section.rows.filter(({ title, when }) =>
+        matchesHiddenQuery(when === undefined ? [title] : [title, when], query),
+      ),
+    }))
+    .filter(({ rows }) => rows.length > 0)
+  const noResults = !isEmpty && visibleSections.length === 0
 
-  const restore = (names: readonly string[], uids: readonly string[]) => {
-    const ok = [
-      ...names.map((name) => unhideName(name)),
-      ...uids.map((uid) => unhideUid(uid)),
-    ].every(Boolean)
-    if (!ok) {
+  const restore = (rows: readonly Row[]) => {
+    const what = everything(rows)
+    const edits = showAgain(what)
+    if (edits === undefined) {
       haptics.error()
       return
     }
     haptics.success()
-    setRestored({ names, uids })
+    setRestored({ count: Object.values(what).flat().length, edits })
   }
 
   const undo = () => {
     if (restored === null) return
     haptics.selection()
-    for (const name of restored.names) hideByName(name)
-    for (const uid of restored.uids) hideByUid(uid)
+    takeBack(restored.edits)
     setRestored(null)
   }
 
@@ -142,19 +207,12 @@ export function HiddenEventsScreen() {
         { text: t("common.cancel"), style: "cancel" },
         {
           text: t("hiddenEvents.unhideAll.confirm"),
-          onPress: () =>
-            restore(
-              namedHiddenEvents,
-              uidEntries.map((entry) => entry.uid),
-            ),
+          onPress: () => restore(allRows),
         },
       ],
       Platform.OS === "android" ? { cancelable: true } : undefined,
     )
   }
-
-  const restoredCount =
-    restored === null ? 0 : restored.names.length + restored.uids.length
 
   return (
     <>
@@ -236,47 +294,36 @@ export function HiddenEventsScreen() {
                 />
               ) : (
                 <>
-                  {visibleNames.length > 0 && (
+                  {visibleSections.map(({ id, title, rows }) => (
                     <ListSection
-                      title={t("hiddenEvents.namedSection")}
-                      testID="hidden-events-name-section"
+                      key={id}
+                      title={title}
+                      testID={`hidden-events-${id}-section`}
                     >
-                      {visibleNames.map((name) => (
+                      {rows.map((row) => (
                         <HiddenRow
-                          key={`name-${name}`}
-                          testID={`hidden-events-name-${name}`}
-                          title={name}
-                          onUnhide={() => restore([name], [])}
+                          key={row.key}
+                          testID={row.testID}
+                          title={row.title}
+                          subtitle={row.when}
+                          onUnhide={() => restore([row])}
                         />
                       ))}
                     </ListSection>
-                  )}
-
-                  {visibleUids.length > 0 && (
-                    <ListSection
-                      title={t("hiddenEvents.uidSection")}
-                      testID="hidden-events-uid-section"
-                    >
-                      {visibleUids.map((entry) => (
-                        <HiddenRow
-                          key={`uid-${entry.uid}`}
-                          testID={`hidden-events-uid-${entry.uid}`}
-                          title={entry.title}
-                          subtitle={entry.when}
-                          onUnhide={() => restore([], [entry.uid])}
-                        />
-                      ))}
-                    </ListSection>
-                  )}
+                  ))}
+                  <ListSectionFooter
+                    text={t("hiddenEvents.alertsNote")}
+                    testID="hidden-events-alerts-note"
+                  />
                 </>
               )}
             </ScrollView>
             {restored === null ? null : (
               <UndoBanner
                 // A new restore re-mounts the banner so it is announced again.
-                key={`${restored.names.join("|")}#${restored.uids.join("|")}`}
+                key={JSON.stringify(restored.edits)}
                 message={t("hiddenEvents.undo.message", {
-                  count: restoredCount,
+                  count: restored.count,
                 })}
                 action={{ label: t("hiddenEvents.undo.action"), onPress: undo }}
                 testID="hidden-events-undo"

@@ -4,12 +4,12 @@ import { act, renderHook } from "@testing-library/react-native"
 
 import { calendarEvents, checklistItems, db, eq, userCalendars } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
+import { hideClass } from "@/features/class-marks/data"
 import {
   addTask,
   saveTaskOwnersAtStart,
   useChecklist,
 } from "@/features/event-checklists/data"
-import { remove, setString, STORAGE_KEYS } from "@/storage"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -55,7 +55,6 @@ beforeAll(async () => {
 
 beforeEach(() => {
   clearAppDatabase(database)
-  remove(STORAGE_KEYS.hiddenEvents)
 })
 
 const START = "2026-12-15T08:00:00.000Z"
@@ -110,10 +109,7 @@ it("reaches every task of the database, whatever its owner", async () => {
     classOf("off", "cal-off"),
     classOf("old-calendar", "cal-gone"),
   ])
-  setString(
-    STORAGE_KEYS.hiddenEvents,
-    JSON.stringify({ uidHiddenEvents: ["hidden"], namedHiddenEvents: [] }),
-  )
+  hideClass("hidden")
 
   for (const uid of [
     "C-1",

@@ -7,6 +7,7 @@ import {
   lt,
   or,
   personalEvents,
+  readRecord,
   writeStudentEdits,
 } from "@/db"
 
@@ -44,25 +45,31 @@ export async function getById(uid: string): Promise<PersonalEvent | undefined> {
   return row ? rowToEvent(row) : undefined
 }
 
-// Upsert by uid — mirrors the Flutter `put` (one write path for create + edit).
-// The uid is stored trimmed; saving a legacy whitespace-padded event replaces
-// its padded row instead of leaving a duplicate beside the trimmed one. Its tasks
-// follow it as they are: every reader trims their padded id.
+// One write path for create and edit. An event of the old app stored with a padded uid
+// becomes one trimmed row, with its tasks, and an exam mark stays: this form does not
+// have it.
 export async function upsert(event: PersonalEvent): Promise<void> {
   const uid = event.uid.trim()
   if (uid.length === 0) throw new TypeError("Personal event uid is empty")
-  const row = eventToRow({ ...event, uid })
-  const legacyUids = (await db.select().from(personalEvents))
-    .map((candidate) => candidate.uid)
-    .filter((stored) => stored !== uid && stored.trim() === uid)
-  db.transaction((tx) => {
-    for (const stored of legacyUids)
-      tx.delete(personalEvents).where(eq(personalEvents.uid, stored)).run()
-    tx.insert(personalEvents)
-      .values(row)
-      .onConflictDoUpdate({ target: personalEvents.uid, set: row })
-      .run()
-  })
+  const { title, color, startsAt, endsAt, exportedAt, location, description } =
+    eventToRow({ ...event, uid })
+  // An empty field says "emptied" on an event that exists, and nothing on a new one.
+  const isNew = readRecord("personalEvent", uid) === undefined
+  writeStudentEdits([
+    {
+      do: "create",
+      kind: "personalEvent",
+      record: uid,
+      fields: {
+        title,
+        color,
+        time: { startsAt, endsAt },
+        ...(location || !isNew ? { location: location ?? null } : {}),
+        ...(description || !isNew ? { description: description ?? null } : {}),
+      },
+      details: { exportedAt },
+    },
+  ])
 }
 
 // A personal event's uid never comes back once deleted (unlike a synced uid a

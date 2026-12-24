@@ -1,0 +1,166 @@
+import { act, render } from "@testing-library/react-native"
+import type { SyncClient } from "@timecalendar/client-core/sync"
+import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
+import { router } from "expo-router"
+import { useEffect } from "react"
+import { Text } from "react-native"
+
+import { remove, STORAGE_KEYS } from "@/storage"
+import {
+  answerNext,
+  asked,
+  fetchMock,
+  resetLoginServer,
+} from "@/test-support/login-server"
+import { createTestQueryClient } from "@/test-support/query-client"
+
+import { AccountConnection } from "./account-connection"
+import { useAccount } from "./account-context"
+import { getJoining } from "./joining"
+import { useAccountServer, useSessionEndings } from "./leaving"
+import { phoneSession, signIn } from "./session"
+import { eraseIdentity } from "./session/identity"
+
+jest.mock(
+  "expo-secure-store",
+  () =>
+    jest.requireActual<typeof import("@/test-support/login-server")>(
+      "@/test-support/login-server",
+    ).secureStoreMock,
+)
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: {},
+  SchedulableTriggerInputTypes: {},
+}))
+jest.mock("./configuration", () => ({ useConfigurationRefresh: jest.fn() }))
+jest.mock("./session/ending", () => ({
+  explainEnding: (client: { sessionEnded: () => Promise<void> }) => {
+    void client.sessionEnded()
+    return () => {}
+  },
+}))
+
+const SESSION = {
+  issuer: "http://localhost:37293/realms/timecalendar",
+  clientId: "timecalendar-mobile",
+  refreshToken: "refresh-1",
+}
+const TOKENS = {
+  accessToken: "access-1",
+  refreshToken: "refresh-1",
+  idToken: null,
+  expiresIn: 300,
+}
+
+let client: SyncClient
+let server: ReturnType<typeof useAccountServer>
+
+function Shown() {
+  const { state, identity, ...account } = useAccount()
+  const accountServer = useAccountServer()
+  useSessionEndings()
+  useEffect(() => {
+    client = account.client
+    server = accountServer
+  }, [account.client, accountServer])
+  return <Text>{`${state.status} ${identity?.method}`}</Text>
+}
+
+const show = () =>
+  render(
+    <AccountConnection>
+      <Shown />
+    </AccountConnection>,
+    { wrapper: createTestQueryClient().wrapper },
+  )
+
+beforeEach(async () => {
+  resetLoginServer()
+  eraseIdentity()
+  await phoneSession.forget()
+  jest.restoreAllMocks()
+  jest.spyOn(globalThis, "fetch").mockImplementation(fetchMock)
+  jest.mocked(router.push).mockClear()
+})
+
+it("follows the session of the phone", async () => {
+  const view = await show()
+  expect(view.getByText("signedOut undefined")).toBeOnTheScreen()
+
+  await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
+  // Until T55 nothing is uploaded, and the screen does not say otherwise.
+  expect(view.getByText("paused google")).toBeOnTheScreen()
+
+  await act(() => phoneSession.forget())
+  expect(view.getByText("signedOut undefined")).toBeOnTheScreen()
+  expect(router.push).not.toHaveBeenCalled()
+})
+
+it("is signed out again after [Cancel] at the question of joining", async () => {
+  const view = await show()
+  await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
+  answerNext({ status: 200, body: "" })
+  await act(async () => {
+    const joining = getJoining(client)
+    joining.begin(IDENTITIES.google)
+    joining.leave()
+  })
+  expect(view.getByText("signedOut undefined")).toBeOnTheScreen()
+  expect(await phoneSession.read()).toBeNull()
+  // The login server is told, so the session does not stay open for a year.
+  expect(asked).toEqual([
+    {
+      url: `${SESSION.issuer}/protocol/openid-connect/revoke`,
+      form: {
+        client_id: SESSION.clientId,
+        token: "refresh-1",
+        token_type_hint: "refresh_token",
+      },
+    },
+  ])
+})
+
+it("forgets the session of an account that was deleted, and still says so", async () => {
+  const view = await show()
+  await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
+  await act(() => client.accountDeleted())
+  expect(view.getByText("accountDeleted undefined")).toBeOnTheScreen()
+  expect(await phoneSession.read()).toBeNull()
+})
+
+it("gives the deletion Apple's page", async () => {
+  const confirm = jest
+    .spyOn(signIn, "confirmWithApple")
+    .mockResolvedValue({ status: "refused" })
+  await show()
+  expect(await server.confirmWithApple()).toEqual({ status: "refused" })
+  expect(confirm).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ["the first launch", true, { firstLaunch: "1" }],
+  ["any other time", false, null],
+])(
+  "opens the question of joining after a sign-in, at %s",
+  async (_n, first, params) => {
+    if (first) remove(STORAGE_KEYS.firstLaunchOnboardingHandled)
+    else
+      jest
+        .requireActual<typeof import("@/features/onboarding/store")>(
+          "@/features/onboarding/store",
+        )
+        .markFirstLaunchOnboardingHandled()
+    const status = jest
+      .spyOn(signIn, "getStatus")
+      .mockReturnValue({ method: null, result: "signedIn" })
+    const clear = jest.spyOn(signIn, "clearResult")
+    await show()
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith(
+      params ? { pathname: "/account/joining", params } : "/account/joining",
+    )
+    status.mockRestore()
+  },
+)

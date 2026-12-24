@@ -1,8 +1,10 @@
-import { accountRoute } from "./account-route"
+import { useAccount } from "@/features/account/data"
 
-// T29. Keep or remove the data, and what is not in the account yet.
+import { accountRoute } from "./account-route"
+import { SignOutContent } from "./leaving/sign-out-content"
+
 function SignOutSheetContent() {
-  return null
+  return <SignOutContent client={useAccount().client} />
 }
 
 export const SignOutSheet = accountRoute(SignOutSheetContent)

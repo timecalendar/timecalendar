@@ -1,0 +1,291 @@
+import { randomUUID } from "node:crypto"
+import { Injectable } from "@nestjs/common"
+import type { FullDownloadReason } from "config/observability/account-metrics"
+import { AccountException } from "modules/account/errors/account.exception"
+import type { Login } from "modules/account/login-lock"
+import { Account } from "modules/account/models/account.entity"
+import {
+  type AppliedChange,
+  ChangeApplier,
+  type OpenKind,
+} from "modules/sync/engine/change-applier"
+import {
+  type ReadRequest,
+  readRequest,
+  type SyncChange,
+  type UnreadableChange,
+} from "modules/sync/engine/read-request"
+import { withoutContent } from "modules/sync/engine/sync-database-error"
+import type { SyncItem } from "modules/sync/engine/sync-item"
+import { describeWith, SyncPage } from "modules/sync/engine/sync-page"
+import { SyncRepository } from "modules/sync/repositories/sync.repository"
+import { SyncWork } from "modules/sync/engine/sync-work"
+import { SYNC_RULES } from "modules/sync/kinds/sync-rules"
+import type { SyncAnswer } from "modules/sync/models/sync-message.model"
+import { SyncMetrics } from "modules/sync/report/sync-metrics.service"
+import type { EntityManager } from "typeorm"
+
+interface Done {
+  answer: SyncAnswer
+  fullDownload?: FullDownloadReason
+}
+
+/**
+ * One sync, in the eight steps of docs/projects/cloud-sync/design.md. Nothing
+ * else writes `sync_record` and `sync_accepted`, except the daily cleanup.
+ */
+@Injectable()
+export class SyncService {
+  constructor(
+    private readonly store: SyncRepository,
+    private readonly metrics: SyncMetrics,
+  ) {}
+
+  /**
+   * Answers one request of this person. The account is read here, and again
+   * under its lock: the one a guard read before may be gone. The body is what a
+   * device sent. A test may call this without a server, with a clock of its own.
+   */
+  async sync(
+    person: Login,
+    body: unknown,
+    now = new Date(),
+  ): Promise<SyncAnswer> {
+    const request = readRequest(body)
+    try {
+      const { answer, fullDownload } =
+        (await this.answerWithoutLock(person, request, now)) ??
+        (await this.store.inTransaction((manager) =>
+          this.answerLocked(manager, person, request, now),
+        ))
+      this.metrics.record(request, answer, fullDownload)
+      return answer
+    } catch (error) {
+      throw withoutContent(error)
+    }
+  }
+
+  /** Null when something may have to be read or written under the lock. */
+  private async answerWithoutLock(
+    person: Login,
+    request: ReadRequest,
+    now: Date,
+  ): Promise<Done | null> {
+    const { manager } = this.store
+    const found = await this.store.findAccount(manager, person)
+    const account = await this.checkAccount(manager, person, request, found)
+    if (isOfAnotherEpoch(request, account))
+      return { answer: restart(account), fullDownload: "other_epoch" }
+    const { changes, position } = request
+    if (changes.length > 0 || position !== account.version) return null
+
+    await this.store.markUsed(manager, account, now)
+    const page = new SyncPage(
+      account.epoch,
+      restoresFor(request, account),
+      none,
+    )
+    return { answer: page.answer({ position, count: account.liveRecords }) }
+  }
+
+  /** The account of the token, when this request may use it. */
+  private async checkAccount(
+    manager: EntityManager,
+    person: Login,
+    request: ReadRequest,
+    account: Account | null,
+  ): Promise<Account> {
+    if (!account) {
+      const isDeleted = await this.store.wasDeleted(manager, person)
+      throw new AccountException(
+        isDeleted ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
+      )
+    }
+    if (account.id !== request.account)
+      throw new AccountException("OTHER_ACCOUNT")
+    if (account.blockedAt) throw new AccountException("SYNC_PAUSED")
+    return account
+  }
+
+  /** Everything may have changed while waiting for the lock: it checks again. */
+  private async answerLocked(
+    manager: EntityManager,
+    person: Login,
+    request: ReadRequest,
+    now: Date,
+  ): Promise<Done> {
+    const locked = await this.store.lockAccount(manager, request.account)
+    const account = await this.checkAccount(manager, person, request, locked)
+    if (isOfAnotherEpoch(request, account))
+      return { answer: restart(account), fullDownload: "other_epoch" }
+    if (request.position > account.version)
+      return {
+        answer: await this.startNewEpoch(manager, account),
+        fullDownload: "position_ahead",
+      }
+
+    await this.store.markUsed(manager, account, now)
+    const isFromStart = request.position === 0 && account.version > 0
+    const work = new SyncWork(manager, this.store, account, now)
+    return {
+      answer: await this.applyChanges(work, account, request),
+      ...(isFromStart && { fullDownload: "from_start" }),
+    }
+  }
+
+  /** The database was restored, and nobody told the accounts (D11). */
+  private async startNewEpoch(manager: EntityManager, account: Account) {
+    const { id, epoch, version, restores } = account
+    const changed = {
+      epoch: randomUUID(),
+      restores: [...restores, { epoch, position: version }],
+    }
+    await manager.update(Account, { id }, changed)
+    return restart({ ...account, ...changed })
+  }
+
+  private async applyChanges(
+    work: SyncWork,
+    account: Account,
+    request: ReadRequest,
+  ): Promise<SyncAnswer> {
+    const { changes, position, sentAt } = request
+    const kinds = await openKinds(work, changes.filter(isReadable))
+    const page = new SyncPage(
+      account.epoch,
+      restoresFor(request, account),
+      describeWith(kinds),
+    )
+
+    let last = position
+    for await (const item of this.store.itemsAbove(
+      work.manager,
+      work.accountId,
+      position,
+    )) {
+      // Not the last page: the changes wait for it on the device.
+      if (!page.tryAdd(item))
+        return page.answer({ position: last, count: null })
+      work.remember([item])
+      last = item.version
+    }
+
+    const applier = new ChangeApplier(work, kinds, sentAt)
+    for (const change of changes) {
+      const { result, shown } = isReadable(change)
+        ? applier.apply(change)
+        : refuseUnreadable(change, kinds)
+      const items = [
+        ...work.changed,
+        ...shown
+          .map(({ kind, recordId }) => work.find(kind, recordId))
+          .filter((item): item is SyncItem => item !== null),
+      ]
+      if (page.tryAddAll(items, result)) {
+        work.keep()
+        continue
+      }
+      // The page is full. This change is left for the next request, unless it
+      // is alone: then it fills more than one page by itself.
+      if (page.isEmpty) {
+        work.keep()
+        const position = page.addWhatFits(items, result)
+        await this.save(work, kinds)
+        return page.answer({ position, count: null })
+      }
+      await this.save(work, kinds)
+      return page.answer({
+        position: work.kept.counters.version,
+        count: null,
+      })
+    }
+
+    await this.save(work, kinds)
+    const { version, liveRecords } = work.kept.counters
+    return page.answer({ position: version, count: liveRecords })
+  }
+
+  private async save(work: SyncWork, kinds: ReadonlyMap<string, OpenKind>) {
+    const { manager, accountId, now } = work
+    const { items, accepted, counters } = work.kept
+    await this.store.saveAccepted(manager, accountId, accepted, now)
+    if (items.length === 0) return
+    await this.store.saveItems(manager, accountId, items)
+    for (const [kind, { actions }] of kinds)
+      await actions.save?.(items.filter((item) => item.kind === kind))
+    await manager.update(Account, { id: accountId }, counters)
+  }
+}
+
+const none = () => ({})
+
+const isReadable = (
+  change: SyncChange | UnreadableChange,
+): change is SyncChange => change.isReadable
+
+const isOfAnotherEpoch = ({ epoch }: ReadRequest, account: Account) =>
+  epoch !== null && epoch !== account.epoch
+
+const restoresFor = ({ position }: ReadRequest, account: Account) =>
+  position === 0 ? account.restores : null
+
+const restart = ({
+  epoch,
+  restores,
+}: Pick<Account, "epoch" | "restores">): SyncAnswer => ({
+  epoch,
+  restart: true,
+  restores,
+  results: [],
+  records: [],
+  position: 0,
+  more: false,
+  count: null,
+})
+
+const refuseUnreadable = (
+  { id, kind }: UnreadableChange,
+  kinds: ReadonlyMap<string, OpenKind>,
+): AppliedChange => ({
+  result: {
+    id,
+    status: "refused",
+    refused: [
+      {
+        field: null,
+        reason: kind === null || kinds.has(kind) ? "invalid" : "unknown_kind",
+      },
+    ],
+  },
+  shown: [],
+})
+
+/** Loads what the changes name, then what each kind needs for them. */
+const openKinds = async (
+  work: SyncWork,
+  changes: readonly SyncChange[],
+): Promise<Map<string, OpenKind>> => {
+  await work.loadAccepted(
+    changes.flatMap(({ id, replaces }) => [id, ...replaces]),
+  )
+  await work.load(
+    changes.map(({ kind, record }) => ({ kind, recordId: record })),
+  )
+  // A merged item is shown with the one that stays.
+  await work.load(
+    changes.flatMap(({ id, kind, record }) =>
+      [work.findAccepted(id)?.result.into, work.find(kind, record)?.mergedInto]
+        .filter((into) => typeof into === "string")
+        .map((recordId) => ({ kind, recordId })),
+    ),
+  )
+  const kinds = new Map<string, OpenKind>()
+  for (const [name, rules] of SYNC_RULES) {
+    const ofKind = changes.filter(({ kind }) => kind === name)
+    kinds.set(name, {
+      rules,
+      actions: (await rules.open?.(work, ofKind)) ?? {},
+    })
+  }
+  return kinds
+}
