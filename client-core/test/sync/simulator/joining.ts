@@ -211,17 +211,20 @@ export function checkOffers(
         restored: `${kind}/${getRestoredId({ kind, record })}`,
         text: encode(fields),
       }))
-  const now = new Map(list(after.offers).map((one) => [one.key, one]))
+  // A task may be in a line that is closed, and in the offer of its event too.
+  const now = list(after.offers)
   // A live item has an offer of its own when the account deleted it.
   const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
   for (const { key, restored, text } of earlier) {
-    const found = now.get(key)
+    const found = now.filter((one) => one.key === key)
     if (!areKept) {
-      if (found) fail(`${key} is still offered to somebody who did not add it`)
+      if (found.length > 0)
+        fail(`${key} is still offered to somebody who did not add it`)
       continue
     }
     if (account.has(key) || account.has(restored)) continue
-    if (found?.text !== text) fail(`${key} is no longer offered`)
+    if (!found.some((one) => one.text === text))
+      fail(`${key} is no longer offered`)
   }
   const closed = (offers: readonly OfferedText[]) =>
     new Map(offers.map((one) => [`${one.kind}/${one.record}`, one.closed]))
