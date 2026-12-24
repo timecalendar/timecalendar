@@ -3,6 +3,7 @@ import { tmpdir } from "os"
 import { join } from "path"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import request from "lib/supertest"
+import { INITIAL_EXPORT_GUIDE_VERSION } from "modules/export-guide/data/initial-export-guide-catalogue"
 import {
   EXPORT_GUIDE_CATALOGUE_DIRECTORY,
   ExportGuideCatalogueStore,
@@ -39,7 +40,7 @@ describe("SchoolController", () => {
   describe("GET /schools", () => {
     it("serves schools after bootstrapping a fresh packaged catalogue", async () => {
       expect(app.get(ExportGuideCatalogueStore).capture().activeVersion).toBe(
-        "2026-09-07.1",
+        INITIAL_EXPORT_GUIDE_VERSION,
       )
       await schoolFactory().create()
       const { body } = await request(app).get("/schools").expect(200)
