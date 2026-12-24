@@ -73,10 +73,10 @@ export const EmptyEnglishDark: Story = {
 }
 
 export const ShowAgain: Story = {
-  play: showAll(/^Afficher /, "Aucun événement masqué"),
+  play: showAll(/^(Afficher|Ne plus masquer) /, "Aucun événement masqué"),
 }
 
 export const ShowAgainEnglish: Story = {
   decorators: [inEnglish],
-  play: showAll(/^Show /, "No hidden events"),
+  play: showAll(/^(Show|Stop hiding) /, "No hidden events"),
 }

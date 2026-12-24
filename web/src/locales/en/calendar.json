@@ -197,12 +197,15 @@
     "sessions": "{count, plural, =0 {No session in the calendars shown} one {# session} other {# sessions}}",
     "show": "Show",
     "showLabel": "Show {title}, {detail}",
+    "forget": "Stop hiding",
+    "forgetLabel": "Stop hiding {title}, {detail}",
     "empty": "No hidden events",
     "emptyHint": "Hide an event from its details to keep it off your calendar.",
     "toast": {
       "hidden": "Event hidden",
       "allHidden": "Every event with this name is hidden",
       "shown": "Shown again",
+      "forgotten": "Will no longer be hidden",
       "undo": "Undo"
     }
   },

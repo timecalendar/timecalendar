@@ -197,12 +197,15 @@
     "sessions": "{count, plural, =0 {Aucune séance dans les calendriers affichés} one {# séance} other {# séances}}",
     "show": "Afficher",
     "showLabel": "Afficher {title}, {detail}",
+    "forget": "Ne plus masquer",
+    "forgetLabel": "Ne plus masquer {title}, {detail}",
     "empty": "Aucun événement masqué",
     "emptyHint": "Masquez un événement depuis ses détails pour le retirer de votre calendrier.",
     "toast": {
       "hidden": "Événement masqué",
       "allHidden": "Tous les événements qui portent ce nom sont masqués",
       "shown": "De nouveau affiché",
+      "forgotten": "Ne sera plus masqué",
       "undo": "Annuler"
     }
   },

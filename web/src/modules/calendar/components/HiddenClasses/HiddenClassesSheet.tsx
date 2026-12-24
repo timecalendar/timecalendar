@@ -27,12 +27,15 @@ export function HiddenClassesSheet({
   const savedMessage = useSavedMessage()
   const listRef = useRef<HTMLDivElement>(null)
 
-  const show = async (edit: Promise<SavedEdit<unknown> | null>) => {
+  const show = async (
+    edit: Promise<SavedEdit<unknown> | null>,
+    message = t("hiddenClasses.toast.shown"),
+  ) => {
     const saved = await edit
     if (!saved) return
     // The button that had the focus goes away with its row.
     listRef.current?.focus()
-    toast(savedMessage(t("hiddenClasses.toast.shown")), {
+    toast(savedMessage(message), {
       action: {
         label: t("hiddenClasses.toast.undo"),
         onClick: () => void saved.undo(),
@@ -100,7 +103,13 @@ export function HiddenClassesSheet({
                 key={`${copy.uid} ${copy.titleKey} ${copy.start}`}
                 title={copy.title.trim()}
                 detail={formatClassDate(copy)}
-                onShow={() => void show(workspaceActions.showClass(copy))}
+                isGone
+                onShow={() =>
+                  void show(
+                    workspaceActions.showClass(copy),
+                    t("hiddenClasses.toast.forgotten"),
+                  )
+                }
               />
             ))}
           </HiddenSectionUI>

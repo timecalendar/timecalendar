@@ -10,6 +10,8 @@ export type HiddenRowUIProps = {
   detail: string
   /** An opaque `#RRGGBB` hex; none for a class no longer in the timetable. */
   color?: string
+  /** No longer in the timetable: showing it changes nothing for now. */
+  isGone?: boolean
   onShow: () => void
 }
 
@@ -18,6 +20,7 @@ export function HiddenRowUI({
   title,
   detail,
   color,
+  isGone = false,
   onShow,
 }: HiddenRowUIProps) {
   const { t } = useTranslation("calendar")
@@ -72,11 +75,15 @@ export function HiddenRowUI({
       <AppButton
         size="small"
         variant="text"
-        aria-label={t("hiddenClasses.showLabel", { title, detail })}
+        aria-label={
+          isGone
+            ? t("hiddenClasses.forgetLabel", { title, detail })
+            : t("hiddenClasses.showLabel", { title, detail })
+        }
         onClick={onShow}
         sx={{ flexShrink: 0 }}
       >
-        {t("hiddenClasses.show")}
+        {isGone ? t("hiddenClasses.forget") : t("hiddenClasses.show")}
       </AppButton>
     </Box>
   )

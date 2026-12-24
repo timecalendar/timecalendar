@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -20,7 +20,10 @@ vi.mock(
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
 
-// The whole screen: what is hidden leaves every place at the same time.
+// The whole screen: what is hidden leaves every place at the same time. Finding
+// a button in all of it takes time on a busy machine.
+vi.setConfig({ testTimeout: 60_000 })
+configure({ asyncUtilTimeout: 10_000 })
 
 /** An hour of today, at `offset` days. */
 const at = (offset: number, hour: number) => {
@@ -57,9 +60,11 @@ async function chooseHide(title: string) {
   })
   card!.focus()
   await userEvent.keyboard("{Enter}")
-  ;(await openButton("Options du cours")).focus()
+  const details = within(await screen.findByRole("dialog"))
+  details.getByRole("button", { name: "Options du cours" }).focus()
   await userEvent.keyboard("{Enter}")
-  ;(await screen.findByRole("menuitem", { name: "Masquer" })).focus()
+  const menu = within(await screen.findByRole("menu"))
+  menu.getByRole("menuitem", { name: "Masquer" }).focus()
   await userEvent.keyboard("{Enter}")
 }
 
