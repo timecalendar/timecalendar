@@ -1,0 +1,77 @@
+== first_launch
+    OK  no request to the login server at the first launch
+    OK  none either on the account screen
+    after the tap: ['GET /realms/timecalendar/.well-known/openid-configuration up', 'GET /realms/timecalendar/protocol/openid-connect/auth up', 'GET /resources/htw15/common/keycloak/vendor/patternfly-v5/patternfly.min.css up']
+    OK  the record works
+    61 s
+== email
+    You are signed in with an email address: alice@example.test
+    OK  the account is shown: email
+    You are signed in with an email address: alice@example.test
+    OK  the account is shown: alice@example.test
+    OK  still signed in after a restart
+    75 s
+== next_student
+    OK  the next sign-in shows the page again: nobody is signed in in the browser
+    41 s
+== google
+    You are signed in with Google: alice@example.test
+    OK  the account is shown: Google
+    47 s
+== apple
+    You are signed in with Apple: alice@example.test
+    OK  the account is shown: Apple
+    47 s
+== cancel
+    OK  back says nothing, and the buttons are there again
+    51 s
+== closed_browser
+    OK  a closed page says nothing
+    OK  the buttons are there again
+    19 s
+== no_network
+    OK  no network has its sentence
+    54 s
+== killed
+    OK  Android stopped the app behind the page
+    You are signed in with an email address: alice@example.test
+    OK  the account is shown: email
+    OK  a new process ended the sign-in
+    61 s
+== repeated_return
+    OK  a made-up return does not stop the app
+    You are signed in with an email address: alice@example.test
+    OK  the account is shown: email
+    OK  and changes nothing for the student who is signed in
+    6 s
+== signed_in_offline_server
+    You are signed in with an email address: alice@example.test
+    OK  the account is shown: email
+    OK  login server down: still signed in after a restart
+    18 s
+== apple_confirms
+    You are signed in with Apple: alice@example.test
+    OK  the account is shown: Apple
+    OK  the session of the confirmation is still open for our server
+    You are signed in with Apple: alice@example.test
+    OK  the account is shown: Apple
+    OK  the confirmation does not touch the session of the phone
+    revoke requests: 1
+    OK  back in the app, that session is ended on the login server
+    77 s
+== sign_out
+    OK  sign-out ends the session on the login server
+    OK  signed out after a restart too
+    28 s
+== unreachable
+    OK  login server down: the app starts and never asks it
+    OK  unreachable: a sentence, no page
+    56 s
+== french_dark
+    52 s
+== wrong_clock
+    clock of the phone: Sun Dec 27 15:48:57 UTC 2026
+    OK  the wrong clock has its sentence
+    51 s
+== logs of the phone: 2400 lines, 0 with a token or a code
+FAILED: nothing
