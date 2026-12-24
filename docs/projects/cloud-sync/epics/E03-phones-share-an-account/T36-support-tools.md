@@ -30,7 +30,7 @@ From an email address or a support code, the operator sees the state of an accou
 ## Acceptance and verification
 
 - A test of each command. The marked text test covers their output.
-- The scripts of the workflows are tested on the pull request. GitHub starts a new workflow by hand only once it is on the default branch, so each one runs once on preprod after the merge, and the links are added to the pull request.
+- The scripts of the workflows are tested on the pull request. GitHub starts a new workflow by hand only once it is on the default branch, so the setup thread runs each one once on preprod after the merge and adds the links to the pull request. The ticket does not wait for these runs.
 
 ## Product QA
 
