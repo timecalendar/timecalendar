@@ -30,6 +30,7 @@ import {
   setLegacyTokenCleanupDone,
   setPendingNativeTokenDelete,
 } from "./prefs"
+import { endRegistration, hasRegistrationToEnd } from "./registration-to-end"
 import {
   putNotificationSubscription,
   unsubscribeNotificationSubscription,
@@ -53,6 +54,8 @@ export const notificationSyncRuntime: NotificationSyncRuntime =
     disableMessaging: disableFcmAndDeleteToken,
     isPendingNativeDelete: isPendingNativeTokenDelete,
     setPendingNativeDelete: setPendingNativeTokenDelete,
+    hasRegistrationToEnd,
+    endRegistration,
     isLegacyCleanupDone: isLegacyTokenCleanupDone,
     markLegacyCleanupDone: setLegacyTokenCleanupDone,
     recordError: recordUnknownError,

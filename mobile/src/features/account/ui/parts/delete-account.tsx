@@ -1,8 +1,10 @@
-import { accountPart, SIGNED_IN } from "@/features/account/ui/account-part"
+import { router } from "expo-router"
 
-// T29. Opens the sheet `/account/delete`. Works when sync is paused.
+import { accountPart, SIGNED_IN } from "@/features/account/ui/account-part"
+import { DeleteAccountRow } from "@/features/account/ui/leaving"
+
 function DeleteAccount() {
-  return null
+  return <DeleteAccountRow onPress={() => router.push("/account/delete")} />
 }
 
 export const deleteAccountPart = accountPart(

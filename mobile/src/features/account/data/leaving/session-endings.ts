@@ -1,0 +1,96 @@
+import { type LoginSession, revokeSession } from "@/api/login-server"
+import { isRemovingData } from "@/config/data-removal"
+import { recordUnknownError } from "@/firebase"
+import {
+  getSecret,
+  removeSecret,
+  SECURE_KEYS,
+  setSecret,
+} from "@/storage/secure"
+
+// The sessions the student ended on this phone, until the login server knows. It is
+// told at once with a network, else at the next connection. A phone where nobody
+// signed out has nothing here, and never contacts the login server.
+
+export type SessionToEnd = LoginSession
+
+const isSession = (value: unknown): value is SessionToEnd => {
+  const { issuer, clientId, refreshToken } = (value ?? {}) as Partial<
+    Record<keyof SessionToEnd, unknown>
+  >
+  return [issuer, clientId, refreshToken].every(
+    (part) => typeof part === "string",
+  )
+}
+
+async function read(): Promise<SessionToEnd[]> {
+  const raw = await getSecret(SECURE_KEYS.sessionsToEnd)
+  if (raw === null) return []
+  try {
+    const value: unknown = JSON.parse(raw)
+    return Array.isArray(value) ? value.filter(isSession) : []
+  } catch {
+    return []
+  }
+}
+
+let writing: Promise<unknown> = Promise.resolve()
+
+/** One change at a time: a session added while another one ends is not lost. */
+function change(
+  edit: (sessions: SessionToEnd[]) => SessionToEnd[],
+): Promise<void> {
+  const next = writing.then(async () => {
+    const sessions = edit(await read())
+    if (sessions.length === 0) await removeSecret(SECURE_KEYS.sessionsToEnd)
+    else await setSecret(SECURE_KEYS.sessionsToEnd, JSON.stringify(sessions))
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+export const rememberSessionToEnd = (session: SessionToEnd): Promise<void> =>
+  change((sessions) => [
+    ...sessions.filter(
+      ({ refreshToken }) => refreshToken !== session.refreshToken,
+    ),
+    session,
+  ])
+
+async function end(session: SessionToEnd): Promise<"ended" | "later"> {
+  const status = await revokeSession(session)
+  if (status === 200) return "ended"
+  if (status !== 400 && status !== 401) return "later"
+  // Refused as it is: asking again would change nothing.
+  recordUnknownError(
+    new Error(`The login server answered ${status}`),
+    "account/end-session",
+  )
+  return "ended"
+}
+
+let ending: Promise<void> | undefined
+
+/** Tells the login server. Never rejects: what fails waits for the next time. */
+export function endSessions(): Promise<void> {
+  ending ??= (async () => {
+    // The app restarts in a moment, and does it then.
+    if (isRemovingData()) return
+    const sessions = await read()
+    await Promise.all(
+      sessions.map(async (session) => {
+        if ((await end(session)) === "later") return
+        await change((left) =>
+          left.filter(
+            ({ refreshToken }) => refreshToken !== session.refreshToken,
+          ),
+        )
+      }),
+    )
+  })()
+    .catch((error: unknown) => recordUnknownError(error, "account/end-session"))
+    .finally(() => {
+      ending = undefined
+    })
+  return ending
+}

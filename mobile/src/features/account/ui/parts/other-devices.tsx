@@ -1,8 +1,9 @@
+import { useAccountServer } from "@/features/account/data/leaving"
 import { accountPart, SIGNED_IN } from "@/features/account/ui/account-part"
+import { OtherDevicesRow } from "@/features/account/ui/leaving"
 
-// T29. "Sign out my other devices", and its confirmation.
 function OtherDevices() {
-  return null
+  return <OtherDevicesRow server={useAccountServer()} />
 }
 
 export const otherDevicesPart = accountPart(

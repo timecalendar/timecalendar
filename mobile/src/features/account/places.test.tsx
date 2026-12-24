@@ -95,5 +95,5 @@ it("is absent from the gallery of the preview app", () => {
   setVariant("production")
   expect(shown()).toEqual([])
   setVariant("development")
-  expect(shown()).toEqual(["account", "account-joining"])
+  expect(shown()).toEqual(["account", "account-joining", "account-leaving"])
 })

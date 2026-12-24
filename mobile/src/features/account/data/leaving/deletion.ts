@@ -1,0 +1,159 @@
+import type {
+  NetworkAnswer,
+  SignInIdentity,
+  SyncClient,
+} from "@timecalendar/client-core/sync"
+
+import { recordUnknownError } from "@/firebase"
+
+import type { AccountServer } from "./account-server"
+import { createFlow, type Flow } from "./flow"
+import { leaveData } from "./leaving"
+import { endPhoneSession } from "./phone-session"
+
+/** Each one has its sentence. The account still exists. */
+export type DeletionProblem =
+  | "failed"
+  /** The session has ended: trying again cannot help. */
+  | "signInFirst"
+  | "appleRefused"
+  /** Apple confirmed for somebody else, as on a shared tablet. */
+  | "otherPerson"
+
+type Asking = {
+  readonly step: "confirm" | "apple"
+  readonly problem: DeletionProblem | null
+}
+
+export type DeletionState =
+  | Asking
+  /** The page of Apple is open. Closing the sheet still cancels everything. */
+  | { readonly step: "askingApple" }
+  | { readonly step: "deleting" }
+  /** Apple still lists the app: the student is told how to remove it. */
+  | { readonly step: "done"; readonly needsAppleSteps: boolean }
+
+export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
+  readonly confirm: () => void
+  readonly continueWithApple: () => void
+  readonly skipApple: () => void
+  /** The sheet closes. */
+  readonly leave: () => void
+}
+
+export function toProblem(
+  answer: Exclude<NetworkAnswer<unknown>, { status: "ok" }>,
+): "failed" | "signInFirst" | "otherPerson" {
+  if (answer.status === "none") return "failed"
+  if (answer.code === "UNAUTHENTICATED") return "signInFirst"
+  return answer.code === "OTHER_PERSON" ? "otherPerson" : "failed"
+}
+
+export function createDeletion({
+  client,
+  server,
+  method,
+}: {
+  client: SyncClient
+  server: AccountServer
+  method: SignInIdentity["method"] | null
+}): Deletion {
+  const flow = createFlow<DeletionState>({ step: "confirm", problem: null })
+  const usesApple = method === "apple"
+  let turn = 0
+
+  const askAgain = (problem: DeletionProblem) =>
+    flow.show({ step: usesApple ? "apple" : "confirm", problem })
+
+  /** The account is gone. Whatever fails here, the student is told so. */
+  async function forgetAccount() {
+    try {
+      await leaveData(async () => {
+        await client.accountDeleted()
+        return { step: "done" }
+      })
+    } catch (error) {
+      // The next sync is told that the account is closed, and does it.
+      recordUnknownError(error, "account/deleted")
+    }
+  }
+
+  async function deleteAccount(appleConfirmation: string | null) {
+    flow.show({ step: "deleting" })
+    try {
+      const answer = await server.deleteAccount({ appleConfirmation })
+      const isGone =
+        answer.status === "ok" ||
+        // A first request arrived, and its answer was lost.
+        (answer.status === "error" && answer.code === "ACCOUNT_DELETED")
+      if (!isGone) {
+        askAgain(toProblem(answer))
+        return
+      }
+      await forgetAccount()
+      flow.show({
+        step: "done",
+        needsAppleSteps:
+          usesApple &&
+          !(answer.status === "ok" && answer.answer.apple === "withdrawn"),
+      })
+    } catch (error) {
+      recordUnknownError(error, "account/delete")
+      askAgain("failed")
+    }
+  }
+
+  async function continueWithApple() {
+    turn += 1
+    const own = turn
+    flow.show({ step: "askingApple" })
+    const confirmation = await server
+      .confirmWithApple()
+      .catch((error: unknown) => {
+        recordUnknownError(error, "account/confirm-with-apple")
+        return { status: "failed" } as const
+      })
+    // The sheet was closed meanwhile: a late answer deletes nothing.
+    if (own !== turn) return
+    if (confirmation.status === "confirmed")
+      await deleteAccount(confirmation.token)
+    else askAgain(confirmation.status === "refused" ? "appleRefused" : "failed")
+  }
+
+  return {
+    getState: flow.getState,
+    subscribe: flow.subscribe,
+    confirm: () => {
+      if (flow.getState().step !== "confirm") return
+      if (usesApple) flow.show({ step: "apple", problem: null })
+      else void deleteAccount(null)
+    },
+    continueWithApple: () => {
+      if (flow.getState().step === "apple") void continueWithApple()
+    },
+    skipApple: () => {
+      if (flow.getState().step === "apple") void deleteAccount(null)
+    },
+    leave: () => {
+      turn += 1
+    },
+  }
+}
+
+/**
+ * The account was deleted from another device, today or months ago: this phone is
+ * signed out and keeps its data. The screen says why.
+ */
+export function watchDeletedAccount(client: SyncClient): () => void {
+  let isEnded = false
+  const check = () => {
+    const isDeleted = client.getState().status === "accountDeleted"
+    if (isDeleted && !isEnded)
+      endPhoneSession().catch((error: unknown) =>
+        recordUnknownError(error, "account/deleted-elsewhere"),
+      )
+    isEnded = isDeleted
+  }
+  check()
+  return client.subscribe(check)
+}
