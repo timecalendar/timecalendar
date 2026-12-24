@@ -17,7 +17,7 @@ import { syncStatusLabel } from "./syncStatusLabel"
 import type { ToolbarSyncState } from "./types"
 
 export type ToolbarMoreMenuProps = {
-  hasCalendars: boolean
+  hasTimetable: boolean
   mobile: boolean
   sync: ToolbarSyncState
   onShowShortcuts: () => void
@@ -25,11 +25,11 @@ export type ToolbarMoreMenuProps = {
 }
 
 /**
- * The header menu: sync on phones, print and the keyboard shortcuts once a
- * calendar exists, then the theme choices.
+ * The header menu: sync on phones, print and the keyboard shortcuts once
+ * there is a timetable, then the theme choices.
  */
 export function ToolbarMoreMenu({
-  hasCalendars,
+  hasTimetable,
   mobile,
   sync,
   onShowShortcuts,
@@ -39,7 +39,7 @@ export function ToolbarMoreMenu({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const closeMenu = () => setAnchor(null)
   const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMenu })
-  const syncFailed = hasCalendars && mobile && sync.visible && sync.error
+  const syncFailed = hasTimetable && mobile && sync.visible && sync.error
   const run = (action: () => void) => () => {
     closeMenu()
     action()
@@ -69,7 +69,7 @@ export function ToolbarMoreMenu({
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { minWidth: 210 } } }}
       >
-        {hasCalendars && mobile && sync.visible && (
+        {hasTimetable && mobile && sync.visible && (
           <MenuItem disabled={sync.fetching} onClick={run(sync.onRefresh)}>
             <ListItemIcon sx={{ color: sync.error ? "error.main" : undefined }}>
               <SyncRounded fontSize="small" />
@@ -82,7 +82,7 @@ export function ToolbarMoreMenu({
             />
           </MenuItem>
         )}
-        {hasCalendars && (
+        {hasTimetable && (
           <MenuItem onClick={run(onPrint)}>
             <ListItemIcon>
               <PrintRounded fontSize="small" />
@@ -90,7 +90,7 @@ export function ToolbarMoreMenu({
             <ListItemText>{t("toolbar.print")}</ListItemText>
           </MenuItem>
         )}
-        {hasCalendars && !mobile && (
+        {hasTimetable && !mobile && (
           <MenuItem onClick={run(onShowShortcuts)}>
             <ListItemIcon>
               <KeyboardRounded fontSize="small" />
@@ -98,7 +98,7 @@ export function ToolbarMoreMenu({
             <ListItemText>{t("toolbar.shortcuts")}</ListItemText>
           </MenuItem>
         )}
-        {hasCalendars && <Divider sx={{ my: 0.5 }} />}
+        {hasTimetable && <Divider sx={{ my: 0.5 }} />}
         {themeMenuItems}
       </Menu>
     </>

@@ -3,6 +3,7 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
+import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import { cutTitle, subjectKeyOf } from "../business/longTitles"
@@ -21,7 +22,7 @@ import {
   MAX_CALENDARS,
   pickCalendarColor,
 } from "./workspaceDefaults"
-import type { CalendarRow, SubjectRow } from "./workspaceRows"
+import type { CalendarRow, PersonalEventRow, SubjectRow } from "./workspaceRows"
 import { type EventCache, isLater, toSavedCalendars } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -260,3 +261,59 @@ export const showSubject =
   (key: SubjectKey): WorkspaceWork<void> =>
   (tx) =>
     tx.set("subjects", key, { hidden: null })
+
+const rowTime = ({
+  startsAt,
+  endsAt,
+}: EventFields["time"]): PersonalEventRow["time"] => ({
+  start: startsAt.toISOString(),
+  end: endsAt.toISOString(),
+})
+
+/** Adds an event of the student's own, from a valid form. Gives its id. */
+export const addPersonalEvent =
+  ({
+    title,
+    color,
+    time,
+    location,
+    description,
+  }: EventFields): WorkspaceWork<string> =>
+  async (tx) => {
+    const id = newId()
+    await tx.add("personalEvents", {
+      id,
+      title,
+      color,
+      time: rowTime(time),
+      ...(location === null ? {} : { location }),
+      ...(description === null ? {} : { description }),
+    })
+    return id
+  }
+
+/** Changes fields of an event. False when it no longer exists. */
+export const changePersonalEvent =
+  (
+    id: string,
+    { time, ...changes }: Partial<EventFields>,
+  ): WorkspaceWork<boolean> =>
+  async (tx) => {
+    if (!(await tx.get("personalEvents", id))) return false
+    await tx.set("personalEvents", id, {
+      ...changes,
+      ...(time ? { time: rowTime(time) } : {}),
+    })
+    return true
+  }
+
+/** Removes an event. False when it no longer exists. */
+export const removePersonalEvent =
+  (id: string): WorkspaceWork<boolean> =>
+  async (tx) => {
+    if (!(await tx.get("personalEvents", id))) return false
+    // The tasks of the event are to be removed here, so that one undo brings
+    // back both.
+    await tx.remove("personalEvents", id)
+    return true
+  }

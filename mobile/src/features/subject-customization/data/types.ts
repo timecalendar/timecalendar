@@ -27,7 +27,11 @@ export interface SubjectOverrideInput {
   note?: string | undefined
 }
 
-export type SubjectOverrideRow = typeof subjectOverrides.$inferSelect
+// Only what this mapper reads: the cloud sync columns belong to `@/db`.
+export type SubjectOverrideRow = Omit<
+  typeof subjectOverrides.$inferSelect,
+  "exam" | "hidden" | "fieldStates"
+>
 
 export const SUBJECT_TITLE_MAX_LENGTH = 80
 export const SUBJECT_NOTE_MAX_LENGTH = 500

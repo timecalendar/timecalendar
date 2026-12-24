@@ -53,7 +53,7 @@ export function NextCourseCardUI({
         component="p"
         sx={{ color: "text.secondary", fontWeight: 650 }}
       >
-        {t("nextCourse")}
+        {t(event.personalId ? "personalEvents.next" : "nextCourse")}
       </Typography>
       <Box sx={{ display: "flex", gap: 2, mt: 1.5 }}>
         <Box

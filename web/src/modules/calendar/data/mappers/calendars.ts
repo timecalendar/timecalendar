@@ -84,9 +84,7 @@ const parseTags = (value: unknown): CalendarEventTag[] =>
 
 const parseType = (value: unknown): CalendarEventType => {
   if (typeof value === "string" && isExamType(value)) return "exam"
-  return EVENT_TYPES.includes(value as CalendarEventType)
-    ? (value as CalendarEventType)
-    : "class"
+  return EVENT_TYPES.find((type) => type === value) ?? "class"
 }
 
 /** One untrusted event, or null when it lacks a uid, a title or a valid range. */

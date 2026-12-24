@@ -311,7 +311,8 @@ describe("subject_overrides migration", () => {
   })
 
   it("creates the table with the expected columns and primary key", () => {
-    for (const entry of entries) applyEntry(db, entry)
+    for (const entry of entries.filter((e) => e.idx <= subjectEntry!.idx))
+      applyEntry(db, entry)
 
     expect(columnNames(db, "subject_overrides")).toEqual([
       "custom_color",

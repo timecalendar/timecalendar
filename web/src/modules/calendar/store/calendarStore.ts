@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
+import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import type {
@@ -56,8 +57,9 @@ import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
 export type StorageMode = "saved" | "blocked" | "full"
 
 export type WorkspaceStore = WorkspaceState & {
-  /** In no order, and on no screen yet, like the tasks. */
+  /** In no order. */
   personalEvents: PersonalEventRow[]
+  /** In no order, and on no screen yet. */
   tasks: TaskRow[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
@@ -403,6 +405,11 @@ export const workspaceActions = {
   showClass: (event: MarkableClass) =>
     saveEdit(edits.showClass(event, getState().eventCache)),
   showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
+  addPersonalEvent: (fields: EventFields) =>
+    saveEdit(edits.addPersonalEvent(fields)),
+  changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
+    saveEdit(edits.changePersonalEvent(id, changes)),
+  removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
 }
 
 /** Opens the workspace with the page; false until it is ready. */

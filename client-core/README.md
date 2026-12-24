@@ -8,6 +8,7 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 | `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks |
 | `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning      |
 | `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                 |
+| `@timecalendar/client-core/events`   | The form of a personal event: defaults, checks, what it saves    |
 | `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                      |
 | `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
 | `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
@@ -21,12 +22,16 @@ depend on the package yet.
 - `examples/rules.json` is the table of examples. It runs on the package, on the
   website (`web/src/modules/calendar/business/sharedRules.test.ts`) and on the
   phone's files (`test/phone.test.ts`). `examples/classes.json` runs on the
-  package and on the website (`sharedClasses.test.ts`). Change a rule in both copies at once,
+  package and on the website (`sharedClasses.test.ts`). `examples/events.json`
+  runs on the package and on the phone's files (`test/events.test.ts`), and on the
+  form of the website (`sharedEvents.test.tsx`). Change a rule in both copies at once,
   and add its example.
 - Students' saved customizations are stored under the subject key: a change to
   `normalizeSubjectKey` loses them. Compute it once, from a raw title, and use a
   stored key as it is: the key of a key can be the key of another subject. The
   `SubjectKey` type tells the two apart.
+- A personal event keeps a title, a place and notes of any length, as the phone
+  does. An account refuses the longest ones (`ACCOUNT_LIMITS.texts.personalEvent`).
 
 ## Account sync
 
