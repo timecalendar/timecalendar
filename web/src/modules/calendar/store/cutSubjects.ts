@@ -3,9 +3,9 @@ import type { SubjectRow, TimetableRow } from "./workspaceRows"
 
 // The subjects saved by the versions before under a title cut at 300
 // characters. Each one is copied to every whole title that it stood for, once a
-// refreshed timetable shows that title. The row under the cut title stays: a
-// timetable that was not refreshed since still shows cut titles, and a title can
-// come back later.
+// timetable shows that title, even one that a full storage did not save. The row
+// under the cut title stays: a timetable that was not refreshed since still
+// shows cut titles, and a title can come back later.
 
 /** The long titles of `timetables`, each with the key that it had once cut. */
 export function longTitlesOf(
