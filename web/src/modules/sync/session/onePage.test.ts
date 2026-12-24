@@ -473,7 +473,10 @@ describe("a sign-out", () => {
     await open()
     expect(await endRest(read)).toMatchObject({ hasOtherTabs: true })
     refuse(tab, isLocal)
-    expect(await readRest()).toEqual({ unsent: 0, hasOtherTabs: true })
+    expect(await readRest()).toMatchObject({
+      unsent: 0,
+      hasOtherTabs: true,
+    })
   })
 })
 
@@ -561,7 +564,7 @@ describe("the account that this browser keeps", () => {
     const tab = await openJoined("A")
     server.deleted.add("A")
     expect(await tab.ask()).toBe("ACCOUNT_DELETED")
-    expect(tab.state().left).toEqual({
+    expect(tab.state().left).toMatchObject({
       because: "deleted",
       lost: 1,
       isCleaned: true,

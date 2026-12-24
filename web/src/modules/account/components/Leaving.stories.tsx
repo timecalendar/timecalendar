@@ -19,6 +19,7 @@ import {
   shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
+import { NO_REST } from "../testing/fakeAccount"
 import { openUnsentItems } from "../testing/unsentItems"
 
 const SIGN_OUT = ["title", "signOut.open"]
@@ -128,7 +129,7 @@ export const SignOutAsksAgain: Story = {
 export const SignOutAsksAgainEnglishDark = inEnglishDark(SignOutAsksAgain)
 
 const withTabs = {
-  readRest: () => Promise.resolve({ unsent: 0, hasOtherTabs: true }),
+  readRest: () => Promise.resolve({ ...NO_REST, hasOtherTabs: true }),
 }
 
 export const SignOutWithOtherTabs: Story = {

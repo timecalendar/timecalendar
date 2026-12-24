@@ -1,0 +1,624 @@
+import "fake-indexeddb/auto"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
+import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
+import {
+  deleteElsewhere,
+  identityOf,
+  inAccount,
+  newWorld,
+  openJoined,
+  openOtherDevice,
+  openPage,
+  personOf,
+  removeCookie,
+  schoolCalendar,
+  server,
+  signIn,
+  signInBrowser,
+  world,
+} from "../testing/accountBrowser"
+
+// What the screens ask, with the real storage, engine and connection of the
+// website. The model server of client-core stands behind the web server.
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const EVENT = {
+  title: "Handball",
+  color: "#EF4444",
+  time: {
+    startsAt: new Date("2026-12-16T18:00:00.000Z"),
+    endsAt: new Date("2026-12-16T19:30:00.000Z"),
+  },
+  location: null,
+  description: null,
+}
+const notesOf = (name: string) =>
+  inAccount(name, "subject").map(({ note }) => note)
+/** Each write in an account moves it. */
+const positionOf = (name: string) =>
+  world.model.getCourse(personOf(name))!.position
+const soon = { timeout: 5000, interval: 20 }
+vi.setConfig({ testTimeout: 15_000 })
+
+beforeEach(async () => {
+  installBrowserLocks()
+  vi.spyOn(navigator, "onLine", "get").mockImplementation(() => server.isOnline)
+  await newWorld()
+})
+afterEach(async () => {
+  await newWorld()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("a browser without an account", () => {
+  it("asks nobody anything while the switch is off", async () => {
+    world.isOn = false
+    expect((await openPage()).found).toBeNull()
+    expect(world.calls).toEqual([])
+  })
+
+  it("shows nothing when our server does not offer the sign-in", async () => {
+    world.isOffered = false
+    expect((await openPage()).found).toBeNull()
+  })
+
+  it("offers the sign-in, and comes back to the same page", async () => {
+    const { account } = await openPage("/app?view=week")
+    expect(account.session.identity).toBeNull()
+    expect(account.session.arrival).toBeNull()
+    const href = new URL(
+      account.session.signInHref("google", true),
+      window.location.origin,
+    )
+    expect(href.pathname).toBe("/auth/sign-in")
+    expect(Object.fromEntries(href.searchParams)).toEqual({
+      lang: "fr",
+      method: "google",
+      stay: "1",
+      to: "/app?view=week&signedIn=1",
+    })
+  })
+
+  it("says once why a sign-in did not work", async () => {
+    const page = await openPage("/app?view=week&signedIn=1&notice=unavailable")
+    expect(page.account.session.arrival).toBe("signInUnavailable")
+    expect(window.location.search).toBe("?view=week")
+    // The calendar is shown again on the same page.
+    expect((await page.openAgain())!.session.arrival).toBeNull()
+  })
+
+  it("says nothing to who gave up", async () => {
+    const page = await openPage("/app?signedIn=1")
+    expect(page.account.session.arrival).toBeNull()
+    expect(window.location.search).toBe("")
+  })
+})
+
+describe("joining", () => {
+  it("gives all that this browser holds to a new account", async () => {
+    const before = await openPage()
+    const { input, sync } = schoolCalendar("l3-info", "L3 Info")
+    await before.actions.addCalendar(input, sync)
+    await before.note("Réseaux", "Bring the cable")
+    const [event] = sync.result.events
+    await before.actions.hideClass(event!, "occurrence")
+    const saved = await before.actions.addPersonalEvent(EVENT)
+    await before.actions.addTask(event!, "Read chapter 4")
+    await before.close()
+
+    const page = await signIn("A")
+    expect(page.account.session.arrival).toBe("signedIn")
+    expect(window.location.search).toBe("")
+    expect(page.account.session.identity).toEqual(identityOf("A"))
+    expect(world.calls).not.toContain("startAccount")
+
+    const asked = await page.account.session.join()
+    expect(asked).toMatchObject({
+      step: "ask",
+      sheet: {
+        account: "notStarted",
+        onDevice: {
+          calendars: ["L3 Info"],
+          personalEvents: 1,
+          tasks: 1,
+          subjects: 1,
+          classMarks: 1,
+        },
+      },
+    })
+    // Nothing left this browser before the answer.
+    expect(world.calls).not.toContain("startAccount")
+    expect(world.model.read(personOf("A"))).toEqual([])
+
+    expect(await page.client.answerJoin("add")).toMatchObject({ step: "done" })
+    await vi.waitFor(() => expect(page.status()).toBe("upToDate"), soon)
+    expect(notesOf("A")).toEqual(["Bring the cable"])
+    expect(inAccount("A", "calendar")).toMatchObject([{ name: "L3 Info" }])
+    expect(inAccount("A", "classMark")).toMatchObject([{ hidden: true }])
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title: "Handball" },
+    ])
+    expect(inAccount("A", "task")).toMatchObject([{ text: "Read chapter 4" }])
+    expect(saved?.value).toBeTruthy()
+  })
+
+  describe("sends right after, without an edit or a return", () => {
+    const bring = async (name: string) => {
+      const before = await openPage()
+      await before.note("Réseaux", "Brought")
+      await before.close()
+      const page = await signIn(name)
+      expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+      expect(await page.client.answerJoin("add")).toMatchObject({
+        step: "done",
+      })
+      return page
+    }
+    /** Shorter than the wait after an edit. */
+    const atOnce = { timeout: 1000, interval: 10 }
+
+    it.each(["visible", "hidden"])("in a %s page", async (visibility) => {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(
+        visibility === "hidden",
+      )
+      await bring("A")
+      await vi.waitFor(() => expect(notesOf("A")).toEqual(["Brought"]), atOnce)
+    })
+
+    it("before another device can write the same field", async () => {
+      await bring("A")
+      await vi.waitFor(() => expect(notesOf("A")).toEqual(["Brought"]), atOnce)
+      const phone = await openOtherDevice("A")
+      expect((await phone.storage.read("all")).records).toMatchObject([
+        { fields: { note: "Brought" } },
+      ])
+    })
+
+    it.each(["visible", "hidden"])(
+      "in the next page, %s, when the first one was closed before",
+      async (visibility) => {
+        world.losesEdits = true
+        const page = await bring("A")
+        await page.close()
+        expect(notesOf("A")).toEqual([])
+        world.losesEdits = false
+        vi.spyOn(document, "hidden", "get").mockReturnValue(
+          visibility === "hidden",
+        )
+        const next = await openPage()
+        await vi.waitFor(
+          () => expect(notesOf("A")).toEqual(["Brought"]),
+          atOnce,
+        )
+        expect(next.notes()).toEqual(["Brought"])
+      },
+    )
+  })
+
+  it("changes nothing when the student cancels", async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Only here")
+    await before.close()
+    const kept = await readBrowserStorage()
+
+    const page = await signIn("A")
+    await page.account.session.join()
+    await page.client.cancelJoin()
+    await page.account.session.end()
+    await page.close()
+
+    expect(server.session).toBeNull()
+    expect(world.model.readAccount(personOf("A"))).toMatchObject({
+      answer: { status: "none" },
+    })
+    expect((await openPage()).notes()).toEqual(["Only here"])
+    await vi.waitFor(
+      async () => expect(await readBrowserStorage()).toBe(kept),
+      soon,
+    )
+  })
+
+  it("asks again after a page that was closed at the question", async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Only here")
+    await before.close()
+    await (await signIn("A")).close()
+    const page = await openPage()
+    expect(page.account.session.arrival).toBe("back")
+    expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+  })
+
+  it("tells no network from a server that does not answer", async () => {
+    const page = await signIn("A")
+    server.isOnline = false
+    expect(await page.account.session.join()).toEqual({
+      step: "failed",
+      reason: "offline",
+    })
+    server.isOnline = true
+    world.refuse = () => ({ status: "none", isOffline: false })
+    expect(await page.account.session.join()).toEqual({
+      step: "failed",
+      reason: "unavailable",
+    })
+    // The login server is down: that ends no session.
+    expect(page.state().isSignedIn).toBe(true)
+  })
+
+  it("does not say that the browser is full for another failure", async () => {
+    const page = await signIn("A")
+    world.refuse = (route) =>
+      route === "startAccount"
+        ? { status: "error", code: "NEW_ACCOUNTS_PAUSED", retryAfter: null }
+        : null
+    const step = await page.account.session.join()
+    expect(
+      step.step === "ask" ? await page.client.answerJoin("add") : step,
+    ).toEqual({ step: "failed", reason: "newAccountsPaused" })
+    expect(page.account.session.isFull()).toBe(false)
+  })
+})
+
+describe("an edit", () => {
+  it("goes to the account and to the other devices, both ways", async () => {
+    const page = await openJoined("A")
+    const phone = await openOtherDevice("A")
+    await page.note("Réseaux", "Typed on the website")
+    // Without a word of the student: two seconds after the last edit.
+    await vi.waitFor(
+      () => expect(notesOf("A")).toEqual(["Typed on the website"]),
+      soon,
+    )
+    await phone.client.syncNow()
+    const { records } = await phone.storage.read("all")
+    expect(records).toMatchObject([
+      { kind: "subject", fields: { note: "Typed on the website" } },
+    ])
+    await phone.storage.save([
+      {
+        do: "change",
+        kind: "subject",
+        record: records[0]!.record,
+        fields: { note: "Typed on the phone" },
+      },
+    ])
+    await phone.client.syncNow()
+    await page.client.syncNow()
+    await vi.waitFor(
+      () => expect(page.notes()).toEqual(["Typed on the phone"]),
+      soon,
+    )
+  })
+
+  it("is sent once by another tab when its own is closed", async () => {
+    const first = await openJoined("A")
+    const second = await openPage()
+    server.isOnline = false
+    await first.note("Réseaux", "Closed too soon")
+    await first.close()
+    server.isOnline = true
+    await second.client.syncNow()
+    expect(notesOf("A")).toEqual(["Closed too soon"])
+    const before = positionOf("A")
+    await second.client.syncNow()
+    expect(positionOf("A")).toBe(before)
+    expect(second.status()).toBe("upToDate")
+  })
+
+  it("is counted once when the answer to it is lost", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Sent twice")
+    const before = positionOf("A")
+    world.losing.add("sync")
+    await page.client.syncNow()
+    await page.client.syncNow()
+    expect(world.losing.size).toBe(0)
+    expect(positionOf("A")).toBe(before + 1)
+    expect(notesOf("A")).toEqual(["Sent twice"])
+    expect(page.status()).toBe("upToDate")
+  })
+
+  it("that loses against a deletion is offered back, with its event", async () => {
+    const page = await openJoined("A")
+    const saved = await page.actions.addPersonalEvent(EVENT)
+    const id = saved!.value
+    const owner = {
+      uid: id,
+      personalId: id,
+      title: EVENT.title,
+      start: "2026-12-16T18:00:00.000Z",
+      end: "2026-12-16T19:30:00.000Z",
+    } as Parameters<typeof page.actions.addTask>[0]
+    await page.actions.addTask(owner, "Bring a ball")
+    await page.client.syncNow()
+    const phone = await openOtherDevice("A")
+    const [task] = (await phone.storage.read("all")).records.filter(
+      ({ kind }) => kind === "task",
+    )
+    await phone.storage.save([
+      { do: "change", ...task!, fields: { text: "Bring two balls" } },
+    ])
+    await phone.client.syncNow()
+
+    // This browser did not see that text, and deletes the event.
+    await page.actions.removePersonalEvent(id)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toEqual([])
+    expect(inAccount("A", "task")).toEqual([])
+    const offers = await page.client.listOffers()
+    expect(offers).toMatchObject([
+      {
+        kind: "personalEvent",
+        name: "Handball",
+        tasks: [{ fields: { text: "Bring two balls" } }],
+      },
+    ])
+    await page.client.restoreOffer(offers[0]!)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title: "Handball" },
+    ])
+    expect(inAccount("A", "task")).toMatchObject([{ text: "Bring two balls" }])
+  })
+
+  it("is shown as waiting in every tab", async () => {
+    const first = await openJoined("A")
+    const second = await openPage()
+    server.isOnline = false
+    await first.note("Réseaux", "Not yet")
+    await vi.waitFor(
+      () => expect(second.client.getState()).toMatchObject({ waiting: 1 }),
+      soon,
+    )
+  })
+})
+
+describe("the next student", () => {
+  it("receives nothing of the tab of the one before", async () => {
+    const first = await openJoined("A")
+    await first.note("Réseaux", "Of A")
+    signInBrowser("B")
+    await first.client.syncNow()
+    expect(world.model.read(personOf("B"))).toEqual([])
+    expect(first.state().account).toBeNull()
+    expect(first.account.session.left.get()).toMatchObject({
+      because: "otherAccount",
+    })
+    expect(first.notes()).toEqual([])
+    // And the old tab cannot end the session of the new student.
+    await first.account.session.end()
+    expect(server.session?.person).toBe("B")
+  })
+
+  it("must first say what becomes of the account kept here", async () => {
+    const first = await openJoined("A")
+    server.isOnline = false
+    await first.note("Réseaux", "Of A")
+    await first.close()
+    server.isOnline = true
+    removeCookie()
+    const page = await signIn("B")
+    expect(page.account.session.question.get()).toMatchObject({
+      unsent: 1,
+      identity: identityOf("B"),
+    })
+    // The mark waits for the page that comes after the answer.
+    expect(window.location.search).toBe("?signedIn=1")
+    expect(await page.account.session.question.get()!.remove(1)).toMatchObject({
+      status: "done",
+    })
+    const next = await openPage("/app?signedIn=1")
+    expect(next.account.session.arrival).toBe("signedIn")
+    expect(next.account.session.identity).toEqual(identityOf("B"))
+    expect(next.notes()).toEqual([])
+  })
+})
+
+describe("the end of a session", () => {
+  it("keeps the edits, and who to sign in again", async () => {
+    const page = await openJoined("A")
+    server.session = null
+    await page.note("Réseaux", "Kept for later")
+    await page.client.syncNow()
+    await vi.waitFor(() => expect(page.status()).toBe("sessionEnded"), soon)
+    expect(page.account.session.identity).toEqual(identityOf("A"))
+    expect(page.notes()).toEqual(["Kept for later"])
+    await page.close()
+
+    // Without network too.
+    server.isOnline = false
+    const offline = await openPage()
+    expect(offline.status()).toBe("sessionEnded")
+    expect(offline.account.session.identity).toEqual(identityOf("A"))
+    await offline.close()
+    server.isOnline = true
+
+    const again = await openJoined("A")
+    await vi.waitFor(
+      () => expect(notesOf("A")).toEqual(["Kept for later"]),
+      soon,
+    )
+    expect(again.status()).toBe("upToDate")
+  })
+
+  it("is not a login server that is down", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "x")
+    world.refuse = () => ({ status: "none", isOffline: false })
+    const { retryAfterMs } = await page.client.syncNow()
+    expect(retryAfterMs).toBeGreaterThan(0)
+    expect(page.status()).toBe("paused")
+    expect(page.state().isSignedIn).toBe(true)
+  })
+
+  it("waits as long as our server asks", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "x")
+    world.refuse = () => ({
+      status: "error",
+      code: "TOO_MANY_REQUESTS",
+      retryAfter: 60,
+    })
+    world.calls = []
+    const { retryAfterMs } = await page.client.syncNow()
+    expect(retryAfterMs).toBeGreaterThanOrEqual(60_000)
+    expect(world.calls).toEqual(["sync"])
+    world.refuse = () => null
+    await page.client.syncNow()
+    // A button asked before the time: nothing was sent.
+    expect(world.calls).toEqual(["sync"])
+  })
+})
+
+describe("signing out", () => {
+  it("leaves nothing, and ends the session", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Of A")
+    expect(await page.signOut()).toEqual({ step: "done" })
+    expect(page.account.session.left.get()).toMatchObject({
+      because: "signedOut",
+      isCleaned: true,
+    })
+    expect(server.session).toBeNull()
+    expect(await readBrowserStorage()).not.toContain("Of A")
+    // It was sent first.
+    expect(notesOf("A")).toEqual(["Of A"])
+  })
+
+  it("is finished at the next opening when our server did not hear", async () => {
+    const page = await openJoined("A")
+    server.isOnline = false
+    expect(await page.signOut()).toEqual({ step: "done" })
+    expect(page.account.session.left.get()).toMatchObject({
+      isCleaned: false,
+      isRemovedHere: true,
+    })
+    await page.close()
+    expect(server.session?.person).toBe("A")
+    server.isOnline = true
+    const next = await openPage()
+    // The first request ended the session: nobody is signed in again.
+    expect(server.session).toBeNull()
+    expect(next.account.session.identity).toBeNull()
+    expect(next.notes()).toEqual([])
+  })
+
+  it("puts back the calendar of before, after 'do not add'", async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Of before")
+    await before.close()
+    const page = await openJoined("A", { choice: "doNotAdd" })
+    expect(page.notes()).toEqual([])
+    expect(page.client.getState()).toMatchObject({ setAside: {} })
+    expect(await page.account.session.readRest()).toMatchObject({
+      hasBefore: true,
+    })
+    expect(await page.signOut("putBack")).toEqual({ step: "done" })
+    // One more read finds an empty storage, and no error.
+    await expect(page.client.listOffers()).resolves.toEqual([])
+    await page.close()
+    expect((await openPage()).notes()).toEqual(["Of before"])
+    expect(notesOf("A")).toEqual([])
+  })
+
+  it("has nothing to put back after 'add'", async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Of before")
+    await before.close()
+    const page = await openJoined("A")
+    expect(page.client.getState()).toMatchObject({ setAside: null })
+  })
+
+  it("has nothing to put back after 30 days", async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Of before")
+    await before.close()
+    const first = await openJoined("A", { choice: "doNotAdd" })
+    await first.close()
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY })
+    const page = await openPage()
+    await page.client.syncNow()
+    expect(page.client.getState()).toMatchObject({ setAside: null })
+  })
+})
+
+describe("a deletion", () => {
+  it.each([true, false])("leaves nothing, box ticked: %s", async (keep) => {
+    const page = await openJoined("A", { keep })
+    await page.note("Réseaux", "Of A")
+    const answer = await page.account.session.deleteAccount()
+    expect(answer).toEqual({ apple: null })
+    await page.client.accountDeleted()
+    await page.account.session.end()
+    expect(page.notes()).toEqual([])
+    await page.close()
+    const stored = await readBrowserStorage()
+    expect(stored).not.toContain("Of A")
+    expect(stored).not.toContain(personOf("A"))
+    expect(world.model.readAccount(personOf("A"))).toMatchObject({
+      answer: { status: "closed" },
+    })
+  })
+
+  it("works while the sync is paused", async () => {
+    const page = await openJoined("A")
+    world.refuse = (route) =>
+      route === "sync"
+        ? { status: "error", code: "SYNC_PAUSED", retryAfter: null }
+        : null
+    await page.client.syncNow()
+    expect(page.status()).toBe("paused")
+    expect(await page.account.session.deleteAccount()).toEqual({ apple: null })
+  })
+
+  it("says when nothing was deleted", async () => {
+    const page = await openJoined("A")
+    world.deletion = { status: "failed" }
+    expect(await page.account.session.deleteAccount()).toBe("notDeleted")
+    expect(page.state().isSignedIn).toBe(true)
+  })
+
+  it("does not say that nothing was deleted when nobody knows", async () => {
+    const page = await openJoined("A")
+    world.deletion = { status: "unknown" }
+    await expect(page.account.session.deleteAccount()).rejects.toThrow()
+  })
+
+  it("from another device empties this one, also without a session", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Of A")
+    await page.client.syncNow()
+    await page.close()
+    deleteElsewhere("A")
+    const next = await openPage()
+    await vi.waitFor(
+      () =>
+        expect(next.account.session.left.get()).toMatchObject({
+          because: "deleted",
+          isCleaned: true,
+        }),
+      soon,
+    )
+    expect(await readBrowserStorage()).not.toContain("Of A")
+  })
+})
+
+describe("Apple", () => {
+  it("only confirms what our server says", async () => {
+    const page = await openJoined("A")
+    expect(page.account.session.appleHref).toContain("with=apple")
+    await page.close()
+    const refusedPage = await openPage("/app?appleConfirmed=1")
+    expect(refusedPage.account.session.arrival).toBeNull()
+    await refusedPage.close()
+    world.isAppleConfirmed = true
+    const confirmed = await openPage("/app?appleConfirmed=1")
+    expect(confirmed.account.session.arrival).toBe("appleConfirmed")
+    await confirmed.close()
+    const failed = await openPage("/app?appleConfirmed=1&notice=failed")
+    expect(failed.account.session.arrival).toBe("appleFailed")
+  })
+})

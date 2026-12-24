@@ -54,7 +54,10 @@
     "finish": "Terminé",
     "differentSubjects": "{count, plural, one {# matière avait} other {# matières avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
     "differentItems": "{count, plural, one {# élément avait} other {# éléments avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
-    "compare": "Comparer"
+    "compare": "Comparer",
+    "newAccountsPaused": "La création de comptes est en pause. Rien n’a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard.",
+    "noSpace": "Le stockage de ce navigateur est plein. Rien n’a changé. Libérez de la place, puis réessayez.",
+    "offline": "Hors ligne. Rien n’a changé. Réessayez une fois en ligne."
   },
   "compare": {
     "title": "Comparer",
@@ -92,12 +95,18 @@
     "updateRequiredUnsaved": "Mettez TimeCalendar à jour pour reprendre la synchronisation.",
     "reload": "Recharger",
     "itemsRefused": "{count, plural, one {# élément est trop long} other {# éléments sont trop longs}} pour être {count, plural, one {synchronisé} other {synchronisés}}.",
+    "itemsNotSynced": "{count, plural, one {# élément n’est pas synchronisé} other {# éléments ne sont pas synchronisés}}.",
     "view": "Voir",
     "pausedSince": "Synchronisation en pause depuis le {date}",
     "sessionEnded": "TimeCalendar fonctionne normalement. Vos modifications restent dans ce navigateur et rejoindront votre compte quand vous vous reconnecterez.",
     "signInAgain": "Se reconnecter",
     "notStartedTitle": "Votre compte n’a plus vos données",
     "notStarted": "Vos modifications restent dans ce navigateur."
+  },
+  "refused": {
+    "other": "Non synchronisé. Modifiez-le pour réessayer.",
+    "accountFull": "Votre compte est plein. Supprimez d’autres éléments, puis modifiez celui-ci pour réessayer.",
+    "tooManyCalendars": "Votre compte contient déjà {limit} calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer."
   },
   "tooLong": {
     "saved": "Trop long pour être synchronisé.",
@@ -133,11 +142,13 @@
     "anyway": "Retirer quand même",
     "putBack": "Remettre les données d’avant le {date}",
     "done": "Vous êtes déconnecté.",
+    "before": "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
     "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
     "copy": "Copier les textes",
     "copied": "Textes copiés",
     "sessionOver": "Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte.",
     "unfinished": "La déconnexion n’est pas terminée",
+    "unfinishedHint": "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
     "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
     "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
     "lostHere": "{count, plural, one {# modification faite dans cet onglet n’avait pas été envoyée. Elle est perdue.} other {# modifications faites dans cet onglet n’avaient pas été envoyées. Elles sont perdues.}}"

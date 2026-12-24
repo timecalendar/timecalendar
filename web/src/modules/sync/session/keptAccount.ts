@@ -1,5 +1,9 @@
 import { Dexie } from "dexie"
-import type { SyncStorage } from "@timecalendar/client-core/sync"
+import type {
+  SignInIdentity,
+  SyncStorage,
+} from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { markOutdated } from "../../calendar/store/calendarStore"
 import { copiesOf } from "../../calendar/store/cutSubjects"
 import {
@@ -29,7 +33,6 @@ import {
   WORKSPACE_TABLES,
 } from "../../calendar/store/workspaceRows"
 import { writeWorkspace } from "../../calendar/store/workspaceWriter"
-import { engine } from "../engine"
 import { openAccountDatabase } from "../store/accountDatabase"
 import { type AccountRows, type Ending, isSame } from "../store/accountRows"
 import {
@@ -59,7 +62,7 @@ export const createStore = (
   createAccountStore(rows, {
     keeps,
     onGone,
-    queueEdit: (...edit) => engine.queueEdit(...edit),
+    queueEdit,
   })
 
 export const openStore = async (database: string, onGone = () => {}) =>
@@ -94,6 +97,32 @@ async function withLocal<R>(work: (local: WorkspaceBackend) => Promise<R>) {
 
 /** Rejects when the browser cannot read it: that is not "no account". */
 export const readKept = () => withLocal((local) => local.transaction(readGiven))
+
+/** Writes down who the account is of. It goes away with the account. */
+export const rememberIdentity = (database: string, identity: SignInIdentity) =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      const given = await readGiven(tables)
+      const isTheirs =
+        given?.database === database && given.person === identity.person
+      if (!isTheirs || isSame(given.identity, identity)) return
+      const row = givenRow({ ...given, identity })
+      await tables.save(new Map([["meta", new Map([[GIVEN_KEY, row]])]]))
+    }),
+  )
+
+/** What this browser holds without an account, open or closed. */
+export const readBefore = () =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      const rows = await readRows(tables)
+      const isEmpty = [...rows].every(
+        ([table, found]) =>
+          table === "meta" || table === "timetables" || found.size === 0,
+      )
+      return { isEmpty, isOpen: (await readGiven(tables)) === null }
+    }),
+  )
 
 /** Tells the other pages to look again. They also do when they wake. */
 export function tellPages() {

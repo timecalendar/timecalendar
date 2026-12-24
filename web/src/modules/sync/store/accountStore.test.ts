@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto"
 import {
+  type Edit,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
 } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
@@ -18,7 +20,6 @@ import {
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
 import { join, JOINED, offerOf } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
 import type { AccountRows } from "./accountRows"
@@ -80,8 +81,7 @@ async function openStorage(keeps: "device" | "nothing") {
   return {
     storage,
     workspace,
-    save: (edits: Parameters<typeof saveEdits>[1]) =>
-      saveEdits(workspace, edits),
+    save: (edits: readonly Edit[]) => saveEdits(workspace, edits),
     failQueueWrites,
     reopen: async () => {
       workspace.close()

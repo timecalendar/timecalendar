@@ -291,7 +291,7 @@ describe("the account kept here, next to a page of the same student", () => {
     await kept.close()
     refuse(inMemory, isAccount, true)
     const unknown = await endRest(shown)
-    expect(unknown).toEqual({ unsent: 0, hasOtherTabs: true })
+    expect(unknown).toMatchObject({ unsent: 0, hasOtherTabs: true })
     const now = await endRest(unknown!)
     expect(now).toMatchObject({ unsent: 1 })
     expect(await readBrowserStorage()).toContain("Of a closed page")
@@ -335,7 +335,11 @@ describe("the account kept here, next to a page of the same student", () => {
     await asleep
     const { readRest, endRest, leave } = inMemory.account()!
     const shown = await readRest()
-    expect(shown).toEqual({ unsent: 0, hasOtherTabs: false, theirs: null })
+    expect(shown).toMatchObject({
+      unsent: 0,
+      hasOtherTabs: false,
+      theirs: null,
+    })
     expect(await endRest(shown)).toBeNull()
     wake()
     await signingIn
@@ -432,7 +436,7 @@ describe("an account deleted from somewhere else", () => {
     await hearing
     expect(await other.note("Algo", "Just after")).toBeNull()
     const left = { because: "deleted", lost: 1, isCleaned: true }
-    expect(tab.state().left).toEqual(left)
+    expect(tab.state().left).toMatchObject(left)
     expect(await readBrowserStorage()).not.toMatch(/Just/)
   })
 

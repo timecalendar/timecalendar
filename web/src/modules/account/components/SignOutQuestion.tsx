@@ -33,7 +33,9 @@ export function SignOutQuestion({
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
   const canView = !canSend && !!loss?.own.refused.length
-  const setAside = "setAside" in state ? state.setAside : null
+  // What was set aside comes back from the calendar of before, if it is there.
+  const setAside =
+    "setAside" in state && loss?.rest.hasBefore ? state.setAside : null
 
   return (
     <Stack spacing={4}>

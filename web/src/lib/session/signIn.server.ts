@@ -8,7 +8,7 @@ import {
   readSessionId,
   sessionCookies,
 } from "./cookies.server"
-import type { PendingSignIn } from "./loginServer.server"
+import type { PendingSignIn, Provider } from "./loginServer.server"
 import { NO_STORE } from "./noStore"
 import {
   DEFAULT_RETURN_PATH,
@@ -28,6 +28,8 @@ interface Pending extends PendingSignIn {
   until: number
   returnTo: string
   isLong: boolean
+  /** The button that the student pressed. `null`: an email address. */
+  provider: Provider | null
   /** The session that asks for the step with Apple. `null` for a sign-in. */
   session: string | null
 }
@@ -60,7 +62,8 @@ const isLongAsked = (request: Request, query: URLSearchParams) =>
   request.headers.get("sec-fetch-site") === "same-origin"
 
 /**
- * `?to=` the page to return to, `&lang=`, `&stay=1`. `&with=apple&session=`
+ * `?to=` the page to return to, `&lang=`, `&stay=1`, and `&method=google` or
+ * `apple` to go to them without the login page. `&with=apple&session=`
  * confirms with Apple the student of that session, the one the page shows.
  */
 export function beginSignIn(
@@ -70,6 +73,8 @@ export function beginSignIn(
   const query = new URL(request.url).searchParams
   const returnTo = toReturnPath(query.get("to"))
   const withApple = query.get("with") === "apple"
+  const method = withApple ? "apple" : query.get("method")
+  const provider = method === "google" || method === "apple" ? method : null
   const back: Back = (notice) => redirectTo(withNotice(returnTo, notice))
 
   return orBack(back, async () => {
@@ -82,7 +87,7 @@ export function beginSignIn(
       return back("changed")
     const { url, pending } = await loginServer.begin({
       lang: query.get("lang") === "en" ? "en" : "fr",
-      withApple,
+      provider,
     })
     const kept: Pending = {
       ...pending,
@@ -92,6 +97,7 @@ export function beginSignIn(
       isLong:
         isLongAsked(request, query) &&
         !returnTo.startsWith(DEFAULT_RETURN_PATH),
+      provider,
       session,
     }
     const cookie = withApple ? PENDING_APPLE_COOKIE : PENDING_COOKIE
@@ -152,7 +158,11 @@ export function finishSignIn(
       )
       return back(answer === "confirmed" ? undefined : answer)
     }
-    const newId = await sessions.start(signedIn, answered.isLong, id)
+    const newId = await sessions.start(
+      { ...signedIn, method: signedIn.method ?? answered.provider },
+      answered.isLong,
+      id,
+    )
     return back(
       undefined,
       ...sessionCookies(newId, signedIn.person, answered.isLong),

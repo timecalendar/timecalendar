@@ -8,6 +8,7 @@ import {
 import {
   ClosedCalendarError,
   failureOf,
+  reportStoreError,
 } from "../../calendar/store/storeErrors"
 import type {
   Backend,
@@ -84,6 +85,11 @@ export type AccountStore = {
   /** Fills an empty store. It is joined once the engine remembers the account. */
   begin: (writes: TableWrites) => Promise<void>
   readState: () => Promise<AccountState>
+  /**
+   * Calls back when what the engine reads changed, from any page. `isEdited`
+   * says that the queue did. Returns how to stop.
+   */
+  watch: (onChange: (isEdited: boolean) => void) => () => void
   /**
    * Ends the account here: from this transaction on, no page edits it. Resolves
    * to how it did, or to null, with nothing changed, when an edit came after
@@ -333,6 +339,25 @@ export function createAccountStore(
           stateOf(draft, "setAside")?.savedAt ??
           null,
       })),
+    watch: (onChange) => {
+      let queue: string | null = null
+      const fail = (error: Error) => reportStoreError("follow account", error)
+      const stops = [
+        rows.watch(
+          "queue",
+          (found) => {
+            const now = JSON.stringify(found)
+            const isEdited = queue !== null && queue !== now
+            queue = now
+            onChange(isEdited)
+          },
+          fail,
+        ),
+        rows.watch("state", () => onChange(false), fail),
+        rows.watch("offers", () => onChange(false), fail),
+      ]
+      return () => stops.forEach((stop) => stop())
+    },
     end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)

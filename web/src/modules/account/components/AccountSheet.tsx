@@ -28,7 +28,7 @@ export function AccountSheet() {
   const join = useJoin()
   const { isRunning, run } = useAction()
   const [dialog, setDialog] = useState<AccountDialog | null>(
-    why === "appleConfirmed" ? "delete" : null,
+    why === "appleConfirmed" || why === "appleFailed" ? "delete" : null,
   )
   const [arrival, setArrival] = useState(why)
   useUnsentWarning(state)
@@ -36,7 +36,8 @@ export function AccountSheet() {
   const arrive = useEffectEvent(() => {
     if (!why) return
     sheet.open()
-    if (why === "signedIn") void join.begin()
+    if (why === "signedIn" || why === "back")
+      void join.begin({ isQuiet: why === "back" })
   })
   useEffect(() => arrive(), [])
 

@@ -24,10 +24,8 @@ import {
   TEST_API_URL,
 } from "../../calendar/testing/serverFnStub"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
-import { engine } from "../engine"
 import { installBrowserLocks } from "../testing/browserLocks"
 import { join } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
 import { emptyBrowser, openTab, signInBrowser, tellTabs } from "../testing/tabs"
 import { useAccountSession } from "./accountSession"
 
@@ -76,7 +74,6 @@ const shownItems = () => {
 
 beforeEach(() => {
   installBrowserLocks()
-  engine.queueEdit = queueEdit
   vi.useFakeTimers({
     toFake: ["Date"],
     now: new Date("2026-12-14T08:00:00.000Z"),
