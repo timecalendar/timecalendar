@@ -4,7 +4,14 @@ import type {
   StoredPart,
   SyncOperation,
 } from "@timecalendar/client-core/sync"
-import { and, eq, getTableColumns, getTableName, sql } from "drizzle-orm"
+import {
+  and,
+  eq,
+  getTableColumns,
+  getTableName,
+  notInArray,
+  sql,
+} from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 
@@ -164,6 +171,7 @@ function putBack(tx: Transaction): void {
   if (!tx.select().from(syncState).get()?.setAsideAt)
     throw new Error("There is no copy to put back")
   erase(tx, ["records"])
+  tx.delete(calendarEvents).where(everyRow).run()
   for (const table of RECORD_TABLES) {
     const names = columnsOf(table)
     const columns = names.map((name) => sql.identifier(name))
@@ -209,12 +217,13 @@ export function eraseExpiredCopy(
 
 // --- Erasing ------------------------------------------------------------------
 
+/** The classes stay until the end of the list: a calendar can come back in it. */
 function erase(tx: Writer, parts: readonly StoredPart[]): void {
   for (const part of parts)
     switch (part) {
       case "records":
         for (const table of RECORD_TABLES)
-          tx.delete(table).where(everyRow).run()
+          if (table !== calendarEvents) tx.delete(table).where(everyRow).run()
         break
       case "queue":
         tx.delete(syncQueue).where(everyRow).run()
@@ -237,6 +246,17 @@ function erase(tx: Writer, parts: readonly StoredPart[]): void {
         throw new Error(`Unknown part ${part satisfies never}`)
     }
 }
+
+const eraseClassesWithoutCalendar = (tx: Writer) =>
+  tx
+    .delete(calendarEvents)
+    .where(
+      notInArray(
+        calendarEvents.userCalendarId,
+        tx.select({ id: userCalendars.id }).from(userCalendars),
+      ),
+    )
+    .run()
 
 // --- The operations -----------------------------------------------------------
 
@@ -493,12 +513,17 @@ export function createSyncOperationWriter({
       if (puts.length > 0) putAll(tx, puts, now)
       puts = []
     }
+    let isErased = false
     for (const operation of operations)
       if (operation.do === "put") puts.push(operation)
       else {
         flush()
         writeOne(tx, operation, now, statements)
+        if (operation.do === "erase" && operation.parts.includes("records"))
+          isErased = true
       }
     flush()
+    // Fetching the classes of a calendar that stays would need the network.
+    if (isErased) eraseClassesWithoutCalendar(tx)
   }
 }

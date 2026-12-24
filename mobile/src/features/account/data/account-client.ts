@@ -17,6 +17,7 @@ import { getApiBaseUrl } from "@/api/config"
 import { syncStorage } from "@/db"
 import { createSyncNetwork } from "@/features/sync/data/network"
 
+import type { IsResuming } from "./joining"
 import type { PhoneSession, SessionState } from "./session"
 import { readClaims } from "./session/id-token"
 import { hasJoined } from "./session/identity"
@@ -41,8 +42,8 @@ const NEEDS_SESSION: readonly SyncStatus[] = [
 export type AccountClient = {
   /** For the screens and the sync. A sign-in that has not joined is a joining. */
   readonly client: SyncClient
-  /** What the data here says, whoever has just signed in. */
-  readonly getStored: () => SyncState
+  /** Whether the data here is that of this student, whose session had ended. */
+  readonly isResuming: IsResuming
   /** Our server asked for silence until then, in milliseconds since 1970. */
   readonly getRetryAt: () => number
   /** Reads the phone when the app starts. Sends nothing. */
@@ -146,7 +147,10 @@ export function createAccountClient(session: PhoneSession): AccountClient {
       answerJoin: (choice) =>
         join(session.getState(), engine.answerJoin(choice)),
     },
-    getStored: engine.getState,
+    isResuming: async ({ person }) => {
+      if (engine.getState().status !== "sessionEnded") return false
+      return (await syncStorage.read([])).memory?.person === person
+    },
     getRetryAt: () => retryAt,
     start: async () => {
       await Promise.all([engine.start(), session.start()])

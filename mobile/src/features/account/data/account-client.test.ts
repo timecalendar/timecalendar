@@ -106,13 +106,13 @@ const event = (record: string, title: string) =>
 const titlesHere = async () =>
   (await syncStorage.read("all")).records
     .map(({ fields }) => String(fields.title))
-    .toSorted()
+    .sort()
 
 const titlesOf = ({ identity }: Student) =>
   servers.model
     .read(identity.person)
     .map(({ fields }) => String((fields as { title: unknown }).title))
-    .toSorted()
+    .sort()
 
 /** A test starts an app, and gives another one the same phone. */
 function begin(at = Infinity) {
@@ -311,7 +311,7 @@ describe.each([
           next.stop()
         }
         // The kills did reach each of these moments.
-        expect([...ends].toSorted()).toEqual(
+        expect([...ends].sort()).toEqual(
           isCancelled(how)
             ? ["ended idle", "signedIn ask", "signedOut idle"]
             : [
@@ -364,6 +364,32 @@ describe("Tom signs in on the phone of Léa", () => {
     next.stop()
   })
 
+  it("tells the values that differ after her session ended, and nothing to Léa", async () => {
+    const app = await openPhoneOfLeaEnded()
+    fillAccount(tom, [
+      event("event-lea", "Dentiste de Tom"),
+      event("event-late", "Oral"),
+    ])
+    await app.signIn(tom)
+    await settle()
+    expect(app.joining.getState()).toMatchObject({
+      step: "done",
+      isSilent: false,
+      result: { differences: [{ record: "event-lea" }] },
+    })
+    app.stop()
+
+    reset()
+    const own = await openPhoneOfLeaEnded()
+    await own.signIn(lea)
+    await settle()
+    expect(own.joining.getState()).toMatchObject({
+      step: "done",
+      isSilent: true,
+    })
+    own.stop()
+  })
+
   it("does not lend his token to a sync that had left for Léa", async () => {
     const app = await openPhoneOfLea()
     let answer = () => {}
@@ -384,26 +410,40 @@ describe("Tom signs in on the phone of Léa", () => {
   })
 })
 
-/** Tom has an account with this many events, from another device. */
-async function fillAccountOfTom(count: number) {
-  const { person } = tom.identity
+/** This student has an account with these events, from another device. */
+function fillAccount(
+  { identity: { person } }: Student,
+  events: readonly ReturnType<typeof event>[],
+) {
   servers.model.startAccount(person, { person })
   const found = servers.model.readAccount(person)
   const account = "answer" in found ? found.answer.account!.id : ""
   const { epoch } = servers.model.getCourse(person)!
-  for (let from = 0; from < count; from += 20)
+  for (let from = 0; from < events.length; from += 20)
     servers.model.sync(person, {
       account,
       epoch,
       position: servers.model.getCourse(person)!.position,
       sentAt: new Date().toISOString(),
       format: 1,
-      changes: Array.from({ length: Math.min(20, count - from) }, (_, n) => {
-        const { kind, record, fields } = event(`tom-${from + n}`, "Judo")
-        const id = `change-${from + n}`
-        return { id, at: null, seen: 0, kind, record, set: fields }
-      }),
+      changes: events
+        .slice(from, from + 20)
+        .map(({ kind, record, fields }) => ({
+          id: `change-${record}`,
+          at: null,
+          seen: 0,
+          kind,
+          record,
+          set: fields,
+        })),
     } as SyncRequest)
+}
+
+function fillAccountOfTom(count: number) {
+  fillAccount(
+    tom,
+    Array.from({ length: count }, (_, n) => event(`tom-${n}`, "Judo")),
+  )
   expect(titlesOf(tom)).toHaveLength(count)
 }
 
@@ -436,7 +476,7 @@ describe("The first joining of a phone, killed", () => {
     const counts = new Set<number>()
     for (let at = 1, isKilled = true; isKilled; at += 1) {
       reset()
-      await fillAccountOfTom(120)
+      fillAccountOfTom(120)
       const app = await openApp()
       begin(at)
       await app.signIn(tom)
@@ -493,7 +533,7 @@ describe("[Cancel], at each moment until the sheet says how it ended", () => {
     const seen = new Set<string>()
     for (let at = 1, isTouched = true; isTouched; at += 1) {
       reset()
-      if (there > 0) await fillAccountOfTom(there)
+      if (there > 0) fillAccountOfTom(there)
       for (let n = 0; n < here; n += 1)
         writeStudentEdits([event(`here-${n}`, "Oral")])
       const app = await openApp()

@@ -135,6 +135,27 @@ describe("before the answer", () => {
     },
   )
 
+  it.each([false, true])(
+    "shows a calendar without a name, and can leave it out (another account: %s)",
+    async (isFromOtherAccount) => {
+      const sheet = {
+        ...SHEETS.bothEmpty,
+        isFromOtherAccount,
+        onDevice: { ...SHEETS.bothEmpty.onDevice, calendars: [""] },
+      }
+      const { client } = await open({ joinStep: { step: "ask", sheet } })
+      await settle()
+      expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
+        isFromOtherAccount ? /another account/ : /^Add/,
+      )
+      expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
+        /My timetable/,
+      )
+      await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+      expect(client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
+    },
+  )
+
   it("closes when nobody is signed in", async () => {
     const { client } = await open({ identity: null })
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)

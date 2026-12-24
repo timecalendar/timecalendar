@@ -159,6 +159,28 @@ describe("the end", () => {
     expect(joining.getState()).toEqual({ ...DONE, isSilent: true })
   })
 
+  it("is told when another student signed in after an ended session", async () => {
+    const client = createStandInClient({
+      state: STATES.sessionEnded,
+      joinStep: DONE,
+    })
+    const joining = createJoining(client, () => Promise.resolve(false))
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    expect(joining.getState()).toEqual({ ...DONE, isSilent: false })
+  })
+
+  it("is told when the phone cannot say who was here", async () => {
+    const client = createStandInClient({
+      state: STATES.sessionEnded,
+      joinStep: DONE,
+    })
+    const joining = createJoining(client, () => Promise.reject(new Error("io")))
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    expect(joining.getState()).toEqual({ ...DONE, isSilent: false })
+  })
+
   it("says nothing when both sides are empty", async () => {
     const contents = SHEETS.bothEmpty.onDevice
     const { joining } = setUp({

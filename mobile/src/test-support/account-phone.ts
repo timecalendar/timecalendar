@@ -61,7 +61,7 @@ export async function openApp(): Promise<AppUnderTest> {
   const session = createPhoneSession()
   setPhoneSession(session)
   const account = createAccountClient(session)
-  const joining = createJoining(account.client, account.getStored)
+  const joining = createJoining(account.client, account.isResuming)
   const stopLeaving = endSessionWithoutAccount(joining, session, account.client)
   let stopEnding: (() => void) | undefined
   const followEnding = () => {

@@ -73,9 +73,6 @@ const IDLE: JoiningState = { step: "idle" }
 export const isBeforeAnswer = ({ step }: JoiningState) =>
   step === "idle" || step === "reading" || step === "ask"
 
-/** States of an account that this phone was already using. */
-const RESUMES: readonly SyncStatus[] = ["sessionEnded"]
-
 /** States in which the sheet opens after a sign-in, not to look at a joining. */
 const WITHOUT_ACCOUNT: readonly SyncStatus[] = [
   "joining",
@@ -85,7 +82,8 @@ const WITHOUT_ACCOUNT: readonly SyncStatus[] = [
   "notStarted",
 ]
 
-const isEmpty = (contents: Contents) =>
+/** Counted, never read in a text: a calendar can be without a name. */
+export const isEmpty = (contents: Contents) =>
   contents.calendars.length === 0 &&
   contents.personalEvents +
     contents.tasks +
@@ -97,14 +95,20 @@ const isEmpty = (contents: Contents) =>
 export const isNotAvailableYet = ({ account, onDevice }: JoiningSheet) =>
   account === "full" && !isEmpty(onDevice)
 
-/** `getStored`: what the data here says, before this sign-in. */
+export type IsResuming = (identity: SignInIdentity) => Promise<boolean>
+
+/**
+ * `readResuming`: whether the data here is that of this student, whose session had ended.
+ * Asked before the joining starts, which changes the answer.
+ */
 export function createJoining(
   client: SyncClient,
-  getStored: SyncClient["getState"] = client.getState,
+  readResuming: IsResuming = () =>
+    Promise.resolve(client.getState().status === "sessionEnded"),
 ): Joining {
   let state = IDLE
   let identity: SignInIdentity | null = null
-  let isResuming = false
+  let resuming = Promise.resolve(false)
   let isOpen = false
   let turn = 0
   const listeners = new Set<() => void>()
@@ -119,7 +123,11 @@ export function createJoining(
     person !== identity &&
     WITHOUT_ACCOUNT.includes(client.getState().status)
 
-  function toState(answer: JoinStep, person: SignInIdentity): JoiningState {
+  function toState(
+    answer: JoinStep,
+    person: SignInIdentity,
+    isResuming: boolean,
+  ): JoiningState {
     if (answer.step === "ask") return { ...answer, identity: person }
     return answer.step === "done"
       ? { ...answer, isSilent: isResuming || isEmpty(answer.result.contents) }
@@ -139,9 +147,10 @@ export function createJoining(
       recordUnknownError(error, "account/joining")
       answer = { step: "failed", reason: "unavailable" }
     }
+    const isResuming = await resuming
     if (own !== turn) return
-    if (answer.step === "ask") isResuming = false
-    show(toState(answer, person))
+    if (answer.step === "ask") resuming = Promise.resolve(false)
+    show(toState(answer, person, isResuming))
   }
 
   function start(): void {
@@ -157,7 +166,11 @@ export function createJoining(
 
   function startFor(person: SignInIdentity): void {
     identity = person
-    isResuming = RESUMES.includes(getStored().status)
+    // Without an answer, the student is told how it ended.
+    resuming = readResuming(person).catch((error: unknown) => {
+      recordUnknownError(error, "account/joining-resume")
+      return false
+    })
     start()
   }
 
@@ -220,11 +233,11 @@ const joinings = new WeakMap<SyncClient, Joining>()
  */
 export function getJoining(
   client: SyncClient,
-  getStored?: SyncClient["getState"],
+  readResuming?: IsResuming,
 ): Joining {
   const present = joinings.get(client)
   if (present) return present
-  const joining = createJoining(client, getStored)
+  const joining = createJoining(client, readResuming)
   joinings.set(client, joining)
   return joining
 }

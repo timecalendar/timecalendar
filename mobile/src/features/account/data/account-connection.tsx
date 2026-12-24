@@ -42,7 +42,7 @@ export function AccountConnection({ children }: PropsWithChildren) {
     const created = createAccountClient(phoneSession)
     return {
       account: created,
-      joining: getJoining(created.client, created.getStored),
+      joining: getJoining(created.client, created.isResuming),
     }
   })
   const { client } = account

@@ -1,13 +1,12 @@
 import type {
-  Contents,
   JoiningSheet,
   SignInIdentity,
 } from "@timecalendar/client-core/sync"
-import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { ListCell, ListSection, ThemedText } from "@/design"
+import { isEmpty } from "@/features/account/data/joining"
 import { Choice } from "@/features/account/ui/shared/choice"
 import {
   type DeviceKind,
@@ -20,9 +19,6 @@ import { getContentsText } from "./contents-text"
 import { JoiningPage } from "./joining-page"
 
 const ID = "joining-question"
-
-const isEmpty = (contents: Contents, t: TFunction) =>
-  getContentsText(contents, t) === ""
 
 /** What the student answers after a sign-in, from screens.md. */
 export function JoiningQuestion({
@@ -51,7 +47,7 @@ export function JoiningQuestion({
     </ThemedText>
   )
 
-  if (isAccountEmpty && isEmpty(onDevice, t))
+  if (isAccountEmpty && isEmpty(onDevice))
     return (
       <JoiningPage title={t("account.joining.title.emptyAccount")} testID={ID}>
         {signedIn}
