@@ -17,7 +17,7 @@ import {
   type Backend,
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
-import { join, JOINED } from "../testing/memory"
+import { join, JOINED, offerOf } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
@@ -233,6 +233,30 @@ describe("an event deleted with its tasks", () => {
     expect(records).toEqual([others])
     expect(queue).toMatchObject([{ action: "delete", record: EVENT }])
     expect(offers).toMatchObject([{ record: EVENT, deletedHere: true }])
+  })
+})
+
+describe("how many items are not in the account", () => {
+  it("has the texts still offered, closed ones too, and each item once", async () => {
+    const { one, apply } = await openTabs()
+    const unsent = async () => (await one.readState()).unsent
+    await apply(put(event))
+    expect(await unsent()).toBe(0)
+    const { kind, record, fields } = event
+    const tasks = [taskOf("mine", { personalEvent: EVENT })]
+    await apply(offerOf(record, { kind, fields, tasks }))
+    expect(await unsent()).toBe(1)
+    await apply(offerOf("closed", { closed: true }))
+    expect(await unsent()).toBe(2)
+    await writeWorkspace(screen(one), (tx) =>
+      tx.set("personalEvents", EVENT, { title: "Médecin" }),
+    )
+    expect((await one.storage.read([])).queue).toHaveLength(1)
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind, record } })
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
+    expect(await unsent()).toBe(1)
   })
 })
 

@@ -95,6 +95,12 @@ describe("the timetable", () => {
     expect(classes.findClass(copy, timetable)?.events[0]).toBe(frozen)
   })
 
+  it("finds nothing for a copy that is not an object", () => {
+    const timetable = classes.indexTimetable([event], [])
+    for (const copy of ["oops", 1, true])
+      expect(classes.findClass(copy as never, timetable)).toBeNull()
+  })
+
   it("finds nothing for a copy that holds other types", () => {
     const timetable = classes.indexTimetable([event], [])
     const damaged = { uid: 1, title: [], titleKey: {}, start: 5, hadTwin: "no" }

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { STATES } from "@timecalendar/client-core/sync/testing"
+import { OFFERS, STATES } from "@timecalendar/client-core/sync/testing"
+import type { NamedOffer } from "@timecalendar/client-core/sync"
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   useWorkspaceStore,
@@ -93,6 +94,56 @@ describe("reloading for a new version", () => {
     await within(await dialog("Recharger")).findByText(/^1 modification/)
     await press("Recharger")
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  const offering = (offers: readonly NamedOffer[] = OFFERS) =>
+    open({
+      state: {
+        ...STATES.updateRequired,
+        keeps: "nothing",
+        waiting: 0,
+        refused: 0,
+      },
+      offers,
+    })
+
+  it("asks once for the texts still offered, when nothing else is left", async () => {
+    const account = offering()
+    const { prepareSignOut } = account.client
+    account.client.prepareSignOut = () => {
+      account.client.show({ offers: OFFERS })
+      return prepareSignOut()
+    }
+    await openSheet()
+    await press("Recharger")
+    const question = await dialog("Recharger")
+    await within(question).findByText(/^2 modifications/)
+    expect(question).toHaveTextContent("Rendre le TP avant midi")
+    expect(reload).not.toHaveBeenCalled()
+    await press("Recharger")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("asks again for a text offered since", async () => {
+    const account = offering(OFFERS.slice(0, 1))
+    await openSheet()
+    await press("Recharger")
+    const question = within(await dialog("Recharger"))
+    await question.findByText(/^1 modification/)
+    account.client.show({ offers: OFFERS })
+    await press("Recharger")
+    await question.findByText(/^2 modifications/)
+    expect(reload).not.toHaveBeenCalled()
+    await press("Recharger")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("asks nothing when nothing is left", async () => {
+    offering([])
+    await openSheet()
+    await press("Recharger")
+    expect(reload).toHaveBeenCalledOnce()
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
   })
 
   it("asks nothing when this browser keeps the edits", async () => {

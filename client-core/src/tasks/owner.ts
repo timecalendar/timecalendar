@@ -1,4 +1,4 @@
-import { copyClass, type ShownClass } from "../classes"
+import { copyClass, type SavedClass, type ShownClass } from "../classes"
 import { locate } from "../classes/find"
 import { readClassId, readInstant } from "../classes/identity"
 import {
@@ -13,8 +13,15 @@ import { compareTasks, type PlacedTask } from "./order"
 
 export type OwnedTask = PlacedTask & { owner: TaskOwner }
 
+/** The copy of a class that an older phone saved may lack fields. */
+type SavedOwner =
+  | Exclude<TaskOwner, { class: unknown }>
+  | { readonly class: SavedClass }
+
+type SavedTask = PlacedTask & { owner: SavedOwner }
+
 export type MatchedTasks<
-  T extends OwnedTask = OwnedTask,
+  T extends SavedTask = OwnedTask,
   E extends TimetableClass = TimetableClass,
 > = {
   /** Each class that has tasks: several events when several calendars show it. */
@@ -36,7 +43,7 @@ export type MatchedTasks<
   tasksOfClass: (event: ShownClass) => readonly T[]
 }
 
-const copyOf = (owner: TaskOwner) => ("class" in owner ? owner.class : null)
+const copyOf = (owner: SavedOwner) => ("class" in owner ? owner.class : null)
 
 function addTo<K, T>(lists: Map<K, T[]>, key: K, task: T) {
   const list = lists.get(key)
@@ -49,7 +56,7 @@ function addTo<K, T>(lists: Map<K, T[]>, key: K, task: T) {
  * hidden class or an exam mark is: `timetable` holds every saved calendar, those
  * switched off included.
  */
-export function matchTasks<T extends OwnedTask, E extends TimetableClass>(
+export function matchTasks<T extends SavedTask, E extends TimetableClass>(
   tasks: readonly T[],
   timetable: Timetable<E>,
   personalEvents: readonly { id: string }[],

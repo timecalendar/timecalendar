@@ -124,7 +124,9 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 
 `src/modules/sync/` keeps the data of a signed-in student. No screen opens an
 account yet: without one, a page only looks for `tc_web_account_v1` in
-`localStorage` and for a cookie, and loads nothing of this folder's store.
+`localStorage` and for a cookie, and loads nothing of this folder's store. With
+the switch off it reads the cookie only where the first one is there: a browser
+that keeps an account never shows it to somebody else, but opens no new one.
 
 - **A page shows one calendar in its whole life.** `openWorkspace` decides which
   one, from two facts of this browser: the account kept here, and
@@ -147,7 +149,11 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   outdated: it asks to be loaded again and refuses every edit.
 - `__Host-tc_person` (`src/lib/session/signedIn.ts`) is set and cleared in the same
   answers as the session cookie, and gives no right. A page signs out by removing
-  it, also offline: our server ends a session that arrives without it.
+  it, also offline, right after the last write of the engine: our server ends a
+  session that arrives without it. It takes the two cookies away only in the answer
+  to a page that loads: any other answer can come after the next sign-in. A browser
+  can keep a cookie without a word, so a page reads it again, and its sign-out is
+  not finished before it is gone.
 - An account has a database of its own, with its items, what was not sent yet and
   the texts to offer back, or the same rows in memory when the student did not
   ask to stay signed in (`store/accountStore.ts`). The sync engine sees a
@@ -163,13 +169,23 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   page writes there, and the account starts with a copy, to read only until the
   student says whether to add it. A sign-out, a
   cancelled sign-in or an account never joined opens it again as it was. What was
-  added to the account is erased with it, and everything after 30 days.
+  added to the account is erased with it. Everything else is erased 30 days after
+  the student answered: the age is looked at when it would be put back.
 - When the kept account is of somebody else, `useAccountSession` has a `question`:
   `cancel` signs out again, `remove(confirmed)` removes the kept account. Then the
-  page is loaded again. Nothing about the question is stored.
-- A removal checks the confirmed revision in the transaction that ends the
-  account, and asks again when it changed. Tried again, it goes on with the same
-  account, and never touches that of a later sign-in.
+  page is loaded again. Nothing about the question is stored. Once somebody else
+  signs in or the kept account is another one, `check` takes it off the screen, and
+  an old `cancel` signs nobody out.
+- **A sign-out erases what the student agreed to, and nothing else.** `readRest`
+  gives the account kept for them with its revision, or its absence, and
+  `endRest` writes it down in the page once they agree. The transaction that ends
+  the account checks this revision, and the page asks again when it changed. What
+  could not be read is never zero: with edits that no question told of, the account
+  stays. Tried again, a removal goes on with the same account, and never touches
+  that of a later sign-in.
+- When our server says that the account was deleted, nobody is asked. The
+  transaction that ends it counts its edits, and the page gives this number, also
+  after another try. An answer about an older sign-in ends nothing.
 - How an account ends is written in its own database, in the transaction that
   erases it: no edit is accepted after that. A page that closes in the middle
   leaves a sign-out that the next one finishes, before it shows anything.
@@ -224,8 +240,9 @@ of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
   `left` or `question` appears, the messages and the answers of our server go. Code
   that ends later asks `usePageVisit().isOver`. Show a message with `useToast()`,
   never with `sonner`: it says nothing once the visit is over. A test checks it.
-- Whatever loses edits that are not in the account (signing out, a reload in a
-  temporary session) shows them first, with `LossWarning`.
+- Whatever loses edits that are not in the account, or texts thrown away by a
+  deletion that are still offered (signing out, a reload in a temporary session),
+  shows them first, with `LossWarning`. `KeptAccountPage` only says how many.
 - Stories and tests use the stand-in client of `@timecalendar/client-core` through
   `testing/`. Nothing else may import it: a test checks it.
 

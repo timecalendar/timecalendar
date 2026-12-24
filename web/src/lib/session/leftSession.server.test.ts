@@ -8,9 +8,16 @@ import { ALICE, BOB, sessionFixtures } from "./testing/sessionFixtures"
 const setUp = async () => {
   const fixtures = sessionFixtures()
   const id = await fixtures.sessions.start(fixtures.signedIn(), true, null)
-  const send = async (cookies: string[], answer = new Response("page")) => {
+  const send = async (
+    cookies: string[],
+    answer = new Response("page"),
+    mode = "navigate",
+  ) => {
     const request = new Request("https://site.example.test/app", {
-      headers: { cookie: cookies.map((it) => it.split("; ")[0]).join("; ") },
+      headers: {
+        cookie: cookies.map((it) => it.split("; ")[0]).join("; "),
+        "sec-fetch-mode": mode,
+      },
     })
     const getServices = vi.fn(() => fixtures.services)
     const response = await answerWithoutLeftSession(request, getServices, () =>
@@ -37,6 +44,23 @@ describe("a session that arrives without the cookie that the page reads", () => 
         expect.stringMatching(new RegExp(`^${name}=; .*Max-Age=0$`)),
       )
   })
+
+  it.each(["cors", "same-origin", "no-cors"])(
+    "ends too for a request of a page, whose answer can come after the next sign-in: %s",
+    async (mode) => {
+      const { id, send, sessions } = await setUp()
+      const answer = await send(
+        [`${SESSION_COOKIE}=${id}`],
+        new Response("data"),
+        mode,
+      )
+      expect(answer).toMatchObject({ id: null, cookies: [] })
+      expect(await sessions.read(id)).toBeNull()
+      // The page that loads next takes them away, though nothing is left to end.
+      const { cookies } = await send([`${SESSION_COOKIE}=${id}`])
+      expect(cookies).toHaveLength(2)
+    },
+  )
 
   it("ends too when the other cookie is of another sign-in", async () => {
     const { id, send, sessions } = await setUp()

@@ -7,6 +7,7 @@ export {
   type ChecklistProgressMap,
   readChecklistProgress,
   saveTaskOwnersAtStart,
+  saveTaskPositionsAtStart,
   useChecklistProgress,
 } from "./data"
 export {

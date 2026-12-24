@@ -1,3 +1,8 @@
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+import {
+  cleanTaskText,
+  validateTaskText,
+} from "@timecalendar/client-core/tasks"
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -97,16 +102,19 @@ export function QuickAddTaskScreen() {
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
 
-  const hasText = content.trim().length > 0
-  const hasNewText = content.trim() !== saved.trim()
+  const hasNewText = cleanTaskText(content) !== cleanTaskText(saved)
+  const problem = validateTaskText(content)
+  // Without a word on a long text that was already there: it is never cut, and the
+  // task can still go to a class.
+  const isTooLong = hasNewText && problem === "textTooLong"
   const hasEvent =
     selected !== undefined && pickerEvents.some(({ id }) => id === selected)
   // A task that never had a text can still be attached.
   const ready = isEdit
     ? edited !== undefined &&
-      (hasText || !hasNewText) &&
+      (!problem || !hasNewText) &&
       (hasNewText || hasEvent)
-    : hasText && hasEvent
+    : !problem && hasEvent
 
   const write = async (): Promise<boolean> => {
     const event = hasEvent ? selected : undefined
@@ -160,7 +168,7 @@ export function QuickAddTaskScreen() {
           disabled: !ready || saving,
         }}
         loading={saving}
-        dismissDisabled={(isEdit ? hasNewText : hasText) || saving}
+        dismissDisabled={hasNewText || saving}
       />
       <RootPage
         scrollsUnderHeader
@@ -210,6 +218,13 @@ export function QuickAddTaskScreen() {
                       placeholder={t("tasksHub.quickAdd.placeholder")}
                       value={content}
                       onChangeText={setDraft}
+                      error={
+                        isTooLong
+                          ? t("tasksHub.quickAdd.tooLong", {
+                              limit: ACCOUNT_LIMITS.texts.task.text,
+                            })
+                          : undefined
+                      }
                       autoCapitalize="sentences"
                       // To attach a task, the classes come first: no keyboard over them.
                       autoFocus={!isEdit}

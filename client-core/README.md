@@ -17,8 +17,7 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 `@timecalendar/client-core/published-texts` holds no rule: it is the one date that
 makes the public texts about the account appear.
 
-`web/` and `mobile/` use it. The form of an event is the one rule that the phone
-still has twice: here, and in `mobile/src/features/personal-events/`.
+`web/` and `mobile/` use it, and neither has a rule of its own beside it.
 
 - The source is plain TypeScript: no React, storage, schema library, DOM,
   network, or regular expression with Unicode classes. `test/purity.test.ts`
@@ -28,14 +27,12 @@ still has twice: here, and in `mobile/src/features/personal-events/`.
   `sharedClasses.test.ts` in `web/src/modules/calendar/business/`) and on the
   phone (`shared-rules.test.ts` and `shared-classes.test.ts` in
   `mobile/src/features/calendar/data/`). Change a rule here, and add its example.
-- `test/events.test.ts` compares the phone's copy of the form of an event with
-  this one, on `examples/events.json`. The form of the website runs the same table
-  (`sharedEvents.test.tsx`). Change such a rule in both copies at once, and add
-  its example.
-- `examples/tasks.json` runs on the package and on the website
-  (`sharedTasks.test.ts`). The phone keeps its own rules for its checklists, in
-  `mobile/src/features/event-checklists/`, until it stores tasks as an account
-  does.
+- `examples/events.json` and `examples/tasks.json` run in the same three places:
+  `sharedEvents.test.tsx` and `sharedTasks.test.ts` on the website,
+  `personal-events/form/values.test.ts` and
+  `event-checklists/data/shared-tasks.test.ts` in `mobile/src/features/`. Only the
+  drag of the phone's list counts places by itself, and `test/tasks.test.ts`
+  compares it with the shared move.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a

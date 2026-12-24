@@ -4,13 +4,14 @@ import {
   type NetworkAnswer,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
+import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { PERSON_COOKIE, writeSignedIn } from "@/lib/session/signedIn"
 import type * as LocalDatabase from "../../calendar/store/localDatabase"
 import type { Backend } from "../../calendar/store/workspaceBackend"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { ACCOUNT_STORAGE_KEY, readSignedIn } from "../session/accountMarker"
 import type * as AccountSession from "../session/accountSession"
-import { JOINED } from "./memory"
+import { JOINED, offerOf } from "./memory"
 import { queueEdit } from "./queueEdit"
 
 const ALL = [
@@ -195,6 +196,12 @@ export async function openTab() {
     account,
     storage,
     apply,
+    /** Nothing waits, and a text that another device deleted is still offered. */
+    keepOnlyAnOffer: async () => {
+      const { queue } = await storage().read([])
+      const sent = { do: "unqueue", ids: queue.map(({ id }) => id) } as const
+      return apply(sent, offerOf("deleted elsewhere"))
+    },
     /** The name of the student whose account is there. */
     student: () => (account() ? nameOf(account()!.person) : null),
     canOpenAccount: () => session.canOpenAccount(),
@@ -230,6 +237,8 @@ export async function openTab() {
       const ending = account()!
       let rest = await ending.readRest()
       for (;;) {
+        // The question goes with the page.
+        if (!ending.isOpen()) return { confirmed: 0, hasOtherTabs: false }
         const now = await ending.endRest(rest)
         if (!now) break
         rest = now
@@ -263,10 +272,15 @@ export async function openTab() {
       else window.dispatchEvent(new Event("focus"))
     },
     cleanLeft: () => session.cleanLeft(),
-    /** The button of an emptied page: it loads once all of it is cleaned. */
+    /**
+     * The button of an emptied page: it loads once all of it is cleaned. Resolves
+     * to the number of lost edits that the page says then.
+     */
     press: async () => {
       if (state().left?.isCleaned === false) await session.cleanLeft()
-      if (state().left?.isCleaned !== false) await replace()
+      const { left } = state()
+      if (left?.isCleaned !== false) await replace()
+      return left?.lost ?? 0
     },
     /** The buttons of the question; the page loads once it is over. */
     remove: async (confirmed: number | null) => {
@@ -274,8 +288,9 @@ export async function openTab() {
       if (answer.status === "done") await replace()
       return answer
     },
-    cancel: async () => {
+    cancel: async (onCancelled = () => {}) => {
       await state().question!.cancel()
+      onCancelled()
       await replace()
     },
     /** The student did not say yet what to do with the calendar of before. */
@@ -382,6 +397,35 @@ export async function openTab() {
   await store.openWorkspace()
   return tab
 }
+
+/** Stops a page before a step of its own, until `wake`. */
+export const sleepAt = (
+  tab: Tab,
+  when: (step: Step, name: string) => boolean,
+) => {
+  const asleep = Promise.withResolvers<void>()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  tab.onStep((step, name) => {
+    if (!when(step, name)) return
+    tab.onStep(null)
+    asleep.resolve()
+    return promise
+  })
+  return { asleep: asleep.promise, wake: resolve }
+}
+
+/** The real engine, on the account of a page. It asks nobody anything. */
+export const engineOf = (
+  tab: Tab,
+  more: Partial<Parameters<typeof createSyncClient>[0]> = {},
+) =>
+  createSyncClient({
+    storage: tab.storage(),
+    whenDeleted: "removeData",
+    platform: { now: Date.now, newId: () => crypto.randomUUID() },
+    server: JOINED.server,
+    ...more,
+  } as unknown as Parameters<typeof createSyncClient>[0])
 
 /** Every page hears that another one changed the account. */
 export const tellTabs = () =>

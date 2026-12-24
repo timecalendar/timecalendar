@@ -1,6 +1,7 @@
 // What the other features use of the tasks. The ui/ of this feature reads this file,
 // never the feature barrel (no import cycle).
 export { replaceTimetable, saveTaskOwnersAtStart } from "./class-copies"
+export { saveTaskPositionsAtStart } from "./first-positions"
 export {
   type ChecklistActions,
   useChecklist,
