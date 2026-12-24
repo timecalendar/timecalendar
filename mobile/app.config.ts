@@ -68,16 +68,17 @@ type CollectedDataType = [
   linked?: "linked",
 ]
 
-// What TimeCalendar v4 collects without an account: nothing is linked to an
-// identity, nothing is used for tracking, and Firebase Analytics is not bundled.
+// What TimeCalendar v4 collects without an account. Only a contact message is
+// linked to an identity: it carries the address of the student. Nothing is used
+// for tracking, and Firebase Analytics is not bundled.
 const COLLECTED_DATA_TYPES: CollectedDataType[] = [
   // FCM registration token (schedule-change push, only after notification consent).
   ["DeviceID", ["AppFunctionality"]],
   // Firebase Crashlytics.
   ["CrashData", ["AppFunctionality"]],
   // Optional feedback form: a reply-to email and the message itself.
-  ["EmailAddress", ["AppFunctionality"]],
-  ["CustomerSupport", ["AppFunctionality"]],
+  ["EmailAddress", ["AppFunctionality"], "linked"],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
   // Anonymous v3 → v4 migration report.
   ["OtherDiagnosticData", ["AppFunctionality"]],
 ]

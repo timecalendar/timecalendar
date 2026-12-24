@@ -357,7 +357,7 @@ describe("Store compliance configuration", () => {
     },
   )
 
-  it("declares exactly the data TimeCalendar collects without an account, unlinked and untracked", () => {
+  it("declares exactly the data TimeCalendar collects without an account, links only a contact message, untracked", () => {
     const collected = iosPrivacyManifests(false).NSPrivacyCollectedDataTypes
 
     expect(
@@ -384,10 +384,17 @@ describe("Store compliance configuration", () => {
         "NSPrivacyCollectedDataTypePurposeAppFunctionality",
       ],
     })
-    for (const entry of collected) {
-      expect(entry.NSPrivacyCollectedDataTypeLinked).toBe(false)
-      expect(entry.NSPrivacyCollectedDataTypeTracking).toBe(false)
-    }
+    expect(
+      collected
+        .filter((entry) => entry.NSPrivacyCollectedDataTypeLinked)
+        .map((entry) => entry.NSPrivacyCollectedDataType),
+    ).toEqual([
+      "NSPrivacyCollectedDataTypeEmailAddress",
+      "NSPrivacyCollectedDataTypeCustomerSupport",
+    ])
+    expect(
+      collected.filter((entry) => entry.NSPrivacyCollectedDataTypeTracking),
+    ).toEqual([])
   })
 
   it("adds what the optional account holds, links all but crash data, still untracked", () => {
