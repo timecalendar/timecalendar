@@ -412,6 +412,37 @@ describe("leaving an account that a restore of the server erased", () => {
     ])
   })
 
+  it("lists and sends everything when another device started it again", async () => {
+    const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+    const device = await createDevice(joined({}, [event(), task("Call")]), {
+      network: { readAccount: readAccount(ok({ ...OPEN, account: again })) },
+    })
+    // The server says this of the old id: nobody has it any more.
+    device.answer(failsWith("ACCOUNT_NOT_STARTED"))
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [EVENT_REF, TASK_REF],
+      count: 2,
+    })
+
+    const empty = page({ restores: [], position: 0, count: 0 })
+    device.answer(empty, empty)
+    await device.client.beginJoin(IDENTITY)
+    expect((await device.client.answerJoin("add")).step).toBe("done")
+    const sent: string[] = []
+    device.answer(({ changes }) => {
+      sent.push(...changes.map(({ record }) => record))
+      return ok(
+        page({
+          results: changes.map(({ id }) => ({ id, status: "ok", version: 2 })),
+          records: [live(event(), 1), live(task("Call"), 2)],
+          position: 2,
+        }),
+      )
+    })
+    expect((await device.client.prepareSignOut()).count).toBe(0)
+    expect(sent.toSorted()).toEqual([EVENT, TASK].toSorted())
+  })
+
   it("lists nothing once the account is started again and has everything", async () => {
     const answers = readAccount(
       ok({ ...OPEN, status: "none", account: null }),
