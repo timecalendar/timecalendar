@@ -43,6 +43,9 @@ function isKnown({ kind, action, fields }: QueueRow): boolean {
  * - the values of a calendar that are only sent again. The server counts what a
  *   request already wrote as seen, so they would replace the edits of another
  *   calendar that this request merges into it.
+ *
+ * The edits of a new item go right behind its creation, which already carries
+ * their values: the account takes both together unless the message is full.
  */
 export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   // Without its creation, an edit means nothing to the server.
@@ -73,11 +76,19 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   const ordered = [0, 1, 2].flatMap((rank) =>
     rows.filter((row) => getRank(row) === rank),
   )
+  const placeOf = (row: QueueRow) => `${getRank(row)} ${keyOf(row)}`
+  const edits = new Map<string, QueueRow[]>()
+  for (const row of ordered) {
+    if (row.action !== "set" || !creations.has(keyOf(row))) continue
+    const place = placeOf(row)
+    edits.set(place, [...(edits.get(place) ?? []), row])
+  }
   return [
     ...new Set(
       ordered.flatMap((row) => {
         const creation = creations.get(keyOf(row))
-        return creation ? [creation, row] : [row]
+        if (!creation) return [row]
+        return [creation, ...(edits.get(placeOf(row)) ?? []), row]
       }),
     ),
   ]

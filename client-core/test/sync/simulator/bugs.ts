@@ -594,6 +594,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "farFromCreation",
+    what: "an edit goes at its own place in the queue, far from its creation",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "[creation, ...(edits.get(placeOf(row)) ?? []), row]",
+        "[creation, row]",
+      ],
+    ],
+  },
+  {
     name: "sentAgainLast",
     what: "the values of a calendar sent again after a restore follow the edits of the student",
     research: [],

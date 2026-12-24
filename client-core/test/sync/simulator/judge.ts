@@ -41,8 +41,6 @@ export const EXCEPTIONS = {
     "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
   secondLink:
     "D02, 7: a calendar that the server lost was added again on two devices with two links, and the first to arrive stays",
-  sentAgain:
-    "D02, 2 (b): a creation carried the value of a later edit, and that edit goes again after its clock was changed: it replaces one that had seen it",
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
@@ -83,8 +81,6 @@ type Write = {
   isCompared: boolean
   /** A restore of the server took it: given back, it wins over nothing. */
   isTakenAway: boolean
-  /** The account has it by a creation, and its own row goes with another clock. */
-  isSentAgain: boolean
   /** Why another value had won over it already, before a restore of the server. */
   hadLost: Exception | null
   excuse: Exception | null
@@ -378,7 +374,6 @@ export class Judge {
           isIdForgotten: false,
           isCompared: false,
           isTakenAway: false,
-          isSentAgain: false,
           hadLost: null,
           excuse: isRefused(value) ? "refused" : null,
         }
@@ -462,10 +457,8 @@ export class Judge {
       if (
         waiting.has(`${write.key}.${fieldOf(write)}`) &&
         this.#valueIn(dump, write.what) === write.value
-      ) {
+      )
         write.isUncertain = true
-        write.isSentAgain = write.isSent && !write.isTakenAway
-      }
       // Given back by one device, and a copy of it may still send it.
       if (this.#isForgotten(write) || write.isTakenAway)
         write.isUncertain = true
@@ -672,12 +665,9 @@ export class Judge {
     {
       device,
       sent,
-      waiting,
     }: {
       device: number | null
       sent: Sent
-      /** The changes of the same request that have no answer. */
-      waiting: Sent
     },
   ): void {
     this.#see(dump)
@@ -711,10 +701,7 @@ export class Judge {
         (write) => this.#valueIn(dump, write.what) === write.value,
       ),
     )
-    for (const write of accepted) {
-      write.isSent = true
-      write.isSentAgain = waiting.get(write.what) === write.value
-    }
+    for (const write of accepted) write.isSent = true
     for (const { writes, deletions } of this.#pending.values()) {
       // Also on a copy of the device.
       for (const [what, write] of writes)
@@ -1165,18 +1152,11 @@ export class Judge {
       source.isIdForgotten &&
       (source.isClockChanged ||
         later.isClockChanged ||
-        // Sent first with the creation that goes again.
-        later.isSentAgain ||
         later.at - source.at <= this.slowest)
     const replacing = isByClock
       ? null
       : this.#findReplacing(writes, source, counts)
-    if (
-      replacing &&
-      !(source.isSentAgain && source.isUncertain) &&
-      !isForgotten(replacing) &&
-      !isBack
-    )
+    if (replacing && !isForgotten(replacing) && !isBack)
       return new Violation(
         "REPLACED",
         `${what} ends as ${final}, although device ${replacing.device} had replaced it with ${replacing.value}`,
@@ -1191,7 +1171,6 @@ export class Judge {
       // The item came back with its values, a calendar in place of another.
       else if (isBack || cameBack(later)) used.push("restoredItem")
       else if (isForgotten(later)) used.push("forgotten")
-      else if (source.isSentAgain && source.isUncertain) used.push("sentAgain")
       else if (later.isUncertain || source.isUncertain) used.push("clock")
       else if (later.at - source.at <= this.slowest) used.push("delay")
       else
