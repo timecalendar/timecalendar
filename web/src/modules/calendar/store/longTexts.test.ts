@@ -253,12 +253,15 @@ describe("the block, an open editor, an undo and an old tab all reach", () => {
     await refresh(FIRST, SECOND)
     const { key, rawTitle } = opened!
     const input = { key, rawTitle, note: "Tablette" }
-    const saved = await workspaceActions.saveSubject(input)
-    await visit()
     const notes = () => [
       events().map(({ subjectNote }) => subjectNote),
       subjects().map(({ rawTitle: title, rule }) => [title, rule?.note]),
     ]
+    const saved = await workspaceActions.saveSubject(input)
+    await saved?.undo()
+    expect(notes()[0]).toEqual([undefined, undefined])
+    await workspaceActions.saveSubject(input)
+    await visit()
     expect(notes()).toEqual([
       ["Tablette", "Tablette"],
       [
@@ -266,8 +269,6 @@ describe("the block, an open editor, an undo and an old tab all reach", () => {
         [SECOND, "Tablette"],
       ],
     ])
-    await saved?.undo()
-    expect(notes()[0]).toEqual([undefined, undefined])
   })
 
   it("a subject that an old tab edits first", async () => {

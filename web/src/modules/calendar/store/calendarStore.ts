@@ -244,7 +244,8 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
     writeWorkspace(backend, work, {
       withTimetables,
       verdicts: () => heardOf(backend),
-      held: () => getState().eventCache,
+      // What the screens show is of one workspace, and says nothing of another.
+      held: () => (isShown(backend) ? getState().eventCache : {}),
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {
@@ -576,7 +577,6 @@ export async function saveEdit<R>(
     const { backend } = await calendar
     if (calendar !== opened) throw new ClosedCalendarError()
     const { value, changes } = await write(backend, work)
-    const takeBack = undoWork(changes)
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
     const takeBack = undoWork(changes)
     const undo = async () => {

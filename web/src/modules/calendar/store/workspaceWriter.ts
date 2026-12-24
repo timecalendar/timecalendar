@@ -1,6 +1,11 @@
 import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
-import { copyCutSubjects, copiesOf } from "./cutSubjects"
+import {
+  canBeCut,
+  copiesOf,
+  copyCutSubjects,
+  longTitlesOf,
+} from "./cutSubjects"
 import { readGiven } from "./givenToAccount"
 import {
   importLegacyBlock,
@@ -21,6 +26,7 @@ import {
 import { ClosedCalendarError } from "./storeErrors"
 import { newId } from "./workspaceEdits"
 import {
+  type CalendarRow,
   keyOf,
   type ItemTable,
   type SupportTable,
@@ -280,7 +286,7 @@ export async function writeWorkspace<R>(
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
       const draft = openDraft(tables, keyOf)
-      const unrecorded = recordInto(draft, [], isAccount)
+      const unrecorded = recordInto(draft, [], isAccount, held)
       if (!isAccount && (await readGiven(unrecorded)))
         throw new ClosedCalendarError()
       let comparison = isAccount

@@ -40,7 +40,7 @@ async function openMissing() {
   await join(storage)
   const screen: WorkspaceBackend = {
     ...workspace,
-    account: { leavesNoTrace: false, keptIn: null, leave: fail },
+    account: { leavesNoTrace: false, check: () => {} },
   }
   const { value } = await writeWorkspace(
     screen,

@@ -17,7 +17,7 @@ const read = (path: string) => readFileSync(join(repository, path), "utf8")
 
 const serverConstants = read("server/src/config/constants.ts")
 const phoneConstants = read("mobile/src/db/sync-operations.ts")
-const browserConstants = read("web/src/modules/sync/session/beforeAccount.ts")
+const browserConstants = read("web/src/modules/sync/session/keptAccount.ts")
 const pushConstants = read(
   "server/src/modules/notifier/jobs/send-push.constants.ts",
 )
