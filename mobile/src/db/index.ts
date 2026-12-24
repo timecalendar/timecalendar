@@ -16,17 +16,8 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { resetBackendDatabaseWith } from "./reset"
-import {
-  activityLogs,
-  activityState,
-  calendarEvents,
-  checklistItems,
-  personalEvents,
-  subjectOverrides,
-  userCalendars,
-} from "./schema"
 import { subscribeToTableChanges } from "./table-changes"
+import { createRecordWriter } from "./write-records"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -50,21 +41,14 @@ expoDb.execSync("PRAGMA busy_timeout = 5000;")
 export const db = drizzle(expoDb)
 export const legacyMigrationRepository = createMigrationRepository(expoDb)
 
-/* istanbul ignore next -- native singleton wiring; reset.ts owns the tested transaction */
+// Every edit of the student goes through `writeStudentEdits`, and everything else
+// that writes the same data through `writeDeviceData`. The paths that use neither
+// yet are listed in write-paths.json.
+export const { writeStudentEdits, writeDeviceData, readRecord } =
+  createRecordWriter(db)
+
 export function resetBackendDatabase(): void {
-  resetBackendDatabaseWith(
-    db,
-    {
-      checklistItems,
-      activityLogs,
-      activityState,
-      calendarEvents,
-      userCalendars,
-      subjectOverrides,
-      personalEvents,
-    },
-    sql`1 = 1`,
-  )
+  writeDeviceData([{ action: "empty" }])
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -105,10 +89,36 @@ export {
   activityState,
   calendarEvents,
   checklistItems,
+  classMarks,
+  importedTexts,
+  offeredTexts,
   personalEvents,
+  setAsideCopies,
+  setAsideRows,
   subjectOverrides,
+  syncDifferences,
+  syncDownload,
+  syncDownloadRecords,
+  syncQueue,
+  syncState,
+  syncUnknown,
   userCalendars,
 } from "./schema"
+
+export type {
+  ExamMark,
+  ItemKind,
+  RecordDetails,
+  RecordFields,
+  RecordKind,
+  SavedClass,
+} from "./record-kinds"
+export type {
+  DeviceWrite,
+  StudentEdit,
+  WriteOptions,
+  WriteResult,
+} from "./write-records"
 
 // The seam's single uid generator for device-local record identities (D2/D7/ADR
 // 024 folded into one) — feature code makes ids through @/db, never expo-crypto.
