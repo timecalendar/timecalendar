@@ -39,8 +39,8 @@ export function joinReplaced(
   const all = [...places]
   if (all.length <= ACCOUNT_LIMITS.replaces) return all.map(([id]) => id)
   const kept = new Set(
-    all
-      .toSorted(([, a], [, b]) => a - b)
+    [...all]
+      .sort(([, a], [, b]) => a - b)
       .slice(0, ACCOUNT_LIMITS.replaces)
       .map(([id]) => id),
   )

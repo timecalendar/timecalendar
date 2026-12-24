@@ -60,7 +60,7 @@ export function getContents(records: readonly LocalRecord[]): Contents {
     value !== undefined && value !== null
   return {
     calendars: of("calendar")
-      .toSorted((a, b) =>
+      .sort((a, b) =>
         (a.calendar?.createdAt ?? "") < (b.calendar?.createdAt ?? "") ? -1 : 1,
       )
       .map((calendar) => getName(calendar, calendar.fields)),
