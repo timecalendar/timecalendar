@@ -21,6 +21,7 @@ confidence: medium
 - Another epoch, or a position ahead of the counter, answers before anything is applied, also when the device has nothing to send. The answer carries the list of restores.
 - For each field, its version and the time it was typed. A marker for a deleted id, even one never seen. The list of restores on the first page of a full download, the number of live records on the last one.
 - Records and position are read while the account row is locked, in `READ COMMITTED`. With `REPEATABLE READ`, Postgres refuses the second of two devices that wait for the same row.
+- With each change id, its result and what it really wrote: `kind`, `record` and the version of each field ([D02](../../decisions/D02-conflict-rules.md)).
 - Own validation, a body of 1 MB on this route only (the server accepts 100 kB by default), 60 requests a minute per account.
 - Text cleaning, limits on records and stored size. A refused field never stops the others. A full account refuses new items and still accepts edits and deletions (case 75 of [edge-cases.md](../../edge-cases.md)).
 - Daily job: blank the text of items deleted 30 days ago, forget accepted changes after 180 days.

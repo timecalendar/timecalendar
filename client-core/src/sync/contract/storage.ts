@@ -21,12 +21,19 @@ export type QueueRow = RecordRef & {
   /** The id of the change, a random UUID. */
   readonly id: string
   readonly action: "create" | "set" | "delete"
-  /** One name for `set`, every field of a new item for `create`, else none. */
+  /**
+   * One name for `set`, every field of a new item for `create`, else none. An
+   * accepted `create` keeps only the fields really written: those of `older`
+   * leave it, and each refused one becomes a refused `set` row with a new id.
+   */
   readonly fields: readonly string[]
   /** Null for a repair. */
   readonly at: Instant | null
   readonly seen: number
-  /** Every edit it replaces, directly or not. */
+  /**
+   * Every edit it replaces, directly or not, the oldest first. For an edit sent
+   * again after a merge, also the finished creation of the merged calendar.
+   */
   readonly replaces: readonly string[]
   /** The version it was accepted with. It stays until the position passes it. */
   readonly accepted: number | null
@@ -79,14 +86,17 @@ export type Download = {
   readonly count: number | null
 }
 
-/** A text thrown away by a deletion, offered back for 30 days. */
+/**
+ * A text thrown away by a deletion, offered back for 30 days. When an event is
+ * deleted, the offer is the event with all its tasks, never one of them alone.
+ */
 export type OfferedText = RecordRef & {
   /** The item, whole, to create again under a new id. */
   readonly fields: Fields
-  /** The tasks deleted with an event. */
+  /** The tasks deleted with an event. One of a later page is added. */
   readonly tasks: readonly LocalRecord[]
-  /** Typed on this device: the sentence is shorter. */
-  readonly typedHere: boolean
+  /** This device deleted it: the sentence is the long one. */
+  readonly deletedHere: boolean
   readonly offeredAt: Instant
   /** The line was closed. The entry stays on the account screen. */
   readonly closed: boolean
@@ -177,27 +187,49 @@ export type SyncStorage = {
   ) => Promise<"applied" | "stale">
 }
 
-/** An edit of the student, reduced to the fields that really change. */
+/**
+ * An edit of the student, reduced to the fields that really change. Deleting an
+ * event is one edit: the write function deletes its tasks with it.
+ */
 export type Edit =
   | ({ readonly do: "create" } & LocalRecord)
   | ({ readonly do: "change" } & RecordRef & { readonly fields: Fields })
   | ({ readonly do: "delete" } & RecordRef)
 
 /**
- * The rows that an edit adds or replaces, written by the write function of each
- * app in the transaction that saves the edit. Synchronous, for the same reason.
- * Nothing for a device without an account. Filled by the engine (T19).
+ * What an edit adds beside itself, written by the write function of each app in
+ * the transaction that saves the edit, before the edit. Synchronous, for the
+ * same reason. No rows for a device without an account. When an event is
+ * deleted, the open offers of its tasks become one offer, of the event with all
+ * its tasks. Filled by the engine (T19).
  */
 export type QueueEdit = (
   edit: Edit,
   context: {
     readonly memory: SyncMemory | null
-    /** The rows of this record, the oldest first. */
+    /**
+     * The rows of this record, the oldest first. When an event is deleted, those
+     * of its tasks too: the deletion replaces them all.
+     */
     readonly rows: readonly QueueRow[]
+    /**
+     * This record as it is before the edit, if it exists. When an event is
+     * deleted, its tasks too.
+     */
+    readonly records: readonly LocalRecord[]
+    /**
+     * The offers of this record that are not `closed`. When an event is deleted,
+     * those of its tasks too: such a task has no record any more, so it is found
+     * by the `owner` in the `fields` of its offer.
+     */
+    readonly offers: readonly OfferedText[]
     readonly now: Instant
     readonly newId: () => string
   },
-) => readonly Extract<SyncOperation, { do: "queue" | "unqueue" }>[]
+) => readonly Extract<
+  SyncOperation,
+  { do: "queue" | "unqueue" | "offer" | "dropOffer" }
+>[]
 
 /** What the account does not have yet, counted in items. */
 export type NotInAccount = {

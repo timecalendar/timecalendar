@@ -68,13 +68,15 @@ export const STATES: {
   accountDeleted: { status: "accountDeleted", isDataKept: true },
 }
 
+const PERSON = "7c3e0f5a9b1d4826ae60c2d8f4915b73"
+
 export const IDENTITIES: Readonly<
   Record<"apple" | "appleHidden" | "google" | "email", SignInIdentity>
 > = {
-  apple: { method: "apple", address: "lea.m@example.fr" },
-  appleHidden: { method: "apple", address: null },
-  google: { method: "google", address: "lea.m@example.fr" },
-  email: { method: "email", address: "lea.m@example.fr" },
+  apple: { person: PERSON, method: "apple", address: "lea.m@example.fr" },
+  appleHidden: { person: PERSON, method: "apple", address: null },
+  google: { person: PERSON, method: "google", address: "lea.m@example.fr" },
+  email: { person: PERSON, method: "email", address: "lea.m@example.fr" },
 }
 
 const NOTHING = {
@@ -160,7 +162,7 @@ export const REFUSED: readonly RefusedItem[] = [
   },
 ]
 
-/** An event typed on another device, then a task typed on this one. */
+/** An event deleted on this device, then a task deleted on another one. */
 export const OFFERS: readonly NamedOffer[] = [
   {
     kind: "personalEvent",
@@ -186,7 +188,7 @@ export const OFFERS: readonly NamedOffer[] = [
         },
       },
     ],
-    typedHere: false,
+    deletedHere: true,
     offeredAt: SINCE,
     closed: false,
   },
@@ -201,7 +203,7 @@ export const OFFERS: readonly NamedOffer[] = [
       position: "V",
     },
     tasks: [],
-    typedHere: true,
+    deletedHere: false,
     offeredAt: SINCE,
     closed: false,
   },

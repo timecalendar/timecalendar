@@ -1,11 +1,12 @@
-import type {
-  Edit,
-  LocalRecord,
-  OfferedText,
-  QueueRow,
-  SyncMemory,
-  SyncOperation,
-  SyncStorage,
+import {
+  type Edit,
+  getNotInAccount,
+  type LocalRecord,
+  type OfferedText,
+  type QueueRow,
+  type SyncMemory,
+  type SyncOperation,
+  type SyncStorage,
 } from "../contract"
 
 // What every storage must do. A test of the phone (Jest), of the website
@@ -13,12 +14,25 @@ import type {
 //
 //   for (const { name, run } of STORAGE_CASES)
 //     it(name, async () => run(await openStorage()))
+//
+// `save` queues with the `QueueEdit` of the engine: a storage that never queues
+// an edit fails.
 
 export type StorageUnderTest = {
   /** Empty, and not shared with another case. */
   storage: SyncStorage
   /** The write function of the app, with the edits of one action. */
   save: (edits: readonly Edit[]) => Promise<void>
+  /**
+   * While true, the database itself refuses every write of a row of the queue,
+   * as a full disk would: a trigger that raises, a hook that throws.
+   */
+  failQueueWrites: (fails: boolean) => Promise<void>
+  /**
+   * Opens what a closed app left behind, without another word from the storage.
+   * Needed when `storage.keeps` is `device`, never called otherwise.
+   */
+  reopen?: () => Promise<SyncStorage>
 }
 
 export type StorageCase = {
@@ -54,6 +68,17 @@ async function apply(
   const { revision } = await storage.read([])
   expectSame("apply", await storage.apply(operations, revision), "applied")
 }
+
+async function hasFailed(write: () => Promise<unknown>) {
+  try {
+    await write()
+    return false
+  } catch {
+    return true
+  }
+}
+
+const readQueue = async (storage: SyncStorage) => (await storage.read([])).queue
 
 const EVENT: LocalRecord = {
   kind: "personalEvent",
@@ -123,9 +148,26 @@ const OFFER: OfferedText = {
   record: EVENT.record,
   fields: EVENT.fields,
   tasks: [TASK],
-  typedHere: false,
+  deletedHere: false,
   offeredAt: "2026-10-04T09:12:31.000Z",
   closed: false,
+}
+
+/** A second task of the event. */
+const OTHER_TASK: LocalRecord = {
+  ...TASK,
+  record: "66666666-6666-4666-8666-666666666666",
+  fields: { ...TASK.fields, text: "Prendre l'ordonnance", position: "k" },
+}
+
+/** Another edit that waits, on the task of the event. */
+const TASK_ROW: QueueRow = {
+  ...ROW,
+  kind: TASK.kind,
+  record: TASK.record,
+  id: "55555555-5555-4555-8555-555555555555",
+  fields: ["text"],
+  replaces: [],
 }
 
 const DOWNLOAD = {
@@ -276,23 +318,336 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       await apply(storage, { do: "put", ...EVENT })
       const { revision, ...before } = await storage.read("all")
       const unknown = { do: "unknown" } as unknown as SyncOperation
-      let hasFailed = false
-      try {
-        await storage.apply(
-          [
-            { do: "remove", ...EVENT },
-            { do: "offer", offer: OFFER },
-            { do: "remember", memory: MEMORY },
-            unknown,
-          ],
-          revision,
-        )
-      } catch {
-        hasFailed = true
-      }
-      expectSame("rejected", hasFailed, true)
+      const operations: SyncOperation[] = [
+        { do: "remove", ...EVENT },
+        { do: "offer", offer: OFFER },
+        { do: "remember", memory: MEMORY },
+        unknown,
+      ]
+      expectSame(
+        "rejected",
+        await hasFailed(() => storage.apply(operations, revision)),
+        true,
+      )
       const { revision: _, ...after } = await storage.read("all")
       expectSame("read", after, before)
+    },
+  },
+  {
+    name: "saves an edit and its row together, or neither",
+    run: async ({ storage, save, failQueueWrites }) => {
+      await apply(storage, { do: "remember", memory: MEMORY })
+      const { revision, ...before } = await storage.read("all")
+      await failQueueWrites(true)
+      const operations: SyncOperation[] = [
+        { do: "put", ...EVENT },
+        { do: "queue", row: ROW },
+      ]
+      const isApplyRejected = await hasFailed(() =>
+        storage.apply(operations, revision),
+      )
+      const isSaveRejected = await hasFailed(() =>
+        save([{ do: "create", ...EVENT }]),
+      )
+      await failQueueWrites(false)
+      expectSame("apply rejected", isApplyRejected, true)
+      expectSame("save rejected", isSaveRejected, true)
+      const { revision: _, ...after } = await storage.read("all")
+      expectSame("read", after, before)
+      await save([{ do: "create", ...EVENT }])
+      expectSame("records", (await storage.read("all")).records, [EVENT])
+    },
+  },
+  {
+    name: "takes one of two writes decided at the same moment",
+    run: async ({ storage }) => {
+      const { revision } = await storage.read([])
+      const answers = await Promise.all(
+        [EVENT, TASK].map((record) =>
+          storage.apply([{ do: "put", ...record }], revision),
+        ),
+      )
+      expectSame("answers", answers.toSorted(), ["applied", "stale"])
+      const { records } = await storage.read("all")
+      expectSame("records", records, [answers[0] === "applied" ? EVENT : TASK])
+    },
+  },
+  {
+    name: "keeps two edits saved at the same moment",
+    run: async ({ storage, save }) => {
+      await apply(storage, { do: "remember", memory: MEMORY })
+      await Promise.all([
+        save([{ do: "create", ...EVENT }]),
+        save([{ do: "create", ...TASK }]),
+      ])
+      const { records, queue } = await storage.read("all")
+      expectSame("records", byRecord(records), [EVENT, TASK])
+      expectSame(
+        "queue",
+        byRecord(queue).map(({ record }) => record),
+        [EVENT.record, TASK.record],
+      )
+    },
+  },
+  {
+    name: "queues nothing on a device without an account",
+    run: async ({ storage, save }) => {
+      await save([{ do: "create", ...EVENT }])
+      expectSame("queue", await readQueue(storage), [])
+    },
+  },
+  {
+    name: "queues a new item as one row, and a later edit as its own",
+    run: async ({ storage, save }) => {
+      await apply(storage, { do: "remember", memory: MEMORY })
+      await save([{ do: "create", ...EVENT }])
+      const [created, ...others] = await readQueue(storage)
+      if (!created) throw new Error("The creation is not in the queue")
+      expectSame("other rows", others, [])
+      expectSame(
+        "row",
+        { ...created, fields: created.fields.toSorted() },
+        {
+          kind: EVENT.kind,
+          record: EVENT.record,
+          id: created.id,
+          action: "create",
+          fields: Object.keys(EVENT.fields).toSorted(),
+          at: created.at,
+          seen: MEMORY.position,
+          replaces: [],
+          accepted: null,
+          refused: [],
+        },
+      )
+      expectSame("at", typeof created.at, "string")
+      const { kind, record } = EVENT
+      await save([{ do: "change", kind, record, fields: { title: "Médecin" } }])
+      const [first, second, ...rest] = await readQueue(storage)
+      expectSame("the creation", first, created)
+      expectSame("rows after it", rest, [])
+      expectSame("fields", second?.fields, ["title"])
+      expectSame("replaces", second?.replaces, [])
+      expectSame("records", (await storage.read("all")).records, [
+        { ...EVENT, fields: { ...EVENT.fields, title: "Médecin" } },
+      ])
+      expectSame("a new id", second?.id === created.id, false)
+    },
+  },
+  {
+    name: "queues one row for each field, and replaces the one that waits",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "queue", row: ROW },
+      )
+      const { kind, record } = EVENT
+      const fields = { title: "Médecin", location: "Gare" }
+      await save([{ do: "change", kind, record, fields }])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...fields } },
+      ])
+      expectSame("rows", queue.map((row) => row.fields.join()).toSorted(), [
+        "location",
+        "title",
+      ])
+      const title = queue.find((row) => row.fields[0] === "title")
+      expectSame("replaces", title?.replaces, [...ROW.replaces, ROW.id])
+      expectSame("a new id", title?.id === ROW.id, false)
+    },
+  },
+  {
+    name: "saves every edit of one action, in order, with its rows",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...OTHER_TASK },
+      )
+      const { kind, record } = EVENT
+      await save([
+        { do: "create", ...TASK },
+        { do: "change", kind, record, fields: { title: "Médecin" } },
+        { do: "delete", kind: OTHER_TASK.kind, record: OTHER_TASK.record },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", byRecord(records), [
+        { ...EVENT, fields: { ...EVENT.fields, title: "Médecin" } },
+        TASK,
+      ])
+      expectSame(
+        "rows",
+        queue.map((row) => [row.record, row.action]),
+        [
+          [TASK.record, "create"],
+          [EVENT.record, "set"],
+          [OTHER_TASK.record, "delete"],
+        ],
+      )
+    },
+  },
+  {
+    name: "queues an edit made after a refusal in place of the refused one",
+    run: async ({ storage, save }) => {
+      const refused = [{ field: "title", reason: "too_long" as const }]
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "queue", row: { ...ROW, refused } },
+      )
+      const { kind, record } = EVENT
+      await save([{ do: "change", kind, record, fields: { title: "Médecin" } }])
+      expectSame("not sent", getNotInAccount(await readQueue(storage)), {
+        waiting: [{ kind, record }],
+        refused: [],
+        count: 1,
+      })
+    },
+  },
+  {
+    name: "queues the edits made after signing out with keep, not the deletions",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: { ...MEMORY, status: "kept" } },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+      )
+      const { kind, record } = EVENT
+      await save([{ do: "change", kind, record, fields: { title: "Médecin" } }])
+      await save([{ do: "delete", kind: TASK.kind, record: TASK.record }])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, title: "Médecin" } },
+      ])
+      expectSame(
+        "rows",
+        queue.map((row) => [row.record, row.action, row.fields]),
+        [[EVENT.record, "set", ["title"]]],
+      )
+    },
+  },
+  {
+    name: "deletes an event with its tasks, in one row that replaces theirs",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+        { do: "queue", row: ROW },
+        { do: "queue", row: TASK_ROW },
+      )
+      const { kind, record } = EVENT
+      await save([{ do: "delete", kind, record }])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [])
+      expectSame(
+        "rows",
+        queue.map((row) => [row.record, row.action]),
+        [[EVENT.record, "delete"]],
+      )
+      expectSame(
+        "replaces",
+        queue[0]?.replaces.toSorted(),
+        [...ROW.replaces, ROW.id, TASK_ROW.id].toSorted(),
+      )
+    },
+  },
+  {
+    name: "turns the open offer of a task into the one of its event, deleted here",
+    run: async ({ storage, save, failQueueWrites }) => {
+      const offered = { ...OFFER, ...OTHER_TASK, tasks: [] }
+      const elsewhere: OfferedText = {
+        ...offered,
+        record: "77777777-7777-4777-8777-777777777777",
+        fields: { ...TASK.fields, owner: { personalEvent: "another" } },
+      }
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+        { do: "offer", offer: offered },
+        { do: "offer", offer: elsewhere },
+      )
+      const { kind, record } = EVENT
+      const deletion = () => save([{ do: "delete", kind, record }])
+      await failQueueWrites(true)
+      expectSame("rejected", await hasFailed(deletion), true)
+      await failQueueWrites(false)
+      expectSame("offers", byRecord((await storage.read([])).offers), [
+        offered,
+        elsewhere,
+      ])
+      await deletion()
+      const { records, offers } = await storage.read("all")
+      expectSame("records", records, [])
+      const [event, other, ...rest] = byRecord(offers)
+      expectSame("the other event", [other, ...rest], [elsewhere])
+      expectSame(
+        "the event",
+        { ...event, tasks: byRecord(event?.tasks ?? []) },
+        {
+          ...EVENT,
+          tasks: [TASK, OTHER_TASK],
+          deletedHere: true,
+          offeredAt: event?.offeredAt,
+          closed: false,
+        },
+      )
+    },
+  },
+  {
+    name: "tells apart two kinds with the same id",
+    run: async ({ storage, save }) => {
+      const event = { ...EVENT, record: TASK.record }
+      const offer = { ...OFFER, record: TASK.record, tasks: [] }
+      const other = { ...offer, kind: TASK.kind, fields: TASK.fields }
+      await apply(
+        storage,
+        { do: "put", ...event },
+        { do: "put", ...TASK },
+        { do: "offer", offer },
+        { do: "offer", offer: other },
+        {
+          do: "hold",
+          download: DOWNLOAD,
+          records: [
+            { ...event, version: 3 },
+            { ...TASK, version: 4 },
+          ],
+        },
+      )
+      expectSame("one", (await storage.read([TASK])).records, [TASK])
+      expectSame("downloaded", (await storage.readDownload()).length, 2)
+      await apply(
+        storage,
+        { do: "remove", ...TASK },
+        { do: "dropOffer", offer: other },
+      )
+      const { records, offers } = await storage.read("all")
+      expectSame("records", records, [event])
+      expectSame("offers", offers, [offer])
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "queue", row: TASK_ROW },
+      )
+      const { kind, record } = event
+      await save([{ do: "change", kind, record, fields: { title: "Médecin" } }])
+      const [task, ...others] = await readQueue(storage)
+      expectSame("the row of the task", task, TASK_ROW)
+      expectSame(
+        "the row of the event",
+        others.map((row) => [row.kind, row.replaces]),
+        [[EVENT.kind, []]],
+      )
     },
   },
   {
@@ -321,6 +676,25 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       await apply(storage, { do: "erase", parts: ["download"] })
       expectSame("download", (await storage.read([])).download, null)
       expectSame("downloaded", await storage.readDownload(), [])
+    },
+  },
+  {
+    name: "starts a download again when the epoch changed in the middle",
+    run: async ({ storage }) => {
+      await apply(storage, {
+        do: "hold",
+        download: DOWNLOAD,
+        records: [{ ...EVENT, version: 3 }],
+      })
+      const restarted = { ...DOWNLOAD, epoch: "another", position: 2 }
+      const page = [{ ...TASK, version: 2 }]
+      await apply(
+        storage,
+        { do: "erase", parts: ["download"] },
+        { do: "hold", download: restarted, records: page },
+      )
+      expectSame("download", (await storage.read([])).download, restarted)
+      expectSame("downloaded", await storage.readDownload(), page)
     },
   },
   {
@@ -425,6 +799,37 @@ export const STORAGE_CASES: readonly StorageCase[] = [
         offers: [],
         setAside: null,
       })
+    },
+  },
+  {
+    name: "finds everything again once reopened, when it keeps anything",
+    run: async ({ storage, save, reopen }) => {
+      if (storage.keeps !== "device") return
+      if (!reopen) throw new Error("This storage needs a way to reopen it")
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "queue", row: ROW },
+        {
+          do: "hold",
+          download: DOWNLOAD,
+          records: [{ ...TASK, version: 4 }],
+        },
+        { do: "offer", offer: OFFER },
+        { do: "setAside", savedAt: "2026-03-12T07:30:00.000Z" },
+      )
+      await save([{ do: "create", ...EVENT }])
+      const { revision: _, ...before } = await storage.read("all")
+      const downloaded = await storage.readDownload()
+      const reopened = await reopen()
+      const { revision: __, ...after } = await reopened.read("all")
+      expectSame("read", after, before)
+      expectSame("downloaded", await reopened.readDownload(), downloaded)
+      await apply(reopened, { do: "put", ...TASK })
+      expectSame("records", byRecord((await reopened.read("all")).records), [
+        EVENT,
+        TASK,
+      ])
     },
   },
 ]

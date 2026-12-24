@@ -21,7 +21,13 @@ type ChangeHead<Kind extends string> = {
   readonly at: Instant | null
   /** The account counter the device had reached, or its own accepted version. */
   readonly seen: number
-  /** The ids of the edits of this field that this one replaces. */
+  /**
+   * The ids of the edits that this one replaces, the oldest first: those of its
+   * field, or for a deletion those of the item, and of the tasks of an event.
+   * An edit never names a creation that waits. Sent again for the calendar that
+   * stays after a merge, it names the finished creation, which may have written
+   * this field there. The server reads the last 500.
+   */
   readonly replaces?: readonly string[]
 }
 
@@ -96,7 +102,8 @@ export type DeletedRecord<K extends DeletableKind = DeletableKind> = {
     readonly deleted: true
     /**
      * The whole item as it was, when the deletion threw away a text that the
-     * deleting device had not seen. Disappears after 30 days.
+     * deleting device had not seen. An event and the tasks deleted with it all
+     * carry it, or none does. Disappears after 30 days.
      */
     readonly discarded?: Partial<Readonly<FieldsByKind[Kind]>>
     /** This calendar was merged into the one with this id. */
@@ -146,15 +153,30 @@ export type ChangeResult = { readonly id: string } & (
   | {
       readonly status: "ok"
       readonly version: number
-      /** Optional fields left out of an accepted creation. */
+      /** The fields of the change where the value of the account stays. */
+      readonly older?: readonly string[]
+      /** The fields left out of an accepted creation. */
       readonly refused?: readonly Refusal[]
     }
   /** Changed later elsewhere: `version` is the one of the value that stays. */
-  | { readonly status: "older"; readonly version: number }
+  | {
+      readonly status: "older"
+      readonly version: number
+      readonly refused?: readonly Refusal[]
+    }
   /** Deleted: `version` is the one of the deletion. */
   | { readonly status: "gone"; readonly version: number }
-  /** This calendar is already in the account, under the id `into`. */
-  | { readonly status: "merged"; readonly into: string }
+  /**
+   * This calendar is already in the account, under the id `into`. A creation is
+   * finished. An edit was not applied: it is sent again for `into`, with the id of that creation in
+   * `replaces`.
+   */
+  | {
+      readonly status: "merged"
+      readonly into: string
+      readonly older?: readonly string[]
+      readonly refused?: readonly Refusal[]
+    }
   | { readonly status: "refused"; readonly refused: readonly Refusal[] }
 )
 
@@ -174,18 +196,26 @@ export type PageAnswer<R = AnyRecord> = {
   readonly restart: false
   /** Filled on the first page of a download from position 0. */
   readonly restores: readonly Restore[] | null
+  /**
+   * In the order of the changes. Empty on a page that is not the last: nothing
+   * was applied. The last page may stop early, for lack of room. A change
+   * without a result was not applied, and stays in the queue.
+   */
   readonly results: readonly ChangeResult[]
   /**
    * The page above the position of the device. Also, whatever their version,
    * the records of every change that was repeated, `older`, `gone` or `merged`.
    */
   readonly records: readonly R[]
+  /** Never behind a record of this answer. */
   readonly position: number
-} & (
-  | { readonly more: true; readonly count: null }
-  /** The live records of the account, to compare with those of the device. */
-  | { readonly more: false; readonly count: number }
-)
+} &
+  /** The position advanced, or there is at least one result. */
+  (
+    | { readonly more: true; readonly count: null }
+    /** The live records of the account, to compare with those of the device. */
+    | { readonly more: false; readonly count: number }
+  )
 
 /** Another epoch, or a position ahead of the counter. Nothing was applied. */
 export type RestartAnswer = {

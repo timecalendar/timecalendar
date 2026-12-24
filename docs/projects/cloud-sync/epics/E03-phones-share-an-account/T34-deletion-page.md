@@ -21,6 +21,7 @@ On `timecalendar.app/account-deletion`, in French and English, a student reads w
 - Two lengths: 12 hours at most, enforced by our server, or 30 days without use when the student ticks "Rester connecté sur cet ordinateur". The deletion page always uses the first.
 - Calls to the account routes go through our web server, which adds the access token and refreshes it once per session.
 - The page, the confirmation, the Apple step, the result, and what to write to support when sign-in is impossible.
+- The sign-out route names the person of the page that asks (`person`, [design.md](../../design.md)): a stale tab cannot end the session of the next person.
 - Account answers are never stored by the browser or by the edge. Signing out ends the session at the login service too.
 - Without its settings the page only says how to write to support. Until the texts of T35 are live, no page links to it and search engines are told to ignore it. Signing in there starts no account.
 

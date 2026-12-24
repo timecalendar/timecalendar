@@ -198,7 +198,7 @@ item.
 > « Dentiste » a été supprimé, mais vous l'aviez modifié sur un autre appareil. [Restaurer]
 > "Dentist" was deleted, but you had changed it on another device. [Restore]
 
-On the device where the text was typed, the end of the sentence is shorter:
+The device that deleted the item shows this sentence. On every other device its end is shorter:
 
 > « Dentiste » a été supprimé sur un autre appareil. [Restaurer]
 > "Dentist" was deleted on another device. [Restore]
