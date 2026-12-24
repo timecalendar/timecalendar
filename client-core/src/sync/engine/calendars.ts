@@ -7,6 +7,7 @@ import {
   isOnlyHere,
   joinReplaced,
   keyOf,
+  timeOf,
 } from "./rows"
 
 type Context = {
@@ -15,9 +16,6 @@ type Context = {
   /** The live items of the page, by key. */
   readonly comes: ReadonlySet<string>
 }
-
-/** A repair has no time: it is before everything that a student typed. */
-const timeOf = ({ at }: QueueRow): number => (at === null ? 0 : Date.parse(at))
 
 const calendarRef = (record: string) => ({ kind: "calendar", record })
 

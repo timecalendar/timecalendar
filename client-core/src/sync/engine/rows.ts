@@ -12,6 +12,10 @@ export const isWaiting = (row: QueueRow): boolean =>
 /** The value on this device is the only one: no download may replace it. */
 export const isOnlyHere = (row: QueueRow): boolean => row.accepted === null
 
+/** A repair has no time: it is before everything that a student typed. */
+export const timeOf = ({ at }: QueueRow): number =>
+  at === null ? 0 : Date.parse(at)
+
 /** A deletion that no download may undo. */
 export const isDeleting = (row: QueueRow): boolean =>
   row.action === "delete" && row.refused.length === 0
