@@ -518,8 +518,7 @@ async function run(seed: number) {
 
   let { saved: truth } = await nextVisit()
   /** What the server calls each calendar: a refresh brings it. */
-  const serverNames: Record<string, string> = {}
-  for (const id of CALENDARS) serverNames[id] = `Name ${id}`
+  const serverNames: Record<string, string> = { c1: "Name c1", c2: "Name c2" }
   const counts = { edits: 0, refused: 0, old: 0, broken: 0 }
 
   let undo: Undo | null = null
@@ -644,8 +643,7 @@ async function run(seed: number) {
         Object.assign(allowed, expected)
         for (const [field, values] of Object.entries(expected)) {
           // Choosing the value that is already there changes nothing.
-          const isSame = values.includes(truth[field])
-          if (isSame) hidden[field]?.push(...values)
+          if (values.includes(truth[field])) hidden[field]?.push(...values)
           else delete hidden[field]
         }
         const [result] = results
