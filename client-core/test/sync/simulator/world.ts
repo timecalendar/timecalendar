@@ -16,6 +16,7 @@ import {
   type QueueEdit,
   type QueueRow,
   type RecordRef,
+  type SignOutList,
   type Snapshot,
   SYNC_FORMAT,
   type SyncAnswer,
@@ -105,6 +106,11 @@ const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
 )
 
 const keyOf = ({ kind, record }: RecordRef) => `${kind}/${record}`
+/** What the student was told before the data left the device. */
+const getTold = ({ waiting, refused, offered }: SignOutList) => {
+  const tasks = offered.flatMap((offer) => offer.tasks)
+  return new Set([...waiting, ...refused, ...offered, ...tasks].map(keyOf))
+}
 const isRefusedCreation = ({ action, refused }: QueueRow) =>
   action === "create" && refused.length > 0
 const toDump = (records: readonly LocalRecord[]): Dump =>
@@ -1191,7 +1197,7 @@ export class World {
     let told: ReadonlySet<string> = new Set()
     if (step !== "killed" && step.step === "ask") {
       const { list } = step
-      told = new Set([...list.waiting, ...list.refused].map(keyOf))
+      told = getTold(list)
       if (list.count === 0 || list.revision !== revision)
         throw new Violation("PUT BACK", "asks about something else")
       await this.#run(device, 0, (client) => client.putBack(list.revision))
@@ -1267,7 +1273,7 @@ export class World {
         throw new Violation("SIGN OUT", "`remove` left something on the device")
       // The dump of before: what the student agreed to remove.
       const others = await this.#others(device)
-      const told = new Set([...left.waiting, ...left.refused].map(keyOf))
+      const told = getTold(left)
       if (device.account !== null)
         this.judge.leaves(
           device.id,

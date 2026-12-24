@@ -967,6 +967,30 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "offersUntold",
+    what: "a sign-out does not say that it erases the texts still offered",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "const offered = nameOffers(snapshot.offers)",
+        "const offered = nameOffers([])",
+      ],
+    ],
+  },
+  {
+    name: "closedUntold",
+    what: "a sign-out does not say that it erases the texts whose offer was closed",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "const offered = nameOffers(snapshot.offers)",
+        "const offered = nameOffers(snapshot.offers.filter((offer) => !offer.closed))",
+      ],
+    ],
+  },
+  {
     name: "offersEndWithAccount",
     what: "the texts still offered go when the account is deleted",
     research: [],

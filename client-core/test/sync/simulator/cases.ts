@@ -141,7 +141,7 @@ export const upgrade = (d: number): Action => ({ a: "upgrade", d })
 const restart = upgrade
 const wipe: Action = { a: "wipe", d: 0 }
 export const backUpServer: Action = { a: "backUpServer" }
-export const restoreServer: Action = { a: "restoreServer" }
+export const restoreServer = { a: "restoreServer" } satisfies Action
 const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
 const loseCalendar: Action = { a: "loseCalendar", n: 0 }
@@ -3810,8 +3810,8 @@ const twoCopies = (...edits: readonly Action[]): Script =>
     ...edits,
   ])
 /** The first copy is the one that was added again, the other one stays. */
-const rename = (copy: "again" | "stays", value: string): Action => ({
-  ...type(1, value),
+const rename = (copy: "again" | "stays", value: string, d = 1): Action => ({
+  ...type(d, value),
   n: copy === "again" ? 0 : 1,
 })
 const COPIED_CALENDAR: readonly Case[] = [
@@ -3859,7 +3859,7 @@ const COPIED_CALENDAR: readonly Case[] = [
     "two copies: a copied phone renames the one that stays, and removes the other",
     twoCopies(
       clone(1),
-      { ...rename("stays", "the one that stays"), d: 2 },
+      rename("stays", "the one that stays", 2),
       remove(2),
       sync(1),
       sync(2),
@@ -3883,6 +3883,42 @@ const LAST_SYNC: readonly Case[] = [
       { a: "signOut", d: 1, mode: "remove", online: true },
     ]),
     { accepts: ["removed"], check: holds("task") },
+  ),
+  define(
+    "sign out: a text whose offer the student closed is still said",
+    script([EVENT], 1, [
+      type(1, "typed"),
+      remove(0),
+      sync(0),
+      sync(1),
+      { a: "closeOffer", d: 1, n: 0 },
+      { a: "signOut", d: 1, mode: "remove", online: true },
+    ]),
+    { accepts: ["removed"] },
+  ),
+  define(
+    "sign out: another device brings the event back without the text still offered",
+    // The engine closes the offer itself: the event is there, with another text.
+    script(
+      [EVENT],
+      1,
+      [
+        type(2, "typed elsewhere"),
+        type(1, "typed"),
+        remove(0),
+        sync(0),
+        sync(1),
+        sync(2),
+        bringBack(2),
+        sync(2),
+        { a: "signOut", d: 1, mode: "remove", online: true },
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["removed"],
+      check: ends("personalEvent", "typed elsewhere"),
+    },
   ),
   define(
     "sign out: a new task waits, its event is there, and the last sync fails",

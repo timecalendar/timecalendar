@@ -980,6 +980,14 @@ export class Judge {
           `device ${device} asked the server, and says nothing of ${missing.what}, which only it holds`,
         )
     }
+    const isListed = (offer: OfferedText) =>
+      !said || said.told.has(`${offer.kind}/${offer.record}`)
+    const [unsaid] = this.#onlyOffered(offers.filter((one) => !isListed(one)))
+    if (unsaid)
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device} says nothing of ${unsaid.what}, which it offers back`,
+      )
     this.#excuse(this.#onlyOffered(offers), reason)
     // Yes and no come again: the other device may hold an earlier one.
     const isStillIn = (one: Dump, write: Write) =>

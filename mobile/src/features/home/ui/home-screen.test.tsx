@@ -11,7 +11,7 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { Platform, StyleSheet } from "react-native"
+import { Platform, Share, StyleSheet } from "react-native"
 
 import { useIsOnline } from "@/api/query-managers"
 import { PaneProvider } from "@/design"
@@ -34,6 +34,7 @@ import {
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
 import { inAccount } from "@/test-support/in-account"
+import { usePlatform } from "@/test-support/platform"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -847,5 +848,67 @@ describe("what Home says about the account", () => {
 
     await openHome({ state: STATES.upToDate })
     expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", false)
+  })
+})
+
+// Android opens the anchored menu from the tile's long press; iOS wraps the
+// tile in a native context menu.
+describe("the menu of a class on Home, on Android", () => {
+  usePlatform("android")
+
+  const longPress = (id: string) =>
+    fireEvent(screen.getByTestId(`home-event-${id}`), "longPress")
+
+  const share = jest.spyOn(Share, "share")
+
+  beforeEach(() => {
+    share.mockResolvedValue({ action: "sharedAction", activityType: undefined })
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 15, 30),
+        new Date(2026, 11, 11, 16, 30),
+      ),
+      makeEvent(
+        "gym",
+        new Date(2026, 11, 11, 17, 0),
+        new Date(2026, 11, 11, 18, 0),
+        { identity: { uid: "gym", source: "personal" } },
+      ),
+    ])
+  })
+
+  it("mounts no native menu before a long press, then only the one of that class", async () => {
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId(/^home-event-menu-/)).toBeNull()
+
+    await longPress("phys")
+    expect(screen.getByTestId("home-event-menu-phys")).toBeOnTheScreen()
+    expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+    expect(screen.queryByTestId("home-event-menu-gym")).toBeNull()
+  })
+
+  it("runs the command that was chosen, and opens again at the next long press", async () => {
+    await render(<HomeScreen />)
+    await longPress("phys")
+    expect(screen.queryByTestId("menu-action-edit")).toBeNull()
+    await fireEvent.press(screen.getByTestId("menu-action-hide"))
+    expect(mockHideByUid).toHaveBeenCalledWith("phys")
+    expect(screen.queryByTestId("menu-action-open")).toBeNull()
+    // Still there: its native popup is closing.
+    expect(screen.getByTestId("home-event-menu-phys")).toBeOnTheScreen()
+
+    await longPress("phys")
+    await fireEvent.press(screen.getByTestId("menu-action-open"))
+    expect(mockPush).toHaveBeenLastCalledWith("/event-details/phys")
+
+    await longPress("phys")
+    await fireEvent.press(screen.getByTestId("menu-action-share"))
+    expect(share).toHaveBeenCalledTimes(1)
+
+    await longPress("gym")
+    expect(screen.queryByTestId("menu-action-hide")).toBeNull()
+    await fireEvent.press(screen.getByTestId("menu-action-edit"))
+    expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
   })
 })
