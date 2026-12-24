@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs"
 import { readServerPublicEnv } from "../env"
 import { readOidcEnv, type OidcEnv } from "../oidc-env"
 import { isSealingKey } from "./sealing.server"
@@ -18,28 +17,35 @@ export interface SessionSettings extends OidcEnv {
 
 type Source = Record<string, string | undefined>
 
-const readRedisUrl = ({ REDIS_URL, REDIS_URL_FILE }: Source) => {
-  if (REDIS_URL || !REDIS_URL_FILE) return REDIS_URL
+/** `ioredis` quotes an address that it cannot read, password included. */
+const isRedisAddress = (text: string) => {
   try {
-    return readFileSync(REDIS_URL_FILE, "utf8").trim()
+    const { username, password } = new URL(text)
+    decodeURIComponent(username + password)
+    return /^rediss?:\/\//i.test(text)
   } catch {
-    return undefined
+    return false
   }
 }
 
-/** `null` unless every setting is there: the website then has no sign-in. */
+/**
+ * `null` unless every setting is there and can be read: the website then has no
+ * sign-in.
+ */
 export const readSessionSettings = (
   source: Source = process.env,
 ): SessionSettings | null => {
   const oidc = readOidcEnv(source)
-  const { OIDC_CLIENT_SECRET: clientSecret, WEB_SESSION_KEY: sealingKey } =
-    source
+  const {
+    OIDC_CLIENT_SECRET: clientSecret,
+    WEB_SESSION_KEY: sealingKey,
+    REDIS_URL: redisUrl,
+  } = source
   const origin = readServerPublicEnv(source).VITE_FRONTEND_URL
   if (!oidc || !clientSecret || !sealingKey || !isSealingKey(sealingKey))
     return null
   if (!URL.canParse(origin)) return null
-  const redisUrl = readRedisUrl(source)
-  if (!redisUrl) return null
+  if (!redisUrl || !isRedisAddress(redisUrl)) return null
   return {
     ...oidc,
     clientSecret,

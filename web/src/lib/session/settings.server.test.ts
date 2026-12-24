@@ -1,12 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
+import { Redis } from "ioredis"
 import { readSessionSettings } from "./settings.server"
 import { SEALING_KEY } from "./testing/sessionFixtures"
-
-const directory = mkdtempSync(join(tmpdir(), "session-settings-"))
-afterAll(() => rmSync(directory, { recursive: true }))
 
 const COMPLETE = {
   OIDC_ISSUER: "https://login.example.test/realms/students",
@@ -40,15 +35,26 @@ describe("readSessionSettings", () => {
     expect(readSessionSettings({ ...COMPLETE, WEB_SESSION_KEY })).toBeNull()
   })
 
-  it("reads the address of Redis from a file, and does without the file", () => {
-    const file = join(directory, "redis-url")
-    writeFileSync(file, "redis://from-a-file:6379\n")
-    const source = { ...COMPLETE, REDIS_URL: undefined, REDIS_URL_FILE: file }
-    expect(readSessionSettings(source)?.redisUrl).toBe(
-      "redis://from-a-file:6379",
-    )
-    rmSync(file)
-    expect(readSessionSettings(source)).toBeNull()
+  it.each([
+    "redis://:not-a-secret@redis:6379/2",
+    "rediss://student:100%25@redis",
+  ])("accepts the address of Redis %s", (REDIS_URL) => {
+    const settings = readSessionSettings({ ...COMPLETE, REDIS_URL })
+    expect(settings?.redisUrl).toBe(REDIS_URL)
+    const redis = new Redis(REDIS_URL, { lazyConnect: true })
+    expect(redis.options.host).toBe("redis")
+  })
+
+  // The errors of `new Redis()` quote the address, and an error ends in a log.
+  it.each([
+    "redis://:not/a/secret@redis:6379",
+    "redis://:not-a-secret@redis:port",
+    "redis://:100%@redis:6379",
+    "redis:not-a-secret@redis",
+    "https://:not-a-secret@redis",
+    "not-a-secret",
+  ])("has no sign-in, and no error, with the address %s", (REDIS_URL) => {
+    expect(readSessionSettings({ ...COMPLETE, REDIS_URL })).toBeNull()
   })
 
   it("keeps the sessions of a local environment apart", () => {

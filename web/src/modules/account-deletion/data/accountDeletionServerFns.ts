@@ -14,6 +14,7 @@ import type {
   SignOutResult,
 } from "../types/deletion"
 import {
+  cancelDeletion,
   deleteAccount,
   readDeletionState,
   signOut,
@@ -28,7 +29,7 @@ const deletionSchema = z.object({
   account: z.uuid(),
   withApple: z.boolean(),
 })
-const signOutSchema = z.object({ person: personSchema })
+const whoSchema = z.object({ person: personSchema })
 
 /** The session of this request. Its answer is never stored. */
 const openRequest = createServerOnlyFn(() => {
@@ -61,8 +62,15 @@ export const deleteAccountFn = createServerFn({ method: "POST" })
     return result
   })
 
+export const cancelDeletionFn = createServerFn({ method: "POST" })
+  .validator(whoSchema)
+  .handler(async ({ data }): Promise<void> => {
+    const { sessions, id } = openRequest()
+    if (sessions) await cancelDeletion(sessions, id, data.person)
+  })
+
 export const signOutFn = createServerFn({ method: "POST" })
-  .validator(signOutSchema)
+  .validator(whoSchema)
   .handler(async ({ data }): Promise<SignOutResult> => {
     const { sessions, id } = openRequest()
     if (!sessions) return "signedOut"

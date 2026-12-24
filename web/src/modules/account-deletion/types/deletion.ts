@@ -21,6 +21,10 @@ export type DeletionState =
   | {
       status: "signedIn"
       person: string
+      /** Only for the student to read. `null` when the token holds none. */
+      address: string | null
+      /** Tells this session from another one, and opens none. */
+      session: string
       account: DeletableAccount
       /** The second sign-in, with Apple, is done and still valid. */
       isAppleConfirmed: boolean

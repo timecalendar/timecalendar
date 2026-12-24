@@ -8,6 +8,7 @@ export interface SessionServices {
   settings: SessionSettings
   loginServer: LoginServer
   sessions: WebSessions
+  now: () => number
 }
 
 /** A visitor never waits longer for a Redis that is away. */
@@ -47,6 +48,7 @@ const createServices = (settings: SessionSettings): SessionServices => {
     settings,
     loginServer,
     sessions: createWebSessions({ store, loginServer, now }),
+    now,
   }
 }
 
