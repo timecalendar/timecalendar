@@ -79,10 +79,12 @@ const SCENES: readonly { story: string; scene?: string }[] = [
   { story: "item" },
 ]
 
-const toCases = (language: "fr" | "en") =>
-  Object.entries(SCREEN_TEXTS[language]).flatMap(([story, texts]) =>
+type Case = { story: string; scene?: string; texts: readonly string[] }
+
+const toCases = (language: "fr" | "en"): Case[] =>
+  Object.entries(SCREEN_TEXTS[language]).flatMap(([story, texts]): Case[] =>
     Array.isArray(texts)
-      ? [{ story, scene: undefined, texts: texts as readonly string[] }]
+      ? [{ story, texts: texts as readonly string[] }]
       : Object.entries(texts as Record<string, readonly string[]>).map(
           ([scene, own]) => ({ story, scene, texts: own }),
         ),

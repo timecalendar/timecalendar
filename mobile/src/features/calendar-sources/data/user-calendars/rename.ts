@@ -1,9 +1,11 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 import { useCalendarV1ControllerRenameCalendar } from "@/api/generated/calendars/calendars"
+import { useAccount } from "@/features/account/data/account-context"
+import { isSignedIn } from "@/features/account/data/is-signed-in"
 import { recordUnknownError } from "@/firebase"
 
-import { updateName } from "./repository"
+import { setOwnName, updateName } from "./repository"
 
 // The rename seam (TIM-392) — the ONLY import site of the generated
 // `useCalendarV1ControllerRenameCalendar` mutation (B-1, the data/-only-seam
@@ -20,6 +22,9 @@ import { updateName } from "./repository"
 // its next sync. Writing the typed value would leave this one installation
 // holding a variant nobody else agrees with, and only where normalization bites.
 //
+// Signed in, the name belongs to the student (D05): nothing is sent, and it works
+// offline.
+//
 // Observability split, mirroring the sync orchestrator: a REQUEST rejection is
 // recoverable (offline, a server error, an unknown token — the dialog stays open
 // and offers Retry, and nothing local changed) → isError only, NOT recordError.
@@ -34,54 +39,49 @@ export interface UseRenameCalendar {
   reset: () => void
 }
 
+const save = (write: () => Promise<void>): Promise<void> =>
+  write().catch((error: unknown) => {
+    recordUnknownError(error, "user-calendars/rename")
+    throw error
+  })
+
 export function useRenameCalendar(): UseRenameCalendar {
   const mutation = useCalendarV1ControllerRenameCalendar()
+  const { client } = useAccount()
   const [isPending, setIsPending] = useState(false)
   const [isError, setIsError] = useState(false)
 
-  const rename = useCallback(
-    async ({
-      id,
-      token,
-      name,
-    }: {
-      id: string
-      token: string
-      name: string
-    }): Promise<void> => {
-      setIsPending(true)
-      setIsError(false)
-      try {
-        // The rejecting `.catch` (rather than an outer try) keeps the two failure
-        // domains apart without hoisting a declaration whose type would drag the
-        // generated DTO out of types.ts.
-        const calendar = await mutation
+  const rename = ({
+    id,
+    token,
+    name,
+  }: {
+    id: string
+    token: string
+    name: string
+  }): Promise<void> => {
+    setIsPending(true)
+    setIsError(false)
+    const renamed = isSignedIn(client.getState())
+      ? save(() => setOwnName(id, name.trim()))
+      : mutation
           .mutateAsync({ token, data: { name: name.trim() } })
-          .catch((error: unknown) => {
-            // Recoverable: nothing was written locally, the last-good name stands.
-            setIsError(true)
-            throw error
-          })
-
-        try {
-          await updateName(id, calendar.name)
-        } catch (error) {
-          recordUnknownError(error, "user-calendars/rename")
-          setIsError(true)
-          throw error
-        }
-      } finally {
+          .then((calendar) => save(() => updateName(id, calendar.name)))
+    return renamed.then(
+      () => setIsPending(false),
+      (error: unknown) => {
         setIsPending(false)
-      }
-    },
-    [mutation],
-  )
+        setIsError(true)
+        throw error
+      },
+    )
+  }
 
-  const reset = useCallback((): void => {
+  const reset = (): void => {
     mutation.reset()
     setIsError(false)
     setIsPending(false)
-  }, [mutation])
+  }
 
   return { rename, isPending, isError, reset }
 }

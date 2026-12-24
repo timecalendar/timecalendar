@@ -346,6 +346,12 @@ const activityFeatureImportPattern = {
     "calendar-sources is a leaf: it must not import @/features/activity — the Activity data layer imports calendar-sources, so the reverse edge closes a module cycle whose failure mode is an `undefined` binding at Metro module init, invisible to tsc (TIM-399). Observe the removal from the Activity side (useActivityOwnershipPrune).",
 }
 
+const accountTroubleImportPattern = {
+  regex: "^@/features/account/ui/trouble(/index)?$",
+  message:
+    "Import @/features/account/ui/trouble/item-notice: this index also gives the Home lines, which read the session, which reads the calendar, which reads the tasks. That cycle gives an `undefined` binding when the app starts, and tsc does not see it.",
+}
+
 // False options belong only to the exact seam dirs/files that legitimately import
 // the backends or wrapped APIs kept out of the rest of the app.
 const restrictedImports = (
@@ -857,6 +863,19 @@ export default defineConfig({
         routeEntrypointImportPattern,
         activityFeatureImportPattern,
       ]),
+    ),
+    // The editors sit below the session of the account in the module graph.
+    importsBlock(
+      [
+        "src/features/event-checklists/**",
+        "src/features/personal-events/**",
+        "src/features/subject-customization/**",
+      ],
+      restrictedImports([
+        routeEntrypointImportPattern,
+        accountTroubleImportPattern,
+      ]),
+      ["**/*.gallery.tsx", "**/*.gallery.test.tsx"],
     ),
     {
       // Feature-module boundaries B-1, B-2, B-3, B-7; the rule file

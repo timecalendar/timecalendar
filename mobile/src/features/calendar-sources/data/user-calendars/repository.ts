@@ -233,6 +233,16 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
   }))
 }
 
+/** The student's own name, in their account. The one the calendar shares stays. */
+export async function setOwnName(id: string, name: string): Promise<void> {
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { name },
+  }))
+}
+
 /** The name the student gave, as the server answered it. */
 export async function updateName(id: string, name: string): Promise<void> {
   edit(

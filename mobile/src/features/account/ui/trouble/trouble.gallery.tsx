@@ -6,7 +6,7 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
-import { type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet, View } from "react-native"
 
@@ -27,9 +27,10 @@ import { OfferedTextsList } from "./offered-texts"
 import { RefusedContent } from "./refused-content"
 import { type StoppedState, SyncStoppedNotice } from "./sync-stopped"
 
-type Story = GalleryStory<object>
+type Props = ComponentProps<typeof SyncStoppedNotice>
+type Story = GalleryStory<Props>
 
-const meta: GalleryMeta<object> = {
+const meta: GalleryMeta<Props> = {
   id: "account-trouble",
   title: "gallery.account.trouble.title",
   component: SyncStoppedNotice,

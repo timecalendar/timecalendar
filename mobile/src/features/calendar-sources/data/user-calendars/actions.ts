@@ -1,3 +1,5 @@
+import { useAccount } from "@/features/account/data/account-context"
+import { isSignedIn } from "@/features/account/data/is-signed-in"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -27,12 +29,15 @@ export interface UserCalendarActions {
 // async (Promise<void>), so this uses the async run overload (Promise<boolean>).
 export function useUserCalendarActions(): UserCalendarActions {
   const { run, failed } = useRecordedAction("user-calendars")
+  const { client } = useAccount()
 
   return {
     setVisible: (id: string, visible: boolean) =>
       run("setVisible", () => setVisible(id, visible)),
     remove: (id: string) =>
       run("remove", async () => {
+        // The account tells the other devices, and nobody else loses the calendar.
+        if (isSignedIn(client.getState())) return remove(id)
         const existing = await getById(id)
         if (existing?.token) {
           // Write-ahead before removing from SQLite so a crash between the two

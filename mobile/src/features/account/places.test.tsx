@@ -11,12 +11,19 @@ import fr from "@/i18n/locales/fr.json"
 
 // Decision D12: the places that may mention the account, and no other. Each one is
 // absent unless our server offers the account to this version of the app, or the
-// phone already has one. The dialog that deletes a calendar comes last, with T30.
+// phone already has one.
 const PLACES = [
   // Receives the return of a sign-in. Shows nothing.
   "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
+  // Removing or renaming a calendar of an account sends nothing. Without an account the
+  // requests and the names are as before: `requests.test.tsx`.
+  "features/calendar-sources/data/user-calendars/actions.ts",
+  "features/calendar-sources/data/user-calendars/rename.ts",
+  // The question before it is deleted. Without an account it does not speak of one:
+  // tested beside the screen.
+  "features/calendar-sources/ui/user-calendar-detail-screen.tsx",
   // For developers only, tested below.
   "features/developer/ui/gallery-entries.ts",
   // On the item itself: too long for the account.
@@ -53,6 +60,8 @@ const MENTION = /["'`](\/?account["'`./?]|@\/features\/account["'`/])/
 
 // The texts of `onboarding.connect` are about the website of the school.
 const OWN_KEYS = /^(gallery\.account|account|onboarding\.connect)\./
+// Only said in an account, tested beside the screen.
+const SAID_IN_AN_ACCOUNT = ["userCalendars.delete.everywhere"]
 
 const setVariant = (appVariant: string) => {
   Constants.expoConfig!.extra = { appVariant }
@@ -76,8 +85,12 @@ it("is mentioned in no text of another screen", () => {
     Object.keys(catalog).filter(
       (key) => !OWN_KEYS.test(key) && words.test(catalog[key] ?? ""),
     )
-  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual([])
-  expect(others(fr, /(un|votre) compte\b|compte timecalendar/i)).toEqual([])
+  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
+  expect(others(fr, /(un|votre|ce) compte\b|compte timecalendar/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
 })
 
 describe("the routes of the account", () => {

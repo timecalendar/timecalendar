@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native"
+import { STATES } from "@timecalendar/client-core/sync/testing"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import {
@@ -12,8 +13,11 @@ import {
   useUserCalendarActions,
   useUserCalendars,
 } from "@/features/calendar-sources/data"
+import { countTasksOnlyOn } from "@/features/event-checklists/data"
 import i18n from "@/i18n"
+import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
+import { readTexts } from "@/test-support/read-texts"
 
 import { UserCalendarDetailScreen } from "./user-calendar-detail-screen"
 
@@ -22,6 +26,9 @@ import { UserCalendarDetailScreen } from "./user-calendar-detail-screen"
 // action hooks are mocked so rename, optimistic visibility, confirm-gated
 // delete, and the write-failure alert are provable without SQLite.
 
+jest.mock("@/features/event-checklists/data", () => ({
+  countTasksOnlyOn: jest.fn(),
+}))
 jest.mock("@/features/calendar-sources/data", () => ({
   ...jest.requireActual<object>(
     "@/features/calendar-sources/data/effective-name",
@@ -48,6 +55,7 @@ jest.mock("expo-router", () => ({
 
 const mockUseUserCalendars = useUserCalendars as jest.Mock
 const mockUseUserCalendarActions = useUserCalendarActions as jest.Mock
+const mockCountTasks = countTasksOnlyOn as jest.Mock
 const mockUseRenameCalendar = useRenameCalendar as jest.Mock
 
 const actions = {
@@ -82,15 +90,18 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-async function pressDeleteAndChoose(buttonIndex: number) {
+/** The question that opens, as the student reads it. */
+async function pressDelete() {
   const alertSpy = jest.spyOn(Alert, "alert")
   await fireEvent.press(screen.getByTestId("user-calendar-delete"))
-  expect(alertSpy).toHaveBeenCalledWith(
-    "Confirm deletion",
-    "“ENSEEIHT” will disappear from this device. You can add it again later with its link.",
-    expect.any(Array),
-  )
-  const button = alertSpy.mock.calls[0]?.[2]?.[buttonIndex]
+  const [title, message, buttons = []] = alertSpy.mock.lastCall!
+  return { title, message, buttons }
+}
+
+async function pressDeleteAndChoose(label: string) {
+  const { buttons } = await pressDelete()
+  const button = buttons.find(({ text }) => text === label)
+  expect(button).toBeDefined()
   await act(async () => {
     await button?.onPress?.()
   })
@@ -99,6 +110,7 @@ async function pressDeleteAndChoose(buttonIndex: number) {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockCountTasks.mockReturnValue(0)
   mockUseUserCalendars.mockReturnValue([calendar()])
   actions.setVisible.mockResolvedValue(true)
   actions.remove.mockResolvedValue(true)
@@ -459,7 +471,7 @@ describe("UserCalendarDetailScreen", () => {
       "announceForAccessibility",
     )
     await render(<UserCalendarDetailScreen />)
-    const confirm = await pressDeleteAndChoose(1)
+    const confirm = await pressDeleteAndChoose("Delete")
 
     expect(confirm?.style).toBe("destructive")
     expect(actions.remove).toHaveBeenCalledWith("cal-1")
@@ -467,9 +479,148 @@ describe("UserCalendarDetailScreen", () => {
     expect(mockBack).toHaveBeenCalledTimes(1)
   })
 
+  describe("the question before a deletion", () => {
+    afterEach(async () => {
+      await act(() => i18n.changeLanguage("en"))
+    })
+
+    const HERE = {
+      en: "“ENSEEIHT” will disappear from this device. You can add it again later with its link.",
+      fr: "« ENSEEIHT » disparaîtra de cet appareil. Vous pourrez l’ajouter à nouveau plus tard avec son lien.",
+    }
+    // {{here}}: what a student without an account reads about this device.
+    const QUESTIONS = [
+      ["en", undefined, 0, "Delete “ENSEEIHT”?", "{{here}}"],
+      [
+        "en",
+        undefined,
+        1,
+        "Delete “ENSEEIHT”?",
+        "{{here}} 1 task linked to its classes will stay in “Tasks without a class”.",
+      ],
+      [
+        "en",
+        STATES.upToDate,
+        4,
+        "Delete “ENSEEIHT”?",
+        "It will be deleted from all your devices signed in to this account. 4 tasks linked to its classes will stay in “Tasks without a class”.",
+      ],
+      [
+        "fr",
+        undefined,
+        0,
+        "Supprimer «\u00a0ENSEEIHT\u00a0»\u00a0?",
+        "{{here}}",
+      ],
+      [
+        "fr",
+        undefined,
+        1,
+        "Supprimer «\u00a0ENSEEIHT\u00a0»\u00a0?",
+        "{{here}} 1 tâche liée à ses cours restera dans «\u00a0Tâches sans cours\u00a0».",
+      ],
+      [
+        "fr",
+        STATES.sessionEnded,
+        0,
+        "Supprimer «\u00a0ENSEEIHT\u00a0»\u00a0?",
+        "Il sera supprimé de tous vos appareils connectés à ce compte.",
+      ],
+      [
+        "fr",
+        STATES.upToDate,
+        4,
+        "Supprimer «\u00a0ENSEEIHT\u00a0»\u00a0?",
+        "Il sera supprimé de tous vos appareils connectés à ce compte. 4 tâches liées à ses cours resteront dans «\u00a0Tâches sans cours\u00a0».",
+      ],
+    ] as const
+
+    it.each(QUESTIONS)(
+      "in %s, account %j, %i tasks",
+      async (language, state, tasks, title, message) => {
+        await i18n.changeLanguage(language)
+        mockCountTasks.mockReturnValue(tasks)
+        await render(
+          inAccount(
+            <UserCalendarDetailScreen />,
+            state === undefined ? {} : { state },
+          ),
+        )
+        expect(await pressDelete()).toEqual({
+          title,
+          message: message.replace("{{here}}", HERE[language]),
+          buttons: [
+            expect.objectContaining({
+              text: language === "fr" ? "Masquer plutôt" : "Hide it instead",
+            }),
+            {
+              text: language === "fr" ? "Annuler" : "Cancel",
+              style: "cancel",
+            },
+            expect.objectContaining({
+              text: language === "fr" ? "Supprimer" : "Delete",
+              style: "destructive",
+            }),
+          ],
+        })
+        expect(mockCountTasks).toHaveBeenCalledWith("cal-1")
+      },
+    )
+
+    // Decision D12: without an account, nothing speaks of one.
+    it.each([
+      ["en", undefined],
+      ["en", STATES.signedOut],
+      ["en", STATES.accountDeleted],
+      ["fr", undefined],
+      ["fr", STATES.signedOut],
+      ["fr", STATES.accountDeleted],
+    ] as const)(
+      "says nothing of an account in %s when there is none: %j",
+      async (language, state) => {
+        await i18n.changeLanguage(language)
+        mockCountTasks.mockReturnValue(4)
+        const page = <UserCalendarDetailScreen />
+        await render(state ? inAccount(page, { state }) : page)
+        const { title, message, buttons } = await pressDelete()
+        const texts = [
+          ...readTexts(screen.root!),
+          title,
+          message,
+          ...buttons.map(({ text }) => text),
+        ].join("\n")
+        expect(message).toContain(HERE[language])
+        expect(texts).not.toMatch(
+          /account|sign(ed|ing)? |devices|compte|connect|appareils/i,
+        )
+      },
+    )
+
+    it("hides the calendar instead, and stays on the page", async () => {
+      await render(<UserCalendarDetailScreen />)
+      await pressDeleteAndChoose("Hide it instead")
+      expect(actions.setVisible).toHaveBeenCalledWith("cal-1", false)
+      expect(actions.remove).not.toHaveBeenCalled()
+      expect(mockBack).not.toHaveBeenCalled()
+      expect(
+        screen.getByRole("switch", {
+          name: "Show in Home and Calendar",
+          checked: false,
+        }),
+      ).toBeTruthy()
+    })
+
+    it("does not offer to hide a calendar that is hidden already", async () => {
+      mockUseUserCalendars.mockReturnValue([calendar({ visible: false })])
+      await render(<UserCalendarDetailScreen />)
+      const { buttons } = await pressDelete()
+      expect(buttons.map(({ text }) => text)).toEqual(["Cancel", "Delete"])
+    })
+  })
+
   it("does nothing when the delete confirm is cancelled", async () => {
     await render(<UserCalendarDetailScreen />)
-    const cancel = await pressDeleteAndChoose(0)
+    const cancel = await pressDeleteAndChoose("Cancel")
 
     expect(cancel?.style).toBe("cancel")
     expect(cancel?.onPress).toBeUndefined()
@@ -484,7 +635,7 @@ describe("UserCalendarDetailScreen", () => {
     )
     actions.remove.mockResolvedValue(false)
     await render(<UserCalendarDetailScreen />)
-    await pressDeleteAndChoose(1)
+    await pressDeleteAndChoose("Delete")
 
     expect(actions.remove).toHaveBeenCalledWith("cal-1")
     expect(announceSpy).not.toHaveBeenCalledWith("ENSEEIHT deleted")
@@ -610,7 +761,7 @@ describe("UserCalendarDetailScreen", () => {
     it("deletes it from this device", async () => {
       missing()
       await render(<UserCalendarDetailScreen />)
-      await pressDeleteAndChoose(1)
+      await pressDeleteAndChoose("Delete")
       expect(actions.remove).toHaveBeenCalledWith("cal-1")
     })
   })
@@ -644,7 +795,7 @@ describe("UserCalendarDetailScreen", () => {
         false,
       )
       expect(actions.setVisible).toHaveBeenCalledWith("cal-1", false)
-      await pressDeleteAndChoose(1)
+      await pressDeleteAndChoose("Delete")
       expect(actions.remove).toHaveBeenCalledWith("cal-1")
     })
   })
