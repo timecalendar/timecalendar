@@ -9,10 +9,14 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "user-calendar-rename-input"
     timeout: 30000
+# The form opens with the cursor before the text, where there is nothing to erase.
+- tapOn:
+    id: "user-calendar-rename-input"
+    point: "95%,50%"
 - eraseText: 60
 - inputText: ${NAME}
 - extendedWaitUntil:
     visible:
       id: "user-calendar-rename-input"
-      text: ".*${NAME}.*"
+      text: "${NAME}"
     timeout: 15000

@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: tmp-two-devices-android
+  group: tmp-two-devices-repeats
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2]
+        attempt: [1, 2, 3]
     env:
       E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:33eeb5ebda9b458941995c412e17fcba50f8f92d
       OUT: ${{ github.workspace }}/x07

@@ -3,7 +3,7 @@ appId: fr.samuelprak.timecalendar.dev
 ---
 - assertVisible:
     id: "user-calendar-rename-input"
-    text: ".*${NAME}.*"
+    text: "${NAME}"
 - tapOn:
     id: "user-calendar-rename-save"
 - extendedWaitUntil:
