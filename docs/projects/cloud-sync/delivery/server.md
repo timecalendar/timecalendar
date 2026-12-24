@@ -21,7 +21,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
 | Leaving an account that may lack what was sent, found by T54 | #780 | in repair of its checks, code read by the orchestrator at `ed21783a` | 1 | #811 | | T54 |
 | R2 review, round 1 | the six tickets of the group | done: `change needed`, seven findings, below | 1 | | | |
-| R2 review, round 2: each request reaches only its own account, cost of one person | round 1 | running on `4e8e03a9` | 1 | | | |
+| R2 review, rounds 2 and 3: each request reaches only its own account, cost of one person | round 1 | round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon, running on `4e8e03a9` | 2 | | | |
 | R2 repairs, server | R2 | in checks | 1 | #813 | | R2, last round |
 | R2 repairs, engine | #812 | building | 1 | | | R2, last round |
 
