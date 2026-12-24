@@ -188,9 +188,11 @@ describe("the new password", () => {
     ).not.toBeChecked()
   })
 
-  it("has no such question for a first password", async () => {
+  it("does not speak of a change to a student who has no password yet", async () => {
     await renderPage("newPassword")
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Mot de passe")).toBeVisible()
+    expect(screen.queryByLabelText("Nouveau mot de passe")).toBeNull()
   })
 })
 
