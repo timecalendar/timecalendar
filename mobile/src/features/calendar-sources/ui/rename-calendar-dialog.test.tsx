@@ -172,9 +172,10 @@ describe("RenameCalendarDialog", () => {
       screen.getByText("We couldn't rename this calendar. Please try again."),
     ).toBeTruthy()
 
+    await type("L3 Informatique")
     await press("user-calendar-rename-save")
     expect(rename).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "ENSEEIHT" }),
+      expect.objectContaining({ name: "L3 Informatique" }),
     )
   })
 
@@ -199,7 +200,7 @@ describe("RenameCalendarDialog", () => {
       }),
     )
     await render(<RenameCalendarDialog calendar={calendar} onClose={onClose} />)
-
+    await type("L3 Informatique")
     await press("user-calendar-rename-save")
     await press("user-calendar-rename-save")
     expect(rename).toHaveBeenCalledTimes(1)

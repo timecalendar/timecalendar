@@ -83,24 +83,33 @@ export function resetBackendDatabase(): void {
 export function emptyAndCloseDatabase(): void {
   // A second attempt finds it closed.
   expoDb.execSync("PRAGMA query_only = OFF;")
-  forgetImportedPreferences()
+  endLegacyImport()
   resetBackendDatabase()
   expoDb.execSync("PRAGMA query_only = ON;")
 }
 
-/** Or the next start reports the erased preferences as lost by the import. */
-function forgetImportedPreferences(): void {
+/**
+ * The next start reports no preference as lost by the import. And one that was to be
+ * tried again never brings the data back, even if the file of the old app stays.
+ */
+function endLegacyImport(): void {
+  let run: ReturnType<typeof legacyMigrationRepository.getRun>
   try {
-    const run = legacyMigrationRepository.getRun()
-    if (!run || run.state === "IN_PROGRESS" || run.progress.integrityReportId)
-      return
-    legacyMigrationRepository.saveRun({
-      ...run,
-      progress: { ...run.progress, integrityReportId: "data-removed" },
-    })
+    run = legacyMigrationRepository.getRun()
   } catch {
-    // An import that cannot be read is no reason to keep the data.
+    // One that cannot be read imports nothing, and is no reason to keep the data.
+    return
   }
+  if (!run || run.progress.integrityReportId) return
+  legacyMigrationRepository.saveRun({
+    ...run,
+    ...(run.state === "IN_PROGRESS" && {
+      state: "SETTLED_FAILED",
+      outcome: "failed",
+      completedAt: new Date().toISOString(),
+    }),
+    progress: { ...run.progress, integrityReportId: "data-removed" },
+  })
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
