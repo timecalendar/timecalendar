@@ -177,7 +177,7 @@ describe("useManualCalendarRefresh", () => {
   it.each<CalendarSyncOutcome>([
     { status: "failed", reason: "remote-read" },
     { status: "failed", reason: "event-write" },
-    { status: "events-ready", metadata: "stale" },
+    { status: "events-ready", metadata: "stale", received: new Set() },
     { status: "no-calendars" },
   ])(
     "does not trigger success haptic or pill when sync settles with %o",
