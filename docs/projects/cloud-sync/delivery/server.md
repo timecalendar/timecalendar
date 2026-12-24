@@ -70,8 +70,9 @@ the thread "Sign-in setup".
   ticket that adds one replaces `waitsFor` by `constant` there and updates `published-texts.md`, in the same pull request.
 - `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
 
-- T39, from T16: the config map of the Helm chart passes neither `OIDC_ISSUER`, `OIDC_AUDIENCE` nor `OIDC_CLIENTS`. Asked "Login, operations and
-  texts" whether the line is theirs. The four flags must exist in Flipt before Flipt is enabled for an environment.
+- T39, from T16: the config map of the Helm chart passes neither `OIDC_ISSUER`, `OIDC_AUDIENCE` nor `OIDC_CLIENTS`. #775 adds them, empty by
+  default (`account.oidc` in the values). T39 now belongs to "Sign-in setup": tell that thread when #775 is merged. T17 and T20 pass their own
+  settings the same way, never a secret. The four flags must exist in Flipt before Flipt is enabled for an environment.
 
 ## Verdicts
 
