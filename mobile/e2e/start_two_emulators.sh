@@ -23,7 +23,7 @@ mkdir -p "$LOG_DIR" "$ANDROID_AVD_HOME"
 
 start() {
   local port="$1" name="two-devices-$1"
-  echo no | avdmanager create avd --name "$name" --package "$SYSTEM_IMAGE" --device pixel_6 >/dev/null
+  avdmanager create avd --name "$name" --package "$SYSTEM_IMAGE" --device pixel_6 >/dev/null <<< no
   # Same options as the nightly job (android-emulator-runner's defaults).
   nohup "$SDK/emulator/emulator" -avd "$name" -port "$port" -cores 2 -memory "$MEMORY_MB" \
     -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
