@@ -9,7 +9,8 @@ import {
 // the keyboard, after a reload, in two tabs, and when the school changes a class.
 
 const expect = baseExpect.configure({ timeout: 10_000 })
-test.use({ timezoneId: "Europe/Paris" })
+// The mock server gives class hours in the time zone of this computer.
+test.use({ timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone })
 
 const ALGO = "Algorithmique & Structures de données"
 const ALGO_ID = "e2e-ev-1"
