@@ -173,9 +173,9 @@ it("follows a page with calendars once, and not once for each record", async () 
     "cal-2",
     "cal-3",
   ])
-  // Never half a page on the screen.
-  expect(new Set(frames.map(({ length }) => length))).toEqual(new Set([1, 199]))
-  expect(frames.length).toBeLessThanOrEqual(4)
+  // The whole page at once: no frame has half of it, or what was there before.
+  expect(new Set(frames.map(({ length }) => length))).toEqual(new Set([199]))
+  expect(frames.length).toBeLessThanOrEqual(2)
 })
 
 it("draws and plans nothing when the same page arrives again", async () => {
