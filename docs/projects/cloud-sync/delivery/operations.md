@@ -26,10 +26,10 @@ Open for the owner before the first public 4.0.0: whether the AI of the feedback
 the processing agreement with the company that publishes the tool is accepted. Until an answer, every text takes the AI as on and the
 messages as shared. See point 5 of [published-texts.md](../published-texts.md#before-setting-the-date).
 
-R7 has read T22, T34 and T25. T34 is repaired in #798 by the website thread. T25 was read twice, once for its sign-in security. Two
-of its findings must be fixed before accounts are switched on: signing out could erase the only copy of the data (repaired in #806), and
-a start of the app during a sign-in could show one student's name over another student's session (repair by the phone thread, to come).
-The rest is in the briefs of T55 and T56. R7 is finished when that last repair is merged.
+R7 is finished: T22, T34 and T25 are read, and what had to be fixed before accounts are switched on is merged. T34 is repaired in #798
+by the website thread. T25 was read twice, once for its sign-in security, and repaired by the phone thread: signing out could erase the
+only copy of the data (#806), and a start of the app during a sign-in could show one student's name over another student's session
+(#807). The rest is in the briefs of T55 (before the real sync) and T56 (before the real deletion), each reviewed before its merge.
 
 R8 has read T02 and T35. T36, T37 and T40 are read after their merge.
 
