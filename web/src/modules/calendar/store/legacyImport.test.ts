@@ -54,6 +54,9 @@ const open = async () => {
   await openWorkspace(() => Promise.resolve({ ...backend, close: () => {} }))
   await settle()
 }
+/** A key only tells the events of a page apart: it is never saved. */
+const withoutKeys = (events: readonly WorkspaceEvent[]) =>
+  events.map(({ key: _, ...event }) => event)
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** An old tab saves its block. */
@@ -106,10 +109,10 @@ describe("workspaces recorded with the previous version", () => {
       localStorage.setItem(LEGACY_STORAGE_KEY, raw)
       await open()
       expect(shown()).toEqual(before)
-      expect(readEvents()).toEqual(eventsBefore)
+      expect(withoutKeys(readEvents())).toEqual(withoutKeys(eventsBefore))
       await open()
       expect(shown()).toEqual(before)
-      expect(readEvents()).toEqual(eventsBefore)
+      expect(withoutKeys(readEvents())).toEqual(withoutKeys(eventsBefore))
       expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw)
     },
   )

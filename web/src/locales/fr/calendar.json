@@ -151,6 +151,7 @@
     "upcomingCourses": "Prochains cours",
     "upcomingExams": "Prochains examens",
     "examsFilter": "Examens",
+    "showMore": "Afficher plus",
     "noMatch": "Essayez un autre mot : le nom du cours, une salle ou un enseignant.",
     "noUpcoming": "Aucun cours à venir dans les calendriers affichés.",
     "statusResults": "{count, plural, =0 {Aucun cours trouvé} one {# résultat} other {# résultats}}",

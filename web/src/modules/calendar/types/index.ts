@@ -102,7 +102,9 @@ export type SavedCalendar = {
 
 /** An event merged from a visible calendar, carrying that calendar's identity. */
 export type WorkspaceEvent = CalendarEventData & {
-  /** `${calendarId}:${uid}:${start}`: unique across merged calendars. */
+  /**
+   * `${calendarId}:${uid}:${start}:${title key}`: unique across merged calendars.
+   */
   key: string
   calendarId: string
   calendarName: string
@@ -119,6 +121,8 @@ export type WorkspaceEvent = CalendarEventData & {
   examResolution?: ExamResolution
   /** The timetable leaves it out: it is hidden, or its calendar is. */
   isHidden?: boolean
+  /** On open details: another class had its title and its time at that moment. */
+  hadTwin?: boolean
   /** Its tasks; absent without any. */
   taskCount?: TaskCount
 }

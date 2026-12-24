@@ -1,4 +1,5 @@
 import type { ExamMark } from "@timecalendar/client-core/classes"
+import { copiesOf } from "./cutSubjects"
 import {
   parseLegacyBlock,
   readLegacyBlock,
@@ -43,6 +44,7 @@ const NOTHING: LastImport = {
   timetables: {},
   unread: [],
   edited: [],
+  newerMarks: {},
 }
 
 type LastImport = Imported & {
@@ -50,7 +52,17 @@ type LastImport = Imported & {
   unread: string[]
   /** Those edited here while they could not be read, or nothing could. */
   edited: string[]
+  /**
+   * The marks of classes edited here that are newer than a mark of the block, by
+   * the key of the latter: which class that one is on can be known much later.
+   */
+  newerMarks?: Record<string, string[]>
 }
+
+/** Among the unread fields: any of them, when an item could not be read. */
+const ANY_FIELD = "*"
+const isUnread = (field: string, unread: readonly string[]) =>
+  unread.includes(ANY_FIELD) || unread.includes(field)
 
 /** What a page compared last: the same text and import have nothing new. */
 export type Comparison = {
@@ -77,23 +89,27 @@ const saveImport = async (tx: WorkspaceTransaction, value: LastImport) => {
 
 /**
  * Leaves out the fields edited while the block could not be read: what it says
- * of them can be older.
+ * of them can be older. A subject under a cut title also changes its whole
+ * titles, where the same goes.
  */
 const sparing = (
   tx: WorkspaceTransaction,
   edited: readonly string[],
 ): WorkspaceTransaction => ({
   ...tx,
-  set: (table, key, fields, created) => {
-    const free = Object.entries(fields).filter(
-      ([field]) => !edited.includes(fieldId(table, key, field)),
-    )
-    return tx.set(
-      table,
-      key,
-      Object.fromEntries(free) as typeof fields,
-      created,
-    )
+  set: async (table, key, fields, created) => {
+    const pick = (row: object, isWanted: (field: string) => boolean) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([field]) => isWanted(field)),
+      )
+    const isEdited = (rowKey: string) => (field: string) =>
+      edited.includes(fieldId(table, rowKey, field))
+    const free = pick(fields, (field) => !isEdited(key)(field))
+    const copies =
+      table === "subjects" ? copiesOf(await tx.all("subjects"), key) : []
+    await tx.set(table, key, free as typeof fields, created)
+    for (const copy of copies)
+      await tx.set("subjects", copy.key, pick(copy, isEdited(copy.key)))
   },
 })
 
@@ -249,16 +265,26 @@ async function importSubjects(
 async function importMarks(
   tx: WorkspaceTransaction,
   { examOverrides }: LegacyBlock,
-  last: Imported["marks"],
+  last: LastImport,
 ) {
   const marks = examsOf(examOverrides.forcedUids, examOverrides.dismissedUids)
+  const newerMarks = { ...last.newerMarks }
+  const edited = (await tx.all("classMarks"))
+    .map(({ key }) => key)
+    .filter((key) => last.edited.includes(fieldId("classMarks", key, "exam")))
   for (const [uid, exam] of Object.entries(marks)) {
-    if (last[uid] === exam) continue
+    if (last.marks[uid] === exam) continue
     const mark = classMarkOf(uid)
     await tx.set("classMarks", mark.key, { exam }, mark)
+    if (edited.length > 0) newerMarks[mark.key] = edited
+    else delete newerMarks[mark.key]
   }
-  return { ...last, ...marks }
+  return { marks: { ...last.marks, ...marks }, newerMarks }
 }
+
+/** By the key of a mark of the block, those of the edits newer than it. */
+export const newerMarksOf = async (tx: WorkspaceTransaction) =>
+  (await lastImportOf(tx))?.newerMarks ?? {}
 
 /**
  * Compares the old block with the last import and saves the differences.
@@ -282,14 +308,14 @@ export async function importLegacyBlock(
   if (!raw || !block) return null
   const last = saved ?? NOTHING
   const items = sparing(tx, last.edited)
-  const unread: string[] = []
+  const unread: string[] = block.isWhole ? [] : [ANY_FIELD]
   const imported: LastImport = {
     calendars: await importCalendars(items, block, last.calendars, unread),
     ...(await importSubjects(items, block, last, unread)),
-    marks: await importMarks(items, block, last.marks),
+    ...(await importMarks(items, block, last)),
     timetables: await importTimetables(tx, block, last.timetables),
     unread,
-    edited: last.edited.filter((field) => unread.includes(field)),
+    edited: last.edited.filter((field) => isUnread(field, unread)),
   }
   const isWaiting = block.calendars.some(
     ({ token, values }) => imported.calendars[token]?.id !== values.id,
@@ -317,7 +343,7 @@ export async function rememberEdits(
         (field) => fieldId(change.table, change.key, field),
       ),
     )
-    .filter((field) => !isBlockRead || last.unread.includes(field))
+    .filter((field) => !isBlockRead || isUnread(field, last.unread))
   if (edited.length === 0) return
   await saveImport(tx, {
     ...last,
