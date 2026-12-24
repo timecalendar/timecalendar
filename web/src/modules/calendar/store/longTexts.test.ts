@@ -467,12 +467,13 @@ describe("two texts that are cut in the middle of an emoji", () => {
       [1, ["exam", "cm"]],
     ] as const) {
       const cleared = await mark(shown()[i]!, false)
-      await visit()
       expect(types()).toEqual(others)
       await cleared?.undo()
       await visit()
       expect(types()).toEqual(["exam", "exam"])
       await mark(shown()[i]!, false)
+      await visit()
+      expect(types()).toEqual(others)
       await mark(shown()[i]!, true)
       await visit()
       expect(types()).toEqual(["exam", "exam"])
