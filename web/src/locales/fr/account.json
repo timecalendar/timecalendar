@@ -25,7 +25,9 @@
   },
   "identity": {
     "address": "Vous êtes connecté avec {method, select, apple {Apple} google {Google} other {une adresse e-mail}} : {address}",
-    "hidden": "Vous êtes connecté avec Apple (adresse masquée)"
+    "hidden": "Vous êtes connecté avec Apple (adresse masquée)",
+    "addressEnded": "Vous étiez connecté avec {method, select, apple {Apple} google {Google} other {une adresse e-mail}} : {address}",
+    "hiddenEnded": "Vous étiez connecté avec Apple (adresse masquée)"
   },
   "joining": {
     "title": "Ajouter les données de ce navigateur à votre compte ?",
@@ -36,6 +38,7 @@
     "events": "{count, plural, one {# événement personnel} other {# événements personnels}}",
     "tasks": "{count, plural, one {# tâche} other {# tâches}}",
     "subjects": "{count, plural, one {# matière} other {# matières}}",
+    "classMarks": "{count, plural, one {# événement marqué ou masqué} other {# événements marqués ou masqués}}",
     "accountEmpty": "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l’indique dans Compte et synchronisation.",
     "shared": "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
     "add": "Ajouter",
@@ -129,11 +132,32 @@
     "anyway": "Retirer quand même",
     "putBack": "Remettre les données d’avant le {date}",
     "done": "Vous êtes déconnecté.",
-    "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi."
+    "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
+    "copy": "Copier les textes",
+    "copied": "Textes copiés",
+    "unfinished": "La déconnexion n’est pas terminée",
+    "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
+    "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
+    "lostHere": "{count, plural, one {# modification faite dans cet onglet n’avait pas été envoyée. Elle est perdue.} other {# modifications faites dans cet onglet n’avaient pas été envoyées. Elles sont perdues.}}"
   },
   "otherDevices": {
     "open": "Déconnecter mes autres appareils",
-    "body": "Vos autres appareils ne recevront plus rien. Ce qu’ils contiennent déjà y reste."
+    "body": "Vos autres appareils ne recevront plus rien. Ce qu’ils contiennent déjà y reste.",
+    "done": "Vos autres appareils seront déconnectés dans 5 minutes au plus.",
+    "failed": "Vos autres appareils sont peut-être encore connectés. Réessayez."
+  },
+  "otherAccount": {
+    "title": "Un autre compte est connecté",
+    "body": "Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte."
+  },
+  "keptAccount": {
+    "title": "Ce navigateur garde déjà un autre compte",
+    "body": "Pour continuer, retirez d’abord ses données de ce navigateur. Elles restent dans l’autre compte.",
+    "lost": "{count, plural, one {# modification n’est pas dans l’autre compte. Si vous continuez, elle sera perdue. Pour la garder,} other {# modifications ne sont pas dans l’autre compte. Si vous continuez, elles seront perdues. Pour les garder,}} annulez, puis reconnectez-vous avec l’autre compte.",
+    "unknown": "Nous ne savons pas si toutes ses modifications sont dans l’autre compte. Si vous continuez, certaines seront peut-être perdues.",
+    "cancelHint": "Rien n’est retiré, et vous êtes déconnecté.",
+    "remove": "Retirer et continuer",
+    "failed": "Cela n’a pas abouti. Rien n’a changé. Réessayez."
   },
   "delete": {
     "open": "Supprimer mon compte",
@@ -143,7 +167,10 @@
     "apple": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
     "withoutApple": "Supprimer sans cette étape",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    "unknown": "Nous ne savons pas si votre compte a été supprimé. Réessayez.",
     "done": "Compte supprimé. Vos données ont été retirées de ce navigateur.",
+    "removing": "Compte supprimé. Nous retirons vos données de ce navigateur.",
+    "removalFailed": "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
     "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur.",
     "elsewhereKept": "Ce compte a été supprimé. Vos données restent sur cet appareil."

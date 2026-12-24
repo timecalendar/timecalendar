@@ -1,25 +1,43 @@
+import { useState } from "react"
 import { useAction } from "../business/useAction"
 import { useAccount } from "../data/accountContext"
 import { AccountGonePageUI, type Gone } from "./AccountGonePageUI"
 
 /** The page that replaces the calendar, until the student has read it. */
 export function AccountGone() {
-  const { client, session, sheet } = useAccount()
+  const { session, deleting } = useAccount()
   const { isRunning, run } = useAction()
-  const { ending } = sheet
+  const [isStuck, setIsStuck] = useState(false)
+  const { deletion } = deleting
+  const left = session.left.get()
 
-  const gone: Gone =
-    ending?.kind === "deleted"
-      ? ending
-      : session.left.get() === "otherAccount"
-        ? { kind: "otherAccount" }
-        : { kind: "signedOut", method: session.identity?.method ?? null }
+  const readGone = (): Gone | null => {
+    if (deletion) return { because: "deleted", ...deletion }
+    if (left?.because !== "signedOut") return left
+    return { ...left, method: session.identity?.method ?? null }
+  }
+  const gone = readGone()
+  if (!gone) return null
 
-  const close = () =>
-    void run(async () => {
-      if (ending?.kind === "deleted") await client.closeAccountDeleted()
+  const closeLeft = async () => {
+    setIsStuck(false)
+    try {
       await session.left.close()
-      sheet.close()
-    })
-  return <AccountGonePageUI gone={gone} isClosing={isRunning} onClose={close} />
+    } catch (error) {
+      if (!session.left.get()) throw error
+    }
+    // The session keeps the page empty: it cannot show what is in this browser.
+    setIsStuck(session.left.get() !== null)
+  }
+  return (
+    <AccountGonePageUI
+      gone={gone}
+      isRunning={isRunning}
+      isStuck={isStuck}
+      onClose={() => void run(deletion ? deleting.close : closeLeft)}
+      onRetry={() =>
+        void (deletion ? deleting.retry() : run(session.left.clean))
+      }
+    />
+  )
 }

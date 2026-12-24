@@ -51,6 +51,10 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   `@timecalendar/client-core/tasks`, and `store/taskEdits.ts` writes. The page of
   the tasks shows every row, also one whose owner this version cannot read. Never
   delete or rewrite a task because its class is not found: the class can come back.
+- A text being typed is kept by `useTaskEditing`, and not by its list. The last one
+  is saved after the one before, also when its list closes meanwhile. Call
+  `saveAll(event)` before you remove an event: its tasks then go, and come back,
+  with their last text. When it cannot save, the event stays.
 - The undo of a task is in its list (`useTaskUndo`), not in a toast: the keyboard
   cannot reach a toast while a dialog is open.
 - A later version of the database may add tables, and never remove one: a tab
@@ -202,6 +206,21 @@ of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
 - When the account leaves this browser (sign-out here or in another tab, somebody
   else's session, deletion), `AccountProvider` renders `AccountGone` in place of
   the calendar, so nothing of it stays mounted, until `session.left.close()`.
+  Closing can leave the page empty, while some data is not removed or our server
+  does not answer: `left` stays, and the page says why, with a button to try again.
+- One browser keeps one account. While `session.question` is set, because somebody
+  else has just signed in, `KeptAccountPage` takes the place of the calendar. It
+  must show nothing of the first person, not even the name of a calendar.
+- Everything of a visit belongs to one `session.id`. Another id comes with another
+  `Account`, and may come with no empty page before it. Code that waited asks
+  `useAccount().isCurrent()` before it ends a session or shows an answer.
+- One place clears what a person leaves on the page: `business/useVisits.ts`. When
+  that person leaves or changes, the visit is over: the screens start again with a
+  new `key`, and the messages and the answers of our server go. Code that ends
+  later asks `usePageVisit().isOver`. Show a message with `useToast()`, never with
+  `sonner`: it says nothing once the visit is over. A test checks it.
+- Whatever loses edits that are not in the account (signing out, a reload in a
+  temporary session) shows them first, with `LossWarning`.
 - Stories and tests use the stand-in client of `@timecalendar/client-core` through
   `testing/`. Nothing else may import it: a test checks it.
 

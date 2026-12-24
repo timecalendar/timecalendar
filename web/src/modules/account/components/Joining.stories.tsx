@@ -57,6 +57,17 @@ export const BothEmpty: Story = arriving(ask("bothEmpty"))
 export const BothEmptyEnglishDark = inEnglishDark(BothEmpty)
 export const BothEmptyPhone = onPhone(BothEmpty)
 
+/** The only things here are marks on classes. */
+export const OnlyMarks: Story = arriving({
+  step: "ask",
+  sheet: {
+    ...SHEETS.full,
+    onDevice: { ...SHEETS.bothEmpty.onDevice, classMarks: 2 },
+  },
+})
+export const OnlyMarksEnglishDark = inEnglishDark(OnlyMarks)
+export const OnlyMarksPhone = onPhone(OnlyMarks)
+
 export const DataOfOtherAccount: Story = arriving(ask("otherAccount"))
 export const DataOfOtherAccountEnglishDark = inEnglishDark(DataOfOtherAccount)
 

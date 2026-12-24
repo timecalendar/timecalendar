@@ -57,7 +57,10 @@ export class UnusedAccountsService {
       )
     // During a pause nobody can show that they still use their account.
     if (!(await this.switches.isSyncOn())) {
-      this.logger.log("Sync is paused: no unused account is touched")
+      const count = await this.repository.forgetWarnings()
+      this.logger.log(
+        `Sync is paused: no unused account is touched, and ${count} will be told again`,
+      )
       return
     }
     await this.deleteExpired(clock(), keptLogins)

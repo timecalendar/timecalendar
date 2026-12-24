@@ -80,8 +80,11 @@ export interface KindActions {
     present: SyncItem,
     tools: EditTools,
   ) => Outcome | null
-  /** The items that a deletion takes along, in the order of their versions. */
-  deletedWith?: (item: SyncItem) => SyncItem[]
+  /**
+   * The items that a deletion takes along, in the order of their versions. The
+   * account may not have the item itself.
+   */
+  deletedWith?: (recordId: string) => SyncItem[]
   /** What a live record shows beside its fields. */
   describe?: (item: SyncItem) => object
   /**
