@@ -127,7 +127,10 @@ export function createPhoneSession() {
     if (stored && stored.issuer !== getIssuer()) return forget()
     if (current.status === "signedOut") {
       // Left by an installation that was removed, or by a sign-in that was cut.
-      if (stored) await change(() => removeSecret(SECURE_KEYS.phoneSession))
+      if (stored)
+        await change(async () => {
+          if (generation === mine) await removeSecret(SECURE_KEYS.phoneSession)
+        })
       return
     }
     if (stored) held = stored
@@ -137,15 +140,18 @@ export function createPhoneSession() {
 
   /** Once at each start. False when secure storage cannot be read, to ask again. */
   function start(): Promise<boolean> {
-    checking ??= compareStorages().then(
+    if (checking) return checking
+    const own = compareStorages().then(
       () => true,
       (error: unknown) => {
         recordUnknownError(error, "account/session-read")
-        checking = null
+        // A sign-in made since then knows the session by itself.
+        if (checking === own) checking = null
         return false
       },
     )
-    return checking
+    checking = own
+    return own
   }
 
   async function saveHeld(): Promise<boolean> {
@@ -262,6 +268,9 @@ export function createPhoneSession() {
     eraseIdentity()
     const mine = begin(session)
     isSaved = false
+    // From here the session is known. A start that read secure storage now could take
+    // the one of the student before.
+    checking = Promise.resolve(true)
     if (!(await saveHeld())) {
       if (generation === mine) {
         begin(null)
@@ -273,7 +282,6 @@ export function createPhoneSession() {
     }
     writeIdentity(identity)
     keepAccess(tokens)
-    checking = Promise.resolve(true)
     previous = last.status === "ended" ? last : SIGNED_OUT
     setState({ status: "signedIn", identity })
     return true
