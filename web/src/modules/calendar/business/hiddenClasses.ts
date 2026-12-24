@@ -2,7 +2,7 @@ import type { ClassCopy } from "@timecalendar/client-core/classes"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { HiddenSubject, SavedCalendar, WorkspaceEvent } from "../types"
 import type { ClassMarks } from "./classMarks"
-import { subjectKeyOfEvent } from "./longTitles"
+import { cutKeyOf, cutTitle, subjectKeyOfEvent } from "./longTitles"
 import type { DistinctSubject } from "./subjectOverrides"
 import { mergeVisibleEvents } from "./workspaceEvents"
 
@@ -74,7 +74,12 @@ export function collectHiddenNames(
   subjects: readonly DistinctSubject[],
 ): HiddenName[] {
   const byKey = new Map(subjects.map((subject) => [subject.key, subject]))
+  // A name saved under a cut title is listed as its whole titles.
+  const replaced = new Set(
+    [...subjects, ...hidden].map(({ rawTitle }) => cutKeyOf(rawTitle)),
+  )
   return hidden
+    .filter(({ key }) => byKey.has(key) || !replaced.has(key))
     .map(({ key, rawTitle }): HiddenName => {
       const subject = byKey.get(key)
       return subject
@@ -84,7 +89,7 @@ export function collectHiddenNames(
             color: subject.effectiveColor,
             sessions: subject.occurrences,
           }
-        : { key, title: rawTitle, sessions: 0 }
+        : { key, title: cutTitle(rawTitle), sessions: 0 }
     })
     .sort((a, b) => a.title.localeCompare(b.title, "fr"))
 }

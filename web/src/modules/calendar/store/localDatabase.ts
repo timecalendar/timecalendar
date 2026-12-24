@@ -5,6 +5,7 @@ import {
   type Table,
   type Transaction,
 } from "dexie"
+import { copyCutSubjects } from "./cutSubjects"
 import { OutdatedPageError } from "./storeErrors"
 import type { TableAccess, WorkspaceBackend } from "./workspaceBackend"
 import {
@@ -18,7 +19,7 @@ import {
 // add tables, never remove one: older code would create it again.
 
 export const DATABASE_NAME = "tc-local"
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 /** Dexie multiplies its versions by ten in the browser's database. */
 const NATIVE_VERSION = SCHEMA_VERSION * 10
 
@@ -27,7 +28,7 @@ type RowTable<T extends WorkspaceTable> = Table<WorkspaceRows[T], string>
 const createDatabase = () => {
   // This store keeps its own copy in memory: a second one would only cost.
   const db = new Dexie(DATABASE_NAME, { cache: "disabled" })
-  db.version(SCHEMA_VERSION).stores({
+  db.version(1).stores({
     calendars: "id, &token",
     subjects: "key",
     classMarks: "key",
@@ -37,6 +38,18 @@ const createDatabase = () => {
     // version, which would ask every open tab to reload.
     personalEvents: "id",
     tasks: "id",
+  })
+  // The key of a long title is no longer the one of its cut title: a tab with
+  // the older code must not write under that key any more. The browser saves all
+  // of this with the new version number, or nothing.
+  db.version(SCHEMA_VERSION).upgrade(async (transaction) => {
+    const { all, save } = tableAccess(transaction)
+    const copies = await copyCutSubjects(await all("timetables"), () =>
+      all("subjects"),
+    )
+    await save(
+      new Map([["subjects", new Map(copies.map((row) => [row.key, row]))]]),
+    )
   })
   return db
 }

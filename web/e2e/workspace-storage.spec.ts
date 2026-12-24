@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
 // What a student saved survives: the update from the version that kept one
 // block in localStorage, two tabs, and a browser that cannot save.
@@ -263,6 +264,152 @@ async function holdWrite(page: Page, nth: number) {
   // In an object: awaiting this function must not wait for the write.
   return { held }
 }
+
+test.describe("the update of subjects saved under a cut title", () => {
+  const WHOLE = `${"groupe ".repeat(50)}a`
+  const CUT = `${WHOLE.slice(0, 299)}…`
+  const [first] = recording("01-one-calendar.json").shown.calendars
+  const EVENT = {
+    uid: "class-1",
+    title: WHOLE,
+    start: "2026-12-14T08:30:00.000Z",
+    end: "2026-12-14T10:30:00.000Z",
+    allDay: false,
+    type: "cm",
+    color: "#0EA5E9",
+    location: null,
+    description: null,
+    teachers: [],
+    tags: [],
+    canceled: false,
+  }
+  const ROWS = {
+    calendars: [{ ...first!, position: 0 }],
+    subjects: [{ key: normalizeSubjectKey(CUT), rawTitle: CUT, note: "PC" }],
+    timetables: [
+      {
+        token: first!.token,
+        events: [EVENT],
+        syncedAt: "2026-12-14T08:00:00Z",
+      },
+    ],
+    classMarks: [],
+    meta: [],
+    personalEvents: [],
+    tasks: [],
+  }
+  const KEYS = {
+    calendars: "id",
+    subjects: "key",
+    timetables: "token",
+    classMarks: "key",
+    meta: "key",
+    personalEvents: "id",
+    tasks: "id",
+  }
+
+  /** A tab of the version before, which closes its connection when asked to. */
+  async function openOldTab(page: Page) {
+    await page.goto("/robots.txt")
+    await page.evaluate(
+      ([name, tables, keys]) =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open(name, 10)
+          request.onupgradeneeded = () => {
+            for (const [table, rows] of Object.entries(tables)) {
+              const store = request.result.createObjectStore(table, {
+                keyPath: keys[table as keyof typeof keys],
+              })
+              if (table === "calendars")
+                store.createIndex("token", "token", { unique: true })
+              for (const row of rows) store.put(row)
+            }
+          }
+          request.onerror = () => reject(request.error!)
+          request.onsuccess = () => {
+            const database = request.result
+            database.onversionchange = () => database.close()
+            resolve()
+          }
+        }),
+      [DATABASE, ROWS, KEYS] as const,
+    )
+  }
+  const versionOf = (page: Page) =>
+    page.evaluate(
+      async (database) =>
+        (await indexedDB.databases()).find(({ name }) => name === database)
+          ?.version,
+      DATABASE,
+    )
+  const notes = async (page: Page) =>
+    Object.fromEntries(
+      (
+        await readRows<{ rawTitle: string; note: string }>(page, "subjects")
+      ).map(({ rawTitle, note }) => [rawTitle, note]),
+    )
+
+  test("copies them, and an old tab writes nothing more", async ({
+    page,
+    context,
+  }) => {
+    const oldTab = await context.newPage()
+    await openOldTab(oldTab)
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(1)
+    expect(await notes(page)).toEqual({ [CUT]: "PC", [WHOLE]: "PC" })
+    const refusal = await oldTab.evaluate(
+      (name) =>
+        new Promise((resolve) => {
+          const request = indexedDB.open(name, 10)
+          request.onsuccess = () => resolve(null)
+          request.onerror = () => resolve(request.error?.name)
+        }),
+      DATABASE,
+    )
+    expect(refusal).toBe("VersionError")
+  })
+
+  test("is done by the next page when this one closes in the middle", async ({
+    page,
+    context,
+  }) => {
+    await openOldTab(page)
+    const closed = await context.newPage()
+    let onHeld = () => {}
+    const held = new Promise<void>((resolve) => (onHeld = resolve))
+    await closed.exposeFunction("updateIsHeld", () => onHeld())
+    await closed.addInitScript(() => {
+      const put = Reflect.get(IDBObjectStore.prototype, "put") as (
+        this: IDBObjectStore,
+        ...args: unknown[]
+      ) => IDBRequest<IDBValidKey>
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = put.apply(this, args)
+        if (this.transaction.mode !== "versionchange") return request
+        // A transaction lives as long as it is asked something.
+        const again = () => {
+          this.get("nothing").addEventListener("success", again)
+        }
+        request.addEventListener("success", () => {
+          again()
+          ;(window as unknown as { updateIsHeld: () => void }).updateIsHeld()
+        })
+        return request
+      }
+    })
+    await closed.goto("/app")
+    await held
+    await closed.close()
+    await expect.poll(() => versionOf(page)).toBe(10)
+    expect(await notes(page)).toEqual({ [CUT]: "PC" })
+
+    await page.goto("/app")
+    await expect(toggles(page)).toHaveCount(1)
+    expect(await notes(page)).toEqual({ [CUT]: "PC", [WHOLE]: "PC" })
+    expect(await versionOf(page)).toBe(20)
+  })
+})
 
 test.describe("two tabs", () => {
   test("keep 84 edits made at the same time", async ({ page, context }) => {

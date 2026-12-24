@@ -1,4 +1,5 @@
 import { fillClassCopies } from "./classMarkEdits"
+import { copyCutSubjects, copiesOf } from "./cutSubjects"
 import {
   importLegacyBlock,
   rememberEdits,
@@ -13,6 +14,7 @@ import {
   keyOf,
   type ItemTable,
   type SupportTable,
+  type TimetableRow,
   type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
@@ -50,7 +52,9 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
    * Changes fields of an item: `null` clears one, and `undefined`, which only an
    * undo gives, takes it away. A missing item is made from
    * `created`, or left missing without it: another tab removed it. An undo
-   * clears the fields of an item made this way and keeps the item.
+   * clears the fields of an item made this way and keeps the item. A change of
+   * a subject saved under a cut title also changes its copies, where they were
+   * alike.
    */
   set: <T extends ItemTable>(
     table: T,
@@ -121,28 +125,16 @@ type Draft = ReturnType<typeof openDraft>
 const recordInto = (
   { load, loading, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
-): WorkspaceTransaction => ({
-  get: async (table, key) => {
-    await load(table)
-    return rowOf(table, key)
-  },
-  all: async (table) => {
-    await load(table)
-    return rowsOf(table)
-  },
-  add: async (table, row) => {
-    await load(table)
-    const key = keyOf(table, row)
-    if (rowOf(table, key)) return
-    write(table, key, row)
-    changes.push({ type: "add", table, key, row })
-  },
-  set: async (table, key, fields, created) => {
-    await load(table)
+): WorkspaceTransaction => {
+  const set = (
+    table: ItemTable,
+    key: string,
+    fields: Fields,
+    created?: object,
+  ) => {
     const row: Fields | undefined = rowOf(table, key)
     if (!row && !created) return
-    const names = Object.keys(fields) as (keyof typeof fields & string)[]
-    const changed = names.filter(
+    const changed = Object.keys(fields).filter(
       (name) => !row || !same(row[name], fields[name]),
     )
     if (row && changed.length === 0) return
@@ -157,25 +149,55 @@ const recordInto = (
     for (const name of changed) if (next[name] === undefined) delete next[name]
     write(table, key, next)
     changes.push({ type: "set", table, key, before, after })
-  },
-  remove: async (table, key) => {
-    await load(table)
-    const row = rowOf(table, key)
-    if (!row) return
-    write(table, key, null)
-    changes.push({ type: "remove", table, key, row })
-  },
-  keep: async (table, row) => {
-    const load = loading(table)
-    if (load) await load
-    write(table, keyOf(table, row), row)
-  },
-  forget: async (table, key) => {
-    const load = loading(table)
-    if (load) await load
-    write(table, key, null)
-  },
-})
+    if (table !== "subjects") return
+    // An old tab, or an editor opened before the refresh, knows the cut title.
+    for (const copy of copiesOf(rowsOf(table), key)) {
+      const held: Fields = copy
+      const alike = Object.entries(after).filter(([name]) =>
+        same(held[name] ?? null, before[name]),
+      )
+      if (alike.length > 0) set(table, copy.key, Object.fromEntries(alike))
+    }
+  }
+  return {
+    get: async (table, key) => {
+      await load(table)
+      return rowOf(table, key)
+    },
+    all: async (table) => {
+      await load(table)
+      return rowsOf(table)
+    },
+    add: async (table, row) => {
+      await load(table)
+      const key = keyOf(table, row)
+      if (rowOf(table, key)) return
+      write(table, key, row)
+      changes.push({ type: "add", table, key, row })
+    },
+    set: async (table, key, fields, created) => {
+      await load(table)
+      set(table, key, fields, created)
+    },
+    remove: async (table, key) => {
+      await load(table)
+      const row = rowOf(table, key)
+      if (!row) return
+      write(table, key, null)
+      changes.push({ type: "remove", table, key, row })
+    },
+    keep: async (table, row) => {
+      const load = loading(table)
+      if (load) await load
+      write(table, keyOf(table, row), row)
+    },
+    forget: async (table, key) => {
+      const load = loading(table)
+      if (load) await load
+      write(table, key, null)
+    },
+  }
+}
 
 /** What this page last compared the old block with, by database. */
 const comparisons = new WeakMap<WorkspaceBackend, Comparison>()
@@ -210,6 +232,12 @@ export async function writeWorkspace<R>(
           comparison,
           comparison.raw,
         )
+      const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
+      for (const { key, ...subject } of await copyCutSubjects(
+        refreshed.filter((row) => row !== null) as TimetableRow[],
+        () => unrecorded.all("subjects"),
+      ))
+        await unrecorded.set("subjects", key, subject, { key })
       await rememberEdits(unrecorded, changes, comparison !== null)
       const calendars = await unrecorded.all("calendars")
       if (!withTimetables)

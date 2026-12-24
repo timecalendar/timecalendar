@@ -26,11 +26,10 @@ export type CalendarRow = {
 
 export type SubjectRow = {
   /**
-   * The key that `subjectKeyOf` gave to the title, never normalised again. Two
-   * titles with the same first 299 characters share it.
+   * The key that `subjectKeyOf` gave to the title, never normalised again.
    */
   key: string
-  /** Cut at 300 characters (`cutTitle`). */
+  /** Whole, or cut at 300 characters by the versions before (`cutKeyOf`). */
   rawTitle?: string
   title?: string | null
   color?: string | null

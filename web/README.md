@@ -61,13 +61,16 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
   saves all of it or nothing. When the storage is full, the whole write is tried
   again without the timetables, which the server can send again. In one `work`,
   what is called on a table at the same time runs in the order of the calls.
-- The version before cut titles and class ids at 300 characters. Timetables now
-  hold them whole, and the rows of subjects and class marks keep the cut text,
-  so that the old block, an old tab, an undo and an open editor all reach the
-  same row. Find a subject with `subjectKeyOf` (`business/longTitles.ts`), never
-  with `normalizeSubjectKey` alone, and a mark with `classMarkOf`. As before,
-  two titles or two ids with the same first 299 characters share their edits. An
-  exam word is looked for in the whole title, never in the cut one.
+- The versions before cut titles and class ids at 300 characters. A timetable
+  holds them whole. Find a subject with `subjectKeyOf` (`business/longTitles.ts`)
+  or `subjectKeyOfEvent`: its key comes from the whole title. A row under a cut
+  title is copied to each whole title that it stood for, once a refreshed
+  timetable shows that title (`store/cutSubjects.ts`), and it stays, for a
+  timetable that still has cut titles. A change of the cut row reaches the copies
+  that were alike, so the old block, an undo and an open editor still work.
+- Version 2 of the database made this copy once, when it opened, for the
+  timetables that were there. A tab of version 1 closes then and asks for a
+  reload.
 - What a student marks on one class (`hidden`, `exam`) is a row of `classMarks`
   with a copy of the class: the shared rules find the class again when the school
   moves it (`business/classMarks.ts`). Its key comes from the whole id and title.
