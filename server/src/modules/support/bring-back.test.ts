@@ -50,12 +50,18 @@ describe("bringing back what a student deleted", () => {
     calendarChange(newId(), record, token)
   /** As deleted-items gives it now. */
   const nameOf = async (kind: string, recordId: string) => {
-    const [{ version }] = await test.db.query(
-      `SELECT "version" FROM "sync_record"
+    const [{ version, deletedAt }] = await test.db.query(
+      `SELECT "version", "deletedAt" FROM "sync_record"
        WHERE "accountId" = $1 AND "kind" = $2 AND "recordId" = $3`,
       [student.id, kind, recordId],
     )
-    return referenceOf(student.id, { kind, recordId, version: Number(version) })
+    return referenceOf(student.id, {
+      kind,
+      recordId,
+      version: Number(version),
+      // Some tests name an item that is not deleted.
+      deletedAt: deletedAt ?? new Date(0),
+    })
   }
   const bringBack = (...items: string[]) =>
     test.change(
@@ -187,6 +193,30 @@ describe("bringing back what a student deleted", () => {
     expect(await bringBack(await nameOf("personalEvent", "e1"))).toMatchObject({
       code: 0,
     })
+  })
+
+  it("does nothing after a restore that gave the same version to another deletion", async () => {
+    await send(event("e1"))
+    const [copy] = await test.db.query(`SELECT * FROM "account"`)
+    const [item] = await test.db.query(`SELECT * FROM "sync_record"`)
+    await send(remove("personalEvent", "e1"))
+    const before = await nameOf("personalEvent", "e1")
+
+    // The copy, in which the event is live. The student deletes it again.
+    await test.db.query(`DELETE FROM "sync_accepted"`)
+    await test.db.query(
+      `UPDATE "account" SET "version" = $1, "liveRecords" = $2, "storedBytes" = $3`,
+      [copy.version, copy.liveRecords, copy.storedBytes],
+    )
+    await test.db.query(
+      `UPDATE "sync_record" SET "version" = $1, "deletedAt" = NULL, "discarded" = NULL`,
+      [item.version],
+    )
+    now = subHours(new Date(), 1)
+    await send(remove("personalEvent", "e1"))
+
+    expect(await bringBack(before)).toMatchObject({ code: 1 })
+    expect(await live()).toEqual([])
   })
 
   it("gives back a calendar with its link", async () => {

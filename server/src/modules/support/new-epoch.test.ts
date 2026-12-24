@@ -80,7 +80,7 @@ describe("a new epoch for every account", () => {
     await test.db.query(`DELETE FROM "sync_accepted"`)
     const { output: empty } = await test.run(["new-epoch"])
     expect(empty).toContain(
-      `Database: ${name}\nLast refresh of a calendar in it: none\nLast change of an account in it: none`,
+      `Database: ${name}\nLast refresh of a calendar in it: none\nLast sync change accepted in it: none`,
     )
 
     const refreshed = new Date("2026-10-06T00:59:00.000Z")
@@ -92,7 +92,7 @@ describe("a new epoch for every account", () => {
     expect(output).toContain(
       `Last refresh of a calendar in it: ${refreshed.toISOString()}`,
     )
-    expect(output).toMatch(/Last change of an account in it: 20\d\d-/)
+    expect(output).toMatch(/Last sync change accepted in it: 20\d\d-/)
   })
 
   it("does the accounts that a run left, and not the others", async () => {

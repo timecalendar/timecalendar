@@ -248,7 +248,7 @@ When the old database is lost, so are the deletions that had no record yet: writ
    ```
 
 3. Read what it says before you change anything:
-   - `Database`, `Last refresh of a calendar in it` and `Last change of an account in it`: is this the copy you chose? The last refresh is a few
+   - `Database`, `Last refresh of a calendar in it` and `Last sync change accepted in it`: is this the copy you chose? The last refresh is a few
      minutes before the copy was made. Compare it with the date of the copy: the copy of another day can pass every check below, and what
      students wrote in between is then lost.
    - `Deletion records`: 0 can mean the wrong bucket, and not only that nobody deleted their account.

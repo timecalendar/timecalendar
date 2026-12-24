@@ -19,6 +19,6 @@ export const describeDatabase = async ({
   return [
     `Database: ${name}`,
     `Last refresh of a calendar in it: ${refresh?.toISOString() ?? "none"}`,
-    `Last change of an account in it: ${change?.toISOString() ?? "none"}`,
+    `Last sync change accepted in it: ${change?.toISOString() ?? "none"}`,
   ]
 }

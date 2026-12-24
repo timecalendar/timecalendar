@@ -19,6 +19,8 @@ describe("what support reads", () => {
 
   beforeAll(() => test.start())
   afterAll(() => test.stop())
+  let reference: string
+
   beforeEach(async () => {
     test.reset()
     folder = await mkdtemp(join(tmpdir(), "support-"))
@@ -49,19 +51,20 @@ describe("what support reads", () => {
       `UPDATE "account" SET "version" = 5, "totalRecords" = 4 WHERE "id" = $1`,
       [student.id],
     )
+    const [deleted] = await test.db.query(
+      `SELECT * FROM "sync_record" WHERE "recordId" = $1`,
+      [`${MARK} e2`],
+    )
+    reference = referenceOf(student.id, {
+      ...deleted,
+      version: Number(deleted.version),
+    })
   })
   afterEach(() => rm(folder, { recursive: true }))
 
   const one = () => ["--account", student.id]
   const confirmed = () => [...one(), "--confirm", student.id]
-  const item = () => [
-    "--item",
-    referenceOf(student.id, {
-      kind: "personalEvent",
-      recordId: `${MARK} e2`,
-      version: 4,
-    }),
-  ]
+  const item = () => ["--item", reference]
   /** What each command is called with, in an order that keeps the account. */
   const CASES: Record<string, () => [args: string[], input?: string][]> = {
     "look-up": () => [
