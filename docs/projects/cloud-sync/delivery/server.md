@@ -6,8 +6,9 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | six repairs, then #744 and #749 to take in | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
+| T51 | none | six repairs done and read at `befa0500`. Takes in #752 (one generator for the web client) | 1 | #745 | | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
 | T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
+| `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
 | T19 | T50 | building from `0920a76a` | 1 | | | R2 |
 | T42 | T50 | building from `e4b9b4cb` | 1 | | | R2 |
 | T20 | T50, T51 | waiting | | | | R2 |
@@ -19,7 +20,7 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** when T51 returns, check its six repairs and its checks, merge, tell the three other threads, then start T20, T16 and T17 as
+**Next action:** when T51 returns, check the merge with #752 and all its checks, merge, tell the three other threads, then start T20, T16 and T17 as
 places become free.
 
 **Noted for the merge of T51:** T49 adds `POST /v1/calendars/sync` to the OpenAPI document (#744). T49 reports that a complete
@@ -57,6 +58,10 @@ the thread "Sign-in setup".
 - #747 repaired the login server: `node server/keycloak/tokens.mjs --new --method google|apple` works. A worker removes each test realm it makes
   with `--drop-realm`. Nobody starts or stops the shared login containers with `docker compose`, nor uses `--reset-realm`, which removes
   everybody's local students and sessions.
+
+- T02 (#752): after a change of `openapi.json`, run `./openapi/generate-web-client.sh` and commit the result. CI replays recorded requests of
+  the installed apps and compares the API with the released one. A wanted break is one line in `openapi/released/accepted-breaks.txt`.
+- `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
 
 ## Verdicts
 
