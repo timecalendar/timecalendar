@@ -66,31 +66,43 @@ export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b)
 
-/** The tables with the changes of this transaction, which are sent at its end. */
+/**
+ * The tables with the changes of this transaction, which are sent at its end.
+ * Every operation waits for `load` once, then reads and writes in one go: those
+ * made on a table at the same time run in the order they were called.
+ */
 function openDraft(tables: TableAccess) {
   const writes: TableWrites = new Map()
   /** Read once per transaction: nobody else can write meanwhile. */
-  const read = new Map<WorkspaceTable, (readonly [string, object])[]>()
-  const rowsOf = async (table: WorkspaceTable) => {
-    const rows =
-      read.get(table) ??
-      (await tables.all(table)).map((row) => [keyOf(table, row), row] as const)
-    read.set(table, rows)
-    return new Map([...rows, ...(writes.get(table) ?? [])])
+  const rows = new Map<WorkspaceTable, Map<string, object | null>>()
+  const loads = new Map<WorkspaceTable, Promise<void>>()
+  const read = async (table: WorkspaceTable) => {
+    const saved = await tables.all(table)
+    rows.set(
+      table,
+      new Map([
+        ...saved.map((row) => [keyOf(table, row), row] as const),
+        ...(writes.get(table) ?? []),
+      ]),
+    )
   }
   return {
     writes,
-    all: async <T extends WorkspaceTable>(table: T) =>
-      [...(await rowsOf(table)).values()].filter(
+    load: (table: WorkspaceTable) => {
+      const load = loads.get(table) ?? read(table)
+      loads.set(table, load)
+      return load
+    },
+    rowsOf: <T extends WorkspaceTable>(table: T) =>
+      [...(rows.get(table)?.values() ?? [])].filter(
         (row) => row !== null,
       ) as WorkspaceRows[T][],
-    get: async <T extends WorkspaceTable>(table: T, key: string) =>
-      ((await rowsOf(table)).get(key) ?? undefined) as
-        | WorkspaceRows[T]
-        | undefined,
+    rowOf: <T extends WorkspaceTable>(table: T, key: string) =>
+      (rows.get(table)?.get(key) ?? undefined) as WorkspaceRows[T] | undefined,
     write: (table: WorkspaceTable, key: string, row: object | null) => {
-      const rows = writes.get(table) ?? new Map<string, object | null>()
-      writes.set(table, rows.set(key, row))
+      const written = writes.get(table) ?? new Map<string, object | null>()
+      writes.set(table, written.set(key, row))
+      rows.get(table)?.set(key, row)
     },
   }
 }
@@ -98,19 +110,27 @@ function openDraft(tables: TableAccess) {
 type Draft = ReturnType<typeof openDraft>
 
 const recordInto = (
-  { get, all, write }: Draft,
+  { load, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
 ): WorkspaceTransaction => ({
-  get,
-  all,
+  get: async (table, key) => {
+    await load(table)
+    return rowOf(table, key)
+  },
+  all: async (table) => {
+    await load(table)
+    return rowsOf(table)
+  },
   add: async (table, row) => {
+    await load(table)
     const key = keyOf(table, row)
-    if (await get(table, key)) return
+    if (rowOf(table, key)) return
     write(table, key, row)
     changes.push({ type: "add", table, key, row })
   },
   set: async (table, key, fields, created) => {
-    const row: Fields | undefined = await get(table, key)
+    await load(table)
+    const row: Fields | undefined = rowOf(table, key)
     if (!row && !created) return
     const names = Object.keys(fields) as (keyof typeof fields & string)[]
     const changed = names.filter(
@@ -127,7 +147,8 @@ const recordInto = (
     changes.push({ type: "set", table, key, before, after })
   },
   remove: async (table, key) => {
-    const row = await get(table, key)
+    await load(table)
+    const row = rowOf(table, key)
     if (!row) return
     write(table, key, null)
     changes.push({ type: "remove", table, key, row })
@@ -160,7 +181,7 @@ export async function writeWorkspace<R>(
       const changes: ItemChange[] = []
       const value = await work(recordInto(draft, changes))
       await rememberEdits(unrecorded, changes, comparison !== null)
-      const calendars = await draft.all("calendars")
+      const calendars = await unrecorded.all("calendars")
       if (!withTimetables)
         for (const { token } of calendars)
           draft.write("timetables", token, null)

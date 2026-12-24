@@ -59,6 +59,37 @@ describe("writeWorkspace", () => {
     await write((tx) => tx.add("calendars", { ...calendar, name: "Autre" }))
     expect(await savedCalendar()).toEqual(calendar)
   })
+
+  it("keeps every change that one edit makes at the same time", async () => {
+    const { changes } = await write(async (tx) => {
+      await tx.get("calendars", "c1")
+      await Promise.all([
+        tx.set("calendars", "c1", { name: "M1" }),
+        tx.set("calendars", "c1", { color: "#3B82F6" }),
+        tx.add("subjects", { key: "algo", note: "PC" }),
+        tx.set("subjects", "algo", { emoji: "💻" }),
+        tx.add("subjects", { key: "algo", note: "too late" }),
+        // Reads what the calls before it changed.
+        tx
+          .get("subjects", "algo")
+          .then((row) => tx.set("calendars", "c1", { schoolName: row?.note })),
+      ])
+    })
+    const changed = {
+      ...calendar,
+      name: "M1",
+      color: "#3B82F6",
+      schoolName: "PC",
+    }
+    expect(await savedCalendar()).toEqual(changed)
+    expect(await savedSubject()).toEqual({
+      key: "algo",
+      note: "PC",
+      emoji: "💻",
+    })
+    await write(undoWork(changes))
+    expect(await savedCalendar()).toEqual({ ...calendar, schoolName: null })
+  })
 })
 
 describe("undoWork", () => {
