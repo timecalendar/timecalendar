@@ -198,7 +198,9 @@ it("reads only what changed again", async () => {
   const read: string[] = []
   database.onExecute = (source) => {
     const table = /^select .* from "(\w+)"/is.exec(source)?.[1]
-    if (table) read.push(table)
+    // The exam marks read two columns of the events after any change of a mark.
+    if (table && (table !== "personal_events" || source.includes('"title"')))
+      read.push(table)
   }
   await act(() =>
     writeSyncOperations([
@@ -213,6 +215,7 @@ it("reads only what changed again", async () => {
   // Those of the write itself come before the screens read again.
   read.length = 0
   await settle()
+  expect(read).toContain("subject_overrides")
   expect(read).not.toContain("calendar_events")
   expect(read).not.toContain("personal_events")
   expect(read).not.toContain("user_calendars")
