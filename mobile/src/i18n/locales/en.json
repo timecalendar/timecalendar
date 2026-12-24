@@ -970,6 +970,7 @@
   "feedback.intro": "Found a bug or have a suggestion? Tell us here.",
   "feedback.diagnosticNotice": "Device info and calendar IDs are included to help us investigate.",
   "feedback.diagnosticNoticeWithCalendarUrl": "Device info, calendar IDs, and the calendar link are included to help us investigate.",
+  "feedback.aiNotice": "An outside AI service analyzes your message and this information. By tapping Send, you agree. Don’t include anything sensitive (health, passwords).",
   "feedback.email.label": "E-mail address",
   "feedback.message.label": "Message",
   "feedback.error.emailRequired": "Enter your e-mail address.",

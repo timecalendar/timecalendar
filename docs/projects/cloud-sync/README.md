@@ -87,6 +87,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - D10: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D10-privacy-deletion-retention.md` body sha256 `acf2982c15a9`
+- D10, the sentence about age stands in the privacy policy and not on the sign-up page: asked by the owner, 2026-12-24,
+  after trying the sign-in pages on a phone; passed on by the thread "Sign-in setup", pages changed in #776
 - D11: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D11-restore-pause-versions.md` body sha256 `8446fad9bd96`

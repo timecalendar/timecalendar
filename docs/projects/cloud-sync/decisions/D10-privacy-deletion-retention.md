@@ -21,7 +21,8 @@ Apple requires account deletion in the app. Google Play also requires a page tha
 **Legal basis:** the service the student asks for (GDPR article 6(1)(b)). The account screen states
 what is stored, where, and that it is not encrypted end to end.
 
-**Age:** one sentence at sign-up, "15 ans ou plus, ou un parent est d'accord". No date of birth.
+**Age:** the privacy policy says that an account needs 15 years or more, or the agreement of a parent. The sign-up page
+does not repeat it. No date of birth.
 
 **Never collected or done:** name, photo, school, device list, usage of the content. No reading,
 indexing or model training on student text. No admin screen shows it.

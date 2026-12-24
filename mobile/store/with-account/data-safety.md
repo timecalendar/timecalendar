@@ -12,15 +12,17 @@ Answers for Play Console → App content → Data safety, from the day `ACCOUNT_
 
 ## Sharing
 
-TimeCalendar shares no data with third parties in Google's sense. Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt), Cloudflare (protection of the site and the server, update delivery) and Amazon Web Services (account emails) act on the developer's behalf, as the privacy policy lists. Every type below is therefore collected and not shared.
+Google's help page says that transferring user data to a "service provider" that processes it on behalf of the developer does not need to be disclosed as sharing. Google Firebase (Cloud Messaging, Crashlytics), DigitalOcean (hosting in Frankfurt), Cloudflare (protection of the site and the server, update delivery) and Amazon Web Services (account emails) act on the developer's behalf, as the privacy policy lists. What only they receive is therefore collected and not shared.
+
+Two types are shared: "Email address" and "Other in-app messages", for Developer communications and App functionality. The feedback tool that keeps the contact messages is published by a separate company, and it gives the text of a message to AI providers. No confirmed agreement makes them service providers yet, so the exemption does not cover them. An address is shared only when the user sends a message.
 
 ## Data types
 
-For each type: collected, not shared, not processed ephemerally. "Optional" is Google's "Users can choose whether this data is collected".
+For each type: collected, not processed ephemerally, and not shared unless it says so. "Optional" is Google's "Users can choose whether this data is collected".
 
 ### Personal info → Email address
 
-The address typed in the contact form so the developer can reply. It is also the address of the account, for the students who create one. Optional: collected only when the user sends a message or creates an account. Purposes: Account management, App functionality and Developer communications.
+The address typed in the contact form so the developer can reply. It is also the address of the account, for the students who create one. Shared, when it comes from the contact form: see "Sharing". Optional: collected only when the user sends a message or creates an account. Purposes: Account management, App functionality and Developer communications.
 
 ### Personal info → User IDs
 
@@ -28,7 +30,7 @@ The random identifier of the account, and the identifier of the sign-in method. 
 
 ### Messages → Other in-app messages
 
-The contact form message, sent with the calendar identifiers, a device description and, for a failed import, the calendar link and school name. Optional. Purpose: Developer communications and App functionality.
+The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. The full link stays on our server; the feedback tool receives only the site name. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
 
 ### Calendar → Calendar events
 
