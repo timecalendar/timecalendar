@@ -1,0 +1,122 @@
+import type { LoginServer, SignedIn } from "./loginServer.server"
+import type {
+  Session,
+  SessionStore,
+  SessionTokens,
+} from "./sessionStore.server"
+
+export interface WebSessionsOptions {
+  store: SessionStore
+  loginServer: LoginServer
+  now: () => number
+}
+
+/** A token is renewed a little before its end, so that it lasts for the call. */
+const MARGIN = 30_000
+
+export function createWebSessions({
+  store,
+  loginServer,
+  now,
+}: WebSessionsOptions) {
+  /** Nobody holds the tokens any more, so a failure here changes nothing. */
+  const revoke = async (tokens: (SessionTokens | null | undefined)[]) => {
+    await Promise.allSettled(
+      tokens.flatMap((some) =>
+        some ? [loginServer.revoke(some.refresh)] : [],
+      ),
+    )
+  }
+
+  const isUsable = (tokens: SessionTokens, refused?: string) =>
+    tokens.access !== refused && tokens.accessUntil - MARGIN > now()
+
+  const end = async (id: string, person?: string) => {
+    let isOtherPerson = false
+    const change = await store.change(id, (session) => {
+      isOtherPerson = person !== undefined && session.person !== person
+      return isOtherPerson ? session : null
+    })
+    if (isOtherPerson) return false
+    await revoke([change?.before.tokens, change?.before.apple])
+    return true
+  }
+
+  return {
+    check: store.check,
+    read: store.read,
+
+    /** Returns the new id. The session this browser had before ends. */
+    async start(
+      { person, tokens }: SignedIn,
+      isLong: boolean,
+      previousId: string | null,
+    ): Promise<string> {
+      const at = now()
+      const id = await store
+        .create({
+          person,
+          signedInAt: at,
+          lastUsedAt: at,
+          isLong,
+          tokens,
+          apple: null,
+        })
+        .catch(async (error: unknown) => {
+          await revoke([tokens])
+          throw error
+        })
+      // The student is signed in all the same: nobody can use the old one.
+      if (previousId) await end(previousId).catch(() => undefined)
+      return id
+    },
+
+    /**
+     * An access token that works, `null` when the session is over. `refused` is
+     * the token that our API just refused. Requests that arrive together wait
+     * for the first one, and share the token it renewed.
+     */
+    async accessToken(id: string, refused?: string): Promise<string | null> {
+      const session = await store.read(id)
+      if (!session) return null
+      if (isUsable(session.tokens, refused)) return session.tokens.access
+      const change = await store.change(id, async (current) => {
+        if (isUsable(current.tokens, refused)) return current
+        const tokens = await loginServer.refresh(current.tokens.refresh)
+        return tokens && { ...current, tokens, lastUsedAt: now() }
+      })
+      return change?.after?.tokens.access ?? null
+    },
+
+    /** Keeps the second sign-in, unless Apple answered for somebody else. */
+    async confirmWithApple(
+      id: string | null,
+      { person, tokens }: SignedIn,
+    ): Promise<"confirmed" | "otherPerson" | "signedOut"> {
+      let isOtherPerson = false
+      const change = id
+        ? await store.change(id, (session) => {
+            isOtherPerson = session.person !== person
+            return isOtherPerson ? session : { ...session, apple: tokens }
+          })
+        : null
+      if (!change || isOtherPerson) await revoke([tokens])
+      else await revoke([change.before.apple])
+      if (!change) return "signedOut"
+      return isOtherPerson ? "otherPerson" : "confirmed"
+    },
+
+    /**
+     * Ends the session here and at the login server. `false`, and nothing ends,
+     * when it belongs to somebody else than `person`: a tab that stayed open
+     * asks for the student it still shows.
+     */
+    end,
+  }
+}
+
+export type WebSessions = ReturnType<typeof createWebSessions>
+
+/** The token of the second sign-in, while it is valid. */
+export const appleConfirmation = (session: Session, now: number) =>
+  session.apple && session.apple.accessUntil > now ? session.apple.access : null

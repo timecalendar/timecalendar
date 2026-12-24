@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { describe, expect, it } from "vitest"
+import { SHORT_SESSION } from "@/lib/session/sessionStore.server"
 import en from "@/locales/en/privacyPolicy.json"
 import fr from "@/locales/fr/privacyPolicy.json"
 
@@ -31,6 +32,8 @@ type Item = keyof typeof fr.retention.items
 type Source =
   /** Compared today with a constant of `server/src/config/constants.ts`. */
   | { constant: string }
+  /** Compared today with a constant of the website, in milliseconds. */
+  | { milliseconds: number; decision: string; written: string }
   /** Compared today with a constant of `mobile/src/db/sync-operations.ts`. */
   | { phoneConstant: string; decision: string; written: string }
   /**
@@ -228,7 +231,7 @@ const PERIODS: Period[] = [
     amount: 12,
     unit: "hour",
     source: {
-      waitsFor: "T34",
+      milliseconds: SHORT_SESSION,
       decision: D08,
       written: "**12 hours at most, enforced by the server**",
     },
@@ -269,13 +272,18 @@ const compared = PERIODS.flatMap((period) =>
     ? [{ period, constant: period.source.constant }]
     : [],
 )
-const comparedWithPhone = PERIODS.flatMap((period) =>
-  "phoneConstant" in period.source
-    ? [{ period, constant: period.source.phoneConstant }]
-    : [],
+const comparedWithWebsite = PERIODS.flatMap((period) =>
+  "milliseconds" in period.source ? [{ period, source: period.source }] : [],
 )
+const comparedWithPhone = PERIODS.flatMap((period) =>
+  "phoneConstant" in period.source ? [{ period, source: period.source }] : [],
+)
+/** Only the decision to compare with: the two lists above check theirs. */
 const decided = PERIODS.flatMap((period) =>
-  "decision" in period.source && period.source.decision
+  "decision" in period.source &&
+  period.source.decision &&
+  !("milliseconds" in period.source) &&
+  !("phoneConstant" in period.source)
     ? [{ period, source: period.source }]
     : [],
 )
@@ -284,6 +292,11 @@ const waiting = PERIODS.flatMap((period) =>
     ? [`${title(period)}, waits for ${period.source.waitsFor}`]
     : [],
 )
+
+const expectDecision = (source: { decision?: string; written?: string }) =>
+  expect(read(source.decision ?? "").replace(/\s+/g, " ")).toContain(
+    source.written,
+  )
 
 describe("the retention periods of the privacy policy", () => {
   it.each(compared.map((entry) => [entry.constant, entry] as const))(
@@ -295,22 +308,32 @@ describe("the retention periods of the privacy policy", () => {
     },
   )
 
-  it.each(comparedWithPhone.map((entry) => [entry.constant, entry] as const))(
-    "equal the phone's %s",
-    (name, { period }) => {
-      expect({ days: phoneConstant(name) }).toEqual({
-        days: period.unit === "day" ? period.amount : undefined,
-      })
+  it.each(
+    comparedWithWebsite.map((entry) => [title(entry.period), entry] as const),
+  )(
+    "equal the website's constant and the decision, %s",
+    (_, { period, source }) => {
+      expect(source.milliseconds / 3_600_000).toBe(
+        period.amount * (UNITS[period.unit].hours ?? 0),
+      )
+      expectDecision(source)
     },
   )
 
+  it.each(
+    comparedWithPhone.map(
+      (entry) => [entry.source.phoneConstant, entry] as const,
+    ),
+  )("equal the phone's %s and the decision", (name, { period, source }) => {
+    expect({ days: phoneConstant(name) }).toEqual({
+      days: period.unit === "day" ? period.amount : undefined,
+    })
+    expectDecision(source)
+  })
+
   it.each(decided.map((entry) => [title(entry.period), entry] as const))(
     "equal the decision, %s",
-    (_, { source }) => {
-      expect(read(source.decision ?? "").replace(/\s+/g, " ")).toContain(
-        source.written,
-      )
-    },
+    (_, { source }) => expectDecision(source),
   )
 
   it.each(["fr", "en"] as const)(
