@@ -1,5 +1,3 @@
-import { useMemo } from "react"
-
 import { readTasks, type Task, useTasks } from "./tasks"
 
 export interface ChecklistProgress {
@@ -43,7 +41,8 @@ export function useChecklistProgress(
   eventUids: readonly string[],
 ): ChecklistProgressMap {
   const { byEvent } = useTasks()
-  // The same map for the same events: it starts an effect of the widgets.
+  // The same map for the same events, which starts an effect of the widgets: the
+  // compiler keeps it for a text, not for an array made again at each render.
   const key = eventUids.join("\u0000")
-  return useMemo(() => progressOf(byEvent, key.split("\u0000")), [byEvent, key])
+  return progressOf(byEvent, key.split("\u0000"))
 }

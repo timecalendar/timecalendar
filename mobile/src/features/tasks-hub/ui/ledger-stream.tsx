@@ -149,27 +149,13 @@ export function LedgerStream({
         />
       ))}
 
-      {stream.withoutClass.length > 0 ? (
-        <View testID="tasks-hub-without-class">
-          <SectionHeader
-            title={t("tasksHub.withoutClass.title")}
-            count={stream.withoutClass.length}
-            testID="tasks-hub-without-class"
-          />
-          <ListSection testID="tasks-hub-without-class-card">
-            {stream.withoutClass.map((task) => (
-              <LedgerTaskWithoutClassRow
-                key={task.item.uuid}
-                task={task}
-                onToggle={() => onToggle(task)}
-                onDelete={() => onDelete(task)}
-                onEdit={() => onEdit(task)}
-                {...format}
-              />
-            ))}
-          </ListSection>
-        </View>
-      ) : null}
+      <WithoutClassSection
+        tasks={stream.withoutClass}
+        onToggle={onToggle}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        format={format}
+      />
 
       {stream.completed.length > 0 ? (
         <ListSection testID="tasks-hub-completed">
@@ -243,6 +229,40 @@ function SectionHeader({
       >
         {String(count)}
       </ThemedText>
+    </View>
+  )
+}
+
+function WithoutClassSection({
+  tasks,
+  onToggle,
+  onDelete,
+  onEdit,
+  format,
+}: Pick<LedgerStreamProps, "onToggle" | "onDelete" | "onEdit" | "format"> & {
+  tasks: readonly TaskWithoutClass[]
+}) {
+  const { t } = useTranslation()
+  if (tasks.length === 0) return null
+  return (
+    <View testID="tasks-hub-without-class">
+      <SectionHeader
+        title={t("tasksHub.withoutClass.title")}
+        count={tasks.length}
+        testID="tasks-hub-without-class"
+      />
+      <ListSection testID="tasks-hub-without-class-card">
+        {tasks.map((task) => (
+          <LedgerTaskWithoutClassRow
+            key={task.item.uuid}
+            task={task}
+            onToggle={() => onToggle(task)}
+            onDelete={() => onDelete(task)}
+            onEdit={() => onEdit(task)}
+            {...format}
+          />
+        ))}
+      </ListSection>
     </View>
   )
 }

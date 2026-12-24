@@ -1,5 +1,3 @@
-import { useCallback } from "react"
-
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -57,12 +55,9 @@ export function useChecklistActions(
     return uuid
   }
 
-  const setContent = useCallback(
-    (uuid: string, content: string) => {
-      run("setContent", () => void setTaskText(uuid, content))
-    },
-    [run],
-  )
+  const setContent = (uuid: string, content: string) => {
+    run("setContent", () => void setTaskText(uuid, content))
+  }
 
   const setChecked = (uuid: string, isChecked: boolean) => {
     run("setChecked", () => void setTaskDone(uuid, isChecked))

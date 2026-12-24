@@ -42,9 +42,11 @@ const ROW_PADDING_VERTICAL =
     ? ListGeometry.ios.rowPaddingVertical
     : ListGeometry.android.rowPaddingVertical
 
+type UndoneItem = Pick<HubTask["item"], "uuid">
+
 export type HomeTaskUndo =
-  | { kind: "completed"; uuid: string }
-  | { kind: "deleted"; uuid: string; edits: TaskUndo }
+  | { kind: "completed"; item: UndoneItem }
+  | { kind: "deleted"; item: UndoneItem; edits: TaskUndo }
 
 /**
  * Ticking or deleting a task from Home, with the hub's Undo. The screen owns
@@ -68,7 +70,7 @@ export function useHomeTaskUndo() {
       haptics.error()
       return
     }
-    setUndo(next ? { kind: "completed", uuid: task.item.uuid } : null)
+    setUndo(next ? { kind: "completed", item: task.item } : null)
   }
 
   const remove = async (task: HubTask) => {
@@ -78,12 +80,12 @@ export function useHomeTaskUndo() {
       haptics.error()
       return
     }
-    setUndo({ kind: "deleted", uuid: task.item.uuid, edits })
+    setUndo({ kind: "deleted", item: task.item, edits })
   }
 
   const undoLast = () => {
     if (undo === null) return
-    if (undo.kind === "completed") void setChecked(undo.uuid, false)
+    if (undo.kind === "completed") void setChecked(undo.item.uuid, false)
     else void undoEdit(undo.edits)
     setUndo(null)
   }

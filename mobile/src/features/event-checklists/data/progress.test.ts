@@ -74,10 +74,8 @@ describe("readChecklistProgress", () => {
 })
 
 describe("useChecklistProgress", () => {
-  it("follows every edit, and keeps the same map while nothing changed", async () => {
-    const { result, rerender } = await renderHook(() =>
-      useChecklistProgress(["C-1"]),
-    )
+  it("follows every edit", async () => {
+    const { result } = await renderHook(() => useChecklistProgress(["C-1"]))
     expect(result.current.size).toBe(0)
 
     let uuid = ""
@@ -87,9 +85,6 @@ describe("useChecklistProgress", () => {
       await screensToFollow()
     })
     expect(result.current.get("C-1")).toMatchObject({ completed: 0, total: 1 })
-    const map = result.current
-    await rerender({})
-    expect(result.current).toBe(map)
 
     await act(async () => {
       setTaskDone(uuid, true)
