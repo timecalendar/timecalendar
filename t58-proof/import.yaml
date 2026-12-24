@@ -1,0 +1,9 @@
+appId: fr.samuelprak.timecalendar.dev
+---
+- launchApp:
+    clearState: true
+- stopApp
+- openLink: timecalendar-dev://dev-import?token=t58-exams
+- extendedWaitUntil:
+    visible: "Calendar"
+    timeout: 90000

@@ -1,0 +1,119 @@
+name: Temporary proof of T58
+
+# The apps and the server come from run 51572869869. Removed before the final head. Publishes nothing and reads no secret.
+on:
+  push:
+    branches: [feat/mobile-client-core]
+    paths: ["t58-proof/**", ".github/workflows/tmp-t58-proof.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tmp-t58-proof
+  cancel-in-progress: true
+
+env:
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  APP_VARIANT: development
+  BACKEND_ENVIRONMENT_CAPABILITY: development
+  EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
+
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile --filter "mobile..."
+      # Next to the checkout: the names of the icons depend on this path.
+      - name: The app of main, JavaScript only
+        run: |
+          set -euo pipefail
+          base="$(git merge-base HEAD origin/main)"; echo "before = $base"
+          git worktree add --detach ../before "$base"
+          cd ../before
+          pnpm install --frozen-lockfile --prefer-offline --filter "mobile..."
+          cd mobile
+          pnpm exec expo export:embed --platform android --dev false --minify false --reset-cache --entry-file node_modules/expo-router/entry.js --bundle-output "$RUNNER_TEMP/before.js" --assets-dest "$RUNNER_TEMP/assets-before"
+          grep -oE '"/assets/[^"]*pnpm-store' "$RUNNER_TEMP/before.js" | sort -u
+      - name: Compile for Hermes
+        run: |
+          set -euo pipefail
+          hermes="$(cd mobile && node -p "require('path').dirname(require.resolve('hermes-compiler/package.json',{paths:[require.resolve('react-native/package.json')]}))")/hermesc/linux64-bin/hermesc"
+          mkdir js
+          for app in before; do "$hermes" -emit-binary -O -w -out js/$app.hbc "$RUNNER_TEMP/$app.js"; done
+          ls -l js
+      - uses: actions/upload-artifact@v7
+        with: { name: js-before, path: js, retention-days: 14 }
+
+  phone:
+    name: Phone, ${{ matrix.part }}
+    needs: js
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      E2E_SERVER_IMAGE: timecalendar-server-t58
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apks, path: apks, run-id: "51572869869", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v8
+        with: { name: js-before, path: js }
+      - name: Put the other JavaScript in the same app
+        run: |
+          set -euo pipefail
+          for app in before; do ./t58-proof/swap.sh "$PWD/js/$app.hbc" "$PWD/apks/after.apk" "$PWD/apks/$app.apk" "$PWD/apks/debug.keystore"; done
+          # The old copy of the rules is in the old app and not in the new one.
+          for app in before after; do echo "$app: $(unzip -p apks/$app.apk assets/index.android.bundle | grep -ac normalizeExamSubjectKey || true)"; done
+      - uses: actions/download-artifact@v8
+        with: { name: server, path: /tmp, run-id: "51572869869", github-token: "${{ github.token }}" }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - if: matrix.part == 'screens'
+        name: Start the server with the calendar of twelve classes
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/server-image.tar
+          ./ci/e2e-server.sh up
+          node t58-proof/seed.mjs | docker compose -f server/docker-compose.yml -f server/docker-compose.e2e.yml exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres timecalendar_test
+      - if: matrix.part == 'screens'
+        name: Install Maestro
+        run: |
+          export MAESTRO_VERSION=2.8.0
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Processor
+        run: lscpu | grep -E "Model name|^CPU\(s\)|MHz"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: ./t58-proof/${{ matrix.part }}.sh "$PWD/proof" "$PWD/apks"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'proof-${{ matrix.part }}', path: proof, retention-days: 14 }
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: 'maestro-${{ matrix.part }}', path: ~/.maestro/tests, retention-days: 3 }

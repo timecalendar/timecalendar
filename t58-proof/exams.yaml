@@ -1,0 +1,20 @@
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://tasks
+- extendedWaitUntil:
+    visible: ".*Jury de projet.*"
+    timeout: 90000
+- takeScreenshot: ${NAME}-exams
+- assertVisible: ".*Khôlle de maths.*"
+- assertVisible: ".*Devoir surveillé de physique.*"
+- scrollUntilVisible:
+    element: ".*Concours blanc.*"
+- scrollUntilVisible:
+    element: ".*Partiel d.histoire.*"
+- assertNotVisible: ".*Concours d.éloquence.*"
+- assertNotVisible: ".*Devoir maison.*"
+- assertNotVisible: ".*Contrôle de gestion.*"
+- assertNotVisible: ".*TP de chimie.*"
+- assertNotVisible: ".*Correction du DS 2.*"
+- assertNotVisible: ".*Temps partiel étudiant.*"

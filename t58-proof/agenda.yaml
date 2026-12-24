@@ -1,0 +1,7 @@
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../mobile/.maestro/helpers/open-calendar-agenda.yaml
+- extendedWaitUntil:
+    visible: ".*Jury de projet.*"
+    timeout: 60000
+- takeScreenshot: ${NAME}-agenda
