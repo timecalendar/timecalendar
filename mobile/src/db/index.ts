@@ -164,6 +164,7 @@ export type {
   RecordKind,
   SavedClass,
 } from "./record-kinds"
+export { readFields } from "./record-kinds"
 export type {
   DeviceWrite,
   StudentEdit,

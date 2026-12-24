@@ -9,11 +9,7 @@ import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Alert, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
-import {
-  EXAM_OVERRIDES_KEYS,
-  getExamOverrides,
-  markExamByUid,
-} from "@/features/calendar/data"
+import {} from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   countdownFor,
@@ -26,7 +22,7 @@ import {
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
-import { remove } from "@/storage"
+import { getExams, resetMarks, setClassExam } from "@/test-support/class-marks"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
@@ -47,6 +43,9 @@ import {
 // The Deadline Ledger over a mocked hub read + write hook (the selectors run
 // for real to build the groups); copy comes from the real catalogs.
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/tasks-hub/data", () => ({
   ...jest.requireActual("@/features/tasks-hub/data"),
   useTasksHub: jest.fn(),
@@ -168,7 +167,7 @@ const sectionKeys = (view: Awaited<ReturnType<typeof renderHub>>) =>
 beforeEach(async () => {
   jest.useRealTimers()
   jest.clearAllMocks()
-  remove(EXAM_OVERRIDES_KEYS.set)
+  resetMarks()
   mockFontScale = 1
   mockWindowWidth = 390
   stackToolbarMock.reset()
@@ -788,13 +787,13 @@ describe("TasksHubScreen", () => {
           },
         )
       })
-      expect(getExamOverrides().dismissedUids).toEqual(["partiel"])
+      expect(getExams().dismissedUids).toEqual(["partiel"])
       expect(view.getByText("Removed from exams")).toBeTruthy()
 
       await act(async () => {
         fireEvent.press(view.getByText("Undo"))
       })
-      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExams().dismissedUids).toEqual([])
     })
 
     it("prompts occurrence vs all sessions for recurring auto-detected exams", async () => {
@@ -819,12 +818,12 @@ describe("TasksHubScreen", () => {
       await act(async () => {
         buttons?.[1]?.onPress?.()
       })
-      expect(getExamOverrides().dismissedSubjects).toEqual(["partiel bdd"])
+      expect(getExams().dismissedSubjects).toEqual(["partiel bdd"])
       alert.mockRestore()
     })
 
     it("reveals and restores dismissed exams from the Ignored exams drawer", async () => {
-      markExamByUid("other")
+      setClassExam("other", "forced")
       const dismissedExam: UpcomingExam = {
         ...examOf(partiel),
         source: "dismissed-occurrence",
@@ -836,7 +835,7 @@ describe("TasksHubScreen", () => {
       expect(view.getByTestId("tasks-hub-ignored-exams")).toBeTruthy()
       await fireEvent.press(view.getByTestId("tasks-hub-ignored-exams-toggle"))
       await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-partiel"))
-      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExams().dismissedUids).toEqual([])
     })
   })
 

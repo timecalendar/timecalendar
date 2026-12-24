@@ -35,6 +35,7 @@ import {
 } from "@/features/activity"
 import { useStartupSync } from "@/features/calendar"
 import { usePendingCalendarDeletesRuntime } from "@/features/calendar-sources"
+import { startClassMarks } from "@/features/class-marks/data"
 import {
   useClassReminderTapRouting,
   useClassRemindersSync,
@@ -90,6 +91,13 @@ const initializeSchema = createBootstrapStage(async () => {
   // Before anything can replace the timetable: a task of an older version takes a
   // copy of its class while that class is still there.
   saveTaskOwnersAtStart()
+})
+
+const importStudentData = createBootstrapStage(async () => {
+  await runLegacyMigration()
+  // After the old app, whose hidden classes arrive as a text, and before the first
+  // screen: it never shows a hidden class.
+  startClassMarks()
 })
 
 // Sync needs QueryClient context and must mount after durable migration settles.
@@ -207,7 +215,7 @@ export default function RootLayout() {
       <BootstrapGate initialize={initializeSchema}>
         <DataRemovalGate>
           <EnvironmentRuntimeGate>
-            <BootstrapGate initialize={runLegacyMigration}>
+            <BootstrapGate initialize={importStudentData}>
               {/* The sync persister (ADR 013 / D8) restores the schools/groups query
           cache synchronously — no async restore gate / isRestoring handling; the
           existing splash already gates first paint and the cache is restored by
