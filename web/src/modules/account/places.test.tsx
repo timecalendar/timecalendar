@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { STATES } from "@timecalendar/client-core/sync/testing"
@@ -83,6 +85,28 @@ const TEXTS: Readonly<Record<string, string>> = {
   "support:version4.items.keepOpen": "the word in another sense",
 }
 
+/**
+ * What we publish about the optional account, hidden until
+ * `ACCOUNT_TEXTS_DATE` (client-core) is set. `published-texts.test.ts` keeps
+ * each of these texts on a line of published-texts.md, except the headings,
+ * which have none.
+ */
+const PUBLISHED = new Set(
+  [
+    ...readFileSync(
+      join(
+        import.meta.dirname,
+        "../../../../docs/projects/cloud-sync/published-texts.md",
+      ),
+      "utf8",
+    ).matchAll(/^\| (?:PP|SU|WE)\d+ +\| `(\w+)\.([\w.]+)`/gm),
+  ].map(([, name, key]) => `${name}:${key}`),
+)
+const PUBLISHED_HEADING =
+  /[tT]itleWith(?:out)?Account$|^privacyPolicy:(?:account\.(?:id|(?:\w+\.)?title)|retention\.groups\.\w+)$|^support:sections\.(?:signIn|deletion)\.(?:id|title)$|^school:about\.why\.highlights\.optionalAccount$/
+const isPublishedLater = (key: string) =>
+  PUBLISHED.has(key) || PUBLISHED_HEADING.test(key)
+
 const messages = (node: unknown, path: string): [string, string][] =>
   typeof node === "string"
     ? [[path, node]]
@@ -95,20 +119,22 @@ const ACCOUNT_WORDS =
 describe("the places that mention the account", () => {
   it("are the files of this list", () => {
     expect(
-      shippedWith(/modules\/account\/|["']account["':]/)
+      shippedWith(
+        /modules\/account\/|useTranslation\([^)]*["']account["']|["']account:/,
+      )
         .filter((path) => !path.startsWith("/src/modules/account/"))
         .filter((path) => path !== "/src/locales/index.ts")
         .toSorted(),
     ).toEqual(Object.keys(PLACES).toSorted())
   })
 
-  it("are the texts of this list", () => {
+  it("are the texts of this list, and those published on a later day", () => {
     const found = SUPPORTED_LANGUAGES.flatMap((language) =>
       NAMESPACES.filter((name) => name !== "account")
         .flatMap((name) => messages(resources[language][name], `${name}:`))
         .filter(([, text]) => ACCOUNT_WORDS.test(text))
         .map(([key]) => key),
-    )
+    ).filter((key) => !isPublishedLater(key))
     expect([...new Set(found)].toSorted()).toEqual(
       Object.keys(TEXTS).toSorted(),
     )

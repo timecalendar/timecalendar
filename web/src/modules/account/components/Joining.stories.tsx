@@ -90,7 +90,7 @@ export const Compare: Story = arriving(ask("full"), [
 export const CompareEnglishDark = inEnglishDark(Compare)
 export const ComparePhone = onPhone(Compare)
 
-export const Failed: Story = arriving({ step: "failed", reason: "refused" })
+export const Failed: Story = arriving({ step: "failed", reason: "noSpace" })
 export const FailedEnglishDark = inEnglishDark(Failed)
 
 export const Unavailable: Story = arriving({

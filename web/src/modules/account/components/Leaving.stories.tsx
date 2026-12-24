@@ -85,7 +85,6 @@ export const SignOutWithDataSetAside: Story = {
         ...STATES.upToDate,
         setAside: {
           savedAt: "2026-03-12T07:30:00Z",
-          erasedAt: "2026-04-11T07:30:00Z",
         },
       },
     },

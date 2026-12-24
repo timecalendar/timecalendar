@@ -115,6 +115,21 @@ describe("joining", () => {
     },
   )
 
+  it.each([
+    ["offline", "La connexion n’a pas abouti."],
+    ["noSpace", "La connexion n’a pas abouti."],
+    ["unavailable", "La connexion est indisponible pour le moment."],
+    ["newAccountsPaused", "La connexion est indisponible pour le moment."],
+  ] as const)(
+    "says what happened when it fails with %s, and tries again",
+    async (reason, text) => {
+      const account = arriving({ step: "failed", reason })
+      expect(await screen.findByRole("alert")).toHaveTextContent(text)
+      await press("Réessayer")
+      expect(names(account)).toEqual(["beginJoin", "beginJoin"])
+    },
+  )
+
   it("erases nothing and ends no session when somebody else signed in", async () => {
     const end = vi.fn(() => Promise.resolve())
     const account = open(
