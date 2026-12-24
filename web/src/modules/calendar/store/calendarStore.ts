@@ -576,7 +576,7 @@ const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
 
 /**
  * Puts a calendar imported again in the place of the missing one that the
- * student saw; `undo` is null when there was nothing to replace.
+ * student saw; `undo` is null when there is none (`replaceCalendar`).
  */
 async function replaceMissingCalendar(
   seen: Pick<SavedCalendar, "id" | "token">,

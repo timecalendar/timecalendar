@@ -18,7 +18,7 @@ import {
   bumpRevision,
   clearTables,
   endingOf,
-  forgetTimetables,
+  moveTimetables,
   openAccountDraft,
   openOperations,
   queueOf,
@@ -136,7 +136,7 @@ function openStorage(
         const before = draft.rowsOf("calendar")
         const { run } = openOperations(draft)
         for (const operation of operations) await run(operation)
-        forgetTimetables(draft, before)
+        await moveTimetables(draft, before, operations)
         if (!withTimetables) await dropTimetables(draft)
         await noteUnsendable(draft, context)
         const ending = stateOf(draft, "memory") ? null : endingOf(operations)

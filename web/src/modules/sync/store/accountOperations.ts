@@ -116,7 +116,11 @@ export function openOperations(draft: AccountDraft) {
         .filter(({ key }) => key !== row.key)
         .map(({ local: other }) => other?.position ?? 0)
       local.position ??= Math.max(-1, ...positions) + 1
-      if (row.calendar) local.token = row.calendar.token
+      if (row.calendar) {
+        // It is the calendar of before that the server no longer has.
+        if (local.token !== row.calendar.token) delete local.missingAt
+        local.token = row.calendar.token
+      }
     }
     write(tableOf(row.kind), row.key, {
       ...row,
@@ -222,15 +226,29 @@ export function openOperations(draft: AccountDraft) {
   return { run, putRow, removeRow }
 }
 
-/** Drops the timetables of the calendars that these operations took away. */
-export function forgetTimetables(
+/**
+ * Drops the timetables of the calendars that these operations took away. When
+ * they put another calendar in the same place, it shows the last classes of the
+ * one before until its own first refresh.
+ */
+export async function moveTimetables(
   draft: AccountDraft,
   before: readonly RecordRow[],
+  operations: readonly SyncOperation[],
 ) {
-  const tokens = new Set(
-    draft.rowsOf("calendar").map(({ local }) => local?.token),
-  )
-  for (const { local } of before)
-    if (local?.token && !tokens.has(local.token))
-      draft.write("timetables", local.token, null)
+  const kind = "calendar"
+  const tokens = new Set(draft.rowsOf(kind).map(({ local }) => local?.token))
+  for (const { record: old, local } of before) {
+    if (!local?.token || tokens.has(local.token)) continue
+    const record = operations.reduce(
+      (id, one) => (one.do === "moveCalendar" && one.from === id ? one.to : id),
+      old,
+    )
+    const token = draft.rowOf(kind, recordKey({ kind, record }))?.local?.token
+    await draft.load("timetables")
+    const last = draft.rowOf("timetables", local.token)
+    if (token && last && !draft.rowOf("timetables", token))
+      draft.write("timetables", token, { ...last, token, ofReplaced: true })
+    draft.write("timetables", local.token, null)
+  }
 }

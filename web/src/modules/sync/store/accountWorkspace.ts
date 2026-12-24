@@ -226,8 +226,8 @@ function changesOf(shown: Record<string, unknown>, row: object): JsonFields {
 
 /**
  * Another link behind a calendar of the account. Only a creation carries one, so
- * the calendar is sent as one again, with what the student changed in it: the
- * values that nobody changed here may be newer in the account.
+ * the calendar is sent as one again, shown, with what the student changed in it:
+ * the values that nobody changed here may be newer in the account.
  */
 async function creationOf(
   draft: AccountDraft,
@@ -240,7 +240,6 @@ async function creationOf(
       kind === item.kind && record === item.record && accepted === null,
   )
   const names = new Set([
-    // A change has at least one field.
     "visible",
     ...changed,
     ...waiting.flatMap(({ fields }) => fields),
@@ -296,7 +295,11 @@ async function saveItem(
     ...(isNewLink && {
       calendar: calendarWithLink(present, local, context.now()),
     }),
-    fields: { ...present.fields, ...fields },
+    fields: {
+      ...present.fields,
+      ...(isNewLink && { visible: true }),
+      ...fields,
+    },
     local: { ...present.local, ...local },
   }
   if (isNewLink) {

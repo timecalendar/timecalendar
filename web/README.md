@@ -152,7 +152,10 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   through unchanged. The account only knows a cleared field: an undo that takes a
   field away sends it as cleared.
 - A calendar that is added again in the place of a missing one is sent as a
-  creation once more, the only change that carries a link, and so is its undo.
+  creation once more, the only change that carries a link. In an account it has
+  no undo: the old calendar no longer exists. When the account puts another
+  calendar behind a subscription, it is no longer missing, and the last classes
+  of the one before stay until the first refresh (`moveTimetables`).
 - An account never takes a deleted id again. The undo of a removal therefore adds
   the event or the task under a new id, whether the removal was sent or not
   (`undoWork`).
