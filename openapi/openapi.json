@@ -135,7 +135,7 @@
     },
     "/v1/calendars/delete": {
       "post": {
-        "description": "Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.",
+        "description": "Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.",
         "operationId": "CalendarV1Controller_deleteCalendar",
         "parameters": [],
         "requestBody": {
@@ -150,13 +150,13 @@
         },
         "responses": {
           "204": {
-            "description": "Calendar deleted (or already absent)"
+            "description": "Request accepted, known token or not"
           },
           "400": {
             "description": "The token is missing or not a non-empty string"
           }
         },
-        "summary": "Delete a calendar",
+        "summary": "Accept that a device removed a calendar",
         "tags": [
           "Calendars"
         ]
@@ -511,6 +511,39 @@
           }
         },
         "summary": "Sync calendars",
+        "tags": [
+          "Calendars"
+        ]
+      }
+    },
+    "/v1/calendars/sync": {
+      "post": {
+        "description": "`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.",
+        "operationId": "CalendarSyncV1Controller_syncCalendarsWithStatuses",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncCalendarsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncCalendarsV1Response"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sync calendars, with a status for each token",
         "tags": [
           "Calendars"
         ]
@@ -2050,7 +2083,8 @@
             "nullable": true
           },
           "schoolId": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "lastUpdatedAt": {
             "format": "date-time",
@@ -3033,6 +3067,55 @@
           "events"
         ]
       },
+      "CalendarStatusEnum": {
+        "type": "string",
+        "enum": [
+          "found",
+          "not_found"
+        ]
+      },
+      "CalendarStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarStatusEnum"
+              }
+            ]
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "token"
+        ]
+      },
+      "SyncCalendarsV1Response": {
+        "type": "object",
+        "properties": {
+          "calendars": {
+            "description": "The calendars that were found.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarWithContent"
+            }
+          },
+          "statuses": {
+            "description": "One status per distinct token, in the order of the request.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarStatus"
+            }
+          }
+        },
+        "required": [
+          "calendars",
+          "statuses"
+        ]
+      },
       "SchoolGroupItem": {
         "type": "object",
         "properties": {
@@ -3327,9 +3410,16 @@
           },
           "account": {
             "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/AccountSummary"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ],
             "description": "Null unless `status` is `open`."
@@ -3546,7 +3636,8 @@
             "nullable": true,
             "enum": [
               "yes",
-              "no"
+              "no",
+              null
             ],
             "type": "string",
             "description": "Null: decided by the title, as without an account."
@@ -3625,7 +3716,8 @@
             "nullable": true,
             "enum": [
               "yes",
-              "no"
+              "no",
+              null
             ],
             "type": "string",
             "description": "Null: decided by the title, as without an account."
@@ -3933,9 +4025,16 @@
           },
           "calendar": {
             "nullable": true,
-            "allOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/CalendarForPublic"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ],
             "description": "Only on the kind `calendar`: what the server knows about the school calendar. Null when it no longer has it."

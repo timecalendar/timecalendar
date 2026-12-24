@@ -65,7 +65,8 @@ export interface CalendarForPublic {
   name: string
   /** @nullable */
   schoolName: string | null
-  schoolId?: string
+  /** @nullable */
+  schoolId?: string | null
   lastUpdatedAt: string
   createdAt: string
 }
@@ -456,6 +457,26 @@ export interface CalendarEventForPublic {
 export interface CalendarWithContent {
   calendar: CalendarForPublic
   events: CalendarEventForPublic[]
+}
+
+export type CalendarStatusEnum =
+  (typeof CalendarStatusEnum)[keyof typeof CalendarStatusEnum]
+
+export const CalendarStatusEnum = {
+  found: "found",
+  not_found: "not_found",
+} as const
+
+export interface CalendarStatus {
+  status: CalendarStatusEnum
+  token: string
+}
+
+export interface SyncCalendarsV1Response {
+  /** The calendars that were found. */
+  calendars: CalendarWithContent[]
+  /** One status per distinct token, in the order of the request. */
+  statuses: CalendarStatus[]
 }
 
 export interface SchoolGroupItem {

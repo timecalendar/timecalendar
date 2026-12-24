@@ -7,7 +7,8 @@ All URIs are relative to *http://localhost*
 |[**calendarControllerFindCalendarByToken**](#calendarcontrollerfindcalendarbytoken) | **GET** /calendars/by-token/{token} | Find a calendar by its token|
 |[**calendarSyncControllerCreateCalendar**](#calendarsynccontrollercreatecalendar) | **POST** /calendars | Create a calendar|
 |[**calendarSyncControllerSyncCalendars**](#calendarsynccontrollersynccalendars) | **POST** /calendars/sync | Sync calendars|
-|[**calendarV1ControllerDeleteCalendar**](#calendarv1controllerdeletecalendar) | **POST** /v1/calendars/delete | Delete a calendar|
+|[**calendarSyncV1ControllerSyncCalendarsWithStatuses**](#calendarsyncv1controllersynccalendarswithstatuses) | **POST** /v1/calendars/sync | Sync calendars, with a status for each token|
+|[**calendarV1ControllerDeleteCalendar**](#calendarv1controllerdeletecalendar) | **POST** /v1/calendars/delete | Accept that a device removed a calendar|
 |[**calendarV1ControllerRenameCalendar**](#calendarv1controllerrenamecalendar) | **PATCH** /v1/calendars/{token} | Rename a calendar|
 
 # **calendarControllerFindCalendarByToken**
@@ -162,10 +163,62 @@ No authorization required
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
+# **calendarSyncV1ControllerSyncCalendarsWithStatuses**
+> SyncCalendarsV1Response calendarSyncV1ControllerSyncCalendarsWithStatuses(syncCalendarsDto)
+
+`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+
+### Example
+
+```typescript
+import {
+    CalendarsApi,
+    Configuration,
+    SyncCalendarsDto
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new CalendarsApi(configuration);
+
+let syncCalendarsDto: SyncCalendarsDto; //
+
+const { status, data } = await apiInstance.calendarSyncV1ControllerSyncCalendarsWithStatuses(
+    syncCalendarsDto
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **syncCalendarsDto** | **SyncCalendarsDto**|  | |
+
+
+### Return type
+
+**SyncCalendarsV1Response**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** |  |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **calendarV1ControllerDeleteCalendar**
 > calendarV1ControllerDeleteCalendar(deleteCalendarDto)
 
-Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
+Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
 
 ### Example
 
@@ -210,7 +263,7 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**204** | Calendar deleted (or already absent) |  -  |
+|**204** | Request accepted, known token or not |  -  |
 |**400** | The token is missing or not a non-empty string |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

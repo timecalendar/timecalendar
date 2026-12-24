@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Politique de confidentialité",
-    "updated": "Dernière mise à jour : 23 décembre 2026",
+    "updated": "Dernière mise à jour : 24 décembre 2026",
     "switchLanguage": "Read in English"
   },
   "summary": {
@@ -92,7 +92,7 @@
     "title": "Durées de conservation",
     "items": {
       "local": "Données locales : jusqu’à ce que vous les supprimiez ou désinstalliez l’application.",
-      "identifiers": "Calendriers, journaux de changements et jetons de notification : supprimer un calendrier dans l’application le supprime de nos serveurs ; les calendriers inactifs et les journaux de changements sont supprimés automatiquement après 1 an. Les diagnostics d’échec d’actualisation et les jetons de notification inactifs sont supprimés après 90 jours ; les jetons invalides sont supprimés immédiatement. Les rapports de migration vers la version 4 sont supprimés après 180 jours.",
+      "identifiers": "Calendriers, journaux de changements et jetons de notification : supprimer un calendrier dans l’application le retire de cet appareil. Notre copie est supprimée automatiquement après 1 an sans utilisation, ou sur demande. Les journaux de changements sont supprimés après 1 an. Les diagnostics d’échec d’actualisation et les jetons de notification inactifs sont supprimés après 90 jours ; les jetons invalides sont supprimés immédiatement. Les rapports de migration vers la version 4 sont supprimés après 180 jours.",
       "messages": "Messages envoyés par le formulaire de contact : le temps nécessaire pour traiter votre demande.",
       "crashReports": "Rapports de plantage : 90 jours, durée fixée par Firebase Crashlytics."
     }

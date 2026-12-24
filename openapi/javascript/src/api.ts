@@ -107,7 +107,7 @@ export interface CalendarForPublic {
     'token': string;
     'name': string;
     'schoolName': string | null;
-    'schoolId'?: string;
+    'schoolId'?: string | null;
     'lastUpdatedAt': string;
     'createdAt': string;
 }
@@ -173,6 +173,21 @@ export interface CalendarMatchesRequest {
      */
     'tokens': Array<string>;
 }
+export interface CalendarStatus {
+    'status': CalendarStatusEnum;
+    'token': string;
+}
+
+
+
+export const CalendarStatusEnum = {
+    Found: 'found',
+    NotFound: 'not_found'
+} as const;
+
+export type CalendarStatusEnum = typeof CalendarStatusEnum[keyof typeof CalendarStatusEnum];
+
+
 export interface CalendarWithContent {
     'calendar': CalendarForPublic;
     'events': Array<CalendarEventForPublic>;
@@ -703,6 +718,16 @@ export interface SyncAnswer {
 }
 export interface SyncCalendarsDto {
     'tokens': Array<string>;
+}
+export interface SyncCalendarsV1Response {
+    /**
+     * The calendars that were found.
+     */
+    'calendars': Array<CalendarWithContent>;
+    /**
+     * One status per distinct token, in the order of the request.
+     */
+    'statuses': Array<CalendarStatus>;
 }
 /**
  * @type SyncChange
@@ -1694,8 +1719,44 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
-         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
-         * @summary Delete a calendar
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        syncCalendarsWithStatuses: async (syncCalendarsDto: SyncCalendarsDto, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'syncCalendarsDto' is not null or undefined
+            assertParamExists('syncCalendarsWithStatuses', 'syncCalendarsDto', syncCalendarsDto)
+            const localVarPath = `/v1/calendars/sync`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(syncCalendarsDto, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
          * @param {DeleteCalendarDto} deleteCalendarDto 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1818,8 +1879,21 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
-         * @summary Delete a calendar
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<SyncCalendarsV1Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.syncCalendarsWithStatuses(syncCalendarsDto, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['CalendarsApi.syncCalendarsWithStatuses']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
          * @param {DeleteCalendarDto} deleteCalendarDto 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1884,8 +1958,18 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendars(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
-         * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
-         * @summary Delete a calendar
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * @summary Sync calendars, with a status for each token
+         * @param {SyncCalendarsDto} syncCalendarsDto 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig): AxiosPromise<SyncCalendarsV1Response> {
+            return localVarFp.syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+         * @summary Accept that a device removed a calendar
          * @param {DeleteCalendarDto} deleteCalendarDto 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1945,8 +2029,19 @@ export class CalendarsApi extends BaseAPI {
     }
 
     /**
-     * Idempotently hard-deletes a calendar and all of its stored content, subjects, change logs, and notification subscription links. Takes the token in the request body so secret tokens are not written to URL access logs.
-     * @summary Delete a calendar
+     * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+     * @summary Sync calendars, with a status for each token
+     * @param {SyncCalendarsDto} syncCalendarsDto 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public syncCalendarsWithStatuses(syncCalendarsDto: SyncCalendarsDto, options?: RawAxiosRequestConfig) {
+        return CalendarsApiFp(this.configuration).syncCalendarsWithStatuses(syncCalendarsDto, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Changes nothing on the server: other devices may hold the same calendar, and the server cannot know them. A calendar nobody opens is deleted after a year. The route stays because installed apps keep their request until it is accepted. The answer never says whether the token exists.
+     * @summary Accept that a device removed a calendar
      * @param {DeleteCalendarDto} deleteCalendarDto 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

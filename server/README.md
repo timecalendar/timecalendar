@@ -2,7 +2,7 @@
 
 The NestJS API. Setup, commands and the dev environment are in the
 [root README](../README.md) and in [AGENTS.md](../AGENTS.md). This page is about
-the local login server.
+the local login server and deleting a calendar on request.
 
 ## The local login server
 
@@ -72,8 +72,8 @@ curl -H "Authorization: Bearer $TOKEN" \
 A test can import the same functions (`createRealm`, `createStudent`, `signIn`,
 `refresh`, `dropRealm`). **The shared realm is for everybody**: make your own
 student with `--new`, and your own realm for short sessions. Never change the
-session lengths of the shared realm. A forgotten test realm goes away the next
-time somebody makes one, after a day.
+session lengths of the shared realm. Remove a realm you made with `--drop-realm`:
+the script cannot know whether another test still uses it.
 
 ### From a phone
 
@@ -122,28 +122,21 @@ Two clients have a secret. The local values, for the settings that will hold the
 
 The API, the website and the phone app never contact the login server at start.
 To leave it out, for example offline or on a computer short of memory (it uses
-up to 900 MB), run `TIMECALENDAR_LOGIN=off pnpm worker up`. To stop one that
-runs, for every checkout and until the next `pnpm worker up`:
+up to 900 MB), run `TIMECALENDAR_LOGIN=off pnpm worker up`.
 
-```sh
-docker compose -p timecalendar -f server/docker-compose.worker.yml \
-  stop keycloak mailbox stand-ins
-```
+Only `pnpm worker up` starts the shared one. Never start or stop it with
+`docker compose`: every checkout uses it, and a container started from your
+checkout breaks when that folder goes away. For a login server to stop and
+change as you like, start your own.
 
-To start it without an environment:
-
-```sh
-docker compose -p timecalendar -f server/docker-compose.worker.yml \
-  up --detach --no-recreate keycloak
-```
-
-### Change it
+### Change it, or have your own
 
 Keycloak reads `keycloak/realm/timecalendar.json` once, when its container is new.
 After a merge that changes the file, `--reset-realm` applies it: every checkout
 loses the students and sessions made since.
 
-On a branch, use a login server of your own, on other ports:
+On a branch, use a login server of your own, on other ports and in a project of
+its own:
 
 ```sh
 export TIMECALENDAR_KEYCLOAK_PORT=38293 TIMECALENDAR_MAILBOX_PORT=38294 \
@@ -154,3 +147,33 @@ docker compose -p my-login --profile login down --volumes
 ```
 
 `check.mjs`, `tokens.mjs` and `pnpm worker up` read the same three variables.
+
+## Delete a calendar on request
+
+Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
+app only takes it off that device. A calendar that nobody opens is deleted after 365 days. Before that, support deletes
+one with a command, when the person asks for it in writing.
+
+1. The person must hold the calendar. What shows it is the id or the token of the calendar, taken from a message they
+   sent. The contact form of the apps adds the ids of all their calendars, so ask which one they mean when there are
+   several. Never look an id or a token up in our database or logs for them: that would delete somebody else's calendar
+   on a name, a school or an email address.
+2. Open a terminal in a running server container, in the server's folder, and start the command:
+
+   ```sh
+   npm run calendar:delete
+   ```
+
+   On your machine, run `npm run build` first. The command uses the database of `DATABASE_URL`.
+
+3. Paste the whole id or token when the command asks for it, one calendar at a time. Do not put it on the command line,
+   where the shell would keep it.
+4. Read the day the calendar was last opened. A recent day means that a device still uses it, perhaps not this
+   person's: ask them before you go on.
+5. Type `delete` to confirm. Any other answer deletes nothing.
+
+The classes, the subject colours, the change log and the notification links of the calendar go with it, and nothing can
+bring them back. A device that still holds the calendar no longer receives its changes.
+
+What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
+address of the calendar. Do not copy the token into a ticket or a message.
