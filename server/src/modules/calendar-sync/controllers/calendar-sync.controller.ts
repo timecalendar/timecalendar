@@ -1,8 +1,10 @@
-import { Body, Controller, Post, Req, Res } from "@nestjs/common"
+import { Body, Controller, HttpStatus, Post, Req, Res } from "@nestjs/common"
 import { ApiOperation, ApiTags } from "@nestjs/swagger"
 import { Request, Response } from "express"
-import { USER_SYNC_WORK_DEADLINE_MS } from "modules/calendar-sync/calendar-sync.constants"
-import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
+import {
+  sendSerializedCalendars,
+  withSyncAbortSignal,
+} from "modules/calendar-sync/helpers/sync-http.helper"
 import { CreateCalendarDto } from "modules/calendar-sync/models/dto/create-calendar.dto"
 import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendars.dto"
 import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-sync-all.service"
@@ -31,19 +33,7 @@ export class CalendarSyncController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<CalendarWithContent[]> {
-    const controller = new AbortController()
-    const abortForDisconnect = () => {
-      if (!response.writableEnded) {
-        controller.abort(new CalendarSyncAbortError("client_cancelled"))
-      }
-    }
-    const abortForDeadline = () =>
-      controller.abort(new CalendarSyncAbortError("deadline"))
-    const deadline = setTimeout(abortForDeadline, USER_SYNC_WORK_DEADLINE_MS)
-    request.once("aborted", abortForDisconnect)
-    response.once("close", abortForDisconnect)
-
-    try {
+    return withSyncAbortSignal(request, response, async (signal) => {
       const useSerializedFastPath =
         typeof response?.setHeader === "function" &&
         typeof response?.end === "function" &&
@@ -52,35 +42,17 @@ export class CalendarSyncController {
         this.calendarSyncAllService.supportsSerializedFastPath()
 
       if (!useSerializedFastPath) {
-        return await this.calendarSyncAllService.syncAllForUser(payload, {
-          signal: controller.signal,
-        })
+        return this.calendarSyncAllService.syncAllForUser(payload, { signal })
       }
 
-      const wantsGzip = acceptsGzip(request.headers?.["accept-encoding"])
       const serialized =
         await this.calendarSyncAllService.syncAllForUserSerialized(
           payload,
-          { signal: controller.signal },
-          wantsGzip,
+          { signal },
+          { wantsGzip: acceptsGzip(request.headers?.["accept-encoding"]) },
         )
-
-      response.setHeader("Content-Type", "application/json; charset=utf-8")
-      if (typeof response.vary === "function") {
-        response.vary("Accept-Encoding")
-      } else {
-        response.setHeader("Vary", "Accept-Encoding")
-      }
-      if (serialized.gzipped) {
-        response.setHeader("Content-Encoding", "gzip")
-      }
-      response.setHeader("Content-Length", serialized.body.byteLength)
-      response.status(201).end(serialized.body)
+      sendSerializedCalendars(response, HttpStatus.CREATED, serialized)
       return undefined as unknown as CalendarWithContent[]
-    } finally {
-      clearTimeout(deadline)
-      request.off("aborted", abortForDisconnect)
-      response.off("close", abortForDisconnect)
-    }
+    })
   }
 }

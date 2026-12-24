@@ -74,17 +74,6 @@ export class ByteLruCache<K, V> {
     return this.store.delete(key)
   }
 
-  deleteMatching(predicate: (key: K) => boolean): number {
-    let removed = 0
-    for (const key of this.store.keys()) {
-      if (predicate(key)) {
-        this.delete(key)
-        removed += 1
-      }
-    }
-    return removed
-  }
-
   clear(): void {
     this.store.clear()
     this.currentBytes = 0

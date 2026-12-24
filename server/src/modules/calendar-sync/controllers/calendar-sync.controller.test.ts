@@ -201,5 +201,26 @@ describe("CalendarSyncController", () => {
       expect(body[0].events).toHaveLength(1)
       expect(body[0].events[0].uid).toBe(events[0].uid)
     })
+
+    // Every installed app reads a bare array here, and fails on anything else.
+    it("answers a bare array, without the calendars it does not have", async () => {
+      const { body } = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: ["missing-token", calendar.token] })
+        .expect(201)
+
+      expect(body).toEqual([
+        {
+          calendar: expect.objectContaining({ token: calendar.token }),
+          events: [expect.objectContaining({ uid: events[0].uid })],
+        },
+      ])
+
+      const missing = await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: ["missing-token"] })
+        .expect(201)
+      expect(missing.body).toEqual([])
+    })
   })
 })
