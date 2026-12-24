@@ -25,7 +25,9 @@
   },
   "identity": {
     "address": "You are signed in with {method, select, apple {Apple} google {Google} other {an email address}}: {address}",
-    "hidden": "You are signed in with Apple (hidden address)"
+    "hidden": "You are signed in with Apple (hidden address)",
+    "addressEnded": "You were signed in with {method, select, apple {Apple} google {Google} other {an email address}}: {address}",
+    "hiddenEnded": "You were signed in with Apple (hidden address)"
   },
   "joining": {
     "title": "Add this browser’s data to your account?",
@@ -36,6 +38,7 @@
     "events": "{count, plural, one {# personal event} other {# personal events}}",
     "tasks": "{count, plural, one {# task} other {# tasks}}",
     "subjects": "{count, plural, one {# subject} other {# subjects}}",
+    "classMarks": "{count, plural, one {# marked or hidden event} other {# marked or hidden events}}",
     "accountEmpty": "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync.",
     "shared": "Do you share this device? Check that these calendars are yours.",
     "add": "Add",
@@ -129,11 +132,32 @@
     "anyway": "Remove anyway",
     "putBack": "Put back the data from before {date}",
     "done": "You are signed out.",
-    "provider": "{method, select, apple {Apple} other {Google}} may still be signed in on this computer: remember to sign out of it too."
+    "provider": "{method, select, apple {Apple} other {Google}} may still be signed in on this computer: remember to sign out of it too.",
+    "copy": "Copy the texts",
+    "copied": "Texts copied",
+    "unfinished": "Sign-out is not finished",
+    "notCleaned": "Some data may still be in this browser. Try again.",
+    "otherTabs": "TimeCalendar is open in other tabs. They will be emptied too, and anything they have not sent yet will be lost.",
+    "lostHere": "{count, plural, one {# change made in this tab had not been sent. It is lost.} other {# changes made in this tab had not been sent. They are lost.}}"
   },
   "otherDevices": {
     "open": "Sign out my other devices",
-    "body": "Your other devices will receive nothing more. What they already hold stays on them."
+    "body": "Your other devices will receive nothing more. What they already hold stays on them.",
+    "done": "Your other devices will be signed out within 5 minutes.",
+    "failed": "Your other devices may still be signed in. Try again."
+  },
+  "otherAccount": {
+    "title": "Another account is signed in",
+    "body": "This page no longer shows the previous account. To get it back, sign in with that account again."
+  },
+  "keptAccount": {
+    "title": "This browser already keeps another account",
+    "body": "To continue, first remove its data from this browser. It stays in the other account.",
+    "lost": "{count, plural, one {# change is not in the other account. If you continue, it will be lost. To keep it,} other {# changes are not in the other account. If you continue, they will be lost. To keep them,}} cancel, then sign in with the other account.",
+    "unknown": "We do not know whether all its changes are in the other account. If you continue, some may be lost.",
+    "cancelHint": "Nothing is removed, and you are signed out.",
+    "remove": "Remove and continue",
+    "failed": "That did not go through. Nothing changed. Try again."
   },
   "delete": {
     "open": "Delete my account",
@@ -143,7 +167,10 @@
     "apple": "Confirm with Apple so that TimeCalendar is also removed from your Apple Account.",
     "withoutApple": "Delete without this step",
     "failed": "Deletion did not go through. Your account still exists. Try again.",
+    "unknown": "We do not know whether your account was deleted. Try again.",
     "done": "Account deleted. Your data was removed from this browser.",
+    "removing": "Account deleted. Your data is being removed from this browser.",
+    "removalFailed": "Account deleted. Some data may still be in this browser. Try again.",
     "appleByHand": "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
     "elsewhere": "This account was deleted. Its data was removed from this browser.",
     "elsewhereKept": "This account was deleted. Your data stays on this device."

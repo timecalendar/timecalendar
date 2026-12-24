@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 
 /**
  * Runs one action of a button at a time. An action that breaks says so, and the
@@ -8,6 +8,7 @@ import { toast } from "sonner"
  */
 export function useAction() {
   const { t } = useTranslation("common")
+  const toast = useToast()
   const [isRunning, setIsRunning] = useState(false)
   const lock = useRef(false)
 
@@ -25,7 +26,7 @@ export function useAction() {
         setIsRunning(false)
       }
     },
-    [t],
+    [t, toast],
   )
 
   return { isRunning, run }

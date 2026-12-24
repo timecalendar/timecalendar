@@ -1,7 +1,7 @@
 import Link from "@mui/material/Link"
 import type { ReactNode } from "react"
 import { useStorageLine } from "../business/useStorageLine"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 
 export type AccountStorageLineProps = {
   /** The line of a browser without an account. */
@@ -10,7 +10,8 @@ export type AccountStorageLineProps = {
 
 /** Where the data is saved. Signed in, it leads to the account. */
 export function AccountStorageLine({ children }: AccountStorageLineProps) {
-  const { state, sheet } = useAccount()
+  const { state } = useAccount()
+  const sheet = useAccountSheet()
   const line = useStorageLine(state)
   if (line === null) return children
   return (

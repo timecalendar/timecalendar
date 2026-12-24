@@ -3,17 +3,24 @@ import Typography from "@mui/material/Typography"
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { keepsNothing } from "../business/accountState"
+import { keepsNothing, wouldLoseEdits } from "../business/accountState"
 import { momentOf } from "../business/moments"
+import { reloadPage } from "../business/reloadPage"
 
 export type SyncStateLineProps = {
   /** The two others have a panel of their own. */
   state: Exclude<SignedInState, { status: "sessionEnded" | "notStarted" }>
   onViewRefused: () => void
+  /** Asks first, when a reload would lose edits. */
+  onAskReload: () => void
 }
 
 /** The one line about the sync: is my work safe, do I have to do something? */
-export function SyncStateLine({ state, onViewRefused }: SyncStateLineProps) {
+export function SyncStateLine({
+  state,
+  onViewRefused,
+  onAskReload,
+}: SyncStateLineProps) {
   const { t, i18n } = useTranslation("account")
   const isUnsaved = keepsNothing(state)
 
@@ -54,7 +61,7 @@ export function SyncStateLine({ state, onViewRefused }: SyncStateLineProps) {
                 : "state.updateRequired",
             )}
           </Typography>
-          <AppButton onClick={() => window.location.reload()}>
+          <AppButton onClick={wouldLoseEdits(state) ? onAskReload : reloadPage}>
             {t("state.reload")}
           </AppButton>
         </Stack>

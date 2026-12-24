@@ -1,83 +1,119 @@
-import AccountCircleOutlined from "@mui/icons-material/AccountCircleOutlined"
-import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, EmptyState } from "@timecalendar/design/components"
-import type { LeftBecause } from "@/modules/sync/session/accountSession"
-import type { Ending } from "../data/accountContext"
+import { AppButton } from "@timecalendar/design/components"
+import type { Left } from "@/modules/sync/session/accountSession"
+import type { Deletion } from "../data/accountContext"
 import type { SignInMethod } from "../data/accountSource"
+import { AccountPageUI } from "./AccountPageUI"
+import { PageProblemUI } from "./PageProblemUI"
 
 /** Why there is nothing of the account on this page any more. */
 export type Gone =
-  | {
-      kind: Extract<LeftBecause, "signedOut">
+  | (Extract<Left, { because: "signedOut" }> & {
       method: SignInMethod | null
-    }
-  | { kind: Extract<LeftBecause, "otherAccount"> }
-  | Extract<Ending, { kind: "deleted" }>
+    })
+  | Extract<Left, { because: "otherAccount" }>
+  | ({ because: "deleted" } & Deletion)
 
 export type AccountGonePageUIProps = {
   gone: Gone
-  isClosing: boolean
+  isRunning: boolean
+  /** The last try to close the page left it empty. */
+  isStuck: boolean
   onClose: () => void
+  /** Tries again to remove the data of this browser. */
+  onRetry: () => void
 }
 
-/** The last words of the account, on a page that needs nothing around it. */
+/** The last words of the account. */
 export function AccountGonePageUI({
   gone,
-  isClosing,
+  isRunning,
+  isStuck,
   onClose,
+  onRetry,
 }: AccountGonePageUIProps) {
-  const { t } = useTranslation("account")
-  const page = useRef<HTMLElement>(null)
-  // The button that led here is gone with its dialog. Not the button of this
-  // page: the key pressed twice would close it unread.
-  useEffect(() => page.current?.focus(), [])
+  const { t } = useTranslation(["account", "common"])
 
-  const title = gone.kind === "deleted" ? t("title") : t("signOut.done")
-  const provider =
-    gone.kind === "signedOut" && gone.method !== "email" ? gone.method : null
-  return (
-    <Box
-      component="main"
-      ref={page}
-      tabIndex={-1}
-      aria-label={title}
-      sx={{
-        minHeight: "100dvh",
-        outline: "none",
-        bgcolor: "background.default",
-      }}
-    >
-      <EmptyState
-        icon={<AccountCircleOutlined />}
-        title={title}
-        titleComponent="h1"
-        description={
-          <Stack spacing={2}>
-            {provider && (
-              <Typography>
-                {t("signOut.provider", { method: provider })}
-              </Typography>
-            )}
-            {gone.kind === "deleted" && (
-              <Typography>{t("delete.done")}</Typography>
-            )}
-            {gone.kind === "deleted" &&
-              gone.apple !== null &&
-              gone.apple !== "withdrawn" && (
-                <Typography>{t("delete.appleByHand")}</Typography>
-              )}
-          </Stack>
-        }
+  if (gone.because === "deleted") {
+    const { removal, apple } = gone
+    const text = {
+      done: t("delete.done"),
+      failed: t("delete.removalFailed"),
+      running: t("delete.removing"),
+    }[removal]
+    return (
+      <AccountPageUI
+        title={t("title")}
         action={
-          <AppButton loading={isClosing} onClick={onClose}>
-            {t("joining.finish")}
+          removal === "failed" ? (
+            <AppButton onClick={onRetry}>{t("signOut.retry")}</AppButton>
+          ) : (
+            <AppButton
+              loading={isRunning || removal === "running"}
+              onClick={onClose}
+            >
+              {t("joining.finish")}
+            </AppButton>
+          )
+        }
+      >
+        <Stack spacing={2}>
+          <Typography role="status">{text}</Typography>
+          {apple === "byHand" && (
+            <Typography>{t("delete.appleByHand")}</Typography>
+          )}
+        </Stack>
+      </AccountPageUI>
+    )
+  }
+
+  const lostHere = gone.lost > 0 && (
+    <Typography>{t("signOut.lostHere", { count: gone.lost })}</Typography>
+  )
+  const stuck = isStuck && !isRunning && (
+    <PageProblemUI>{t("keptAccount.failed")}</PageProblemUI>
+  )
+  if (gone.because === "otherAccount")
+    return (
+      <AccountPageUI
+        title={t("otherAccount.title")}
+        action={
+          <AppButton loading={isRunning} onClick={onClose}>
+            {t("navigation.openCalendar", { ns: "common" })}
           </AppButton>
         }
-      />
-    </Box>
+      >
+        <Stack spacing={2}>
+          <Typography>{t("otherAccount.body")}</Typography>
+          {lostHere}
+          {stuck}
+        </Stack>
+      </AccountPageUI>
+    )
+
+  const { method, isCleaned } = gone
+  return (
+    <AccountPageUI
+      title={t(isCleaned ? "signOut.done" : "signOut.unfinished")}
+      action={
+        // Until the data is gone, the calendar cannot come back.
+        <AppButton loading={isRunning} onClick={isCleaned ? onClose : onRetry}>
+          {t(isCleaned ? "joining.finish" : "signOut.retry")}
+        </AppButton>
+      }
+    >
+      <Stack spacing={2}>
+        {!isCleaned && !isRunning && (
+          <PageProblemUI>{t("signOut.notCleaned")}</PageProblemUI>
+        )}
+        {lostHere}
+        {method && method !== "email" && (
+          <Typography>{t("signOut.provider", { method })}</Typography>
+        )}
+        {isCleaned && stuck}
+      </Stack>
+    </AccountPageUI>
   )
 }

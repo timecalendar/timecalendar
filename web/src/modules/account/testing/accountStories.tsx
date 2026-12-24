@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { StandInScene } from "@timecalendar/client-core/sync/testing"
 import { useState, type ReactNode } from "react"
 import { expect, userEvent, waitFor, within } from "storybook/test"
@@ -5,7 +6,7 @@ import { Toaster } from "@timecalendar/design/components"
 import { i18n } from "@/lib/i18n"
 import type { AccountSession } from "../data/accountSource"
 import { AccountPlaces } from "./AccountPlaces"
-import { type FakeAccount, makeAccount } from "./fakeAccount"
+import { type FakeAccount, type FakePage, makeAccount } from "./fakeAccount"
 
 // What every story of the account shares: a scene of the stand-in client, and
 // the buttons to press, with the keyboard, to reach the screen it shows.
@@ -13,6 +14,7 @@ import { type FakeAccount, makeAccount } from "./fakeAccount"
 export type AccountStoryProps = {
   scene: Partial<StandInScene>
   session: Partial<AccountSession>
+  page?: FakePage
   /** The buttons to press, as keys of the texts. */
   path: readonly string[]
   children?: ReactNode
@@ -22,13 +24,19 @@ let shown: FakeAccount | null = null
 /** The account of the story on screen, to change it from `play`. */
 export const shownAccount = () => shown!
 
-export function AccountStory({ scene, session, children }: AccountStoryProps) {
-  const [account] = useState(() => (shown = makeAccount(scene, session)))
+export function AccountStory({
+  scene,
+  session,
+  page,
+  children,
+}: AccountStoryProps) {
+  const [account] = useState(() => (shown = makeAccount(scene, session, page)))
+  const [queries] = useState(() => new QueryClient())
   return (
-    <>
+    <QueryClientProvider client={queries}>
       <AccountPlaces account={account}>{children}</AccountPlaces>
       <Toaster />
-    </>
+    </QueryClientProvider>
   )
 }
 

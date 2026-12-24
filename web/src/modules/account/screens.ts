@@ -9,3 +9,4 @@ export { AccountRemoveCalendarSheet } from "./components/AccountRemoveCalendarSh
 export { AccountSheet } from "./components/AccountSheet"
 export { AccountStorageLine } from "./components/AccountStorageLine"
 export { AccountWelcomeLink } from "./components/AccountWelcomeLink"
+export { KeptAccountPage } from "./components/KeptAccountPage"
