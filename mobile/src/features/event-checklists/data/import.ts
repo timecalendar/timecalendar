@@ -100,15 +100,16 @@ export function importTasks(
         : events.has(id)
           ? { personalEvent: id }
           : { classId: id }
+      const position = positions.get(uuid)
       return {
         do: "create",
         kind: "task",
         record: uuid,
-        fields: { owner, text, done, position: positions.get(uuid) },
+        fields: { owner, text, done, ...(position && { position }) },
         details: {
           createdAt,
           updatedAt,
-          deletedAt,
+          ...(deletedAt !== undefined && { deletedAt }),
           ...(!copy && { owner: null }),
         },
       }
