@@ -1,0 +1,364 @@
+import { describe, expect, it } from "vitest"
+import type { OfferedText } from "../../../src/sync/contract"
+import {
+  ACCOUNT,
+  CALENDAR,
+  CLASS_TASK,
+  DENTIST,
+  EPOCH,
+  EVENT,
+  EVENT_TASK,
+  id,
+  INFO,
+  NEXT_EPOCH,
+  NOW,
+  REPORT,
+  stored,
+  VITALE,
+} from "../examples/data"
+import type { StoredRecord } from "../examples"
+import { account, BEFORE, compareWith, item, memory, row } from "./helpers"
+
+const OTHER_TASK = id("a", 5)
+const event = { kind: "personalEvent", record: EVENT }
+const eventTask = { kind: "task", record: EVENT_TASK }
+const task = { kind: "task", record: CLASS_TASK }
+
+const marker = (
+  { kind, record }: { kind: string; record: string },
+  version: number,
+  discarded?: OfferedText["fields"],
+): StoredRecord => ({
+  kind,
+  record,
+  version,
+  deleted: true,
+  ...(discarded && { discarded }),
+})
+
+const offer = (
+  { kind, record }: { kind: string; record: string },
+  fields: OfferedText["fields"],
+  rest: Partial<OfferedText> = {},
+): OfferedText => ({
+  kind,
+  record,
+  fields,
+  tasks: [],
+  deletedHere: false,
+  offeredAt: NOW,
+  closed: false,
+  ...rest,
+})
+
+const onDevice = [
+  item("personalEvent", EVENT, DENTIST),
+  item("task", EVENT_TASK, VITALE),
+  item("task", CLASS_TASK, REPORT),
+]
+const restoredAccount = (records: StoredRecord[]) =>
+  account(60, records, {
+    account: {
+      id: ACCOUNT,
+      epoch: EPOCH,
+      version: 60,
+      restores: [{ epoch: BEFORE, position: 50 }],
+    },
+  })
+
+describe("an item that the account deleted", () => {
+  it("goes away, without a word when nothing was typed since", async () => {
+    const { after } = await compareWith(
+      { records: onDevice, memory: memory() },
+      account(55, [marker(event, 55), marker(eventTask, 54), marker(task, 53)]),
+    )
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual([])
+  })
+
+  it("is offered back with all its tasks when an edit was waiting", async () => {
+    const { after } = await compareWith(
+      {
+        records: onDevice,
+        queue: [row(eventTask, "edit", ["text"])],
+        memory: memory(),
+      },
+      account(55, [
+        marker(event, 55),
+        marker(eventTask, 54),
+        stored("task", CLASS_TASK, 20, REPORT),
+      ]),
+    )
+    expect(after.offers).toEqual([
+      offer(event, DENTIST, { tasks: [item("task", EVENT_TASK, VITALE)] }),
+    ])
+    expect(after.records).toEqual([item("task", CLASS_TASK, REPORT)])
+    expect(after.queue).toEqual([])
+  })
+
+  it("takes a task that the account never knew with its event", async () => {
+    const { after } = await compareWith(
+      {
+        records: onDevice.slice(0, 2),
+        queue: [
+          row(eventTask, "creation", ["owner", "text", "done", "position"], {
+            action: "create",
+          }),
+        ],
+        memory: memory(),
+      },
+      account(55, [marker(event, 55)]),
+    )
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual([
+      offer(event, DENTIST, { tasks: [item("task", EVENT_TASK, VITALE)] }),
+    ])
+  })
+
+  it("offers the text that the deletion had not seen", async () => {
+    const other = { ...VITALE, text: "Demander une facture" }
+    const { after } = await compareWith(
+      { records: onDevice.slice(0, 2), memory: memory() },
+      account(55, [
+        marker(event, 55, { ...DENTIST, description: "Étage 2" }),
+        marker(eventTask, 56, VITALE),
+        marker({ kind: "task", record: OTHER_TASK }, 57, other),
+      ]),
+    )
+    expect(after.offers).toEqual([
+      offer(
+        event,
+        { ...DENTIST, description: "Étage 2" },
+        {
+          tasks: [
+            item("task", EVENT_TASK, VITALE),
+            item("task", OTHER_TASK, other),
+          ],
+        },
+      ),
+    ])
+  })
+
+  it("prefers the text typed here and never sent to the one thrown away", async () => {
+    const mine = { ...REPORT, text: "Rendre le TP lundi" }
+    const { after } = await compareWith(
+      {
+        records: [item("task", CLASS_TASK, mine)],
+        queue: [row(task, "edit", ["text"])],
+        memory: memory(),
+      },
+      account(55, [marker(task, 55, { ...REPORT, done: true })]),
+    )
+    expect(after.offers).toEqual([offer(task, { ...mine, done: true })])
+  })
+
+  it("adds open offers of its tasks to the one of the event", async () => {
+    const { after } = await compareWith(
+      {
+        records: [item("personalEvent", EVENT, DENTIST)],
+        queue: [row(event, "edit", ["title"])],
+        offers: [
+          offer(eventTask, VITALE, { offeredAt: "2026-10-01T08:00:00Z" }),
+        ],
+        memory: memory(),
+      },
+      account(55, [marker(event, 55), marker(eventTask, 40)]),
+    )
+    expect(after.offers).toEqual([
+      offer(event, DENTIST, { tasks: [item("task", EVENT_TASK, VITALE)] }),
+    ])
+  })
+
+  it("leaves out a task that was deleted for itself before its event", async () => {
+    const other = { kind: "task", record: OTHER_TASK }
+    const { after } = await compareWith(
+      {
+        records: onDevice.slice(0, 2),
+        queue: [row(event, "edit", ["title"])],
+        memory: memory(),
+      },
+      account(55, [
+        marker(eventTask, 40),
+        marker(other, 41, { ...VITALE, text: "Demander une facture" }),
+        marker(event, 55),
+      ]),
+    )
+    expect(after.offers).toEqual([offer(event, DENTIST)])
+  })
+
+  it("is offered with what the account threw away, and the other text is said", async () => {
+    const { result, after } = await compareWith(
+      { records: [item("task", CLASS_TASK, REPORT)] },
+      account(55, [marker(task, 55, { ...REPORT, text: "Rendre le TP 2" })]),
+    )
+    expect(after.offers).toEqual([
+      offer(task, { ...REPORT, text: "Rendre le TP 2" }),
+    ])
+    expect(result.differences).toEqual([
+      {
+        ...task,
+        name: "Rendre le TP 2",
+        field: "text",
+        onDevice: REPORT.text,
+        inAccount: "Rendre le TP 2",
+      },
+    ])
+  })
+
+  it("is offered after a restore without an epoch in common", async () => {
+    const { after } = await compareWith(
+      {
+        records: [item("task", CLASS_TASK, REPORT)],
+        memory: memory({ epoch: NEXT_EPOCH, position: 70 }),
+      },
+      restoredAccount([marker(task, 45)]),
+    )
+    expect(after.offers).toEqual([offer(task, REPORT)])
+  })
+
+  it("leaves a line that was closed closed", async () => {
+    const closed = offer(task, REPORT, {
+      closed: true,
+      offeredAt: "2026-10-01T08:00:00Z",
+    })
+    const { after } = await compareWith(
+      {
+        records: [item("task", CLASS_TASK, REPORT)],
+        queue: [row(task, "edit", ["done"])],
+        offers: [closed],
+        memory: memory(),
+      },
+      account(55, [marker(task, 55)]),
+    )
+    expect(after.offers).toEqual([closed])
+  })
+
+  it("says what this device deleted without having seen the last text", async () => {
+    const { after } = await compareWith(
+      {
+        records: [],
+        queue: [row(task, "deletion", [], { action: "delete" })],
+        memory: memory(),
+      },
+      account(55, [marker(task, 55, REPORT)]),
+    )
+    expect(after.offers).toEqual([offer(task, REPORT, { deletedHere: true })])
+    expect(after.queue).toEqual([])
+  })
+
+  it("is offered when joining: the deletion never knew this text", async () => {
+    const { result, after } = await compareWith(
+      { records: [item("task", CLASS_TASK, REPORT)] },
+      account(55, [marker(task, 55)]),
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual([offer(task, REPORT)])
+  })
+
+  it.each([
+    {
+      name: "newer than the backup",
+      version: 60,
+      position: 70,
+      isOffered: true,
+    },
+    {
+      name: "older than the backup",
+      version: 45,
+      position: 70,
+      isOffered: false,
+    },
+    {
+      name: "and the device had not gone further",
+      version: 60,
+      position: 40,
+      isOffered: false,
+    },
+  ])("after a restore, $name", async ({ version, position, isOffered }) => {
+    const { after } = await compareWith(
+      {
+        records: [item("task", CLASS_TASK, REPORT)],
+        memory: memory({ epoch: BEFORE, position }),
+      },
+      restoredAccount([marker(task, version)]),
+    )
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual(isOffered ? [offer(task, REPORT)] : [])
+  })
+})
+
+describe("an item that this device deleted", () => {
+  it("does not come back while its deletion waits, nor do its tasks", async () => {
+    const queue = [row(event, "deletion", [], { action: "delete" })]
+    const { after, sent } = await compareWith(
+      { queue, memory: memory() },
+      account(55, [
+        stored("personalEvent", EVENT, 40, DENTIST),
+        stored("task", EVENT_TASK, 41, VITALE),
+        stored("task", CLASS_TASK, 42, REPORT),
+      ]),
+    )
+    expect(after.records).toEqual([item("task", CLASS_TASK, REPORT)])
+    expect(after.queue).toEqual(queue)
+    expect(sent.count).toBe(1)
+  })
+
+  it("is deleted again when the restore lost the deletion", async () => {
+    const { after, sent } = await compareWith(
+      {
+        queue: [
+          row(task, "deletion", [], {
+            action: "delete",
+            accepted: 65,
+            seen: 60,
+          }),
+        ],
+        memory: memory({ epoch: BEFORE, position: 60 }),
+      },
+      restoredAccount([stored("task", CLASS_TASK, 20, REPORT)]),
+    )
+    expect(after.queue).toMatchObject([{ accepted: null, seen: 50 }])
+    expect(after.records).toEqual([])
+    expect(sent.count).toBe(0)
+  })
+
+  it("can come back when the deletion was finished, as decided", async () => {
+    const { after } = await compareWith(
+      { memory: memory({ epoch: BEFORE, position: 70 }) },
+      restoredAccount([stored("task", CLASS_TASK, 20, REPORT)]),
+    )
+    expect(after.records).toEqual([item("task", CLASS_TASK, REPORT)])
+  })
+})
+
+it("never removes what the account only lacks", async () => {
+  const { after, sent } = await compareWith(
+    { records: onDevice, memory: memory() },
+    account(50, []),
+  )
+  expect(after.records).toEqual(onDevice)
+  expect(sent.count).toBe(3)
+})
+
+it("offers nothing back for a calendar, and takes it off the list", async () => {
+  const calendar = { kind: "calendar", record: CALENDAR }
+  const { after } = await compareWith(
+    {
+      records: [
+        item(
+          "calendar",
+          CALENDAR,
+          { name: "Mon groupe", visible: true },
+          { calendar: INFO },
+        ),
+      ],
+      queue: [row(calendar, "rename", ["name"])],
+      memory: memory(),
+    },
+    account(55, [marker(calendar, 55)]),
+  )
+  expect(after.records).toEqual([])
+  expect(after.offers).toEqual([])
+  expect(after.queue).toEqual([])
+})

@@ -1,0 +1,181 @@
+import type {
+  AnyRecord,
+  Fields,
+  Json,
+  LocalRecord,
+  QueueRow,
+} from "../contract"
+import type { InAccount, Plan } from "./plan"
+import {
+  getEventOf,
+  has,
+  hasTyped,
+  isSame,
+  isTyped,
+  keyOf,
+  knownFieldsOf,
+  requiredFieldsOf,
+} from "./values"
+
+/** What is kept when both sides have a value and no row of the queue decides. */
+export type Rule = {
+  /**
+   * After a restore, on a device that went further: its value is sent back. The
+   * account keeps it only on a field that nobody wrote since.
+   */
+  readonly isValueSentBack: boolean
+  /** The value of the account stays, and the student can compare. */
+  readonly isDifferenceSaid: boolean
+}
+
+type LiveItem = AnyRecord & { readonly fields: Fields }
+
+const isDeletion = ({ action }: QueueRow) => action === "delete"
+const isCreation = ({ action }: QueueRow) => action === "create"
+
+/** The fields left to a row that waits or was refused. */
+const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
+  rows.length === 0 ? NONE : new Set(rows.flatMap(({ fields }) => fields))
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * One item, on the device and in the account, field by field. Returns true when
+ * the account lacked something typed.
+ */
+function mergeItem(
+  plan: Plan,
+  here: LocalRecord,
+  { fields: inAccount, calendar }: LiveItem,
+  rule: Rule,
+): boolean {
+  const { kind } = here
+  const held = getHeldFields(plan.rowsOf(keyOf(here)))
+  const known = knownFieldsOf(kind)
+  const taken: Record<string, Json> = {}
+  let isSomethingAdded = false
+
+  for (const [name, value] of Object.entries(inAccount)) {
+    const own = here.fields[name]
+    const isDecided = own === undefined || isSame(name, own, value)
+    if (own !== undefined && held.has(name)) continue
+    // The copy of a class is written once, and the account never replaces it.
+    const isSentBack =
+      rule.isValueSentBack && known.includes(name) && name !== "class"
+    if (!isDecided && isSentBack) {
+      plan.addRow(plan.makeRepair(here, "set", [name]))
+      continue
+    }
+    if (!isDecided && rule.isDifferenceSaid)
+      plan.addDifference(here, name, own, value, inAccount)
+    if (own !== value) taken[name] = value
+  }
+  for (const name of known) {
+    if (!has(here.fields, name) || has(inAccount, name) || held.has(name))
+      continue
+    plan.addRow(plan.makeRepair(here, "set", [name]))
+    isSomethingAdded ||= isTyped(name, here.fields[name])
+  }
+  // Most items are the same on both sides: nothing is copied for them.
+  if (Object.keys(taken).length > 0 || calendar !== undefined)
+    plan.put({
+      ...here,
+      fields: { ...here.fields, ...taken },
+      ...(calendar !== undefined && { calendar }),
+    })
+  return isSomethingAdded
+}
+
+/**
+ * Every live item of the account. Returns the items of this device to which it
+ * lacked something.
+ */
+export function mergeAccount(plan: Plan, account: InAccount, rule: Rule) {
+  const added: LocalRecord[] = []
+  for (const [key, item] of account.live) {
+    if (plan.rowsOf(key).some(isDeletion)) continue
+    const here = plan.records.get(key)
+    if (here) {
+      if (mergeItem(plan, here, item, rule))
+        added.push(plan.records.get(key) ?? here)
+      continue
+    }
+    // The deletion of an event speaks for its tasks: they do not come back.
+    const event = getEventOf(item.kind, item.fields)
+    const eventKey = keyOf({ kind: "personalEvent", record: event ?? "" })
+    if (event !== null && plan.rowsOf(eventKey).some(isDeletion)) continue
+    const { kind, record, fields, calendar } = item
+    plan.put({
+      kind,
+      record,
+      fields,
+      ...(calendar !== undefined && { calendar }),
+    })
+  }
+  return added
+}
+
+/** What the account lacks: absence never deletes, on either side. */
+export type Missing = {
+  readonly item: LocalRecord
+  /** False for a calendar the server no longer has: it stays here only. */
+  readonly isSent: boolean
+}
+
+/**
+ * Sends the items that the account neither has nor deleted. An item of a kind
+ * this version does not know stays here: the version that knows it sends it.
+ */
+export function sendMissing(plan: Plan, account: InAccount): Missing[] {
+  const missing: Missing[] = []
+  for (const [key, item] of plan.records) {
+    if (account.live.has(key) || account.deleted.has(key)) continue
+    const known = knownFieldsOf(item.kind)
+    if (known.length === 0) continue
+    const isCalendarGone = item.calendar === null
+    missing.push({ item, isSent: !isCalendarGone })
+    const rows = plan.rowsOf(key)
+    // Accepted above the end of this download, which cannot hold it yet.
+    if (rows.some(({ accepted }) => accepted !== null)) continue
+
+    const own = known.filter((name) => has(item.fields, name))
+    const required = requiredFieldsOf(item.kind)
+    const creation = rows.find(isCreation)
+    if (!creation) {
+      const held = getHeldFields(rows)
+      const names = own.filter(
+        (name) => !held.has(name) || required.includes(name),
+      )
+      const refused = isCalendarGone
+        ? [{ field: null, reason: "calendar_not_found" as const }]
+        : []
+      // Before the edits that wait: alone, they would be `incomplete`.
+      const repair = plan.makeRepair(item, "create", names, refused)
+      plan.rows.set(key, [repair, ...rows])
+      continue
+    }
+    if (creation.refused.length > 0) continue
+    // An accepted creation names only what it wrote. The account that lost it
+    // needs the rest too, which this creation did not type.
+    const lacked = own.filter(
+      (name) => required.includes(name) && !creation.fields.includes(name),
+    )
+    if (lacked.length > 0) {
+      const fields = [...creation.fields, ...lacked]
+      plan.rows.set(
+        key,
+        rows.map((row) => (row === creation ? { ...row, fields } : row)),
+      )
+    }
+    const held = getHeldFields(plan.rowsOf(key))
+    for (const name of own)
+      if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))
+  }
+  return missing
+}
+
+/**
+ * True when leaving the item out would lose something: emptied subjects and
+ * marks say nothing.
+ */
+export const isWorthAsking = ({ kind, fields }: LocalRecord) =>
+  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
