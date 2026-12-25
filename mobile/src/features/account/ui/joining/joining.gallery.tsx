@@ -36,6 +36,7 @@ const meta: GalleryMeta<Props> = {
     "EmptyAccount",
     "NothingAnywhere",
     "OtherAccount",
+    "ReplacesCopy",
     "QuestionSignedIn",
     "NotYet",
     "Waiting",
@@ -85,6 +86,11 @@ export const NothingAnywhere: Story = {
 export const OtherAccount: Story = {
   name: "gallery.account.joining.story.otherAccount",
   args: { ...args, sheet: SHEETS.otherAccount },
+}
+
+export const ReplacesCopy: Story = {
+  name: "gallery.account.joining.story.replacesCopy",
+  args: { ...args, sheet: SHEETS.replacesCopy },
 }
 
 /** [Resume syncing], when the account does not exist any more. */

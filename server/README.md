@@ -300,6 +300,8 @@ When the old database is lost, so are the deletions that had no record yet: writ
 
 8. Start the server.
 
+A student who says that a calendar disappeared after a restore can add it again.
+
 The replay can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
 it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
 

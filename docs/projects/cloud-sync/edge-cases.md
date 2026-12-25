@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**108 cases:** 13 impossible, 71 covered, 21 accepted, 1 later, 2 out.
+**110 cases:** 13 impossible, 71 covered, 23 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -76,8 +76,8 @@ design. Tickets refer to these numbers.
 | --- | --- | --- | --- | --- |
 | 44 | A new phone set up from an iCloud or Android backup | Impossible | Same items, same ids. The copy has no session, so it waits for a sign-in and doubles nothing | D03, D07 |
 | 45 | An old backup brings back edits that were never sent | Covered | Edits already accepted are recognised by their id. An edit really never sent is sent, and stays only if nobody changed that field later | D02, D03 |
-| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent | D03 |
-| 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something newer. An item deleted since the backup can come back | D02, D11 |
+| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent. A phone whose tables were emptied, and that joins another account before it is repaired, can bring a task without its event. The task is listed under "Tâches sans cours" | D03 |
+| 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something written since the restore. When two devices hold different values, an older one can stay. An item deleted since the backup can come back | D02, D11 |
 | 48 | The operator forgets the restore command | Covered | Detected while a device is ahead of the server. The command stays mandatory | D11 |
 | 49 | A deleted account in a restored backup | Covered | The deletion record is applied before opening | D10 |
 | 50 | Changes made only on the web in memory, then a restore | Accepted | Nobody holds them any more | D11 |
@@ -86,7 +86,7 @@ design. Tickets refer to these numbers.
 
 | # | Case | Position | What happens | Decision |
 | --- | --- | --- | --- | --- |
-| 51 | A calendar removed on one device | Covered | Removed from all devices of the account, after a sentence that says so, with "Hide it instead" | D05 |
+| 51 | A calendar removed on one device | Covered | Removed from all devices of the account, after a sentence that says so, with "Hide it instead". A copy of it that another device added meanwhile can go with it | D02, D05 |
 | 52 | A calendar removed by somebody who shares its token | Impossible | The others keep it. Removing never deletes the shared calendar. The server deletes only what nobody opened for a year | D05 |
 | 53 | A calendar unused for a year inside an account | Covered | Kept while the account exists | D05 |
 | 54 | A calendar the server no longer has | Covered | Said on that calendar. Its classes stay as they were, and no other calendar is affected. If it was never in the account, it stays on this device and does not enter it | D05 |
@@ -164,3 +164,5 @@ design. Tickets refer to these numbers.
 | 106 | A phone comes back more than 400 days after the account was deleted | Accepted | It reads "sync paused" instead of "account deleted". Its data stays | D10 |
 | 107 | A calendar the server no longer has is added again | Covered | Same name, same colour and same place on every device | D05 |
 | 108 | It is added again on two devices with two different links | Accepted | The first to arrive stays | D02, D05 |
+| 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
+| 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |

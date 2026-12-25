@@ -41,14 +41,14 @@ These changes correct faults that the new screens make visible. They reach every
 
 | Part | System | Change | Other screens that move |
 | --- | --- | --- | --- |
-| Red of what deletes | iPhone | The red of the system (`systemRed`), which follows the theme and Increase Contrast | Leave or delete the account, one calendar, reset a subject, clear the recent searches |
+| Red of what deletes | iPhone | Our own red, close to that of the system and easier to read: `#D70015`, and `#FF6961` in the dark theme (`destructiveAction`). At least 4.5 to 1 on each of its grounds. It is for the label and the icon of an action that deletes or loses something, in what the app draws. The menus, alerts and action sheets of the system keep their own red, and an error message keeps `error` | A personal event, leave or delete the account and the pages that follow, one calendar, reset a subject, clear the recent searches |
 | An action alone in its card | iPhone | The words are centered, whether it deletes or not, in our own cards and in the native lists | Account (sign out, sign out the others, delete), one calendar, one subject, a personal event |
 | Tasks in a tile | iPhone | The symbol `checklist` | Day, week, agenda, the preview on Home |
 | Place in a tile | Both | Up to three lines in a tall tile. A word is never cut, and a long name breaks after its hyphen | Day and week, classes too |
 | Arrows at the left of the days | Both | Not drawn, because nobody could press them. The screen readers keep their control | Day and week |
 | Tasks of an event | Both | The word is "tâche". With no task, one action, "Ajouter une tâche", with a readable plus in the dark theme | The details of every class and event |
 | Details of a class and of an event | Android | One plain page: the title with its color, the date, the time and the rule together, then one line per fact with its icon, without cards. The same for the loading and "not found" states | The details of every class |
-| Dialogs with one choice | Android | A tint behind the picked row, the circle on the first line of its answer | Appearance, notifications, reminders |
+| Dialogs with one choice | Android | A tint behind the picked row, the circle on the first line of its answer. "Annuler" is grey and the tint is the same in every dialog, the one that deletes too | Appearance, notifications, reminders |
 | Date and time fields | Android | 40 dp high | Every form with a date |
 | Letter spacing and weight of the labels | Android | Those of Material 3 | Every text, slightly |
 | Details of an event | iPhone | The time in the color of the text, its length in grey, the pin `mappin.and.ellipse` | The details of every class |

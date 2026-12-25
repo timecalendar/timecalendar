@@ -79,6 +79,7 @@ student's work disappear. One loss is accepted: when the same field of the same 
 two devices before they sync, the change made last is kept and the other is replaced without
 a message. When the two were made seconds apart, or the date of a device was changed in between, the other one can stay.
 When a device joins an account, the account's value is kept, and the student is told and can compare.
+In one rare case, written in D02, the student is not told.
 
 **Acceptance evidence:**
 
@@ -95,10 +96,10 @@ When a device joins an account, the account's value is kept, and the student is 
   it was typed included, offers it back
   once, with one rare case written in D02. The offer lasts 30 days on that device, also after signing out with the data
   kept and after the account was deleted. Removing the data from a device ends the offer on it, and the student is told
-  before confirming. It also ends when somebody else joins an account there without adding that data.
+  before confirming. It also ends when somebody else joins an account there.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
-  loss accepted above. When two devices then hold different values of one field, the first one to sync decides. An
-  item deleted since the backup can come back.
+  losses listed in [D02](decisions/D02-conflict-rules.md). When two devices then hold different values of one field,
+  an older one can stay ([D02](decisions/D02-conflict-rules.md), loss 3). An item deleted since the backup can come back.
 
 ### P03. The account is an option, never a request
 

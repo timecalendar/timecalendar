@@ -35,7 +35,7 @@ export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
 export const [title, color, note] = [0, 1, 3]
 const emoji = 2
-const calendarColor = 2
+export const calendarColor = 2
 /** Of an event. */
 export const exam = 4
 const DAY = 1440
@@ -51,7 +51,7 @@ export const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
 })
 export const type = (
   d: number,
-  value: string,
+  value: string | null,
   field = title,
   kind = 0,
 ): Extract<Action, { a: "edit" }> => ({
@@ -144,9 +144,9 @@ export const backUpServer: Action = { a: "backUpServer" }
 export const restoreServer = { a: "restoreServer" } satisfies Action
 const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
-const loseCalendar: Action = { a: "loseCalendar", n: 0 }
+export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
-const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
+export const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
 const slow = (
   d: number,
   e: number,
@@ -1455,7 +1455,7 @@ const RESTORED_TWICE = all(
  * Device 0 adds the calendar that the account got from another device, and reads
  * that one before its own is sent: a page ends after its first change.
  */
-const BOTH_COPIES: readonly Action[] = [add(0, 1), add(0), step(0)]
+export const BOTH_COPIES: readonly Action[] = [add(0, 1), add(0), step(0)]
 
 const RULES: readonly Case[] = [
   define(
@@ -2302,7 +2302,7 @@ const FROM_RANDOM: readonly Case[] = [
       { a: "signOut", d: 0, mode: "ended" },
       signIn(1),
     ]),
-    { accepts: ["restore"] },
+    { accepts: ["notSentYet"] },
   ),
   define(
     "random: a calendar added after the backup is deleted, and another has its address",
@@ -2324,10 +2324,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    {
-      accepts: ["duplicate"],
-      check: holds("calendar", { visible: true }),
-    },
+    { check: holds("calendar", { visible: true }) },
   ),
   define(
     "random: an event is restored before the page that brings its task",
@@ -2526,6 +2523,41 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["refused"] },
   ),
   define(
+    // Seed 8325140. Edge case 72: the note waits behind the event, on its device.
+    "refused: a restore took an event whose title is refused now, with a note",
+    script([EVENT], 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "my note", note),
+      sync(0),
+      tooLong(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["refused"] },
+  ),
+  define(
+    // Seed 8306788. Deleted before the account started again, and never sent.
+    "erased account: a calendar removed before it starts again, and added since",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        restoreServer,
+        remove(0),
+        add(0),
+        signIn(0),
+        sync(0),
+      ],
+      { signedIn: false },
+    ),
+  ),
+  define(
     "random: an old backup with an edit to send arrives after a restore of the server",
     script([SUBJECT], 1, [
       type(0, "from the backup"),
@@ -2539,6 +2571,207 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       sync(1),
       sync(2),
+    ]),
+    { accepts: ["restore"], check: ends("subject", "from the backup") },
+  ),
+  define(
+    // Seed 8432866. The backup has the value that was put back, so no device sends
+    // it, and the value in between returns (D02, 3).
+    "restore: a value put back, and a device that signs in with the one in between",
+    script([EVENT], 1, [
+      type(0, "put back"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      type(1, "in between"),
+      sync(1),
+      sync(0),
+      signOut(0),
+      type(1, "put back"),
+      sync(1),
+      restoreServer,
+      signIn(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("personalEvent", "in between") },
+  ),
+  define(
+    // Seed 7663118 of the offers. Device 1 brings the event back, and only device 0
+    // had the note, which it threw away with the event (D02, 9).
+    "erased account: an event deleted before the account starts again, with a note",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        type(0, "only here", note),
+        sync(0),
+        restoreServer,
+        remove(0),
+        signIn(0),
+        signIn(1),
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["restoredItem", "unheard"],
+      check: holds("personalEvent", {}),
+    },
+  ),
+  define(
+    // Seed 8556597. The title that a joining brings only fills (D02, 5).
+    "erased account: two devices bring two titles, and the first one deletes the event",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "first"),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        restoreServer,
+        type(0, "second"),
+        signIn(1),
+        signIn(0),
+        sync(1),
+        sync(0),
+        remove(1),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["overtaken"], check: holds("personalEvent") },
+  ),
+  define(
+    // Seed 8897110. The "yes" that device 0 leaves behind is not the one that its
+    // copy brings: device 0 typed it later, and never sent it (D04).
+    "erased account: an exam typed again, and left behind by [Do not add]",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "yes", exam),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        clone(0),
+        type(1, "no", exam),
+        clear(0, exam),
+        restoreServer,
+        type(0, "yes", exam),
+        signIn(2),
+        signIn(0, 0, "doNotAdd"),
+        signIn(1),
+        sync(1),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["joined"], check: holds("personalEvent", { exam: "no" }) },
+  ),
+  define(
+    // Seed 9196082. The creation goes with its own time and with the last answer,
+    // also after two edits. The clock of that phone was changed since (D02, 2).
+    "random: an item is edited twice before it is sent, and the clock was changed",
+    script([MARK], 0, [
+      add(1),
+      clock(1, -DAY),
+      { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
+      type(1, "no", 0),
+      add(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["clock"], check: ends("classMark", "no", "exam") },
+  ),
+  define(
+    // Seed 9196082 again. The account had the creation, but not the device its
+    // answer: after the restore it goes once more, with the last answer (D02, 2).
+    "random: a creation whose answer was lost takes the next edit along, and the clock was changed",
+    script([MARK], 1, [
+      add(1, 0, 1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      sync(0),
+      { a: "clear", d: 1, kind: 0, n: 1, field: 0 },
+      { ...type(0, "no", 0), n: 1 },
+      { a: "restoreServer", back: 1 },
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["clock"] },
+  ),
+  define(
+    // Until then the server knows the creation, and the edit has its own time. Once
+    // the id is forgotten, the creation takes that edit along (D02, 2).
+    "random: a creation whose answer was lost goes again after 180 days, and the clock was changed",
+    script([EVENT], 0, [
+      add(1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      sync(0),
+      type(1, "earlier"),
+      type(0, "later"),
+      forget,
+      sync(1),
+      sync(0),
+    ]),
+    { accepts: ["clock"], check: ends("personalEvent", "earlier") },
+  ),
+  define(
+    // Seed 10020857. Device 0 has the "yes" of the first backup, not the one that
+    // device 1 typed after "no". The newer backup has "no" (D02, 3).
+    "random: yes, no and yes again, and two restores, the second from a newer backup",
+    script([MARK], 1, [
+      type(1, "no", 0),
+      sync(1),
+      { a: "backUpServer" },
+      type(1, "yes", 0),
+      { a: "restoreServer", back: 1 },
+      sync(1),
+      { a: "restoreServer", back: 0 },
+    ]),
+    { accepts: ["wrongOrder"], check: ends("classMark", "no", "exam") },
+  ),
+  define(
+    // Seed 10193686. Cleared is a value (D02): the first of two devices that join
+    // one after the other gives it, and the "yes" of the second only fills.
+    "joining: two devices join, the first to send cleared the exam",
+    script(
+      [MARK],
+      0,
+      [
+        add(1),
+        { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
+        add(0),
+        signIn(0),
+        signIn(1),
+        sync(1),
+        sync(0),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["overtaken"], check: holds("classMark", { exam: null }) },
+  ),
+  define(
+    // Seed 22538. The value given back has no time, so the edit wins over it.
+    "random: an old backup with an edit to send arrives once a device has given the later one back",
+    script([SUBJECT], 1, [
+      type(0, "from the backup"),
+      backUp,
+      type(0, "typed later"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      copy,
+      sync(2),
+      sync(0),
+      sync(1),
     ]),
     { accepts: ["restore"], check: ends("subject", "from the backup") },
   ),
@@ -2673,7 +2906,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a refused title is corrected after another device changed the color",
@@ -2932,7 +3165,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(1),
       restoreServer,
     ]),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a subject is added again on a damaged phone, and the copy of that phone had another edit",
@@ -3215,7 +3448,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       restoreServer,
     ]),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a restore takes a yes, and an earlier yes is all the others show",
@@ -3420,6 +3653,24 @@ const ADDED_AGAIN: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    // Seed 8752486. The new link travels with what the screen shows and with the
+    // time of the addition, and the clock of that phone was changed since (D02, 2).
+    "again: on two devices, and the first one hides it once its clock was changed",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      clock(0, -720),
+      edit(0, 1),
+      addAgain(1),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["clock", "secondLink"],
+      check: holds("calendar", { visible: false }),
+    },
   ),
   define(
     "again: a page without the calendar leaves the one whose link waits",
@@ -3857,7 +4108,7 @@ const COPIED_CALENDAR: readonly Case[] = [
     "two copies, compared with the account: both are renamed, the one that stays first",
     comparedCopies(rename("stays", "first name"), rename("again", "last name")),
     {
-      accepts: ["restoredItem"],
+      accepts: ["restoredCalendar"],
       check: holds("calendar", { name: "last name" }),
     },
   ),
@@ -3865,7 +4116,7 @@ const COPIED_CALENDAR: readonly Case[] = [
     "two copies, compared with the account: both are renamed, the one that stays last",
     comparedCopies(rename("again", "first name"), rename("stays", "last name")),
     {
-      accepts: ["restoredItem"],
+      accepts: ["restoredCalendar"],
       check: holds("calendar", { name: "last name" }),
     },
   ),

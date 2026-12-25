@@ -8,19 +8,34 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "agenda-section-list"
     timeout: 60000
+# A phone with no timetable shows the import prompt. On Android it takes the
+# place of the Add button until it is dismissed; on iOS, Add is in the header.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "calendar-import-prompt-dismiss"
+          timeout: 30000
+      - tapOn:
+          id: "calendar-import-prompt-dismiss"
 - tapOn: "Add an event"
 - extendedWaitUntil:
     visible:
       id: "personal-event-title-input"
     timeout: 60000
-- tapOn:
-    id: "personal-event-title-input"
-- inputText: "Maestro personal event"
+- runFlow:
+    label: "Type the event title"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-title-input"
+      TEXT: "Maestro personal event"
 - runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
-    visible: "Maestro personal event(,.*)?"
+    visible: "(Up next, )?Maestro personal event(,.*)?"
     timeout: 60000
-- tapOn: "Maestro personal event(,.*)?"
+- tapOn: "(Up next, )?Maestro personal event(,.*)?"
 - extendedWaitUntil:
     visible:
       id: "event-details-content"
@@ -32,9 +47,12 @@ appId: fr.samuelprak.timecalendar.dev
     direction: DOWN
     centerElement: true
     timeout: 30000
-- tapOn:
-    id: "personal-event-description-input"
-- inputText: "Edited and persisted"
+- runFlow:
+    label: "Type the event description"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-description-input"
+      TEXT: "Edited and persisted"
 - runFlow: helpers/save-personal-event.yaml
 - extendedWaitUntil:
     visible: "Edited and persisted"
@@ -43,9 +61,9 @@ appId: fr.samuelprak.timecalendar.dev
 # Reopen from the rendered Agenda after a cold start to prove SQLite persistence.
 - runFlow: helpers/open-calendar-agenda.yaml
 - extendedWaitUntil:
-    visible: "Maestro personal event(,.*)?"
+    visible: "(Up next, )?Maestro personal event(,.*)?"
     timeout: 60000
-- tapOn: "Maestro personal event(,.*)?"
+- tapOn: "(Up next, )?Maestro personal event(,.*)?"
 - extendedWaitUntil:
     visible: "Edited and persisted"
     timeout: 60000
@@ -78,6 +96,12 @@ appId: fr.samuelprak.timecalendar.dev
           text: "Delete Event"
           above:
             id: "personal-event-delete"
+# The form closes only once the delete is written. The next step stops the app,
+# so without this wait it can stop it before the write.
+- extendedWaitUntil:
+    notVisible:
+      id: "personal-event-form-layout-owner"
+    timeout: 30000
 
 # A positive screen anchor makes the final negative assertion non-vacuous.
 - runFlow: helpers/open-calendar-agenda.yaml
@@ -85,4 +109,4 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "agenda-section-list"
     timeout: 60000
-- assertNotVisible: "Maestro personal event(,.*)?"
+- assertNotVisible: "(Up next, )?Maestro personal event(,.*)?"

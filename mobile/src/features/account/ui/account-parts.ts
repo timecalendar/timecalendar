@@ -1,5 +1,6 @@
 import type { AccountPart } from "./account-part"
 import { accountDeletedPart } from "./parts/account-deleted"
+import { copySetAsidePart } from "./parts/copy-set-aside"
 import { deleteAccountPart } from "./parts/delete-account"
 import { identityPart } from "./parts/identity"
 import { joiningFailedPart, joiningPart } from "./parts/joining"
@@ -29,6 +30,7 @@ import { syncStoppedPart } from "./parts/sync-stopped"
 export const ACCOUNT_PARTS: readonly AccountPart[] = [
   accountDeletedPart,
   joiningFailedPart,
+  copySetAsidePart,
   signedOutPart,
   identityPart,
   joiningPart,

@@ -1806,7 +1806,7 @@ describe("CalendarScreen retained Agenda", () => {
 
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 1,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
     } finally {
@@ -1874,7 +1874,7 @@ describe("CalendarScreen retained Agenda", () => {
       await fireEvent.press(screen.getByTestId("calendar-today"))
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 0,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
       expect(screen.queryByTestId("calendar-today")).toBeNull()
@@ -2136,6 +2136,46 @@ describe("CalendarScreen floating import prompt", () => {
       await act(async () => {
         onlineManager.setOnline(true)
       })
+    }
+  })
+
+  it("follows the reduced motion setting for its animations", async () => {
+    const entering = () =>
+      screen.getByTestId("calendar-import-prompt").props.entering
+    let change: (enabled: boolean) => void = () => undefined
+    const listen = jest.mocked(AccessibilityInfo.addEventListener)
+    const original = listen.getMockImplementation()
+    listen.mockImplementation(((name: string, listener: typeof change) => {
+      if (name === "reduceMotionChanged") change = listener
+      return { remove: jest.fn() }
+    }) as never)
+    try {
+      mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+      const view = await render(<CalendarScreen />)
+      const showCard = async (enabled: boolean) => {
+        await act(async () => change(enabled))
+        mockUseUserCalendars.mockReturnValue([])
+        await view.rerender(<CalendarScreen />)
+        const animation = entering()
+        mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+        await view.rerender(<CalendarScreen />)
+        return animation
+      }
+      expect(await showCard(true)).toBeUndefined()
+      expect(await showCard(false)).toBeDefined()
+      expect(await showCard(true)).toBeUndefined()
+
+      // The exit also follows a change made while the card is on screen.
+      const exiting = () =>
+        screen.getByTestId("calendar-import-prompt").props.exiting
+      mockUseUserCalendars.mockReturnValue([])
+      await view.rerender(<CalendarScreen />)
+      await act(async () => change(false))
+      expect(exiting()).toBeDefined()
+      await act(async () => change(true))
+      expect(exiting()).toBeUndefined()
+    } finally {
+      if (original !== undefined) listen.mockImplementation(original)
     }
   })
 
