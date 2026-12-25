@@ -1,5 +1,14 @@
 import { Body, Controller, HttpStatus, Post, Req, Res } from "@nestjs/common"
-import { ApiOperation, ApiTags } from "@nestjs/swagger"
+import {
+  ApiBadRequestResponse,
+  ApiCreatedResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger"
+import {
+  CLIENT_HEADER,
+  parseClient,
+} from "config/observability/client-requests"
 import { Request, Response } from "express"
 import {
   sendSerializedCalendars,
@@ -10,6 +19,8 @@ import { SyncCalendarsDto } from "modules/calendar-sync/models/dto/sync-calendar
 import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-sync-all.service"
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
+import { CreateCalendarRepDto } from "modules/calendar-sync/models/dto/create-calendar-rep.dto"
+import { ImportFailureRep } from "modules/import-failure/import-failure.model"
 import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
@@ -22,8 +33,14 @@ export class CalendarSyncController {
 
   @Post()
   @ApiOperation({ summary: "Create a calendar" })
-  createCalendar(@Body() payload: CreateCalendarDto) {
-    return this.service.createCalendar(payload)
+  @ApiCreatedResponse({ type: CreateCalendarRepDto })
+  @ApiBadRequestResponse({
+    type: ImportFailureRep,
+    description: "The link gave no calendar. Nothing is saved.",
+  })
+  createCalendar(@Body() payload: CreateCalendarDto, @Req() request: Request) {
+    const { platform } = parseClient(request.get(CLIENT_HEADER))
+    return this.service.createCalendar(payload, platform)
   }
 
   @Post("sync")

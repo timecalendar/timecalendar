@@ -473,6 +473,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The link gave no calendar. Nothing is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportFailureRep"
+                }
+              }
+            }
           }
         },
         "summary": "Create a calendar",
@@ -2869,6 +2879,11 @@
             "type": "string",
             "maxLength": 100
           },
+          "firstFailure": {
+            "type": "string",
+            "description": "The reason of the first failure of this import, when an earlier try failed.\nOnly counted, to know which explanations help. Never refused: a later app\ncan know more reasons than this server.",
+            "maxLength": 64
+          },
           "customData": {
             "nullable": true,
             "default": null,
@@ -2894,6 +2909,108 @@
         },
         "required": [
           "token"
+        ]
+      },
+      "ImportFailureReason": {
+        "type": "string",
+        "enum": [
+          "ade_page_new",
+          "ade_page_old",
+          "celcat_page",
+          "hyperplanning_page",
+          "ypareo_page",
+          "login_page",
+          "login_code",
+          "empty",
+          "not_a_link",
+          "two_links",
+          "ade_link_too_early",
+          "cut_link",
+          "nothing_selected",
+          "document",
+          "guide_example",
+          "not_a_calendar",
+          "unknown_site",
+          "link_refused",
+          "no_classes",
+          "school_not_answering",
+          "school_closed",
+          "school_only",
+          "unknown"
+        ],
+        "description": "Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`."
+      },
+      "ImportFailure": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "description": "Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportFailureReason"
+              }
+            ]
+          },
+          "software": {
+            "nullable": true,
+            "enum": [
+              "ade_new",
+              "ade_old",
+              "celcat",
+              "hyperplanning",
+              "ypareo",
+              null
+            ],
+            "type": "string",
+            "description": "The software of the school, when the link tells it."
+          },
+          "linkPage": {
+            "type": "string",
+            "nullable": true,
+            "description": "The page of the school where the student finds the right link, when the pasted link tells it."
+          }
+        },
+        "required": [
+          "reason",
+          "software",
+          "linkPage"
+        ]
+      },
+      "ImportFailureRep": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "For developers. A list when the request itself is not valid."
+          },
+          "error": {
+            "type": "string"
+          },
+          "importFailure": {
+            "description": "Missing when the request itself is not valid.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportFailure"
+              }
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "message"
         ]
       },
       "SyncCalendarsDto": {

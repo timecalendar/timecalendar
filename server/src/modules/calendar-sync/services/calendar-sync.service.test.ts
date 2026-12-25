@@ -24,10 +24,7 @@ import { CalendarSyncService } from "modules/calendar-sync/services/calendar-syn
 import { CalendarSyncMetricsService } from "modules/calendar-sync/services/calendar-sync-metrics.service"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
 import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-failure"
-import {
-  CalendarFetchFailure,
-  NoCalendarEventsError,
-} from "modules/fetch/models/calendar-fetch-failure"
+import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
@@ -298,7 +295,13 @@ describe("CalendarSyncService", () => {
             customData: null,
           })
 
-          await expect(promise).rejects.toThrow(new NoCalendarEventsError())
+          await expect(promise).rejects.toMatchObject({
+            status: 400,
+            response: {
+              message: "No events found",
+              importFailure: { reason: "no_classes" },
+            },
+          })
         },
       )
     })

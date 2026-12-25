@@ -293,6 +293,10 @@ export interface CreateCalendarDto {
     'schoolId'?: string;
     'schoolName'?: string;
     'name'?: string;
+    /**
+     * The reason of the first failure of this import, when an earlier try failed. Only counted, to know which explanations help. Never refused: a later app can know more reasons than this server.
+     */
+    'firstFailure'?: string;
     'customData': object | null;
 }
 export interface CreateCalendarRepDto {
@@ -486,6 +490,79 @@ export interface GetSchoolGroupsIcalUrlDto {
 export interface GetSchoolGroupsIcalUrlRepDto {
     'url': string;
 }
+export interface ImportFailure {
+    /**
+     * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+     */
+    'reason': ImportFailureReason;
+    /**
+     * The software of the school, when the link tells it.
+     */
+    'software': ImportFailureSoftwareEnum | null;
+    /**
+     * The page of the school where the student finds the right link, when the pasted link tells it.
+     */
+    'linkPage': string | null;
+}
+
+export const ImportFailureSoftwareEnum = {
+    AdeNew: 'ade_new',
+    AdeOld: 'ade_old',
+    Celcat: 'celcat',
+    Hyperplanning: 'hyperplanning',
+    Ypareo: 'ypareo'
+} as const;
+
+export type ImportFailureSoftwareEnum = typeof ImportFailureSoftwareEnum[keyof typeof ImportFailureSoftwareEnum];
+
+/**
+ * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+ */
+
+export const ImportFailureReason = {
+    AdePageNew: 'ade_page_new',
+    AdePageOld: 'ade_page_old',
+    CelcatPage: 'celcat_page',
+    HyperplanningPage: 'hyperplanning_page',
+    YpareoPage: 'ypareo_page',
+    LoginPage: 'login_page',
+    LoginCode: 'login_code',
+    Empty: 'empty',
+    NotALink: 'not_a_link',
+    TwoLinks: 'two_links',
+    AdeLinkTooEarly: 'ade_link_too_early',
+    CutLink: 'cut_link',
+    NothingSelected: 'nothing_selected',
+    Document: 'document',
+    GuideExample: 'guide_example',
+    NotACalendar: 'not_a_calendar',
+    UnknownSite: 'unknown_site',
+    LinkRefused: 'link_refused',
+    NoClasses: 'no_classes',
+    SchoolNotAnswering: 'school_not_answering',
+    SchoolClosed: 'school_closed',
+    SchoolOnly: 'school_only',
+    Unknown: 'unknown'
+} as const;
+
+export type ImportFailureReason = typeof ImportFailureReason[keyof typeof ImportFailureReason];
+
+
+export interface ImportFailureRep {
+    'statusCode': number;
+    'message': ImportFailureRepMessage;
+    'error'?: string;
+    /**
+     * Missing when the request itself is not valid.
+     */
+    'importFailure'?: ImportFailure;
+}
+/**
+ * @type ImportFailureRepMessage
+ * For developers. A list when the request itself is not valid.
+ */
+export type ImportFailureRepMessage = Array<string> | string;
+
 export interface NewAccountsConfiguration {
     /**
      * False: existing accounts work, and nobody can start one.
