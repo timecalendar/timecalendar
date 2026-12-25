@@ -550,7 +550,7 @@ describe("a deletion", () => {
     const page = await openJoined("A", { keep })
     await page.note("Réseaux", "Of A")
     const answer = await page.account.session.deleteAccount()
-    expect(answer).toEqual({ apple: null })
+    expect(answer).toEqual({ apple: "skipped" })
     await page.client.accountDeleted()
     await page.account.session.end()
     expect(page.notes()).toEqual([])
@@ -571,7 +571,9 @@ describe("a deletion", () => {
         : null
     await page.client.syncNow()
     expect(page.status()).toBe("paused")
-    expect(await page.account.session.deleteAccount()).toEqual({ apple: null })
+    expect(await page.account.session.deleteAccount()).toEqual({
+      apple: "skipped",
+    })
   })
 
   it("says when nothing was deleted", async () => {

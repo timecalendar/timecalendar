@@ -151,7 +151,7 @@ const serverFns = {
         return { status: "changed" }
       world.model.deleteAccount(data.person)
       server.session = null
-      return { status: "deleted", apple: null }
+      return { status: "deleted", apple: "skipped" }
     }),
   wasAccountDeletedFn: ({ data }: Data<typeof ServerFns.wasAccountDeletedFn>) =>
     arrive("wasAccountDeleted", () => ({

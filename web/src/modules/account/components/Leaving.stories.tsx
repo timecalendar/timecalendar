@@ -213,6 +213,10 @@ export const SignOutUnfinished = gone({ isCleaned: false })
 export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
 export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
 
+/** The data is gone from the browser, but our server did not hear it. */
+export const SignOutNotHeard = gone({ isCleaned: false, isRemovedHere: true })
+export const SignOutNotHeardEnglishDark = inEnglishDark(SignOutNotHeard)
+
 /** Somebody else signed in from another tab: this one shows nothing more. */
 export const OtherAccount = gone({ because: "otherAccount" })
 export const OtherAccountEnglishDark = inEnglishDark(OtherAccount)
