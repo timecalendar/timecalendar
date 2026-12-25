@@ -1,9 +1,12 @@
 import {
   compareTimes,
+  parseCores,
   parsePeakMemory,
+  parseProcessorSeconds,
   parseProcessorTimes,
   type ProcessorTimes,
   waitForCalmDisk,
+  watchMachine,
 } from "./machine-watch"
 
 const STAT = `cpu  100 5 50 800 40 0 5 0 7 0
@@ -36,6 +39,49 @@ describe("the use of the machine", () => {
     expect(compareTimes(null, times)).toEqual(NOT_KNOWN)
     expect(compareTimes(times, null)).toEqual(NOT_KNOWN)
     expect(compareTimes(times, times)).toEqual(NOT_KNOWN)
+  })
+})
+
+describe("the processor seconds of a server", () => {
+  it("are those of its own work and of the system for it", () => {
+    const stat =
+      "42 (node (main) x) S 1 42 42 0 -1 4194560 9 0 0 0 250 75 8 8 20 0"
+    expect(parseProcessorSeconds(stat)).toBe(3.25)
+  })
+
+  it("are not known where the system does not say them", async () => {
+    expect(parseProcessorSeconds(null)).toBe("not known")
+    expect(parseProcessorSeconds("42 (node) S 1")).toBe("not known")
+    // One server that is gone, and the sum would be too small.
+    const { machine } = await watchMachine([process.pid, undefined], () =>
+      Promise.resolve(),
+    )
+    expect(machine.serversProcessorSeconds).toBe("not known")
+  })
+})
+
+describe("the cores of the machine", () => {
+  it("are fewer than its processors when each one counts as two", () => {
+    const text = `CPU(s):                  4
+On-line CPU(s) list:     0-3
+Model name:              Some processor
+  Thread(s) per core:    2
+  Core(s) per socket:    2`
+    expect(parseCores(text)).toEqual({
+      model: "Some processor",
+      cores: 2,
+      threadsPerCore: 2,
+    })
+  })
+
+  it("are not known where the system does not say them", () => {
+    const nothing = {
+      model: "not known",
+      cores: "not known",
+      threadsPerCore: "not known",
+    }
+    expect(parseCores(null)).toEqual(nothing)
+    expect(parseCores("CPU(s): 4")).toEqual(nothing)
   })
 })
 

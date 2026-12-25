@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { setTimeout as wait } from "node:timers/promises"
 
@@ -65,11 +66,78 @@ export const compareTimes = (
   return { diskWaitPercent: percent("disk"), idlePercent: percent("idle") }
 }
 
-/** Runs it, and says what the machine did meanwhile. */
-export const watchMachine = async <T>(run: () => Promise<T>) => {
-  const before = readProcessorTimes()
+/** In `/proc`, Linux counts a second as 100 on every machine. */
+const TICKS_A_SECOND = 100
+
+/** From `/proc/<process>/stat`: how long processors worked for it, since its start. */
+export const parseProcessorSeconds = (text: string | null): Known<number> => {
+  // The name of the program comes before, in brackets, and may hold anything.
+  const fields = text?.slice(text.lastIndexOf(")") + 2).split(" ") ?? []
+  const ticks = Number(fields[11]) + Number(fields[12])
+  return Number.isNaN(ticks) ? NOT_KNOWN : ticks / TICKS_A_SECOND
+}
+
+/** Of these processes together, or not known when one of them does not say it. */
+const sumProcessorSeconds = (pids: readonly (number | undefined)[]) =>
+  pids
+    .map((pid) =>
+      parseProcessorSeconds(pid === undefined ? null : readProc(`${pid}/stat`)),
+    )
+    .reduce<Known<number>>(
+      (sum, one) =>
+        sum === NOT_KNOWN || one === NOT_KNOWN ? NOT_KNOWN : sum + one,
+      0,
+    )
+
+/** Runs it, and says what the machine and these processes did meanwhile. */
+export const watchMachine = async <T>(
+  servers: readonly (number | undefined)[],
+  run: () => Promise<T>,
+) => {
+  const before = {
+    times: readProcessorTimes(),
+    own: sumProcessorSeconds(servers),
+  }
   const result = await run()
-  return { result, machine: compareTimes(before, readProcessorTimes()) }
+  const own = sumProcessorSeconds(servers)
+  const machine = {
+    ...compareTimes(before.times, readProcessorTimes()),
+    serversProcessorSeconds:
+      own === NOT_KNOWN || before.own === NOT_KNOWN
+        ? NOT_KNOWN
+        : Number((own - before.own).toFixed(2)),
+  }
+  return { result, machine }
+}
+
+/** From `lscpu`. A core that counts as two processors does not do the work of two. */
+export const parseCores = (text: string | null) => {
+  const read = (name: string) => {
+    const line = text?.split("\n").find((one) => one.trim().startsWith(name))
+    return line?.slice(line.indexOf(":") + 1).trim() || NOT_KNOWN
+  }
+  const processors = Number(read("CPU(s):"))
+  const threads = Number(read("Thread(s) per core:"))
+  const isKnown = processors > 0 && threads > 0
+  return {
+    model: read("Model name:"),
+    cores: isKnown ? processors / threads : NOT_KNOWN,
+    threadsPerCore: isKnown ? threads : NOT_KNOWN,
+  }
+}
+
+export const readCores = () => {
+  try {
+    return parseCores(
+      execFileSync("lscpu", {
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C" },
+        stdio: ["ignore", "pipe", "ignore"],
+      }),
+    )
+  } catch {
+    return parseCores(null)
+  }
 }
 
 /** From `/proc/<process>/status`: the most memory that it ever held. */

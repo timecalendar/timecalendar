@@ -9,6 +9,7 @@ import {
   parseClient,
 } from "config/observability/client-requests"
 import meter from "config/observability/meter"
+import { inSeconds } from "config/observability/in-seconds"
 import type {
   SyncAnswer,
   SyncRequest,
@@ -56,17 +57,10 @@ export const reportSync = () => {
     description: "Sync requests, by outcome, platform and version",
     unit: "{requests}",
   })
-  const duration = meter.createHistogram(ACCOUNT_METRICS.syncDuration, {
-    description: "Duration of the sync requests, by outcome",
-    unit: "s",
-    // The default ones are made for milliseconds. The alert on slow syncs reads the
-    // edge at 2 seconds, and the limits of the load those at 0.5 and 10.
-    advice: {
-      explicitBucketBoundaries: [
-        0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10,
-      ],
-    },
-  })
+  const duration = meter.createHistogram(
+    ACCOUNT_METRICS.syncDuration,
+    inSeconds("Duration of the sync requests, by outcome"),
+  )
   const boundedVersion = boundVersions()
 
   return (req: Request, res: Response, next: NextFunction) => {

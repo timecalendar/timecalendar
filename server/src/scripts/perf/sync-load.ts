@@ -34,6 +34,7 @@ import { Client } from "pg"
 import { assertLocalPerfDatabaseUrl } from "./db-fixture-seeder"
 import { startIcalFixtureServer } from "./ical-fixture-server"
 import {
+  readCores,
   readPeakMemoryMb,
   waitForCalmDisk,
   watchMachine,
@@ -369,10 +370,13 @@ const main = async () => {
 
     log("importing calendars alone...")
     const alone = { imports: [] as number[], refreshes: [] as number[] }
-    for (let n = -5; n < LEAST_IMPORTS; n++)
-      await watch(importCalendar(n + 5, n < 0 ? [] : alone.imports))
-    for (let n = 0; n < REFRESHES_IN_RETURN; n++)
-      await watch(refresh(alone.refreshes))
+    const pids = servers.map(({ pid }) => pid)
+    const { machine: aloneMachine } = await watchMachine(pids, async () => {
+      for (let n = -5; n < LEAST_IMPORTS; n++)
+        await watch(importCalendar(n + 5, n < 0 ? [] : alone.imports))
+      for (let n = 0; n < REFRESHES_IN_RETURN; n++)
+        await watch(refresh(alone.refreshes))
+    })
 
     // Signed before, or signing would be what is measured.
     const opening = Array.from(
@@ -413,7 +417,7 @@ const main = async () => {
     const {
       result: [seconds],
       machine: steadyMachine,
-    } = await watchMachine(() =>
+    } = await watchMachine(pids, () =>
       Promise.all([
         repeat(opening.length, SECONDS, async (n) => {
           const device = opening[n]
@@ -437,7 +441,7 @@ const main = async () => {
       over: number,
     ) => {
       const start = performance.now()
-      const { machine } = await watchMachine(() =>
+      const { machine } = await watchMachine(pids, () =>
         Promise.all([
           repeat(returning.length, over, (n) =>
             sync(returning[n], 3, into.syncs),
@@ -486,12 +490,14 @@ const main = async () => {
     const wrong = [...errors.values()].reduce((sum, one) => sum + one, 0)
     const report = {
       machine: `${cpus().length} CPUs, load ${startLoad.toFixed(1)} before, ${loadavg()[0].toFixed(1)} after`,
+      processor: readCores(),
       accounts: ACCOUNTS,
       servers: SERVERS,
       databaseConnections: `${databaseConnections} at most, all servers together`,
       calmDiskAfterSeconds,
-      peakMemoryMb: servers.map(({ pid }) => readPeakMemoryMb(pid)),
+      peakMemoryMb: pids.map(readPeakMemoryMb),
       alone: {
+        ...aloneMachine,
         imports: summarize(alone.imports),
         refreshes: summarize(alone.refreshes),
       },

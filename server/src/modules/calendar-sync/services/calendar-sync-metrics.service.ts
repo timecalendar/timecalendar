@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import meter from "config/observability/meter"
+import { inSeconds } from "config/observability/in-seconds"
 import {
   UpstreamDomain,
   WatchedUpstreamHost,
@@ -51,11 +52,11 @@ export class CalendarSyncMetricsService {
 
   private readonly batchDuration = meter.createHistogram(
     "calendar_sync_batch_duration_seconds",
-    { unit: "s", description: "Duration of a user calendar-sync batch" },
+    inSeconds("Duration of a user calendar-sync batch"),
   )
   private readonly phaseDuration = meter.createHistogram(
     "calendar_sync_phase_duration_seconds",
-    { unit: "s", description: "Duration of a bounded calendar-sync phase" },
+    inSeconds("Duration of a bounded calendar-sync phase"),
   )
   private readonly batchCalendarCount = meter.createHistogram(
     "calendar_sync_batch_calendars",

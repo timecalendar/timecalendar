@@ -492,8 +492,8 @@ It fails when a limit of `design.md` is not met, and the report lists them all. 
   after three minutes when something else keeps writing.
 - **The return over 5 seconds** is played five times. The limits count for all its requests together, and `each` shows
   the five.
-- **The machine:** the report gives the time that the processors waited for the disk, their idle time and the most
-  memory that each server held. Where the system does not say it, the report says "not known". Linux does.
+- **The machine:** the report gives the kind of processor, how long the processors waited for the disk, their idle
+  time, how long they worked for the servers, and the most memory that each server held. Where the system does not say it, the report says "not known". Linux does.
 - **`--return-without-imports`** tells what the imports cost the devices that come back. That run always fails: nobody
   measured these imports, so their limits are not met.
 
