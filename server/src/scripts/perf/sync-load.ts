@@ -288,7 +288,8 @@ const main = async () => {
       { stdio: "ignore" },
     )
     const drawn = new Set<number>()
-    while (drawn.size < SERVERS) drawn.add(20_000 + pick(20_000))
+    // Below the ports that the system gives to connections.
+    while (drawn.size < SERVERS) drawn.add(20_000 + pick(12_000))
     ports = [...drawn]
     for (const port of ports) {
       servers.push(
