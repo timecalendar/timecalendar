@@ -4,7 +4,6 @@ appId: fr.samuelprak.timecalendar.dev
 ---
 - launchApp:
     clearState: true
-    clearKeychain: true
 - extendedWaitUntil:
     visible:
       id: "onboarding-pager"

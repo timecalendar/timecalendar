@@ -3,8 +3,8 @@ name: CI mobile E2E
 # Native mobile end-to-end (Maestro on a real emulator/simulator). This is a
 # daily/manual health signal, not a pull-request gate. Every scheduled and
 # manual run resolves one immutable commit, builds the server image and runs
-# both platforms, and two phones on one account, against it; nothing is skipped, so a run's conclusion is the
-# lane's real state.
+# both platforms, and two Android phones on one account, against it; nothing is
+# skipped, so a run's conclusion is the lane's real state.
 #
 # This workflow is self-contained: it builds its own server image (cache-from
 # type=gha — a fast cache hit when ci-build-deploy already built it for this
@@ -382,7 +382,7 @@ jobs:
     # repo + downloaded pods, outside the repo tree) survives `prebuild --clean`
     # and shaves the pod-install step; DerivedData lives under the cleaned ios/
     # so it can't be cached across runs. pnpm is cached by setup-node.
-    timeout-minutes: 90
+    timeout-minutes: 75
     env:
       # Maestro boots its XCTest driver with `xcodebuild test-without-building`,
       # then polls the driver's local HTTP port until it's listening. On the
@@ -471,8 +471,6 @@ jobs:
           "$PGBIN/createdb" -p 37291 -U postgres timecalendar || true
           "$PGBIN/createdb" -p 37291 -U postgres timecalendar_test || true
           redis-server --port 37292 --daemonize yes
-          # psql, for ci/e2e-server.sh --accounts.
-          echo "$PGBIN" >> "$GITHUB_PATH"
 
       - name: Prebuild iOS (dev variant)
         working-directory: ./mobile
@@ -508,7 +506,6 @@ jobs:
             build
 
       - name: Boot a simulator and install the app
-        id: app
         working-directory: ./mobile/ios
         run: |
           echo "Xcode developer directory: $(xcode-select -p)"
@@ -574,16 +571,6 @@ jobs:
       # Assertion, application, and unknown failures remain terminal.
       - name: Run mobile E2E flows
         run: ./mobile/e2e/run_e2e.sh --native --startup-attempts 4
-
-      # After the three journeys, which run without accounts, and also when one of
-      # them failed. The simulator shares the localhost of the Mac.
-      - name: Start the login server
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: JAVA_HOME="${JAVA_HOME_21_arm64:?this macOS image has no Java 21}" ./ci/login-server-archive.sh "$RUNNER_TEMP/keycloak"
-
-      - name: Sign in and find my data
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: ./mobile/e2e/run_e2e.sh --native --accounts --startup-attempts 4
 
       - name: Upload Maestro debug output
         if: failure()

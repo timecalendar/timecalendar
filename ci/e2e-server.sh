@@ -23,16 +23,14 @@
 #                      server image from source unless E2E_SERVER_IMAGE is set
 #                      (CI points it at the prebuilt `build-server` artifact).
 #   --native           For Docker-less hosts (GitHub macOS runners), and for
-#                      accounts: the caller
-#                      provisions Postgres/Redis; this script seeds, mints the
-#                      key, boots the server from source as a backgrounded
-#                      pid-tracked process, and waits on /health. Only service
-#                      provisioning differs — seed/key/env/port/health are
-#                      single-sourced here.
+#                      accounts: the caller provisions Postgres/Redis; this
+#                      script seeds, mints the key, boots the server from source
+#                      as a backgrounded pid-tracked process, and waits on /health.
+#                      Only service provisioning differs — seed/key/env/port/health
+#                      are single-sourced here.
 #   --accounts         Native mode only: sign-in with the local login server, which
-#                      the caller starts (server/README.md, or
-#                      ci/login-server-archive.sh without Docker). The switches are
-#                      rows of the test database, which the next `up` empties.
+#                      the caller starts (server/README.md). The switches are rows
+#                      of the test database, which the next `up` empties.
 #
 # Env:
 #   E2E_SERVER_IMAGE   compose mode: prebuilt server image to use (skips build).

@@ -17,13 +17,10 @@
 # mobile/e2e/README.md.
 #
 # Usage:
-#   ./e2e/run_e2e.sh [--keep-up] [--native [--accounts]] [--startup-attempts N]
+#   ./e2e/run_e2e.sh [--keep-up] [--native] [--startup-attempts N]
 #     --keep-up   Leave the server stack running after the run, for debugging.
 #     --native    Pass through to the lifecycle (Docker-less hosts, e.g. macOS
 #                 CI): the caller provisions Postgres/Redis; see ci/e2e-server.sh.
-#     --accounts  The sign-in journey of .maestro/account, in place of the three
-#                 others, with accounts switched on. The caller starts the login
-#                 server; see ci/e2e-server.sh.
 #     --startup-attempts N
 #                 Retry a startup failure up to N total attempts per flow (1-4,
 #                 default 1). A later explicit app restart starts a new
@@ -38,16 +35,15 @@ set -euo pipefail
 # --- Arguments ---------------------------------------------------------------
 # NATIVE_FLAG is a plain string (not an array) so it is safe to expand unquoted
 # under `set -u` on macOS's bash 3.2, where an empty array `"${arr[@]}"` errors
-# with "unbound variable". No option in it holds a space.
+# with "unbound variable". It holds at most "--native" (no spaces), so unquoted
+# word-splitting yields 0 or 1 arg — the same idiom ci/e2e-server.sh uses.
 KEEP_UP=0
 NATIVE_FLAG=""
-ACCOUNTS=0
 STARTUP_ATTEMPTS=1
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --keep-up) KEEP_UP=1 ;;
     --native)  NATIVE_FLAG="--native" ;;
-    --accounts) ACCOUNTS=1 ;;
     --startup-attempts)
       [ "$#" -ge 2 ] || { echo "run_e2e.sh: --startup-attempts requires a value" >&2; exit 2; }
       STARTUP_ATTEMPTS="$2"
@@ -69,10 +65,6 @@ MOBILE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MOBILE_DIR/.." && pwd)"
 E2E_SERVER="${E2E_SERVER:-$REPO_ROOT/ci/e2e-server.sh}"
 MAESTRO_DIR="${MAESTRO_DIR:-$MOBILE_DIR/.maestro}"
-if [ "$ACCOUNTS" -eq 1 ]; then
-  NATIVE_FLAG="$NATIVE_FLAG --accounts"
-  MAESTRO_DIR="$MAESTRO_DIR/account"
-fi
 MAESTRO_LOG_ROOT="${MAESTRO_LOG_ROOT:-${HOME}/.maestro/tests/timecalendar-harness}"
 # Where Maestro writes its own debug output: one
 # <root>/<yyyy-MM-dd_HHmmss>/<flow>/commands.json per attempt that opened a

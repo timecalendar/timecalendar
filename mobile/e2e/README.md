@@ -99,8 +99,9 @@ After each edit the script reads the record of the event in the database of the 
 sync. The nightly job then plays `tools/two-phones`: phones without screens on the
 same server, for a restore of the database, a switch turned off and a deletion.
 
-GitHub's Macs are too small for two simulators. There `.maestro/account/sign-in.yaml`
-does the first scenario on one phone, emptied in between.
+Sign-in is played on Android only. GitHub's Macs are too small for two simulators and
+have no Docker for the login server. The commits of #918 hold an unfinished start of a
+sign-in journey on one iPhone simulator.
 
 To play it on a computer (Linux, 16 GB):
 
@@ -124,16 +125,16 @@ Sometimes Android describes the toolbar of the browser and nothing of the login 
 although the page is on the screen. Maestro then finds no field. The cause is unknown.
 Waiting 90 seconds did not help; a new browser did. So `helpers/log-in.yaml` closes the
 browser and opens the page again, at most twice, before anything is typed. It keeps a
-picture (`login-page-not-described.png`) and writes `REOPEN` in the job log.
+picture (`login-page-not-described.png`) and writes `REOPEN` in the job log. In run
+51765728847 this happened once, and one new browser was enough.
 
 A picture without the login page is another fault: look at the login server.
 
 ## Typed text
 
-Every journey types its texts through `helpers/type-text.yaml`, except in the login
-page: a password cannot be read back, and on iOS the fields have no identifier. It treats
-a symptom, not a cause. Twice, on a very slow iPhone simulator in CI, the field did not hold what
-Maestro typed:
+Every journey types its texts through `helpers/type-text.yaml`, except the password of
+the login page, which cannot be read back. It treats a symptom, not a cause. Twice, on
+a very slow iPhone simulator in CI, the field did not hold what Maestro typed:
 
 - run 51320296149 (2026-12-23): `E2E Programme` became `EProgramme`;
 - run 51583054242 (2026-12-24): `http://127.0.0.1:3005/__e2e/ical/import.ics`
@@ -175,7 +176,7 @@ Baseline CI stays the primary feedback loop:
 - Selector integrity has no static gate since `maestro-selectors.test.ts` was
   pruned (#571). When a `testID`, accessibility label or route a journey uses
   changes, grep `.maestro/` in the same PR; the daily native run is the proof.
-- `test_run_e2e.sh` proves the exact inventory (also of `.maestro/account`), lexical process-per-flow
+- `test_run_e2e.sh` proves the exact inventory, lexical process-per-flow
   execution, helper exclusion, terminal stop, teardown, `--keep-up`, and the
   mutation-backed retry-classifier branches without allocating a device.
 - `test_run_two_devices.sh` proves, with fake devices, the order of the steps, the
@@ -214,7 +215,6 @@ The native workflow runs daily on `main` and may be manually dispatched with an
 explicit ref or SHA. Every run resolves one immutable commit, builds the server
 image and runs both platforms against it; nothing is skipped. The Android app is built
 once, for the three journeys and for the two phones, which are two jobs: a fault in one
-does not hide the other. On iOS the sign-in journey runs after the three others, also
-when one of them failed. Android and iOS retain Maestro debug output and server logs on
+does not hide the other. Android and iOS retain Maestro debug output and server logs on
 failure. The job of the two phones always keeps its videos (`two-phones`). Native results are health
 evidence; ordinary pull requests rely on the static and lower-level gates above.

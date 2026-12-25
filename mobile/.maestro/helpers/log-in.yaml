@@ -1,5 +1,5 @@
 # From the account page: signs EMAIL in with a password, and ends when the login page
-# has gone.
+# has gone. For Android: on iOS the page of the login server has no identifiers.
 # The students and their password are the public ones of server/README.md.
 appId: fr.samuelprak.timecalendar.dev
 env:
@@ -7,85 +7,50 @@ env:
 ---
 - tapOn:
     id: "account-sign-in-email"
-- runFlow:
-    when:
-      platform: Android
+- extendedWaitUntil:
+    visible:
+      id: "username"
+    timeout: 60000
+    optional: true
+# Android sometimes describes the toolbar of the browser and nothing of the page,
+# although the page is on the screen. Waiting does not help, a new browser does.
+# Nothing was typed yet, so nothing is done twice. See "The login page" in
+# e2e/README.md.
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: "username"
     commands:
+      - takeScreenshot: login-page-not-described
+      - stopApp:
+          appId: com.android.chrome
+          label: "REOPEN: Android does not describe the login page"
+      - openLink: timecalendar-dev://account
+      - extendedWaitUntil:
+          visible:
+            id: "account-sign-in-email"
+          timeout: 60000
+      - tapOn:
+          id: "account-sign-in-email"
       - extendedWaitUntil:
           visible:
             id: "username"
           timeout: 60000
           optional: true
-      # Android sometimes describes the toolbar of the browser and nothing of the
-      # page, although the page is on the screen. Waiting does not help, a new
-      # browser does. Nothing was typed yet, so nothing is done twice. See
-      # "The login page" in e2e/README.md.
-      - repeat:
-          times: 2
-          while:
-            notVisible:
-              id: "username"
-          commands:
-            - takeScreenshot: login-page-not-described
-            - stopApp:
-                appId: com.android.chrome
-                label: "REOPEN: Android does not describe the login page"
-            - openLink: timecalendar-dev://account
-            - extendedWaitUntil:
-                visible:
-                  id: "account-sign-in-email"
-                timeout: 60000
-            - tapOn:
-                id: "account-sign-in-email"
-            - extendedWaitUntil:
-                visible:
-                  id: "username"
-                timeout: 60000
-                optional: true
-      - runFlow:
-          label: "Type the address"
-          file: type-text.yaml
-          env:
-            FIELD: "username"
-            TEXT: "${EMAIL}"
-      # A password shows as dots, so type-text.yaml cannot check it. A wrong one
-      # leaves the page open, and the last step fails.
-      - tapOn:
-          id: "password"
-      - inputText: "${PASSWORD}"
-      - pressKey: Enter
-      - extendedWaitUntil:
-          notVisible:
-            id: "password"
-          timeout: 60000
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      # "TimeCalendar wants to use localhost to sign in", a window of the system.
-      - extendedWaitUntil:
-          visible: "Continue"
-          timeout: 20000
-      - tapOn: "Continue"
-      - extendedWaitUntil:
-          visible: "Password"
-          timeout: 60000
-      # The page gives no identifiers here. A label puts the cursor in its field.
-      # At a second sign-in the browser still knows the student: the address is fixed.
-      - runFlow:
-          when:
-            notVisible: "${EMAIL}"
-          commands:
-            - tapOn: "Email"
-            - inputText: "${EMAIL}"
-            - assertVisible: "${EMAIL}"
-      - tapOn: "Password"
-      - inputText: "${PASSWORD}"
-      - pressKey: Enter
-      - extendedWaitUntil:
-          notVisible: "Password"
-          timeout: 60000
-      # iOS may offer to keep the password.
-      - tapOn:
-          text: "Not Now"
-          optional: true
+    label: "Type the address"
+    file: type-text.yaml
+    env:
+      FIELD: "username"
+      TEXT: "${EMAIL}"
+# A password shows as dots, so type-text.yaml cannot check it. A wrong one leaves the
+# page open, and the last step fails.
+- tapOn:
+    id: "password"
+- inputText: "${PASSWORD}"
+- pressKey: Enter
+- extendedWaitUntil:
+    notVisible:
+      id: "password"
+    timeout: 60000
