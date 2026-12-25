@@ -8,6 +8,7 @@ import { Account } from "modules/account/models/account.entity"
 import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import { SyncService } from "modules/sync/engine/sync.service"
 import { sizeOf } from "modules/sync/engine/sync-item"
+import { EDITED_ACCOUNT_BYTES } from "modules/sync/engine/sync-work"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
@@ -826,15 +827,77 @@ describe("the calendars of an account", () => {
       expect(await liveLinks()).toMatchObject([{ subscriptionId: "kept" }])
     })
 
+    it("joins one that stopped too, and brings it the calendar that works", async () => {
+      const old = await importFailed()
+      const other = await fail(await importNewLink())
+      await send([
+        calendarChange("one", "mine", old.token),
+        calendarChange("two", "kept", other.token),
+      ])
+      const { id, token } = await importNewLink()
+
+      const results = await resultsOf([replace("three", token)])
+      expect(results).toMatchObject([{ status: "merged", into: "kept" }])
+      expect(await liveLinks()).toMatchObject([
+        { subscriptionId: "kept", calendarId: id },
+      ])
+      // The other devices hear of it.
+      const { records } = await send([], alice, 2)
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          record: "kept",
+          calendar: expect.objectContaining({ id }),
+        }),
+      )
+    })
+
     it("changes nothing with a change that is refused", async () => {
       const old = await importFailed()
       await send([calendarChange("one", "mine", old.token)])
-      const { token } = await importNewLink()
+      const [first, second] = [
+        await importNewLink(),
+        await importNewLink({ url: `${URL}4` }),
+      ]
+      const name = "A longer name of the student"
+      await manager.update(
+        Account,
+        { id: alice.id },
+        { storedBytes: EDITED_ACCOUNT_BYTES },
+      )
 
-      expect(
-        await resultsOf([replace("two", token, { set: { color: "red" } })]),
-      ).toMatchObject([{ status: "refused" }])
-      expect(await liveLinks()).toMatchObject([{ calendarId: old.id }])
+      const results = await resultsOf([
+        replace("two", first.token, { set: { name } }),
+        // Nothing of the first one stays: this one still finds a stopped calendar.
+        replace("three", second.token),
+      ])
+      expect(results).toMatchObject([
+        refused("two", "account_full"),
+        { status: "ok" },
+      ])
+      expect(await liveLinks()).toMatchObject([{ calendarId: second.id }])
+    })
+
+    it("keeps the link that fits in the answer when the next one does not", async () => {
+      const old = await importFailed()
+      const { token } = await importNewLink()
+      const texts = (prefix: string, count: number) =>
+        Array.from({ length: count }, (_, index) =>
+          eventChange(`${prefix}-${index}`, `${prefix}-${index}`, {
+            description: "x".repeat(10_000),
+          }),
+        )
+      await send(texts("event", 95))
+      const { more, results } = await send([
+        calendarChange("one", "mine", old.token),
+        ...texts("big", 30),
+        replace("two", token),
+      ])
+      expect(more).toBe(true)
+      expect(results[0]).toMatchObject({ id: "one", status: "ok" })
+      expect(results.map(({ id }) => id)).not.toContain("two")
+      expect(await liveLinks()).toMatchObject([
+        { subscriptionId: "mine", calendarId: old.id },
+      ])
     })
   })
 
