@@ -163,9 +163,7 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
         : []
       // Before the edits that wait: alone, they would be `incomplete`.
       const repair = plan.makeRepair(item, "create", names, refused)
-      const edits = rows.map((row) =>
-        row === creation ? { ...row, action: "set" as const } : row,
-      )
+      const edits = creation ? plan.splitCreation(rows, creation) : rows
       plan.rows.set(key, [repair, ...edits])
       continue
     }

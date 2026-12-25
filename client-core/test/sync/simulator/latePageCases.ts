@@ -5,6 +5,7 @@ import {
   type Case,
   define,
   demand,
+  edit,
   EVENT,
   holds,
   restoreServer,
@@ -23,6 +24,8 @@ import type { End } from "./world"
 const loseCalendar: Action = { a: "loseCalendar", n: 0, several: true }
 const addAgain = (d: number): Action => ({ a: "addAgain", d, n: 0 })
 const removeData = (d: number): Action => ({ a: "signOut", mode: "remove", d })
+/** Of a calendar. */
+const VISIBLE = 1
 const PAGES = { devices: 2, page: 1 }
 
 const hasCalendars =
@@ -35,6 +38,12 @@ const hasCalendars =
       found,
     )
   }
+const nothingRefused = ({ devices }: End) => {
+  const refused = devices.flatMap(({ queue }) =>
+    queue.filter((row) => row.refused.length > 0),
+  )
+  demand(refused.length === 0, "nothing refused", refused)
+}
 
 export const LATE_PAGES: readonly Case[] = [
   define(
@@ -93,5 +102,67 @@ export const LATE_PAGES: readonly Case[] = [
       PAGES,
     ),
     { check: hasCalendars(2) },
+  ),
+]
+
+export const PARTS_OF_CREATIONS: readonly Case[] = [
+  define(
+    "added again: each value of the earlier creation is sent alone",
+    script(
+      [CALENDAR],
+      0,
+      [
+        backUpServer,
+        add(0, 0, 2),
+        { a: "clone", d: 0 },
+        sync(0),
+        type(0, "Name on 0"),
+        sync(0),
+        add(0, 0, 1),
+        sync(0),
+        removeData(0),
+        loseCalendar,
+        addAgain(2),
+        step(2),
+        step(2),
+        restoreServer,
+        step(2),
+        step(2),
+        // Its other values were typed with this one, and wait with it.
+        edit(2, VISIBLE),
+        sync(2),
+      ],
+      PAGES,
+    ),
+  ),
+  define(
+    "added again: a creation that wrote nothing sends nothing empty",
+    script(
+      [CALENDAR],
+      0,
+      [
+        backUpServer,
+        add(0),
+        sync(0),
+        sync(1),
+        loseCalendar,
+        sync(0),
+        sync(1),
+        addAgain(0),
+        edit(1, VISIBLE),
+        sync(1),
+        add(1, 0, 1),
+        sync(1),
+        step(0),
+        step(0),
+        restoreServer,
+        step(0),
+        step(0),
+        addAgain(0),
+        sync(0),
+      ],
+      PAGES,
+    ),
+    { check: nothingRefused },
   ),
 ]

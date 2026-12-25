@@ -1505,8 +1505,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
-        "...others.filter((row) => !isBehind(row)),",
+        "    isBehind(row) ? renew(row, newId()) : row,\n  )",
+        "    row,\n  ).filter((row) => !isBehind(row))",
       ],
     ],
   },
@@ -1517,8 +1517,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "(isBehind(row) ? renew(row, newId()) : row)),",
-        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+        "isBehind(row) ? renew(row, newId()) : row,",
+        'isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row,',
       ],
     ],
   },
@@ -1543,6 +1543,18 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/answer.ts`,
         'action === "create" && refused.length === 0',
         'action === "create" && refused.length === 0 && rows.some(isWaiting)',
+      ],
+    ],
+  },
+  {
+    name: "creationAsOneEdit",
+    what: "an earlier creation is sent again as one edit of several fields",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "creation ? plan.splitCreation(rows, creation) : rows",
+        'rows.map((row) => (row === creation ? { ...row, action: "set" as const } : row))',
       ],
     ],
   },

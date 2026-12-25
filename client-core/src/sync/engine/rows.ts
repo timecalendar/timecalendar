@@ -84,6 +84,23 @@ export const toEdits = (row: QueueRow): readonly QueueRow[] =>
   row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
 
 /**
+ * The rows of an item without this creation, which is over. A field typed again
+ * since has its own edit. The others get one each, with the time of the creation.
+ */
+export function splitCreation(
+  rows: readonly QueueRow[],
+  creation: QueueRow,
+  newId: () => string,
+): readonly QueueRow[] {
+  const others = rows.filter((row) => row !== creation)
+  const isEdited = new Set(others.flatMap(({ fields }) => fields))
+  const own = toEdits(creation).filter(
+    ({ fields: [field = ""] }) => !isEdited.has(field),
+  )
+  return [...own.map((row) => renew(row, newId())), ...others]
+}
+
+/**
  * The account refused a calendar that the server had lost, and has it by now:
  * another device added it again. The creation is over. What was refused only
  * because of it is sent, each value with its own time. Every other refusal
@@ -99,17 +116,11 @@ export function sendRefused(
       refused.some(({ reason }) => reason === "calendar_not_found"),
   )
   if (!creation) return null
-  const others = rows.filter((row) => row !== creation)
-  const isEdited = new Set(others.flatMap(({ fields }) => fields))
-  const own = toEdits(creation).filter(
-    ({ fields: [field = ""] }) => !isEdited.has(field),
-  )
   const isBehind = ({ refused }: QueueRow) =>
     refused.some(({ reason }) => reason === "incomplete")
-  return [
-    ...own.map((row) => renew(row, newId())),
-    ...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),
-  ]
+  return splitCreation(rows, creation, newId).map((row) =>
+    isBehind(row) ? renew(row, newId()) : row,
+  )
 }
 
 /** Equal values, whatever the order of the names in an object. */

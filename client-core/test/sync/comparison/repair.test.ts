@@ -519,10 +519,42 @@ describe("the rows of the queue", () => {
     )
     expect(after.queue).toMatchObject([
       { action: "create", fields: ["name", "visible"], at: null },
-      { id: "again", action: "set", fields: ["visible"], at: MONDAY },
+      {
+        action: "set",
+        fields: ["visible"],
+        at: MONDAY,
+        replaces: ["again"],
+      },
     ])
     expect(find(after.records, calendar)?.calendar).toEqual(INFO)
   })
+
+  it.each([
+    { wrote: ["visible", "color"], edits: [["visible"], ["color"]] },
+    // The server had later values for all of it: only the link was new.
+    { wrote: [], edits: [] },
+  ])(
+    "sends $wrote.length values of an earlier creation, each alone",
+    async ({ wrote, edits }) => {
+      const calendar = { kind: "calendar", record: CALENDAR }
+      const fields = { name: "Info", color: "#C2410C", visible: true }
+      const { after, sent } = await compareWith(
+        {
+          records: [item("calendar", CALENDAR, fields, { calendar: INFO })],
+          queue: [
+            row(calendar, "again", wrote, { action: "create", accepted: 60 }),
+          ],
+          memory: memory({ epoch: BEFORE, position: 55 }),
+        },
+        restored(50, []),
+      )
+      const [creation, ...others] = after.queue
+      expect(creation).toMatchObject({ action: "create", at: null })
+      expect(others.map((one) => one.fields)).toEqual(edits)
+      expect(others.every(({ action }) => action === "set")).toBe(true)
+      expect(find(sent.records, calendar)?.fields).toEqual(fields)
+    },
+  )
 
   it("keeps the calendar of a link accepted after the last page", async () => {
     // Same epoch: accepted at 60, while the download ends at 50.
