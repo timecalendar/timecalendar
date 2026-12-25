@@ -453,6 +453,24 @@ describe("the number of items", () => {
     expect(device.requests).toHaveLength(4)
   })
 
+  it("is read with what the student typed meanwhile, and the state says so", async () => {
+    const device = await createDevice(joined())
+    const { read } = device.storage
+    let isTyped = false
+    vi.spyOn(device.storage, "read").mockImplementation(async (wanted) => {
+      if (wanted === "all" && !isTyped) {
+        isTyped = true
+        await device.save([setTitle("Typed during the count")])
+      }
+      return read(wanted)
+    })
+    const client = device.openTab()
+    device.answer(page())
+    const { state } = await client.syncNow()
+    expect(isTyped).toBe(true)
+    expect(state).toMatchObject({ status: "waiting", waiting: 1 })
+  })
+
   it("brings back an item that the device lost", async () => {
     const device = await createDevice(joined({}, []))
     device.answer(
