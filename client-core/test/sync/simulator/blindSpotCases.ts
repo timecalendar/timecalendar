@@ -1816,6 +1816,27 @@ const NEVER_EDITED = [
   ),
 ]
 
+/** The edit itself came with its creation, in one request: nothing waits for it. */
+const SENT_AT_ONCE = [
+  spot(
+    "newId",
+    "blind spot: a copy sends a new item and its edit again, under other ids",
+    script(
+      [EVENT],
+      0,
+      [
+        add(1),
+        type(1, "yes", exam),
+        clone(1),
+        step(2),
+        type(2, "no", exam),
+        clock(2, 60),
+      ],
+      { devices: 2 },
+    ),
+  ),
+]
+
 /** The account had this value, and nobody typed it again: it wins by no clock. */
 const NOT_TYPED_AGAIN = [
   spot(
@@ -2030,6 +2051,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NOT_FORGOTTEN,
   ...NOT_FORGOTTEN_AGAIN,
   ...NEVER_EDITED,
+  ...SENT_AT_ONCE,
   ...NOT_TYPED_AGAIN,
   ...NO_TIME_TO_COMPARE,
   ...NOT_AS_FAR_AS_IT_WAS,

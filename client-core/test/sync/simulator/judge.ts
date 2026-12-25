@@ -1334,7 +1334,12 @@ export class Judge {
     for (const [index, { change, version }] of settled.entries()) {
       const { id, kind, record, link, at } = change
       const isRepair = at === null
-      const isCreation = link !== undefined || !live.has(`${kind}/${record}`)
+      // An edit that comes behind its creation in the same request is no creation.
+      const isFirstOfItem = !settled
+        .slice(0, index)
+        .some((one) => one.change.kind === kind && one.change.record === record)
+      const isCreation =
+        link !== undefined || (!live.has(`${kind}/${record}`) && isFirstOfItem)
       for (const one of this.toSent([change])) {
         const write = findOne(one)
         if (!write) continue
