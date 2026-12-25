@@ -92,8 +92,52 @@ describe("a page that merges a calendar", () => {
       [row(COPY, "repair", ["name", "color"], { at: null })],
     )
     expect(queue).toEqual([
-      row(KEPT, movedId("repair"), ["color"], { at: null, seen: 0 }),
+      row(KEPT, movedId("repair color"), ["color"], { at: null, seen: 0 }),
     ])
     expect(fields).toEqual({ name: "Kept", color: "#112233" })
+  })
+
+  it("says of a repair that it replaces nothing", () => {
+    const creation = { action: "create", accepted: 3 } as const
+    const { queue } = merge({ color: "#112233" }, {}, [
+      row(COPY, "creation", ["name"], creation),
+      row(COPY, "repair", ["color"], { at: null, replaces: ["former"] }),
+    ])
+    expect(queue).toEqual([
+      row(KEPT, movedId("repair"), ["color"], { at: null, seen: 0 }),
+    ])
+  })
+
+  it("names no edit that came after the one that moves", () => {
+    const { queue } = merge({ color: "#112233" }, { color: "red" }, [
+      row(KEPT, "there", ["color"], { refused, replaces: ["accepted"] }),
+      row(COPY, "here", ["color"], { at: EARLIER, replaces: ["former"] }),
+    ])
+    expect(queue).toEqual([
+      row(KEPT, movedId("here"), ["color"], {
+        at: EARLIER,
+        replaces: ["former"],
+      }),
+    ])
+  })
+
+  it("takes the field of an edit out of a waiting repair", () => {
+    const { queue } = merge({ name: "Copy" }, { name: "Kept" }, [
+      row(KEPT, "repair", ["name", "color"], { at: null }),
+      row(KEPT, "alone", ["name"], { at: null }),
+      row(COPY, "here", ["name"]),
+    ])
+    expect(queue).toEqual([
+      row(KEPT, "repair", ["color"], { at: null }),
+      row(KEPT, movedId("here"), ["name"]),
+    ])
+  })
+
+  it("fills with a repair no field that an edit waits for", () => {
+    const edit = row(KEPT, "there", ["color"], { accepted: 3 })
+    const repair = row(COPY, "repair", ["color"], { at: null })
+    expect(merge({ color: "#112233" }, {}, [edit, repair]).queue).toEqual([
+      edit,
+    ])
   })
 })

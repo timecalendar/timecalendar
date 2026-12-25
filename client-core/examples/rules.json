@@ -884,5 +884,52 @@
       },
       "examRule": "auto"
     }
+  ],
+  "storedTexts": [
+    {
+      "value": "INF 3042",
+      "stored": "INF 3042",
+      "length": 8
+    },
+    {
+      "value": "a\u0000b",
+      "stored": "ab",
+      "length": 2
+    },
+    {
+      "value": "a\ud83d",
+      "stored": "a",
+      "length": 1
+    },
+    {
+      "value": "\udc4db",
+      "stored": "b",
+      "length": 1
+    },
+    {
+      "value": "\ud83d\udc68\u200d\ud83d\udcbb",
+      "stored": "\ud83d\udc68\u200d\ud83d\udcbb",
+      "length": 3
+    },
+    {
+      "value": "e\u0301",
+      "stored": "é",
+      "length": 1
+    },
+    {
+      "value": "\u0344",
+      "stored": "\u0308\u0301",
+      "length": 2
+    },
+    {
+      "value": "\u212b",
+      "stored": "Å",
+      "length": 1
+    },
+    {
+      "value": "",
+      "stored": "",
+      "length": 0
+    }
   ]
 }

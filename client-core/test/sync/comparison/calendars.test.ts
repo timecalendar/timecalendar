@@ -326,7 +326,7 @@ describe("a calendar that the account merged", () => {
     const repair = { at: null, fields: ["name", "visible"], replaces: [] }
     const { after, sent } = await renameBoth(repair)
     expect(after.queue).toEqual([
-      row(second, "before", ["name", "visible"], { at: null }),
+      row(second, "before", ["visible"], { at: null }),
       row(second, after.queue[1]?.id ?? "", ["name"], {
         at: LATER,
         replaces: ["creation", "former"],

@@ -228,10 +228,12 @@ and what to ask. It has two ways, chosen from what the device remembers:
 | An edit of a calendar that was merged      | New id, its own time                  | As above. `replaces` also names the finished creation       |
 
 A calendar that was merged follows one rule, in a page and in a full download
-(`isLastEdit` and `moveRow` of `engine/calendars.ts`): the later of two edits stays,
-but one that the account refuses, or a name too long for it, never takes the place of
-a valid one. An edit that was refused only with its lost calendar is sent again. A
-value that is only sent again fills what is missing, and replaces nothing.
+(`moveEdits` of `engine/calendars.ts`): a repair only fills, and a typed edit carries
+only what it replaced. The later of two edits stays, but one that the account refuses,
+or a name too long for it, never takes the place of a valid one. The edit that stays
+names the earlier ones, never a later one, and takes its field out of a waiting repair.
+An edit that was refused only with its lost calendar is sent again. A value that is only
+sent again goes where there is no value and no edit, and says that it replaces nothing.
 
 The result is the difference between what the device holds and what it must hold, so
 a second comparison has nothing to do. To the operations that the contract names, it

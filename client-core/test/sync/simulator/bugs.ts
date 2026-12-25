@@ -514,7 +514,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        'getDerivedId("moved", row.id, into)',
+        'getDerivedId("moved", change, into)',
         "crypto.randomUUID()",
       ],
     ],
@@ -604,8 +604,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (isUnknown && draft.record(ref))",
-        "if (isUnknown && draft.queue.length < 0)",
+        "if (!isUnknown || !draft.record(ref)) return",
+        "return",
       ],
     ],
   },
@@ -942,7 +942,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "an edit sent again after a merge does not name the creation",
     research: [],
     patches: [
-      [`${ENGINE}/calendars.ts`, "...finished.map(({ id }) => [id]),", ""],
+      [`${ENGINE}/calendars.ts`, "...from.finished.map(({ id }) => [id]),", ""],
     ],
   },
   {
@@ -952,8 +952,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (fields.length === 0) continue",
-        "continue",
+        "      if (value === undefined) continue\n",
+        "      continue\n",
       ],
     ],
   },
@@ -1003,7 +1003,11 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a value that is only sent again replaces one of the calendar that stays",
     research: [],
     patches: [
-      [`${ENGINE}/calendars.ts`, "edit.row.at !== null &&", ""],
+      [
+        `${ENGINE}/calendars.ts`,
+        "  if (edit.row.at === null) return present === undefined && others.length === 0\n",
+        "",
+      ],
       [`${ENGINE}/calendars.ts`, "row.at === null ? 0 : row.seen", "row.seen"],
     ],
   },
@@ -1014,8 +1018,61 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "Array.from(value).length > ACCOUNT_LIMITS.texts.calendar.name",
+        "getStoredLength(value) > ACCOUNT_LIMITS.texts.calendar.name",
         "false",
+      ],
+    ],
+  },
+  {
+    name: "mergedChain",
+    what: "a repair replaces an edit that waits on the calendar that stays",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "return present === undefined && others.length === 0",
+        "return present === undefined || others.length > 0",
+      ],
+      [
+        `${ENGINE}/calendars.ts`,
+        "    if (!kept.rows.some(({ fields }) => fields.includes(name)))\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "mergedLater",
+    what: "after a merge, an earlier edit says that it replaced what came after it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "          isOnlyHere(one) &&\n          timeOf(one) <= timeOf(row),",
+        "          isOnlyHere(one),",
+      ],
+    ],
+  },
+  {
+    name: "mergedRawLength",
+    what: "a long name is counted as it was typed, not as the account stores it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "getStoredLength(value) >",
+        "Array.from(value).length >",
+      ],
+    ],
+  },
+  {
+    name: "mergedOverRepair",
+    what: "after a merge, a repair sends the edit that took its field, as if it came last",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        'if (row.action !== "set" ||',
+        'if (row.at === null || row.action !== "set" ||',
       ],
     ],
   },
@@ -2112,8 +2169,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/calendars.ts`,
-        "waiting.every((one) => timeOf(one) < timeOf(row)),",
-        "waiting.length === 0,",
+        'row.action === "set" &&\n',
+        'row.action === "set" && plan.rowsOf(key).length === 0 &&\n',
       ],
     ],
   },

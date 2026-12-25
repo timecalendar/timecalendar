@@ -326,6 +326,7 @@ describe("a refused calendar that the account has later", () => {
   const missing = [{ field: null, reason: "calendar_not_found" }] as const
   const behind = [{ field: null, reason: "incomplete" }] as const
   const wrong = [{ field: "color", reason: "invalid" }] as const
+  const tooLong = [{ field: "name", reason: "too_long" }] as const
   const rows = [
     row({
       ...CALENDAR,
@@ -380,6 +381,54 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  it("sends them to the calendar that stays, when the account has another copy", async () => {
+    const color = { ...CALENDAR, fields: ["color"], at: typedAt }
+    const device = await createDevice(
+      joined(
+        {},
+        [here],
+        [
+          ...rows.slice(0, 1),
+          row({ ...color, id: "color", refused: behind }),
+          row({ ...color, id: "name", fields: ["name"], refused: tooLong }),
+        ],
+      ),
+    )
+    const kept = { ...there, record: "kept" }
+    device.answer(
+      page({
+        records: [
+          { ...CALENDAR, version: 42, deleted: true, mergedInto: "kept" },
+          live(kept, 41),
+        ],
+        position: 42,
+        count: null,
+      }),
+      ({ changes }) =>
+        ok(
+          page({
+            results: changes.map(({ id }) => ({
+              id,
+              status: "ok",
+              version: 43,
+            })),
+            records: [
+              live({ ...kept, fields: { ...kept.fields, color: "red" } }, 43),
+            ],
+            position: 43,
+          }),
+        ),
+    )
+    await device.client.syncNow()
+    expect(device.requests).toHaveLength(2)
+    expect(device.requests[1]?.changes).toMatchObject([
+      { record: "kept", at: typedAt, set: { color: "red" } },
+    ])
+    expect((await device.read()).queue).toMatchObject([
+      { record: "kept", fields: ["name"], refused: tooLong },
+    ])
+  })
+
   it("does not hold the student who signs out", async () => {
     const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
     device.answer(heard, accept)
@@ -391,7 +440,6 @@ describe("a refused calendar that the account has later", () => {
   })
 
   it("stays refused when the account refuses the name for itself", async () => {
-    const tooLong = [{ field: "name", reason: "too_long" }] as const
     const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
     device.answer(
       heard,
