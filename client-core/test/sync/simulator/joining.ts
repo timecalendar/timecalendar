@@ -383,6 +383,10 @@ export function checkOffers(
         restored: `${kind}/${getRestoredId({ kind, record })}`,
         text: encode(fields),
         movedText: encode(getMovedFields({ kind, record, fields })),
+        // A task that was brought back is in the event that came back with it.
+        ownText: encode(
+          Object.entries(fields).filter(([name]) => name !== "owner"),
+        ),
         closed: offer.closed,
         // Brought back: the student sees it in no list.
         isHidden: offer.restored,
@@ -455,7 +459,17 @@ export function checkOffers(
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
-    if (!found.some(isSameLine)) fail(`${key} is no longer offered`)
+    // Its text was on the screen under this id. The account deleted that item, so
+    // the student sees the text in the line of it (D02).
+    const isLineOfShown = (one: (typeof now)[number]) =>
+      was.isHidden &&
+      before.dump.has(restored) &&
+      one.key === restored &&
+      one.ownText === was.ownText &&
+      !one.closed &&
+      !one.isHidden
+    if (!found.some(isSameLine) && !now.some(isLineOfShown))
+      fail(`${key} is no longer offered`)
   }
   // Another device brought all of it back: the line closes by itself (D02).
   const isBack = (offer: OfferedText) =>

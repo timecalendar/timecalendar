@@ -20,13 +20,19 @@ import {
 } from "./cases"
 import { typeTask } from "./lineCases"
 import { hasNoLine } from "./lineEndCases"
-import type { Action } from "./script"
+import type { Action, Script } from "./script"
 
 // The account answers a change with one page, and what it did with it comes with a
 // later one. Between the two, this device shows a text that the account may not
 // have: another device brought the item back first, and its text stays (D02).
 
 const PAGES = { page: 1 }
+/**
+ * The real server never makes this gap when the text of another device stays: it
+ * answers the change with the page that has its record. `design.md` would allow a
+ * server that does. See `isSpread`.
+ */
+const SPREAD = { ...PAGES, isSpread: true }
 
 /** Device 0 has an answer about the event, and its page has not come. */
 const isBetweenPages = (...typed: readonly Action[]): readonly Action[] => [
@@ -60,7 +66,10 @@ const TYPED_ON_1 = {
   value: "typed on device 1",
 } as const
 /** Device 1 brought it back first, and deletes it without having seen "v2". */
-const isDeletedThere = (...between: readonly Action[]) =>
+const isDeletedThere = (
+  pages: Partial<Script>,
+  ...between: readonly Action[]
+) =>
   script(
     [EVENT],
     0,
@@ -72,7 +81,7 @@ const isDeletedThere = (...between: readonly Action[]) =>
       ...(between.some(({ a }) => a === "signOut") ? [signIn(0)] : []),
       sync(0),
     ],
-    PAGES,
+    pages,
   )
 
 /** The account takes "v2" and refuses the note, which is too long. */
@@ -130,7 +139,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: lines(0, "v2") },
   ),
@@ -172,17 +181,27 @@ export const BETWEEN_PAGES: readonly Case[] = [
   ),
   define(
     "between two pages: another device deletes the item, and never saw this text",
-    isDeletedThere(),
-    { check: lines(0, "typed on device 1", "v2") },
+    isDeletedThere(SPREAD),
+    {
+      // In pages of one, the account has not answered about "v2" yet.
+      onServer: isDeletedThere({ page: 2 }),
+      check: lines(0, "typed on device 1", "v2"),
+    },
   ),
   define(
     "between two pages: another device reads the item, and deletes it",
-    isDeletedThere(sync(1)),
+    isDeletedThere(SPREAD, sync(1)),
     { check: lines(0, "v2") },
   ),
   define(
     "between two pages: the student is away while another device deletes the item",
-    isDeletedThere(signOut(0), sync(1)),
+    isDeletedThere(SPREAD, signOut(0), sync(1)),
+    { check: lines(0, "v2") },
+  ),
+  define(
+    // The text is offered under the id that it had on the screen.
+    "between two pages: no answer yet, and the item is deleted while the student is away",
+    isDeletedThere(PAGES, signOut(0), sync(1)),
     { check: lines(0, "v2") },
   ),
   define(
@@ -221,7 +240,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
       [EVENT],
       0,
       [...isBetweenPages(), { a: "signOut", d: 0, mode: "remove" }],
-      PAGES,
+      SPREAD,
     ),
   ),
   define(
@@ -230,7 +249,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
       [EVENT],
       0,
       [...isBetweenPages(), signOut(0), signIn(0), sync(0)],
-      PAGES,
+      SPREAD,
     ),
     { check: offers(0, "personalEvent", 0, "v2") },
   ),
@@ -241,7 +260,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
       [EVENT],
       0,
       [...isBetweenPages(TYPED_ON_1), remove(0, 0, 1), sync(0), sync(1)],
-      PAGES,
+      SPREAD,
     ),
   ),
 ]

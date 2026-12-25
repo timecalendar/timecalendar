@@ -120,6 +120,28 @@ it("refuses it when the item was gone before it could meet that event", () => {
   )
 })
 
+it("finds a hidden text in the line of the item that was on the screen", () => {
+  const line = { ...LINE, record: BACK.record, closed: false, restored: false }
+  const before = toDump(BACK)
+  const endWith = (after: OfferedText, dump = before) =>
+    endLine({ before: dump }, undefined, { offers: [after] })
+  expect(endWith(line)).not.toThrow()
+  // Another text, a line in no open list, or a text that was not on the screen.
+  const another = { ...line, fields: { title: "Dentist" } }
+  for (const after of [
+    another,
+    { ...line, closed: true },
+    { ...line, closed: true, restored: true },
+  ])
+    expect(endWith(after)).toThrow("is no longer offered")
+  expect(endWith(line, toDump())).toThrow("is no longer offered")
+  // The student had a line on this list, and it is not there any more.
+  const open = { ...LINE, closed: false, restored: false }
+  expect(
+    endLine({ before }, undefined, { line: open, offers: [line] }),
+  ).toThrow("is no longer offered")
+})
+
 const MOVED = { ...LINE, record: getEarlierId(LINE), restored: false }
 
 it("finds a line that moved, when it has the same text", () => {
