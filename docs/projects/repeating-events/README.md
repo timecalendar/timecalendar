@@ -2,7 +2,7 @@
 kind: project
 id: repeating-events
 profile: full
-status: shaping
+status: implementable
 decision: go
 autonomy: end
 ---
@@ -18,16 +18,15 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
-- Roadmap: approved by the advisor in the round below. It is marked ready when the details page of Android is at least level with Google Calendar in
-  the blind comparison, and its recording exists. The Android pictures join [mockups/](mockups/) then
-- Readiness: `not-implementable` until then. T02 depends on no screen, and starts first
+- Roadmap: `approved`
+- Readiness: `implementable`. One screen does not pass its comparison yet, the details on Android. [P03](product.md#p03-it-feels-like-the-phone-it-runs-on) says what follows
 
 ## Delivery
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
-- Phase: the plan is being published
-- Open pull requests: none
-- Next: T02, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- Phase: delivery. The plan is on `main` since #886
+- Being built: T02
+- Next: T02 merged, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 
@@ -71,4 +70,12 @@ every date, on the phone and on the website. Today they type it again every week
 - Product, amendment (two choices named, the order of the cuts): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `d3cd0ac476e9`
 - `screens.md`, `design-system.md`, the roadmap, the epic and the tickets: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
-  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; condition: the details page of Android and its recording, as above
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; condition: the details page of Android and its recording
+- Design, amendment (a field never changes, what an undo on 4.0.0 gives back): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `9ec9161d588a`
+- Product, amendment (what the Android references are, the last round on the details): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `186bce083f2c`
+- Product, amendment (the details on Android after the fourth round): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `57cd58b77617`
+- Ready: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; the plan is ready once the fourth round is judged, whatever its result, and the recording exists. Both are done

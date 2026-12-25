@@ -31,6 +31,9 @@ The tiles, Home and the tasks wait for the pull requests of Cloud sync named in 
 - No screen keeps its own copy of a part of the table.
 - Each pair of text and ground has a contrast of at least 4.5 to 1, in both themes.
 
+- On the details on Android, what two judges or more asked for: the tasks stand apart from the facts above them, a task that is done has a filled circle, its circles and "Ajouter une
+  tâche" have one color, and the rows follow one rhythm, with the rule a little further from the time than on the images.
+
 ## Acceptance and verification
 
 - Pictures before and after of each screen of the last column of the table, in both themes, on iPhone and Android, in the pull request.

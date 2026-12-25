@@ -1,6 +1,6 @@
 ---
 kind: roadmap
-status: draft
+status: approved
 ---
 
 # Roadmap
@@ -48,7 +48,7 @@ on `main`. Its tickets are named here in words, with their numbers there.
 | T01, first part | T02, #871, #873, #883, #884. From the thread of the engine and the server: its check of the joining, `JoiningSheet.notKept`, the last review of the sync and its repairs. That thread reads the text of our pull request first. #877 goes first when it is ready for review, not while it is a draft |
 | T01, second part | Its first part, and #875 |
 | T03 | T01 |
-| T04, then T05 at once | #875, #877, #878, #879, #884, and the tiles and details of T12 |
+| T04, then T05 at once | The pull request of the phone that lets an undo give back unknown fields (`feat/mobile-undo-gives-back`), #875, #877, #878, #879, #884, and the tiles and details of T12 |
 | T07, T08 | #883 and T11 |
 | T10 | First pull request: T01 and #877. Second: T04 and T07 |
 | T06, T09 | Last, after T10 |
@@ -77,6 +77,7 @@ Three agents at most: one on what is shared, then one on the phone and one on th
 - [ ] The two switches exist in each environment of the server, both off, and the lowest version of the phone is written before its switch opens.
 - [ ] The owner opens the value of the phone in the switch, with its lowest version, when the QA of the epic is green and the server and website of that commit are in
   production. The review notes of that version name "Répéter".
+- [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
 - [ ] At the end of the first October after the release, read the messages of September and October

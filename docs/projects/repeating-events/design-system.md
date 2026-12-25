@@ -47,7 +47,7 @@ These changes correct faults that the new screens make visible. They reach every
 | Place in a tile | Both | Up to three lines in a tall tile. A word is never cut, and a long name breaks after its hyphen | Day and week, classes too |
 | Arrows at the left of the days | Both | Not drawn, because nobody could press them. The screen readers keep their control | Day and week |
 | Tasks of an event | Both | The word is "tâche". With no task, one action, "Ajouter une tâche", with a readable plus in the dark theme | The details of every class and event |
-| Details of a class and of an event | Android | One plain page: the title with its color, then one line per fact with its icon, without cards. The same for the loading and "not found" states | The details of every class |
+| Details of a class and of an event | Android | One plain page: the title with its color, the date, the time and the rule together, then one line per fact with its icon, without cards. The same for the loading and "not found" states | The details of every class |
 | Dialogs with one choice | Android | A tint behind the picked row, the circle on the first line of its answer | Appearance, notifications, reminders |
 | Date and time fields | Android | 40 dp high | Every form with a date |
 | Letter spacing and weight of the labels | Android | Those of Material 3 | Every text, slightly |
