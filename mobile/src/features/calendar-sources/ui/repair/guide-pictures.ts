@@ -7,6 +7,8 @@ import adeGenerateDark from "@timecalendar/client-core/pictures/ade-generate-dar
 import adeGenerate from "@timecalendar/client-core/pictures/ade-generate.png"
 import adeShareDark from "@timecalendar/client-core/pictures/ade-share-dark.png"
 import adeShare from "@timecalendar/client-core/pictures/ade-share.png"
+import celcatListStepsDark from "@timecalendar/client-core/pictures/celcat-list-dark.png"
+import celcatListSteps from "@timecalendar/client-core/pictures/celcat-list.png"
 import celcatMailDark from "@timecalendar/client-core/pictures/celcat-mail-dark.png"
 import celcatMail from "@timecalendar/client-core/pictures/celcat-mail.png"
 import hyperplanningDark from "@timecalendar/client-core/pictures/hyperplanning-dark.png"
@@ -36,6 +38,7 @@ export const GUIDE_PICTURES: Readonly<
   "ade-export": { light: adeExport, dark: adeExportDark },
   "ade-generate": { light: adeGenerate, dark: adeGenerateDark },
   "ade-share": { light: adeShare, dark: adeShareDark },
+  "celcat-list": { light: celcatListSteps, dark: celcatListStepsDark },
   "celcat-mail": { light: celcatMail, dark: celcatMailDark },
   hyperplanning: { light: hyperplanning, dark: hyperplanningDark },
   other: { light: other, dark: otherDark },

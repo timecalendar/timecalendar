@@ -50,6 +50,7 @@ const OTHER_THINGS: readonly ImportFailureReason[] = [
 ]
 
 const ADE_GUIDES = ["ade_share", "ade_export"] as const
+const CELCAT_GUIDES = ["celcat_mail", "celcat_list"] as const
 
 const GUIDES_OF_SOFTWARE: Readonly<Record<string, readonly LinkGuide[]>> = {
   ade: ADE_GUIDES,
@@ -66,9 +67,9 @@ const GUIDES_OF_ASSISTANT: Readonly<Record<string, readonly LinkGuide[]>> = {
   "ade-share": ["ade_share"],
   "ade-export": ["ade_export"],
   hplanning: ["hyperplanning"],
-  celcat: ["celcat_mail"],
+  celcat: CELCAT_GUIDES,
   "celcat-mail": ["celcat_mail"],
-  "celcat-list": ["celcat_mail"],
+  "celcat-list": ["celcat_list"],
 }
 
 /** The guides for a school, before anything failed. */
@@ -78,6 +79,19 @@ export function guidesOfSchool(assistant: string | null = null): {
 } {
   const guides = GUIDES_OF_ASSISTANT[assistant ?? ""]
   return { guides: guides ?? LINK_GUIDES, isKnown: guides !== undefined }
+}
+
+/**
+ * What was pasted says more than the picked school. But a link can tell only
+ * "ADE" when the student already said which screen of ADE is theirs.
+ */
+function guidesFor(software: string | null, assistant: string | null) {
+  const { guides, isKnown } = guidesOfSchool(assistant)
+  const found = GUIDES_OF_SOFTWARE[software ?? ""]
+  if (!found) return guides
+  return isKnown && guides.every((guide) => found.includes(guide))
+    ? guides
+    : found
 }
 
 function wordsFor(reason: ImportFailureReason): RecoveryWords {
@@ -112,8 +126,7 @@ export function planRecovery(
     words,
     next: "new_link",
     isAnotherThing,
-    guides:
-      GUIDES_OF_SOFTWARE[software ?? ""] ?? guidesOfSchool(assistant).guides,
+    guides: guidesFor(software, assistant),
     linkPage,
   }
 }

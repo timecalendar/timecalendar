@@ -45,7 +45,7 @@ describe("import guides", () => {
     renderPage()
     await userEvent.click(await screen.findByRole("tab", { name: "Celcat" }))
     await userEvent.click(
-      screen.getByRole("button", { name: /Recherche à gauche/ }),
+      screen.getByRole("button", { name: /recherche à gauche/ }),
     )
     expect(
       screen.getByRole("heading", { name: "Copiez le lien reçu par e-mail" }),

@@ -1,4 +1,7 @@
-import { guideVariants } from "@timecalendar/client-core/import-recovery"
+import {
+  GUIDE_SCREENS,
+  guideVariants,
+} from "@timecalendar/client-core/import-recovery"
 import { ScrollView, StyleSheet } from "react-native"
 
 import { RootPage } from "@/design"
@@ -23,10 +26,10 @@ export function GuideScreenChoice({
       {({ laneStyle }) => (
         <ScrollView contentContainerStyle={[laneStyle, styles.content]}>
           <GuideChooser
-            choices={guideVariants(providerSlug).map(({ slug, screen }) => ({
+            choices={guideVariants(providerSlug).map(({ slug, guide }) => ({
               name: slug,
-              words: texts.variants[slug],
-              screen,
+              words: texts.guides[guide].screen,
+              screen: GUIDE_SCREENS[guide].screen,
             }))}
             onChoose={onChoose}
           />

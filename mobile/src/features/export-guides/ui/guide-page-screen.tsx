@@ -158,11 +158,12 @@ export default function GuidePageScreen() {
   // entry page (a deep link or a restored stack still opens on it), and Next
   // or a swipe pages the pager in place instead of pushing a screen per step.
   // The paged position is keyed on the pinned snapshot, so a new snapshot
-  // (locale change, provider switch) starts again from the entry page.
+  // (another provider, or another language, which revises the draft) starts
+  // again from the entry page.
   const snapshotKey =
     snapshotState === null
       ? null
-      : `${snapshotState.snapshot.providerSlug}:${snapshotState.snapshot.catalogueVersion}`
+      : `${snapshotState.draftRevision}:${snapshotState.snapshot.providerSlug}`
   const entryPage = state.phase === "blocked" ? null : validPage
   const shownPage =
     entryPage === null
@@ -201,26 +202,19 @@ export default function GuidePageScreen() {
   // never re-fired by a journey-state change on the same page nor while a
   // pushed screen (manual import) covers the guide (G3-M17). Losing focus
   // re-arms it: returning to the guide is a new view.
-  const viewedProvider = shownPage?.state.snapshot.providerSlug
-  const viewedVersion = shownPage?.state.snapshot.catalogueVersion
   const viewedPageIndex = asking ? undefined : shownPage?.pageIndex
   useEffect(() => {
     if (!isFocused) {
       lastViewedKey.current = null
       return
     }
-    if (
-      viewedProvider === undefined ||
-      viewedVersion === undefined ||
-      viewedPageIndex === undefined
-    )
-      return
-    const key = `${viewedProvider}:${viewedVersion}:${viewedPageIndex}`
+    if (snapshotKey === null || viewedPageIndex === undefined) return
+    const key = `${snapshotKey}:${viewedPageIndex}`
     if (lastViewedKey.current === key) return
     lastViewedKey.current = key
     const handle = findNodeHandle(focusTargets.current[viewedPageIndex] ?? null)
     if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
-  }, [isFocused, viewedPageIndex, viewedProvider, viewedVersion])
+  }, [isFocused, snapshotKey, viewedPageIndex])
 
   return (
     <>

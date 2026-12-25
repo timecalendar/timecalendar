@@ -4,7 +4,7 @@
 // node test/tools/run.mjs datesSpeed
 // node test/tools/run.mjs compareSpeed [runs]
 // node test/tools/run.mjs examples
-// CHROME=<path to a Chromium> node test/tools/run.mjs pictures
+// CHROME=<path to a Chromium> node test/tools/run.mjs pictures [name]...
 // node test/tools/run.mjs simulate [--seed number]
 import { runnerImport } from "vite"
 

@@ -4,6 +4,7 @@ export const LINK_GUIDES = [
   "ade_export",
   "hyperplanning",
   "celcat_mail",
+  "celcat_list",
   "ypareo",
   "other",
 ] as const
@@ -18,6 +19,7 @@ export type GuidePicture =
   | "ade-generate"
   | "hyperplanning"
   | "celcat-mail"
+  | "celcat-list"
   | "ypareo"
   | "other"
   | "screen-ade-share"
@@ -36,6 +38,7 @@ const PICTURE_HEIGHTS: Partial<Record<GuidePicture, number>> = {
   "ade-copy": 390,
   "ade-export": 320,
   "ade-generate": 472,
+  "celcat-list": 390,
   other: 330,
 }
 
@@ -76,6 +79,11 @@ export const GUIDE_SCREENS: Readonly<Record<LinkGuide, GuideScreens>> = {
     pictures: ["celcat-mail"],
     linkHolds: ".ics",
   },
+  celcat_list: {
+    screen: "screen-celcat-list",
+    pictures: ["celcat-list"],
+    linkHolds: ".ics",
+  },
   ypareo: {
     screen: "screen-ypareo",
     pictures: ["ypareo"],
@@ -89,21 +97,21 @@ export const GUIDE_SCREENS: Readonly<Record<LinkGuide, GuideScreens>> = {
 }
 
 /**
- * The guides of the server that share a name, with the screen that tells one
+ * The guides of the server that share a name, with ours, whose screen tells one
  * from the other. Students do not know which ADE or which Celcat they have.
  */
 const GUIDE_VARIANTS = {
   ade: [
-    { slug: "ade-share", screen: "screen-ade-share" },
-    { slug: "ade-export", screen: "screen-ade-export" },
+    { slug: "ade-share", guide: "ade_share" },
+    { slug: "ade-export", guide: "ade_export" },
   ],
   celcat: [
-    { slug: "celcat-mail", screen: "screen-celcat" },
-    { slug: "celcat-list", screen: "screen-celcat-list" },
+    { slug: "celcat-mail", guide: "celcat_mail" },
+    { slug: "celcat-list", guide: "celcat_list" },
   ],
 } as const satisfies Record<
   string,
-  readonly { slug: string; screen: GuidePicture }[]
+  readonly { slug: string; guide: LinkGuide }[]
 >
 
 export type GuideVariant =

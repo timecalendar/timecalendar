@@ -70,6 +70,24 @@ describe("planRecovery", () => {
     expect(guides("ade_link_too_early", "ade")).toEqual(ade)
   })
 
+  it("keeps the screen the student chose when the link only tells the software", () => {
+    const early = (assistant: string) =>
+      guides("ade_link_too_early", "ade", { assistant })
+    expect(early("ade-share")).toEqual(["ade_share"])
+    expect(early("celcat-mail")).toEqual(["ade_share", "ade_export"])
+    expect(
+      guides("ade_page_old", "ade_old", { assistant: "ade-share" }),
+    ).toEqual(["ade_export"])
+  })
+
+  it("has the steps of both screens of Celcat", () => {
+    const login = (assistant: string) =>
+      guides("login_page", null, { assistant })
+    expect(login("celcat")).toEqual(["celcat_mail", "celcat_list"])
+    expect(login("celcat-list")).toEqual(["celcat_list"])
+    expect(login("celcat-mail")).toEqual(["celcat_mail"])
+  })
+
   it("trusts the link before the picked school", () => {
     expect(guides("celcat_page", "celcat", { assistant: "ade" })).toEqual([
       "celcat_mail",
@@ -223,17 +241,14 @@ describe("texts and pictures", () => {
     expect(guideVariants("ade-export")).toBe(guideVariants("ade"))
     expect(guideVariants("celcat")).toHaveLength(2)
     expect(guideVariants("hplanning")).toEqual([])
-    for (const { slug } of [
+    for (const { slug, guide } of [
       ...guideVariants("ade"),
       ...guideVariants("celcat"),
     ])
-      expect(guidesOfSchool(slug)).toMatchObject({ isKnown: true })
+      expect(guidesOfSchool(slug).guides).toEqual([guide])
   })
 
   it("never tells a student the version of their software", () => {
-    for (const { variants } of [fr, en])
-      for (const words of Object.values(variants))
-        expect(words).not.toMatch(/\b(?:ADE|nouveau|ancien|new|old)\b/iu)
     for (const { guides } of [fr, en])
       for (const { screen } of Object.values(guides))
         expect(screen).not.toMatch(/\b(?:ADE|nouveau|ancien|new|old)\b/iu)

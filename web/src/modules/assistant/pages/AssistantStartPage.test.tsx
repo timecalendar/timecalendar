@@ -6,19 +6,20 @@ import {
   createRouter,
   useParams,
 } from "@tanstack/react-router"
-import { screen } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PUBLIC_ENV_GLOBAL } from "@/lib/env"
-import { needsScreenChoice } from "@/modules/assistant/business/assistantCatalog"
+import { Route as AssistantRoute } from "@/app/assistants/$assistantName/index"
 import SelectAssistant from "@/modules/assistant/components/select/SelectAssistant"
-import SelectScreen from "@/modules/assistant/components/select/SelectScreen"
 import { useAssistantStore } from "@/modules/assistant/store/assistantStore"
 import { parseAssistantSearchString } from "@/modules/assistant/types/AssistantStartParams"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
+import AssistantPage from "./AssistantPage"
 import AssistantStartPage from "./AssistantStartPage"
+import AssistantStepPage from "./AssistantStepPage"
 
 const API_URL = "http://api.test"
 
@@ -54,9 +55,12 @@ const schoolDto = {
 
 const OpenedAssistant = () => {
   const { assistantName = "" } = useParams({ strict: false })
-  if (needsScreenChoice(assistantName))
-    return <SelectScreen assistantName={assistantName} />
-  return <h1>Assistant {assistantName}</h1>
+  return <AssistantPage assistantName={assistantName} />
+}
+
+const OpenedStep = () => {
+  const { assistantName = "", step = "" } = useParams({ strict: false })
+  return <AssistantStepPage assistantName={assistantName} step={step} />
 }
 
 /** The assistant routes the start page navigates between, in memory. */
@@ -81,7 +85,15 @@ const renderAssistant = (url: string) => {
       createRoute({
         getParentRoute: () => rootRoute,
         path: "/assistants/$assistantName",
+        // The real choice between the question and the first step.
+        beforeLoad: (context) =>
+          AssistantRoute.options.beforeLoad?.(context as never),
         component: OpenedAssistant,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/assistants/$assistantName/steps/$step",
+        component: OpenedStep,
       }),
       createRoute({
         getParentRoute: () => rootRoute,
@@ -94,6 +106,11 @@ const renderAssistant = (url: string) => {
   renderWithProviders(<RouterProvider router={router} />)
   return router
 }
+
+const expectPath = (
+  router: ReturnType<typeof renderAssistant>,
+  pathname: string,
+) => waitFor(() => expect(router.state.location.pathname).toBe(pathname))
 
 describe("assistant flow", () => {
   beforeEach(() => {
@@ -120,7 +137,7 @@ describe("assistant flow", () => {
       ),
     )
 
-    renderAssistant("/assistants?schoolId=school-1")
+    const router = renderAssistant("/assistants?schoolId=school-1")
 
     expect(
       await screen.findByRole("heading", {
@@ -130,13 +147,30 @@ describe("assistant flow", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /Cases à cocher à gauche/ }),
     )
-    expect(
-      await screen.findByRole("heading", { name: "Assistant ade-share" }),
-    ).toBeVisible()
+    await expectPath(router, "/assistants/ade-share/steps/0")
     expect(useAssistantStore.getState().school).toEqual({
       id: "school-1",
       name: "INSA Lyon",
     })
+
+    // The wrong picture: Back returns to the question.
+    await userEvent.click(await screen.findByRole("button", { name: "Retour" }))
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Dossiers à gauche/ }),
+    )
+    await expectPath(router, "/assistants/ade-export/steps/0")
+  })
+
+  it("goes back from the question to the list of software", async () => {
+    const router = renderAssistant("/assistants?assistant=select")
+    await userEvent.click(await screen.findByRole("link", { name: /ADE/ }))
+    await screen.findByRole("heading", {
+      name: "Quel écran ressemble au vôtre ?",
+    })
+
+    await userEvent.click(screen.getByRole("button", { name: "Retour" }))
+
+    await expectPath(router, "/assistants/select")
   })
 
   it("asks nothing when the server knows the screen of the school", async () => {
@@ -149,11 +183,9 @@ describe("assistant flow", () => {
       ),
     )
 
-    renderAssistant("/assistants?schoolId=school-1")
+    const router = renderAssistant("/assistants?schoolId=school-1")
 
-    expect(
-      await screen.findByRole("heading", { name: "Assistant ade-export" }),
-    ).toBeVisible()
+    await expectPath(router, "/assistants/ade-export/steps/0")
   })
 
   it("opens the school's fallback assistant when the app asks for it", async () => {
@@ -163,11 +195,11 @@ describe("assistant flow", () => {
       ),
     )
 
-    renderAssistant("/assistants?schoolId=school-1&fallback=true")
+    const router = renderAssistant(
+      "/assistants?schoolId=school-1&fallback=true",
+    )
 
-    expect(
-      await screen.findByRole("heading", { name: "Assistant generic" }),
-    ).toBeVisible()
+    await expectPath(router, "/assistants/generic/steps/0")
   })
 
   it("opens the chosen assistant for a school the student typed", async () => {

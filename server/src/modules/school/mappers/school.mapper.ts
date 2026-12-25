@@ -14,15 +14,21 @@ import { EXPORT_GUIDE_PROVIDER_SLUG_PATTERN } from "modules/export-guide/models/
 
 @Injectable()
 export class SchoolMapper {
+  /**
+   * `guides`: those of the active catalogue. It can be an older one, without
+   * the guide of the exact screen: the school then keeps the common one.
+   */
   toSchoolForList(
     { assistant, fallbackAssistant, ...school }: School,
     catalogueVersion: string,
+    guides?: ReadonlySet<string>,
   ): SchoolForList {
     const configuredAssistant = getSchoolAssistant(assistant)
     const legacyAssistant =
       configuredAssistant ?? ensureNotNull(getSchoolAssistant("generic"))
     if (!EXPORT_GUIDE_PROVIDER_SLUG_PATTERN.test(assistant))
       throw new Error("Invalid export-guide provider slug")
+    const guide = exportGuideSlugOf(assistant, school.intranetUrl)
     return {
       ...school,
       imageUrl: S3_PUBLIC_BUCKET_CLIENT_URL + school.imageUrl,
@@ -32,7 +38,7 @@ export class SchoolMapper {
       assistant: legacyAssistant,
       fallbackAssistant: getSchoolAssistant(fallbackAssistant) ?? undefined,
       exportGuide: {
-        providerSlug: exportGuideSlugOf(assistant, school.intranetUrl),
+        providerSlug: !guides || guides.has(guide) ? guide : assistant,
         requireProgramme: legacyAssistant.requireCalendarName,
         requireConnect: legacyAssistant.requireIntranetAccess,
         catalogueVersion,
@@ -43,9 +49,10 @@ export class SchoolMapper {
   toSchoolForSeo(
     school: School,
     catalogueVersion: string,
+    guides?: ReadonlySet<string>,
     profile?: SchoolProfile,
   ): SchoolForSeo {
-    const schoolForList = this.toSchoolForList(school, catalogueVersion)
+    const schoolForList = this.toSchoolForList(school, catalogueVersion, guides)
 
     return {
       ...schoolForList,

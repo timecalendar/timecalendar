@@ -119,12 +119,20 @@ export const fr: ImportRecoveryTexts = {
       hint: "Pas d’icône de calendrier ? Votre établissement a coupé l’export.",
     },
     celcat_mail: {
-      screen: "Celcat",
+      screen: "Celcat, recherche à gauche",
       steps: [
         "Ouvrez la page « iCalendar » de votre établissement et indiquez votre adresse e-mail étudiante.",
         "Ouvrez le message reçu et copiez le lien qui se termine par « .ics ».",
       ],
       hint: "Vous ne trouvez pas cette page ? Cherchez « iCalendar » sur le site de votre établissement, ou demandez à votre scolarité.",
+    },
+    celcat_list: {
+      screen: "Celcat, liste en haut à gauche",
+      steps: [
+        "Choisissez votre groupe dans la liste, puis « Toutes les semaines ».",
+        "Copiez l’adresse du lien « ICS » : clic droit sur un ordinateur, appui long sur un téléphone.",
+      ],
+      hint: "Pas de lien « ICS » ? Votre établissement ne l’a peut-être pas activé.",
     },
     ypareo: {
       screen: "NetYPareo",
@@ -154,6 +162,8 @@ export const fr: ImportRecoveryTexts = {
       "Hyperplanning : l’icône de calendrier en haut à droite, puis l’adresse à copier",
     "celcat-mail":
       "Celcat : le champ « Email », puis le message reçu avec le lien",
+    "celcat-list":
+      "Celcat : le choix « Toutes les semaines », puis le lien « ICS » au-dessus",
     ypareo: "NetYPareo : le lien sous l’emploi du temps",
     other: "Un emploi du temps avec les boutons iCal, Exporter et S’abonner",
     "screen-ade-share":
@@ -166,12 +176,6 @@ export const fr: ImportRecoveryTexts = {
     "screen-celcat-list":
       "Une liste de groupes en haut à gauche, au-dessus des cours",
     "screen-ypareo": "Un bandeau orange au-dessus de l’emploi du temps",
-  },
-  variants: {
-    "ade-share": "Cases à cocher à gauche, partage en haut",
-    "ade-export": "Dossiers à gauche, icônes en bas",
-    "celcat-mail": "Recherche à gauche, cours à droite",
-    "celcat-list": "Liste de groupes en haut à gauche",
   },
   chooser: {
     title: "Quel écran ressemble au vôtre ?",
