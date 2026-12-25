@@ -1,5 +1,4 @@
 import { HttpException, Injectable } from "@nestjs/common"
-import type { Client } from "config/observability/client-requests"
 import {
   classifyUpstreamDomain,
   watchedUpstreamHost,
@@ -42,8 +41,6 @@ import {
   NoCalendarEventsError,
 } from "modules/fetch/models/calendar-fetch-failure"
 import { ImportFailedException } from "modules/import-failure/import-failure"
-import { ImportFailureReason } from "modules/import-failure/import-failure.model"
-import { recordImport } from "modules/import-failure/import-metrics"
 import { openPastedLink } from "modules/import-failure/open-pasted-link"
 import {
   IMPORT_ATTEMPTS,
@@ -87,27 +84,7 @@ export class CalendarSyncService {
     private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
-  async createCalendar(
-    body: CreateCalendarDto,
-    platform: Client["platform"] = "unknown",
-  ): Promise<CreateCalendarRepDto> {
-    try {
-      const created = await this.importCalendar(body)
-      recordImport("success", platform, body.firstFailure)
-      return created
-    } catch (error) {
-      const reason =
-        error instanceof ImportFailedException
-          ? error.importFailure.reason
-          : ImportFailureReason.Unknown
-      recordImport(reason, platform, body.firstFailure)
-      throw error
-    }
-  }
-
-  private async importCalendar(
-    body: CreateCalendarDto,
-  ): Promise<CreateCalendarRepDto> {
+  async createCalendar(body: CreateCalendarDto): Promise<CreateCalendarRepDto> {
     const { url, schoolId, schoolName, name } = body
 
     // Both timestamps are placeholders overwritten by `saveCalendar` at the end

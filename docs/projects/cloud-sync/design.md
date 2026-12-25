@@ -600,6 +600,7 @@ account reference.
 | 4 | Account deletion stuck | Oldest above 1 hour | ticket |
 | 5 | Backup too old | Above 26 hours | ticket |
 | 6 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
+| 7 | Sync slow | 95% of syncs above 2 seconds for 15 minutes, 20 requests at least | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 
@@ -660,11 +661,15 @@ in-memory model. Every night it is the real server on Postgres.
 | Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version with the same data |
 | Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
 | Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
-| Load | Three servers. 60 requests a second for 10 minutes, then 1,000 devices over 5 seconds, the shortest spread of the waits after a failure: 95% under 500 ms, import no slower. Then 1,000 devices in the same instant: no error, and every sync, import and timetable refresh answered within 10 seconds |
+| Load | Three servers. 60 requests a second for 10 minutes: 95% of syncs and of imports under 500 ms, and the median import at most 100 ms above the one measured alone. Then 1,000 devices over 5 seconds, the shortest spread of the waits after a failure, played five times: 95% of syncs, imports and timetable refreshes under 500 ms, the five together. Then 1,000 devices in the same instant: each one answered within 10 seconds. No error in any part |
 
 **Rehearsed before anybody outside the team signs in:** restore of the database, restore with devices ahead,
 a forgotten restore command, account deletion, deletion with Keycloak failing, a sign-in outage, sync
 paused, load, and the return of the server to its previous version.
+
+**Where the load limits count.** The 10 seconds and "no error" count on every machine, because the phone gives up after 15. All the runs of 2026-12-25 met them. The other limits are our margin. They count on a calm machine: at least 4 whole cores (8 processors when each core counts as two), less than 1% of the time spent waiting for the disk, and at least 20% of idle processor during the return. Postgres is held to 2 processors and 4 GB, and each server to its memory in production. The runs of 2026-12-25 had only 2 cores, counted as 4 processors, for everything. With a full processor, the return missed its limits 39 times in 40. With some processor left and a calm disk, it met them 23 times in 23. So these runs do not say whether the server needs a change. The team and the volunteers can start: they have fewer devices than the test, and no answer took more than 6 seconds. Opening to everyone waits for the calm run. The import has a limit in milliseconds, not in percent: an import of 64 ms could only get 16 ms slower at 25%, which nobody notices, and people start to notice about 100 ms.
+
+**What the load does not cover.** When its copy of a timetable is older than 30 minutes, the server reads the calendar of the school again during the refresh. The script never plays this. Its 20 imports stand for it: about 70,000 classes in 5 seconds. The reading of production at its busiest hour says how many are really read.
 
 **An agent cannot prove** Apple's sheet and hidden addresses, the keychain after a reinstall or a move to a
 new iPhone, an update from the live Flutter app, or real inboxes. Two sessions on real phones by the owner
@@ -757,3 +762,10 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (an event to which a task was moved since counts as a text not seen): approved by advisor (Claude Opus
   5.6 xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied;
   mandate: "hey can we go further and auto until the end this project"; evidence #964 at `018d09e0b`, `main` at `72bff579f`
+- Design, amendment (the load limits: a calm disk, five returns judged together, an import at most 100 ms slower
+  than alone, where the limits count, and a seventh alert): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-load-missed-r1, round 2), 2026-12-25, verdict `revise` for the import limit, with
+  the replacement text given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
+- Design, amendment (what a calm machine is, what the runs on 2 cores say, and what the load does not cover): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise`
+  for the texts, with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
