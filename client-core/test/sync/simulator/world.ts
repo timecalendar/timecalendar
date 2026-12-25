@@ -1220,8 +1220,12 @@ export class World {
     }
     device.account = account
     const areOffersKept = old === account
+    // A restore under the sheet brought its own account back: it goes on.
+    const isBack = old === account && memory?.account === this.#idOf(account)
+    const isRefused = asked > 0 && choice === "doNotAdd"
     const met = checkOffers(tried.joining, {
       areKept: areOffersKept,
+      isAdded: !isOurs && !isBack && !isRefused,
       whyGone: (key) => device.gone.get(key),
     })
     if (areOffersKept)
@@ -1232,8 +1236,7 @@ export class World {
       )
     this.offersMet[areOffersKept ? "kept" : "ended"] += met
     if (isOurs) return
-    // A restore under the sheet brought its own account back: it goes on.
-    if (old === account && memory?.account === this.#idOf(account)) {
+    if (isBack) {
       this.judge.allows(account, tried.joining.before.dump)
       this.judge.returned(account, await this.#readGiver(device, account))
       return
@@ -1251,7 +1254,6 @@ export class World {
       !earlierCopy ||
       before.dump.size === 0 ||
       sheet?.replaces?.savedAt === earlierCopy.savedAt
-    const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
