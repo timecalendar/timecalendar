@@ -176,7 +176,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
         signIn(0),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
   ),
   define(
@@ -197,7 +197,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
   define(
     // The text is offered under the id that it had on the screen.
     "between two pages: no answer yet, and the item is deleted while the student is away",
-    isDeletedThere(PAGES, signOut(0), sync(1)),
+    isDeletedThere(PAGES, step(0), signOut(0), sync(1)),
     { check: lines(0, "v2") },
   ),
   define(
@@ -226,7 +226,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: hasNoLine(0) },
   ),

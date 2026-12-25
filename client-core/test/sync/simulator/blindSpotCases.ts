@@ -1447,7 +1447,7 @@ const CUT: readonly BlindSpot[] = [
         clock(0, -300),
         sync(0),
       ],
-      onePerPage,
+      cut,
     ),
   ),
   spot(
@@ -1665,6 +1665,8 @@ const TYPED_AN_HOUR_LATER = [0, 5].flatMap((minutes) =>
           wait(1),
           add(1),
           sync(1),
+          // The edit has no room beside the creation, and goes again.
+          step(0),
           { ...typedMeanwhile, minutes, fate: "twice" },
           sync(1),
         ],
@@ -2129,6 +2131,7 @@ const RESTORED_LINES: readonly BlindSpot[] = [
   spot(
     // Seed 20492 of the lines, with one text for the event and its task.
     "orphanTaskForgotten",
+    // The real server leaves the change that has no room, so this is for the model only.
     "blind spot: a task goes with its event, which has the same text",
     script(
       [EVENT, TASK],
@@ -2153,7 +2156,7 @@ const RESTORED_LINES: readonly BlindSpot[] = [
         bringBack(1, 2),
         typeTask(2, "v1 of the event"),
       ],
-      { ...three, page: 2 },
+      { ...three, page: 2, isSpread: true },
     ),
   ),
 ]

@@ -226,6 +226,7 @@ const CHANGED: readonly Case[] = [
   ),
   define(
     // The deletion was first. It wins, and the text is offered.
+    // The real server leaves the change that has no room, so this is for the model only.
     "restored line: the student had just deleted the item that the text goes to",
     script(
       [TASK],
@@ -246,7 +247,7 @@ const CHANGED: readonly Case[] = [
         bringClosedBack(0),
         sync(0),
       ],
-      { page: 1 },
+      { page: 1, isSpread: true },
     ),
     { check: offers(0, "task", 0, "typed") },
   ),
@@ -682,6 +683,7 @@ const JUDGED: readonly Case[] = [
   ),
   define(
     // Seed 20492 of the lines. Device 2 has "typed later" in the line of the event.
+    // The real server leaves the change that has no room, so this is for the model only.
     "restored line: typed over, and its event is gone while the task is elsewhere",
     script(
       [EVENT, TASK],
@@ -706,7 +708,7 @@ const JUDGED: readonly Case[] = [
         bringBack(1, 2),
         typeTask(2, "typed later"),
       ],
-      { devices: 3, page: 2 },
+      { devices: 3, page: 2, isSpread: true },
     ),
   ),
   define(

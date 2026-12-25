@@ -545,6 +545,8 @@ const BESIDE: readonly Case[] = [
       tickTask,
       step(1),
       step(1),
+      step(1),
+      step(1),
       { a: "signOut", mode: "keep", d: 1 },
     ),
     { accepts: ["notSentYet"], check: offersNothing(1) },

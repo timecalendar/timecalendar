@@ -1994,6 +1994,7 @@ const GUARDS: readonly Case[] = [
     { accepts: ["restore"], check: ends("subject", "first") },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "guard noAccepted: accepted above the position, edited again, then the clock goes ahead",
     script(
       [SUBJECT],
@@ -2009,7 +2010,7 @@ const GUARDS: readonly Case[] = [
         forget,
         sync(0),
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: hasTitle("subject", "second") },
   ),
@@ -2025,6 +2026,7 @@ const GUARDS: readonly Case[] = [
     { check: ends("subject", "second") },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "guard acceptedAbove: accepted above the position, then a restore to that position",
     script(
       [SUBJECT],
@@ -2039,7 +2041,7 @@ const GUARDS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: hasTitle("subject", "mine") },
   ),
@@ -2592,6 +2594,7 @@ const FROM_RANDOM: readonly Case[] = [
     { check: all(holds("personalEvent"), holds("task")) },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "between pages: a page with results ends between a deleted event and its task, edited here",
     script(
       [EVENT, TASK, SUBJECT],
@@ -2607,7 +2610,7 @@ const FROM_RANDOM: readonly Case[] = [
         type(1, "typed here", title, 1),
         sync(1),
       ],
-      { page: 2, devices: 3 },
+      { page: 2, isSpread: true, devices: 3 },
     ),
     { check: offers(1, "personalEvent", 1, "typed here") },
   ),
@@ -3400,6 +3403,7 @@ const FROM_RANDOM: readonly Case[] = [
     ),
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "random: an event is restored on two devices before the page of its task, done on one of them",
     script(
       [EVENT, TASK],
@@ -3414,7 +3418,7 @@ const FROM_RANDOM: readonly Case[] = [
         step(2),
         { a: "restoreOffer", d: 2, n: 0 },
       ],
-      { page: 1, devices: 3 },
+      { page: 1, isSpread: true, devices: 3 },
     ),
   ),
   define(

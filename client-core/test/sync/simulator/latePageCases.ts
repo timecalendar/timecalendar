@@ -428,7 +428,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: nothingRefused },
   ),
