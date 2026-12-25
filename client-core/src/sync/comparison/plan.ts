@@ -252,12 +252,15 @@ export class Plan {
 }
 
 const KIND_ORDER = Object.keys(KINDS)
+/** An unknown kind goes last: it may name the others. */
+const getRank = (kind: string) => {
+  const rank = KIND_ORDER.indexOf(kind)
+  return rank === -1 ? KIND_ORDER.length : rank
+}
 
 /** Calendars first and events before their tasks, else in the order found. */
 const sortForSending = (rows: readonly QueueRow[]) =>
-  [...rows].sort(
-    (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
-  )
+  [...rows].sort((a, b) => getRank(a.kind) - getRank(b.kind))
 
 /** What `put` must say: the new fields only, null for nothing. */
 function getChange(

@@ -9,6 +9,18 @@ const SERVER = "test/sync/simulator/server.ts"
 const COMPARISON = "src/sync/comparison"
 const KINDS = "src/sync/contract/kinds.ts"
 
+/** Of `items.ts`: what leaving this item out of the account would lose. */
+const ASKED = `!["subject", "classMark", "dateMark"].includes(item.kind) ||
+  hasTyped(item.fields) ||
+  holdsUnknown(item)`
+
+/** What an older version holds back, at one of the two moments. */
+const heldUnless = (when: string): Bug["patches"][number] => [
+  `${COMPARISON}/items.ts`,
+  "for (const name of [...known, ...getUnknownNames(here)]) {",
+  `for (const name of [...known, ...(${when} ? [] : getUnknownNames(here))]) {`,
+]
+
 /** An older app is repaired by its update: only the request shows it. */
 const leftOut = (field: string, when = "isOlder"): Bug["patches"][number] => [
   `${ENGINE}/request.ts`,
@@ -190,6 +202,86 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "restoreForgetsUnknown",
+    what: "after a restore, an older version does not say that the account lacks a rule",
+    research: [],
+    patches: [heldUnless("rule.isValueSentBack")],
+  },
+  {
+    name: "joiningForgetsUnknown",
+    what: "an older version joins an account that lacks a rule, and does not say so",
+    research: [],
+    patches: [heldUnless("rule.isDifferenceSaid")],
+  },
+  {
+    name: "creationForgetsUnknown",
+    what: "an older version gives an event back, and does not say what it left out",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '      if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))\n    return\n',
+        '      if (held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))\n    return\n',
+      ],
+    ],
+  },
+  {
+    name: "markForgotten",
+    what: "an older version does not say that the account lacks a mark",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (isSent || names.length === 0) return",
+        "if (isSent || names.length > 0) return",
+      ],
+    ],
+  },
+  {
+    name: "unknownMerged",
+    what: "an older version puts two events together, and one of two rules goes away",
+    research: [],
+    patches: [
+      [`${COMPARISON}/events.ts`, "if (holdsUnknown(item)) continue", ""],
+    ],
+  },
+  {
+    name: "unknownNotAsked",
+    what: "a rule that waits for an update joins an account without a question",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "isTyped(name, own) || isUnknownValue(kind, name, own)",
+        "known.includes(name) && isTyped(name, own)",
+      ],
+    ],
+  },
+  {
+    name: "unknownHidesRefusal",
+    what: "a change that waits for an update hides a text that the student can correct",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/state.ts`,
+        "if (canSend) return",
+        "if (canSend || waiting > 0) return",
+      ],
+    ],
+  },
+  {
+    name: "unknownNotOffered",
+    what: "a deletion throws a rule away on an older version, which does not say so",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isKnownKind(kind) && isUnknownValue(kind, name, own[name] ?? null))",
+        "false",
+      ],
+    ],
+  },
+  {
     name: "ruleNotSaid",
     what: "an older version creates a series again without its rule, and does not say so",
     research: [],
@@ -269,8 +361,8 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "if (known.length === 0) continue",
-        'if (known.length === 0 || item.kind === "dateMark") continue',
+        "if (own.length === 0) return",
+        'if (own.length === 0 || item.kind === "dateMark") return',
       ],
     ],
   },
@@ -293,8 +385,11 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
-        'kind !== "dateMark" && (!["subject", "classMark"].includes(kind) || hasTyped(fields))',
+        ASKED,
+        `item.kind !== "dateMark" &&
+  (!["subject", "classMark"].includes(item.kind) ||
+    hasTyped(item.fields) ||
+    holdsUnknown(item))`,
       ],
     ],
   },
@@ -303,11 +398,7 @@ import { KINDS } from "../contract"
     what: "a date that was hidden and shown again brings a question about nothing",
     research: [],
     patches: [
-      [
-        `${COMPARISON}/items.ts`,
-        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
-        '!["subject", "classMark"].includes(kind) || hasTyped(fields)',
-      ],
+      [`${COMPARISON}/items.ts`, ASKED, ASKED.replace(', "dateMark"', "")],
     ],
   },
   {

@@ -13,7 +13,7 @@ import {
 } from "../sync/simulator/script"
 import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import { runCase } from "../sync/simulator/runCase"
-import { drawSeries } from "../sync/simulator/seriesScript"
+import { drawHeld, drawSeries } from "../sync/simulator/seriesScript"
 import { runScript } from "../sync/simulator/world"
 
 // Random scripts of the account sync, or one of them again:
@@ -23,6 +23,7 @@ import { runScript } from "../sync/simulator/world"
 //   pnpm simulate --from 1 --scripts 500  these ones
 //   pnpm simulate --offers                about offers when the account changes
 //   pnpm simulate --series                about events that repeat
+//   pnpm simulate --held                  about what an app keeps until its update
 //   pnpm simulate --calendars             about calendars that are added again
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
@@ -40,6 +41,7 @@ const { values } = parseArgs({
     /** Goes with `--seed` too: the seeds of these scripts are their own. */
     offers: { type: "boolean", default: false },
     series: { type: "boolean", default: false },
+    held: { type: "boolean", default: false },
     calendars: { type: "boolean", default: false },
     without: { type: "string", default: "" },
     /** Numbers of `KIND_CHOICES`: "0" for scripts with calendars only. */
@@ -61,6 +63,7 @@ const options = {
 }
 const drawAny = (seed: number): Script => {
   if (values.series) return drawSeries(seed)
+  if (values.held) return drawHeld(seed)
   if (values.calendars) return drawCalendars(seed)
   return values.offers ? drawOffers(seed) : drawScript(seed, options)
 }
@@ -71,7 +74,7 @@ const drawSeed = (seed: number): Script => {
     : { ...drawn, kinds: values.kinds.split(",").map(Number) }
 }
 /** The options that change what a seed draws. */
-const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.calendars ? " --calendars" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.held ? " --held" : ""}${values.calendars ? " --calendars" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 

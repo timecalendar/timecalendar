@@ -11,6 +11,7 @@ import {
   type RecordRef,
   type Snapshot,
 } from "../contract"
+import { isUnknownValue } from "../comparison/values"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
@@ -157,6 +158,10 @@ function lose(
   const offeredBack: readonly string[] = isKnownKind(kind)
     ? KINDS[kind].offeredBack
     : []
+  // Nor can this version say that nobody would miss a value it does not know.
+  const isMissed = (name: string) =>
+    offeredBack.includes(name) ||
+    (isKnownKind(kind) && isUnknownValue(kind, name, own[name] ?? null))
   // The deletion carries the whole item, so it lacks nothing by mistake.
   const isHeld =
     discarded !== undefined &&
@@ -171,9 +176,7 @@ function lose(
       local || discarded
         ? { ...(!isHeld && local), ...discarded, ...typed }
         : null,
-    isMissed:
-      discarded !== undefined ||
-      Object.keys(own).some((name) => offeredBack.includes(name)),
+    isMissed: discarded !== undefined || Object.keys(own).some(isMissed),
     isDeletedHere: rows.some(({ action }) => action === "delete"),
     held: local && isHeld ? { ...ref, fields: local } : null,
   }

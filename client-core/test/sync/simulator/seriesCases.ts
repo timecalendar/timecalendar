@@ -520,9 +520,7 @@ const OLDER_APPS: readonly Case[] = [
       0,
       isOld,
     ),
-    // Wrong, and what happens today: the account keeps two plain events, and the
-    // sign-out said that everything was there.
-    { accepts: ["oldApp"], check: every(counts(0, 0, 0), hasEvents({})) },
+    { check: counts(1, 1, 1) },
   ),
   define(
     "series: after a restore, the version from before takes an earlier rule from the account",
@@ -767,16 +765,23 @@ const JOINING: readonly Case[] = [
     { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
   ),
   ...[
-    { when: "before its update", to: [] },
+    // The student is told that the second account does not have the rule.
+    {
+      when: "before its update",
+      to: [],
+      inTheSecond: counts(0, 0, 0),
+    },
     // The same format: this update compares nothing.
-    { when: "right after its update", to: [toFirst] },
-  ].map(({ when, to }) =>
+    {
+      when: "right after its update",
+      to: [toFirst],
+      inTheSecond: counts(1, 1, 1),
+    },
+  ].map(({ when, to, inTheSecond }) =>
     define(
       `series: the version from before joins another account, and its data is removed ${when}`,
       toSecond(...to, { a: "signOut", d: 1, mode: "remove", online: true }),
-      // Without a word, although the second account has no rule: nothing is typed
-      // there, and the first account keeps it.
-      { check: every(counts(1, 1, 1), inSecond(counts(0, 0, 0))) },
+      { check: every(counts(1, 1, 1), inSecond(inTheSecond)) },
     ),
   ),
   define(

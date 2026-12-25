@@ -37,6 +37,8 @@ export const DAYS = ["2026-10-08", "2026-10-09", "2026-10-10"] as const
 
 /** The number of `add` that makes a changed date repeat. */
 export const REPEATS_CHANGED_DATE = 5
+/** The one that makes a plain event repeat. No random script draws it by itself. */
+export const REPEATS_PLAIN_EVENT = 6
 
 const DAY = 24 * 60 * 60 * 1000
 /** Every day, until a day that no other rule has, but for the parts of a series cut in two. */
@@ -103,6 +105,14 @@ export function addOfSeries(
   if (having === "repeat" && changed && n === REPEATS_CHANGED_DATE) {
     const fields = { repeat: value("repeat"), partOf: null }
     return [{ do: "change", kind, record: changed.record, fields }]
+  }
+  const plain = records.find(
+    (one) =>
+      one.kind === "personalEvent" && !one.fields.repeat && !one.fields.partOf,
+  )
+  if (having === "repeat" && plain && n === REPEATS_PLAIN_EVENT) {
+    const fields = { repeat: value("repeat") }
+    return [{ do: "change", kind, record: plain.record, fields }]
   }
   if (having === "repeat" && (!series || n % 3 > 0)) {
     const fields = { ...own(), repeat: value("repeat") }

@@ -24,6 +24,7 @@ import {
   type SyncClient,
   type SyncNetwork,
   type SyncOperation,
+  type SyncState,
   type SyncStorage,
 } from "../../../src/sync/contract"
 import { isExpired } from "../../../src/sync/engine/offers"
@@ -31,6 +32,7 @@ import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import { type App, getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { getCommonPoint } from "./commonPoint"
+import { addInvented, INVENTED_CHOICES, INVENTED_FIELD } from "./invented"
 import {
   checkAdded,
   checkCopyKept,
@@ -62,7 +64,12 @@ import {
   type SignIn,
   type Under,
 } from "./script"
-import { addOfSeries, ruleOf, SERIES_CHOICES } from "./series"
+import {
+  addOfSeries,
+  REPEATS_PLAIN_EVENT,
+  ruleOf,
+  SERIES_CHOICES,
+} from "./series"
 import { SeriesRules } from "./seriesRules"
 import { createModel, type SimulatedServer } from "./server"
 import { toText } from "./toText"
@@ -106,6 +113,7 @@ export const KIND_CHOICES: readonly {
   { kind: "classMark", fields: ["exam"] },
   { kind: "subject", fields: ["title", "color", "emoji", "note"] },
   ...SERIES_CHOICES,
+  ...INVENTED_CHOICES,
 ]
 type KindChoice = (typeof KIND_CHOICES)[number]
 
@@ -144,10 +152,6 @@ const isCreation = ({ action }: QueueRow) => action === "create"
 const isIncomplete = ({ reason }: Refusal) => reason === "incomplete"
 const rowsIn = (operations: readonly SyncOperation[]): readonly QueueRow[] =>
   operations.flatMap((one) => (one.do === "queue" ? [one.row] : []))
-const knowsNow =
-  ({ app, comparedWith }: Pick<Device, "app" | "comparedWith">): App["knows"] =>
-  (kind, field) =>
-    app.knows(kind, field) && comparedWith.knows(kind, field)
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
 const onlyKnown = (dump: Dump, { knows }: App): Dump =>
@@ -264,11 +268,6 @@ type Device = {
   /** Minutes of difference with the real time. */
   clock: number
   app: App
-  /**
-   * The version that last compared the whole of its data with the account. What that
-   * one did not know was never said, and no later version of the same format asks.
-   */
-  comparedWith: App
   /** A version from before the queue. */
   isWithoutQueue: boolean
   isGone: boolean
@@ -286,15 +285,7 @@ type Device = {
 
 type Kept = Pick<
   Device,
-  | "id"
-  | "session"
-  | "account"
-  | "joinedAt"
-  | "clock"
-  | "app"
-  | "comparedWith"
-  | "undo"
-  | "copy"
+  "id" | "session" | "account" | "joinedAt" | "clock" | "app" | "undo" | "copy"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -312,6 +303,8 @@ export type WorldOptions = {
   }) => SimulatedServer
   /** The version from before, with a bug planted in it too. */
   readonly getOldApp?: () => Promise<App>
+  /** Other versions than the newest one, and the first one that stores its names. */
+  readonly apps?: { readonly newest: App; readonly storing: App }
   /** An app puts its own storage here: a new and empty one at each call. */
   readonly createStorage?: () => SyncStorage
 }
@@ -329,6 +322,7 @@ export class World {
   readonly #createStorage: () => SyncStorage
   readonly #trace: (line: string) => void
   readonly #getOldApp: () => Promise<App>
+  readonly #apps: NonNullable<WorldOptions["apps"]>
   readonly #random: Random
   readonly #addresses = new Map<string, string>()
   /** The address of each subscription, also when its calendar is lost. */
@@ -360,6 +354,7 @@ export class World {
       options.createStorage ?? (() => createMemoryStorage({ keeps: "device" }))
     this.#trace = options.trace ?? (() => {})
     this.#getOldApp = options.getOldApp ?? getOldApp
+    this.#apps = options.apps ?? { newest: NEW_APP, storing: STORING_APP }
     this.judge = new Judge(
       () => this.#now,
       (token) => this.#addresses.get(token) ?? token,
@@ -507,7 +502,7 @@ export class World {
     revision: Snapshot["revision"],
   ) {
     const before = await this.#dump(device)
-    const { offers, download } = await device.disk.storage.read([])
+    const { offers } = await device.disk.storage.read([])
     const dropped = await this.#droppedBefore(device, operations)
     const closed = await this.#closedDeletions(device, operations)
     const isEnd = operations.some(
@@ -545,9 +540,7 @@ export class World {
       this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
-        const { memory, download: left } = await device.disk.storage.read([])
-        if (download?.count != null && !left && memory?.status === "on")
-          device.comparedWith = device.app
+        const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
         this.judge.received(device.id, device.account, before, after, heard)
         this.series.keeps(`device ${device.id}`, before, after)
@@ -933,6 +926,10 @@ export class World {
     if (choice.having || kind === "dateMark") {
       if (!device.app.shows(kind, choice.having ?? "date")) return
       const hand = { value: text, newId: this.#newId }
+      if (INVENTED_CHOICES.includes(choice)) {
+        const isFilled = n === REPEATS_PLAIN_EVENT
+        return this.#save(device, addInvented(choice, records, isFilled, hand))
+      }
       return this.#save(device, addOfSeries(choice, records, n, hand))
     }
     switch (kind) {
@@ -1156,9 +1153,35 @@ export class World {
     await this.#run(device, tab, (client) => client.start())
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
-      if (run === "killed" || run.retryAfterMs === null) return
+      if (run === "killed") return
+      await this.#checkState(device, run.state)
+      if (run.retryAfterMs === null) return
       if (device.rest === "offline" && device.fates.length === 0) return
     }
+  }
+
+  /**
+   * A refusal is something that the student can correct. Only a change that this version
+   * can send now comes before it on the screen: another one may wait for weeks.
+   */
+  async #checkState({ id, app, disk }: Device, state: SyncState) {
+    if (state.status !== "waiting" && state.status !== "itemsRefused") return
+    const { queue } = await disk.storage.read([])
+    const isHeld = new Set(queue.filter(isRefusedCreation).map(keyOf))
+    const canGo = queue.some(
+      (row) =>
+        row.accepted === null &&
+        row.refused.length === 0 &&
+        app.knows(row.kind, row.fields[0] ?? "") &&
+        !(row.action === "set" && isHeld.has(keyOf(row))),
+    )
+    const isRefused = queue.some((row) => row.refused.length > 0)
+    const expected = canGo || !isRefused ? "waiting" : "itemsRefused"
+    if (state.status !== expected)
+      throw new Violation(
+        "STATE",
+        `device ${id} says ${state.status}, and not ${expected}: ${toText(queue)}`,
+      )
   }
 
   async #syncWith(
@@ -1379,7 +1402,6 @@ export class World {
       memory.stopped?.reason !== "sessionEnded" &&
       memory.account === id
     if (!isJoined) checkUntouched(before, after)
-    else if (!isOurs) device.comparedWith = device.app
     // Joining sends nothing, and starts an account only once it is agreed.
     const mayStart = hasAnswered && device.session === account
     const now = this.#describeAccounts()
@@ -1502,9 +1524,7 @@ export class World {
     // A deletion that waits says nothing to an account that is gone.
     if (isGone) return dump.size === 0
     if (isUnread && dump.size > 0) return false
-    return this.judge.isEverythingSent(id, account, dump, {
-      knows: knowsNow(device),
-    })
+    return this.judge.isEverythingSent(id, account, dump)
   }
 
   /** The data from before joining. The device then never had an account. */
@@ -1539,7 +1559,6 @@ export class World {
         told,
         hasHeard,
         isGone,
-        knows: knowsNow(device),
       })
     Object.assign(device, { account: null, undo: null, form: null, copy: null })
   }
@@ -1609,7 +1628,7 @@ export class World {
           holding,
           others,
           "removed",
-          { told, hasHeard, isGone, knows: knowsNow(device) },
+          { told, hasHeard, isGone },
         )
       Object.assign(device, {
         account: null,
@@ -1627,7 +1646,7 @@ export class World {
 
   async #addDevice(from?: Kept): Promise<Device> {
     const isOld = this.#script.oldApp && this.devices.length === 1
-    const app = isOld ? await this.#getOldApp() : NEW_APP
+    const app = isOld ? await this.#getOldApp() : this.#apps.newest
     const device: Device = {
       disk: await this.#openDisk(from?.log),
       tabs: [null, null],
@@ -1636,7 +1655,6 @@ export class World {
       joinedAt: this.#now,
       clock: 0,
       app,
-      comparedWith: app,
       undo: null,
       copy: null,
       ...(from && {
@@ -1645,7 +1663,6 @@ export class World {
         joinedAt: from.joinedAt,
         clock: from.clock,
         app: from.app,
-        comparedWith: from.comparedWith,
         undo: from.undo,
         copy: from.copy,
       }),
@@ -1949,6 +1966,7 @@ export class World {
           choice.kind === "subject" ||
           field === "exam" ||
           field === "repeat" ||
+          field === INVENTED_FIELD ||
           (choice.kind === "personalEvent" && field === "description")
         if (!canBeCleared || !device.app.shows(choice.kind, field)) return
         return this.#edit(
@@ -2097,7 +2115,9 @@ export class World {
       case "fromBackup":
         return this.#fromBackup(device, action.lost ?? false)
       case "upgrade":
-        this.#restart(device, { app: action.first ? STORING_APP : NEW_APP })
+        this.#restart(device, {
+          app: action.first ? this.#apps.storing : this.#apps.newest,
+        })
         return
       case "downgrade": {
         const app = await this.#getOldApp()
@@ -2178,7 +2198,7 @@ export class World {
     for (const device of this.devices)
       this.#restart(device, {
         killAfter: null,
-        app: NEW_APP,
+        app: this.#apps.newest,
         isWithoutQueue: false,
       })
     for (const device of this.devices)

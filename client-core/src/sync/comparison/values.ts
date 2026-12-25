@@ -3,6 +3,7 @@ import {
   isKnownKind,
   type Json,
   KINDS,
+  type LocalRecord,
   type RecordRef,
 } from "../contract"
 
@@ -97,6 +98,18 @@ export const isTyped = (field: string, value: Json | undefined) =>
 
 export const hasTyped = (fields: Fields) =>
   Object.entries(fields).some(([name, value]) => isTyped(name, value))
+
+/**
+ * A value that this version cannot read, so nor can it say that nobody would miss it.
+ * A cleared one says nothing.
+ */
+export const isUnknownValue = (kind: string, field: string, value: Json) =>
+  value !== null && !knownFieldsOf(kind).includes(field)
+
+export const holdsUnknown = ({ kind, fields }: LocalRecord) =>
+  Object.entries(fields).some(([name, value]) =>
+    isUnknownValue(kind, name, value),
+  )
 
 export const textOf = (value: Json | undefined) =>
   typeof value === "string" ? value : ""

@@ -142,8 +142,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "      plan.rows.set(key, [repair, ...edits])\n",
-        "      plan.remove(key)\n",
+        "    plan.rows.set(key, [repair, ...edits])\n",
+        "    plan.remove(key)\n",
       ],
     ],
   },
@@ -154,8 +154,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "    if (!creation || isPart) {",
-        "    if (true) {",
+        "  if (!creation || isPart) {",
+        "  if (true) {",
       ],
     ],
   },
@@ -643,11 +643,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
     patches: [
-      [
-        `${ENGINE}/offers.ts`,
-        "Object.keys(own).some((name) => offeredBack.includes(name))",
-        "false",
-      ],
+      [`${ENGINE}/offers.ts`, "Object.keys(own).some(isMissed)", "false"],
     ],
   },
   {
@@ -711,8 +707,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        '      const repair = plan.makeRepair(item, "create", names, refused)\n',
-        '      const repair = {\n        ...plan.makeRepair(item, "create", names, refused),\n        at: creation?.at ?? null,\n      }\n',
+        '    const repair = plan.makeRepair(item, "create", names, refused)\n',
+        '    const repair = {\n      ...plan.makeRepair(item, "create", names, refused),\n      at: creation?.at ?? null,\n    }\n',
       ],
     ],
   },
@@ -2458,8 +2454,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "!has(here.fields, name) || has(inAccount, name) || held.has(name)",
-        "!has(here.fields, name) || (inAccount[name] ?? null) !== null || held.has(name)",
+        "own === undefined || has(inAccount, name) || held.has(name)",
+        "own === undefined || (inAccount[name] ?? null) !== null || held.has(name)",
       ],
     ],
   },

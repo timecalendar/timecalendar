@@ -5,14 +5,17 @@ import type {
   LocalRecord,
   QueueRow,
 } from "../contract"
+import { isKnownKind } from "../contract"
 import { isWaiting } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import {
   getEventOf,
   has,
   hasTyped,
+  holdsUnknown,
   isSame,
   isTyped,
+  isUnknownValue,
   isWrittenOnce,
   keyOf,
   knownFieldsOf,
@@ -76,6 +79,12 @@ const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
   rows.length === 0 ? NONE : new Set(rows.flatMap(({ fields }) => fields))
 const NONE: ReadonlySet<string> = new Set()
 
+/** What a newer version wrote, and this one keeps. Only its update can send it. */
+const getUnknownNames = ({ kind, fields }: LocalRecord): readonly string[] => {
+  const known = knownFieldsOf(kind)
+  return Object.keys(fields).filter((name) => !known.includes(name))
+}
+
 /**
  * One item, on the device and in the account, field by field. Returns true when
  * the account lacked something typed.
@@ -116,11 +125,11 @@ function mergeItem(
       plan.addDifference(here, name, own, value, inAccount)
     if (own !== value) taken[name] = value
   }
-  for (const name of known) {
-    if (!has(here.fields, name) || has(inAccount, name) || held.has(name))
-      continue
+  for (const name of [...known, ...getUnknownNames(here)]) {
+    const own = here.fields[name]
+    if (own === undefined || has(inAccount, name) || held.has(name)) continue
     plan.addRow(plan.makeRepair(here, "set", [name]))
-    isSomethingAdded ||= isTyped(name, here.fields[name])
+    isSomethingAdded ||= isTyped(name, own) || isUnknownValue(kind, name, own)
   }
   if (isLinkAlone) sendLink(plan, here, rows)
   // Most items are the same on both sides: nothing is copied for them.
@@ -170,62 +179,90 @@ export type Missing = {
 }
 
 /**
- * Sends the items that the account neither has nor deleted. An item of a kind
- * this version does not know stays here: the version that knows it sends it.
+ * Sends the items that the account neither has nor deleted. What this version does
+ * not know waits in the queue for the one that knows it.
  */
 export function sendMissing(plan: Plan, account: InAccount): Missing[] {
   const missing: Missing[] = []
   for (const [key, item] of plan.records) {
     if (account.live.has(key) || account.deleted.has(key)) continue
-    const known = knownFieldsOf(item.kind)
-    if (known.length === 0) continue
-    const isCalendarGone = item.calendar === null
-    missing.push({ item, isSent: !isCalendarGone })
-    const rows = keepLastCreation(plan, key)
-    // Accepted above the end of this download, which cannot hold it yet.
-    if (rows.some(({ accepted }) => accepted !== null)) continue
-
-    const own = known.filter((name) => has(item.fields, name))
-    // Only a newer version could say what this is.
-    if (own.length === 0) continue
-    const required = requiredFieldsOf(item.kind)
-    const creation = rows.find(isCreation)
-    // A creation that was refused waits for the student.
-    if (creation && creation.refused.length > 0) continue
-    // Added again, or accepted before a restore, it names only what it wrote. The
-    // rest was not typed then, so it goes without that time.
-    const isPart =
-      creation?.fields.length === 0 ||
-      required.some(
-        (name) => own.includes(name) && !creation?.fields.includes(name),
-      )
-    if (!creation || isPart) {
-      const held = getHeldFields(rows)
-      const free = own.filter(
-        (name) => !held.has(name) || required.includes(name),
-      )
-      // A mark may have one value, which waits: the server takes no empty change.
-      const names = free.length > 0 ? free : own.slice(0, 1)
-      const refused = isCalendarGone
-        ? [{ field: null, reason: "calendar_not_found" as const }]
-        : []
-      // Before the edits that wait: alone, they would be `incomplete`.
-      const repair = plan.makeRepair(item, "create", names, refused)
-      const edits = creation ? plan.splitCreation(rows, creation) : rows
-      plan.rows.set(key, [repair, ...edits])
-      continue
-    }
-    plan.rows.set(key, rows)
-    const held = getHeldFields(rows)
-    for (const name of own)
-      if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))
+    missing.push({ item, isSent: item.calendar !== null })
+    sendKnown(plan, item)
+    holdUnknown(plan, item)
   }
   return missing
+}
+
+/** The item with the fields that this version knows. */
+function sendKnown(plan: Plan, item: LocalRecord) {
+  const key = keyOf(item)
+  const rows = keepLastCreation(plan, key)
+  // Accepted above the end of this download, which cannot hold it yet.
+  if (rows.some(({ accepted }) => accepted !== null)) return
+
+  const known = knownFieldsOf(item.kind)
+  const own = known.filter((name) => has(item.fields, name))
+  // Only a newer version could say what this is.
+  if (own.length === 0) return
+  const required = requiredFieldsOf(item.kind)
+  const creation = rows.find(isCreation)
+  // A creation that was refused waits for the student.
+  if (creation && creation.refused.length > 0) return
+  // Added again, or accepted before a restore, it names only what it wrote. The
+  // rest was not typed then, so it goes without that time.
+  const isPart =
+    creation?.fields.length === 0 ||
+    required.some(
+      (name) => own.includes(name) && !creation?.fields.includes(name),
+    )
+  if (!creation || isPart) {
+    const held = getHeldFields(rows)
+    const free = own.filter(
+      (name) => !held.has(name) || required.includes(name),
+    )
+    // A mark may have one value, which waits: the server takes no empty change.
+    const names = free.length > 0 ? free : own.slice(0, 1)
+    const refused =
+      item.calendar === null
+        ? [{ field: null, reason: "calendar_not_found" as const }]
+        : []
+    // Before the edits that wait: alone, they would be `incomplete`.
+    const repair = plan.makeRepair(item, "create", names, refused)
+    const edits = creation ? plan.splitCreation(rows, creation) : rows
+    plan.rows.set(key, [repair, ...edits])
+    return
+  }
+  plan.rows.set(key, rows)
+  const held = getHeldFields(rows)
+  for (const name of own)
+    if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))
+}
+
+/**
+ * An item of a kind that this version does not know waits whole. Of another one,
+ * each field waits alone: the account may get a value for one of them meanwhile.
+ */
+function holdUnknown(plan: Plan, item: LocalRecord) {
+  const names = getUnknownNames(item)
+  const rows = plan.rowsOf(keyOf(item))
+  if (isKnownKind(item.kind)) {
+    const held = getHeldFields(rows)
+    for (const name of names)
+      if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))
+    return
+  }
+  const isSent = rows.some((row) => isCreation(row) || row.accepted !== null)
+  if (isSent || names.length === 0) return
+  // The version that knows the kind also knows which fields a creation needs.
+  const repair = plan.makeRepair(item, "create", names)
+  plan.rows.set(keyOf(item), [repair, ...rows])
 }
 
 /**
  * True when leaving the item out would lose something: emptied subjects and
  * marks say nothing.
  */
-export const isWorthAsking = ({ kind, fields }: LocalRecord) =>
-  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
+export const isWorthAsking = (item: LocalRecord) =>
+  !["subject", "classMark", "dateMark"].includes(item.kind) ||
+  hasTyped(item.fields) ||
+  holdsUnknown(item)

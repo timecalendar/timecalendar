@@ -16,6 +16,8 @@ import { toText } from "./toText"
 // rule or a name goes everywhere as it was typed, also through a device that knows
 // neither.
 
+const isName = (value: Json) => typeof value === "string"
+
 /** What format 2 adds, and the values that each may have. */
 const CHECKS: Readonly<Record<string, (value: Json) => boolean>> = {
   "personalEvent.repeat": (value) => value === null || isRepeat(value),
@@ -23,6 +25,11 @@ const CHECKS: Readonly<Record<string, (value: Json) => boolean>> = {
   "personalEvent.partOf": (value) => value === null || isDateOf(value),
   "dateMark.date": isDateOf,
   "dateMark.hidden": (value) => typeof value === "boolean",
+  // The names of `invented.ts`.
+  "personalEvent.later": (value) => value === null || isName(value),
+  "calendar.later": (value) => value === null || isName(value),
+  "laterMark.event": (value) => isName(value),
+  "laterMark.hidden": (value) => typeof value === "boolean",
 }
 const REQUIRED = ["date", "hidden"]
 const fail = (message: string): never => {

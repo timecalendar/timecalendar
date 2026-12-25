@@ -49,9 +49,14 @@ type Context = {
   readonly heardUpTo: number
 }
 
-/** False for what is emptied and never deleted, and for a waiting newer kind. */
+/**
+ * False for what is emptied and never deleted, and for a newer kind with a change that
+ * a student typed. What is only given back wins over nothing.
+ */
 const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
-  isKnownKind(kind) ? KINDS[kind].deletable : rows.length === 0
+  isKnownKind(kind)
+    ? KINDS[kind].deletable
+    : rows.every(({ at }) => at === null)
 
 /** A value that is only sent back hides nothing: nobody typed it now. */
 const getTypedFields = (rows: readonly QueueRow[]) =>

@@ -81,14 +81,18 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
         if (!row && !isIn(value, inAccount)) say(`not sent back: ${where}`)
       }
       if (isIn(value, after.records)) {
-        // Known, here, and not in the account: a row must say why.
-        const isKnown = knownFields[kind]?.includes(name)
+        // Here, and not in the account: a row must say why, known or not.
         const isWaited = after.queue.some(
           (row) =>
             row.fields.includes(name) &&
             isIn(value, [find(after.records, row) ?? {}]),
         )
-        if (isKnown && !isIn(value, inAccount) && !isWaited)
+        // The account took an edit of it, so it has the item: a later page brings it.
+        const isAccepted = after.queue.some(
+          (row) =>
+            row.kind === kind && row.record === record && row.accepted !== null,
+        )
+        if (!isIn(value, inAccount) && !isWaited && !isAccepted)
           say(`only here: ${where}`)
         continue
       }
@@ -178,16 +182,18 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
     const old = rowsBefore.find(({ id }) => id === row.id)
     if (!old && row.at !== null && row.kind !== "calendar")
       say(`a repair has a time: ${row.id}`)
-    if (!old && !Object.hasOwn(KINDS, row.kind)) say(`newer kind: ${row.kind}`)
     if (old && old.at !== row.at) say(`another time: ${row.id}`)
     if (common !== null && row.seen > common) say(`seen too much: ${row.id}`)
     if (common !== null && row.accepted !== null && row.accepted <= common)
       say(`in the account already: ${row.id}`)
     if (row.accepted !== null && isJoining)
       say(`accepted by another account: ${row.id}`)
+    // In a creation it would leave at once, from a version that cannot say it.
     if (
-      row.fields.some((name) => !knownFields[row.kind]?.includes(name)) &&
-      !old
+      !old &&
+      row.action === "create" &&
+      Object.hasOwn(KINDS, row.kind) &&
+      row.fields.some((name) => !knownFields[row.kind]?.includes(name))
     )
       say(`newer field: ${row.id}`)
   }

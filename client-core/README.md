@@ -205,13 +205,9 @@ decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case i
 finding to report, never an exception to add so that a script passes.
 
 One of the names, `oldApp`, is about a version from before repeating events, and covers
-two things. The first is in D02, loss 3. The second is a fault, not an accepted loss:
-such a version can keep a rule or a mark that the account lacks, and say at sign-out
-that everything is there. Its update goes on saying so, until the account is compared
-again: with another format number, or at the next sign-in. The engine is repaired
-before the 4.0.0 candidate ([roadmap](../docs/projects/cloud-sync/roadmap.md), "After
-delivery", step 5). The name then keeps the first only. A device that never ran such a
-version is held to the whole rule.
+one thing, in D02, loss 3: after a restore of the server, the later value was only on a
+version that does not know the field. When the backup has no value at all, such a version
+is held to the whole rule: it queues what it cannot send, and its update sends it.
 
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time
@@ -220,6 +216,7 @@ pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
 pnpm simulate --series             # about repeating events, with an app from before them
+pnpm simulate --held               # about what an app keeps for the account until its update
 pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
@@ -234,10 +231,17 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
 - `series.ts` and the files named after it are about repeating events: what a student
   does with them, the scripts, the rules of the judge and the planted bugs.
-  `series.test.ts` plays 400 scripts of `--series`.
+  `series.test.ts` plays 400 scripts of `--series`, and 400 of `--held`: chance alone
+  almost never leaves an app alone with what it does not know.
 - `apps.ts` holds the versions of an app that a device can have. The one from before
   repeating events has the kinds and fields of its time, copied and never edited, and
   not only an older number. A new format adds one there.
+- `invented.ts` adds a field and a kind from nowhere to the version of today, which keeps
+  them for the next format. The invented kind names only events that hold an unknown
+  field, like the marks of repeating events. A kind that names another event could lose
+  it: an app joins two equal events, and cannot change a name in a kind that it does not
+  know. No script proves that case. The next format has to say what happens then
+  ([design](../docs/projects/cloud-sync/design.md), "Compatibility").
 - `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
   account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of

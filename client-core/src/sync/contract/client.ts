@@ -88,7 +88,10 @@ export type SyncDetails = {
   readonly setAside: SetAside | null
 }
 
-/** One line of the account screen. When several are true, the first one wins. */
+/**
+ * One line of the account screen. When several are true, the first one wins, but for a
+ * change that only an update of the app can send: it is `waiting` after `itemsRefused`.
+ */
 export type SignedInState = SyncDetails &
   (
     | { readonly status: "sessionEnded"; readonly since: Instant }

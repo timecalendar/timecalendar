@@ -112,10 +112,18 @@ export const isLive = (stored: Stored | undefined): stored is Live =>
   stored !== undefined && "fields" in stored
 
 const CAN_BE_NULL: Record<string, readonly string[]> = {
-  calendar: ["color"],
+  // `later` is a name of `invented.ts`: `KINDS` nearly never has it.
+  calendar: ["color", "later"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
+  personalEvent: [
+    "location",
+    "description",
+    "exam",
+    "repeat",
+    "partOf",
+    "later",
+  ],
   task: [],
   dateMark: [],
 }
