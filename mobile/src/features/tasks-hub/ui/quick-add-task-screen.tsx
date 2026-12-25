@@ -193,7 +193,9 @@ export function QuickAddTaskScreen() {
             renderScrollComponent={renderKeyboardAwareScroll}
             {...headerScrollProps(true)}
             sections={days}
-            keyExtractor={({ identity }) => eventKey(identity)}
+            // An id from outside can be any text. The prefix keeps it apart from
+            // "header" and "footer", which the list uses for itself.
+            keyExtractor={({ identity }) => `class:${eventKey(identity)}`}
             extraData={{ event, saving }}
             stickySectionHeadersEnabled={false}
             keyboardShouldPersistTaps="handled"
