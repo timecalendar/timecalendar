@@ -39,6 +39,10 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "account:state.itemsNotSynced": "The account refused an item",
   "account:refused.other": "The account refused an item",
   "account:state.pausedSince": "The session has ended",
+  "account:state.notStarted": "The account lost the data",
+  "account:state.notStartedUnsaved": "The account lost the data",
+  "account:state.resume": "The account lost the data",
+  "account:storage.paused": "The account needs the student",
   "account:tooLong.saved": "The account cannot take a class",
   "account:tooLong.hint": "The account refused an item",
 }

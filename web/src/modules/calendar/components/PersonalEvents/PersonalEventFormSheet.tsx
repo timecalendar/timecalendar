@@ -118,7 +118,6 @@ export function PersonalEventFormSheet({
           <PersonalEventFields
             control={control}
             initialColor={initial.color}
-            focusTitle={mode === "new"}
             onChangeTime={changeTime}
           />
         </Stack>

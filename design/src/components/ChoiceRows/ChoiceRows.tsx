@@ -24,6 +24,8 @@ export type ChoiceRowsProps<Value extends string> = {
 
 /** The height of the line of an answer. */
 const LABEL_LINE = "1.4rem"
+/** The height of a small radio: its circle grows with the text, its padding not. */
+const RADIO = "(1.25rem + 18px)"
 
 /** One answer among a few, each on a row that is the target as a whole. */
 export const ChoiceRows = <Value extends string>({
@@ -134,7 +136,9 @@ export const ChoiceRows = <Value extends string>({
                 outline: "none",
               },
               // In the middle of the answer, also when it has lines under it.
-              "& .MuiRadio-root": { my: `calc((${LABEL_LINE} - 38px) / 2)` },
+              "& .MuiRadio-root": {
+                my: `calc((${LABEL_LINE} - ${RADIO}) / 2)`,
+              },
               "& .MuiRadio-root.Mui-checked": { color: palette.fg.default },
             }
           }}

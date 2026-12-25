@@ -70,7 +70,7 @@ export function SyncStateLine({
                 : "state.updateRequired",
             )}
           </Typography>
-          <AppButton onClick={mustAsk ? onAskReload : reloadPage}>
+          <AppButton onClick={mustAsk ? onAskReload : () => void reloadPage()}>
             {t("state.reload")}
           </AppButton>
         </Stack>

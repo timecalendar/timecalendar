@@ -8,6 +8,7 @@ import { dayOf } from "../business/moments"
 import { useNews } from "../business/useNews"
 import { useSignOut } from "../business/useSignOut"
 import { useAccount } from "../data/accountContext"
+import { ChoiceUI } from "./ChoiceUI"
 import { LossWarning } from "./LossWarning"
 
 export type SignOutQuestionProps = {
@@ -26,7 +27,7 @@ export function SignOutQuestion({
 }: SignOutQuestionProps) {
   const { t, i18n } = useTranslation("account")
   const { state } = useAccount()
-  const { loss, askedAgain, isRunning, read, signOut, putBack } = useSignOut()
+  const { loss, askedAgain, isRunning, hasRetried, ...actions } = useSignOut()
   const news = useNews(askedAgain)
   const count = loss?.count ?? 0
   // What another page did not send may wait too: only its number is known.
@@ -34,9 +35,9 @@ export function SignOutQuestion({
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
   const canView = !canSend && !!loss?.own.refused.length
-  // Nothing comes back when that is empty, or was in the memory of this page.
+  const { hasBefore = false, comesBack = false } = loss?.rest ?? {}
   const setAside =
-    "setAside" in state && loss?.rest.hasBefore ? state.setAside : null
+    "setAside" in state && hasBefore && !comesBack ? state.setAside : null
 
   return (
     <Stack spacing={4}>
@@ -46,7 +47,15 @@ export function SignOutQuestion({
           <Alert severity="warning">{t("signOut.otherTabs")}</Alert>
         )}
         <LossWarning loss={loss} />
+        {comesBack && <Typography>{t("signOut.before")}</Typography>}
       </Stack>
+      <Typography
+        role="status"
+        // Nothing to see of it before a retry, not even the space around it.
+        sx={{ "&:empty": { position: "absolute" } }}
+      >
+        {hasRetried && t(count > 0 ? "signOut.notAllSent" : "signOut.sent")}
+      </Typography>
       <SheetAnswers
         cancel={
           <AppButton variant="text" onClick={onClose}>
@@ -60,7 +69,7 @@ export function SignOutQuestion({
           </AppButton>
         )}
         {canSend && (
-          <AppButton disabled={isRunning} onClick={read}>
+          <AppButton disabled={isRunning} onClick={actions.retry}>
             {t("signOut.retry")}
           </AppButton>
         )}
@@ -70,20 +79,21 @@ export function SignOutQuestion({
           startIcon={count > 0 && <DeleteOutlineRounded />}
           loading={isRunning}
           disabled={!loss}
-          onClick={signOut}
+          onClick={actions.signOut}
         >
           {t(count > 0 ? "signOut.anyway" : "signOut.open")}
         </AppButton>
         {setAside && (
-          <AppButton
+          <ChoiceUI
             variant="outlined"
+            hint={t("signOut.putBackHint")}
             disabled={isRunning || !loss}
-            onClick={putBack}
+            onClick={actions.putBack}
           >
             {t("signOut.putBack", {
               date: dayOf(setAside.savedAt, i18n.language),
             })}
-          </AppButton>
+          </ChoiceUI>
         )}
       </SheetAnswers>
     </Stack>
