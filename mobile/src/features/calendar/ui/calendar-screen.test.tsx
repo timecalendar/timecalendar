@@ -1467,6 +1467,106 @@ describe("CalendarScreen owned shell", () => {
     }
   })
 
+  it.each(["ios", "android"] as const)(
+    "names the month of each week while fast swipes never come to rest on %s",
+    async (os) => {
+      const platform = jest.replaceProperty(Platform, "OS", os)
+      const springs = holdPagerSprings()
+      try {
+        mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-24" })
+        await render(<CalendarScreen />)
+        const pager = await settleCalendarPager()
+        const title = () => screen.getByTestId("calendar-header-title")
+        expect(title()).toHaveTextContent("August 2026")
+
+        for (const month of [
+          "August 2026",
+          "September 2026",
+          "September 2026",
+          "September 2026",
+          "September 2026",
+          "October 2026",
+        ]) {
+          await pager.swipe(1)
+          expect(title()).toHaveTextContent(month)
+        }
+        await pager.swipe(-1)
+        expect(title()).toHaveTextContent("September 2026")
+        // Nothing landed: the page itself is still the one the swipes left,
+        // and a screen reader hears its month with its day.
+        expect(title()).toHaveProp(
+          "accessibilityLabel",
+          `August 2026, ${formatFullDay(new Date(2026, 7, 24), "en", ZONE)}`,
+        )
+        expect(
+          screen.getByRole("adjustable", {
+            name: formatFullDay(new Date(2026, 7, 24), "en", ZONE),
+          }),
+        ).toBeOnTheScreen()
+
+        await springs.land()
+        expect(title()).toHaveTextContent("September 2026")
+        expect(
+          screen.getByRole("adjustable", {
+            name: formatFullDay(new Date(2026, 8, 28), "en", ZONE),
+          }),
+        ).toBeOnTheScreen()
+      } finally {
+        springs.restore()
+        platform.restore()
+      }
+    },
+  )
+
+  it("names the month of a swipe that starts as the one before it lands", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-24" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+
+      // The landing and the next swipe reach React before it renders again.
+      await act(async () => {
+        const landed = springs.land()
+        pager.pan(0.6, 2)
+        await landed
+      })
+
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(new Date(2026, 7, 31), "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "September 2026",
+      )
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("drops the month of an interrupted swipe with the view it was made in", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-31" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "September 2026",
+      )
+
+      await chooseCalendarView("agenda")
+      await chooseCalendarView("week")
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "August 2026",
+      )
+    } finally {
+      springs.restore()
+    }
+  })
+
   it("lets Today supersede an in-flight fling spring", async () => {
     const springs = holdPagerSprings()
     try {
@@ -1477,6 +1577,9 @@ describe("CalendarScreen owned shell", () => {
       await pager.swipe(1)
       await fireEvent.press(screen.getByTestId("calendar-today"))
       await flushUiThread()
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "June 2026",
+      )
 
       await springs.land()
 
