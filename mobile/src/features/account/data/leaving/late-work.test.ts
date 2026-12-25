@@ -23,7 +23,7 @@ import { refreshAnswer } from "@/test-support/refresh-answer"
 
 import { eraseEverything } from "./leaving"
 import { setPhoneSession } from "./phone-session"
-import { endSessions } from "./session-endings"
+import { endSessions, rememberSessionToEnd } from "./session-endings"
 
 // A declaration: `jest.mock` calls it before the rest of this file runs.
 function mockFakes() {
@@ -242,10 +242,9 @@ it("a setting saved after the removal is not kept", async () => {
 it("offline, the session ends on the server at the next connection, without the data", async () => {
   let session: typeof SESSION | null = SESSION
   setPhoneSession({
-    read: () => Promise.resolve(session),
     forget: () => {
       session = null
-      return Promise.resolve()
+      return rememberSessionToEnd(SESSION)
     },
   })
   await eraseEverything()

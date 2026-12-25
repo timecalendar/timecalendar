@@ -21,7 +21,12 @@ import {
   trimmedId,
 } from "./record-kinds"
 import { emptyEveryTable } from "./reset"
-import { calendarEvents, checklistItems, userCalendars } from "./schema"
+import {
+  calendarEvents,
+  checklistItems,
+  personalEvents,
+  userCalendars,
+} from "./schema"
 import { createStatements, type Statements } from "./statements"
 import { getTaskOrder } from "./task-order-source"
 
@@ -226,20 +231,42 @@ const idOf = (kind: RecordKind, record: string): string => {
   return id
 }
 
-function findRows(
-  { tx, statements }: Queries,
-  kind: RecordKind,
-  id: string,
-): Row[] {
+type PaddedColumn = typeof personalEvents.uid | typeof checklistItems.eventUid
+
+/** The ids that a row writes with blanks around them. Read once for each call. */
+const paddedIds = ({ tx, statements }: Queries, column: PaddedColumn) =>
+  statements.reuse(`padded ${column.name}`, () => {
+    const id = trimmedId(column)
+    const rows = tx
+      .select({ id })
+      .from(column.table)
+      .where(ne(id, column))
+      .all()
+    return new Set(rows.map((row) => row.id))
+  })
+
+/**
+ * Among trimmed ids SQLite has to read the whole table, and a first download looks
+ * thousands of items up. So only an id that is known to be padded is found that way.
+ */
+const isId = (column: PaddedColumn, isPadded: boolean) =>
+  isPadded
+    ? eq(trimmedId(column), sql.placeholder("id"))
+    : eq(column, sql.placeholder("id"))
+
+function findRows(queries: Queries, kind: RecordKind, id: string): Row[] {
+  const { tx, statements } = queries
   const { table, id: column } = KIND_TABLES[kind]
+  const isPadded =
+    kind === "personalEvent" && paddedIds(queries, personalEvents.uid).has(id)
   const rows: Row[] = statements
-    .reuse(`find ${kind}`, () =>
+    .reuse(`find ${isPadded ? "padded " : ""}${kind}`, () =>
       tx
         .select()
         .from(table)
         .where(
           kind === "personalEvent"
-            ? eq(trimmedId(column), sql.placeholder("id"))
+            ? isId(personalEvents.uid, isPadded)
             : eq(column, sql.placeholder("id")),
         )
         .prepare(),
@@ -348,6 +375,11 @@ function diff(
     const unset = name === "done" ? false : (shown[name] ?? null)
     before[name] = name in known ? known[name] : unset
   }
+
+  // A class can have such an id too, and its tasks are read again in this call.
+  const eventUid = patch.eventUid as string | undefined
+  if (eventUid !== undefined && eventUid !== eventUid.trim())
+    paddedIds(context, checklistItems.eventUid).add(eventUid.trim())
 
   const changed = Object.keys(before).length > 0
   // Always written: the row can hold a state that is no longer true.
@@ -740,7 +772,9 @@ function describeCalendar(
 }
 
 /** Tasks of an event imported with a padded id follow it to the clean one. */
-function rekeyTasks({ tx, statements }: Queries, id: string): void {
+function rekeyTasks(queries: Queries, id: string): void {
+  const { tx, statements } = queries
+  if (!paddedIds(queries, checklistItems.eventUid).has(id)) return
   statements
     .reuse("rekey tasks", () =>
       tx
@@ -757,18 +791,16 @@ function rekeyTasks({ tx, statements }: Queries, id: string): void {
     .run({ id })
 }
 
-const tasksOf = ({ tx, statements }: Queries, eventUid: string) =>
-  statements
-    .reuse("tasks of a list", () =>
-      tx
-        .select()
-        .from(checklistItems)
-        .where(
-          eq(trimmedId(checklistItems.eventUid), sql.placeholder("eventUid")),
-        )
-        .prepare(),
+function tasksOf(queries: Queries, eventUid: string) {
+  const { tx, statements } = queries
+  const { eventUid: column } = checklistItems
+  const isPadded = paddedIds(queries, column).has(eventUid)
+  return statements
+    .reuse(`tasks of a ${isPadded ? "padded " : ""}list`, () =>
+      tx.select().from(checklistItems).where(isId(column, isPadded)).prepare(),
     )
-    .all({ eventUid })
+    .all({ id: eventUid })
+}
 
 const { order, position, uuid } = checklistItems
 

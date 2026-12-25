@@ -1,0 +1,180 @@
+import {
+  ERROR_STATUS,
+  type ErrorCode,
+  getPerson,
+  type SignInIdentity,
+  type SyncRequest,
+} from "@timecalendar/client-core/sync"
+
+import type { LoginSession, Tokens } from "@/api/login-server"
+import { readClaims } from "@/features/account/data/session/id-token"
+import { getIssuer } from "@/features/account/data/session/login-settings"
+
+// The server of the simulator of client-core: the rules of D02 and D11, in memory.
+// eslint-disable-next-line no-restricted-imports -- a file of the tests of client-core, which its package does not export
+import { createModel } from "../../../client-core/test/sync/simulator/server"
+import { withNode } from "./hermes"
+
+// The login server and our server behind `fetch`, for the tests of a phone that is
+// whole: its session, its engine, its storage and its calls are the real ones.
+
+const ISSUER = getIssuer()
+const PAGE_SIZE = 500
+
+export type Student = {
+  readonly identity: SignInIdentity
+  /** Another session at each call, as a sign-in gives. */
+  readonly open: () => { session: LoginSession; tokens: Tokens }
+}
+
+/** What our server was asked, and for whom. */
+export type Request = {
+  readonly route: string
+  readonly person: string
+  readonly body: unknown
+  /** The code of an error, null when it worked. */
+  readonly error: string | null
+}
+
+const toPart = (value: unknown) =>
+  btoa(JSON.stringify(value))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "")
+
+const readSubject = (token: string): string => String(readClaims(token)?.sub)
+
+export const toResponse = (
+  status: number,
+  body: unknown,
+  retryAfter?: number,
+) =>
+  ({
+    status,
+    headers: {
+      get: (name: string) =>
+        name === "retry-after" && retryAfter !== undefined
+          ? String(retryAfter)
+          : null,
+    },
+    text: () => Promise.resolve(body === null ? "" : JSON.stringify(body)),
+  }) as unknown as Response
+
+export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
+  const model = withNode(
+    createModel({
+      now: Date.now,
+      newId: () => globalThis.crypto.randomUUID(),
+      pageSize,
+    }),
+  )
+  const requests: Request[] = []
+  /** The refresh tokens that still work, and whose they are. */
+  const sessions = new Map<string, string>()
+  let count = 0
+
+  const openSession = (subject: string): Tokens => {
+    count += 1
+    const refreshToken = `refresh-${subject}-${count}`
+    sessions.set(refreshToken, subject)
+    const claims = { iss: ISSUER, sub: subject, jti: count }
+    return {
+      accessToken: `e30.${toPart(claims)}.x`,
+      refreshToken,
+      idToken: null,
+      expiresIn: 300,
+    }
+  }
+
+  function serveLogin(url: string, form: URLSearchParams): Response {
+    if (url.endsWith("/revoke")) {
+      sessions.delete(form.get("token") ?? "")
+      return toResponse(200, null)
+    }
+    const subject = sessions.get(form.get("refresh_token") ?? "")
+    if (subject === undefined)
+      return toResponse(400, { error: "invalid_grant" })
+    const { accessToken, refreshToken, expiresIn } = openSession(subject)
+    return toResponse(200, {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: expiresIn,
+    })
+  }
+
+  function ask(
+    route: string,
+    person: string,
+    body: unknown,
+  ): { answer: unknown } | { error: ErrorCode } {
+    switch (route) {
+      case "GET /v1/account":
+        return model.readAccount(person)
+      case "POST /v1/account":
+        return model.startAccount(person, body as { person: string })
+      case "POST /v1/account/calendar-matches":
+        return model.matchCalendars(
+          person,
+          body as { account: string; tokens: string[] },
+        )
+      case "POST /v1/sync":
+        return model.sync(person, body as SyncRequest)
+      default:
+        throw new Error(`No route ${route}`)
+    }
+  }
+
+  function serve(url: string, init: RequestInit = {}): Response {
+    const text = typeof init.body === "string" ? init.body : ""
+    if (url.startsWith(ISSUER))
+      return serveLogin(url, new URLSearchParams(text))
+    const { pathname } = new URL(url)
+    // Asked without a token. Nobody deletes an account in these tests.
+    if (pathname.startsWith("/v1/closed-accounts/"))
+      return toResponse(200, { closed: false })
+    const { Authorization } = init.headers as Record<string, string>
+    const token = (Authorization ?? "").replace("Bearer ", "")
+    const person = getPerson(ISSUER, readSubject(token))
+    const route = `${init.method ?? "GET"} ${pathname}`
+    const body: unknown = text === "" ? null : JSON.parse(text)
+    const served = ask(route, person, body)
+    const error = "error" in served ? served.error : null
+    requests.push({ route, person, body, error })
+    return "error" in served
+      ? toResponse(ERROR_STATUS[served.error], {
+          statusCode: ERROR_STATUS[served.error],
+          code: served.error,
+          message: "",
+        })
+      : toResponse(200, served.answer)
+  }
+
+  return {
+    model,
+    requests,
+    serve,
+    /** The login server no longer knows the session. */
+    endSession: (refreshToken: string) => void sessions.delete(refreshToken),
+    isOpen: (refreshToken: string) => sessions.has(refreshToken),
+    createStudent: (
+      subject: string,
+      shown: Omit<SignInIdentity, "person">,
+    ): Student => ({
+      identity: { ...shown, person: getPerson(ISSUER, subject) },
+      open: () => {
+        const tokens = openSession(subject)
+        const { refreshToken } = tokens
+        return {
+          session: {
+            issuer: ISSUER,
+            clientId: "timecalendar-mobile",
+            refreshToken,
+          },
+          tokens,
+        }
+      },
+    }),
+  }
+}
+
+export type AccountServers = ReturnType<typeof createAccountServers>

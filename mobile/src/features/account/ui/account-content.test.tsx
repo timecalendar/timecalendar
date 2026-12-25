@@ -29,7 +29,7 @@ const STOPPED = ["identity", "syncStopped", "lastSync", ...ALWAYS_LAST]
 it.each(
   Object.entries({
     signedOut: ["joiningFailed", "signedOut", "offeredTexts"],
-    joining: ["identity", "joining"],
+    joining: ["joiningFailed", "identity", "joining"],
     upToDate: RUNNING,
     waiting: RUNNING,
     offline: STOPPED,
