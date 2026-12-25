@@ -15,7 +15,12 @@ import type {
   SeriesEditInput,
   SeriesEvent,
 } from "./seriesEdit"
-import { changeSeries, readFirstRule, type SeriesChange } from "./typedChange"
+import {
+  changeSeries,
+  newNameOf,
+  readFirstRule,
+  type SeriesChange,
+} from "./typedChange"
 import type { ZoneClock } from "./zones"
 
 /** What to ask before an edit is written. Each app has the words. */
@@ -66,19 +71,23 @@ function askWhichDates(
 
 function askWhichRule(
   opened: DateOfSeries,
+  all: Found["all"],
   change: SeriesChange,
   offered: readonly Several[],
 ): SeriesQuestion | null {
   const [answer] = offered
   if (!answer) return null
-  const hasDatesThatStay = offered.some((one) =>
-    opened.series.changed.some(
-      ({ day }) =>
+  const hasDatesThatStay = offered.some((one) => {
+    const next = change[one] as Series<SeriesEvent>
+    const isRenamed = newNameOf(opened, change, { next, all }) !== null
+    return opened.series.changed.some(
+      ({ event, day }) =>
         day !== null &&
         (one === "all" || day >= opened.day) &&
-        !gives(change[one] as Series<SeriesEvent>, day),
-    ),
-  )
+        !gives(next, day) &&
+        !(isRenamed && event === opened.own),
+    )
+  })
   if (offered.length > 1)
     return { ask: "choose", answers: [...offered], hasDatesThatStay }
   if (!hasBefore(opened) && !hasAfter(opened)) return nothing(answer)
@@ -114,7 +123,7 @@ function askAbout(
   if (edit.do === "own") return nothing("this")
   if (change) {
     const offered = offeredOf(change)
-    if (change.isRuleChanged) return askWhichRule(opened, change, offered)
+    if (change.isRuleChanged) return askWhichRule(opened, all, change, offered)
     return change.isTimeLeft
       ? nothing("this", "onlyThisDate")
       : askWhichDates(opened, offered)

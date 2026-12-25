@@ -178,6 +178,25 @@ export class SeriesWrites {
       this.#add(write, () => [this.#setMark(date, false)])
   }
 
+  /**
+   * For a name that its changed date leaves. The mark is made when it never arrived: it
+   * says that the computed id was used, which a deleted event no longer does.
+   */
+  freeDate(date: DateOf) {
+    const mark = this.#markOf(date)
+    if (mark && !mark.hidden) return
+    const write: SeriesWrite = mark
+      ? this.#setMark(date, false)
+      : {
+          do: "create",
+          kind: "dateMark",
+          record: this.#ids.dateMark(date),
+          by: "student",
+          fields: { date, hidden: false },
+        }
+    this.#add(write, () => [this.#setMark(date, true)])
+  }
+
   /** An undo can only give this date back as an event of its own. */
   undoWithEvent(date: DateOf, copy: SeriesEvent) {
     this.#undos.push(() => [

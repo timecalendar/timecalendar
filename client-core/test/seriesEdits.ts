@@ -323,7 +323,7 @@ export function faultsBetween(
   const compare = (
     what: string,
     read: (rows: Row[]) => string[],
-    most = missing,
+    { less = missing, more = 0 }: { less?: number; more?: number } = {},
   ) => {
     const old = countOf(read(before))
     const present = countOf(read(now))
@@ -332,21 +332,34 @@ export function faultsBetween(
     for (const value of new Set([...old.keys(), ...present.keys()])) {
       const counts = [old.get(value) ?? 0, next.get(value) ?? 0]
       const count = present.get(value) ?? 0
-      if (count > Math.max(...counts))
+      if (count > Math.max(...counts) + more)
         faults.push(`${what} ${value} shows ${count} times`)
       lost += Math.max(0, Math.min(...counts) - count)
     }
-    if (lost > most) faults.push(`${lost} of ${what} missing`)
+    if (lost > less) faults.push(`${lost} of ${what} missing`)
   }
   compare("date", (rows) => rows.flatMap((one) => nameOf(one) ?? []))
   // A changed date that follows can come one message after its series.
   const dayOf = ({ date }: Pick<Row, "date">) => wallOf(date.startsAt, zone)[0]
-  const days = new Set(
-    [...before, ...after].flatMap((one) => [
+  // A changed date can get its new day one message before the name of that day.
+  const renamed = before.flatMap((one) => {
+    const next = after.find(({ date }) => date.event.id === one.date.event.id)
+    if (!next || one.date.event.repeat || next.date.event.repeat) return []
+    const names = [nameOf(one), nameOf(next)]
+    return names.includes(null) || names[0] === names[1]
+      ? []
+      : [[one, next] as const]
+  })
+  const days = new Set([
+    ...[...before, ...after].flatMap((one) => [
       `${nameOf(one)} on ${dayOf(one)}`,
       `an event on ${dayOf(one)}`,
     ]),
-  )
+    ...renamed.flatMap(([one, next]) => [
+      `${nameOf(one)} on ${dayOf(next)}`,
+      `${nameOf(next)} on ${dayOf(one)}`,
+    ]),
+  ])
   for (const one of now) {
     const name = one.date.day === null ? "an event" : nameOf(one)
     const day = `${name} on ${dayOf(one)}`
@@ -355,7 +368,7 @@ export function faultsBetween(
   compare(
     "task",
     (rows) => rows.flatMap(({ tasks }) => tasks.map(({ text }) => text)),
-    missing > 0 ? Number.POSITIVE_INFINITY : 0,
+    { less: missing > 0 ? Number.POSITIVE_INFINITY : 0 },
   )
   // Tasks go with their date: its name or its day can change first, and not both.
   const placesOf = (rows: Row[]) =>
@@ -376,26 +389,11 @@ export function faultsBetween(
       )
     )
       faults.push(`task ${text} shows on ${day}`)
-  // An event that repeats no more has another name, and must not show under both. The open
-  // date can take the place of another one, which goes before the others come.
-  const takenIn = (rows: Row[], others: Row[]) =>
-    rows.filter(
-      (one) =>
-        one.date.event.repeat &&
-        !others.some((other) => nameOf(other) === nameOf(one)) &&
-        others.some(
-          ({ date }) =>
-            !date.event.repeat &&
-            dayOf({ date }) === dayOf(one) &&
-            rows.some(
-              (other) =>
-                other.date.event.id === date.event.id &&
-                dayOf(other) !== dayOf(one),
-            ),
-        ),
-    ).length
-  const taken = takenIn(before, after) + takenIn(after, before)
-  compare("calendar", (rows) => rows.map(() => "dates"), missing + taken)
+  // An event that repeats no more has another name, and must not show under both. The day
+  // that the open date leaves for one of a new repetition can show until the series comes.
+  compare("calendar", (rows) => rows.map(() => "dates"), {
+    more: renamed.length,
+  })
   const hoursOf = (rows: Row[]) =>
     rows.map(({ date }) => wallOf(date.startsAt, zone)[1])
   const known = new Set(hoursOf([...before, ...after]))

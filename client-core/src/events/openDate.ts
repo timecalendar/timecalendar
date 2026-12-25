@@ -95,6 +95,28 @@ export const isStartShared = <E extends DatedEvent>(
   start: Day,
 ) => starts.filter((day) => day === start).length > 1
 
+/**
+ * The other series that show the same dates, because two devices each started a part on
+ * the same day. A mark or a later part hides the dates of both, so theirs are kept apart.
+ */
+export const othersOn = (
+  series: Series<SeriesEvent>,
+  all: readonly Series<SeriesEvent>[],
+) =>
+  all.filter(
+    (other) =>
+      other !== series &&
+      other.family === series.family &&
+      startOf(other) === startOf(series),
+  )
+
+/** Whether hiding this date would hide the one of another series. */
+export const isDateShared = (
+  { series }: DateOfSeries,
+  day: Day,
+  all: readonly Series<SeriesEvent>[],
+): boolean => othersOn(series, all).some((other) => gives(other, day))
+
 /** Those that would show the dates of the part that starts here, once it is gone. */
 export const previousOf = (
   family: string,

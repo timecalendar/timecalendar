@@ -13,6 +13,7 @@ import {
   type DateOfSeries,
   givenBySeries,
   hasBefore,
+  isDateShared,
   numberOf,
 } from "./openDate"
 import { daysOfRule, readRepeat, type Repeat } from "./repeat"
@@ -241,6 +242,28 @@ export function isShownBy(
     !series.hidden.has(day) &&
     isSameTime(dateOn(series, number), time)
   )
+}
+
+/**
+ * The date of a new repetition that the open date becomes, when it already was an event
+ * of its own. With its old name, it would leave the series, and hide an old date that the
+ * new rule can still give.
+ */
+export function newNameOf(
+  opened: DateOfSeries,
+  { onForm, day }: SeriesChange,
+  {
+    next,
+    all,
+  }: { next: Series<SeriesEvent>; all: readonly Series<SeriesEvent>[] },
+): Day | null {
+  const name = nameOf(next.repeat, day)
+  return opened.own &&
+    name !== opened.day &&
+    isShownBy(next, onForm, name) &&
+    !isDateShared(opened, name, all)
+    ? name
+    : null
 }
 
 /** The series once it is changed, from the open date on or whole. */

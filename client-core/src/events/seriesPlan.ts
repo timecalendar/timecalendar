@@ -1,13 +1,15 @@
 import { type Day, dayOfNumber } from "./days"
-import { gives, nameOf, readDateOf, type Series } from "./families"
+import { gives, readDateOf, type Series } from "./families"
 import {
   type DateOfSeries,
   dayBefore,
   findOpenDate,
   givenBySeries,
   hasBefore,
+  isDateShared,
   isStartShared,
   numberOf,
+  othersOn,
   previousOf,
   startOf,
 } from "./openDate"
@@ -28,6 +30,7 @@ import {
   dateIn,
   isSameTime,
   isShownBy,
+  newNameOf,
   readFirstRule,
   type SeriesChange,
   timeOf,
@@ -58,28 +61,9 @@ const nameIn = ({ family }: Series<SeriesEvent>, day: Day): DateOf => ({
   day,
 })
 
-/**
- * The other series that show the same dates, because two devices each started a part on
- * the same day. A mark or a later part hides the dates of both, so theirs are kept apart.
- */
-const othersOn = (series: Series<SeriesEvent>, { all }: Context) =>
-  all.filter(
-    (other) =>
-      other !== series &&
-      other.family === series.family &&
-      startOf(other) === startOf(series),
-  )
-
-/** Whether hiding this date would hide the one of another series. */
-const isDateShared = (
-  { series }: DateOfSeries,
-  day: Day,
-  context: Context,
-): boolean => othersOn(series, context).some((other) => gives(other, day))
-
 function keepDateOfOthers({ series, day }: DateOfSeries, context: Context) {
   const { writes } = context
-  for (const other of othersOn(series, context)) {
+  for (const other of othersOn(series, context.all)) {
     const date = dateIn(other, day)
     if (!date) continue
     const id = writes.createChangedDate(
@@ -93,7 +77,7 @@ function keepDateOfOthers({ series, day }: DateOfSeries, context: Context) {
 }
 
 function cutOthers(opened: DateOfSeries, context: Context) {
-  for (const other of othersOn(opened.series, context)) {
+  for (const other of othersOn(opened.series, context.all)) {
     const first = numberOf(other, opened.day)
     const from = daysOfRule(other.repeat, first, other.last).next().value
     if (from === undefined) continue
@@ -265,7 +249,7 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   if (own) {
     writes.hideDate(date)
     writes.deleteEvent(own)
-  } else if (isDateShared(opened, day, context)) {
+  } else if (isDateShared(opened, day, context.all)) {
     keepDateOfOthers(opened, context)
     writes.undoWithEvent(date, {
       ...series.event,
@@ -313,8 +297,8 @@ function stopRepeating(
   const start = startOf(series)
   if (
     own ||
-    isDateShared(opened, day, context) ||
-    isDateShared(opened, start, context)
+    isDateShared(opened, day, context.all) ||
+    isDateShared(opened, start, context.all)
   ) {
     const id = changeThis(opened, typed, context)
     endPrevious(series.family, start, context)
@@ -360,13 +344,15 @@ function changeSeveral(
     own || isOnForm
       ? null
       : changeThis(opened, { ...texts, time: onForm }, context)
-  if (own)
-    writes.changeEvent(own, { ...texts, ...(time && { time }) }, "student")
-  if (own && time && isRepetitionNew && !change.isTimeLeft && isOnForm) {
-    // The new rule gives this day too, and the open date is already there.
-    const name = nameOf(next.repeat, change.day)
-    if (!isDateShared(opened, name, context))
-      writes.hideDate(nameIn(series, name))
+  if (own) {
+    const name = newNameOf(opened, change, { next, all: context.all })
+    if (name) writes.freeDate(nameIn(series, day))
+    const partOf = name && nameIn(series, name)
+    writes.changeEvent(
+      own,
+      { ...texts, ...(time && { time }), ...(partOf && { partOf }) },
+      "student",
+    )
   }
 
   let { id } = series.event

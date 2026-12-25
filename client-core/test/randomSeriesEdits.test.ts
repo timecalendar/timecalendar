@@ -676,6 +676,34 @@ function checkUndo({ world, content, plan, before }: Edited) {
     : ["an undone edit does not follow the next one"]
 }
 
+/** After a new repetition, a date with notes or a task of its own shows as one without. */
+function checkOwnDate(edited: Edited) {
+  const { world, content, edit, open, answer, before, rows, row } = edited
+  if (edit.do !== "change" || !edit.repeat || !before.series) return []
+  // A date of its own belongs to both parts that start on the same day, and not to one.
+  if (world.hasTwins) return []
+  if (answer === "this" || row.date.event !== before.series) return []
+  const own = planOf(world, content, {
+    open,
+    edit: { do: "own" },
+    answer: "this",
+  })
+  if (!own || own.event === null) return ["a date cannot be one of its own"]
+  const owned = receiveAll(content, own.writes)
+  const plan = planOf(world, owned, {
+    open: { event: own.event, day: open.day },
+    edit,
+    answer,
+  })
+  if (!plan) return ["a date of its own cannot take this repetition"]
+  const now = linesIn(calendarOf(receiveAll(owned, plan.writes), RANGE))
+  const wanted = linesIn(rows)
+  return [
+    ...without(wanted, now).map((line) => `with notes, without ${line}`),
+    ...without(now, wanted).map((line) => `with notes, with ${line}`),
+  ]
+}
+
 /** The same dates and names once a series is moved by some days, then back. */
 function checkReturn({ world, content, before, row }: Edited) {
   // A date that two series hold can have the time of one and not of the other.
@@ -744,6 +772,7 @@ const CHECKS = [
   checkRules,
   checkMessages,
   checkUndo,
+  checkOwnDate,
   checkReturn,
 ]
 
