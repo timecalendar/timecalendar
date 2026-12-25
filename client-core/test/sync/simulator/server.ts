@@ -743,6 +743,15 @@ export class ServerCalendars {
     !this.byId.has(id ?? "") ||
     (this.#stopped.has(id ?? "") && !this.#stopped.has(newId))
 
+  copy(): ServerCalendars {
+    const copy = new ServerCalendars()
+    for (const [token, one] of this.byToken) copy.byToken.set(token, one)
+    for (const [id, one] of this.byId) copy.byId.set(id, one)
+    for (const [id, one] of this.#sources) copy.#sources.set(id, one)
+    for (const id of this.#stopped) copy.#stopped.add(id)
+    return copy
+  }
+
   sourceOf = (id: string | null | undefined) => this.#sources.get(id ?? "")
 }
 
@@ -790,12 +799,15 @@ export function createModel({
   /** See `Script`. */
   isSpread?: boolean | undefined
 }): SimulatedServer {
-  const calendars = new ServerCalendars()
+  let calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
   /** The accounts that were deleted, by id, each with its person. */
   const closedIds = new Map<string, string>()
-  const backups: ReadonlyMap<string, StoredAccount>[] = []
+  const backups: {
+    accounts: ReadonlyMap<string, StoredAccount>
+    calendars: ServerCalendars
+  }[] = []
   let isFull = false
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
@@ -895,12 +907,16 @@ export function createModel({
     stopCalendars: (address) => calendars.stop(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {
-      backups.push(copyAll(accounts))
+      backups.push({
+        accounts: copyAll(accounts),
+        calendars: calendars.copy(),
+      })
     },
     restore(back) {
       const backup = backups.at(-1 - (back % (backups.length || 1)))
       if (!backup) return false
-      accounts = copyAll(backup)
+      accounts = copyAll(backup.accounts)
+      calendars = backup.calendars.copy()
       for (const account of accounts.values()) startEpoch(account, newId())
       return true
     },

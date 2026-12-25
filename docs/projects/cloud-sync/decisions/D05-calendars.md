@@ -32,7 +32,7 @@ plus a link to the server calendar.**
   showing a valid token for that calendar: the change that creates a subscription carries it as `link`, also when a
   device repairs a subscription after a restore. The token is never stored in a record. If the server no longer has
   that calendar, the creation is refused, and the calendar stays on this device with the sentence for a calendar that
-  no longer exists.
+  no longer exists. This stays so when a restore of the server brings that calendar back, until the student changes it.
 - **The student's name for a calendar belongs to the subscription.** Signed in, a rename works offline and follows
   the student. Without an account a rename still changes the shared name, as today.
   Signed in, or on a phone that kept the data of an account, an import does not send the name the student typed: a new
@@ -140,3 +140,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (a second link for a calendar that the account has back): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-second-link-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `bf99b9832`
+- D05, amendment (a refused calendar that a restore brings back): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-refused-calendar-restore-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `584de508a`

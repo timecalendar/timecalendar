@@ -927,6 +927,29 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "renameLosesLink",
+    what: "a new name takes the link of a calendar away",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "      version,\n      fields: { ...record.fields, ...Object.fromEntries(written) },\n",
+        `      version,
+      fields: { ...record.fields, ...Object.fromEntries(written) },
+      ...(record.version > 0 && "name" in fields && { calendar: "none" }),
+`,
+      ],
+    ],
+  },
+  {
+    name: "refusesLivingCalendar",
+    what: "the server refuses a calendar that it has, as one that it lost",
+    research: [],
+    patches: [
+      [SERVER, "if (isCreatedCalendar && !known)", "if (isCreatedCalendar)"],
+    ],
+  },
+  {
     name: "restoreForgetsRemoval",
     what: "after a restore, a calendar removed and not sent yet comes back",
     research: [],
@@ -1780,8 +1803,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "      accounts = copyAll(backup)\n",
-        `      accounts = copyAll(backup)
+        "      accounts = copyAll(backup.accounts)\n",
+        `      accounts = copyAll(backup.accounts)
       for (const { records } of accounts.values())
         for (const { fields } of [...records.values()].filter(isLive))
           if (fields.description?.value === null)
@@ -2181,7 +2204,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       [
         SERVER,
         'const known = this.#calendars.byToken.get(link ?? "")',
-        'const known = link === "token-10" ? undefined : this.#calendars.byToken.get(link ?? "")',
+        'const known = link === "token-11" ? undefined : this.#calendars.byToken.get(link ?? "")',
       ],
     ],
   },
@@ -2714,8 +2737,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "accounts = copyAll(backup)\n",
-        `accounts = copyAll(backup)
+        "accounts = copyAll(backup.accounts)\n",
+        `accounts = copyAll(backup.accounts)
       for (const { records } of accounts.values())
         for (const one of records.values())
           if (one.kind === "calendar" && isLive(one)) one.calendar = null

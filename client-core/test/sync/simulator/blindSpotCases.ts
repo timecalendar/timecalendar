@@ -1,5 +1,6 @@
 import {
   add,
+  addAgain,
   backUpServer,
   BOTH_COPIES,
   bringBack,
@@ -14,6 +15,7 @@ import {
   define,
   EVENT,
   exam,
+  loseCalendar,
   note,
   remove,
   removeDuring,
@@ -29,8 +31,6 @@ import {
   typeDuringAnswer,
   upgrade,
   wait,
-  addAgain,
-  loseCalendar,
   MARK,
   edit,
 } from "./cases"
@@ -45,6 +45,7 @@ import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
 import { typeTask } from "./lineCases"
+import { againThenBack } from "./refusedCalendarCases"
 import {
   emptyNote,
   joinsChanged,
@@ -509,8 +510,8 @@ const BROUGHT_AFTER_RESTORE: readonly BlindSpot[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
+        backUpServer,
         signIn(0),
         sync(0),
         signIn(1),
@@ -672,6 +673,7 @@ const CALENDARS: readonly BlindSpot[] = [
     script([CALENDAR], 1, [
       remove(0),
       add(0),
+      backUpServer,
       type(0, "#111111", calendarColor),
       type(0, null, calendarColor),
       type(0, "#222222", calendarColor),
@@ -956,6 +958,7 @@ const TOO_WIDE: readonly BlindSpot[] = [
     script([CALENDAR], 1, [
       loseCalendar,
       addAgain(0),
+      backUpServer,
       clock(0, -720),
       sync(0),
       sync(1),
@@ -1022,6 +1025,17 @@ const TOO_WIDE: readonly BlindSpot[] = [
   ),
 ]
 
+/** An older backup takes the link away, and the newer one gives it back. */
+const linkBack: readonly Action[] = [
+  backUpServer,
+  loseCalendar,
+  addAgain(0),
+  sync(0),
+  backUpServer,
+  { a: "restoreServer", back: 1 },
+  restoreServer,
+]
+
 /** The older of two links arrives last. Device 1 was first, so its calendar stays. */
 const LINKS: readonly BlindSpot[] = [
   spot(
@@ -1034,6 +1048,108 @@ const LINKS: readonly BlindSpot[] = [
       sync(1),
       sync(0),
     ]),
+  ),
+  // The backup has the first link, and the second one was right to replace it.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a restore brings the first link back, and the second one is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        sync(0),
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: the first link comes from another account, and the second one is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        backUpServer,
+        signOut(0, "keep"),
+        signIn(0, 1),
+        sync(0),
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        sync(0),
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1, accounts: 2 },
+    ),
+  ),
+  // The calendar is lost a second time, and the restore brings it back.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a restore brings the calendar of a link back, and the link is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        sync(0),
+        backUpServer,
+        loseCalendar,
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a second restore gives the link back, and the link is ignored",
+    script([CALENDAR], 1, [...linkBack, sync(0)], { devices: 1 }),
+  ),
+  // Between the two restores, the calendar of the link was gone too.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a link waits during two restores, and it is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        backUpServer,
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        { a: "restoreServer", back: 1 },
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "renameLosesLink",
+    "blind spot: a second restore gives the link back, and a new name loses it",
+    script(
+      [CALENDAR],
+      1,
+      [...linkBack, sync(0), type(0, "typed later", calendarName), sync(0)],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a link that the server lost is back after a restore, and the next one is ignored",
+    againThenBack(addAgain(1), sync(1), sync(0)),
+  ),
+  spot(
+    "refusesLivingCalendar",
+    "blind spot: the server refuses a calendar that it has",
+    script([CALENDAR], 0, [add(0), sync(0)], { devices: 1 }),
   ),
 ]
 
@@ -1565,14 +1681,14 @@ const CUT: readonly BlindSpot[] = [
   ),
 ]
 
-/** The backup is from before the calendar, which two devices then add again. */
+/** A restore takes the calendar away, and two devices add it again. */
 const addedAgainByBoth = (...more: readonly Action[]) =>
   script([CALENDAR], 0, [
     backUpServer,
     add(0),
     sync(0),
     sync(1),
-    { a: "loseCalendar", n: 0, several: true },
+    restoreServer,
     addAgain(1),
     ...more,
     sync(1),
@@ -1587,7 +1703,6 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
     addedAgainByBoth(
       tooLong,
       addAgain(0),
-      restoreServer,
       sync(0),
       type(0, "corrected"),
       sync(0),
@@ -1596,7 +1711,7 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
   spot(
     "linkUnknown",
     "blind spot: a good link is refused once, with no refused value beside it",
-    addedAgainByBoth(addAgain(0), restoreServer, sync(0)),
+    addedAgainByBoth(addAgain(0), sync(0)),
   ),
   ...(
     [
@@ -1608,8 +1723,8 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
       "refusedHoldsAll",
       `blind spot: a new ${name} has a refused title, and the account has a newer value beside it`,
       script([kind], 0, [
-        backUpServer,
         add(0),
+        backUpServer,
         sync(0),
         sync(1),
         tooLong,

@@ -71,8 +71,8 @@ const leaveWith = (
 })
 /** Only device 0 has the color, and it removes the calendar between two restores. */
 const removedThenErased: readonly Action[] = [
-  backUpServer,
   add(0),
+  backUpServer,
   join(0, "add"),
   sync(0),
   join(1, "add"),
@@ -391,6 +391,7 @@ const CALENDARS: readonly Case[] = [
       [CALENDAR],
       [
         add(0),
+        backUpServer,
         join(0, "add"),
         sync(0),
         join(1, "add"),

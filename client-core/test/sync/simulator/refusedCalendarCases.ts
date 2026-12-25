@@ -3,6 +3,7 @@ import {
   all,
   backUpServer,
   CALENDAR,
+  calendarColor,
   calendarName,
   type Case,
   define,
@@ -26,6 +27,7 @@ import type { End } from "./world"
 // `sessions.test.ts` has the app that stays open.
 
 const lose: Action = { a: "loseCalendar", n: 0 }
+const loseAll: Action = { ...lose, several: true }
 const addAgain = (d: number): Action => ({ a: "addAgain", d, n: 0 })
 const phones = (...actions: readonly Action[]) =>
   script(
@@ -111,5 +113,182 @@ export const REFUSED_CALENDARS: readonly Case[] = [
     "refused calendar: the account has it, and the server lost it once more",
     phones(...refused, name(1, "typed on 1"), sync(1), ...added, lose, sync(1)),
     { check: isCalled("typed on 1") },
+  ),
+]
+
+// The account refused a calendar that the server had lost, and a restore brings
+// that calendar back. The device does not send it again by itself (D05): it
+// stays there, listed as not in the account, until the student changes it.
+
+const older: Action = { a: "restoreServer", back: 1 }
+/** Every device is signed in, and phone 0 adds the calendar. */
+const signedIn = (devices: number, ...actions: readonly Action[]) =>
+  script([CALENDAR, EVENT], 0, actions, { devices })
+const lostThenBack = [add(0), backUpServer, lose, sync(0), restoreServer]
+/** It is on phone 0 only, and the student reads there that it is not synced. */
+const isOnlyOnPhone0 = (end: End) => {
+  const isCalendar = (one: { kind: string }) => one.kind === "calendar"
+  const held = end.devices.map(({ records }) => records.filter(isCalendar))
+  const names = held.map((list) => list.length).join()
+  demand(/^1(,0)*$/.test(names), "the calendar on phone 0 only", held)
+  demand(
+    !(end.accounts[0] ?? []).some(isCalendar),
+    "no calendar in the account",
+    end.accounts,
+  )
+  const why = refusedOn(end, 0).map(({ refused }) => refused[0]?.reason)
+  demand(
+    why.includes("calendar_not_found"),
+    "the calendar listed as not in the account",
+    refusedOn(end, 0),
+  )
+}
+/** How many times the devices sent the calendar with its link. */
+const isSent = (times: number) => (end: End) => {
+  const sent = end.requests.flatMap(({ request }) =>
+    (request.changes ?? []).filter((change) => "link" in change),
+  )
+  demand(sent.length === times, `the link sent ${times} times`, sent)
+}
+
+const calendarsOf = ({ accounts, devices }: End) =>
+  [...accounts, ...devices.map(({ records }) => records)]
+    .flat()
+    .filter(({ kind }) => kind === "calendar")
+/** The student reads on each phone that this calendar no longer exists. */
+const hasNoCalendar = (end: End) =>
+  demand(
+    calendarsOf(end).every(({ calendar }) => !calendar),
+    "a subscription without a calendar everywhere",
+    calendarsOf(end),
+  )
+const isWithCalendar = (end: End) =>
+  demand(
+    calendarsOf(end).every(({ calendar }) => calendar),
+    "a calendar everywhere",
+    calendarsOf(end),
+  )
+/** Phone 1 adds it again, and the server loses that calendar too before it knows. */
+export const againThenBack = (...more: readonly Action[]) =>
+  signedIn(
+    2,
+    add(0),
+    sync(0),
+    sync(1),
+    loseAll,
+    addAgain(1),
+    backUpServer,
+    loseAll,
+    sync(1),
+    restoreServer,
+    sync(1),
+    ...more,
+  )
+
+export const REFUSED_THEN_RESTORED: readonly Case[] = [
+  // `--calendars`, seed 71007150.
+  define(
+    "lost calendar: added again when the server had lost it twice, then a restore",
+    againThenBack(sync(0)),
+    { check: hasNoCalendar },
+  ),
+  define(
+    "lost calendar: the same, and the student adds it once more",
+    againThenBack(addAgain(1), sync(1), sync(0)),
+    { check: all(nothingRefused, isWithCalendar) },
+  ),
+  define(
+    "refused calendar: a restore brings it back, and it stays on its device",
+    signedIn(1, ...lostThenBack, sync(0), sync(0)),
+    { check: all(isOnlyOnPhone0, isSent(1)) },
+  ),
+  define(
+    "refused calendar: a restore brings it back, with a second device",
+    signedIn(2, ...lostThenBack, sync(1), sync(0), sync(1)),
+    { check: all(isOnlyOnPhone0, isSent(1)) },
+  ),
+  define(
+    "refused calendar: an older backup first, then the one that has it",
+    signedIn(
+      1,
+      backUpServer,
+      add(0),
+      backUpServer,
+      older,
+      sync(0),
+      restoreServer,
+      sync(0),
+    ),
+    { check: isOnlyOnPhone0 },
+  ),
+  define(
+    "refused calendar: renamed while it was refused, then a restore",
+    signedIn(
+      1,
+      add(0),
+      backUpServer,
+      lose,
+      sync(0),
+      name(0, "typed while refused"),
+      restoreServer,
+      sync(0),
+    ),
+    { check: isCalled("typed while refused") },
+  ),
+  define(
+    "refused calendar: a change after the restore brings it, with its event",
+    signedIn(
+      2,
+      add(0),
+      add(0, EVENT),
+      backUpServer,
+      lose,
+      sync(0),
+      restoreServer,
+      sync(0),
+      name(0, "typed later"),
+      sync(0),
+      sync(1),
+    ),
+    {
+      check: all(
+        isCalled("typed later"),
+        ({ accounts: [account = []], devices }) =>
+          demand(
+            [account, ...devices.map(({ records }) => records)].every((list) =>
+              list.some(({ kind }) => kind === "personalEvent"),
+            ),
+            "its event in the account and on both phones",
+            account,
+          ),
+      ),
+    },
+  ),
+  define(
+    "refused calendar: the backup has it no more either, and it is sent once",
+    signedIn(1, add(0), lose, backUpServer, sync(0), restoreServer, sync(0)),
+    { check: all(isOnlyOnPhone0, isSent(1)) },
+  ),
+  // Phone 0 imports the same school link anew. Phone 1 adds the old calendar
+  // again, and the account keeps the one of phone 0.
+  define(
+    "refused calendar: another copy stays, and a colour typed before goes to it",
+    signedIn(
+      2,
+      backUpServer,
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "#111111", calendarColor),
+      restoreServer,
+      add(0),
+      addAgain(1),
+      sync(0),
+      sync(1),
+      sync(0),
+    ),
+    {
+      check: all(nothingRefused, holds("calendar", { color: "#111111" })),
+    },
   ),
 ]

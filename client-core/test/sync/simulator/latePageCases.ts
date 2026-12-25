@@ -54,6 +54,20 @@ const nothingRefused = ({ devices }: End) => {
   demand(refused.length === 0, "nothing refused", refused)
 }
 
+/** The restore took the new link too: the account refuses it, and says it once. */
+const oneCreation = ({ devices }: End) => {
+  for (const { queue } of devices) {
+    const created = queue
+      .filter(({ action }) => action === "create")
+      .map(({ record }) => record)
+    demand(
+      new Set(created).size === created.length,
+      "one creation for each calendar",
+      created,
+    )
+  }
+}
+
 /** The second calendar has no colour. */
 const hasColor = ({ accounts: [account = []] }: End) =>
   demand(
@@ -113,11 +127,12 @@ const LINK_ACCEPTED_LATE: readonly Action[] = [
   loseCalendar,
   sync(0),
   sync(1),
-  backUpServer,
   addAgain(0),
   edit(1, VISIBLE),
   sync(1),
   add(1, 0, 1),
+  // It has every calendar: one that is gone after a restore is refused (D05).
+  backUpServer,
   sync(1),
   step(0),
   step(0),
@@ -161,7 +176,6 @@ export const LATE_PAGES: readonly Case[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
         sync(0),
         sync(1),
@@ -172,6 +186,8 @@ export const LATE_PAGES: readonly Case[] = [
         sync(0),
         removeData(0),
         addAgain(1),
+        // It has every calendar: one that is gone after a restore is refused (D05).
+        backUpServer,
         step(1),
         step(1),
         restoreServer,
@@ -220,7 +236,6 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
         sync(0),
         sync(1),
@@ -231,6 +246,8 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         edit(1, VISIBLE),
         sync(1),
         add(1, 0, 1),
+        // It has every calendar: one that is gone after a restore is refused (D05).
+        backUpServer,
         sync(1),
         step(0),
         step(0),
@@ -257,11 +274,12 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         loseCalendar,
         sync(0),
         sync(1),
-        backUpServer,
         addAgain(0),
         edit(1, VISIBLE),
         sync(1),
         add(1, 0, 1),
+        // It has every calendar: one that is gone after a restore is refused (D05).
+        backUpServer,
         sync(1),
         step(0),
         step(0),
@@ -301,10 +319,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       SPREAD,
     ),
-    {
-      acceptsOnServer: ["restore"],
-      check: both(nothingRefused, hasCalendars(2)),
-    },
+    { accepts: ["restore"], check: both(oneCreation, hasCalendars(1)) },
   ),
   define(
     "added again: the value that goes with the link replaces nothing",
@@ -358,8 +373,8 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
+        backUpServer,
         sync(0),
         sync(1),
         type(0, makeRefused(1)),
@@ -384,15 +399,18 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       [CALENDAR],
       0,
       [
+        // The first restore empties the account. The second one keeps the new links.
         backUpServer,
         add(0),
         sync(0),
         sync(1),
-        loseCalendar,
+        restoreServer,
         type(0, makeRefused(1)),
         addAgain(1),
-        sync(1),
         addAgain(0),
+        // It has every calendar: one that is gone after a restore is refused (D05).
+        backUpServer,
+        sync(1),
         restoreServer,
         sync(0),
         sync(1),
@@ -410,20 +428,17 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       [CALENDAR],
       0,
       [
+        // It comes on a page before the edit of device 0, which is not read yet.
+        add(1, 0, 1),
         backUpServer,
         add(0),
         sync(0),
         sync(1),
-        loseCalendar,
-        sync(0),
-        sync(1),
-        add(1, 0, 1),
-        sync(1),
         edit(0, VISIBLE),
         step(0),
-        edit(1, VISIBLE),
-        addAgain(0),
+        edit(1, VISIBLE, 0, 1),
         restoreServer,
+        addAgain(0),
         sync(0),
         sync(1),
         sync(0),
@@ -435,7 +450,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
   define(
     "added again twice: one creation is left after a restore",
     script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], SPREAD),
-    { check: both(nothingRefused, hasColor) },
+    { check: oneCreation },
   ),
   define(
     "added again twice: one creation is left when the backup has the calendar",
@@ -454,6 +469,6 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       SPREAD,
     ),
-    { check: both(nothingRefused, hasColor) },
+    { accepts: ["restore"], check: both(oneCreation, hasColor) },
   ),
 ]

@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**118 cases:** 13 impossible, 74 covered, 28 accepted, 1 later, 2 out.
+**119 cases:** 13 impossible, 74 covered, 29 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -174,3 +174,4 @@ design. Tickets refer to these numbers.
 | 118 | An item is deleted offline, then a text of it is brought back before the next sync | Covered | The deletion goes first and wins. The text is offered again as it was last typed, and [Restaurer] then makes a new item | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |
+| 119 | The account refused a calendar that the server no longer had, then a restore brings it back | Accepted | It stays on its device, listed as not in the account. Changing it sends it again | D05, D11 |
