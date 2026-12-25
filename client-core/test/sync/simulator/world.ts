@@ -617,7 +617,12 @@ export class World {
   /** Joining another account ends the offers of the first: see `leaves`. */
   async #checkOffering(device: Device, before: readonly OfferedText[]) {
     if (device.account !== null)
-      this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
+      this.judge.keepsOffering(
+        device.id,
+        before,
+        await this.#holdingOf(device),
+        device.app.knows,
+      )
   }
 
   /** The deletions that a download of before a restore says are done. */
@@ -1344,6 +1349,7 @@ export class World {
         device.id,
         tried.joining.before.offers,
         tried.joining.after,
+        device.app.knows,
       )
     this.offersMet[areOffersKept ? "kept" : "ended"] += met
     if (isOurs) return

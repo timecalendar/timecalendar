@@ -2,8 +2,6 @@ import {
   type AnyRecord,
   type Fields,
   type Instant,
-  isKnownKind,
-  KINDS,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
@@ -11,7 +9,7 @@ import {
   type RecordRef,
   type Snapshot,
 } from "../contract"
-import { isSame, isUnknownValue } from "../comparison/values"
+import { isOfferedField, isSame } from "../comparison/values"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
@@ -166,17 +164,11 @@ function lose(
     rows.filter(({ at }) => at !== null),
     local ?? {},
   )
-  const offeredBack: readonly string[] = isKnownKind(kind)
-    ? KINDS[kind].offeredBack
-    : []
-  // Nor can this version say that nobody would miss a value it does not know.
-  const isMissed = (name: string) =>
-    offeredBack.includes(name) ||
-    (isKnownKind(kind) && isUnknownValue(kind, name, own[name] ?? null))
+  const isMissed = (name: string) => isOfferedField(kind, name)
   // The deletion carries the whole item, so it lacks nothing by mistake.
   const isHeld =
     discarded !== undefined &&
-    offeredBack.some((name) => name in own && !(name in typed))
+    Object.keys(own).some((name) => isMissed(name) && !(name in typed))
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
@@ -390,11 +382,9 @@ type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
   readonly now: Instant
 }
 
-const isText = ({ kind, action, fields }: QueueRow): boolean => {
-  if (action !== "set" || !isKnownKind(kind)) return action === "create"
-  const texts: readonly string[] = KINDS[kind].offeredBack
-  return fields.some((field) => texts.includes(field))
-}
+const isText = ({ kind, action, fields }: QueueRow): boolean =>
+  action === "create" ||
+  (action === "set" && fields.some((field) => isOfferedField(kind, field)))
 
 /**
  * The items whose text this device gives the account without a date: made again,

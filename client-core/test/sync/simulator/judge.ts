@@ -8,6 +8,7 @@ import type {
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import type { App } from "./apps"
 import { toText } from "./toText"
 
 // The judge knows what each student did and saw, and nothing of the messages. It
@@ -250,11 +251,24 @@ type Holding = {
 /** What a student can read. A `restored` line is in no list. */
 const getListed = (offers: readonly OfferedText[]) =>
   offers.filter(({ restored }) => !restored)
-/** The texts of an item that a line offers back. */
-const getTextsOf = ({ kind, fields }: Omit<LocalRecord, "record">) =>
-  (isKnownKind(kind) ? KINDS[kind].offeredBack : [])
-    .map((name) => ({ name, value: encode(fields[name]) }))
+const knowsAll: App["knows"] = () => true
+/**
+ * The texts of an item that a line offers back. A version cannot say that nobody would
+ * miss a value that it does not know, so for that version it is one of them.
+ */
+const getTextsOf = (
+  { kind, fields }: Omit<LocalRecord, "record">,
+  knows = knowsAll,
+) => {
+  const texts: readonly string[] = isKnownKind(kind)
+    ? KINDS[kind].offeredBack
+    : []
+  if (texts.length === 0) return []
+  return Object.entries(fields)
+    .filter(([name]) => texts.includes(name) || !knows(kind, name))
+    .map(([name, value]) => ({ name, value: encode(value) }))
     .filter(({ value }) => value !== NOTHING)
+}
 /** Where an item comes back: under its new id, or beside another text of it. */
 const getRestored = (item: LocalRecord): readonly LocalRecord[] =>
   [item.record, getEarlierId(item)].map((record) => ({
@@ -959,6 +973,7 @@ export class Judge {
     device: number,
     before: readonly OfferedText[],
     { dump, offers }: Holding,
+    knows: App["knows"],
   ): void {
     const itemsOf = (one: readonly OfferedText[]) =>
       one.flatMap((offer) => [offer, ...offer.tasks])
@@ -974,34 +989,35 @@ export class Judge {
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
       for (const side of this.#sides) side.givenBack += toText(over)
-    for (const { kind, record, fields } of itemsOf(open)) {
-      const names: readonly string[] = isKnownKind(kind)
-        ? KINDS[kind].offeredBack
-        : []
-      for (const name of names) {
-        const value = encode(fields[name])
+    for (const { kind, record, fields } of itemsOf(open))
+      for (const { name, value } of getTextsOf({ kind, fields }, knows)) {
         const isKept = here.some(
           (one) => one.kind === kind && encode(one.fields[name]) === value,
         )
-        if (value !== NOTHING && !isKept)
+        if (!isKept)
           throw new Violation(
             "OFFER",
             `device ${device} offered ${value} for ${kind}/${record}, and does not any more`,
           )
       }
-    }
+    // A calendar, for example: what comes back has no link (D02, 13).
+    const empty = itemsOf(offers).find((one) => getTextsOf(one).length === 0)
+    if (empty)
+      throw new Violation(
+        "OFFER",
+        `device ${device} offers ${empty.kind}/${empty.record}, which has no text to bring back`,
+      )
     const known: readonly Omit<LocalRecord, "record">[] = [
       ...itemsOf(before),
       ...dump.values(),
     ]
     for (const line of offers.filter(({ closed }) => closed))
       for (const { kind, record, fields } of itemsOf([line]))
-        for (const name of isKnownKind(kind) ? KINDS[kind].offeredBack : []) {
-          const value = encode(fields[name])
+        for (const { name, value } of getTextsOf({ kind, fields }, knows)) {
           const isKnown = known.some(
             (one) => one.kind === kind && encode(one.fields[name]) === value,
           )
-          if (value !== NOTHING && !isKnown)
+          if (!isKnown)
             throw new Violation(
               "OFFER",
               `device ${device} has ${value} of ${kind}/${record} in a closed line, and never offered it`,

@@ -20,6 +20,7 @@ import {
   tooLong,
   type,
   undo,
+  wait,
   upgrade,
 } from "./cases"
 import type { Action } from "./script"
@@ -442,12 +443,111 @@ export function getUnknownCases(unknown: Unknown): readonly Case[] {
     ),
   )
 
+  /** Each value of the field is in an open line of device 1, with the title. */
+  const offersValues = (count: number) => (end: End) => {
+    const open = (end.devices[1]?.offers ?? []).filter(({ closed }) => !closed)
+    const values = new Set(
+      open.flatMap(({ fields }) =>
+        isSet(fields[field]) && fields.title === "T2"
+          ? [toText(fields[field])]
+          : [],
+      ),
+    )
+    demand(
+      open.length === count && values.size === count,
+      `${count} open lines on device 1, each with its own value`,
+      open,
+    )
+  }
+  const syncBoth = [sync(0), sync(1)]
+  const typeText = [type(0, "T2", shownTitle, event), sync(0)]
+  const fill = [add(0, holder, FILL), sync(0)]
+  /** Device 1 has a line already. It gets the value, and the account loses it. */
+  const deleteWaiting: readonly Action[] = [
+    sync(1),
+    removeData(0),
+    restoreServer,
+    sync(1),
+    signIn(0),
+    sync(0),
+    remove(0, event),
+    ...syncBoth,
+  ]
+  /** The line has the text alone, and the event comes back with the value too. */
+  const afterLine = (
+    how: string,
+    meanwhile: readonly Action[],
+    later: readonly Action[] = [],
+  ) =>
+    define(
+      `${name}: an event is deleted while its value waits, ${how}`,
+      script(
+        kinds,
+        0,
+        [
+          add(0, event),
+          ...syncBoth,
+          backUpServer,
+          ...typeText,
+          remove(1, event),
+          sync(1),
+          ...meanwhile,
+          restoreServer,
+          ...syncBoth,
+          ...typeText,
+          sync(1),
+          backUpServer,
+          ...fill,
+          ...deleteWaiting,
+          ...later,
+        ],
+        { oldApp: true },
+      ),
+      { check: offersValues(1) },
+    )
+  const lines = [
+    afterLine("and the student closed the line of its text", [
+      { a: "closeOffer", d: 1, n: 0 },
+    ]),
+    afterLine(
+      "and the line of its text ends in five days",
+      [wait(25 * 24)],
+      [wait(6 * 24), sync(1)],
+    ),
+    define(
+      `${name}: an event is deleted while its value waits, and a line has another value`,
+      script(
+        kinds,
+        0,
+        [
+          add(0, event),
+          ...syncBoth,
+          ...typeText,
+          sync(1),
+          backUpServer,
+          ...fill,
+          remove(1, event),
+          sync(1),
+          restoreServer,
+          ...syncBoth,
+          ...fill,
+          edit(0, value, holder),
+          sync(0),
+          ...deleteWaiting,
+        ],
+        { oldApp: true },
+      ),
+      { check: offersValues(2) },
+    ),
+  ]
+
   return [
     ...MOMENTS.flatMap((moment) =>
       LACKS.flatMap((lack) => defineAll(moment, lack)),
     ),
     twoEqual,
     ...broughtBack,
+    ...lines,
   ]
 }
 
@@ -513,7 +613,25 @@ export function getUnknownCalendarCases({
       }),
       { check: isThere(account) },
     )
+  const deleted = define(
+    `${name}: a value of a calendar waits, and the calendar is deleted`,
+    script(
+      kinds,
+      0,
+      [...waits, signIn(0), sync(0), remove(0, calendar), sync(0), sync(1)],
+      { oldApp: true },
+    ),
+    {
+      // Nothing of a calendar is offered back: it would come back without its link.
+      check: (end) => {
+        offersNothing(0, 1)(end)
+        const left = [end.accounts[0], ...end.devices.map((d) => d.records)]
+        demand(!left.flat().some(Boolean), "no calendar anywhere", left)
+      },
+    },
+  )
   return [
+    deleted,
     play("in a page", [...waits, ...merge, sync(1)]),
     play("while the device is signed out", [
       ...waits,

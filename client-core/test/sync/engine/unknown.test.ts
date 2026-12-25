@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createDevice, event, EVENT, joined, page, row } from "./device"
+import { createDevice, event, EVENT, FIELDS, joined, page, row } from "./device"
 
 // Changes that only an update of the app can send: they wait, and hide nothing that
 // the student can do something about.
@@ -85,3 +85,17 @@ it.each([
     expect(after.offers).toHaveLength(offers.length)
   },
 )
+
+it("offers the value that waits beside the one of the account", async () => {
+  const device = await createDevice(
+    joined({}, [event({ later: "here" })], [held("later")]),
+  )
+  const discarded = { ...FIELDS, later: "there" }
+  const deletion = { kind: "personalEvent", record: EVENT, version: 9 }
+  device.answer(page({ records: [{ ...deletion, deleted: true, discarded }] }))
+  await device.client.syncNow()
+  const { offers } = await device.read()
+  const values = offers.map(({ fields }) => fields["later"])
+  expect(new Set(values)).toEqual(new Set(["here", "there"]))
+  expect(offers).toHaveLength(2)
+})

@@ -1,14 +1,18 @@
 import {
   type Fields,
   type Instant,
-  isKnownKind,
   type Json,
-  KINDS,
   type LocalRecord,
   type OfferedText,
   type RecordRef,
 } from "../contract"
-import { isSame, toNormal } from "../comparison/values"
+import {
+  getUnknownNames,
+  isSame,
+  textsOf,
+  toNormal,
+  toOrdered,
+} from "../comparison/values"
 import { getDerivedId } from "./derivedIds"
 import { keyOf } from "./rows"
 
@@ -18,20 +22,25 @@ import { keyOf } from "./rows"
 // copy. So both stay (D02): the newer one in the line of the item, the earlier
 // one in a line of its own, with an id made from its text.
 
-const getTextNames = (kind: string): readonly string[] =>
-  isKnownKind(kind) ? KINDS[kind].offeredBack : []
-
-/** The texts of an item, by name. A cleared one is like one never written. */
-export const getTexts = ({
-  kind,
-  fields,
-}: LocalRecord): readonly [string, Json][] =>
-  getTextNames(kind).flatMap((name) => {
+/**
+ * The texts of an item, by name. A cleared one is like one never written. A value
+ * that this version does not know counts too, because it cannot say that nobody would
+ * miss it. Those go last and in a fixed order: an id is made from this list.
+ */
+export function getTexts(item: LocalRecord): readonly [string, Json][] {
+  const { kind, fields } = item
+  const texts = textsOf(kind)
+  if (texts.length === 0) return []
+  const unknown = [...getUnknownNames(item)].sort()
+  return [...texts, ...unknown].flatMap((name) => {
     const value = fields[name]
-    return value === undefined || value === null || value === ""
-      ? []
-      : [[name, value] as [string, Json]]
+    const isEmpty =
+      value === undefined ||
+      value === null ||
+      (value === "" && texts.includes(name))
+    return isEmpty ? [] : [[name, value] as [string, Json]]
   })
+}
 
 /** It has a text that the other one does not show. */
 export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
@@ -46,7 +55,11 @@ export const getEarlierId = (item: LocalRecord): string =>
     item.kind,
     item.record,
     JSON.stringify(
-      getTexts(item).map(([name, value]) => [name, toNormal(name, value)]),
+      getTexts(item).map(([name, value]) => {
+        const normal = toNormal(name, value)
+        // The two parts of a time have an order of their own already.
+        return [name, name === "time" ? normal : toOrdered(normal)]
+      }),
     ),
   )
 

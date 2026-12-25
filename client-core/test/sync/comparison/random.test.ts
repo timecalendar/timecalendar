@@ -87,11 +87,16 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
             row.fields.includes(name) &&
             isIn(value, [find(after.records, row) ?? {}]),
         )
-        // The account took an edit of it, so it has the item: a later page brings it.
-        const isAccepted = after.queue.some(
-          (row) =>
-            row.kind === kind && row.record === record && row.accepted !== null,
-        )
+        // The account took an edit of an item that this download does not hold yet: a
+        // later page brings it.
+        const isAccepted =
+          !find(downloaded, { kind, record }) &&
+          after.queue.some(
+            (row) =>
+              row.kind === kind &&
+              row.record === record &&
+              row.accepted !== null,
+          )
         if (!isIn(value, inAccount) && !isWaited && !isAccepted)
           say(`only here: ${where}`)
         continue

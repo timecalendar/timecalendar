@@ -11,7 +11,7 @@ import type {
 import { isKnownKind, KINDS } from "../contract"
 import { offerOver } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
-import { getEventOf, has, keyOf, textsOf } from "./values"
+import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
 const eventKey = (record: string) => keyOf({ kind: "personalEvent", record })
 
@@ -66,7 +66,7 @@ const getTypedFields = (rows: readonly QueueRow[]) =>
 const isSentBack = (rows: readonly QueueRow[]) =>
   rows.some(
     ({ kind, at, fields }) =>
-      at === null && textsOf(kind).some((name) => fields.includes(name)),
+      at === null && fields.some((name) => isOfferedField(kind, name)),
   )
 
 /**

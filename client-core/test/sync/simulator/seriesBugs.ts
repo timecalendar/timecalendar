@@ -276,8 +276,35 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isKnownKind(kind) && isUnknownValue(kind, name, own[name] ?? null))",
-        "false",
+        "const isMissed = (name: string) => isOfferedField(kind, name)\n",
+        `const isMissed = (name: string) =>
+    !["repeat", "until"].includes(name) && isOfferedField(kind, name)\n`,
+      ],
+    ],
+  },
+  {
+    name: "unknownNotInLine",
+    what: "a line hides a rule on an older version, or shows another rule instead",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "return [...texts, ...unknown].flatMap(",
+        "return [...texts].flatMap(",
+      ],
+    ],
+  },
+  {
+    name: "missingRuleNotSentBack",
+    what: "after a restore, an event that is there stays without its rule",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "has(inAccount, name) || held.has(name)) continue\n",
+        `has(inAccount, name) || held.has(name)) continue
+    if (rule.isValueSentBack && name === "repeat" && known.includes(name))
+      continue\n`,
       ],
     ],
   },

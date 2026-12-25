@@ -134,6 +134,19 @@ describe("an item that the account deleted", () => {
     expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
   })
 
+  it("does the same for a value that only an update can send", async () => {
+    const { after } = await compareWith(
+      {
+        records: [item("personalEvent", EVENT, { ...DENTIST, later: "here" })],
+        queue: [row(event, "held", ["later"], { at: null })],
+        memory: memory(),
+      },
+      account(55, [marker(event, 55, { ...DENTIST, later: "there" })]),
+    )
+    const values = after.offers.map(({ fields }) => fields["later"])
+    expect(values).toEqual(["here", "there"])
+  })
+
   it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
     const texts = [
       marker(event, 45, DENTIST),

@@ -31,6 +31,7 @@ import {
   DATE_MARK,
   DAYS,
   REPEATS_CHANGED_DATE,
+  REPEATS_PLAIN_EVENT,
   SERIES,
 } from "./series"
 import { toText } from "./toText"
@@ -521,6 +522,22 @@ const OLDER_APPS: readonly Case[] = [
       isOld,
     ),
     { check: counts(1, 1, 1) },
+  ),
+  define(
+    "series: after a restore, the version of today gives back the rule of an event that is there",
+    devices(
+      [
+        add(0, event),
+        sync(0),
+        sync(1),
+        backUpServer,
+        ...goneAfter(add(0, series, REPEATS_PLAIN_EVENT)),
+        sync(1),
+        signIn(0),
+      ],
+      0,
+    ),
+    { check: counts(1, 0, 0) },
   ),
   define(
     "series: after a restore, the version from before takes an earlier rule from the account",

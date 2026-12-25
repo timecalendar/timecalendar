@@ -13,6 +13,7 @@ import {
 } from "../../../src/sync/engine/derivedIds"
 import { applyPage, getRefsToAnswer } from "../../../src/sync/engine/answer"
 import { Draft } from "../../../src/sync/engine/draft"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import {
   applyDeletions,
   closeRestored,
@@ -241,5 +242,61 @@ describe("a change of a task that the account no longer has", () => {
         },
       },
     ])
+  })
+})
+
+describe("a value that this version does not know", () => {
+  const event: LocalRecord = {
+    kind: "personalEvent",
+    record: EVENT,
+    fields: { title: "Dentist", later: "typed" },
+  }
+  const waiting = ({ kind, record }: RecordRef): QueueRow => ({
+    ...creationOf({ kind, record }),
+    action: "set",
+    fields: ["later"],
+  })
+
+  it("keeps the line of an event that was brought back, while it waits", () => {
+    const back = { ...event, record: restoredEvent }
+    const lineOf = (queue: readonly QueueRow[]) => {
+      const offers = [line({ ...event, closed: true, restored: true })]
+      const held = { offers, records: [back], queue }
+      const draft = new Draft(held)
+      const find = (ref: RecordRef) => draft.record(ref)?.fields
+      closeRestored(draft, find, { ...held, now: NOW })
+      return draft.offers.map(({ record }) => record)
+    }
+    expect(lineOf([waiting(back)])).toEqual([EVENT])
+    expect(lineOf([])).toEqual([])
+  })
+
+  it("makes no line for a kind that has nothing to bring back", () => {
+    const deleteItem = (item: LocalRecord) => {
+      const queue = [waiting(item)]
+      const draft = new Draft({ records: [item], queue, offers: [] })
+      applyDeletions({
+        draft,
+        deleted: [item],
+        find: (ref) => draft.record(ref)?.fields,
+        now: NOW,
+        newId: () => "new",
+      })
+      return draft.offers
+    }
+    const fields = { name: "L3", later: "typed" }
+    expect(deleteItem(event)).toHaveLength(1)
+    expect(deleteItem({ kind: "calendar", record: "c", fields })).toEqual([])
+  })
+
+  it("gives an earlier line one id on every device", () => {
+    const idOf = (fields: Fields) => getEarlierId({ ...event, fields })
+    const title = "Dentist"
+    const id = idOf({ title, later: { a: 1, b: { c: 2, d: 3 } }, more: 4 })
+    expect(id).toBe(
+      idOf({ more: 4, later: { b: { d: 3, c: 2 }, a: 1 }, title }),
+    )
+    expect(id).not.toBe(idOf({ title, later: { a: 1 }, more: 4 }))
+    expect(idOf({ title, later: null })).toBe(idOf({ title }))
   })
 })

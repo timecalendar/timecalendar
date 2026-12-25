@@ -1881,8 +1881,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "offeredBack.some((name) => name in own && !(name in typed))",
-        "offeredBack.some((name) => name in own && !(name in typed) && discarded[name] !== undefined)",
+        "(name) => isMissed(name) && !(name in typed)",
+        "(name) => isMissed(name) && !(name in typed) && discarded[name] !== undefined",
       ],
       [
         `${ENGINE}/offers.ts`,
@@ -3038,7 +3038,7 @@ export const NEW_BUGS: readonly Bug[] = [
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
-function plant({ name, patches }: Bug) {
+export function plant({ name, patches }: Bug) {
   const planted = new Set<string>()
   const plugin: Plugin = {
     name: `planted-bug-${name}`,

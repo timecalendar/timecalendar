@@ -10,6 +10,7 @@ import { isWaiting } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import {
   getEventOf,
+  getUnknownNames,
   has,
   hasTyped,
   holdsUnknown,
@@ -78,12 +79,6 @@ function sendLink(plan: Plan, here: LocalRecord, rows: readonly QueueRow[]) {
 const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
   rows.length === 0 ? NONE : new Set(rows.flatMap(({ fields }) => fields))
 const NONE: ReadonlySet<string> = new Set()
-
-/** What a newer version wrote, and this one keeps. Only its update can send it. */
-const getUnknownNames = ({ kind, fields }: LocalRecord): readonly string[] => {
-  const known = knownFieldsOf(kind)
-  return Object.keys(fields).filter((name) => !known.includes(name))
-}
 
 /**
  * One item, on the device and in the account, field by field. Returns true when
@@ -240,7 +235,9 @@ function sendKnown(plan: Plan, item: LocalRecord) {
 
 /**
  * An item of a kind that this version does not know waits whole. Of another one,
- * each field waits alone: the account may get a value for one of them meanwhile.
+ * each field waits alone: the account may get a value for one of them meanwhile. Also
+ * when the account took a change of the item above the end of this download: one row
+ * too many ends by itself, and one too few would lose the value.
  */
 function holdUnknown(plan: Plan, item: LocalRecord) {
   const names = getUnknownNames(item)

@@ -1,4 +1,4 @@
-import { runnerImport } from "vite"
+import { type Plugin, runnerImport } from "vite"
 import {
   type Edit,
   type Fields,
@@ -47,11 +47,14 @@ export const INVENTED_CHOICES: readonly {
 const isInvented = (kind: string, field: string) =>
   field === INVENTED_FIELD || kind === INVENTED_KIND
 
-/** The version of today, in a copy that never hears of the next format. */
-async function loadToday(): Promise<App> {
+/**
+ * The version of today, in a copy that never hears of the next format. `plugins`: a bug
+ * planted in it.
+ */
+export async function loadToday(plugins: Plugin[] = []): Promise<App> {
   const { module } = await runnerImport<typeof engine>(
     `${import.meta.dirname}/engine.ts`,
-    { configFile: false, logLevel: "error" },
+    { configFile: false, logLevel: "error", plugins },
   )
   const knows = (kind: string, field: string) => !isInvented(kind, field)
   return { ...module, format: SYNC_FORMAT, knows, shows: knows }

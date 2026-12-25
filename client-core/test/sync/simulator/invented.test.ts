@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { type Bug, plant } from "./bugs"
 import {
   HOLDER,
   HOLDING_CALENDAR,
@@ -6,6 +7,7 @@ import {
   INVENTED_KIND,
   INVENTED_MARK,
   inventNextFormat,
+  loadToday,
 } from "./invented"
 import { runCase } from "./runCase"
 import { drawHeld, drawSeries } from "./seriesScript"
@@ -19,6 +21,11 @@ const SCRIPTS = 200
 const versions = inventNextFormat()
 const names = { name: "invented", field: INVENTED_FIELD }
 
+const calendarCases = getUnknownCalendarCases({
+  ...names,
+  kind: HOLDING_CALENDAR,
+})
+
 describe("what the version of today keeps for the next one", () => {
   it.each([
     ...getUnknownCases({
@@ -26,7 +33,7 @@ describe("what the version of today keeps for the next one", () => {
       kinds: [HOLDER, INVENTED_MARK],
       markKind: INVENTED_KIND,
     }),
-    ...getUnknownCalendarCases({ ...names, kind: HOLDING_CALENDAR }),
+    ...calendarCases,
   ])("$name", async (one) => {
     const { failure, used } = await runCase(one, versions)
     expect(failure).toBeNull()
@@ -55,4 +62,28 @@ describe("what the version of today keeps for the next one", () => {
     },
     60_000,
   )
+})
+
+// No kind of today shows it: only here has a calendar a name that nobody knows.
+const CALENDAR_OFFERED: Bug = {
+  name: "calendarOffered",
+  what: "a deleted calendar is offered back, and it can never come back",
+  research: [],
+  patches: [["src/sync/comparison/values.ts", "texts.length > 0 &&", ""]],
+}
+
+it(`a script finds ${CALENDAR_OFFERED.name}: ${CALENDAR_OFFERED.what}`, async () => {
+  const { plugin, check } = plant(CALENDAR_OFFERED)
+  const broken = loadToday([plugin])
+  await broken
+  check()
+  const failures: string[] = []
+  for (const one of calendarCases) {
+    const getOldApp = () => broken
+    const { failure } = await runCase(one, { ...versions, getOldApp })
+    if (failure?.name === "Violation") failures.push(one.name)
+  }
+  expect(failures).toEqual([
+    "invented: a value of a calendar waits, and the calendar is deleted",
+  ])
 })
