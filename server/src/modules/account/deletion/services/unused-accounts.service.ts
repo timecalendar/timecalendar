@@ -8,7 +8,10 @@ import {
   DELETION_SETTINGS,
   type DeletionSettings,
 } from "modules/account/deletion/deletion-settings"
-import { MAX_FAILURES_IN_A_ROW } from "modules/account/deletion/deletion.constants"
+import {
+  MAX_FAILURES_IN_A_ROW,
+  MAX_UNREACHABLE,
+} from "modules/account/deletion/deletion.constants"
 import {
   LoginAdmin,
   LoginGone,
@@ -31,8 +34,12 @@ import { AccountSwitches } from "modules/client-configuration/services/account-s
 /** Of each, in one run. A mistake then stays small enough to see and stop. */
 export const UNUSED_ACCOUNTS_LIMIT = 200
 
+/** "used": the account is not unused any more. */
+type Outcome = "sent" | "unreachable" | "used"
+
 /**
  * Writes to who has not used an account for 23 months, and deletes it after 24.
+ * When nobody can be written to, it waits the same 30 days without an email.
  * It works at any rhythm: what is due waits for the next run.
  */
 @Injectable()
@@ -48,7 +55,7 @@ export class UnusedAccountsService {
     @Inject(DELETION_SETTINGS) private readonly settings: DeletionSettings,
   ) {}
 
-  /** `clock` is read again at each email: the 30 days start when it left. */
+  /** `clock` is read again at each date: the 30 days start when it is written. */
   async run(clock = () => new Date()): Promise<void> {
     const { keptLogins } = this.settings
     if (!keptLogins)
@@ -67,7 +74,7 @@ export class UnusedAccountsService {
     await this.warn(clock, keptLogins)
   }
 
-  /** Both must have passed: 24 months, and 30 days since the email left. */
+  /** Both must have passed: 24 months, and the 30 days. */
   private async deleteExpired(now: Date, kept: readonly string[]) {
     const unusedSince = subMonths(now, RETENTION_UNUSED_ACCOUNT_MONTHS)
     const warnedBefore = subDays(now, RETENTION_UNUSED_ACCOUNT_WARNING_DAYS)
@@ -113,31 +120,48 @@ export class UnusedAccountsService {
       `${candidates.length} accounts to write to, at most ${UNUSED_ACCOUNTS_LIMIT} now`,
     )
 
-    const counts = { sent: 0, withoutAddress: 0, failed: 0 }
+    const counts = { sent: 0, unreachable: 0, used: 0, failed: 0 }
+    const unreachable: AccountLogin[] = []
     let inARow = 0
     let lastError: unknown
     for (const account of candidates) {
       if (counts.sent === UNUSED_ACCOUNTS_LIMIT) break
       if (inARow === MAX_FAILURES_IN_A_ROW) break
       try {
-        if (await this.warnOne(account, unusedSince, clock)) counts.sent += 1
-        else counts.withoutAddress += 1
-        inARow = 0
+        const outcome = await this.warnOne(account, unusedSince, clock)
+        counts[outcome] += 1
+        if (outcome === "unreachable") unreachable.push(account)
+        // Only an email that left shows that both servers work.
+        if (outcome === "sent") inARow = 0
       } catch (error) {
         lastError = error
         counts.failed += 1
-        if (!(error instanceof AddressRefused)) inARow += 1
+        inARow += 1
       }
     }
-    // Without a login or an address nobody is warned, so nothing is deleted:
-    // a login that is missing is never a reason to erase an account.
     this.logger.log(
-      `Unused accounts: ${counts.sent} emails sent, ${counts.withoutAddress} without an address, ${counts.failed} failed`,
+      `Unused accounts: ${counts.sent} emails sent, ${counts.unreachable} that nobody can be written to, ${counts.failed} failed`,
     )
+
+    const problems: string[] = []
     if (counts.failed > 0)
-      throw new OutsideError(
+      problems.push(
         `${counts.failed} emails were not sent: ${describeSafely(lastError)}`,
       )
+    if (unreachable.length > 0) {
+      const doubt =
+        inARow === MAX_FAILURES_IN_A_ROW
+          ? "the run stopped early"
+          : await this.findDoubt(this.logins.issuer, unreachable)
+      if (doubt)
+        problems.push(
+          `the 30 days of ${unreachable.length} accounts that nobody can be written to did not start: ${doubt}`,
+        )
+      else
+        for (const { id } of unreachable)
+          await this.repository.setWarned(id, unusedSince, clock())
+    }
+    if (problems.length > 0) throw new OutsideError(problems.join(". Also, "))
   }
 
   /** The date is written after the email left, so a failure starts nothing. */
@@ -145,15 +169,44 @@ export class UnusedAccountsService {
     { id, subject }: AccountLogin,
     unusedSince: Date,
     clock: () => Date,
-  ): Promise<boolean> {
-    if (!(await this.repository.isUnused(id, unusedSince))) return false
-    const address = await this.logins.readAddress(subject).catch((error) => {
-      if (error instanceof LoginGone) return null
+  ): Promise<Outcome> {
+    if (!(await this.repository.isUnused(id, unusedSince))) return "used"
+    try {
+      const address = await this.logins.readAddress(subject)
+      if (!address) return "unreachable"
+      await this.mail.send(address)
+    } catch (error) {
+      if (error instanceof LoginGone || error instanceof AddressRefused)
+        return "unreachable"
       throw error
-    })
-    if (!address) return false
-    await this.mail.send(address)
+    }
     await this.repository.setWarned(id, unusedSince, clock())
-    return true
+    return "sent"
+  }
+
+  /**
+   * Why these accounts may be fine, and the login server the wrong one, or an
+   * old copy. Null: nothing says so. A login that is missing erases an account
+   * 30 days later, so there must be few, and the person who came last must
+   * still be there.
+   */
+  private async findDoubt(
+    issuer: string,
+    unreachable: readonly AccountLogin[],
+  ): Promise<string | null> {
+    if (unreachable.length > MAX_UNREACHABLE)
+      return `more than ${MAX_UNREACHABLE} in one run`
+    const other = await this.repository.findLastUsed(
+      issuer,
+      unreachable.map(({ id }) => id),
+    )
+    if (!other)
+      return "no other account can show that the login server is right"
+    try {
+      await this.logins.readAddress(other.subject)
+      return null
+    } catch (error) {
+      return `the login of the account used last cannot be read: ${describeSafely(error)}`
+    }
   }
 }

@@ -7,6 +7,7 @@ import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import {
   DataSource,
   type EntityManager,
+  In,
   IsNull,
   LessThanOrEqual,
   Not,
@@ -114,7 +115,7 @@ export class AccountDeletionRepository {
     })
   }
 
-  /** Unused since that day, and the email left before the other one. */
+  /** Unused since that day, and the 30 days started before the other one. */
   findExpired(
     unusedSince: Date,
     warnedBefore: Date,
@@ -128,7 +129,7 @@ export class AccountDeletionRepository {
       .getMany()
   }
 
-  /** Unused since that day, and not told since the last use. */
+  /** Unused since that day, and the 30 days did not start since the last use. */
   findToWarn(
     issuer: string,
     unusedSince: Date,
@@ -149,17 +150,31 @@ export class AccountDeletionRepository {
     })
   }
 
-  /** Nothing changes when the account was used in between. */
-  async setWarned(id: string, unusedSince: Date, sentAt: Date): Promise<void> {
+  /** The account of this issuer that was used last, these ones left out. */
+  findLastUsed(
+    issuer: string,
+    except: readonly string[],
+  ): Promise<AccountLogin | null> {
+    return this.dataSource.manager.findOne(Account, {
+      select: { id: true, issuer: true, subject: true },
+      where: { issuer, id: Not(In([...except])) },
+      order: { lastUsedAt: "DESC" },
+    })
+  }
+
+  /**
+   * Starts the 30 days. Nothing changes when the account was used in between.
+   */
+  async setWarned(id: string, unusedSince: Date, now: Date): Promise<void> {
     await this.dataSource.manager.update(
       Account,
       { id, lastUsedAt: LessThanOrEqual(unusedSince) },
-      { unusedWarningSentAt: sentAt },
+      { unusedWarningSentAt: now },
     )
   }
 
   /**
-   * The 30 days of every account start again with a new email. After a pause, or
+   * The 30 days of every account start again, with a new email. After a pause, or
    * after a restore of the database, a warning proves nothing: the student may
    * have come back since, and nothing kept it.
    */

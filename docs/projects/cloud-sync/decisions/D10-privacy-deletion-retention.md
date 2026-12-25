@@ -32,7 +32,7 @@ notification. A test sends marked text through every route and searches the outp
 
 | Data | Kept |
 | --- | --- |
-| Account and content | Until deletion, or 24 months after the last use, with an email 30 days before |
+| Account and content | Until deletion, or 24 months after the last use, with an email 30 days before if an address works. Without one, the same 24 months |
 | Text of a deleted item | 30 days, so that a mistake can be repaired. Its id stays while the account exists |
 | Memory of accepted requests | 180 days |
 | Logs | 15 days, without content |
@@ -101,3 +101,6 @@ file. The delay is one month at most, as the law requires.
   evidence `D10-privacy-deletion-retention.md` body sha256 `acf2982c15a9`
 - T40 published texts: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r1, round 1),
   2026-12-25; mandate: "auto until the end"; evidence `a859b9011`
+- D10, amendment (an unused account that nobody can be written to ends after the same time): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`

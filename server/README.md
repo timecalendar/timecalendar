@@ -246,6 +246,35 @@ bring them back. A device that still holds the calendar no longer receives its c
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
 
+## When the job of the unused accounts fails
+
+Some accounts are unused for 23 months and nobody can be written to: their login is gone, it has no address, or the address is refused for
+good. Their last 30 days start without an email. The job starts none and fails when something looks wrong with the login server, because a
+wrong one, or an old copy of the right one, does not know these people either. Nothing is lost while it fails: it tries again at each run,
+and the other students receive their email.
+
+Its error says "the 30 days of … accounts that nobody can be written to did not start", then why:
+
+- **"more than 10 in one run"**, or **"the login of the account used last cannot be read"**, or **"no other account can show that the login
+  server is right"**: check the login server. `KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the one that the students use, and its
+  database must not be an older copy. Count what it misses:
+
+  ```sh
+  npm run support -- unused-logins
+  ```
+
+  "Logins" below "Accounts" means the wrong server or an old copy. Empty `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON` until it is
+  repaired. For one account, `npm run support -- look-up` says whether its login is there.
+- **"the run stopped early"**: 10 emails failed in a row. The error starts with the reason. Repair the emails first.
+
+When the login server is right and more than 10 accounts are really in this case, raise `MAX_UNREACHABLE` in
+`src/modules/account/deletion/deletion.constants.ts`, with a review. It is no setting on purpose. When only the login of the account used
+last is gone, the job works again as soon as somebody else opens the app.
+
+Did dates start with a wrong login server all the same? No account is deleted for them before 30 days. Repair the login server, then
+pause `account-sync` for one run of the job: it forgets every date, and the 30 days start again. Who already had the email receives it a
+second time.
+
 ## After restoring the database
 
 A restored copy brings back the accounts that were deleted after it was made, and it is older than the phones. Repair both **before** the

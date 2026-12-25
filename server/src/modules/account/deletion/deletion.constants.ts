@@ -9,6 +9,13 @@ export const UNUSED_LOGINS_JOB = "unused_logins"
 export const MAX_FAILURES_IN_A_ROW = 10
 
 /**
+ * Accounts found in one run that nobody can be written to. With more, a wrong
+ * or restored login server is more likely, and their 30 days do not start. It
+ * is no setting on purpose: a person must look before anyone raises it.
+ */
+export const MAX_UNREACHABLE = 10
+
+/**
  * The deletions with something left to do. A row that names nobody has no login
  * to erase any more.
  */

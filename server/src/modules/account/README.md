@@ -103,9 +103,13 @@ Two jobs, off without their cron. Both work at any rhythm, and what is due waits
 monthly one can be two months late. Each counts first, writes the count in the log, and treats a limited number.
 
 - `unused_accounts` writes one email after 23 months without use. It deletes after 24 months **and** 30 days after the email left. An
-  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. An account without a login or
-  without an address is never deleted. While `account-sync` is off nobody can show that they still come: the job deletes nobody, and forgets
-  the emails already sent, so the 30 days start again with a new one.
+  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. While `account-sync` is off
+  nobody can show that they still come: the job deletes nobody, and forgets the 30 days that started, so they start again with a new email.
+- **When nobody can be written to**, the same 30 days start without an email. This is clear in three cases only: Keycloak itself says that it
+  does not know the login, the login has no address, or the mail server refuses the recipient for good. Any other failure is one of ours.
+  These accounts get their date at the end of the run, all or none. None, and the run fails, when there are more than 10, when the run
+  stopped after 10 failures in a row, or when the login of the account used last, these left out, cannot be read. A wrong or
+  restored login server looks like this. [What to do then](../../../README.md#when-the-job-of-the-unused-accounts-fails).
 - `unused_logins` erases the logins older than 30 days that never started an account. It looks again under `lockLogin()` before each
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.

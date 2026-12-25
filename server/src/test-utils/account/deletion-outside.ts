@@ -29,6 +29,7 @@ interface Login {
 }
 
 const BUCKET = "records"
+const LOGIN_NOT_FOUND = { error: "User not found" }
 
 /**
  * Everything a deletion talks to, for tests: the login server, Apple, the
@@ -57,6 +58,8 @@ export class DeletionOutside {
   readonly silent = new Set<OutsidePart>()
   /** "METHOD path", as they came. */
   readonly requests: string[] = []
+  /** The answer 404 about a login that is not there. Default: as Keycloak. */
+  loginNotFound: unknown = LOGIN_NOT_FOUND
   /** Runs before a login is erased or read, to change something just then. */
   onLoginRequest: (() => Promise<void>) | null = null
 
@@ -187,6 +190,7 @@ export class DeletionOutside {
     this.hasPipelining = false
     this.requests.length = 0
     this.onLoginRequest = null
+    this.loginNotFound = LOGIN_NOT_FOUND
   }
 
   addLogin(login: Partial<Login> = {}): Login {
@@ -265,7 +269,7 @@ export class DeletionOutside {
     }
     await this.onLoginRequest?.()
     const login = this.logins.get(id)
-    if (!login) return send(404, { error: "User not found" })
+    if (!login) return send(404, this.loginNotFound)
     if (method === "DELETE") {
       this.logins.delete(id)
       return send(204)
