@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
@@ -19,7 +18,7 @@ import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
-import { Layout, resolveResponsiveLayout } from "@/theme"
+import { Layout, PageRhythm, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
 
@@ -47,6 +46,9 @@ jest.mock("expo-router", () => ({
     },
   },
 }))
+
+/** About the height of a row with a title and a date. */
+const ROW_HEIGHT = 72
 
 type HeaderOptions = {
   unstable_headerRightItems?: () => {
@@ -311,17 +313,74 @@ describe("PersonalEventsList", () => {
       ])
     })
 
-    const titlesIn = (testID: string) =>
-      within(screen.getByTestId(testID))
-        .getAllByTestId(/^personal-event-row-[a-z-]+$/)
-        .map((row) => row.props.accessibilityLabel as string)
-
     it("groups upcoming soonest first and past most recent first", async () => {
       await render(<PersonalEventsList />)
       expect(screen.getByRole("header", { name: "Upcoming" })).toBeTruthy()
       expect(screen.getByRole("header", { name: "Past" })).toBeTruthy()
-      expect(titlesIn("personal-events-upcoming")).toEqual(["Gym", "Dentist"])
-      expect(titlesIn("personal-events-past")).toEqual(["Concert", "Old party"])
+      const texts = screen
+        .getAllByText(/^(Upcoming|Past|Gym|Dentist|Concert|Old party)$/)
+        .map(({ children }) => children.join(""))
+      expect(texts).toEqual([
+        "Upcoming",
+        "Gym",
+        "Dentist",
+        "Past",
+        "Concert",
+        "Old party",
+      ])
+    })
+
+    it("draws each section as one card, and the same gap after each", async () => {
+      await render(<PersonalEventsList />)
+      const corners = (uid: string) => {
+        const row = screen.getByTestId(`personal-event-row-${uid}`)
+        const { borderTopLeftRadius, borderBottomLeftRadius } =
+          StyleSheet.flatten(row.parent?.props.style)
+        return [Boolean(borderTopLeftRadius), Boolean(borderBottomLeftRadius)]
+      }
+      expect(corners("future-soon")).toEqual([true, false])
+      expect(corners("future-late")).toEqual([false, true])
+      expect(corners("past-recent")).toEqual([true, false])
+      expect(corners("past-old")).toEqual([false, true])
+      for (const section of ["upcoming", "past"])
+        expect(
+          screen.getByTestId(`personal-events-${section}-end`),
+        ).toHaveStyle({ height: PageRhythm.sectionGap })
+    })
+
+    it("mounts a limited number of rows out of 2,000, and reads nothing again on a scroll", async () => {
+      const many = Array.from({ length: 2000 }, (_, index) =>
+        event(
+          `event-${index}`,
+          `Event ${index}`,
+          new Date(Date.UTC(2010, 0, 1 + index)).toISOString(),
+        ),
+      )
+      mockUsePersonalEvents.mockReturnValue(many)
+      await render(<PersonalEventsList />)
+      const rows = () => screen.getAllByTestId(/^personal-event-row-event-\d+$/)
+      expect(rows().length).toBeLessThan(100)
+      expect(screen.getByText("Event 1999")).toBeTruthy()
+
+      const list = screen.getByTestId("personal-events-list")
+      const reads = mockUsePersonalEvents.mock.calls.length
+      const contentSize = { width: 390, height: 2000 * ROW_HEIGHT }
+      const layoutMeasurement = { width: 390, height: 844 }
+      await fireEvent(list, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, ...layoutMeasurement } },
+      })
+      await fireEvent(list, "contentSizeChange", 390, contentSize.height)
+      await fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y: contentSize.height - 844 },
+          contentSize,
+          layoutMeasurement,
+        },
+      })
+      expect(await screen.findByText("Event 0")).toBeTruthy()
+      expect(screen.queryByText("Event 1000")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      expect(mockUsePersonalEvents).toHaveBeenCalledTimes(reads)
     })
 
     it("searches title, location and description", async () => {
@@ -332,11 +391,11 @@ describe("PersonalEventsList", () => {
       await act(() => typeInSearchBar("downtown"))
       expect(screen.getByText("Gym")).toBeTruthy()
       expect(screen.queryByText("Dentist")).toBeNull()
-      expect(screen.queryByTestId("personal-events-past")).toBeNull()
+      expect(screen.queryByText("Past")).toBeNull()
 
       await act(() => typeInSearchBar("FRONT ROW"))
       expect(screen.getByText("Concert")).toBeTruthy()
-      expect(screen.queryByTestId("personal-events-upcoming")).toBeNull()
+      expect(screen.queryByText("Upcoming")).toBeNull()
 
       await act(() => typeInSearchBar("nothing matches"))
       expect(screen.getByText("No matching events")).toBeTruthy()
