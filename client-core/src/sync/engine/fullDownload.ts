@@ -19,10 +19,9 @@ const isDataOf = (
   memory.server === server
 
 /**
- * The queue of another account means nothing in this one. The offers follow the
- * data of the device: they stay for the same person, and for another one only
- * with the data that they add (D02, 11). The comparison knows accounts and not
- * servers: the same account of another server is another account.
+ * The queue of another account means nothing in this one. The offers stay for the
+ * same person only (D02, 11). The comparison knows accounts and not servers: the
+ * same account of another server is another account.
  */
 function leaveOther(
   device: Snapshot,
@@ -67,7 +66,6 @@ export function meetAccount(
     download,
     server,
     format,
-    isAdded,
     ...input
   }: Pick<
     ComparisonInput,
@@ -76,8 +74,6 @@ export function meetAccount(
     readonly download: Download
     readonly server: string
     readonly format: number
-    /** The student answered [Ajouter]. Without a sheet nobody answered. */
-    readonly isAdded: boolean
   },
 ): Met {
   const { account, epoch, position, restores } = download
@@ -86,7 +82,7 @@ export function meetAccount(
   const isOurs = isDataOf(memory, { account, server })
   const { device, operations } = isOurs
     ? { device: input.device, operations: [] }
-    : leaveOther(input.device, isAdded || isSamePerson)
+    : leaveOther(input.device, isSamePerson)
   const comparison = compare({ ...input, device, download, account: "open" })
   const next: SyncMemory = {
     status: "on",
