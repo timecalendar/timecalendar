@@ -20,6 +20,23 @@ const WHEEL = {
 const BUTTON_GAP = 8
 const BUTTON_ICON = { small: 18, medium: 20, large: 22 }
 
+/**
+ * The field that the student is in. WebKit does not tell MUI about a date or
+ * time field, so the input says it too: not a button that lies next to it.
+ */
+const IN_FIELD = "&:is(.Mui-focused, :has(> input:focus-within))"
+
+/** A row or a chip that nothing can press: only its icon fades, never a text. */
+const disabledRow = (theme: Theme) => {
+  const color = (theme.vars ?? theme).palette.fg.subtle
+  return {
+    color,
+    "& .MuiTypography-root": { color },
+    "& .MuiListItemIcon-root, & .MuiChip-icon, & .MuiAccordionSummary-expandIconWrapper":
+      { opacity: 0.5 },
+  }
+}
+
 /** Between the edge of a menu and its rows, on the four sides. */
 const MENU_INSET = 6
 
@@ -292,6 +309,10 @@ export const components: Components<Theme> = {
       root: ({ theme }) => ({
         borderRadius: theme.design.radius.full,
         fontWeight: 600,
+        "&.Mui-disabled": {
+          ...disabledRow(theme),
+          backgroundColor: (theme.vars ?? theme).palette.bg.sunken,
+        },
       }),
     },
   },
@@ -380,6 +401,7 @@ export const components: Components<Theme> = {
           "&.Mui-selected, &.Mui-selected:hover": {
             backgroundColor: palette.accent.subtle,
           },
+          "&.Mui-disabled": disabledRow(theme),
         }
       },
     },
@@ -388,9 +410,10 @@ export const components: Components<Theme> = {
   MuiFormLabel: {
     styleOverrides: {
       root: ({ theme }) => ({
-        "&.Mui-focused:not(.Mui-error)": {
-          color: (theme.vars ?? theme).palette.fg.default,
-        },
+        "&:is(.Mui-focused, :has(+ .MuiInputBase-root > input:focus-within)):not(.Mui-error)":
+          {
+            color: (theme.vars ?? theme).palette.fg.default,
+          },
       }),
     },
   },
@@ -412,6 +435,11 @@ export const components: Components<Theme> = {
           ...theme.applyStyles("dark", icons(inDark)),
         })
         return {
+          // MUI fades it to 2.6:1 on white.
+          "&::placeholder": {
+            color: (theme.vars ?? theme).palette.fg.subtle,
+            opacity: 1,
+          },
           // The browser draws its own, bolder than every other icon.
           "&[type='date'], &[type='time']": {
             "&::-webkit-calendar-picker-indicator": {
@@ -448,14 +476,14 @@ export const components: Components<Theme> = {
             borderColor: palette.fg.subtle,
           },
           // From grey to ink is more than 3:1, so the line can stay fine.
-          "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
+          [`${IN_FIELD}:not(.Mui-error) .MuiOutlinedInput-notchedOutline`]: {
             borderColor: palette.fg.default,
             borderWidth: "1.5px",
             // The high contrast mode has one colour for every line.
             "@media (forced-colors: active)": { borderWidth: 2 },
           },
           // An error keeps its red: only a thicker line says it has the focus.
-          "&.Mui-focused.Mui-error .MuiOutlinedInput-notchedOutline": {
+          [`${IN_FIELD}.Mui-error .MuiOutlinedInput-notchedOutline`]: {
             borderWidth: 2,
           },
         }
@@ -469,6 +497,9 @@ export const components: Components<Theme> = {
         border: `1px solid ${(theme.vars ?? theme).palette.border.default}`,
         borderRadius: theme.design.radius.lg,
         "&::before": { display: "none" },
+        "&.Mui-disabled": {
+          backgroundColor: (theme.vars ?? theme).palette.bg.sunken,
+        },
         "&:first-of-type, &:last-of-type": {
           borderRadius: theme.design.radius.lg,
         },
@@ -477,7 +508,11 @@ export const components: Components<Theme> = {
   },
   MuiAccordionSummary: {
     styleOverrides: {
-      root: { paddingInline: 20, minHeight: 64 },
+      root: ({ theme }) => ({
+        paddingInline: 20,
+        minHeight: 64,
+        "&.Mui-disabled": disabledRow(theme),
+      }),
       content: { marginBlock: 16 },
     },
   },
@@ -519,7 +554,10 @@ export const components: Components<Theme> = {
   },
   MuiListItemButton: {
     styleOverrides: {
-      root: ({ theme }) => ({ borderRadius: theme.design.radius.md }),
+      root: ({ theme }) => ({
+        borderRadius: theme.design.radius.md,
+        "&.Mui-disabled": disabledRow(theme),
+      }),
     },
   },
 }

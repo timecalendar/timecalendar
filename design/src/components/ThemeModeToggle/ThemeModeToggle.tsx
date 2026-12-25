@@ -65,6 +65,8 @@ export function useThemeModeMenuItems({
       <ListSubheader
         key="theme-heading"
         component="li"
+        // A menu holds only its rows, never an item of a list.
+        role="presentation"
         disableSticky
         sx={{
           px: 3.5,

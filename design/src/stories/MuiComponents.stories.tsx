@@ -14,10 +14,13 @@ import CircularProgress from "@mui/material/CircularProgress"
 import Dialog from "@mui/material/Dialog"
 import Divider from "@mui/material/Divider"
 import Link from "@mui/material/Link"
+import ListItemButton from "@mui/material/ListItemButton"
 import ListItemIcon from "@mui/material/ListItemIcon"
 import ListItemText from "@mui/material/ListItemText"
 import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
+import MenuList from "@mui/material/MenuList"
+import Paper from "@mui/material/Paper"
 import Stack from "@mui/material/Stack"
 import Tab from "@mui/material/Tab"
 import Tabs from "@mui/material/Tabs"
@@ -25,7 +28,9 @@ import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
-import { screen, userEvent } from "storybook/test"
+import { expect, screen, userEvent } from "storybook/test"
+import { AA_TEXT } from "../color/contrast"
+import { paintedContrast } from "../testing"
 
 // The stock MUI components as the TimeCalendar theme dresses them.
 const meta = {
@@ -171,6 +176,83 @@ export const Menus: Story = {
 }
 
 export const MenusDark: Story = { ...Menus, globals: { scheme: "dark" } }
+
+/** What nothing can press can still be read: only its icon fades. */
+export const DisabledRows: Story = {
+  render: () => (
+    <Stack spacing={4} sx={{ maxWidth: 360 }}>
+      <Paper sx={{ bgcolor: "bg.menu", py: 1.5 }}>
+        <MenuList disablePadding aria-label="Options">
+          {[true, false].map((disabled) => (
+            <MenuItem key={String(disabled)} disabled={disabled}>
+              <ListItemIcon>
+                <PaletteOutlined />
+              </ListItemIcon>
+              <ListItemText primary="Couleur" secondary="Un instant…" />
+            </MenuItem>
+          ))}
+        </MenuList>
+      </Paper>
+      <ListItemButton disabled>
+        <ListItemText primary="Sorbonne" secondary="Paris" />
+      </ListItemButton>
+      <Stack direction="row" spacing={2}>
+        <Chip disabled label="Examens" icon={<CheckRounded />} />
+        <Chip disabled label="Cours" color="primary" />
+        <Chip disabled label="Tâches" variant="outlined" />
+      </Stack>
+      <Tabs value="school" aria-label="Ajouter un calendrier">
+        <Tab value="school" label="Établissement" />
+        <Tab value="link" label="Lien iCal" disabled />
+      </Tabs>
+      <Accordion disabled>
+        <AccordionSummary expandIcon={<ExpandMoreRounded />}>
+          <Typography>Hors ligne</Typography>
+        </AccordionSummary>
+      </Accordion>
+    </Stack>
+  ),
+  play: async ({ canvas }) => {
+    for (const text of canvas.getAllByText(/./))
+      await expect(paintedContrast(text)).toBeGreaterThanOrEqual(AA_TEXT)
+  },
+}
+
+export const DisabledRowsDark: Story = {
+  ...DisabledRows,
+  globals: { scheme: "dark" },
+}
+
+const contrastOfPlaceholder = (field: HTMLElement) => {
+  const { color, opacity } = getComputedStyle(field, "::placeholder")
+  const probe = document.createElement("span")
+  probe.style.color = color
+  probe.style.opacity = opacity
+  field.parentElement!.append(probe)
+  const contrast = paintedContrast(probe)
+  probe.remove()
+  return contrast
+}
+
+/** The accessibility check does not look at a placeholder. */
+export const Placeholder: Story = {
+  render: () => (
+    <TextField
+      placeholder="Filtrer les matières"
+      slotProps={{ htmlInput: { "aria-label": "Filtrer les matières" } }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      contrastOfPlaceholder(canvas.getByRole("textbox")),
+    ).toBeGreaterThanOrEqual(AA_TEXT)
+  },
+}
+
+export const PlaceholderDark: Story = {
+  ...Placeholder,
+  globals: { scheme: "dark" },
+}
 
 export const PickedTab: Story = {
   render: () => (

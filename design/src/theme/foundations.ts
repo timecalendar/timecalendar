@@ -38,6 +38,8 @@ export const toPalette = (colors: SchemeColors): PaletteOptions => ({
     disabled: colors.fg.subtle,
   },
   divider: colors.border.subtle,
+  // MUI fades what is disabled, text and all. Here each part has a colour for it.
+  action: { disabledOpacity: 1 },
   ...colors,
 })
 

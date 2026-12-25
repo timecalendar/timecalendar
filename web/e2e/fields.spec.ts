@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 // What only a real browser draws around a field that has the focus.
 
@@ -10,10 +10,53 @@ const openForm = async (page: Page) => {
   ).toBeVisible()
 }
 
+const line = (page: Page, label: string) =>
+  page
+    .getByLabel(label, { exact: true })
+    .locator("xpath=following-sibling::fieldset | ../fieldset")
+    .first()
+
+const colorOf = (part: Locator) =>
+  part.evaluate((element) => getComputedStyle(element).borderTopColor)
+
+// WebKit does not tell React about the focus of a date or a time.
+for (const label of ["Titre", "Date de début", "Heure de début"])
+  test(`draws the line of « ${label} » in ink when it has the focus`, async ({
+    page,
+  }) => {
+    await openForm(page)
+    const other = await colorOf(line(page, "Lieu"))
+    await page.getByLabel(label, { exact: true }).focus()
+    await expect.poll(() => colorOf(line(page, label))).not.toBe(other)
+    // The ink of the text that it holds.
+    expect(await colorOf(line(page, label))).toBe(
+      await page
+        .getByLabel(label, { exact: true })
+        .evaluate((input) => getComputedStyle(input).color),
+    )
+  })
+
+test("draws a thicker line around a wrong date when it has the focus", async ({
+  page,
+}) => {
+  await openForm(page)
+  const end = page.getByLabel("Date de fin")
+  await page.getByLabel("Titre").fill("Dentiste")
+  await end.fill("2020-01-01")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await expect(end).toHaveAttribute("aria-invalid", "true")
+  await page.getByLabel("Titre").focus()
+  await expect(line(page, "Date de fin")).toHaveCSS("border-top-width", "1px")
+  await end.focus()
+  await expect(line(page, "Date de fin")).toHaveCSS("border-top-width", "2px")
+})
+
 for (const label of ["Date de début", "Heure de début"])
   test(`shows where the keyboard is on the icon of « ${label} »`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(browserName !== "chromium", "The icon of the theme")
     await openForm(page)
     const field = page.getByLabel(label)
     const { x, y, width, height } = (await field.boundingBox())!
@@ -50,7 +93,8 @@ for (const label of ["Date de début", "Heure de début"])
         )
         let points = 0
         for (let i = 0; i < a!.length; i += 4)
-          if (Math.abs(a![i]! - b![i]!) > 40) points++
+          if ([0, 1, 2].some((c) => Math.abs(a![i + c]! - b![i + c]!) > 40))
+            points++
         return points
       },
       [before, await icon()].map((picture) => picture.toString("base64")),
@@ -60,15 +104,12 @@ for (const label of ["Date de début", "Heure de début"])
 
 test("draws a thicker line around the field with the focus in high contrast", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName === "webkit", "Safari has no such mode")
   await page.emulateMedia({ forcedColors: "active" })
   await openForm(page)
-  const line = (label: string) =>
-    page
-      .getByLabel(label)
-      .locator("xpath=following-sibling::fieldset | ../fieldset")
-      .first()
   await page.getByLabel("Lieu", { exact: true }).focus()
-  await expect(line("Lieu")).toHaveCSS("border-top-width", "2px")
-  await expect(line("Titre")).toHaveCSS("border-top-width", "1px")
+  await expect(line(page, "Lieu")).toHaveCSS("border-top-width", "2px")
+  await expect(line(page, "Titre")).toHaveCSS("border-top-width", "1px")
 })

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn } from "storybook/test"
+import { designTokens } from "@timecalendar/design/tokens"
 import type { SavedCalendar } from "../../types"
 import { CalendarListItemUI } from "../CalendarList/CalendarListItemUI"
 import { MissingCalendarNoticeUI } from "./MissingCalendarNoticeUI"
@@ -67,6 +68,9 @@ export const Default: Story = {
     await expect(remove).toHaveFocus()
     await expect(remove).toHaveAccessibleName("Supprimer L2 Informatique")
     await expect(remove!.querySelector("svg")).toBeVisible()
+    await expect(remove).toHaveStyle({
+      color: designTokens.color.light.feedback.danger.fg,
+    })
     await userEvent.keyboard("{Enter}")
     await expect(args.onRemove).toHaveBeenCalledOnce()
   },

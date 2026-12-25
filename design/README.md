@@ -38,9 +38,9 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
 
 - A button that deletes or removes data carries a bin (`DeleteOutlineRounded`
   as `startIcon`), because the brand red and the red of danger are close: the
-  bin and the verb of the label say it without the color. So does signing out
-  when edits would be lost (`Retirer quand même`). Leaving without saving and
-  starting again delete nothing that was kept: no bin.
+  bin and the verb of the label say it without the color. So do signing out
+  (`Retirer quand même`) and reloading (`Recharger`) when edits would be lost.
+  Leaving without saving and starting again delete nothing that was kept: no bin.
 - In a list where each row can be deleted, the bin is an `IconButton` with
   `color="error"`: quiet at rest, red under the pointer and with the keyboard
   focus. A list never becomes a column of red icons.
@@ -60,6 +60,9 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
 - A menu lies on `bg.menu`, lighter than a dialog in the dark theme, with a
   hairline around it. The row under the pointer takes `bg.quiet`, and the picked
   row `accent.subtle` with a check mark in `accent.fg`. Never only a color.
+- A disabled row says why in its second line when it can (`Actualisation…`). Its
+  texts are in `fg.subtle` and only its icon fades. The same goes for a row of a
+  list, a chip and a header that opens.
 
 ### Fields
 
@@ -67,6 +70,8 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
   error goes in `helperText`.
 - The line of the focused field is in ink (`fg.default`). Red means an error, and
   only that: the line of a focused error field stays red and gets thicker.
+- Safari does not tell MUI that a date or time field has the focus. The theme
+  looks at the input itself, so no screen has to.
 - In the high contrast mode of the system every line has one color: the focused
   field has a line of 2 px, the others 1 px.
 - Dates and times keep the field of the browser (`type="date"`, `type="time"`)
@@ -83,6 +88,16 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
 
 In the dark theme `accent.default` is too dark for small text. A tab, a row or an
 icon that is picked always takes `accent.fg`.
+
+### No opacity on a text
+
+An opacity takes away contrast that nobody measures: the accessibility check of
+Storybook skips what is disabled and a placeholder. So a text that steps back has
+a color (`fg.muted`, `fg.subtle`, `fg.disabled`), and only an icon may fade. The
+theme sees to it for the parts of MUI: `disabledOpacity` is 1, and a placeholder is
+in `fg.subtle`. The few texts of the pages that still have one, at 0.85 and more on
+a plain ground, were measured above 4.5:1. A story checks a disabled part with `paintedContrast`
+(`@timecalendar/design/testing`).
 
 A text on `accent.default` is plain `fg.onAccent`. An opacity would take away the
 little contrast that it has to spare.
