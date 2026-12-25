@@ -40,6 +40,7 @@ import {
   checkNoPages,
   checkNotAdded,
   checkOffers,
+  type GoneBy,
   checkQuestion,
   checkUntouched,
   type Copy,
@@ -276,6 +277,8 @@ type Device = {
   form: LocalRecord | null
   /** What it held before it joined, while the copy set aside is there. */
   copy: Dump | null
+  /** Why an item is not on this device any more, until it is there again. */
+  gone: Map<string, GoneBy>
   /** What happens to the next requests. Then `rest`. */
   fates: Fate[]
   rest: "ok" | "offline"
@@ -285,7 +288,15 @@ type Device = {
 
 type Kept = Pick<
   Device,
-  "id" | "session" | "account" | "joinedAt" | "clock" | "app" | "undo" | "copy"
+  | "id"
+  | "session"
+  | "account"
+  | "joinedAt"
+  | "clock"
+  | "app"
+  | "undo"
+  | "copy"
+  | "gone"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -332,6 +343,8 @@ export class World {
   readonly #kept = new Map<number, Kept>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
+  /** A new item may have been refused with nothing wrong in it. */
+  #wasFull = false
   /** The accounts that a restore erased, or replaced by an earlier one. */
   readonly #erased = new Set<number>()
   /** The accounts that a student deleted: nobody signs in to them again. */
@@ -527,6 +540,7 @@ export class World {
     const result = await this.#commit(device.disk, operations, revision)
     if (result !== "applied") return result
     const after = await this.#dump(device)
+    for (const key of after.keys()) device.gone.delete(key)
     this.#checkSeries((rules) => {
       rules.holds(`device ${device.id}`, after)
     })
@@ -537,12 +551,22 @@ export class World {
     )
     if (!process.isStudent) this.judge.droppedBefore(device.id, dropped)
     if (!process.isStudent && !isErased) {
+      if (device.account !== null) {
+        const deleted = this.server.readDeleted(String(device.account))
+        for (const key of deleted)
+          if (before.has(key) && !after.has(key))
+            device.gone.set(key, "deleted")
+      }
       this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
+        const now = await this.#holdingOf(device)
+        // Joining another account ends the lines: see `leaves`.
+        if (device.account !== null)
+          this.judge.keepsAsked(device.id, { dump: before, offers }, now)
         const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
-        this.judge.received(device.id, device.account, before, after, heard)
+        this.judge.received(device.id, device.account, before, now, heard)
         this.series.keeps(`device ${device.id}`, before, after)
       })
     }
@@ -800,19 +824,15 @@ export class World {
         const saved = await this.#commit(device.disk, operations, revision)
         if (saved !== "applied") return saved
         const before = toDump(records)
-        this.judge.typed(
-          device.id,
-          device.account,
-          before,
-          edited(before, operations),
-          {
-            isSignedIn: memory?.status === "on",
-            isFill,
-            heard: toHeard(memory),
-            creations: toWaiting(queue.filter(isCreation)),
-            others: others.map(({ dump }) => dump),
-          },
-        )
+        const after = edited(before, operations)
+        for (const key of after.keys()) device.gone.delete(key)
+        this.judge.typed(device.id, device.account, before, after, {
+          isSignedIn: memory?.status === "on",
+          isFill,
+          heard: toHeard(memory),
+          creations: toWaiting(queue.filter(isCreation)),
+          others: others.map(({ dump }) => dump),
+        })
         await this.#checkOffering(device, offers)
         return saved
       })
@@ -1092,6 +1112,7 @@ export class World {
         ownerEventOf(one) === record,
     )
     await this.#save(device, [{ do: "delete", kind, record }])
+    for (const one of [item, ...tasks]) device.gone.set(keyOf(one), "deleted")
     if (kind !== "calendar") device.undo = [item, ...tasks]
   }
 
@@ -1310,7 +1331,14 @@ export class World {
     }
     device.account = account
     const areOffersKept = old === account
-    const met = checkOffers(tried.joining, { areKept: areOffersKept })
+    // A restore under the sheet brought its own account back: it goes on.
+    const isBack = old === account && memory?.account === this.#idOf(account)
+    const isRefused = asked > 0 && choice === "doNotAdd"
+    const met = checkOffers(tried.joining, {
+      areKept: areOffersKept,
+      isAdded: !isOurs && !isBack && !isRefused,
+      whyGone: (key) => device.gone.get(key),
+    })
     if (areOffersKept)
       this.judge.keepsOffering(
         device.id,
@@ -1319,8 +1347,7 @@ export class World {
       )
     this.offersMet[areOffersKept ? "kept" : "ended"] += met
     if (isOurs) return
-    // A restore under the sheet brought its own account back: it goes on.
-    if (old === account && memory?.account === this.#idOf(account)) {
+    if (isBack) {
       this.judge.allows(account, tried.joining.before.dump)
       this.judge.returned(account, await this.#readGiver(device, account))
       return
@@ -1338,10 +1365,12 @@ export class World {
       !earlierCopy ||
       before.dump.size === 0 ||
       sheet?.replaces?.savedAt === earlierCopy.savedAt
-    const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
+    if (isRefused)
+      for (const key of before.dump.keys())
+        if (!after.dump.has(key)) device.gone.set(key, "setAside")
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
     if (isRefused) return checkNotAdded(joining, result, isCopySaid)
@@ -1657,6 +1686,7 @@ export class World {
       app,
       undo: null,
       copy: null,
+      gone: new Map(from?.gone),
       ...(from && {
         session: from.session,
         account: from.account,
@@ -1724,6 +1754,7 @@ export class World {
     const hasSynced = await this.#hasSynced(device)
     return {
       ...device,
+      gone: new Map(device.gone),
       log: [...device.disk.log],
       pending: this.judge.remember(device.id, device.account, hasSynced),
     }
@@ -1745,6 +1776,8 @@ export class World {
 
   async #wipe(device: Device): Promise<void> {
     const { account } = device
+    for (const key of (await this.#dump(device)).keys())
+      device.gone.set(key, "damaged")
     const pending = this.judge.remember(device.id, account, false)
     await this.#leave(device, "lostDevice")
     device.account = account
@@ -1898,7 +1931,8 @@ export class World {
     if (process) process.isStudent = false
     const { memory, offers } = await device.disk.storage.read([])
     const isStillThere = offers.some(
-      (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
+      (one) =>
+        one.closed === isClosed && !one.restored && keyOf(one) === keyOf(offer),
     )
     const after = await this.#dump(device)
     const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
@@ -1917,8 +1951,17 @@ export class World {
         : one,
     )
     await this.#checkOffering(device, asked)
-    if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
+    // A closed line stays when only a part of it could come back.
+    if (!isStillThere || (isClosed && !isSame))
+      this.judge.gaveBack(device.id, device.account, offer, before)
     this.judge.stillOffers(ended)
+    this.judge.gaveAlong(
+      device.id,
+      device.account,
+      offered.filter((one) => keyOf(one) !== keyOf(offer)),
+      before,
+      after,
+    )
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,
@@ -2156,6 +2199,10 @@ export class World {
         return this.#restoreServer(action.back)
       case "loseCalendar":
         return this.#loseCalendar(action.n, action.several ?? false)
+      case "fillAccounts":
+        this.server.fill(action.isFull)
+        this.#wasFull ||= action.isFull
+        return
       case "forget":
         this.server.forgetChanges()
         this.#isForgetful = true
@@ -2244,7 +2291,10 @@ export class World {
     }
   }
 
-  /** The server refuses a text that is too long, and a calendar it does not have. */
+  /**
+   * The server refuses a text that is too long, a calendar it does not have, and
+   * any new item in an account that is full.
+   */
   #checkRefusal({ id }: Device, dump: Dump, row: QueueRow): void {
     if (row.refused.length === 0) return
     // No text and no lost calendar makes a change that the engine built wrong.
@@ -2269,7 +2319,9 @@ export class World {
       isRefused(JSON.stringify(item.fields[name] ?? null)),
     )
     const isLost = item.kind === "calendar" && this.#isMissing(item)
-    if (!isTooLong && !isLost && !this.#isFirstRefusal(id, keyOf(row), names))
+    const isFull = this.#wasFull && row.action === "create"
+    const isRight = isTooLong || isLost || isFull
+    if (!isRight && !this.#isFirstRefusal(id, keyOf(row), names))
       throw new Violation(
         "REFUSED",
         `device ${id} may not send ${keyOf(row)}, and nothing is wrong with it: ${JSON.stringify(row.refused)}`,

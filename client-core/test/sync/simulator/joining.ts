@@ -9,6 +9,7 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
 import { toText as toJson } from "./toText"
 
@@ -51,6 +52,11 @@ export type Joining = {
   readonly knows: (kind: string, field: string) => boolean
 }
 
+type OfferedItem = Pick<OfferedText, "kind" | "record" | "fields">
+
+/** What takes an item off a device without the engine being wrong. */
+export type GoneBy = "damaged" | "setAside" | "deleted"
+
 const fail = (message: string): never => {
   throw new Violation("JOIN", message)
 }
@@ -88,7 +94,7 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
 }
 
 /** An event typed twice: title, start, end and place. */
-const meetingOf = ({ fields }: LocalRecord) =>
+const meetingOf = ({ fields }: Pick<LocalRecord, "fields">) =>
   encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
 
 const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
@@ -349,7 +355,16 @@ export function checkEnded(before: Holding, after: Holding): void {
  */
 export function checkOffers(
   { before, after, account }: Joining,
-  { areKept }: { areKept: boolean },
+  {
+    areKept,
+    isAdded,
+    whyGone,
+  }: {
+    areKept: boolean
+    /** `checkAdded` looks at this join too. */
+    isAdded: boolean
+    whyGone: (key: string) => GoneBy | undefined
+  },
 ): number {
   const list = (offers: readonly OfferedText[]) =>
     offers
@@ -362,8 +377,55 @@ export function checkOffers(
       }))
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
+  // A `restored` line is in no list: its text is on the screen, under one of two
+  // ids. Only what is named in `GoneBy` may take it from there. An engine that
+  // loses the item by itself must still have the line.
+  const getKeysBack = ({ kind, record, fields }: OfferedItem) =>
+    [record, getEarlierId({ kind, record, fields })].map(
+      (id) => `${kind}/${getRestoredId({ kind, record: id })}`,
+    )
+  const getShown = (item: OfferedItem) =>
+    getKeysBack(item).flatMap((key) => before.dump.get(key) ?? [])
+  const wasShown = (item: OfferedItem) => getShown(item).length > 0
+  const isGone = (item: OfferedItem) =>
+    !wasShown(item) &&
+    getKeysBack(item).some((key) => whyGone(key) !== undefined)
+  // The account has the same event, and the join put the two together (D04). All
+  // that the student typed is in that one, or was on the screen until this join:
+  // then the item is like any other, and the rules of the join ask for the last
+  // screen, the sheet and the copy. A value on neither side was lost before.
+  const isMerged = (item: OfferedItem) => {
+    if (item.kind !== "personalEvent") return false
+    const shown = getShown(item)
+    return [...after.dump].some(
+      ([key, one]) =>
+        account.has(key) &&
+        one.kind === item.kind &&
+        meetingOf(one) === meetingOf(item) &&
+        shown.some((here) => {
+          const sides = isAdded && canMeet(here, one) ? [one, here] : [one]
+          return Object.entries(item.fields)
+            .filter(isTyped)
+            .every(([name, value]) =>
+              sides.some(
+                ({ fields }) => encode(fields[name]) === encode(value),
+              ),
+            )
+        }),
+    )
+  }
+  // No reason lets a line go on to another student.
+  const settled = new Set(
+    before.offers
+      .filter(({ restored }) => areKept && restored)
+      .flatMap((offer) => [offer, ...offer.tasks])
+      .filter((item) => isGone(item) || isMerged(item))
+      .map(({ kind, record }) => `${kind}/${record}`),
+  )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
+  const earlier = list(before.offers).filter(
+    ({ key }) => !before.dump.has(key) && !settled.has(key),
+  )
   for (const { key, restored, text } of earlier) {
     const found = now.filter((one) => one.key === key)
     if (!areKept) {

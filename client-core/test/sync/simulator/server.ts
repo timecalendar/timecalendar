@@ -47,6 +47,8 @@ export type SimulatedServer = {
   /** The school refuses this link for days: a new one can take its place. */
   stopCalendars: (address: string) => void
   hasCalendar: (id: string) => boolean
+  /** The accounts take no new item, until they have room again. */
+  fill: (isFull: boolean) => void
   backUp: () => void
   /**
    * Puts a backup back, 0 for the last one, then gives every account a new epoch.
@@ -201,6 +203,7 @@ class Exchange {
   readonly #calendars: ServerCalendars
   readonly #request: SyncRequest<AnyChange>
   readonly #now: number
+  readonly #isFull: boolean
   /** What the changes of this request wrote, new or repeated. */
   readonly #written = new Map<string, number>()
 
@@ -209,11 +212,13 @@ class Exchange {
     calendars: ServerCalendars,
     request: SyncRequest<AnyChange>,
     now: number,
+    isFull: boolean,
   ) {
     this.#account = account
     this.#calendars = calendars
     this.#request = request
     this.#now = now
+    this.#isFull = isFull
   }
 
   #find(kind: string, record: string) {
@@ -473,6 +478,8 @@ class Exchange {
     const known = this.#calendars.byToken.get(link ?? "")
     if (isCreatedCalendar && !known)
       return refuse([{ field: null, reason: "calendar_not_found" }, ...refused])
+    if (!present && this.#isFull)
+      return refuse([{ field: null, reason: "account_full" }, ...refused])
     const isNothingLeft = refused.length > 0 && Object.keys(valid).length === 0
     if (isNothingLeft || (!present && required.some(isRefused)))
       return refuse(refused)
@@ -711,9 +718,18 @@ export const exchange = (
     now,
     newEpoch,
     pageSize = Number.POSITIVE_INFINITY,
-  }: { now: number; newEpoch: () => string; pageSize?: number },
+    isFull = false,
+  }: {
+    now: number
+    newEpoch: () => string
+    pageSize?: number
+    isFull?: boolean
+  },
 ): SyncAnswer =>
-  new Exchange(account, calendars, request, now).answer(newEpoch, pageSize)
+  new Exchange(account, calendars, request, now, isFull).answer(
+    newEpoch,
+    pageSize,
+  )
 
 const copy = (account: StoredAccount): StoredAccount => ({
   ...account,
@@ -737,6 +753,7 @@ export function createModel({
   /** The accounts that were deleted, by id, each with its person. */
   const closedIds = new Map<string, string>()
   const backups: ReadonlyMap<string, StoredAccount>[] = []
+  let isFull = false
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
 
@@ -774,6 +791,7 @@ export function createModel({
           now: now(),
           newEpoch: newId,
           pageSize,
+          isFull,
         }),
       }
     },
@@ -825,6 +843,9 @@ export function createModel({
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),
+    fill(full) {
+      isFull = full
+    },
     stopCalendars: (address) => calendars.stop(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {

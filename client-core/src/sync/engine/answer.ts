@@ -24,6 +24,7 @@ import {
   eventRef,
   getRestoredRefs,
 } from "./offers"
+import { getItems } from "./earlierOffers"
 import {
   accept,
   isDeleting,
@@ -325,7 +326,9 @@ export function getRefsToAnswer(
       fields ? [{ kind, record, fields }] : [],
     ),
   )
-  const owners = lost.flatMap(({ fields }) => getOwnerEvent(fields) ?? [])
+  const owners = [...lost, ...offers.flatMap(getItems)].flatMap(
+    ({ fields }) => getOwnerEvent(fields) ?? [],
+  )
   const events = [...new Set(owners)].flatMap((event) => [
     event,
     getRestoredId(eventRef(event)),
@@ -389,16 +392,17 @@ export function applyPage(
     newId,
   })
   for (const record of live) receive(context, record)
+  draft.unqueue(
+    draft.queue.filter(
+      ({ accepted }) => accepted !== null && accepted <= position,
+    ),
+  )
+  // Last: a row that is still in the queue waits for a page.
   closeRestored(draft, (ref) => draft.record(ref)?.fields, {
     offers: snapshot.offers,
     records: snapshot.records,
     queue: snapshot.queue,
     now,
   })
-  draft.unqueue(
-    draft.queue.filter(
-      ({ accepted }) => accepted !== null && accepted <= position,
-    ),
-  )
   return draft.getOperations()
 }

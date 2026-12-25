@@ -213,7 +213,7 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
       deletedHere: item.deletedHere || old?.deletedHere === true,
       offeredAt: old?.offeredAt ?? now,
       closed: old?.closed ?? false,
-      restored: old?.restored ?? false,
+      restored: false,
     }
     offerOver(plan, { ...lines, offers: plan.offers, next, now })
   }

@@ -147,6 +147,8 @@ export type Action =
    * give it a name.
    */
   | { a: "addAgain"; d: number; n: number; name?: string }
+  /** The accounts take no new item. No script is drawn with it. */
+  | { a: "fillAccounts"; isFull: boolean }
   /** 180 days pass for the memory of the changes. */
   | { a: "forget" }
 
@@ -358,6 +360,7 @@ const DRAWS: {
     ],
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
+    fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],
   }
 })()
@@ -674,6 +677,90 @@ export function drawOffers(seed: number): Script {
     actions: all.flatMap((step) =>
       random.isTrue(0.12) ? [drawOne(random, names), step] : [step],
     ),
+  }
+}
+
+/**
+ * One event and its task lose their texts again and again, on three devices that
+ * close the lines and bring them back, also those that they closed. Chance alone
+ * almost never lets two devices bring back two texts of one item.
+ */
+export function drawLines(seed: number): Script {
+  const random = createRandom(seed)
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const devices = [0, 1, 2]
+  const count = 12 + random.upTo(14)
+  const often = random.pick([0.4, 0.6, 0.8])
+  const others = random.upTo(2)
+  const draw = (): readonly Action[] => {
+    const d = random.pick(devices)
+    const kind = random.upTo(1)
+    const n = random.isTrue(0.7) ? 0 : random.upTo(2)
+    const isSynced = random.isTrue(often)
+    const text = kind === 0 && random.isTrue(0.3) ? 3 : 0
+    const act: Action = random.pick([
+      { a: "edit", d, kind, n, field: text },
+      { a: "edit", d, kind, n, field: text },
+      { a: "delete", d, kind, n },
+      { a: "closeOffer", d, n },
+      { a: "restoreOffer", d, n },
+      { a: "restoreOffer", d, n, closed: true },
+      { a: "restoreOffer", d, n, closed: true },
+    ])
+    if (random.isTrue(0.03))
+      return [
+        { a: "wait", hours: random.pick([2, 29, 30]) * 24 },
+        { a: "closeMessage", d },
+      ]
+    // One request only: the pages after it come later.
+    const isCut = random.isTrue(0.2)
+    if (isSynced && isCut) return [act, { a: "step", d, fate: "ok" }]
+    return isSynced ? [act, sync(d)] : [act]
+  }
+  /** The line of a text typed after another device deleted its item. */
+  const drawLine = (): readonly Action[] => {
+    const kind = random.upTo(1)
+    const type = (field: number): Action => ({
+      a: "edit",
+      d: 0,
+      kind,
+      n: 0,
+      field,
+    })
+    return [
+      type(0),
+      sync(0),
+      { a: "delete", d: 1, kind, n: 0 },
+      sync(1),
+      type(0),
+      ...(kind === 0 && random.isTrue(0.5) ? [type(3)] : []),
+      sync(0),
+      { a: "restoreOffer", d: 1, n: 0, closed: true },
+      sync(1),
+    ]
+  }
+  return {
+    devices: devices.length,
+    signedIn: true,
+    oldApp: false,
+    accounts: 1,
+    kinds: [1, 2],
+    shared: 0,
+    page: random.pick([1, 2, 1000]),
+    actions: [
+      { a: "add", d: 0, kind: 0, n: 0 },
+      { a: "add", d: 0, kind: 1, n: 0 },
+      // What fills a page before the item that matters.
+      ...Array.from({ length: others }, (_, one): Action => ({
+        a: "add",
+        d: 0,
+        kind: one,
+        n: 0,
+      })),
+      ...devices.map(sync),
+      ...(random.isTrue(0.5) ? drawLine() : []),
+      ...Array.from({ length: count }, draw).flat(),
+    ],
   }
 }
 
