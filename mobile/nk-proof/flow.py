@@ -36,7 +36,7 @@ def account_starts_again():
     set_note("Note of this phone"); check(note() == "Note of this phone" and in_account() == ["Note of the account"], "two notes for one subject")
 def question():
     sign_in(); A.wait("joining-question$", 90); time.sleep(2); A.shot("3-question"); say(*order(), sep="\n      ")
-    says("Your account has other values", "it has its own title"); says("1 subject is different here", "and counts the subject")
+    says("Your account has other values", "it has its own title"); says("1 subject has a different name, colour or note here", "and counts the subject")
     names = [n["id"].split("/")[-1] for n in A.dump()]; check(names.index("joining-question-account") < names.index("joining-question-differences") < names.index("joining-question-compare"), "read in this order: the counts, the line, [Compare]")
     compare = A.find("joining-question-compare$"); check(compare["desc"].startswith("Compare. 1 subject"), f"[Compare] says what it compares: {compare['desc']}")
     reach("joining-question-do-not-add"); A.shot("4-question-choices"); says("It replaces your data from before", "[Set aside] names the older copy")
@@ -47,7 +47,7 @@ def kill():
     A.stop(); time.sleep(1); A.start(); time.sleep(12); check(note() == "Note of this phone" and "Older note" in older(), "killed before the answer: everything is still there")
     account(); A.shot("7-after-kill")
     if not A.find("joining-question"): say(*order(), sep="\n      "); press("account-joining|account-sign-in-email")
-    A.wait("joining-question$", 60); time.sleep(1); says("1 subject is different here", "it asks again")
+    A.wait("joining-question$", 60); time.sleep(1); says("1 subject has a different name, colour or note here", "it asks again")
 def go_on():
     press("joining-question-add$"); A.wait("joining-end|joining-differences", 60); time.sleep(3); A.shot("8-end"); check(note() == "Note of the account" and in_account() == ["Note of the account"], "[Continue]: the values of the account"); check("Older note" in older() and "Note of this phone" not in older(), "the older copy is still the older one")
 if __name__ == "__main__": steps([older_copy, account_starts_again, question, page, kill, go_on], [A])
