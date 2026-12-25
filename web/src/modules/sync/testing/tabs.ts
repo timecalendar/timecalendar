@@ -125,13 +125,14 @@ async function loadPage(onStep: OnStep) {
   vi.doMock("../session/loadAccountSession", () => ({
     loadAccountSession: () => own.promise,
   }))
-  const [store, session, sender] = await Promise.all([
+  const [store, session, sender, publicPage] = await Promise.all([
     import("../../calendar/store/calendarStore"),
     import("../session/accountSession"),
     import("../session/sender"),
+    import("../session/publicPage"),
   ])
   own.resolve(session)
-  return { store, session, sender }
+  return { store, session, sender, publicPage }
 }
 
 export type Tab = Awaited<ReturnType<typeof openTab>>
@@ -144,7 +145,7 @@ export async function openTab() {
     loading = page
     return page
   }
-  let { store, session, sender } = await load()
+  let { store, session, sender, publicPage } = await load()
 
   const state = () => session.useAccountSession.getState()
   const account = () => state().account
@@ -166,7 +167,7 @@ export async function openTab() {
   const replace = async (meanwhile = () => {}) => {
     await store.closeWorkspace()
     meanwhile()
-    ;({ store, session, sender } = await load())
+    ;({ store, session, sender, publicPage } = await load())
     await store.openWorkspace()
   }
   /** The engine erases the account of this page, once nothing changes it. */
@@ -263,6 +264,13 @@ export async function openTab() {
       )
       await onErased(isErased)
       await ending.leave(visit, true)
+    },
+    /** The public page deleted the account, and signed this browser out. */
+    deleteOnPublicPage: async ({ person, signIn } = readSignedIn()!) => {
+      server.deleted.add(nameOf(person))
+      server.session = null
+      removeCookie()
+      await publicPage.removeDeleted(person, signIn)
     },
     /** The student comes to this page. The others can hear it here too. */
     focus: async () => {

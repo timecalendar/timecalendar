@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto"
 import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { DeletionResult } from "@/modules/account-deletion/types/deletion"
 import { toPersonalWorkspaceEvent } from "@/modules/calendar/business/personalEvents"
 import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
@@ -1041,6 +1042,18 @@ describe("a deletion", () => {
     const page = await openJoined("A")
     world.deletion = { status: "unknown" }
     await expect(page.account.session.deleteAccount()).rejects.toThrow()
+  })
+
+  it.each([
+    ["a page of a proxy", new Response("<html>Sign in to the Wi-Fi</html>")],
+    ["a deletion without a word on Apple", { status: "deleted" }],
+    ["words of a proxy", { status: "ok" }],
+  ])("is not known after %s", async (_, answer) => {
+    const page = await openJoined("A")
+    world.deletion = answer as DeletionResult
+    await expect(page.account.session.deleteAccount()).rejects.toThrow(
+      "No clear answer",
+    )
   })
 
   it("from another device empties this one, also without a session", async () => {

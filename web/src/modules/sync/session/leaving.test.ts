@@ -270,6 +270,66 @@ describe("the calendar of before, put back", () => {
   })
 })
 
+describe("a browser that is full when the copy of the account comes back", () => {
+  /** Only what a page writes in the browser's own database is refused. */
+  const fill = (tab: Tab) =>
+    tab.onStep((step, name) => {
+      if (step === "save" && name === DATABASE_NAME)
+        throw new DOMException("full", "QuotaExceededError")
+    })
+  /** The student asked for the copy, and the page closed before it was back. */
+  const openWithCopy = async () => {
+    const tab = await openJoined()
+    await tab.addCalendar("token-a", "Mine")
+    await tab.note("Algo", "In the copy")
+    const savedAt = new Date().toISOString()
+    await tab.apply({ do: "setAside", savedAt })
+    const engine = engineOf(tab)
+    await engine.start()
+    const { readRest, endRest } = tab.account()!
+    expect(await endRest(await readRest())).toBeNull()
+    const step = await engine.putBack(await revisionOf(tab))
+    expect(step).toEqual({ step: "done" })
+    return tab
+  }
+
+  it("opens a page that says so, loses nothing, and tries again", async () => {
+    const tab = await openWithCopy()
+    fill(tab)
+    await tab.reload()
+    const unfinished = { because: "signedOut", isCleaned: false, isFull: true }
+    expect(tab.state().left).toMatchObject(unfinished)
+    expect(await readBrowserStorage()).toContain("In the copy")
+    await tab.cleanLeft()
+    expect(tab.state().left).toMatchObject(unfinished)
+    tab.onStep(null)
+    await tab.cleanLeft()
+    expect(tab.state().left).toMatchObject({ isCleaned: true, hasBefore: true })
+    await tab.reload()
+    expect(tab.student()).toBeNull()
+    expect(await tab.notes()).toEqual(["In the copy"])
+    expect(tab.calendars()).toEqual(["Mine"])
+  })
+
+  it("does not say to the next student that they are signed out", async () => {
+    const tab = await openWithCopy()
+    fill(tab)
+    signInBrowser("B")
+    await tab.reload()
+    const other = { because: "otherAccount", isCleaned: false, isFull: true }
+    expect(tab.state().left).toMatchObject(other)
+    tab.onStep(null)
+    await tab.cleanLeft()
+    expect(tab.state().left).toMatchObject({
+      because: "otherAccount",
+      isCleaned: true,
+      isFull: false,
+    })
+    await tab.reload()
+    expect(tab.student()).toBe("B")
+  })
+})
+
 describe("the account kept here, next to a page of the same student", () => {
   /** One page keeps nothing, the other one keeps the account. */
   const openBoth = async () => {
@@ -496,6 +556,78 @@ describe("an account deleted from somewhere else", () => {
     expect([tab.student(), tab.state().left]).toEqual([student, null])
   }
 
+  describe("on a page that could not remove it", () => {
+    /** The browser opens a database `times` times for this page, then refuses. */
+    const refuseAfter = (
+      tab: Tab,
+      times: number,
+      when: (step: Step, name: string) => boolean,
+    ) => {
+      let seen = 0
+      refuse(tab, (step, name) => when(step, name) && (seen += 1) > times)
+    }
+    const openTwo = async () => {
+      const [tab, publicPage] = [await openJoined(), await open()]
+      await tab.note("Algo", "Not sent")
+      return [tab, publicPage] as const
+    }
+
+    it("is not said to be removed while nothing of it ended", async () => {
+      const [tab, publicPage] = await openTwo()
+      // It finds the account, and cannot end it.
+      refuseAfter(publicPage, 1, isAccount)
+      const gone = readSignedIn()!
+      await expect(publicPage.deleteOnPublicPage()).rejects.toThrow("Refused")
+      await pause()
+      expect(await readBrowserStorage()).toContain("Not sent")
+      expect(tab.state().left?.isCleaned ?? false).toBe(false)
+      publicPage.onStep(null)
+      await publicPage.deleteOnPublicPage(gone)
+      await says(tab, 1)
+      expect(await readBrowserStorage()).not.toContain("Not sent")
+    })
+
+    it("is said to be still here, and another page can remove it", async () => {
+      const [tab, publicPage] = await openTwo()
+      refuseAfter(publicPage, 1, isLocal)
+      await expect(publicPage.deleteOnPublicPage()).rejects.toThrow("Refused")
+      await isNotRemoved(tab, 1)
+      expect(await readBrowserStorage()).toContain("Not sent")
+      await tab.cleanLeft()
+      await says(tab, 1)
+      expect(await readBrowserStorage()).not.toContain("Not sent")
+    })
+
+    it.each([
+      ["end it", isAccount, 0],
+      ["empty it", isLocal, 1],
+    ] as const)(
+      "is said to be still here when a calendar could not %s",
+      async (_, when, lost) => {
+        const [tab, other] = await openTwo()
+        await pause()
+        server.deleted.add("A")
+        const asked = other.ask()
+        refuse(other, when)
+        expect(await asked).toBe("ACCOUNT_DELETED")
+        await isNotRemoved(other, lost)
+        await isNotRemoved(tab, lost)
+        await tab.cleanLeft()
+        await says(tab, 1)
+        expect(await readBrowserStorage()).not.toContain("Not sent")
+      },
+    )
+  })
+
+  const isNotRemoved = (tab: Tab, lost: number) =>
+    vi.waitFor(() =>
+      expect(tab.state().left).toMatchObject({
+        because: "deleted",
+        lost,
+        isCleaned: false,
+      }),
+    )
+
   /** The same news, late. */
   const tellLate = (news: DeletionNews) =>
     new BroadcastChannel(DELETION_CHANNEL).postMessage(news)
@@ -582,8 +714,13 @@ describe("an account deleted from somewhere else", () => {
     signInBrowser("B")
     await tab.focus()
     tellLate({ signIn, database: null, lost: 2 })
+    tellLate({ signIn, database: null, lost: 2, isCleaned: false })
     await pause()
-    expect(tab.state().left).toMatchObject({ because: "otherAccount", lost: 0 })
+    expect(tab.state().left).toMatchObject({
+      because: "otherAccount",
+      lost: 0,
+      isCleaned: true,
+    })
   })
 })
 

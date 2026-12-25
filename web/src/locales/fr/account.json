@@ -151,6 +151,7 @@
     "unfinished": "La déconnexion n’est pas terminée",
     "unfinishedHint": "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
     "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
+    "noSpace": "Le stockage de ce navigateur est plein : les données d’avant n’ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez.",
     "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
     "lostHere": "{count, plural, one {# modification n’avait pas été envoyée. Elle est perdue.} other {# modifications n’avaient pas été envoyées. Elles sont perdues.}}"
   },

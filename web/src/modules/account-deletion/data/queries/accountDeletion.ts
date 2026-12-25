@@ -1,14 +1,19 @@
 import { useMutation } from "@tanstack/react-query"
+import { removeSignedIn } from "@/modules/sync/session/accountMarker"
 import {
   cancelDeletionFn,
   deleteAccountFn,
   signOutFn,
 } from "../accountDeletionServerFns"
+import { readDeletionResult } from "../deletionResult"
 import type { DeletionResult, SignOutResult } from "../../types/deletion"
 import { keepsAccountOf, removeDeleted } from "../thisBrowser"
 
 // `networkMode: "always"`: by default, a request made without network waits and
 // goes by itself later, when the student thinks of something else.
+//
+// An answer can come after the next sign-in of this browser. So our server clears
+// no cookie in it: the page takes away its own sign-in, and only that one.
 
 export interface DeleteAccountInput {
   person: string
@@ -22,9 +27,10 @@ export interface Answers<T> {
   onNoAnswer: () => void
 }
 
-export type Deleted = { person: string; session: string }
+/** Who the page shows, and the sign-in that it is about. */
+export type Shown = { person: string; session: string }
 
-const removeHere = ({ person, session }: Deleted) =>
+const removeHere = ({ person, session }: Shown) =>
   removeDeleted(person, session).then(
     () => true,
     () => false,
@@ -40,10 +46,10 @@ export const useDeleteAccount = ({
       session,
       ...data
     }: DeleteAccountInput & { session: string }) => {
-      const result = await deleteAccountFn({ data })
-      const isRemovedHere =
-        result.status !== "deleted" ||
-        (await removeHere({ person: data.person, session }))
+      const result = readDeletionResult(await deleteAccountFn({ data }))
+      if (result.status !== "deleted") return { ...result, isRemovedHere: true }
+      removeSignedIn(session)
+      const isRemovedHere = await removeHere({ person: data.person, session })
       return { ...result, isRemovedHere }
     },
     networkMode: "always",
@@ -75,10 +81,12 @@ export const useSignOut = ({
   onNoAnswer,
 }: Answers<SignOutResult | "kept">) =>
   useMutation({
-    mutationFn: async (person: string) =>
-      (await keepsAccountOf(person))
-        ? ("kept" as const)
-        : signOutFn({ data: { person } }),
+    mutationFn: async ({ person, session }: Shown) => {
+      if (await keepsAccountOf(person)) return "kept" as const
+      const result = await signOutFn({ data: { person } })
+      if (result === "signedOut") removeSignedIn(session)
+      return result
+    },
     networkMode: "always",
     onSuccess: onResult,
     onError: onNoAnswer,

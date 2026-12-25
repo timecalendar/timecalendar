@@ -7,7 +7,7 @@ import type {
 } from "../components/DeletionDialogUI"
 import type { Outcome } from "../components/OutcomeUI"
 import {
-  type Deleted,
+  type Shown,
   useCancelDeletion,
   useDeleteAccount,
   useRemoval,
@@ -62,7 +62,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
   }
 
   /** Whose deleted account can still be in this browser. */
-  const [left, setLeft] = useState<Deleted | null>(null)
+  const [left, setLeft] = useState<Shown | null>(null)
   const removal = useRemoval((isRemoved) => {
     if (isRemoved) setLeft(null)
   })
@@ -115,7 +115,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
   return {
     outcome,
     signOut: () => {
-      if (student) signingOut.mutate(student.person)
+      if (student) signingOut.mutate(student)
     },
     isSigningOut: signingOut.isPending,
     /** Set while some of the deleted account can still be in this browser. */
