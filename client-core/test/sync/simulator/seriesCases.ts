@@ -1,8 +1,10 @@
 import type { AnyChange, Fields, Json } from "../../../src/sync/contract"
 import {
   add,
+  all,
   backUpServer,
   bringBack,
+  canRead,
   type Case,
   clone,
   define,
@@ -10,6 +12,7 @@ import {
   downgrade,
   edit,
   EVENT,
+  offersNothing,
   remove,
   restoreServer,
   script,
@@ -31,6 +34,7 @@ import {
   DATE_MARK,
   DAYS,
   REPEATS_CHANGED_DATE,
+  REPEATS_PLAIN_EVENT,
   SERIES,
 } from "./series"
 import { toText } from "./toText"
@@ -63,9 +67,15 @@ const devices = (
 const syncAll = [sync(0), sync(1), sync(0)]
 /** Device 1 has the version from before, or the first one that stores all this. */
 const isOld = { oldApp: true }
+const bringClosedBack = (d: number): Action => ({
+  a: "restoreOffer",
+  d,
+  n: 0,
+  closed: true,
+})
 const toFirst: Action = { a: "upgrade", d: 1, first: true }
 /** Only device 1 is left with what the backup does not have. */
-const goneAfter = (...actions: readonly Action[]): readonly Action[] => [
+export const goneAfter = (...actions: readonly Action[]): readonly Action[] => [
   ...actions,
   sync(0),
   sync(1),
@@ -523,9 +533,159 @@ const OLDER_APPS: readonly Case[] = [
       0,
       isOld,
     ),
-    // Wrong, and what happens today: the account keeps two plain events, and the
-    // sign-out said that everything was there.
-    { accepts: ["oldApp"], check: every(counts(0, 0, 0), hasEvents({})) },
+    { check: counts(1, 1, 1) },
+  ),
+  define(
+    "series: a cleared rule waits on the version from before, and the event is deleted",
+    devices(
+      [
+        add(0, event),
+        sync(0),
+        sync(1),
+        backUpServer,
+        add(0, series, REPEATS_PLAIN_EVENT),
+        sync(0),
+        { a: "clear", d: 0, kind: series, n: 0, field: rule },
+        sync(0),
+        sync(1),
+        { a: "signOut", d: 0, mode: "remove", online: true },
+        restoreServer,
+        sync(1),
+        signIn(0),
+        sync(0),
+        remove(0, event),
+        sync(0),
+        upgrade(1),
+        sync(1),
+      ],
+      0,
+      isOld,
+    ),
+    { check: all(counts(0, 0, 0), offersNothing(1)) },
+  ),
+  define(
+    "series: a text comes back beside another one, and the student removes the data",
+    devices(
+      [
+        add(0, series, first + 1),
+        add(0, changed, first),
+        sync(0),
+        sync(1),
+        type(0, "asked", title, changed),
+        sync(0),
+        remove(1, event, 1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        sync(0),
+        type(0, "other", title, changed),
+        sync(0),
+        sync(1),
+        bringClosedBack(1),
+        { a: "signOut", d: 1, mode: "remove", online: false },
+      ],
+      0,
+      isOld,
+    ),
+  ),
+  // The version from before counts the name of the series in the id of a text that
+  // comes back beside another one, and the next version does not. Another device wrote
+  // over that text first.
+  ...[true, false].map((isFirst) =>
+    define(
+      `series: a text comes back beside another one, and the ${isFirst ? "storing" : "newest"} version sends it`,
+      devices(
+        [
+          add(0, series, first + 1),
+          add(0, changed, first),
+          sync(0),
+          sync(1),
+          sync(2),
+          downgrade(2),
+          type(0, "asked", title, changed),
+          sync(0),
+          remove(1, event, 1),
+          sync(1),
+          sync(2),
+          sync(0),
+          bringBack(0),
+          sync(0),
+          type(0, "other", title, changed),
+          sync(0),
+          sync(1),
+          sync(2),
+          bringClosedBack(2),
+          sync(2),
+          sync(0),
+          { ...type(0, "written over", title, changed), n: 1 },
+          sync(0),
+          bringClosedBack(1),
+          isFirst ? toFirst : upgrade(1),
+          sync(1),
+        ],
+        0,
+        { ...isOld, devices: 3 },
+      ),
+      { check: canRead(1, "asked") },
+    ),
+  ),
+  // The event came back on device 2, and device 1 has it already. Only its task was
+  // missing here.
+  define(
+    "series: a task comes back beside another one, and its event is in the account",
+    devices(
+      [
+        add(0, series, first + 1),
+        add(0, changed, first),
+        add(0, task, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        downgrade(2),
+        type(0, "asked", title, changed),
+        type(0, "asked of the task", title, task),
+        sync(0),
+        remove(1, event, 1),
+        sync(1),
+        sync(2),
+        sync(0),
+        bringBack(0),
+        sync(0),
+        type(0, "other", title, changed),
+        sync(0),
+        sync(1),
+        sync(2),
+        bringClosedBack(2),
+        sync(2),
+        sync(0),
+        remove(0, task),
+        sync(0),
+        sync(1),
+        { ...type(0, "written over", title, changed), n: 1 },
+        sync(0),
+        bringClosedBack(1),
+        toFirst,
+        sync(1),
+      ],
+      0,
+      { ...isOld, devices: 3 },
+    ),
+  ),
+  define(
+    "series: after a restore, the version of today gives back the rule of an event that is there",
+    devices(
+      [
+        add(0, event),
+        sync(0),
+        sync(1),
+        backUpServer,
+        ...goneAfter(add(0, series, REPEATS_PLAIN_EVENT)),
+        sync(1),
+        signIn(0),
+      ],
+      0,
+    ),
+    { check: counts(1, 0, 0) },
   ),
   define(
     "series: after a restore, the version from before takes an earlier rule from the account",
@@ -770,16 +930,23 @@ const JOINING: readonly Case[] = [
     { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
   ),
   ...[
-    { when: "before its update", to: [] },
+    // The student is told that the second account does not have the rule.
+    {
+      when: "before its update",
+      to: [],
+      inTheSecond: counts(0, 0, 0),
+    },
     // The same format: this update compares nothing.
-    { when: "right after its update", to: [toFirst] },
-  ].map(({ when, to }) =>
+    {
+      when: "right after its update",
+      to: [toFirst],
+      inTheSecond: counts(1, 1, 1),
+    },
+  ].map(({ when, to, inTheSecond }) =>
     define(
       `series: the version from before joins another account, and its data is removed ${when}`,
       toSecond(...to, { a: "signOut", d: 1, mode: "remove", online: true }),
-      // Without a word, although the second account has no rule: nothing is typed
-      // there, and the first account keeps it.
-      { check: every(counts(1, 1, 1), inSecond(counts(0, 0, 0))) },
+      { check: every(counts(1, 1, 1), inSecond(inTheSecond)) },
     ),
   ),
   define(

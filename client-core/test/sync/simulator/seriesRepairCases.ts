@@ -5,6 +5,7 @@ import {
   type Case,
   define,
   demand,
+  downgrade,
   edit,
   EVENT,
   forget,
@@ -14,11 +15,12 @@ import {
   sync,
   type,
   typeDuringAnswer,
+  upgrade,
 } from "./cases"
 import { hasNoLine } from "./lineEndCases"
 import type { Action, Script } from "./script"
 import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
-import { changesOf, counts, every, itemsOf } from "./seriesCases"
+import { changesOf, counts, every, goneAfter, itemsOf } from "./seriesCases"
 import { toText } from "./toText"
 import type { End } from "./world"
 
@@ -28,7 +30,7 @@ import type { End } from "./world"
 
 const [series, changed, mark, event] = [0, 1, 2, 3]
 const title = 0
-const [seriesTitle, seriesHour] = [1, 3]
+const [rule, seriesTitle, seriesHour] = [0, 1, 3]
 const [place, note] = [1, 3]
 const hidden = 0
 /** The number of `add` for the first date, and for what is typed in it. */
@@ -339,7 +341,89 @@ const REFUSED = define(
   { check: every(counts(1, 1, 1), keeps(0, "time"), keeps(0, "title")) },
 )
 
+/** The rows of this field that device 1 sent, each alone and with this time or none. */
+const sendsAlone =
+  (kept: string, isTyped: boolean) =>
+  (end: End): void => {
+    const said = changesOf(end, 1).filter(({ set = {} }) => kept in set)
+    demand(
+      said.length > 0 &&
+        said.every(
+          ({ at, set = {} }) =>
+            Object.keys(set).length === 1 && (at !== null) === isTyped,
+        ),
+      `${kept} sent alone, ${isTyped ? "with the time when it was typed" : "without a time"}`,
+      said,
+    )
+  }
+/**
+ * What an older version could not send has no time either, or the time when a newer one
+ * wrote it. The date follows its series right after the update: that is another row.
+ */
+const AFTER_UPDATE: readonly Case[] = [
+  define(
+    "series: a changed date follows its series, and still waits to say which date it is",
+    devices(
+      0,
+      [
+        ...goneAfter(add(0, series, withTitle), add(0, changed, withHour)),
+        // It heard of the restore and compared its data. Its repairs have not left.
+        step(1),
+        step(1),
+        upgrade(1),
+        // After its own comparison, which would give back a row that is lost.
+        step(1),
+        type(1, "Wide", seriesTitle, series),
+        sync(1),
+        sync(0),
+      ],
+      { oldApp: true },
+    ),
+    {
+      check: every(
+        counts(1, 1, 1),
+        titled("Wide"),
+        sendsAlone("partOf", false),
+        sendsAlone("repeat", false),
+      ),
+    },
+  ),
+  define(
+    "series: a rule typed before the app was taken back keeps its time, and a later one wins",
+    devices(2, [
+      edit(1, rule, series),
+      downgrade(1),
+      sync(1),
+      edit(0, rule, series),
+      upgrade(1),
+      type(1, "Wide", seriesTitle, series),
+      sync(1),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      check: every(
+        counts(1, 1, 1),
+        follows("title"),
+        sendsAlone("repeat", true),
+        (end) => {
+          const typed = changesOf(end, 0).flatMap(({ set = {} }) =>
+            set.repeat ? [toText(set.repeat)] : [],
+          )
+          const found = getBoth(end).parent.fields.repeat
+          demand(
+            toText(found) === typed.at(-1),
+            `the rule that device 0 typed later, ${typed.at(-1)}`,
+            found,
+          )
+        },
+      ),
+    },
+  ),
+]
+
 export const SERIES_REPAIR_CASES: readonly Case[] = [
+  ...AFTER_UPDATE,
   ...TWO_CHANGES,
   ...FOLLOWS_LATER,
   ...FOLLOWS_BEFORE_SENT,
@@ -362,6 +446,7 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followForgets", one: TWICE },
   { bug: "followLeftOut", one: FOLLOWS_BETWEEN_PAGES },
   { bug: "followLeavesOut", one: SEEN_AND_DELETED },
+  { bug: "followTakesHeld", one: AFTER_UPDATE[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
   { bug: "followTypedAfterCopy", one: FOLLOWS_SENT_AGAIN },

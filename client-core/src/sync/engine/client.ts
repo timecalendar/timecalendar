@@ -673,7 +673,7 @@ class Engine {
   ): Promise<boolean> {
     if (!this.#isCountDue || inAccount === null) return true
     const session = this.#session
-    const snapshot = await this.#options.storage.read("all")
+    const snapshot = await this.#read("all")
     if (session !== this.#session) return true
     const { memory, queue, records } = snapshot
     const isMoved = memory?.account !== account || memory.position !== position

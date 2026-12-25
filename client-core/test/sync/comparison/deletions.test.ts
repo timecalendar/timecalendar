@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { OfferedText } from "../../../src/sync/contract"
+import type { Fields, OfferedText } from "../../../src/sync/contract"
 import {
   ACCOUNT,
   CALENDAR,
@@ -132,6 +132,74 @@ describe("an item that the account deleted", () => {
     // Nothing says which was typed last, and the restore took this one.
     expect(await compareRow(null)).toEqual([DENTIST["title"], "Kiné"])
     expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
+  })
+
+  it("does the same for a value that only an update can send", async () => {
+    const { after } = await compareWith(
+      {
+        records: [item("personalEvent", EVENT, { ...DENTIST, later: "here" })],
+        queue: [row(event, "held", ["later"], { at: null })],
+        memory: memory(),
+      },
+      account(55, [marker(event, 55, { ...DENTIST, later: "there" })]),
+    )
+    const values = after.offers.map(({ fields }) => fields["later"])
+    expect(values).toEqual(["here", "there"])
+  })
+
+  it.each(["later", "description"])(
+    "offers nothing for %s, which was only cleared and waits",
+    async (name) => {
+      const offerFor = async (discarded?: Fields) => {
+        const cleared = { ...DENTIST, [name]: null }
+        const { after } = await compareWith(
+          {
+            records: [item("personalEvent", EVENT, cleared)],
+            queue: [row(event, "held", [name], { at: null })],
+            memory: memory(),
+          },
+          account(55, [marker(event, 55, discarded)]),
+        )
+        expect(after.queue).toEqual([])
+        expect(after.records).toEqual([])
+        return after.offers.map(({ fields }) => fields["title"])
+      }
+      expect(await offerFor()).toEqual([])
+      expect(await offerFor({ ...DENTIST, title: "Kiné" })).toEqual(["Kiné"])
+    },
+  )
+
+  it("counts a creation that waits, also when it names only empty values", async () => {
+    const offerFor = async (action: "create" | "set") => {
+      const { after } = await compareWith(
+        {
+          records: [item("personalEvent", EVENT, { ...DENTIST, later: null })],
+          queue: [row(event, "held", ["later"], { action, at: null })],
+          memory: memory(),
+        },
+        account(55, [marker(event, 55)]),
+      )
+      return after.offers.map(({ fields }) => fields["title"])
+    }
+    expect(await offerFor("create")).toEqual([DENTIST["title"]])
+    expect(await offerFor("set")).toEqual([])
+  })
+
+  it("keeps an item of a newer kind that a student cleared, and not one that is only sent back", async () => {
+    const note = { kind: "note", record: EVENT }
+    const keep = async (at: string | null) => {
+      const { after } = await compareWith(
+        {
+          records: [item("note", EVENT, { text: null })],
+          queue: [row(note, "cleared", ["text"], { at })],
+          memory: memory(),
+        },
+        account(55, [marker(note, 55)]),
+      )
+      return after.records
+    }
+    expect(await keep(NOW)).toEqual([item("note", EVENT, { text: null })])
+    expect(await keep(null)).toEqual([])
   })
 
   it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
