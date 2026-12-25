@@ -42,7 +42,7 @@ async function hideAll(page: Page, title: string) {
   await chooseHide(page, title)
   const scope = page.getByRole("dialog", { name: "Masquer" })
   await scope.getByRole("radio", { name: "Toutes les séances" }).check()
-  await scope.getByRole("button", { name: "OK" }).click()
+  await scope.getByRole("button", { name: "Masquer" }).click()
 }
 
 test("hides one class, takes it back, and finds it in the list after a reload", async ({
@@ -86,7 +86,7 @@ test("hides one session or all of them, in every view and in the search", async 
   await chooseHide(page, COMPILERS)
   await page
     .getByRole("dialog", { name: "Masquer" })
-    .getByRole("button", { name: "OK" })
+    .getByRole("button", { name: "Masquer" })
     .click()
   await expect(inTimetable(page, COMPILERS)).toHaveCount(1)
 

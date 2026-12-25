@@ -8,6 +8,12 @@ export {
   BrandMark,
   type BrandMarkProps,
 } from "./BrandMark/BrandMark"
+export { ChoiceRows, type ChoiceRowsProps } from "./ChoiceRows/ChoiceRows"
+export {
+  ColorSwatches,
+  type ColorSwatchesProps,
+} from "./ColorSwatches/ColorSwatches"
+export { DetailRow, type DetailRowProps } from "./DetailRow/DetailRow"
 export { EmptyState, type EmptyStateProps } from "./EmptyState/EmptyState"
 export {
   EventTilePreview,
@@ -18,6 +24,14 @@ export {
   ResponsiveSheet,
   type ResponsiveSheetProps,
 } from "./ResponsiveSheet/ResponsiveSheet"
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+} from "./SegmentedControl/SegmentedControl"
+export {
+  SheetAnswers,
+  type SheetAnswersProps,
+} from "./SheetAnswers/SheetAnswers"
 export {
   EventColorChip,
   StatusBadge,

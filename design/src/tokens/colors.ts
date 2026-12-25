@@ -33,6 +33,7 @@ export const lightColors: SchemeColors = {
     subtle: "#EDEDEA",
     default: "#E3E2DE",
     strong: "#C9C7C1",
+    control: "#C9C7C1",
     focus: "#C81E42",
   },
   accent: {
@@ -107,6 +108,7 @@ export const darkColors: SchemeColors = {
     subtle: "#232327",
     default: "#2D2D32",
     strong: "#46464D",
+    control: "#73737C",
     focus: "#FF8FA4",
   },
   accent: {

@@ -1,10 +1,15 @@
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
+import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import {
   isHiddenAddress,
   signInAddress,
@@ -67,39 +72,37 @@ export function DeletionDialogUI({
         </span>
       }
       actions={
-        <Stack
-          lang={lang}
-          direction={{
-            xs: "column-reverse",
-            sm: isApple ? "column-reverse" : "row",
-          }}
-          sx={{
-            width: "100%",
-            gap: 2,
-            justifyContent: "flex-end",
-          }}
-        >
-          <AppButton variant="text" onClick={onCancel} disabled={isDeleting}>
-            {t("dialog.cancel")}
-          </AppButton>
-          <AppButton
-            color="error"
-            variant={isApple ? "outlined" : "contained"}
-            startIcon={<DeleteOutlineRounded />}
-            onClick={isApple ? onSkipApple : onConfirm}
-            loading={isDeleting}
+        <Box lang={lang} sx={{ width: "100%" }}>
+          <SheetAnswers
+            cancel={
+              <AppButton
+                variant="text"
+                onClick={onCancel}
+                disabled={isDeleting}
+              >
+                {t("dialog.cancel")}
+              </AppButton>
+            }
           >
-            {t(isApple ? "dialog.appleSkip" : "dialog.confirm")}
-          </AppButton>
-          {isApple && (
+            {isApple && (
+              <AppButton
+                href={signInAddress(lang, session)}
+                disabled={isDeleting}
+              >
+                {t("dialog.appleContinue")}
+              </AppButton>
+            )}
             <AppButton
-              href={signInAddress(lang, session)}
-              disabled={isDeleting}
+              color="error"
+              variant={isApple ? "outlined" : "contained"}
+              startIcon={<DeleteOutlineRounded />}
+              onClick={isApple ? onSkipApple : onConfirm}
+              loading={isDeleting}
             >
-              {t("dialog.appleContinue")}
+              {t(isApple ? "dialog.appleSkip" : "dialog.confirm")}
             </AppButton>
-          )}
-        </Stack>
+          </SheetAnswers>
+        </Box>
       }
     >
       <Stack lang={lang} spacing={4}>

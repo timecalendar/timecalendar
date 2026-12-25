@@ -1,7 +1,11 @@
 import type { TFunction } from "i18next"
 import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
 import { openWorkspace, workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
@@ -57,18 +61,21 @@ export function RenameCalendarSheet({
       title={t("calendarList.renameSheet.title")}
       width={420}
       actions={
-        <>
-          <AppButton
-            variant="text"
-            onClick={close}
-            disabled={mutation.isPending}
-          >
-            {t("calendarList.renameSheet.cancel")}
-          </AppButton>
+        <SheetAnswers
+          cancel={
+            <AppButton
+              variant="text"
+              onClick={close}
+              disabled={mutation.isPending}
+            >
+              {t("calendarList.renameSheet.cancel")}
+            </AppButton>
+          }
+        >
           <AppButton type="submit" form={formId} loading={mutation.isPending}>
             {t("calendarList.renameSheet.save")}
           </AppButton>
-        </>
+        </SheetAnswers>
       }
     >
       {calendar && (

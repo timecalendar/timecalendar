@@ -70,6 +70,28 @@ export const gridSx = (theme: Theme) => {
       backgroundColor: palette.accent.default,
       color: palette.fg.onAccent,
     },
+    // The line of the current time is whole, over the colour of a tile and under its
+    // text: the darker of the two is drawn, and the lighter one in the dark theme.
+    // The engine marks its own layers `!important`.
+    "& :has(> .tc-now-line)": {
+      zIndex: "2 !important",
+      pointerEvents: "none",
+      mixBlendMode: "darken",
+      ...theme.applyStyles("dark", { mixBlendMode: "lighten" }),
+    },
+    "& .tc-now-line": {
+      borderTopWidth: "1.5px !important",
+      "&::before": {
+        content: '""',
+        position: "absolute",
+        left: "-4px",
+        top: "-5.75px",
+        width: 10,
+        height: 10,
+        borderRadius: "50%",
+        backgroundColor: palette.calendar.nowLine,
+      },
+    },
     // Our tile draws the event: the engine's own block stays transparent.
     "& .tc-fc-event": {
       backgroundColor: "transparent !important",

@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
@@ -19,7 +18,7 @@ import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
-import { Layout, resolveResponsiveLayout } from "@/theme"
+import { Layout, PageRhythm, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
 
@@ -47,6 +46,34 @@ jest.mock("expo-router", () => ({
     },
   },
 }))
+
+/** About the height of a row with a title and a date. */
+const ROW_HEIGHT = 72
+
+const PHONE = { width: 390, height: 844 }
+
+/** Does the work of the phone: it tells the list where each cell is. Without a
+ * height, the list believes that all its cells fit on the screen. */
+async function layOutCells() {
+  const [content] = screen.getByTestId("personal-events-list").children
+  if (content === undefined || typeof content === "string")
+    throw new Error("The list has no content")
+  let y = 0
+  for (const cell of content.children) {
+    if (typeof cell === "string") continue
+    if (cell.props.onLayout === undefined) {
+      // The empty space that stands for the rows that are not mounted.
+      y += Number(StyleSheet.flatten(cell.props.style).height)
+      continue
+    }
+    await fireEvent(cell, "layout", {
+      nativeEvent: {
+        layout: { x: 0, y, width: PHONE.width, height: ROW_HEIGHT },
+      },
+    })
+    y += ROW_HEIGHT
+  }
+}
 
 type HeaderOptions = {
   unstable_headerRightItems?: () => {
@@ -311,17 +338,110 @@ describe("PersonalEventsList", () => {
       ])
     })
 
-    const titlesIn = (testID: string) =>
-      within(screen.getByTestId(testID))
-        .getAllByTestId(/^personal-event-row-[a-z-]+$/)
-        .map((row) => row.props.accessibilityLabel as string)
-
     it("groups upcoming soonest first and past most recent first", async () => {
       await render(<PersonalEventsList />)
       expect(screen.getByRole("header", { name: "Upcoming" })).toBeTruthy()
       expect(screen.getByRole("header", { name: "Past" })).toBeTruthy()
-      expect(titlesIn("personal-events-upcoming")).toEqual(["Gym", "Dentist"])
-      expect(titlesIn("personal-events-past")).toEqual(["Concert", "Old party"])
+      const texts = screen
+        .getAllByText(/^(Upcoming|Past|Gym|Dentist|Concert|Old party)$/)
+        .map(({ children }) => children.join(""))
+      expect(texts).toEqual([
+        "Upcoming",
+        "Gym",
+        "Dentist",
+        "Past",
+        "Concert",
+        "Old party",
+      ])
+    })
+
+    it("draws each section as one card, and the same gap after each", async () => {
+      await render(<PersonalEventsList />)
+      const corners = (uid: string) => {
+        const row = screen.getByTestId(`personal-event-row-${uid}`)
+        const { borderTopLeftRadius, borderBottomLeftRadius } =
+          StyleSheet.flatten(row.parent?.props.style)
+        return [Boolean(borderTopLeftRadius), Boolean(borderBottomLeftRadius)]
+      }
+      expect(corners("future-soon")).toEqual([true, false])
+      expect(corners("future-late")).toEqual([false, true])
+      expect(corners("past-recent")).toEqual([true, false])
+      expect(corners("past-old")).toEqual([false, true])
+      for (const section of ["upcoming", "past"])
+        expect(
+          screen.getByTestId(`personal-events-${section}-end`),
+        ).toHaveStyle({ height: PageRhythm.sectionGap })
+    })
+
+    it.each(["header", "footer"])(
+      "removes a deleted event whose old id is %s, a name of the list itself",
+      async (oldId) => {
+        const before = event("before", "Before", "2010-01-03T10:00:00.000Z")
+        const old = event(oldId, "Old id", "2010-01-02T10:00:00.000Z")
+        const after = event("after", "After", "2010-01-01T10:00:00.000Z")
+        const consoleError = jest.spyOn(console, "error").mockReturnValue()
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        const { rerender } = await render(<PersonalEventsList />)
+        expect(screen.getByText("Old id")).toBeTruthy()
+
+        mockUsePersonalEvents.mockReturnValue([before, after])
+        await rerender(<PersonalEventsList />)
+        expect(screen.queryByText("Old id")).toBeNull()
+        expect(consoleError).not.toHaveBeenCalled()
+
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        await rerender(<PersonalEventsList />)
+        await act(() => typeInSearchBar("after"))
+        expect(screen.getByText("After")).toBeTruthy()
+        expect(screen.queryByText("Old id")).toBeNull()
+        consoleError.mockRestore()
+      },
+    )
+
+    it("mounts a limited number of rows out of 2,000, and reads nothing again on a scroll", async () => {
+      const many = Array.from({ length: 2000 }, (_, index) =>
+        event(
+          `event-${index}`,
+          `Event ${index}`,
+          new Date(Date.UTC(2010, 0, 1 + index)).toISOString(),
+        ),
+      )
+      mockUsePersonalEvents.mockReturnValue(many)
+      await render(<PersonalEventsList />)
+      const rows = () => screen.getAllByTestId(/^personal-event-row-event-\d+$/)
+      expect(rows().length).toBeLessThan(100)
+      expect(screen.getByText("Event 1999")).toBeTruthy()
+
+      const list = screen.getByTestId("personal-events-list")
+      const reads = mockUsePersonalEvents.mock.calls.length
+      await fireEvent(list, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, ...PHONE } },
+      })
+      const height = 2000 * ROW_HEIGHT
+      await fireEvent(list, "contentSizeChange", PHONE.width, height)
+      await layOutCells()
+      const scrollTo = async (y: number) => {
+        await fireEvent.scroll(list, {
+          nativeEvent: {
+            contentOffset: { x: 0, y },
+            contentSize: { width: PHONE.width, height },
+            layoutMeasurement: PHONE,
+          },
+        })
+      }
+
+      await scrollTo(1000 * ROW_HEIGHT)
+      expect(await screen.findByText("Event 1000")).toBeTruthy()
+      expect(screen.queryByText("Event 1500")).toBeNull()
+      expect(screen.queryByText("Event 0")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      await layOutCells()
+
+      await scrollTo(height - PHONE.height)
+      expect(await screen.findByText("Event 0")).toBeTruthy()
+      expect(screen.queryByText("Event 1000")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      expect(mockUsePersonalEvents).toHaveBeenCalledTimes(reads)
     })
 
     it("searches title, location and description", async () => {
@@ -332,11 +452,11 @@ describe("PersonalEventsList", () => {
       await act(() => typeInSearchBar("downtown"))
       expect(screen.getByText("Gym")).toBeTruthy()
       expect(screen.queryByText("Dentist")).toBeNull()
-      expect(screen.queryByTestId("personal-events-past")).toBeNull()
+      expect(screen.queryByText("Past")).toBeNull()
 
       await act(() => typeInSearchBar("FRONT ROW"))
       expect(screen.getByText("Concert")).toBeTruthy()
-      expect(screen.queryByTestId("personal-events-upcoming")).toBeNull()
+      expect(screen.queryByText("Upcoming")).toBeNull()
 
       await act(() => typeInSearchBar("nothing matches"))
       expect(screen.getByText("No matching events")).toBeTruthy()

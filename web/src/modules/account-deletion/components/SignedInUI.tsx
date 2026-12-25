@@ -38,6 +38,7 @@ export function SignedInUI({
       <Stack direction={{ xs: "column", sm: "row" }} spacing={3}>
         {account === "open" && (
           <AppButton
+            variant="outlined"
             color="error"
             startIcon={<DeleteOutlineRounded />}
             onClick={onDelete}

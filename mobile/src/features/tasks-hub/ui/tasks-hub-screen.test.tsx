@@ -633,6 +633,72 @@ describe("TasksHubScreen", () => {
     })
   })
 
+  describe("a deleted task whose old id is a name of the list", () => {
+    const expectGone = async (
+      id: string,
+      hubOf: (ids: string[]) => TasksHub,
+      toggle?: string,
+    ) => {
+      const consoleError = jest.spyOn(console, "error").mockReturnValue()
+      const view = await renderHub(hubOf(["first", id, "last"]))
+      if (toggle) await fireEvent.press(view.getByTestId(toggle))
+      expect(view.getByText(`Task ${id}`)).toBeTruthy()
+
+      mockUseTasksHub.mockReturnValue(hubOf(["first", "last"]))
+      await view.rerender(<TasksHubScreen />)
+      expect(view.getByText("Task last")).toBeTruthy()
+      expect(view.queryByText(`Task ${id}`)).toBeNull()
+      expect(consoleError).not.toHaveBeenCalled()
+      consoleError.mockRestore()
+    }
+    const lateTask = (uuid: string): HubTask => ({
+      item: checklistItem(uuid, "past"),
+      owner: past,
+    })
+
+    it.each(["header", "footer", "overdue-toggle"])(
+      "leaves the late tasks: %s",
+      (id) =>
+        expectGone(
+          id,
+          (ids) => hub([...ids, "a1", "a2", "a3", "a4", "a5"].map(lateTask)),
+          "tasks-hub-overdue-toggle",
+        ),
+    )
+
+    it.each(["header", "footer", "completed-toggle"])(
+      "leaves the completed tasks: %s",
+      (id) =>
+        expectGone(
+          id,
+          (ids) =>
+            hub(
+              ids.map((uuid) => ({
+                item: checklistItem(uuid, "td-bdd", { isChecked: true }),
+                owner: bdd,
+              })),
+            ),
+          "tasks-hub-completed-toggle",
+        ),
+    )
+
+    it.each(["header", "footer"])(
+      "leaves the tasks without a class: %s",
+      (id) =>
+        expectGone(id, (ids) =>
+          hub(
+            [],
+            [],
+            true,
+            ids.map((uuid) => ({
+              item: checklistItem(uuid, "gone"),
+              savedClass: null,
+            })),
+          ),
+        ),
+    )
+  })
+
   it("ticks a task with haptics and offers Undo", async () => {
     const view = await renderHub(hub([todayTask]))
     await act(async () => {

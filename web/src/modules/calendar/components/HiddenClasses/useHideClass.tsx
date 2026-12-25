@@ -65,6 +65,7 @@ export function useHideClass(
       <SessionScopeDialogUI
         open={isAsking}
         title={t("hiddenClasses.hide")}
+        confirmLabel={t("hiddenClasses.hide")}
         onCancel={() => setIsAsking(false)}
         onConfirm={(scope) => void hide(scope)}
       />
