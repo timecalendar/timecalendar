@@ -185,6 +185,32 @@ describe("signing out", () => {
     expect(
       question.getByRole("button", { name: "Se déconnecter" }),
     ).toBeEnabled()
+    expect(question.getByRole("status")).toHaveTextContent(
+      "Vos modifications ont été envoyées.",
+    )
+  })
+
+  it("says once each time that it could not send what waits", async () => {
+    open({ state: STATES.offline, notInAccount: NOT_IN_ACCOUNT })
+    const question = within(await askToSignOut())
+    await question.findByRole("alert")
+    // A screen reader only reads what changes in a region that was there.
+    const region = question.getByRole("status")
+    expect(region).toBeEmptyDOMElement()
+    const heard: string[] = []
+    const observer = new MutationObserver(() => {
+      if (region.textContent) heard.push(region.textContent)
+    })
+    observer.observe(region, { childList: true, characterData: true })
+    for (const times of [1, 2]) {
+      await press("Réessayer")
+      await waitFor(() =>
+        expect(heard).toEqual(
+          Array<string>(times).fill("Tout n’a pas pu être envoyé."),
+        ),
+      )
+    }
+    observer.disconnect()
   })
 
   it("puts back the data set aside, with the same warning", async () => {

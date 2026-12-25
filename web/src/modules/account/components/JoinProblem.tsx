@@ -6,6 +6,7 @@ import { AppButton } from "@timecalendar/design/components"
 import { useAction } from "../business/useAction"
 import type { Join } from "../business/useJoin"
 import { useAccount } from "../data/accountContext"
+import { IdentityLineUI } from "./IdentityLineUI"
 import { SignInPanel } from "./SignInPanel"
 
 type Reason = Extract<JoinStep, { step: "failed" }>["reason"]
@@ -27,8 +28,9 @@ export function JoinProblem({ reason, join }: JoinProblemProps) {
     return t(`joining.${reason}`)
   }
   return (
-    <Stack spacing={4} role="alert">
-      <Typography>{text()}</Typography>
+    <Stack spacing={4}>
+      {session.identity && <IdentityLineUI identity={session.identity} />}
+      <Typography role="alert">{text()}</Typography>
       <Stack spacing={2}>
         <AppButton disabled={isRunning} onClick={() => void join.begin()}>
           {t("signIn.retry")}

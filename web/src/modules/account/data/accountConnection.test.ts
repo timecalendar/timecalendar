@@ -104,6 +104,22 @@ describe("a browser without an account", () => {
 })
 
 describe("joining", () => {
+  it("lets the timetables be refreshed while the student reads the question", async () => {
+    const before = await openPage()
+    const { input, sync } = schoolCalendar("l3-info", "L3 Info")
+    await before.actions.addCalendar(input, sync)
+    await before.close()
+    const page = await signIn("A")
+    expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    const now = new Date().toISOString()
+    await page.actions.applySyncResults([sync.result], now)
+    expect(reported).not.toHaveBeenCalled()
+    // It is on the screen, and the next refresh saves it.
+    expect(Object.keys(page.workspace().eventCache)).toEqual([input.token])
+  })
+
   it("gives all that this browser holds to a new account", async () => {
     const before = await openPage()
     const { input, sync } = schoolCalendar("l3-info", "L3 Info")
@@ -790,6 +806,20 @@ describe("after our server lost the account", () => {
     expect(question.unsent).toBe(count)
     expect(await question.remove(0)).toEqual({ status: "ask", unsent: count })
     expect(await readBrowserStorage()).toContain("Only here")
+  })
+
+  it("counts an item once that was set aside and written again", async () => {
+    const page = await openLost({ before: true })
+    await refuse(page)
+    world.losesEdits = true
+    await page.note("Réseaux", "Again")
+    const { count } = await page.client.prepareSignOut()
+    const { aside } = await page.account.session.readRest()
+    await page.close()
+    const next = await signIn("B")
+    const question = next.account.session.question.get()!
+    expect(count + aside).toBe(question.unsent)
+    expect(question.unsent).toBe(2)
   })
 
   it("counts every item while nobody knows what the server still has", async () => {

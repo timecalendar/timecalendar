@@ -102,7 +102,8 @@
     "sessionEnded": "TimeCalendar fonctionne normalement. Vos modifications restent dans ce navigateur et rejoindront votre compte quand vous vous reconnecterez.",
     "signInAgain": "Se reconnecter",
     "notStartedTitle": "Votre compte n’a plus vos données",
-    "notStarted": "Vos modifications restent dans ce navigateur."
+    "notStarted": "Elles sont toujours ici. Reprenez la synchronisation pour les y remettre.",
+    "resume": "Reprendre la synchronisation"
   },
   "refused": {
     "other": "Non synchronisé. Modifiez-le pour réessayer.",
@@ -140,6 +141,8 @@
     "body": "Vos données seront retirées de cet ordinateur. Elles restent dans votre compte.",
     "lost": "{count, plural, one {# modification n’est pas dans votre compte. Si vous continuez, elle sera perdue.} other {# modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.}}",
     "retry": "Réessayer",
+    "notAllSent": "Tout n’a pas pu être envoyé.",
+    "sent": "Vos modifications ont été envoyées.",
     "anyway": "Retirer quand même",
     "putBack": "Remettre les données d’avant le {date}",
     "done": "Vous êtes déconnecté.",

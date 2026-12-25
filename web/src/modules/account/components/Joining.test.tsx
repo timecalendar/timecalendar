@@ -77,7 +77,9 @@ describe("joining", () => {
     const result = await screen.findByRole("status")
     expect(result).toHaveFocus()
     expect(result).toHaveTextContent("L3 Info, Anglais B2")
-    expect(result).toHaveTextContent(/^Vos calendriers et vos modifications/)
+    expect(result).toHaveTextContent("Vos calendriers et vos modifications")
+    // It can be another person than the one who has just typed a password.
+    expect(result).toHaveTextContent(IDENTITIES.google.address!)
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(values).toHaveTextContent("Algèbre linéaire · Nom")
@@ -91,6 +93,14 @@ describe("joining", () => {
       ["beginJoin", IDENTITIES.google],
       ["answerJoin", "add"],
     ])
+  })
+
+  it("gives the focus to the calendar once the student has read the end", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [])
+    await press("Ajouter")
+    await press("Terminé")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
   })
 
   // An older copy can hold values that the question did not name.
@@ -117,7 +127,13 @@ describe("joining", () => {
         name: "Votre compte n’a plus vos données",
       }),
     ).toBeVisible()
-    await press("Utiliser ce compte")
+    expect(sheet).toHaveTextContent(
+      "Elles sont toujours ici. Reprenez la synchronisation pour les y remettre.",
+    )
+    expect(
+      within(sheet).queryByRole("button", { name: "Utiliser ce compte" }),
+    ).toBeNull()
+    await press("Reprendre la synchronisation")
     account.client.show({ state: STATES.joining })
     expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
       "L3 Info, Anglais B2",
@@ -196,7 +212,7 @@ describe("joining", () => {
       },
     })
     await openSheet()
-    await press("Utiliser ce compte")
+    await press("Reprendre la synchronisation")
     account.client.show({ state: STATES.joining })
     expect(
       await screen.findByRole("button", { name: "Annuler" }),
@@ -213,6 +229,9 @@ describe("joining", () => {
     async (reason, text) => {
       const account = arriving({ step: "failed", reason })
       expect(await screen.findByRole("alert")).toHaveTextContent(text)
+      expect(
+        screen.getByText(new RegExp(IDENTITIES.google.address!)),
+      ).toBeVisible()
       await press("Réessayer")
       expect(names(account)).toEqual(["beginJoin", "beginJoin"])
     },

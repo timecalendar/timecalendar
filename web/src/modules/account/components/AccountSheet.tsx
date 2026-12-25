@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useFocusFallback } from "@/modules/calendar/business/useFocusFallback"
 import { isSignedIn } from "../business/accountState"
 import { joiningTitle } from "../business/joiningSheet"
 import { useAction } from "../business/useAction"
@@ -14,6 +15,13 @@ import { RefusedSheet } from "./RefusedSheet"
 import { ReloadSheet } from "./ReloadSheet"
 import type { AccountDialog } from "./SignedInPanel"
 import { SignOutSheet } from "./SignOutSheet"
+
+/** The calendar, which the sheet covers when a sign-in comes back. */
+const calendar = {
+  get current() {
+    return document.querySelector<HTMLElement>("main")
+  },
+}
 
 /**
  * Everything about the account, in one sheet of the calendar: signing in,
@@ -36,6 +44,8 @@ export function AccountSheet() {
   )
   const [arrival, setArrival] = useState(why)
   useUnsentWarning(state)
+  // After a sign-in, the sheet opened by itself: no button gets the focus back.
+  useFocusFallback(calendar, sheet.isOpen)
 
   const arrive = useEffectEvent(() => {
     if (!why) return

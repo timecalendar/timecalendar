@@ -4,13 +4,15 @@ import type { JoinResult } from "@timecalendar/client-core/sync"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { useAccountSheet } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 import { ContentsLineUI } from "./ContentsLineUI"
 import { DifferencesSheetUI } from "./DifferencesSheetUI"
+import { IdentityLineUI } from "./IdentityLineUI"
 
 /** The end of joining: what is here now, and which values were not kept. */
 export function JoinedPanel({ result }: { result: JoinResult }) {
   const { t } = useTranslation("account")
+  const { session } = useAccount()
   const sheet = useAccountSheet()
   const [comparing, setComparing] = useState(false)
   const said = useRef<HTMLDivElement>(null)
@@ -34,6 +36,8 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
           spacing={2}
           sx={{ outline: "none" }}
         >
+          {/* It can be another person than the one who has just typed a password. */}
+          {session.identity && <IdentityLineUI identity={session.identity} />}
           <Typography>{t("joining.done")}</Typography>
           <ContentsLineUI contents={contents} />
           {count > 0 && <Typography>{t(what, { count })}</Typography>}

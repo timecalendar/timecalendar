@@ -597,8 +597,9 @@ async function present(
     try {
       if (!(await isKept())) await empty(own, "signedOut")
     } catch (error) {
-      // The browser cannot tell: that is not the end of the account.
-      reportStoreError("check account", error)
+      // The browser cannot tell: that is not the end of the account. A page that
+      // ended meanwhile closed the database under this question.
+      if (isOpen(own)) reportStoreError("check account", error)
     }
   }
   const { id, store, isKept, close } = await open(async () => {

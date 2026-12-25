@@ -25,7 +25,7 @@ export function SignOutQuestion({
 }: SignOutQuestionProps) {
   const { t, i18n } = useTranslation("account")
   const { state } = useAccount()
-  const { loss, askedAgain, isRunning, read, signOut, putBack } = useSignOut()
+  const { loss, askedAgain, isRunning, hasRetried, ...actions } = useSignOut()
   const news = useNews(askedAgain)
   const count = loss?.count ?? 0
   // What another page did not send may wait too: only its number is known.
@@ -46,6 +46,13 @@ export function SignOutQuestion({
         )}
         <LossWarning loss={loss} />
       </Stack>
+      <Typography
+        role="status"
+        // Nothing to see of it before a retry, not even the space around it.
+        sx={{ "&:empty": { position: "absolute" } }}
+      >
+        {hasRetried && t(count > 0 ? "signOut.notAllSent" : "signOut.sent")}
+      </Typography>
       <Stack spacing={2}>
         {canView && (
           <AppButton disabled={isRunning} onClick={onViewRefused}>
@@ -53,7 +60,7 @@ export function SignOutQuestion({
           </AppButton>
         )}
         {canSend && (
-          <AppButton disabled={isRunning} onClick={read}>
+          <AppButton disabled={isRunning} onClick={actions.retry}>
             {t("signOut.retry")}
           </AppButton>
         )}
@@ -62,7 +69,7 @@ export function SignOutQuestion({
           variant={count > 0 ? "outlined" : "contained"}
           loading={isRunning}
           disabled={!loss}
-          onClick={signOut}
+          onClick={actions.signOut}
         >
           {t(count > 0 ? "signOut.anyway" : "signOut.open")}
         </AppButton>
@@ -70,7 +77,7 @@ export function SignOutQuestion({
           <AppButton
             variant="outlined"
             disabled={isRunning || !loss}
-            onClick={putBack}
+            onClick={actions.putBack}
           >
             {t("signOut.putBack", {
               date: dayOf(setAside.savedAt, i18n.language),

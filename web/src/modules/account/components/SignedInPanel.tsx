@@ -4,7 +4,6 @@ import Typography from "@mui/material/Typography"
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { keepsNothing } from "../business/accountState"
 import { useAccount } from "../data/accountContext"
 import { IdentityLineUI } from "./IdentityLineUI"
 import { OfferedTexts } from "./OfferedTexts"
@@ -49,12 +48,8 @@ export function SignedInPanel({
           <Typography component="h3" variant="h3">
             {t("state.notStartedTitle")}
           </Typography>
-          {!keepsNothing(state) && (
-            <Typography>{t("state.notStarted")}</Typography>
-          )}
-          <AppButton onClick={onStartAgain}>
-            {t("joining.useAccount")}
-          </AppButton>
+          <Typography>{t("state.notStarted")}</Typography>
+          <AppButton onClick={onStartAgain}>{t("state.resume")}</AppButton>
         </Stack>
       ) : (
         <SyncStateLine

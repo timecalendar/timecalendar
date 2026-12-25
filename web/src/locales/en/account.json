@@ -102,7 +102,8 @@
     "sessionEnded": "TimeCalendar works as usual. Your changes stay in this browser and will join your account when you sign in again.",
     "signInAgain": "Sign in again",
     "notStartedTitle": "Your account no longer has your data",
-    "notStarted": "Your changes stay in this browser."
+    "notStarted": "It is still here. Resume syncing to put it back.",
+    "resume": "Resume syncing"
   },
   "refused": {
     "other": "Not synced. Edit it to try again.",
@@ -140,6 +141,8 @@
     "body": "Your data will be removed from this computer. It stays in your account.",
     "lost": "{count, plural, one {# change is not in your account. If you continue, it will be lost.} other {# changes are not in your account. If you continue, they will be lost.}}",
     "retry": "Try again",
+    "notAllSent": "Not everything could be sent.",
+    "sent": "Your changes were sent.",
     "anyway": "Remove anyway",
     "putBack": "Put back the data from before {date}",
     "done": "You are signed out.",
