@@ -24,7 +24,6 @@ import {
   type SyncClient,
   type SyncNetwork,
   type SyncOperation,
-  type SyncState,
   type SyncStorage,
 } from "../../../src/sync/contract"
 import { isExpired } from "../../../src/sync/engine/offers"
@@ -242,6 +241,8 @@ type LeavingReason = Parameters<Judge["leaves"]>[4]
 /** One running app, or one tab. It dies between two steps, never inside one. */
 type Process = {
   client: SyncClient
+  /** What its state comes from. */
+  lastRead: Snapshot["revision"] | null
   /** The student gives back a deleted item: not a download. */
   isStudent: boolean
   isDead: boolean
@@ -437,6 +438,7 @@ export class World {
       }
     })
     const process: Process = {
+      lastRead: null,
       isStudent: false,
       isDead: false,
       died,
@@ -481,8 +483,12 @@ export class World {
     return {
       keeps: "device",
       read: async (records) => {
-        await this.#step(device, getProcess())
-        return device.disk.storage.read(records)
+        const process = getProcess()
+        await this.#step(device, process)
+        const read = device.disk.storage.read(records)
+        // Not awaited here: that would change which tab goes first.
+        void read.then(({ revision }) => (process.lastRead = revision))
+        return read
       },
       readDownload: async () => {
         await this.#step(device, getProcess())
@@ -1180,7 +1186,7 @@ export class World {
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
       if (run === "killed") return
-      await this.#checkState(device, run.state)
+      await this.#checkState(device, tab)
       if (run.retryAfterMs === null) return
       if (device.rest === "offline" && device.fates.length === 0) return
     }
@@ -1188,11 +1194,22 @@ export class World {
 
   /**
    * A refusal is something that the student can correct. Only a change that this version
-   * can send now comes before it on the screen: another one may wait for weeks.
+   * can send now comes before it on the screen: another one may wait for weeks. A write
+   * of the student or of another tab after the last read is not in the state yet. The
+   * website reads again at once, and the phone at its next sync, so the client reads
+   * first.
    */
-  async #checkState({ id, app, disk }: Device, state: SyncState) {
+  async #checkState(device: Device, tab: number): Promise<void> {
+    const { id, app, disk } = device
+    const process = device.tabs[tab]
+    if (!process || process.isDead) return
+    const { queue, revision } = await disk.storage.read([])
+    if (process.lastRead !== revision) {
+      await this.#run(device, tab, (client) => client.listOffers())
+      return this.#checkState(device, tab)
+    }
+    const state = process.client.getState()
     if (state.status !== "waiting" && state.status !== "itemsRefused") return
-    const { queue } = await disk.storage.read([])
     const isHeld = new Set(queue.filter(isRefusedCreation).map(keyOf))
     const canGo = queue.some(
       (row) =>
@@ -1959,7 +1976,10 @@ export class World {
     await this.#checkOffering(device, asked)
     // A closed line stays when only a part of it could come back.
     if (!isStillThere || (isClosed && !isSame))
-      this.judge.gaveBack(device.id, device.account, offer, before, offers)
+      this.judge.gaveBack(device.id, device.account, offer, before, {
+        dump: after,
+        offers,
+      })
     this.judge.stillOffers(ended)
     this.judge.gaveAlong(
       device.id,

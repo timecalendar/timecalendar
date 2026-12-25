@@ -421,6 +421,48 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   {
+    name: "stateNotRead",
+    what: "a tab reads the queue again, and goes on saying what it said before",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "      if (missing.length === 0) {\n        this.#show(snapshot)\n",
+        "      if (missing.length === 0) {\n        this.#shown = snapshot\n",
+      ],
+    ],
+  },
+  {
+    name: "closedTaskJoins",
+    what: "the text of an event comes back, and its line takes a closed one of a task that nobody asked for",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })",
+        `  if (!isEnded) {
+    const other = draft.offers.filter(
+      (one) => one.kind === "task" && one.closed && !one.restored,
+    )
+    const tasks = [...line.tasks, ...other]
+    draft.offer({ ...line, tasks, closed: true, restored: isBack })
+  }`,
+      ],
+    ],
+  },
+  {
+    name: "lineOfNoItem",
+    what: "the line of an event that came back beside another text names an id that is on no screen",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "moved.set(keyOf(item), earlier)",
+        'moved.set(keyOf(item), item.kind === "personalEvent" ? crypto.randomUUID() : earlier)',
+      ],
+    ],
+  },
+  {
     name: "erasedLeft",
     what: "a device leaves an erased account without a word",
     research: [],

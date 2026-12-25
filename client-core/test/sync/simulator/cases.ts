@@ -1596,6 +1596,22 @@ const RULES: readonly Case[] = [
     { check: ends("personalEvent", "corrected") },
   ),
   define(
+    "random: the student types elsewhere, after a tab read a refused text for the last time",
+    script([EVENT], 1, [
+      tooLong(1),
+      {
+        a: "tabs",
+        d: 1,
+        fates: ["loseAnswer", "loseRequest", "twice"],
+        busy: { before: 2, kind: 0, n: 0, field: 3, value: "typed elsewhere" },
+      },
+    ]),
+    {
+      accepts: ["refused"],
+      check: ends("personalEvent", "typed elsewhere", "description"),
+    },
+  ),
+  define(
     "review 4: a device of the first epoch meets a server restored twice, to before it",
     script([SUBJECT], 1, [
       backUpServer,

@@ -846,28 +846,29 @@ export class Judge {
     )
   }
 
-  /** `before`: what the device showed when the student asked. `after`: its lines now. */
+  /** `before`: what the device showed when the student asked. `after`: what it holds now. */
   gaveBack(
     device: number,
     account: number | null,
     offer: OfferedText,
     before: Dump,
-    after: readonly OfferedText[],
+    after: Holding,
   ): void {
     this.stillOffers([offer])
-    // The version of the device says which ids its line has now.
-    const line = after.find(
-      (one) =>
-        one.restored &&
-        one.kind === offer.kind &&
-        toText(one.fields) === toText(offer.fields),
-    )
-    if (line)
-      this.#taken.set(device, [
-        ...(this.#taken.get(device) ?? []),
-        line,
-        ...line.tasks,
-      ])
+    const isSameItem = (one: LocalRecord) => (other: LocalRecord) =>
+      one.kind === other.kind && toText(one.fields) === toText(other.fields)
+    const items = [offer, ...offer.tasks]
+    // The version of the device says which ids its line has now. Believed only for
+    // what the student asked for, and sees on the screen under such an id.
+    const moved = after.offers
+      .filter((one) => one.restored && isSameItem(offer)(one))
+      .flatMap((line) => [line, ...line.tasks])
+      .filter(
+        (one) =>
+          items.some(isSameItem(one)) &&
+          after.dump.has(`${one.kind}/${getRestoredId(one)}`),
+      )
+    this.#taken.set(device, [...(this.#taken.get(device) ?? []), ...moved])
     const { writes } = this.#pendingOf(device)
     // Another device brought it back, and this one read it in the account: from
     // then on it is a text like any other. Also when that was the second time,
@@ -876,7 +877,7 @@ export class Judge {
       item: LocalRecord,
       { name, value }: Pick<Asked, "name" | "value">,
     ) =>
-      [item, ...getRestored(item)]
+      [item, ...getRestored(item), ...moved.filter(isSameItem(item))]
         .flatMap(getRestoredKeys)
         .some(
           (key) =>
