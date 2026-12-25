@@ -61,6 +61,12 @@ type Tab = {
   readonly pages?: readonly (() => Promise<Reply> | Reply)[]
   readonly beforeMatch?: () => Promise<unknown>
   readonly isOffline?: () => boolean
+  /** Who is signed in now, when that changes. */
+  readonly getName?: () => string
+  /** What this tab waits for around its reads, which are counted from 1. */
+  readonly beforeRead?: (refs: unknown, rank: number) => Promise<void> | void
+  readonly afterRead?: (refs: unknown, rank: number) => Promise<void> | void
+  readonly afterWrite?: (operations: readonly SyncOperation[]) => void
 }
 
 const pageOf = (
@@ -133,36 +139,60 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
       pages = [],
       beforeMatch,
       isOffline,
+      getName = () => name,
+      beforeRead,
+      afterRead,
+      afterWrite,
     }: Tab = {},
   ) => {
     const left = [...pages]
-    const person = personOf(name)
-    const open: AccountAnswer = {
-      person,
+    const getOpen = (): AccountAnswer => ({
+      person: personOf(getName()),
       status: "open",
-      account: { id: accountOf(name), createdAt: "2026-09-01T08:00:00Z" },
-    }
-    const none: AccountAnswer = { person, status: "none", account: null }
+      account: { id: accountOf(getName()), createdAt: "2026-09-01T08:00:00Z" },
+    })
+    const getNone = (): AccountAnswer => ({
+      person: personOf(getName()),
+      status: "none",
+      account: null,
+    })
+    let reads = 0
     return createSyncClient({
-      storage,
+      storage: {
+        ...storage,
+        read: async (refs) => {
+          const rank = ++reads
+          await beforeRead?.(refs, rank)
+          const snapshot = await storage.read(refs)
+          await afterRead?.(refs, rank)
+          return snapshot
+        },
+        apply: async (operations, revision) => {
+          const result = await storage.apply(operations, revision)
+          afterWrite?.(operations)
+          return result
+        },
+      },
       compare,
       server: SERVER,
       whenDeleted: "removeData",
       platform: { now: () => NOW, newId, random: () => 0.5 },
       network: {
-        sync: async () => {
+        sync: async ({ account }) => {
           requests.push(name)
           if (requests.length > 20) throw new Error("It never ends")
-          return (await left.shift()?.()) ?? pageOf(name, items)
+          if (account !== accountOf(getName()))
+            return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
+          return (await left.shift()?.()) ?? pageOf(getName(), items)
         },
         readAccount: () => {
           if (isOffline?.()) return Promise.resolve(OFFLINE)
           const isOpen = status === "open" || started.includes(name)
-          return Promise.resolve(ok(isOpen ? open : none))
+          return Promise.resolve(ok(isOpen ? getOpen() : getNone()))
         },
         startAccount: () => {
           started.push(name)
-          return Promise.resolve(ok(open))
+          return Promise.resolve(ok(getOpen()))
         },
         matchCalendars: async () => {
           await beforeMatch?.()
@@ -434,9 +464,11 @@ describe("what another tab did while this one was joining", () => {
         step: "ask",
       })
       await browser.write(...meanwhile)
-      const left = await browser.read()
+      const { revision: _before, ...left } = await browser.read()
       expect(await tab.answerJoin("add")).toMatchObject(expected)
-      if (expected === STOPPED) expect(await browser.read()).toEqual(left)
+      // Its own pages go, and nothing else changes.
+      if (expected === STOPPED)
+        expect(await browser.read()).toMatchObject({ ...left, download: null })
       expect(browser.requests.length).toBeLessThanOrEqual(2)
     },
   )
@@ -462,6 +494,128 @@ describe("a full download that comes after another tab left the account", () => 
     })
     await tab.syncNow()
     expect((await browser.read()).download?.position ?? 0).toBe(0)
+  })
+})
+
+const isShortRead = (refs: unknown) => Array.isArray(refs) && refs.length === 0
+
+describe("a tab that wakes up after others signed in", () => {
+  it("does not bring the pages of its account to the data of another one", async () => {
+    const door = createDoor()
+    const browser = await openBrowser(
+      { do: "remember", memory: memoryOf("a") },
+      {
+        do: "hold",
+        download: {
+          account: accountOf("a"),
+          epoch: epochOf("a"),
+          position: 1,
+          restores: [],
+          count: 1,
+        },
+        records: [live(secretOf("a"), 1)],
+      },
+    )
+    let isFirst = true
+    const late = browser.openTab("a", {
+      items: [secretOf("a")],
+      beforeRead: async (refs) => {
+        if (refs !== "all" || !isFirst) return
+        isFirst = false
+        await door.pass()
+      },
+    })
+    const syncing = late.syncNow()
+    await door.arrived
+    const ofB = browser.openTab("b", { items: [secretOf("b")] })
+    expect(await ofB.beginJoin(identityOf("b"))).toMatchObject({ step: "done" })
+    // The same pages as before are there again, for a sheet nobody answered.
+    const ofA = browser.openTab("a", { items: [secretOf("a")] })
+    expect(await ofA.beginJoin(identityOf("a"))).toMatchObject({ step: "ask" })
+    door.open()
+    await syncing
+    expect(await browser.holds()).toMatchObject({
+      person: personOf("b"),
+      titles: ["Secret of b"],
+      queue: [],
+    })
+  })
+
+  it("shows no calendar of the student who began to join meanwhile", async () => {
+    const door = createDoor()
+    let whole = 0
+    const browser = await openBrowser(...keptBy("c", OLD))
+    const tab = browser.openTab("a", {
+      items: [secretOf("a")],
+      // Between the device and its pages, which are two reads.
+      afterRead: async (refs) => {
+        if (refs === "all" && ++whole === 2) await door.pass()
+      },
+    })
+    const joining = tab.beginJoin(identityOf("a"))
+    await door.arrived
+    const other = browser.openTab("b", { items: [CALENDAR] })
+    expect(await other.beginJoin(identityOf("b"))).toMatchObject({
+      step: "ask",
+    })
+    door.open()
+    expect(await joining).toEqual(STOPPED)
+    expect(await browser.holds()).toMatchObject({ download: accountOf("b") })
+  })
+
+  it("writes nothing once it is cancelled before its last look", async () => {
+    const door = createDoor()
+    let isAsked = false
+    const browser = await openBrowser({ do: "put", ...CALENDAR })
+    const tab = browser.openTab("a", {
+      beforeMatch: () => {
+        isAsked = true
+        return Promise.resolve()
+      },
+      beforeRead: async (refs) => {
+        if (!isAsked || !isShortRead(refs)) return
+        isAsked = false
+        await door.pass()
+      },
+    })
+    const joining = tab.beginJoin(identityOf("a"))
+    await door.arrived
+    const cancelled = tab.cancelJoin()
+    door.open()
+    await cancelled
+    expect(await joining).toMatchObject({ step: "failed" })
+    expect(await browser.holds()).toMatchObject({
+      person: null,
+      download: null,
+    })
+  })
+
+  it("lets the next joining end when the one before ends late", async () => {
+    const door = createDoor()
+    let name = "a"
+    let isJoined = false
+    const browser = await openBrowser()
+    const tab = browser.openTab("a", {
+      getName: () => name,
+      items: [secretOf("a")],
+      afterWrite: (operations) => {
+        if (operations.some((one) => one.do === "remember")) isJoined = true
+      },
+      beforeRead: async (refs) => {
+        if (!isJoined || !isShortRead(refs)) return
+        isJoined = false
+        await door.pass()
+      },
+    })
+    const first = tab.beginJoin(identityOf("a"))
+    await door.arrived
+    name = "b"
+    const second = tab.beginJoin(identityOf("b"))
+    door.open()
+    expect(await first).toMatchObject({ step: "done" })
+    expect(tab.getState().status).toBe("joining")
+    expect(await second).toMatchObject({ step: "done" })
+    expect((await browser.holds()).person).toBe(personOf("b"))
   })
 })
 
@@ -605,6 +759,18 @@ describe("a joining that is given up", () => {
     })
   })
 
+  it("keeps no page when another tab ended the old session meanwhile", async () => {
+    const { browser, tab, checkLeft } = await openLea(keptBy("c", OLD))
+    await tab.beginJoin(identityOf("a"))
+    const memory = memoryOf("c", {
+      status: "kept",
+      stopped: { reason: "sessionEnded", since: iso(NOW) },
+    })
+    await browser.write({ do: "remember", memory })
+    await tab.cancelJoin()
+    await checkLeft()
+  })
+
   it("erases its pages once, and not those of another tab for this student", async () => {
     const { browser, tab } = await openLea(keptBy("c", OLD))
     await tab.beginJoin(identityOf("a"))
@@ -641,6 +807,47 @@ describe("the pages of an app that was killed while it joined", () => {
       person: personOf(name),
       titles: [`Secret of ${name}`],
       download: null,
+    })
+  })
+
+  it.each<[string, readonly SyncOperation[]]>([
+    ["nobody is signed in", []],
+    ["its student signed out", keptBy("a", OLD)],
+    [
+      "another student is signed in",
+      [{ do: "remember", memory: memoryOf("b") }],
+    ],
+  ])("go at the next start when %s", async (_, stored) => {
+    const browser = await openBrowser(PAGES, ...stored)
+    const before = await browser.read()
+    await browser.openTab("b").start()
+    const { download, records, memory } = await browser.read()
+    expect(download).toBeNull()
+    expect({ records, memory }).toEqual({
+      records: before.records,
+      memory: before.memory,
+    })
+  })
+
+  it("stay when they are of the account in use, which goes on from there", async () => {
+    const browser = await openBrowser(PAGES, {
+      do: "remember",
+      memory: memoryOf("a"),
+    })
+    await browser.openTab("a").start()
+    expect(await browser.holds()).toMatchObject({ download: accountOf("a") })
+  })
+
+  it("only come again for a tab that is joining when another one opens", async () => {
+    const browser = await openBrowser(...keptBy("c", OLD))
+    const tab = browser.openTab("a", { items: [secretOf("a")] })
+    expect(await tab.beginJoin(identityOf("a"))).toMatchObject({ step: "ask" })
+    await browser.openTab("c").start()
+    expect(await browser.holds()).toMatchObject({ download: null })
+    expect(await tab.answerJoin("doNotAdd")).toMatchObject({ step: "done" })
+    expect(await browser.holds()).toMatchObject({
+      person: personOf("a"),
+      titles: ["Secret of a"],
     })
   })
 

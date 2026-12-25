@@ -1114,7 +1114,9 @@ export class World {
     if (device.isWithoutQueue || account >= this.#script.accounts) return
     if (this.#ended.has(account)) return
     const { account: old, session: was } = device
-    const { memory } = await device.disk.storage.read([])
+    const { memory, download } = await device.disk.storage.read([])
+    // The app opens first, so the pages of one that was killed go.
+    if (download) await this.#run(device, 0, (client) => client.start())
     const isToldOfEnd =
       old !== null &&
       this.#ended.has(old) &&
@@ -1166,7 +1168,10 @@ export class World {
     }
     device.fates = []
     if (!tried.isJoined) {
-      if (tried.step !== "killed")
+      const { memory: now, download: held } = await device.disk.storage.read([])
+      // Those of the account in use, whose session ended, wait for its return.
+      const isInUse = now?.status === "on" && now.account === held?.account
+      if (tried.step !== "killed" && !isInUse)
         checkNoPages(await device.disk.storage.readDownload())
       if (was !== null)
         await this.#run(device, 0, (client) => client.sessionEnded())

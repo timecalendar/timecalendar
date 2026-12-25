@@ -186,8 +186,8 @@ type Joining = {
   readonly replaces: SetAside | null
 }
 
-/** The pages that a joining downloads, and whose data was here meanwhile. */
-type JoiningPages = Pick<Joining, "owner"> & { readonly account: string }
+/** The account whose pages a joining downloads: another object each time. */
+type JoiningPages = { readonly account: string }
 
 /** Two sheets that ask the same question. An account just started is empty. */
 const toText = (sheet: JoiningSheet) =>
@@ -359,14 +359,15 @@ class Engine {
   start = async (): Promise<void> => {
     this.#isCountDue = true
     const now = this.#options.platform.now()
-    await this.#write(({ offers, setAside }) => [
-      ...offers
+    await this.#write((snapshot) => [
+      ...this.#leaveForgotten(snapshot),
+      ...snapshot.offers
         .filter(({ offeredAt }) => isExpired(offeredAt, now))
         .map(
           ({ kind, record }) =>
             ({ do: "dropOffer", offer: { kind, record } }) as const,
         ),
-      ...(setAside && isExpired(setAside.savedAt, now)
+      ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
         ? [{ do: "erase", parts: ["setAside"] } as const]
         : []),
     ])
@@ -657,6 +658,19 @@ class Engine {
       : [{ do: "erase", parts: ["download"] }]
   }
 
+  /**
+   * The pages of a joining that nobody ended, as when the phone stopped the app.
+   * A tab that joins now downloads them again, which it does after its question
+   * in any case.
+   */
+  #leaveForgotten(snapshot: Snapshot): readonly SyncOperation[] {
+    const { memory, download } = snapshot
+    const isInUse =
+      memory?.status === "on" && memory.account === download?.account
+    if (!download || isInUse || this.#joiningPages) return []
+    return this.#leaveDownload(snapshot)
+  }
+
   #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
     const session = this.#session
     return this.#write((snapshot) => {
@@ -722,7 +736,8 @@ class Engine {
       const memory = this.#getSyncing(device)
       if (
         session !== this.#session ||
-        !memory ||
+        // Another tab joined for somebody else: these are not its pages.
+        memory?.account !== held.account ||
         !isSameDownload(device.download, held)
       )
         return
@@ -809,7 +824,7 @@ class Engine {
 
   /**
    * Leaves a joining, whichever way it was given up: what it downloaded goes
-   * too. The pages of another tab stay.
+   * too. The pages of another account, which another tab joins, stay.
    */
   async #writeLeaving(
     decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
@@ -822,8 +837,7 @@ class Engine {
       const isOurs =
         pages !== null &&
         pages === this.#joiningPages &&
-        pages.account === snapshot.download?.account &&
-        pages.owner === getOwner(snapshot.memory)
+        pages.account === snapshot.download?.account
       const left = isOurs ? this.#leaveDownload(snapshot) : []
       return [...left, ...(decide(snapshot) ?? [])]
     }, getRefs)
@@ -987,7 +1001,7 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
-    this.#joiningPages = { owner: this.#joining?.owner, account }
+    this.#joiningPages = { account }
     await this.#write((snapshot) => {
       const { download } = snapshot
       if (session !== this.#session || !this.#isStillOurs(snapshot)) return null
@@ -1000,7 +1014,7 @@ class Engine {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
       const held = device.download
-      if (session !== this.#session)
+      if (session !== this.#session || !this.#joining)
         return { step: "failed", reason: "unavailable" }
       const next = this.#followOwner(session, device, choice)
       if (next) return next
@@ -1021,9 +1035,10 @@ class Engine {
         return { step: "failed", reason: "unavailable" }
       if ("status" in calendarMatches)
         return this.#failJoining(session, this.#toReason(calendarMatches))
-      // Asked once more before the question: the calendars took a request.
-      const isStillOurs = this.#isStillOurs(await storage.read([]))
-      if (session !== this.#session || !isStillOurs) continue
+      // Looked at once more before the question: the calendars took a request,
+      // and the device and its pages were two reads.
+      const { revision } = await storage.read([])
+      if (session !== this.#session || revision !== device.revision) continue
       const { comparison, operations } = meetAccount(compare, {
         device,
         download: held,
@@ -1053,17 +1068,22 @@ class Engine {
       return {
         step: "done",
         result: await this.#finishJoining(
+          session,
           isRefused && isCopySaid ? [] : differences,
         ),
       }
     }
   }
 
+  /** It is written. Another joining of this client may have begun since. */
   async #finishJoining(
+    session: number,
     differences: JoinResult["differences"],
   ): Promise<JoinResult> {
-    this.#joining = null
-    this.#joiningPages = null
+    if (session === this.#session) {
+      this.#joining = null
+      this.#joiningPages = null
+    }
     this.#isCountDue = true
     const snapshot = await this.#options.storage.read("all")
     this.#show(snapshot)

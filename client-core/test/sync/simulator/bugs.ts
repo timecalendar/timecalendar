@@ -1940,6 +1940,14 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "pagesOfKilledApp",
+    what: "the pages of an app that was killed while it joined stay after a start",
+    research: [],
+    patches: [
+      [`${ENGINE}/client.ts`, "      ...this.#leaveForgotten(snapshot),\n", ""],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
     orders: 30,

@@ -589,6 +589,37 @@ const JOINING: readonly Case[] = [
     { check: ends("personalEvent", "personalEvent title 1") },
   ),
   define(
+    "joining: the app is killed, then a joining ends before it knows the account",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "own"),
+        { a: "kill", d: 1, after: 12 },
+        join(1, "doNotAdd"),
+        join(1, "cancel", { fates: ["loseRequest"] }),
+      ],
+    ),
+    { check: ends("personalEvent", "personalEvent title 1") },
+  ),
+  define(
+    "joining: a download of the account in use waits for its session",
+    script(
+      [TASK],
+      3,
+      [
+        { a: "upgrade", d: 1 },
+        step(1),
+        { a: "signOut", d: 1, mode: "ended", online: true },
+        join(1, "cancel", { account: 1 }),
+      ],
+      { devices: 2, accounts: 2, oldApp: true, page: 2 },
+    ),
+  ),
+  define(
     "joining: cancelled under the sheet, then not added, then put back",
     apart(
       [EVENT],
