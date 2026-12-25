@@ -22,6 +22,7 @@ import {
   SUBJECT,
   sync,
   type,
+  typeDuringAnswer,
   upgrade,
   wait,
   addAgain,
@@ -1704,6 +1705,85 @@ const CLOCK_OF_NOBODY = [
   ),
 ]
 
+/** The device had its answer, or the later text had arrived: no id is forgotten. */
+const NOT_FORGOTTEN = [
+  spot(
+    "noRaise",
+    "blind spot: a copy sends the earlier text again after its answer, before the 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        clone(0),
+        typeDuringAnswer(0, "B"),
+        step(1, "loseAnswer"),
+        clock(0, 60),
+        { a: "forget" },
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "noRaise",
+    "blind spot: the earlier text arrives again after its answer, before the 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        typeDuringAnswer(0, "B"),
+        { a: "replay", n: 0 },
+        clock(0, 60),
+        { a: "forget" },
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a clock changes after the text that a copy sends in time",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        step(0, "loseAnswer"),
+        type(0, "B"),
+        clone(0),
+        type(0, "C"),
+        clock(0, 60),
+        { a: "forget" },
+        sync(1),
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "answeredAgain",
+    "blind spot: a device sends a text again that it had the answer for",
+    script(
+      [EVENT],
+      1,
+      [
+        type(1, "A"),
+        clone(1),
+        signOut(2, "keep"),
+        sync(1),
+        type(0, "B"),
+        sync(0),
+        { a: "forget" },
+        upgrade(1),
+        clock(1, -300),
+        sync(1),
+      ],
+      { oldApp: true },
+    ),
+  ),
+]
+
 /** What a device has received is what it was sent, not what it says itself. */
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
@@ -1873,6 +1953,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...TYPED_AN_HOUR_LATER,
   ...AFTER_THE_COPY,
   ...CLOCK_OF_NOBODY,
+  ...NOT_FORGOTTEN,
   ...NOT_AS_FAR_AS_IT_WAS,
   ...NOT_SLOW,
   ...GIVEN_BACK_WINS,

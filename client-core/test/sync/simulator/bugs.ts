@@ -2745,6 +2745,23 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "answeredAgain",
+    what: "an app that is updated sends a change again that it had the answer for",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "...applyPage(snapshot, request, answer, { now, newId })",
+        "...applyPage(snapshot, request, this.#format > 1 ? answer : { ...answer, position: -1 }, { now, newId })",
+      ],
+      [
+        `${COMPARISON}/history.ts`,
+        "if (isInDownload) return null",
+        'if (isInDownload) return row.action === "set" ? { ...row, accepted: null } : null',
+      ],
+    ],
+  },
+  {
     name: "positionStays",
     what: "a device that read all its data again says that it is where it was before",
     research: [],

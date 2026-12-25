@@ -155,6 +155,7 @@ type Carrier = {
   /** The account had the value after it, or the one that replaced it at once. */
   readonly isWritten: boolean
 }
+type Arrival = { readonly write: Write; readonly carrier: Carrier }
 /** A text that a line offers. */
 type Text = {
   readonly kind: string
@@ -2959,13 +2960,18 @@ export class Judge {
     )
   }
 
-  /** The arrivals of this value, and of those that took its place on its device. */
-  #arrivalsOf(later: Write): readonly { write: Write; carrier: Carrier }[] {
+  /**
+   * The arrivals of this value, and of those that took its place on its device
+   * before it had arrived itself. After that, its own time was compared.
+   */
+  #arrivalsOf(later: Write): readonly Arrival[] {
+    const own = later.carriers[0]?.at ?? Infinity
     const isOfChain = (one: Write | null): boolean =>
       one !== null && (one === later || isOfChain(one.replaced))
     return (this.#writes.get(later.what) ?? [])
       .filter(isOfChain)
       .flatMap((write) => write.carriers.map((carrier) => ({ write, carrier })))
+      .filter(({ write, carrier }) => write === later || carrier.at <= own)
   }
 
   /** The earlier value took over a wrong time, and looks typed after this one. */
@@ -2987,12 +2993,16 @@ export class Judge {
     const { idForgottenAt, carriers } = earlier
     if (idForgottenAt === null) return false
     const arrivals = this.#arrivalsOf(later)
-    const isLater = (carrier: Carrier, arrival: (typeof arrivals)[number]) =>
-      this.#timeOf(earlier, carrier).time >=
-      this.#typedForServer(arrival.write, arrival.carrier)
+    // Refused before that, the later value was lost for another reason.
+    const isLater = (sent: Carrier, { write, carrier }: Arrival) =>
+      (carrier.isWritten || carrier.at >= sent.at) &&
+      this.#timeOf(earlier, sent).time >= this.#typedForServer(write, carrier)
     const isSentAgain = carriers.some(
       (one) =>
-        one.at > idForgottenAt && arrivals.some((other) => isLater(one, other)),
+        one.at > idForgottenAt &&
+        one.isWritten &&
+        !this.#isTold(one.device, one.id, { by: one.at }) &&
+        arrivals.some((other) => isLater(one, other)),
     )
     if (isSentAgain) return true
     const { time } = this.#latestTime(earlier, idForgottenAt)
@@ -3018,7 +3028,10 @@ export class Judge {
    * everything at that moment" (D02, `seen`).
    */
   #hasReceived({ heard }: Write, earlier: Write, sent: Carrier): boolean {
-    const last = earlier.carriers.findLast(({ at }) => at < sent.at)
+    // One that arrives again before the 180 days does nothing.
+    const last = earlier.carriers.findLast(
+      (one) => one.at < sent.at && this.#isNew(earlier, one),
+    )
     if (!last) return false
     const { course } = last
     if (
@@ -3027,8 +3040,17 @@ export class Judge {
       heard.position >= course.position
     )
       return true
-    return (this.#told.get(sent.device) ?? []).some(
-      ({ at, ids }) => at >= last.at && at < sent.at && ids.includes(last.id),
+    return this.#isTold(sent.device, last.id, { since: last.at, by: sent.at })
+  }
+
+  /** The device had an answer about this change, and had written it. */
+  #isTold(
+    device: number,
+    id: string,
+    { since = 0, by }: { since?: number; by: number },
+  ): boolean {
+    return (this.#told.get(device) ?? []).some(
+      ({ at, ids }) => at >= since && at < by && ids.includes(id),
     )
   }
 
