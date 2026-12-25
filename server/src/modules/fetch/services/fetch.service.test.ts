@@ -39,6 +39,7 @@ describe("FetchService", () => {
           new ReplaceUrlRenamer("https://google.com/", "https://bing.com/"),
           new ReplaceUrlRenamer("&format=1", ""),
         ],
+        match: ["univ-rouen.fr"],
         eventPipes: [pipe],
       }),
       new SchoolStrategy({
@@ -160,7 +161,7 @@ describe("FetchService", () => {
         },
       ])
 
-      const url = "https://google.com/search?export=json&format=1"
+      const url = "https://ade.univ-rouen.fr/search?export=json&format=1"
       const school = "rouen"
 
       const events = await fetchService.fetchEvents({ url }, school)
@@ -170,45 +171,59 @@ describe("FetchService", () => {
       expect(events.length).toBe(1)
     })
 
-    it("should remove canceled events", async () => {
+    it("keeps the canceled events, marked", async () => {
       initService([
-        {
-          uid: "1",
-          title: "Cours",
-          allDay: false,
-          start: new Date("2021-08-30T07:00:00.000Z"),
-          end: new Date("2021-08-30T08:00:00.000Z"),
-          description: "",
-          location: "Paris",
-          type: EventType.CLASS,
-          teachers: [],
-          tags: [],
-          fields: {},
-        },
-        {
+        fetcherCalendarEventFactory.build({ uid: "1" }),
+        fetcherCalendarEventFactory.build({
           uid: "2",
-          title: "Cours",
-          allDay: false,
-          start: new Date("2021-08-30T08:00:00.000Z"),
-          end: new Date("2021-08-30T09:00:00.000Z"),
-          description: "",
-          location: "Paris",
-          type: EventType.CLASS,
-          teachers: [],
-          tags: [],
-          fields: {
-            canceled: true,
-          },
-        },
+          fields: { canceled: true },
+        }),
       ])
 
-      const url = "https://google.com/search?export=json&format=1"
-      const school = "rouen"
+      const events = await fetchService.fetchEvents(
+        { url: "https://google.com/search" },
+        "rouen",
+      )
 
-      const events = await fetchService.fetchEvents({ url }, school)
+      expect(events.map(({ uid, fields }) => [uid, fields.canceled])).toEqual([
+        ["1", undefined],
+        ["2", true],
+      ])
+    })
 
-      expect(events.length).toBe(1)
-      expect(events[0].uid).toBe("1")
+    describe("choice of the school", () => {
+      const service = new FetchService([
+        new SchoolStrategy({
+          school: "rouen",
+          match: ["univ-rouen.fr"],
+          reader: () => ({ title: "Read as Rouen" }),
+        }),
+        new SchoolStrategy({
+          school: "paris",
+          match: ["univ-paris.fr"],
+          reader: () => ({ title: "Read as Paris" }),
+        }),
+      ])
+      const titleOf = async (url: string, school: string | null) => {
+        icalFetcher.fetch.mockResolvedValueOnce([
+          fetcherCalendarEventFactory.build({ title: "As written" }),
+        ])
+        const [event] = await service.fetchEvents({ url }, school)
+        return event.title
+      }
+
+      it("trusts the address more than the school the student chose", async () => {
+        const url = "https://ade.univ-rouen.fr/x.ics"
+
+        expect(await titleOf(url, "paris")).toBe("Read as Rouen")
+        expect(await titleOf(url, null)).toBe("Read as Rouen")
+      })
+
+      it("does not read a personal calendar with the rules of a school", async () => {
+        expect(await titleOf("https://calendar.example/x.ics", "paris")).toBe(
+          "As written",
+        )
+      })
     })
 
     it("should use the correct strategy", async () => {
@@ -441,7 +456,7 @@ describe("FetchService", () => {
     it.each([
       ["https://planning.univ-rennes1.fr/a.ics", "univrennes1"],
       ["https://planning.univ-rennes.fr/a.ics", "univrennes1"],
-      ["https://tempo.univ-rennes2.fr/a.ics", null],
+      ["https://tempo.univ-rennes2.fr/a.ics", "univrennes2"],
       ["https://plannings.u-bourgogne.fr/a.ics", "univbourgogne"],
       ["https://plannings.ube.fr/a.ics", "univbourgogne"],
       ["https://gestion-edt.ube.fr/a.ics", "univbourgogne"],
@@ -538,6 +553,22 @@ describe("FetchService", () => {
 
         expect(parsedUrl.searchParams.get("firstDate")).toBe("2019-08-26")
         expect(parsedUrl.searchParams.get("lastDate")).toBe("2040-08-14")
+      })
+
+      it("repairs the half pair of Grenoble like Savoie's, under its own school", async () => {
+        const url =
+          "https://ade-uga-ro-vs.grenet.fr/jsp/custom/modules/plannings/direct_cal.jsp?resources=5934&projectId=1&calType=ical&lastDate=2040-08-14"
+        const debug: Record<string, unknown> = {}
+        icalFetcher.fetch.mockResolvedValueOnce([
+          fetcherCalendarEventFactory.build(),
+        ])
+
+        await service.fetchEvents({ url }, null, debug)
+
+        expect(debug.strategy).toBe("univgrenoble")
+        expect(debug.transformedUrl).toContain(
+          "&firstDate=2019-08-26&lastDate=2040-08-14",
+        )
       })
 
       it("normalizes Lyon 1 dates while retaining its exported project", async () => {

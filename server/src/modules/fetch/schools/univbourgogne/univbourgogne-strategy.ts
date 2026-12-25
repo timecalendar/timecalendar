@@ -1,3 +1,4 @@
+import { univbourgogneReader } from "modules/fetch/schools/univbourgogne/univbourgogne-reader"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import webcalRenamer from "modules/fetch/renamers/webcal-renamer"
 import { matchHost } from "modules/fetch/strategies/match-host"
@@ -18,6 +19,7 @@ const univbourgogneStrategy = new SchoolStrategy({
   urlRenamers: [webcalRenamer],
   // Their server often answers a first request with a 408.
   fetcher: new IcalFetcher({ withRetries: true }),
+  reader: univbourgogneReader,
 })
 
 export default univbourgogneStrategy

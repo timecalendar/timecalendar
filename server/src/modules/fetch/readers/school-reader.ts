@@ -1,0 +1,241 @@
+import { Logger } from "@nestjs/common"
+import eventTags from "modules/fetch/data/tags"
+import {
+  EventTag,
+  EventType,
+  FetcherCalendarEvent,
+} from "modules/fetch/models/event.model"
+import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
+import {
+  fold,
+  isPrivateNote,
+  squeeze,
+  unique,
+  wordsOf,
+} from "modules/fetch/readers/text"
+
+/** What a label adds to a class, beside its type. */
+export type ReadingLabel =
+  | "CM-TD"
+  | "CM-TP"
+  | "TD-TP"
+  | "À distance"
+  | "En autonomie"
+  | "Soutenance"
+  | "Oral"
+  | "Rattrapage"
+  | "Tiers temps"
+
+/**
+ * What one school writes in one event, put in its place. A field left out keeps
+ * what the school wrote.
+ */
+export interface Reading {
+  /** The name of the class, without its type, group, room or teacher. */
+  title?: string
+  location?: string
+  teachers?: string[]
+  type?: EventType
+  labels?: ReadingLabel[]
+  groups?: string[]
+  canceled?: boolean
+  /** What is left of the description once the rest has been read. */
+  notes?: string[]
+}
+
+/**
+ * Reads the events of one school. One school, one set of rules: no rule for one
+ * faculty or one programme only, because a student of another one would get it
+ * too. When a line is doubtful, leave it in the notes: a missing teacher is
+ * better than a room shown as a teacher.
+ */
+export type SchoolReader = (event: FetcherCalendarEvent) => Reading
+
+const LABEL_ICONS: Partial<Record<ReadingLabel, string>> = {
+  "À distance": "link",
+  Soutenance: "file-signature",
+  Oral: "file-signature",
+  Rattrapage: "file-signature",
+  "Tiers temps": "clock",
+}
+
+const TYPE_TAGS: Partial<Record<EventType, EventTag>> = {
+  [EventType.CM]: eventTags.cm,
+  [EventType.TD]: eventTags.td,
+  [EventType.TP]: eventTags.tp,
+  [EventType.TP2]: eventTags.tp,
+  [EventType.PROJECT]: eventTags.project,
+  [EventType.EXAM]: eventTags.exam,
+}
+
+const labelTag = (name: ReadingLabel): EventTag => ({
+  name,
+  color: eventTags.cm.color,
+  icon: LABEL_ICONS[name] ?? "school",
+})
+
+const MAX_TEACHER_LENGTH = 60
+
+/** Whatever the rules of a school say, this is never a person. */
+const canBeTeacher = (name: string): boolean =>
+  name.length > 1 && name.length <= MAX_TEACHER_LENGTH && !/\d/.test(name)
+
+// Words that do not name a class by themselves.
+const EMPTY_WORDS = new Set(
+  "cours ctd cm td tp exam examen examens controle partiel temps tps session semestre groupe groupes gr salle pas le la les des du de un une et ou pour avec autre autres".split(
+    " ",
+  ),
+)
+
+/** "CM", "S10" or "Groupe 2" is what is left when the rules cut too much. */
+const namesSomething = (title: string): boolean =>
+  /^(?:\p{L}\.){2,}$/u.test(title) ||
+  wordsOf(title).some(
+    (word) => !EMPTY_WORDS.has(word) && !/^(?:s?\d+|[a-z])$/.test(word),
+  )
+
+/** What tells two exams of the same subject apart. */
+const EXAM_DETAIL =
+  /(?<!\p{L})(?:session \d|\d(?:[eè]re|[eè]me|nde|e) session|mi[- ]semestre|oral|[eé]crit|pratique|formative|(?:examen|partiel|ds|cc|test|[eé]preuve) blanc|final|rattrapage)(?!\p{L})|\(?\+? ?(?<![\d/])1\/3(?![\d/])[- ]?(?:de )?(?:temps|tps|tiers)?\)?/giu
+
+/** Details that a label already says. */
+const LABEL_DETAILS: Partial<Record<ReadingLabel, RegExp>> = {
+  Oral: /^oral$/i,
+  "Tiers temps": /1\/3/,
+  Rattrapage: /session 2|(?:2[eè]me|2nde|2e) session|rattrapage/i,
+}
+
+const lostExamDetails = (
+  title: string,
+  shown: string,
+  labels: ReadingLabel[],
+): string[] => {
+  const words = new Set(wordsOf(shown))
+  return unique(title.match(EXAM_DETAIL) ?? [])
+    .map((detail) => detail.replace(/[()+]/g, "").trim())
+    .filter((detail) => wordsOf(detail).some((word) => !words.has(word)))
+    .filter(
+      (detail) => !labels.some((label) => LABEL_DETAILS[label]?.test(detail)),
+    )
+}
+
+/** Keeps the first of the values that say the same thing. */
+const uniqueByWords = (values: string[]): string[] => {
+  const seen = new Set<string>()
+  return values.filter((value) => {
+    const key = wordsOf(value).join(" ") || value
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** "Algèbre CM" says nothing more under the class "Algèbre" with its CM tag. */
+const withoutType = (text: string, type: EventType): string =>
+  wordsOf(text)
+    .filter((word) => word !== fold(type))
+    .join(" ")
+
+const describe = (
+  groups: string[],
+  notes: string[],
+  shown: { title: string; location: string; teachers: string[] },
+  type: EventType,
+): string => {
+  const said = new Set(
+    [shown.title, shown.location, ...shown.teachers, ...groups].map((text) =>
+      withoutType(text, type),
+    ),
+  )
+  const titleWords = new Set([...wordsOf(shown.title), fold(type), "examen"])
+  const useful = uniqueByWords(notes).filter((note) => {
+    const words = withoutType(note, type)
+    return (
+      words !== "" &&
+      !/^\d{1,4}$/.test(note.trim()) &&
+      !said.has(words) &&
+      !wordsOf(note).every((word) => titleWords.has(word))
+    )
+  })
+  return [
+    ...(groups.length > 0
+      ? [`${groups.length > 1 ? "Groupes" : "Groupe"} : ${groups.join(", ")}`]
+      : []),
+    ...useful,
+  ].join("\n")
+}
+
+const logger = new Logger("SchoolReader")
+
+const readSafely = (
+  reader: SchoolReader,
+  event: FetcherCalendarEvent,
+): Reading => {
+  try {
+    return reader(event)
+  } catch (error) {
+    // One strange event must not take the whole timetable away.
+    logger.error("A school reader failed on an event", error)
+    return {}
+  }
+}
+
+/** Puts what a reader found in the event, the same way for every school. */
+export const readWith =
+  (reader: SchoolReader): EventTransformPipe =>
+  (event) => {
+    const reading = readSafely(reader, event)
+
+    const readTitle = squeeze(reading.title ?? "")
+    const title = namesSomething(readTitle) ? readTitle : event.title
+    const location =
+      reading.location === undefined
+        ? event.location
+        : squeeze(reading.location)
+    const isRenamed = title !== event.title || location !== event.location
+
+    const type = reading.type ?? event.type
+    const typeTag = TYPE_TAGS[type]
+    const labels = unique(reading.labels ?? []).map(labelTag)
+
+    const teachers = reading.teachers
+      ? unique(reading.teachers.map(squeeze)).filter(canBeTeacher)
+      : event.teachers
+
+    const titleWords = wordsOf(title).join(" ")
+    const groups = uniqueByWords(
+      (reading.groups ?? []).map(squeeze).filter(Boolean),
+    ).filter((group) => wordsOf(group).join(" ") !== titleWords)
+    const notes = reading.notes?.filter((note) => !isPrivateNote(note))
+    const examDetails =
+      type === EventType.EXAM && notes
+        ? lostExamDetails(
+            event.title,
+            [title, ...teachers, ...notes, ...groups].join(" "),
+            reading.labels ?? [],
+          )
+        : []
+
+    return {
+      ...event,
+      title,
+      location,
+      type,
+      teachers,
+      tags: [...event.tags, ...(typeTag ? [typeTag] : []), ...labels],
+      description: notes
+        ? describe(
+            groups,
+            [...examDetails, ...notes],
+            { title, location, teachers },
+            type,
+          )
+        : event.description,
+      fields: reading.canceled
+        ? { ...event.fields, canceled: true }
+        : event.fields,
+      ...(isRenamed
+        ? { source: { title: event.title, location: event.location } }
+        : {}),
+    }
+  }

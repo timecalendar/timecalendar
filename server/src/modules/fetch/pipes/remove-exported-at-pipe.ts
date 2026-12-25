@@ -3,16 +3,14 @@ import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
 
 const EXPORTED_LINE_PREFIXES = [
   "(Exported",
+  "(Updated",
   "(Modifié le",
   "Exporté via",
   "(Exporté le",
 ]
 
 const isExportedLine = (line: string): boolean =>
-  line.startsWith("(Exported") ||
-  line.startsWith("(Modifié le") ||
-  line.startsWith("Exporté via") ||
-  line.startsWith("(Exporté le")
+  EXPORTED_LINE_PREFIXES.some((prefix) => line.startsWith(prefix))
 
 const removeExportedAtPipe: EventTransformPipe = (
   event: FetcherCalendarEvent,

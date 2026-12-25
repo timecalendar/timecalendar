@@ -1,3 +1,4 @@
+import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import genericStrategy from "modules/fetch/strategies/generic-strategy"
 
 describe("genericStrategy", () => {
@@ -19,5 +20,31 @@ describe("genericStrategy", () => {
     expect(result.toString()).not.toContain("2000-01-01")
     expect(result.toString()).not.toContain("2038-01-01")
     jest.useRealTimers()
+  })
+  it("reads an unknown Hyperplanning server, and nothing else", () => {
+    const description = "Matière : Anglais\nEnseignant : Mme DUPONT Marie"
+    const [hyperplanning, other] = genericStrategy.transformEvents([
+      fetcherCalendarEventFactory.build({
+        uid: "Cours-12-3-GROUPE-Index-Education",
+        title: "Anglais - Mme DUPONT Marie",
+        description,
+      }),
+      fetcherCalendarEventFactory.build({
+        uid: "12@example.org",
+        title: "Anglais - Mme DUPONT Marie",
+        description,
+      }),
+    ])
+
+    expect(hyperplanning).toMatchObject({
+      title: "Anglais",
+      teachers: ["Mme DUPONT Marie"],
+      description: "",
+    })
+    expect(other).toMatchObject({
+      title: "Anglais - Mme DUPONT Marie",
+      teachers: [],
+      description,
+    })
   })
 })

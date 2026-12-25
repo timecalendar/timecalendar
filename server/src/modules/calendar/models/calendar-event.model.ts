@@ -1,4 +1,4 @@
-import { ApiProperty } from "@nestjs/swagger"
+import { ApiHideProperty, ApiProperty } from "@nestjs/swagger"
 import { Type } from "class-transformer"
 import {
   IsBoolean,
@@ -10,6 +10,7 @@ import {
 } from "class-validator"
 import {
   CalendarEventCustomFields,
+  EventSource,
   EventTag,
   EventType,
 } from "modules/fetch/models/event.model"
@@ -60,4 +61,9 @@ export class CalendarEvent {
   @Type(() => Date)
   @IsDate()
   exportedAt: Date
+
+  /** Only in the database: the public answers leave it out. */
+  @ApiHideProperty()
+  @IsOptional()
+  source?: EventSource
 }
