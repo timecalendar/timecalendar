@@ -297,18 +297,18 @@ describe("one sync", () => {
 
     // Another title stays in the account, and its page has not come: "Mine" is still
     // on the screen. What this device fills must not replace a title it never showed.
-    it.each<[string, Partial<QueueRow>, Omit<ChangeResult, "id">, number]>([
-      ["an edit", {}, { status: "older", version: 50 }, 44],
+    it.each<[string, Partial<QueueRow>, (id: string) => ChangeResult, number]>([
+      ["an edit", {}, (id) => ({ id, status: "older", version: 50 }), 44],
       [
         // It hid the other title, which came with the first page.
         "a field of a creation",
         { action: "create", at: null, fields: Object.keys(FIELDS) },
-        { status: "ok", version: 51, older: ["title"] },
+        (id) => ({ id, status: "ok", version: 51, older: ["title"] }),
         41,
       ],
     ])(
       "lets a repair lose between two pages, when %s was answered older",
-      async (_, sent, result, seen) => {
+      async (_, sent, toResult, seen) => {
         const waiting = row(sent)
         const other = row({ id: "other", record: "other" })
         const theirs = event({ title: "Theirs" })
@@ -329,7 +329,7 @@ describe("one sync", () => {
             ...cut,
           }),
           page({
-            results: [{ id: waiting.id, ...result } as ChangeResult],
+            results: [toResult(waiting.id)],
             records: [live(event({}, "other"), 43)],
             position: 44,
             ...cut,
@@ -338,7 +338,15 @@ describe("one sync", () => {
             const { records, memory } = await device.read()
             expect(records[0]?.fields.title).toBe("Mine")
             expect(memory).toMatchObject({ position: 44 })
-            await device.save([{ ...setTitle("Filled"), isRepair: true }])
+            await device.save([
+              {
+                do: "change",
+                kind: "personalEvent",
+                record: EVENT,
+                fields: { title: "Filled" },
+                isRepair: true,
+              },
+            ])
             return ok(page(last))
           },
           ({ changes }) =>
