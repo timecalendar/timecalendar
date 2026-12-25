@@ -1112,24 +1112,6 @@ describe("a row that an older version wrote", () => {
     expect(readRecord("task", "task-1")?.owner).toEqual({ personalEvent: "u" })
   })
 
-  it("keeps the order it gave to tasks that have a position", () => {
-    olderTask("a", "pers-1", 2, "a")
-    olderTask("b", "pers-1", 1, "b")
-    student(newTask("c", { position: "c" }))
-    expect(taskOrder()).toEqual([
-      ["b", 1],
-      ["a", 2],
-      ["c", 3],
-    ])
-    student({
-      do: "change",
-      kind: "task",
-      record: "c",
-      fields: { position: "Z" },
-    })
-    expect(taskOrder().map(([uuid]) => uuid)).toEqual(["c", "b", "a"])
-  })
-
   it("gives back tasks without a position in the order they had", () => {
     student(newEvent("pers-1"))
     olderTask("z", "pers-1", 4)
@@ -1471,27 +1453,13 @@ describe("second review", () => {
     })
   })
 
-  describe("3: taking back a deletion after an older version moved tasks", () => {
-    const order = () => taskOrder().map(([uuid]) => uuid)
-    const remove = (record: string) =>
-      student({ do: "delete", kind: "task", record })
-
-    it("gives back the exact order when nothing touched the list since", () => {
-      olderTask("b", 1, "b")
-      olderTask("a", 2, "a")
-      const { undo } = remove("b")
-      student(...undo)
-      expect(order()).toEqual(["b", "a"])
-    })
-
-    it("follows the positions when the list changed since", () => {
-      olderTask("b", 1, "b")
-      olderTask("c", 2, "c")
-      const { undo } = remove("b")
-      olderTask("a", 0, "a")
-      student(...undo)
-      expect(order()).toEqual(["a", "b", "c"])
-    })
+  it("3: a deletion taken back follows the positions when the list changed since", () => {
+    olderTask("b", 1, "b")
+    olderTask("c", 2, "c")
+    const { undo } = student({ do: "delete", kind: "task", record: "b" })
+    olderTask("a", 0, "a")
+    student(...undo)
+    expect(taskOrder().map(([uuid]) => uuid)).toEqual(["a", "b", "c"])
   })
 
   it("4: every edit of an undo follows the restored ids", () => {

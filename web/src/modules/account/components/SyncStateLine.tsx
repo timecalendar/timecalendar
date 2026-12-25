@@ -6,12 +6,13 @@ import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing, wouldLoseEdits } from "../business/accountState"
 import { momentOf } from "../business/moments"
 import { reloadPage } from "../business/reloadPage"
+import { readOffers, useClientList } from "../business/useClientList"
 
 export type SyncStateLineProps = {
   /** The two others have a panel of their own. */
   state: Exclude<SignedInState, { status: "sessionEnded" | "notStarted" }>
   onViewRefused: () => void
-  /** Asks first, when a reload would lose edits. */
+  /** Asks first, when a reload would lose edits or texts still offered. */
   onAskReload: () => void
 }
 
@@ -23,6 +24,8 @@ export function SyncStateLine({
 }: SyncStateLineProps) {
   const { t, i18n } = useTranslation("account")
   const isUnsaved = keepsNothing(state)
+  const offers = useClientList(readOffers)
+  const mustAsk = wouldLoseEdits(state) || (isUnsaved && offers.length > 0)
 
   switch (state.status) {
     case "upToDate": {
@@ -61,7 +64,7 @@ export function SyncStateLine({
                 : "state.updateRequired",
             )}
           </Typography>
-          <AppButton onClick={wouldLoseEdits(state) ? onAskReload : reloadPage}>
+          <AppButton onClick={mustAsk ? onAskReload : reloadPage}>
             {t("state.reload")}
           </AppButton>
         </Stack>

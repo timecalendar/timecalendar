@@ -178,7 +178,7 @@
     "id": "cookies",
     "title": "Cookies and external links",
     "body": "The app uses no cookies. It can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies.",
-    "bodyWithAccount": "The app uses no cookies. If you sign in on the website, a cookie keeps your session open, and the sign-in page uses the cookies it needs to work. None is used for advertising. The app and the website can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies."
+    "bodyWithAccount": "The app uses no cookies. If you sign in on the website, cookies keep your session open and tell the page which account is signed in, and the sign-in page uses the cookies it needs to work. None is used for advertising. The app and the website can open third-party websites, such as your school’s: we do not operate them, so please read their own privacy policies."
   },
   "children": {
     "id": "children",

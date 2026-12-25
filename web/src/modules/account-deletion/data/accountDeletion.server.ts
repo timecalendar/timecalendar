@@ -91,7 +91,7 @@ const RESULT_OF_ERROR: Partial<Record<ErrorCode, DeletionResult>> = {
   NOT_OFFERED: { status: "notOffered" },
   OTHER_PERSON: { status: "otherPerson" },
   OTHER_ACCOUNT: { status: "changed" },
-  ACCOUNT_NOT_STARTED: { status: "changed" },
+  ACCOUNT_NOT_STARTED: { status: "none" },
   // Deleted a moment ago, here or on another device.
   ACCOUNT_DELETED: { status: "deleted", apple: "failed" },
 }

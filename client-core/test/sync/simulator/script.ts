@@ -28,6 +28,8 @@ export type SignIn = {
 export type Under =
   /** Another tab: the session is now the one of this person. */
   | { a: "session"; account: number }
+  /** Several things, for a script written by hand. */
+  | { a: "all"; actions: readonly Action[] }
   | Extract<
       Action,
       {

@@ -124,8 +124,36 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 
 `src/modules/sync/` keeps the data of a signed-in student. No screen opens an
 account yet: without one, a page only looks for `tc_web_account_v1` in
-`localStorage` and loads nothing of this folder's store.
+`localStorage` and for a cookie, and loads nothing of this folder's store. With
+the switch off it reads the cookie only where the first one is there: a browser
+that keeps an account never shows it to somebody else, but opens no new one.
 
+- **A page shows one calendar in its whole life.** `openWorkspace` decides which
+  one, from two facts of this browser: the account kept here, and
+  `__Host-tc_person`, the cookie that says who is signed in. It needs no network.
+  `whatToShow` (`session/whatToShow.ts`) is this table:
+
+  | Kept here              | Nobody signed in   | Its student  | Somebody else              |
+  | ---------------------- | ------------------ | ------------ | -------------------------- |
+  | Nothing                | The local calendar | -            | Their account              |
+  | An account, joined     | That account       | That account | A question, to remove it   |
+  | An account, not joined | The local calendar | That account | Their account, no question |
+
+- After that, `check()` compares the same facts with the page: when it wakes or
+  gets the focus, when another tab changed the account of this browser, and when
+  our server refuses a request. An account that must no longer be shown is emptied
+  **for good**: `useAccountSession` says why (`left`), a button loads the page
+  again, and nothing that ends later brings anything back. A page never loads
+  itself. It never hides while it waits for the network.
+- The local calendar is never emptied. Once an account received it, the page is
+  outdated: it asks to be loaded again and refuses every edit.
+- `__Host-tc_person` (`src/lib/session/signedIn.ts`) is set and cleared in the same
+  answers as the session cookie, and gives no right. A page signs out by removing
+  it, also offline, right after the last write of the engine: our server ends a
+  session that arrives without it. It takes the two cookies away only in the answer
+  to a page that loads: any other answer can come after the next sign-in. A browser
+  can keep a cookie without a word, so a page reads it again, and its sign-out is
+  not finished before it is gone.
 - An account has a database of its own, with its items, what was not sent yet and
   the texts to offer back, or the same rows in memory when the student did not
   ask to stay signed in (`store/accountStore.ts`). The sync engine sees a
@@ -133,54 +161,48 @@ account yet: without one, a page only looks for `tc_web_account_v1` in
   `saveEdit`: each edit is saved with its rows of the queue, in one transaction.
 - In memory, nothing of the account is written in the browser, preferences
   included.
-- **A browser keeps one account at most.** `whatToShow`
-  (`session/whatToShow.ts`) alone decides what a page shows, from the account
-  kept here and who is signed in on our server:
-
-  | Kept here              | Nobody signed in, or no answer | Its student | Somebody else              |
-  | ---------------------- | ------------------------------ | ----------- | -------------------------- |
-  | Nothing                | The local calendar             | -           | Their account              |
-  | An account, joined     | That account                   | That one    | A question, to remove it   |
-  | An account, not joined | The local calendar (\*)        | That one    | Their account, no question |
-
-  (\*) The account without an answer, for example offline. A page that comes back
-  from the sign-in (`?signedIn`) shows nothing until our server answers once.
-
-- Which account is kept is a row in the `meta` table of the browser's own database
-  (`givenToAccount`), and nowhere else. `tc_web_account_v1` only says to look, and
-  its value means nothing. A database that cannot be read is an error, never "no
-  account".
+- **A browser keeps one account at most.** Which one is a row in the `meta` table
+  of the browser's own database (`givenToAccount`), and nowhere else.
+  `tc_web_account_v1` only says to look, and its value means nothing. A database
+  that cannot be read is an error, never "no account".
 - What the browser held before the account stays in its own database, closed: no
   page writes there, and the account starts with a copy, to read only until the
   student says whether to add it. A sign-out, a
   cancelled sign-in or an account never joined opens it again as it was. What was
-  added to the account is erased with it, and everything after 30 days.
-- `followSession({ read, end })` is how the website says who is signed in. When
-  the kept account is of somebody else, `useAccountSession` has a `question`:
-  `cancel` ends the new session, `remove(confirmed)` removes the kept account.
-  Nothing about the question is stored, so each page asks for itself.
-- **An edit belongs to the calendar on screen when its form opened.** A form takes
-  its actions from `useFormActions()`, or `tieActions()` when it opens from an
-  event. Once the page shows another calendar they refuse (`outdated`), the form
-  stays open with its text, and nothing is replayed elsewhere.
-- One session has one `id`. What was started for another id does nothing, however
-  late it ends. A removal checks the confirmed revision in the transaction that
-  ends the account, and asks again when it changed.
+  added to the account is erased with it. Everything else is erased 30 days after
+  the student answered: the age is looked at when it would be put back.
+- When the kept account is of somebody else, `useAccountSession` has a `question`:
+  `cancel` signs out again, `remove(confirmed)` removes the kept account. Then the
+  page is loaded again. Nothing about the question is stored. Once somebody else
+  signs in or the kept account is another one, `check` takes it off the screen, and
+  an old `cancel` signs nobody out.
+- **A sign-out erases what the student agreed to, and nothing else.** `readRest`
+  gives the account kept for them with its revision, or its absence, and
+  `endRest` writes it down in the page once they agree. The transaction that ends
+  the account checks this revision, and the page asks again when it changed. What
+  could not be read is never zero: with edits that no question told of, the account
+  stays. Tried again, a removal goes on with the same account, and never touches
+  that of a later sign-in.
+- When our server says that the account was deleted, nobody is asked. The
+  transaction that ends it counts its edits, and the page gives this number, also
+  after another try. An answer about an older sign-in ends nothing.
 - How an account ends is written in its own database, in the transaction that
   erases it: no edit is accepted after that. A page that closes in the middle
   leaves a sign-out that the next one finishes, before it shows anything.
 - Without Web Locks no account can be opened (`canOpenAccount`). Opening and ending
   an account wait for no lock. A page whose account is in memory holds a lock of
-  its own (`session/memoryPages.ts`): another page ends it by taking that lock.
-  Only the lock of `createSender` is taken from a page that sleeps.
-- A page that keeps nothing moves to the account that another page of the same
-  student keeps, once all its own edits are sent.
+  its own (`session/memoryPages.ts`): another page takes that lock to make it look
+  again who is signed in, and a page that is still right takes a new one. It stays
+  in memory when another page of the same student keeps the account, and is over
+  after 12 hours by its own clock.
 - `createSender` lets one tab at a time talk to the server. The others show what
   it saves.
 - `store/workspaceRecords.ts` has the names and values that differ between a row
   of the screens and an item of the account. A field that no screen knows goes
   through unchanged. The account only knows a cleared field: an undo that takes a
   field away sends it as cleared.
+- In an account, the name of a calendar is the student's own and stays in the
+  account: neither adding nor renaming sends it to the calendar that others share.
 - A calendar that is added again in the place of a missing one is sent as a
   creation once more, the only change that carries a link. In an account it has
   no undo: the old calendar no longer exists. When the account puts another
@@ -207,24 +229,20 @@ of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
 - The calendar mentions the account in a few places only, listed in
   `places.test.tsx`. They take the components from `useAccountScreens()`, which is
   `null` without an account, and never import `screens.ts`.
-- When the account leaves this browser (sign-out here or in another tab, somebody
+- When the account leaves this page (sign-out here or in another tab, somebody
   else's session, deletion), `AccountProvider` renders `AccountGone` in place of
-  the calendar, so nothing of it stays mounted, until `session.left.close()`.
-  Closing can leave the page empty, while some data is not removed or our server
-  does not answer: `left` stays, and the page says why, with a button to try again.
+  the calendar, so nothing of it stays mounted. `left` says why, how many edits
+  were lost and whether something is still to remove, with a button to try again.
 - One browser keeps one account. While `session.question` is set, because somebody
   else has just signed in, `KeptAccountPage` takes the place of the calendar. It
   must show nothing of the first person, not even the name of a calendar.
-- Everything of a visit belongs to one `session.id`. Another id comes with another
-  `Account`, and may come with no empty page before it. Code that waited asks
-  `useAccount().isCurrent()` before it ends a session or shows an answer.
-- One place clears what a person leaves on the page: `business/useVisits.ts`. When
-  that person leaves or changes, the visit is over: the screens start again with a
-  new `key`, and the messages and the answers of our server go. Code that ends
-  later asks `usePageVisit().isOver`. Show a message with `useToast()`, never with
-  `sonner`: it says nothing once the visit is over. A test checks it.
-- Whatever loses edits that are not in the account (signing out, a reload in a
-  temporary session) shows them first, with `LossWarning`.
+- One place clears what a person leaves on the page: `business/useVisit.ts`. When
+  `left` or `question` appears, the messages and the answers of our server go. Code
+  that ends later asks `usePageVisit().isOver`. Show a message with `useToast()`,
+  never with `sonner`: it says nothing once the visit is over. A test checks it.
+- Whatever loses edits that are not in the account, or texts thrown away by a
+  deletion that are still offered (signing out, a reload in a temporary session),
+  shows them first, with `LossWarning`. `KeptAccountPage` only says how many.
 - Stories and tests use the stand-in client of `@timecalendar/client-core` through
   `testing/`. Nothing else may import it: a test checks it.
 
@@ -271,7 +289,10 @@ website has no sign-in and `/account-deletion` only says where to write.
 ## Signing in
 
 `src/lib/session/` keeps a sign-in on our web server. The browser only holds a
-random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis.
+random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis. A
+second cookie, `__Host-tc_person`, tells the page who is signed in
+([With an account](#with-an-account)). Set and clear both together
+(`sessionCookies`, `expiredSessionCookies`), and never log the second one.
 Nothing links to it yet: only `/account-deletion` uses it, and no page or menu
 mentions an account.
 

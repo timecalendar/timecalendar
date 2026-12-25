@@ -6,7 +6,13 @@ import { DATABASE_NAME } from "../../calendar/store/localDatabase"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { readBrowserStorage } from "../testing/browserStorage"
 import { installBrowserLocks } from "../testing/browserLocks"
-import { emptyBrowser, openTab, server, type Tab } from "../testing/tabs"
+import {
+  emptyBrowser,
+  openTab,
+  removeCookie,
+  server,
+  type Tab,
+} from "../testing/tabs"
 import { ACCOUNT_STORAGE_KEY } from "./accountMarker"
 
 // One page of a browser, where one student signs in and out.
@@ -23,6 +29,8 @@ const blockStorage = (...names: ("getItem" | "removeItem" | "setItem")[]) =>
       throw new DOMException("blocked", "SecurityError")
     }),
   )
+const readStored = async () =>
+  (await readBrowserStorage()).replace(document.cookie, "")
 /** What the browser's own database holds, but for the row of the account. */
 const readBefore = async () => {
   const { databases: all } = JSON.parse(await readBrowserStorage()) as {
@@ -35,6 +43,7 @@ const readBefore = async () => {
   )
 }
 const LATE = 31 * 86_400_000
+const NOTHING = { account: null, isSignedIn: false, question: null, left: null }
 
 installBrowserLocks()
 beforeEach(async () => {
@@ -93,16 +102,19 @@ describe("signed in with the box ticked", () => {
         return []
       },
     ],
-  ])("changes nothing when there is %s", async (_, refuse) => {
-    const before = await readBrowserStorage()
+  ])("changes nothing stored when there is %s", async (_, refuse) => {
+    const before = await readStored()
     const spies = refuse()
-    await expect(tab.signIn("A")).rejects.toThrow(/blocked|Not opened/)
+    await tab.signIn("A")
     spies.forEach((spy) => spy.mockRestore())
-    expect(tab.calendars()).toEqual(["L3"])
-    expect(tab.state()).toEqual({ account: null, question: null, left: null })
-    await vi.waitFor(async () =>
-      expect(await readBrowserStorage()).toBe(before),
-    )
+    tab.onStep(null)
+    // The account is there all the same, in memory.
+    expect([tab.student(), storage().keeps]).toEqual(["A", "blocked"])
+    expect(tab.calendars()).toEqual([])
+    await vi.waitFor(async () => expect(await readStored()).toBe(before))
+    await tab.signOut()
+    await tab.press()
+    expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
     expect(await saveNote("After")).not.toBeNull()
   })
 
@@ -120,26 +132,11 @@ describe("signed in with the box ticked", () => {
       ["Of the account"],
     ])
     await tab.reload()
-    expect(tab.account()?.person).toBe("A")
-  })
-
-  it("shows nothing until our server says who came back", async () => {
-    await tab.close()
-    server.session = { status: "signedIn", person: "A", keep: true }
-    tab = await openTab({ isBack: true })
-    expect(workspace()).toMatchObject({ status: "loading", calendars: [] })
-    expect(await saveNote("Too early")).toBeNull()
-    await tab.follow()
-    expect(tab.account()?.person).toBe("A")
-    expect(await tab.notes()).toEqual(["PC"])
+    expect(tab.student()).toBe("A")
   })
 })
 
 describe("the account of the same student", () => {
-  const signOutElsewhere = () => {
-    server.session = { status: "none" }
-  }
-
   it.each([true, false])(
     "is found again with its edits, box ticked: %s",
     async (keep) => {
@@ -147,12 +144,14 @@ describe("the account of the same student", () => {
       await tab.join()
       await saveNote("Not sent")
       const { id } = tab.account()!
-      signOutElsewhere()
+      removeCookie()
       await tab.reload()
+      expect(tab.state().isSignedIn).toBe(false)
       expect(await tab.notes()).toEqual(["Not sent"])
 
       await tab.signIn("A", keep)
-      expect(tab.account()).toMatchObject({ id, person: "A" })
+      expect(tab.account()).toMatchObject({ id })
+      expect(tab.state().isSignedIn).toBe(true)
       expect(await tab.notes()).toEqual(["Not sent"])
       expect((await storage().read([])).queue).toHaveLength(1)
     },
@@ -162,7 +161,7 @@ describe("the account of the same student", () => {
     await tab.signIn("A")
     await tab.join()
     await saveNote("Offline")
-    server.session = { status: "unknown" }
+    server.isOnline = false
     await tab.reload()
     expect(await tab.notes()).toEqual(["Offline"])
     expect(await saveNote("Again")).not.toBeNull()
@@ -170,9 +169,9 @@ describe("the account of the same student", () => {
 
   it("leaves without a question when it was never joined", async () => {
     await tab.signIn("A")
-    signOutElsewhere()
+    removeCookie()
     await tab.reload()
-    expect(tab.state()).toEqual({ account: null, question: null, left: null })
+    expect(tab.state()).toEqual(NOTHING)
     expect(await saveNote("After")).not.toBeNull()
     await vi.waitFor(async () =>
       expect(await databases()).toEqual([DATABASE_NAME]),
@@ -308,8 +307,7 @@ describe("signing out with the box ticked", () => {
     const { id } = tab.account()!
     await tab.signOut()
     expect(tab.state()).toEqual({
-      account: null,
-      question: null,
+      ...NOTHING,
       left: { because: "signedOut", lost: 0, isCleaned: true },
     })
     expect(tab.calendars()).toEqual([])
@@ -320,7 +318,7 @@ describe("signing out with the box ticked", () => {
       expect(localStorage.getItem(ACCOUNT_STORAGE_KEY)).toBeNull(),
     )
     expect(await databases()).toEqual([DATABASE_NAME])
-    await tab.closeLeft()
+    await tab.press()
     expect(tab.state().left).toBeNull()
     expect(tab.calendars()).toEqual([])
     await tab.addCalendar("two", "M1")
@@ -334,11 +332,13 @@ describe("signing out with the box ticked", () => {
     "gives back exactly what was there when it was not joined, our server answers: %s",
     async (isOnline) => {
       const before = await readBefore()
-      if (!isOnline) server.session = { status: "unknown" }
+      server.isOnline = isOnline
       await tab.signOut()
+      expect(tab.state().left).toMatchObject({ isCleaned: isOnline })
+      server.isOnline = true
       expect(await readBefore()).toEqual(before)
       expect(localStorage.getItem(LEGACY_STORAGE_KEY)).toBe("{}")
-      await tab.closeLeft()
+      await tab.press()
       expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
       expect(workspace().eventCache.one?.events).toHaveLength(1)
       expect(await saveNote("After")).not.toBeNull()
@@ -350,7 +350,7 @@ describe("signing out with the box ticked", () => {
     expect(await tab.notes()).toEqual([])
     await saveNote("Of the account")
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
     expect(await readBrowserStorage()).not.toContain("Of the account")
   })
@@ -360,8 +360,8 @@ describe("signing out with the box ticked", () => {
     await saveNote("Of the account")
     await tab.apply({ do: "putBack" })
     expect(await saveNote("Late")).toBeNull()
-    await tab.account()?.leave()
-    await tab.closeLeft()
+    await tab.account()?.leave(() => Promise.resolve())
+    await tab.press()
     expect(await tab.notes()).toEqual(["PC"])
   })
 
@@ -370,10 +370,11 @@ describe("signing out with the box ticked", () => {
     const edit = await saveNote("TP")
     await tab.signOut()
     await tab.addCalendar("late", "Late")
-    await tab.closeLeft()
     await edit!.undo()
     expect(tab.calendars()).toEqual([])
-    expect(workspace().failure).toEqual({ reason: "outdated" })
+    await tab.press()
+    await edit!.undo()
+    expect(tab.calendars()).toEqual([])
     expect(await readBrowserStorage()).not.toMatch(/Late|PC|TP/)
   })
 
@@ -409,7 +410,7 @@ describe("a sign-out that cannot erase", () => {
     const left = { because: "signedOut", lost: 0, isCleaned: false }
     expect(tab.state()).toMatchObject({ account: null, left })
     expect(await tab.notes()).toEqual([])
-    await tab.closeLeft()
+    await tab.press()
     expect(tab.state().left).toEqual(left)
 
     vi.restoreAllMocks()
@@ -417,7 +418,7 @@ describe("a sign-out that cannot erase", () => {
     await tab.cleanLeft()
     expect(tab.state().left).toEqual({ ...left, isCleaned: true })
     expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
-    await tab.closeLeft()
+    await tab.press()
     expect(tab.state().left).toBeNull()
   })
 
@@ -441,7 +442,7 @@ describe("a sign-out that cannot erase", () => {
 
 describe("signed in with the box unticked", () => {
   it("leaves the storage of the browser as it was", async () => {
-    const before = await readBrowserStorage()
+    const before = await readStored()
     await tab.signIn("A", false)
     expect(tab.calendars()).toEqual([])
     expect(storage().keeps).toBe("nothing")
@@ -451,12 +452,12 @@ describe("signed in with the box unticked", () => {
     tab.actions().setPreferences({ sidebarOpen: false })
     expect(tab.calendars()).toEqual(["M2"])
     expect((await storage().read([])).queue).not.toEqual([])
-    expect(await readBrowserStorage()).toBe(before)
+    expect(await readStored()).toBe(before)
     await tab.signOut()
     expect(tab.calendars()).toEqual([])
-    await tab.closeLeft()
+    await tab.press()
     expect([tab.calendars(), await tab.notes()]).toEqual([["L3"], ["PC"]])
-    expect(await readBrowserStorage()).toBe(before)
+    expect(await readStored()).toBe(before)
   })
 })
 
@@ -476,7 +477,7 @@ describe("what this browser held before the account", () => {
   it("is not imported once more after a sign-in that is cancelled", async () => {
     await tab.signIn("A")
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     expect(await tab.notes()).toEqual(["Newer"])
   })
 
@@ -502,7 +503,7 @@ describe("what this browser held before the account", () => {
     await tab.signIn("A")
     await isWhole()
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     await isWhole()
   })
 
@@ -515,7 +516,7 @@ describe("what this browser held before the account", () => {
     expect(await tab.notes()).toEqual(["Newer"])
     await tab.join()
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     expect(await readBrowserStorage()).not.toMatch(/Of A|Newer|Old/)
   })
 
@@ -539,7 +540,7 @@ describe("what this browser held before the account", () => {
     expect(storage().keeps).toBe("blocked")
     expect(await tab.notes()).toEqual(["Old"])
     await tab.signOut()
-    await tab.closeLeft()
+    await tab.press()
     expect(await tab.notes()).toEqual(["Old"])
     open.mockRestore()
   })

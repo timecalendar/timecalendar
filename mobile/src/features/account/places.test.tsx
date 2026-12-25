@@ -17,9 +17,11 @@ const PLACES = [
   "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
-  // Removing or renaming a calendar of an account sends nothing. Without an account the
-  // requests and the names are as before: `requests.test.tsx`.
+  // Removing or renaming a calendar of an account sends nothing, and importing one does
+  // not send the name. Without an account the requests and the names are as before:
+  // `requests.test.tsx` and `import-name.test.tsx`.
   "features/calendar-sources/data/user-calendars/actions.ts",
+  "features/calendar-sources/data/user-calendars/add-calendar.ts",
   "features/calendar-sources/data/user-calendars/rename.ts",
   // The question before it is deleted. Without an account it does not speak of one:
   // tested beside the screen.
@@ -28,7 +30,9 @@ const PLACES = [
   "features/developer/ui/gallery-entries.ts",
   // On the item itself: too long for the account.
   "features/event-checklists/ui/event-checklist.tsx",
-  // Sync is paused, or a deletion threw away a text.
+  // Sync is paused, or a deletion threw away a text. The second also without an account,
+  // on a phone that kept the data of one: tested in `offers-kept.test.tsx`, with a phone
+  // that never had any.
   "features/home/ui/home-screen.tsx",
   "features/personal-events/ui/personal-event-editor.tsx",
   // The line of the first launch and the row of Settings, tested beside each screen.
@@ -49,6 +53,8 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
   router: { canDismiss: () => false, push: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
+  useNavigation: jest.requireActual("@/test-support/sheet-navigation")
+    .mockUseNavigation,
 }))
 
 const SRC = path.join(__dirname, "../..")

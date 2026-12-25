@@ -2,6 +2,7 @@ import {
   getNotInAccount,
   type QueueEdit,
   type Snapshot,
+  type SyncOperation,
   type SyncStorage,
 } from "@timecalendar/client-core/sync"
 import {
@@ -19,6 +20,7 @@ import {
   clearTables,
   endingOf,
   followStatus,
+  isWholeErase,
   moveTimetables,
   openAccountDraft,
   openOperations,
@@ -60,10 +62,20 @@ export type AccountState = {
   /** `gone` when its rows were erased, or never came. */
   status: AccountStatus | "gone"
   revision: Snapshot["revision"]
-  /** How many items are not in the account. */
+  /**
+   * How many items are not in the account, with the texts that are still offered:
+   * an item in two lists counts once, as in `SignOutList`.
+   */
   unsent: number
-  /** Since when a copy of the calendar of before is set aside in the account. */
+  /** Since when the calendar of before is out of the account, or copied in it. */
   setAsideAt: string | null
+}
+
+/** How an account ended here. */
+export type Ended = {
+  ending: Ending
+  /** As in `AccountState`, in the transaction that ended it. */
+  unsent: number
 }
 
 export type AccountStore = {
@@ -74,10 +86,14 @@ export type AccountStore = {
   readState: () => Promise<AccountState>
   /**
    * Ends the account here: from this transaction on, no page edits it. Resolves
-   * to what becomes of the calendar of before, or to null, with nothing changed,
-   * when an edit came after `revision`. An account that ended stays as it did.
+   * to how it did, or to null, with nothing changed, when an edit came after
+   * `revision` or when `isRight` says no by then. An account that ended stays as
+   * it did.
    */
-  end: (revision?: Snapshot["revision"]) => Promise<Ending | null>
+  end: (
+    revision?: Snapshot["revision"],
+    isRight?: () => boolean,
+  ) => Promise<Ended | null>
   /** Empties every table. Nothing can be written after it, from any page. */
   clear: () => Promise<void>
   /** This page is done with it: what it still has under way finds nothing. */
@@ -89,11 +105,11 @@ export type AccountStoreOptions = {
   queueEdit: QueueEdit
   now?: () => string
   newId?: () => string
-  /** Another page ended the account, and this one did not hear of it. */
+  /** The account is over, whoever ended it. */
   onGone?: () => void
 }
 
-/** What `read` says once the account is gone: no write can be based on it. */
+/** What `read` says once the account is over: no write can be based on it. */
 const GONE: Snapshot = {
   revision: "gone",
   memory: null,
@@ -105,13 +121,30 @@ const GONE: Snapshot = {
 }
 
 type Draft = [draft: AccountDraft, save: () => Promise<void>]
-/** Runs `work` while the account is there; `ifGone` takes its place otherwise. */
+/**
+ * Runs `work` while the account is there; `ifGone` takes its place otherwise.
+ * With `readsEnded` it also runs on an account that ended and is not gone yet.
+ */
 type Transaction = <R>(
   work: (...draft: Draft) => Promise<R>,
   ifGone: () => R,
+  options?: { readsEnded: boolean },
 ) => Promise<R>
 
 const statusOf = (draft: AccountDraft) => stateOf(draft, "status") ?? "gone"
+/** Whether the account is still there, to read and to edit. */
+export const isThere = (
+  status: AccountState["status"],
+): status is "open" | "joining" => status === "open" || status === "joining"
+
+/** How many items are not in the account, each one once. */
+async function countUnsent(draft: AccountDraft) {
+  await draft.load("queue")
+  await draft.load("offers")
+  const { waiting, refused } = getNotInAccount(queueOf(draft))
+  const offered = draft.rowsOf("offers").map(({ offer }) => offer)
+  return new Set([...waiting, ...refused, ...offered].map(recordKey)).size
+}
 
 function openStorage(
   transaction: Transaction,
@@ -138,7 +171,15 @@ function openStorage(
         await save()
         return "applied"
       },
-      () => "stale",
+      () => {
+        // The engine reads again, and finds that the account is over. What it
+        // still insists on is refused, but for the end that is already there.
+        if (revision !== GONE.revision) return "stale"
+        const isEnd = ({ do: name }: SyncOperation) => name === "erase"
+        if (operations.some(isWholeErase) || operations.every(isEnd))
+          return "applied"
+        throw new ClosedCalendarError()
+      },
     )
 
   return {
@@ -158,10 +199,14 @@ function openStorage(
               : records.flatMap(
                   (ref) => draft.rowOf(tableOf(ref.kind), recordKey(ref)) ?? [],
                 )
+          const isOver = !isThere(statusOf(draft))
           return {
-            revision: stateOf(draft, "revision")!,
+            revision: isOver ? GONE.revision : stateOf(draft, "revision")!,
             memory: stateOf(draft, "memory"),
-            queue: queueOf(draft).map(({ order: _, ...row }) => row),
+            // Nothing is sent for an account that ended here.
+            queue: isOver
+              ? []
+              : queueOf(draft).map(({ order: _, ...row }) => row),
             // The account has no such item: only its own row asks for one.
             records: found
               .filter((row) => records !== "all" || !isOfThisBrowser(row))
@@ -172,6 +217,7 @@ function openStorage(
           }
         },
         () => GONE,
+        { readsEnded: true },
       ),
     readDownload: () =>
       transaction(
@@ -209,38 +255,38 @@ export function createAccountStore(
       await draft.load("state")
       return work(draft, () => tables.save(draft.writes))
     })
-  /** The engine still reads what it ended itself, never what another one did. */
-  const whileThere =
-    (isThere: (status: AccountState["status"]) => boolean): Transaction =>
-    async (work, ifGone) => {
-      if (isClosed) return ifGone()
-      const result = await withState(async (draft, save) =>
-        isThere(statusOf(draft)) ? { value: await work(draft, save) } : null,
-      ).catch((error: unknown) => {
-        // Closed in the middle: nothing of it was saved.
-        if (isClosed) return null
-        throw error
-      })
-      // A database that closes still saves what is under way. In memory, it went
-      // with the page.
-      if (result && (keeps === "device" || !isClosed)) return result.value
-      onGone()
-      return ifGone()
-    }
-  const forEngine = whileThere((status) => status !== "gone")
-  const forScreens = whileThere(
-    (status) => status === "open" || status === "joining",
-  )
+  const whileThere: Transaction = async (
+    work,
+    ifGone,
+    { readsEnded } = { readsEnded: false },
+  ) => {
+    if (isClosed) return ifGone()
+    const result = await withState(async (draft, save) => {
+      const status = statusOf(draft)
+      const isOver = !isThere(status)
+      if (status === "gone" || (isOver && !readsEnded)) return null
+      return { value: await work(draft, save), isOver }
+    }).catch((error: unknown) => {
+      // Closed in the middle: nothing of it was saved.
+      if (isClosed) return null
+      throw error
+    })
+    // A database that closes still saves what is under way. In memory, it went
+    // with the page.
+    const isLost = !result || (keeps !== "device" && isClosed)
+    if (isLost || result.isOver) onGone()
+    return isLost ? ifGone() : result.value
+  }
   const close = () => {
     isClosed = true
     rows.close()
   }
 
   return {
-    storage: openStorage(forEngine, keeps, context),
+    storage: openStorage(whileThere, keeps, context),
     workspace: {
       transaction: (work) =>
-        forScreens(
+        whileThere(
           (draft, save) =>
             work({
               all: (table) => readWorkspace(draft, table),
@@ -278,26 +324,29 @@ export function createAccountStore(
       })
     },
     readState: () =>
-      withState(async (draft) => {
-        await draft.load("queue")
-        return {
-          status: statusOf(draft),
-          revision: stateOf(draft, "revision") ?? GONE.revision,
-          unsent: getNotInAccount(queueOf(draft)).count,
-          setAsideAt: stateOf(draft, "setAside")?.savedAt ?? null,
-        }
-      }),
-    end: (revision) =>
+      withState(async (draft) => ({
+        status: statusOf(draft),
+        revision: stateOf(draft, "revision") ?? GONE.revision,
+        unsent: await countUnsent(draft),
+        setAsideAt:
+          stateOf(draft, "notAdded") ??
+          stateOf(draft, "setAside")?.savedAt ??
+          null,
+      })),
+    end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)
-        if (status === "erase" || status === "putBack") return status
-        if (status === "gone") return "putBack"
-        if (revision !== undefined && revision !== stateOf(draft, "revision"))
-          return null
+        const unsent = await countUnsent(draft)
+        if (status === "gone") return { ending: "putBack", unsent }
+        if (!isThere(status)) return { ending: status, unsent }
+        const isChanged =
+          revision !== undefined && revision !== stateOf(draft, "revision")
+        if (isChanged || !isRight()) return null
         const ending = endingOf(draft)
         setState(draft, "status", ending)
+        bumpRevision(draft)
         await save()
-        return ending
+        return { ending, unsent }
       }),
     clear: () =>
       withState(async (draft, save) => {

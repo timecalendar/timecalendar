@@ -1,4 +1,12 @@
-import { changedEventFields } from "@timecalendar/client-core/events"
+import {
+  changedEventFields,
+  DEFAULT_EVENT_START_HOUR,
+  type EventFormErrors,
+  type EventFormValues,
+  isEventFormDirty,
+  validateEventForm,
+  withStart,
+} from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -15,17 +23,11 @@ import {
 import type { PersonalEvent } from "@/features/personal-events/data"
 import {
   buildEventFromForm,
-  type EventFormErrors,
-  type EventFormValues,
   initialEventFormValues,
-  isEventFormDirty,
-  roundUpToHalfHour,
+  nextHalfHour,
   useSaveEvent,
-  validateEventForm,
-  withStart,
 } from "@/features/personal-events/form"
 
-import { DEFAULT_SWATCH } from "./color-swatch-presets"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
@@ -34,7 +36,6 @@ import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-confirmation"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const PREFILL_START_HOUR = 9
 
 export type PersonalEventFormPrefill = {
   readonly title?: string | undefined
@@ -57,10 +58,10 @@ function resolvePrefillStart(
     return undefined
   }
   if (dayKey(now, zone) === prefillDay) {
-    const nextHalfHour = roundUpToHalfHour(now, zone)
-    if (dayKey(nextHalfHour, zone) === prefillDay) return nextHalfHour
+    const start = nextHalfHour(now, zone)
+    if (dayKey(start, zone) === prefillDay) return start
   }
-  return atHourInZone(dayStart, PREFILL_START_HOUR, zone)
+  return atHourInZone(dayStart, DEFAULT_EVENT_START_HOUR, zone)
 }
 
 type PersonalEventEditorProps = {
@@ -95,7 +96,6 @@ export function PersonalEventEditor({
     const base = initialEventFormValues(existing, {
       now: currentNow,
       zone: displayZone,
-      color: DEFAULT_SWATCH,
     })
     if (existing !== undefined || prefill === undefined) return base
     const prefillStart = resolvePrefillStart(
@@ -133,9 +133,9 @@ export function PersonalEventEditor({
 
   async function onSave() {
     if (busy || saveInFlight.current) return
-    const validation = validateEventForm(values)
-    setErrors(validation.errors)
-    if (!validation.valid) {
+    const found = validateEventForm(values)
+    setErrors(found)
+    if (found.title || found.range) {
       haptics.error()
       return
     }

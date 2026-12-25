@@ -1,6 +1,13 @@
 import {
+  compareTasks,
+  type PlacedTask,
+  placeTask,
+} from "@timecalendar/client-core/tasks"
+
+import {
   db,
   eq,
+  getTaskOrder,
   ID_PADDING,
   newId,
   personalEvents,
@@ -10,7 +17,7 @@ import {
   writeStudentEdits,
 } from "@/db"
 
-import { planLast, planOrder, type Positioned } from "./task-positions"
+import { saveTaskPositions, saveTaskPositionsAtStart } from "./first-positions"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
 
@@ -21,22 +28,54 @@ import { copyPresentClass, readTimetable } from "./timetable"
 export type TaskUndo = readonly StudentEdit[]
 
 /** The tasks of a class or an event, in the order the student sees. */
-const readList = (eventUid: string): Positioned[] =>
-  (loadTasks().byEvent.get(eventUid) ?? []).map(({ item, position }) => ({
-    uuid: item.uuid,
-    position,
+function readList(eventUid: string): PlacedTask[] {
+  // The start of the app could not give them, for example without room to write.
+  if (getTaskOrder() !== "position") saveTaskPositions()
+  const read = () => loadTasks().byEvent.get(eventUid) ?? []
+  let tasks = read()
+  if (tasks.some(({ position }) => position === null)) {
+    saveTaskPositions()
+    tasks = read()
+  }
+  return tasks.map(({ item, position }) => ({
+    id: item.uuid,
+    position: position!,
   }))
+}
 
-const place = (
-  { uuid, position }: Positioned,
-  isRepair?: true,
-): StudentEdit => ({
-  do: "change",
-  kind: "task",
-  record: uuid,
-  fields: { position: position! },
-  isRepair,
+/** An edit that numbers a list again: not over an order that is not saved yet. */
+function writeOrdered(edits: readonly StudentEdit[]): TaskUndo {
+  // When it fails again the edit still goes: the tasks that stay keep their order.
+  if (getTaskOrder() !== "position") saveTaskPositionsAtStart()
+  return writeStudentEdits(edits).undo
+}
+
+const place = ({ id, position }: PlacedTask) =>
+  ({
+    do: "change",
+    kind: "task",
+    record: id,
+    fields: { position },
+  }) satisfies StudentEdit
+
+/** A task that only makes room: the student did not move it. */
+const makeRoom = (task: PlacedTask): StudentEdit => ({
+  ...place(task),
+  isRepair: true,
 })
+
+/**
+ * The position of a task after those of `list`, and the edits of its neighbours when
+ * nothing fits after them.
+ */
+function placeLast(list: readonly PlacedTask[], uuid: string) {
+  let position = ""
+  const neighbours: StudentEdit[] = []
+  for (const task of placeTask(list, uuid, list.length))
+    if (task.id === uuid) position = task.position
+    else neighbours.push(makeRoom(task))
+  return { position, neighbours }
+}
 
 /**
  * The owner of a task that the student puts on this class or event. When both have
@@ -58,17 +97,18 @@ function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
 /** Adds a task after those of its class or event, and gives its id. */
 export function addTask(event: string, text: string): string {
   const eventUid = event.trim()
-  const { repairs, position } = planLast(readList(eventUid))
-  const { records } = writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
+  const uuid = newId()
+  const { position, neighbours } = placeLast(readList(eventUid), uuid)
+  writeStudentEdits([
+    ...neighbours,
     {
       do: "create",
       kind: "task",
-      record: newId(),
+      record: uuid,
       fields: { owner: ownerOf(eventUid), text, position },
     },
   ])
-  return records.at(-1)!.record
+  return uuid
 }
 
 /**
@@ -81,10 +121,10 @@ export function attachTask(
   text?: string,
 ): TaskUndo {
   const eventUid = event.trim()
-  const list = readList(eventUid).filter((task) => task.uuid !== uuid)
-  const { repairs, position } = planLast(list)
+  const list = readList(eventUid).filter(({ id }) => id !== uuid)
+  const { position, neighbours } = placeLast(list, uuid)
   return writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
+    ...neighbours,
     {
       do: "change",
       kind: "task",
@@ -112,26 +152,45 @@ export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
 
 /**
  * Puts the tasks of a class or event in this order. Those it does not name come
- * after, and only the tasks that moved are written.
+ * after. Only the tasks that moved are written, and those that make room for them.
  */
 export function reorderTasks(event: string, order: readonly string[]): void {
-  const list = readList(event.trim())
-  const present = new Set(list.map(({ uuid }) => uuid))
-  const named = new Set(order)
-  const { repairs, moves } = planOrder(list, [
-    ...[...named].filter((uuid) => present.has(uuid)),
-    ...[...present].filter((uuid) => !named.has(uuid)),
-  ])
-  if (moves.length === 0) return
-  writeStudentEdits([
-    ...repairs.map((task) => place(task, true)),
-    ...moves.map((task) => place(task)),
-  ])
+  let list = readList(event.trim())
+  const present = new Set(list.map(({ id }) => id))
+  const target = [
+    ...new Set([...order.filter((id) => present.has(id)), ...present]),
+  ]
+  const positions = new Map<string, string>()
+  const moved = new Set<string>()
+  const move = (uuid: string, index: number) => {
+    moved.add(uuid)
+    for (const { id, position } of placeTask(list, uuid, index))
+      positions.set(id, position)
+    list = list
+      .map((task) => ({
+        ...task,
+        position: positions.get(task.id) ?? task.position,
+      }))
+      .sort(compareTasks)
+  }
+  for (const [index, uuid] of target.entries()) {
+    const here = list[index]!.id
+    if (here === uuid) continue
+    // When the next one is right, the student moved this one down.
+    if (list[index + 1]?.id === uuid) move(here, target.indexOf(here))
+    else move(uuid, index)
+  }
+  if (positions.size === 0) return
+  writeStudentEdits(
+    [...positions].map(([id, position]) =>
+      moved.has(id) ? place({ id, position }) : makeRoom({ id, position }),
+    ),
+  )
 }
 
 export const removeTask = (uuid: string): TaskUndo =>
-  writeStudentEdits([{ do: "delete", kind: "task", record: uuid }]).undo
+  writeOrdered([{ do: "delete", kind: "task", record: uuid }])
 
 export function undoTaskEdit(undo: TaskUndo): void {
-  writeStudentEdits(undo)
+  writeOrdered(undo)
 }

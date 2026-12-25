@@ -252,13 +252,37 @@ export function checkCopyKept(joining: Joining): void {
   if (!isSame) fail("the copy that was already set aside is not the same")
 }
 
+/** No copy has what this device typed, so the student reads each value. */
+function checkSaid({ before, account }: Joining, result: JoinResult | null) {
+  if (!result) return
+  for (const [key, item] of before.dump)
+    for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
+      const isSaid = result.differences.some(
+        (one) => `${one.kind}/${one.record}` === key && one.field === name,
+      )
+      if (encode(account.get(key)?.fields[name]) !== encode(value) && !isSaid)
+        fail(`${key}.${name} is not added, and nobody says it`)
+    }
+}
+
 /** [Ne pas ajouter]: the data of the account, and nothing to send. */
-export function checkNotAdded(joining: Joining): void {
-  const { after, account } = joining
+export function checkNotAdded(
+  joining: Joining,
+  result: JoinResult | null,
+  /** False: there is an older copy, and no sheet said that it is replaced. */
+  isCopySaid = true,
+): void {
+  const { before, after, account } = joining
   if (!isSameDump(after.dump, account))
     fail("not added, and the device does not show the account")
   if (after.queue.length > 0) fail("not added, and something will be sent")
-  if (joining.before.dump.size > 0) checkSetAside(joining)
+  if (!isCopySaid) {
+    checkCopyKept(joining)
+    return checkSaid(joining, result)
+  }
+  if (result && result.differences.length > 0)
+    fail("not added, and the last screen speaks of two values")
+  if (before.dump.size > 0) checkSetAside(joining)
   else checkCopyKept(joining)
 }
 
@@ -324,13 +348,22 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
     }
     const owner = eventOf(present)
     // An event that another device could not send was never here.
-    const wasHere = event !== null && before.dump.has(event)
-    if (owner && wasHere && !after.dump.has(owner))
-      fail(`${keyNow} lost its event`)
+    const its = event === null ? undefined : before.dump.get(event)
+    if (owner && its && !after.dump.has(owner)) fail(`${keyNow} lost its event`)
+    if (item.kind !== "task" || theirs) continue
+    // The same event, or the equal one that the account had.
+    const [now] = [...after.dump].filter(([one]) => one === owner)
+    const isSameOwner =
+      event && its
+        ? now && findIn(new Map([now]), event, its, addressOf)
+        : encode(present.fields.owner) === encode(item.fields.owner)
+    if (!isSameOwner) fail(`${keyNow} went to another owner`)
   }
   checkOrder(joining)
-  const isCopied =
-    !joining.earlierCopy && account.size > 0 && before.dump.size > 0
+  // All its items may be deleted, and one with another text than here.
+  const hasOther =
+    account.size > 0 || (result !== null && result.differences.length > 0)
+  const isCopied = !joining.earlierCopy && hasOther && before.dump.size > 0
   if (isCopied) checkSetAside(joining)
   else checkCopyKept(joining)
 }

@@ -19,6 +19,8 @@ describe("what support reads", () => {
 
   beforeAll(() => test.start())
   afterAll(() => test.stop())
+  let reference: string
+
   beforeEach(async () => {
     test.reset()
     folder = await mkdtemp(join(tmpdir(), "support-"))
@@ -49,15 +51,20 @@ describe("what support reads", () => {
       `UPDATE "account" SET "version" = 5, "totalRecords" = 4 WHERE "id" = $1`,
       [student.id],
     )
+    const [deleted] = await test.db.query(
+      `SELECT * FROM "sync_record" WHERE "recordId" = $1`,
+      [`${MARK} e2`],
+    )
+    reference = referenceOf(student.id, {
+      ...deleted,
+      version: Number(deleted.version),
+    })
   })
   afterEach(() => rm(folder, { recursive: true }))
 
   const one = () => ["--account", student.id]
   const confirmed = () => [...one(), "--confirm", student.id]
-  const item = () => [
-    "--item",
-    referenceOf(student.id, { kind: "personalEvent", recordId: `${MARK} e2` }),
-  ]
+  const item = () => ["--item", reference]
   /** What each command is called with, in an order that keeps the account. */
   const CASES: Record<string, () => [args: string[], input?: string][]> = {
     "look-up": () => [
@@ -77,8 +84,14 @@ describe("what support reads", () => {
       [[...confirmed(), ...item()]],
     ],
     "new-epoch": () => [[[]], [["--confirm", MARK]]],
+    safeguards: () => [[[]]],
     "unused-logins": () => [[[]]],
     delete: () => [[one()], [confirmed()]],
+    "finish-deletions": () => [
+      [[]],
+      [["--confirm", MARK]],
+      [["--confirm", "finish"]],
+    ],
     "finish-deletion": () => [[one()], [confirmed()]],
   }
 
@@ -110,8 +123,10 @@ describe("what support reads", () => {
       "copy-data": [0],
       "bring-back": [0, 1, 0],
       "new-epoch": [0, 1],
+      safeguards: [0],
       "unused-logins": [0],
       delete: [0, 0],
+      "finish-deletions": [0, 1, 0],
       "finish-deletion": [0, 0],
     })
     // The one place where the student's texts go.

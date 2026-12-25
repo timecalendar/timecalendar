@@ -41,30 +41,30 @@ export function isIdentical(a: unknown, b: unknown): boolean {
   )
 }
 
-const readTime = (value: Json | undefined) =>
-  typeof value === "string" ? Date.parse(value) : Number.NaN
-
-const isSameInstant = (a: Json | undefined, b: Json | undefined) =>
-  a === b || readTime(a) === readTime(b)
+function toInstant(value: Json | undefined): Json {
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN
+  return Number.isNaN(time) ? (value ?? null) : time
+}
 
 /**
- * The same value for a student: a colour in capitals or not, an instant with or
- * without milliseconds, an accent stored in one or two characters.
+ * One form for all that is the same value for a student: a colour in capitals or
+ * not, an instant with or without milliseconds, an accent stored in one or two
+ * characters.
  */
-export function isSame(field: string, a: Json, b: Json): boolean {
-  if (typeof a === "string" && typeof b === "string") {
-    if (a === b) return true
-    return field === "color"
-      ? a.toUpperCase() === b.toUpperCase()
-      : a.normalize("NFC") === b.normalize("NFC")
-  }
-  if (field === "time" && isObject(a) && isObject(b))
-    return (
-      isSameInstant(a["startsAt"], b["startsAt"]) &&
-      isSameInstant(a["endsAt"], b["endsAt"])
-    )
-  return isIdentical(a, b)
+export function toNormal(field: string, value: Json): Json {
+  if (typeof value === "string")
+    return field === "color" ? value.toUpperCase() : value.normalize("NFC")
+  if (field === "time" && isObject(value))
+    return {
+      startsAt: toInstant(value["startsAt"]),
+      endsAt: toInstant(value["endsAt"]),
+    }
+  return value
 }
+
+/** The same value for a student. */
+export const isSame = (field: string, a: Json, b: Json): boolean =>
+  a === b || isIdentical(toNormal(field, a), toNormal(field, b))
 
 /** What the school or the app writes, never the student. */
 const NOT_TYPED = new Set(["rawTitle", "class", "position"])

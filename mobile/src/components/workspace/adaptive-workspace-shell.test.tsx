@@ -78,8 +78,13 @@ jest.mock("@/features/settings", () => {
   }
 })
 jest.mock("@/features/calendar-sources", () => ({
-  effectiveCalendarName: (name: string) => name,
-  useUserCalendars: () => [{ id: "cal-1", name: "L3 Droit", visible: true }],
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/effective-name",
+  ),
+  useUserCalendars: () => [
+    { id: "cal-1", name: "L3 Droit", visible: true },
+    { id: "cal-2", name: "", visible: true },
+  ],
   useUserCalendarActions: () => ({
     setVisible: jest.fn(),
     remove: jest.fn(),
@@ -119,7 +124,7 @@ describe("AdaptiveWorkspaceShell", () => {
     Object.defineProperty(Platform, "OS", { value: "ios" })
     setWindow(1366, 1024)
 
-    const { getByTestId, queryByTestId } = await render(
+    const { getByLabelText, getByTestId, queryByTestId } = await render(
       <WorkspaceProvider initialSection="calendar">
         <AdaptiveWorkspaceShell />
       </WorkspaceProvider>,
@@ -128,6 +133,8 @@ describe("AdaptiveWorkspaceShell", () => {
     expect(getByTestId("workspace-sidebar")).toBeTruthy()
     expect(getByTestId("mock-calendar-view")).toBeTruthy()
     expect(queryByTestId("workspace-companion-pane")).toBeNull()
+    expect(getByLabelText("L3 Droit")).toBeTruthy()
+    expect(getByLabelText("My timetable")).toBeTruthy()
 
     await fireEvent.press(getByTestId("workspace-nav-search"))
     expect(getByTestId("workspace-companion-pane")).toBeTruthy()

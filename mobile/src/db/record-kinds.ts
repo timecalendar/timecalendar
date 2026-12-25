@@ -63,10 +63,8 @@ export interface RecordDetails {
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
   task: {
-    /** Its place in its list, from 1, for a task that comes back. */
+    /** Its place among the tasks that have no position, for one that comes back. */
     order?: number
-    /** The ids of that list when the edit was done: unchanged, the place is exact. */
-    listAfter?: readonly string[]
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null
@@ -165,10 +163,16 @@ const isClassCopy = (saved: unknown): saved is SavedClass => {
   return true
 }
 
-const isTaskOwner = (saved: Row): boolean =>
-  "class" in saved
+/** With two of them, nothing says which one is right. */
+function isTaskOwner(saved: Row): boolean {
+  const [name, another] = ["class", "personalEvent", "classId"].filter(
+    (variant) => variant in saved,
+  )
+  if (name === undefined || another !== undefined) return false
+  return name === "class"
     ? isClassCopy(saved.class)
-    : typeof (saved.personalEvent ?? saved.classId) === "string"
+    : typeof saved[name] === "string"
+}
 
 /**
  * The copy of a class behind a mark. A damaged one is not an absent one: the id beside

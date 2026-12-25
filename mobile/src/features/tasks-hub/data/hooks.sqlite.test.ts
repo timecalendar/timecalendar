@@ -192,6 +192,19 @@ it("reaches every task of the database, whatever its owner", async () => {
   ).toEqual([])
 })
 
+it("shows the class, not an event of the student with the same id", async () => {
+  insertCalendars("cal-1")
+  await commitSync([classOf("C-1")])
+  insertPersonalEvent("C-1")
+  addTask("C-1", "Read")
+  const { result } = await renderHook(() => useTasksHub())
+  expect(
+    result.current.groups.open.flatMap(({ tasks }) =>
+      tasks.map(({ owner }) => owner.title),
+    ),
+  ).toEqual(["Class C-1"])
+})
+
 it("follows a refresh while the task list is open", async () => {
   insertCalendars("cal-1")
   await commitSync([classOf("C-1"), classOf("C-2")])

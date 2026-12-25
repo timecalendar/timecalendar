@@ -4,13 +4,14 @@ import {
   type NetworkAnswer,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
+import { createSyncClient } from "@timecalendar/client-core/sync/engine"
+import { PERSON_COOKIE, writeSignedIn } from "@/lib/session/signedIn"
 import type * as LocalDatabase from "../../calendar/store/localDatabase"
 import type { Backend } from "../../calendar/store/workspaceBackend"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
-import { ACCOUNT_STORAGE_KEY } from "../session/accountMarker"
-import type { SessionSource } from "../session/accountSession"
-import type { Session } from "../session/whatToShow"
-import { JOINED } from "./memory"
+import { ACCOUNT_STORAGE_KEY, readSignedIn } from "../session/accountMarker"
+import type * as AccountSession from "../session/accountSession"
+import { JOINED, offerOf } from "./memory"
 import { queueEdit } from "./queueEdit"
 
 const ALL = [
@@ -22,23 +23,50 @@ const ALL = [
   "setAside",
 ] as const
 
-/** Who is signed in on our server in this browser. "unknown" is offline. */
-export const server: { session: Session } = { session: { status: "none" } }
+/** The tests say "A" or "B" for a student. */
+export const personOf = (name: string) =>
+  name.charCodeAt(0).toString(16).padStart(32, "0")
+const nameOf = (person: string) => String.fromCharCode(parseInt(person, 16))
 
-const source: SessionSource = {
-  read: () =>
-    server.session.status === "unknown"
-      ? Promise.reject(new Error("Offline"))
-      : Promise.resolve(server.session),
-  end: (person) => {
-    const { session } = server
-    if (session.status === "unknown")
-      return Promise.reject(new Error("Offline"))
-    if (session.status === "signedIn" && session.person === person)
-      server.session = { status: "none" }
-    return Promise.resolve()
-  },
+/** Our server, with the session of this browser. */
+export const server = {
+  session: null as { person: string; signIn: string } | null,
+  /** The students whose account is deleted. */
+  deleted: new Set<string>(),
+  isOnline: true,
+  receive: (_person: string, _notes: string[]) => {},
 }
+
+const setCookie = (value: string, more = "") => {
+  document.cookie = `${PERSON_COOKIE}=${value}; Path=/; Secure; SameSite=Lax${more}`
+}
+let signIns = 0
+/** What the answer of our server changes in this browser after a sign-in. */
+export function signInBrowser(name: string, keep = true) {
+  const signIn = String((signIns += 1)).padStart(43, "0")
+  const person = personOf(name)
+  server.session = { person: name, signIn }
+  // A student whose account was deleted gets a new one.
+  server.deleted.delete(name)
+  setCookie(writeSignedIn({ person, signIn, isLong: keep }))
+}
+/** Another page of this browser removed the cookie. */
+export const removeCookie = () => setCookie("", "; Max-Age=0")
+
+/** Any request of this browser: a session without its cookie ends there. */
+async function askServer<Answer>(
+  answer: () => Answer,
+  hold?: Promise<void>,
+): Promise<Answer> {
+  const { isOnline } = server
+  if (isOnline && server.session?.signIn !== readSignedIn()?.signIn)
+    server.session = null
+  const said = isOnline ? answer() : null
+  await hold
+  if (said === null) throw new Error("Offline")
+  return said
+}
+const visit = () => askServer(() => true).then(() => {})
 
 /** What a page is about to do in the database: it can wait, or be refused. */
 export type Step = "open" | "transaction" | "save"
@@ -83,56 +111,46 @@ const watchDatabases = (onStep: OnStep) =>
     } satisfies typeof LocalDatabase
   })
 
-async function loadPage(onStep: OnStep, { isBack }: { isBack: boolean }) {
+/** Two pages that load at once would share their code. */
+let loading: Promise<unknown> = Promise.resolve()
+
+async function loadPage(onStep: OnStep) {
   vi.resetModules()
   watchDatabases(onStep)
-  window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }
-  window.history.replaceState(null, "", isBack ? "/?signedIn=1" : "/")
+  window.__TIMECALENDAR_ENV__ = {
+    ...window.__TIMECALENDAR_ENV__,
+    VITE_ACCOUNT_SIGN_IN: "on",
+  }
+  const own = Promise.withResolvers<typeof AccountSession>()
+  vi.doMock("../session/loadAccountSession", () => ({
+    loadAccountSession: () => own.promise,
+  }))
   const [store, session, sender, { engine }] = await Promise.all([
     import("../../calendar/store/calendarStore"),
     import("../session/accountSession"),
     import("../session/sender"),
     import("../engine"),
   ])
+  own.resolve(session)
   engine.queueEdit = queueEdit
   return { store, session, sender }
 }
 
 export type Tab = Awaited<ReturnType<typeof openTab>>
 
-/**
- * A page of this browser: its own code and memory, the same storage. It asks our
- * server who is signed in, as every page does. With `isBack` it comes from the
- * sign-in page and did not ask yet: `follow` does.
- */
-export async function openTab({ isBack = false } = {}) {
+/** A page of this browser: its own code and memory, the same storage. */
+export async function openTab() {
   let onStep: OnStep = () => {}
-  const load = (isBack: boolean) =>
-    loadPage((...step) => onStep(...step), { isBack })
-  let { store, session, sender } = await load(isBack)
+  const load = () => {
+    const page = loading.then(() => loadPage((...step) => onStep(...step)))
+    loading = page
+    return page
+  }
+  let { store, session, sender } = await load()
 
   const state = () => session.useAccountSession.getState()
   const account = () => state().account
   const storage = () => account()!.storage
-  /**
-   * The page loads the code of the account when it needs it. Here it must be
-   * now, before another page has its own copy: any signal does it.
-   */
-  const openStore = async () => {
-    const isAlone = localStorage.getItem(ACCOUNT_STORAGE_KEY) === null
-    try {
-      if (isAlone) localStorage.setItem(ACCOUNT_STORAGE_KEY, "test")
-    } catch {
-      // A test that blocks the storage has this page alone.
-    }
-    await store.openWorkspace()
-    if (localStorage.getItem(ACCOUNT_STORAGE_KEY) === "test")
-      localStorage.removeItem(ACCOUNT_STORAGE_KEY)
-  }
-  const open = async () => {
-    await openStore()
-    await session.followSession(source)
-  }
   const apply = async (...operations: SyncOperation[]) => {
     // The account can leave this page between the two.
     const { read, apply: write } = storage()
@@ -147,27 +165,57 @@ export async function openTab({ isBack = false } = {}) {
     return write([...before, { do: "remember", memory: JOINED }], revision)
   }
   /** Leaves this page for another one, in the same tab. */
-  const replace = async (isBack: boolean) => {
+  const replace = async (meanwhile = () => {}) => {
     await store.closeWorkspace()
-    ;({ store, session, sender } = await load(isBack))
-    await open()
+    meanwhile()
+    ;({ store, session, sender } = await load())
+    await store.openWorkspace()
+  }
+  /** The engine erases the account of this page, once nothing changes it. */
+  const erase = async (
+    { read, apply: write }: AccountSession.OpenAccount["storage"],
+    isDeleted = false,
+  ) => {
+    for (;;) {
+      const { queue, revision, memory } = await read([])
+      const { count } = getNotInAccount(queue)
+      if (!memory) return count
+      const deleted = { ...memory, status: "deleted" } as const
+      const done = await write(
+        [
+          { do: "erase", parts: ALL },
+          ...(isDeleted ? [{ do: "remember" as const, memory: deleted }] : []),
+        ],
+        revision,
+      )
+      if (done === "applied") return count
+    }
   }
   const tab = {
     state,
     account,
     storage,
     apply,
+    /** Nothing waits, and a text that another device deleted is still offered. */
+    keepOnlyAnOffer: async () => {
+      const { queue } = await storage().read([])
+      const sent = { do: "unqueue", ids: queue.map(({ id }) => id) } as const
+      return apply(sent, offerOf("deleted elsewhere"))
+    },
+    /** The name of the student whose account is there. */
+    student: () => (account() ? nameOf(account()!.person) : null),
     canOpenAccount: () => session.canOpenAccount(),
     /** Called before all that this page does in a database. */
     onStep: (next: OnStep | null) => {
       onStep = next ?? (() => {})
     },
-    reload: () => replace(false),
+    reload: () => replace(),
     /** The page of our server signs in, then sends back here. */
-    signIn: async (person: string, keep = true) => {
-      server.session = { status: "signedIn", person, keep }
-      await replace(true)
-    },
+    signIn: (person: string, keep = true, onSignedIn = () => {}) =>
+      replace(() => {
+        signInBrowser(person, keep)
+        onSignedIn()
+      }),
     /** What the engine does once the student answered the question. */
     join: () => join(),
     /** The same, when the calendar of before stays out of the account. */
@@ -177,26 +225,112 @@ export async function openTab({ isBack = false } = {}) {
         { do: "erase", parts: ["records", "queue", "offers"] },
       ),
     /**
-     * As the engine and the screens do. `confirmed` is the number of items that
-     * the student accepted to lose.
+     * As the screens and the engine do. Resolves to the number of edits that the
+     * student accepted to lose, and to whether other pages were announced.
      */
-    signOut: async () => {
+    signOut: async (
+      onErased: (
+        own: number,
+        rest: AccountSession.Rest,
+      ) => Promise<void> | void = () => {},
+    ) => {
       const ending = account()!
-      let confirmed: number
+      let rest = await ending.readRest()
       for (;;) {
-        const { queue, revision, memory } = await ending.storage.read([])
-        confirmed = getNotInAccount(queue).count
-        if (!memory) break
-        const erase = { do: "erase", parts: ALL } as const
-        if ((await ending.storage.apply([erase], revision)) === "applied") break
+        // The question goes with the page.
+        if (!ending.isOpen()) return { confirmed: 0, hasOtherTabs: false }
+        const now = await ending.endRest(rest)
+        if (!now) break
+        rest = now
       }
-      await source.end(ending.person).catch(() => undefined)
-      await ending.leave()
-      return { confirmed }
+      const own = await erase(ending.storage)
+      await onErased(own, rest)
+      await ending.leave(visit)
+      return { confirmed: own + rest.unsent, hasOtherTabs: rest.hasOtherTabs }
     },
-    closeLeft: () => session.closeLeft(),
+    /** The account is deleted from this page. */
+    deleteAccount: async (
+      onErased: (isErased: boolean) => Promise<void> | void = () => {},
+    ) => {
+      const ending = account()!
+      await askServer(() => {
+        server.deleted.add(nameOf(ending.person))
+        server.session = null
+      })
+      removeCookie()
+      // It is deleted, whatever this browser can do.
+      const isErased = await erase(ending.storage, true).then(
+        () => true,
+        () => false,
+      )
+      await onErased(isErased)
+      await ending.leave(visit)
+    },
+    /** The student comes to this page. The others can hear it here too. */
+    focus: async () => {
+      if (account()) await account()!.check()
+      else window.dispatchEvent(new Event("focus"))
+    },
     cleanLeft: () => session.cleanLeft(),
-    follow: () => session.followSession(source),
+    /**
+     * The button of an emptied page: it loads once all of it is cleaned. Resolves
+     * to the number of lost edits that the page says then.
+     */
+    press: async () => {
+      if (state().left?.isCleaned === false) await session.cleanLeft()
+      const { left } = state()
+      if (left?.isCleaned !== false) await replace()
+      return left?.lost ?? 0
+    },
+    /** The buttons of the question; the page loads once it is over. */
+    remove: async (confirmed: number | null) => {
+      const answer = await state().question!.remove(confirmed)
+      if (answer.status === "done") await replace()
+      return answer
+    },
+    cancel: async (onCancelled = () => {}) => {
+      await state().question!.cancel()
+      onCancelled()
+      await replace()
+    },
+    /** The student did not say yet what to do with the calendar of before. */
+    isAsked: async () => (await storage().read([])).memory === null,
+    /** The texts that wait to be sent. */
+    waiting: async () => {
+      const { queue } = await storage().read([])
+      const { records } = await storage().read(queue)
+      return records.map(({ fields }) => fields.note as string)
+    },
+    /**
+     * One run of the engine. Resolves to what our server said, if it did. Its
+     * answer waits for `hold`.
+     */
+    ask: async (hold?: Promise<void>) => {
+      type Code = "ACCOUNT_DELETED" | "OTHER_ACCOUNT" | "UNAUTHENTICATED"
+      const its = tab.student()!
+      let said: Code | "accepted" | null = null
+      const decide = (): Code | "accepted" => {
+        const { session: now, deleted } = server
+        if (!now) return "UNAUTHENTICATED"
+        if (now.person !== its) return "OTHER_ACCOUNT"
+        return deleted.has(its) ? "ACCOUNT_DELETED" : "accepted"
+      }
+      await tab.send(async (notes) => {
+        try {
+          said = await askServer(() => {
+            const code = decide()
+            if (code === "accepted") server.receive(its, notes as string[])
+            return code
+          }, hold)
+        } catch {
+          return { status: "none", isOffline: true }
+        }
+        return said === "accepted"
+          ? said
+          : { status: "error", code: said, retryAfter: null }
+      })
+      return said as Code | "accepted" | null
+    },
     /** Sends what waits; `answer` is what the server says to these texts. */
     send: async (
       answer: (notes: unknown[]) => Promise<NetworkAnswer<never> | "accepted">,
@@ -204,13 +338,16 @@ export async function openTab({ isBack = false } = {}) {
       const sending = account()!
       const none = () =>
         Promise.resolve({ status: "none", isOffline: false } as const)
-      let isAccepted = false
       const { network, run } = sender.createSender(
         {
           sync: async (request) => {
             const said = await answer(request as unknown as unknown[])
-            isAccepted = said === "accepted"
-            return said === "accepted" ? none() : said
+            // The stand-in for the engine reads no more in it.
+            const answered = {
+              status: "ok",
+              answer: undefined as never,
+            } as const
+            return said === "accepted" ? answered : said
           },
           readAccount: none,
           startAccount: none,
@@ -220,18 +357,20 @@ export async function openTab({ isBack = false } = {}) {
       )
       await run(async () => {
         const { queue } = await sending.storage.read([])
-        if (queue.length === 0) return
         const { records } = await sending.storage.read(queue)
-        await network.sync(records.map(({ fields }) => fields.note) as never)
-        if (!isAccepted) return
-        const { revision } = await sending.storage.read([])
-        const ids = queue.map(({ id }) => id)
+        const notes = records.map(({ fields }) => fields.note)
+        const { status } = await network.sync(notes as never)
+        if (status !== "ok") return
+        // An edit made meanwhile is sent next time.
+        const { revision, queue: now, memory } = await sending.storage.read([])
+        if (!memory) return
+        const isSent = (row: (typeof queue)[number]) =>
+          queue.some((sent) => JSON.stringify(sent) === JSON.stringify(row))
+        const ids = now.filter(isSent).map(({ id }) => id)
         await sending.storage.apply([{ do: "unqueue", ids }], revision)
       })
     },
     actions: () => store.workspaceActions,
-    /** The actions of a form that opens now. */
-    openForm: () => store.tieActions(),
     addCalendar: (token: string, name: string) =>
       store.workspaceActions.addCalendar(
         { token, name },
@@ -255,9 +394,38 @@ export async function openTab({ isBack = false } = {}) {
       store.useWorkspaceStore.getState().calendars.map(({ name }) => name),
     close: () => store.closeWorkspace(),
   }
-  await (isBack ? openStore() : open())
+  await store.openWorkspace()
   return tab
 }
+
+/** Stops a page before a step of its own, until `wake`. */
+export const sleepAt = (
+  tab: Tab,
+  when: (step: Step, name: string) => boolean,
+) => {
+  const asleep = Promise.withResolvers<void>()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  tab.onStep((step, name) => {
+    if (!when(step, name)) return
+    tab.onStep(null)
+    asleep.resolve()
+    return promise
+  })
+  return { asleep: asleep.promise, wake: resolve }
+}
+
+/** The real engine, on the account of a page. It asks nobody anything. */
+export const engineOf = (
+  tab: Tab,
+  more: Partial<Parameters<typeof createSyncClient>[0]> = {},
+) =>
+  createSyncClient({
+    storage: tab.storage(),
+    whenDeleted: "removeData",
+    platform: { now: Date.now, newId: () => crypto.randomUUID() },
+    server: JOINED.server,
+    ...more,
+  } as unknown as Parameters<typeof createSyncClient>[0])
 
 /** Every page hears that another one changed the account. */
 export const tellTabs = () =>
@@ -269,7 +437,10 @@ export const wakeTabs = () => window.dispatchEvent(new Event("pageshow"))
 
 /** An empty browser, where nobody is signed in. Every page must be closed. */
 export async function emptyBrowser() {
-  server.session = { status: "none" }
+  server.session = null
+  server.deleted.clear()
+  server.isOnline = true
+  removeCookie()
   localStorage.clear()
   for (const { name } of await indexedDB.databases())
     await new Promise((resolve) => {

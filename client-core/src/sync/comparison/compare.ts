@@ -9,6 +9,7 @@ import type {
   SyncMemory,
   SyncOperation,
 } from "../contract"
+import { closeRestored } from "../engine/offers"
 import { followMergedCalendars, joinSameCalendars } from "./calendars"
 import { countContents } from "./contents"
 import { applyDeletions } from "./deletions"
@@ -54,6 +55,7 @@ function resume(
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
+    areBothOffered: true,
     heardUpTo: isRestored ? commonPoint : memory.position,
   })
   mergeAccount(plan, account, {
@@ -61,6 +63,7 @@ function resume(
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
   return {
     sheet: null,
     differences: plan.differences,
@@ -111,6 +114,7 @@ function join({
     device,
     now,
     isUnseenAt: () => true,
+    areBothOffered: false,
     // What it does not hold was never its own.
     heardUpTo: Number.POSITIVE_INFINITY,
   })
@@ -120,6 +124,7 @@ function join({
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
@@ -132,8 +137,9 @@ function join({
   const hasOwn = records.length > 0
   const copy: SyncOperation[] = hasOwn ? [{ do: "setAside", savedAt: now }] : []
   // What the device holds is then in the account, or waits to be sent. Only
-  // [Do not add] replaces an older copy, and the sheet says so (D04).
-  const isCopied = isFull && !device.setAside
+  // [Do not add] replaces an older copy, and the sheet says so (D04). An account
+  // whose items are all deleted may also have another text than this device.
+  const isCopied = (isFull || plan.differences.length > 0) && !device.setAside
   return {
     sheet: isAsked
       ? {
@@ -189,7 +195,7 @@ function placeTasksLast(plan: Plan, account: InAccount) {
     return isPosition(position) && position > last
   })
   const places = isAfter ? null : placeAfter(last, own.length)
-  own.toSorted(compareTasks).forEach((task, rank) => {
+  own.sort(compareTasks).forEach((task, rank) => {
     const position = places?.[rank]
     if (position === undefined) return
     plan.put({ ...task, fields: { ...task.fields, position } })

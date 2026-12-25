@@ -1,4 +1,5 @@
 import { Transform } from "class-transformer"
+import { withoutLoginCodes } from "modules/shared/http/login-code"
 
 /**
  * Measured in UTF-16 code units, the unit `String.prototype.length`,
@@ -17,10 +18,10 @@ export const normalizeCalendarName = (value: unknown): string =>
 /**
  * The DTO-level trim. Non-strings pass through **unchanged** so `@IsString()`
  * still rejects them with a 400; coercing them here would silently accept
- * `{ "name": 42 }` as an empty name.
+ * `{ "name": 42 }` as an empty name. A code that opens an account is never kept.
  */
 export const trimCalendarName = (value: unknown): unknown =>
-  typeof value === "string" ? value.trim() : value
+  typeof value === "string" ? withoutLoginCodes(value.trim()) : value
 
 /**
  * Applied to every DTO property that writes a calendar name, so `@MaxLength`

@@ -3,9 +3,12 @@ import {
   PENDING_APPLE_COOKIE,
   PENDING_COOKIE,
   SESSION_COOKIE,
+  expiredSessionCookies,
 } from "./cookies.server"
+import { LONG_SESSION, SHORT_SESSION } from "./sessionStore.server"
 import { fingerprint } from "./sealing.server"
 import { beginSignIn, finishSignIn } from "./signIn.server"
+import { PERSON_COOKIE, findSignedIn } from "./signedIn"
 import {
   ALICE,
   BOB,
@@ -45,6 +48,9 @@ const setUp = () => {
     }
   }
   const sessionId = () => cookies.get(SESSION_COOKIE) ?? null
+  /** What a script of the page reads. */
+  const signedInHere = () =>
+    findSignedIn(`${PERSON_COOKIE}=${cookies.get(PERSON_COOKIE)}`)
   /** Begins a sign-in, in a tab of its own: its answer has this state. */
   const begin = (state: string, path = "/auth/sign-in") => {
     fixtures.loginServer.begin.mockResolvedValueOnce({
@@ -64,7 +70,16 @@ const setUp = () => {
     await open(`/auth/callback?code=the-code&state=${person}-signs-in`)
     return sessionId() ?? ""
   }
-  return { ...fixtures, cookies, open, sessionId, begin, appleLink, signIn }
+  return {
+    ...fixtures,
+    cookies,
+    open,
+    sessionId,
+    signedInHere,
+    begin,
+    appleLink,
+    signIn,
+  }
 }
 
 const CALLBACK = "/auth/callback?code=the-code&state=the-state"
@@ -104,6 +119,64 @@ describe("a sign-in", () => {
     expect(cookie).toContain("; HttpOnly; Secure; SameSite=Lax")
     expect(cookie).not.toContain("Max-Age")
     expect(cookies.join()).not.toMatch(/access-|refresh-/)
+  })
+
+  it.each([
+    ["LONG_SESSION", "&stay=1", true, LONG_SESSION],
+    ["SHORT_SESSION", "", false, SHORT_SESSION],
+  ])(
+    "gives the cookie that the page reads the life of the session cookie: %s",
+    async (_, stay, isLong, life) => {
+      const { open, cookies, sessions, sessionId, signedInHere, wait } = setUp()
+      await open(`/auth/sign-in?to=/app${stay}`, {
+        "sec-fetch-site": "same-origin",
+      })
+      const answer = await open(CALLBACK)
+      const id = sessionId() ?? ""
+      expect(signedInHere()).toEqual({
+        person: ALICE,
+        signIn: fingerprint(id),
+        isLong,
+      })
+      const [ofPerson, ofSession] = [PERSON_COOKIE, SESSION_COOKIE].map(
+        (name) =>
+          answer.cookies
+            .find((line) => line.startsWith(`${name}=`))
+            ?.split("; ")
+            .slice(1),
+      )
+      expect(ofSession).toContain("HttpOnly")
+      expect(ofPerson).toEqual(ofSession?.filter((it) => it !== "HttpOnly"))
+
+      // Using the session renews neither cookie.
+      const before = new Map(cookies)
+      wait(HOUR)
+      expect(await sessions.accessToken(id)).not.toBeNull()
+      expect(cookies).toEqual(before)
+      // It ends by itself: the first answer that knows it clears both.
+      wait(life)
+      expect(await sessions.read(id)).toBeNull()
+      const cleared = expiredSessionCookies()
+      for (const [position, name] of [SESSION_COOKIE, PERSON_COOKIE].entries())
+        expect(cleared[position]).toMatch(new RegExp(`^${name}=; .*Max-Age=0$`))
+    },
+  )
+
+  it("writes no address and no name of the login server in the cookie that the page reads", async () => {
+    const { open, cookies, loginServer, signedIn } = setUp()
+    const claims = { sub: "google|1234", email: "alice@example.test" }
+    const access = `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sign`
+    const alice = signedIn()
+    loginServer.finish.mockResolvedValue({
+      ...alice,
+      tokens: { ...alice.tokens, access },
+    })
+    await open("/auth/sign-in?to=/app")
+    await open(CALLBACK)
+    const value = cookies.get(PERSON_COOKIE) ?? ""
+    // Two fingerprints and a digit: nothing else has room.
+    expect(value).toMatch(/^[0-9a-f]{32}\.[\w-]{43}\.[01]$/)
+    expect(value).not.toContain(cookies.get(SESSION_COOKIE))
   })
 
   it("lasts 30 days without use only when a link of this site asks for it", async () => {
@@ -352,5 +425,16 @@ describe("the second sign-in, with Apple", () => {
     expect((await open(CALLBACK)).location).toContain("notice=changed")
     expect(sessionId()).toBe(id)
     expect(fake.keys()).toEqual([])
+  })
+
+  it("does not begin, and confirms nothing, once the page signed out", async () => {
+    const { open, signIn, appleLink, cookies, sessions, ...rest } = setUp()
+    const id = await signIn()
+    await open(appleLink())
+    cookies.delete(PERSON_COOKIE)
+    rest.loginServer.finish.mockResolvedValue(rest.signedIn(ALICE, "apple"))
+    expect((await open(CALLBACK)).location).toContain("notice=changed")
+    expect((await sessions.read(id))?.apple).toBeNull()
+    expect((await open(appleLink())).location).toContain("notice=changed")
   })
 })

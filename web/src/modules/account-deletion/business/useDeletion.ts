@@ -47,11 +47,11 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     setStep("apple")
   }
 
-  const show = (next: Outcome) => {
+  const show = (next: Outcome | null) => {
     setIsOpen(false)
     setOutcome(next)
   }
-  const finish = async (next: Outcome) => {
+  const finish = async (next: Outcome | null) => {
     show(next)
     // Or a reload would say "nothing was deleted" after a deletion.
     if (notice) await router.navigate({ to: ".", search: {}, replace: true })
@@ -70,7 +70,8 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
         return void finish(
           result.apple === "withdrawn" ? "deleted" : "deletedApple",
         )
-      return void finish(result.status)
+      // The page itself says that there is no account.
+      return void finish(result.status === "none" ? null : result.status)
     },
     // Without network, reading the page again would only replace these words.
     onNoAnswer: () => {

@@ -114,21 +114,24 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 `npm run support -- COMMAND` in the server's folder, in its image and with its settings. On your machine, run `npm run build` first.
 `--help` lists the commands and their options.
 
-| Command           | What it does                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `look-up`         | The state of an account, from the address, the support code or the id: counts, dates, never a text         |
-| `block`           | Pauses the sync of one account. Reading the account, signing out and deleting still work                   |
-| `unblock`         | Ends that pause                                                                                            |
-| `delete`          | Deletes an account for a person who cannot do it in the app. Without Apple, whose token only they can give |
-| `finish-deletion` | Tries again what is left of a deletion                                                                     |
-| `deleted-items`   | What was deleted in the last 30 days: a reference, the kind and the date of each item                      |
-| `bring-back`      | Brings items back, named by their references. Every device receives them as a normal change                |
-| `copy-data`       | Writes everything we hold about an account in a new JSON file, for the person                              |
-| `new-epoch`       | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
-| `unused-logins`   | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
+| Command            | What it does                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `look-up`          | The state of an account, from the address, the support code or the id: counts, dates, never a text         |
+| `block`            | Pauses the sync of one account. Reading the account, signing out and deleting still work                   |
+| `unblock`          | Ends that pause                                                                                            |
+| `delete`           | Deletes an account for a person who cannot do it in the app. Without Apple, whose token only they can give |
+| `finish-deletion`  | Tries again what is left of a deletion                                                                     |
+| `finish-deletions` | During a restore: counts the deletions without their record or whose login is left, and finishes them      |
+| `safeguards`       | For a restore: the blocked accounts, the switches and the lowest versions. Changes nothing                 |
+| `deleted-items`    | What was deleted in the last 30 days: a reference, the kind and the date of each item                      |
+| `bring-back`       | Brings items back, named by their references. Every device receives them as a normal change                |
+| `copy-data`        | Writes everything we hold about an account in a new JSON file, for the person                              |
+| `new-epoch`        | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
+| `unused-logins`    | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
 
 - **A command that changes something** first says what it would do and changes nothing. It does it with `--confirm` and the id of the
-  account. `new-epoch` gives a sentence to type back, good for a day: the same sentence again never does an account twice.
+  account. `new-epoch` gives a sentence to type back, good for a day: the same sentence again never does an account twice, even
+  after a later one. A reference of `deleted-items` names one deletion: it is worth nothing once the item is back, or deleted again.
 - **An address goes on standard input only**, never in the arguments, which every process of the machine can read:
   `npm run support -- look-up`, then type it. It is compared in memory, so it is not in the access log of the login server either.
 - **No command prints a text of a student, nor an address**, errors included. Only the messages of our own errors are shown.

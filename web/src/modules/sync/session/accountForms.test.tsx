@@ -28,8 +28,8 @@ import { engine } from "../engine"
 import { installBrowserLocks } from "../testing/browserLocks"
 import { join } from "../testing/memory"
 import { queueEdit } from "../testing/queueEdit"
-import { emptyBrowser } from "../testing/tabs"
-import { followSession, useAccountSession } from "./accountSession"
+import { emptyBrowser, openTab, signInBrowser, tellTabs } from "../testing/tabs"
+import { useAccountSession } from "./accountSession"
 
 vi.mock(
   "@tanstack/react-start",
@@ -43,13 +43,9 @@ const state = () => useWorkspaceStore.getState()
 const click = async (name: string | RegExp, role = "button") =>
   user.click((await screen.findAllByRole(role, { name }))[0]!)
 
-/** Another page of this browser would show the same: the account opens. */
 async function openAccount() {
-  await followSession({
-    read: () =>
-      Promise.resolve({ status: "signedIn", person: "student", keep: true }),
-    end: () => Promise.resolve(),
-  })
+  signInBrowser("A")
+  await openWorkspace()
   const { storage } = useAccountSession.getState().account!
   await join(storage)
   return storage
@@ -78,7 +74,7 @@ const shownItems = () => {
   })
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   installBrowserLocks()
   engine.queueEdit = queueEdit
   vi.useFakeTimers({
@@ -86,12 +82,15 @@ beforeEach(async () => {
     now: new Date("2026-12-14T08:00:00.000Z"),
   })
   pointApiAtTestServer()
+  window.__TIMECALENDAR_ENV__ = {
+    ...window.__TIMECALENDAR_ENV__,
+    VITE_ACCOUNT_SIGN_IN: "on",
+  }
   server.use(
     http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
       HttpResponse.json(refreshAnswer([])),
     ),
   )
-  await openWorkspace()
 })
 afterEach(async () => {
   cleanup()
@@ -172,8 +171,9 @@ const FORMS: [string, () => Promise<void>, string, string][] = [
 ]
 
 it.each(FORMS)(
-  "keeps the form %s open when an account opens under it, and saves it nowhere",
+  "keeps the form %s open when its calendar goes to an account, and saves it nowhere",
   async (_name, openForm, label, submit) => {
+    await openWorkspace()
     await workspaceActions.addCalendar(
       { token: TOKEN, name: "Master MIAGE" },
       {
@@ -186,10 +186,13 @@ it.each(FORMS)(
     const field = await screen.findByLabelText(label)
     fireEvent.change(field, { target: { value: "Révisions" } })
 
-    await act(openAccount)
     const before = shownItems()
-    expect(field).toBeInTheDocument()
-    expect(field).toHaveValue("Révisions")
+    const other = await openTab()
+    await other.signIn("A")
+    await act(async () => {
+      tellTabs()
+      await vi.waitFor(() => expect(state().outdated).toBe(true))
+    })
     await click(submit)
 
     await vi.waitFor(() =>
@@ -198,5 +201,6 @@ it.each(FORMS)(
     expect(field).toBeInTheDocument()
     expect(field).toHaveValue("Révisions")
     expect(shownItems()).toBe(before)
+    await other.close()
   },
 )

@@ -128,6 +128,13 @@ export class Plan {
     this.#present.set(key, { ...from, record: to })
   }
 
+  get offers(): readonly OfferedText[] {
+    const present = this.#device.offers.filter(
+      (offer) => !this.#offers.has(keyOf(offer)),
+    )
+    return [...present, ...[...this.#offers.values()].filter((one) => !!one)]
+  }
+
   offer(offer: OfferedText) {
     this.#offers.set(keyOf(offer), offer)
   }
@@ -221,7 +228,7 @@ const KIND_ORDER = Object.keys(KINDS)
 
 /** Calendars first and events before their tasks, else in the order found. */
 const sortForSending = (rows: readonly QueueRow[]) =>
-  rows.toSorted(
+  [...rows].sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
   )
 

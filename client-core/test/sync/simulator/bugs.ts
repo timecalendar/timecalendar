@@ -447,7 +447,7 @@ export const NEW_BUGS: readonly Bug[] = [
       [
         `${ENGINE}/client.ts`,
         'choice === "doNotAdd" && comparison.doNotAdd.length > 0',
-        'sheet !== null && choice === "doNotAdd"',
+        "sheet !== null",
       ],
     ],
   },
@@ -456,7 +456,11 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "[Add], or a joining without a question, replaces the copy that is already set aside",
     research: [],
     patches: [
-      [`${COMPARISON}/compare.ts`, "isFull && !device.setAside", "isFull"],
+      [
+        `${COMPARISON}/compare.ts`,
+        "(isFull || plan.differences.length > 0) && !device.setAside",
+        "isFull || plan.differences.length > 0",
+      ],
     ],
   },
   {
@@ -943,11 +947,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a long list of replaced edits forgets the first one, the only one that was sent",
     research: [],
     patches: [
-      [
-        `${ENGINE}/rows.ts`,
-        ".toSorted(([, a], [, b]) => a - b)",
-        ".toReversed()",
-      ],
+      [`${ENGINE}/rows.ts`, ".sort(([, a], [, b]) => a - b)", ".reverse()"],
     ],
   },
   {
@@ -1020,6 +1020,396 @@ export const NEW_BUGS: readonly Bug[] = [
         "const offered = nameOffers(snapshot.offers)",
         "const offered = nameOffers(snapshot.offers.filter((offer) => !offer.closed))",
       ],
+    ],
+  },
+  {
+    name: "offerReplaced",
+    what: "a text of the account takes the place of one that only an offer holds",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "lines.offer({ ...present, record: getEarlierId(present), tasks: [] })",
+        "void present",
+      ],
+    ],
+  },
+  {
+    name: "offerStays",
+    what: "a line that is offered already hides the text of a later deletion",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "for (const offer of [...joined, ",
+        "if (present) return\n  for (const offer of [...joined, ",
+      ],
+    ],
+  },
+  {
+    name: "offeredTaskReplaced",
+    what: "a text of the account takes the place of a task that only an offer holds",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "joined.set(keyOf({ kind, record: id }), { kind, record: id, fields })",
+        "void id",
+      ],
+    ],
+  },
+  {
+    name: "lineRestarted",
+    what: "the days of an earlier text count from the second deletion",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "record: getEarlierId(present), tasks: [] })",
+        "record: getEarlierId(present), tasks: [], offeredAt: now })",
+      ],
+    ],
+  },
+  {
+    name: "textInClosedLine",
+    what: "a new text of a task comes into a line that the student closed",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "closed: !isNew && olds.every(({ closed }) => closed)",
+        "closed: olds.every(({ closed }) => closed)",
+      ],
+    ],
+  },
+  {
+    name: "newTextOld",
+    what: "a new text of a task has the days that are left of its line",
+    research: [],
+    patches: [
+      [`${ENGINE}/earlierOffers.ts`, "offeredAt: isNew", "offeredAt: false"],
+    ],
+  },
+  {
+    name: "textInTwoLines",
+    what: "an earlier text keeps its line when the item shows it again",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "[...joined, ...offers.filter(isShownAgain(next))]",
+        "[...joined]",
+      ],
+    ],
+  },
+  {
+    name: "lineOfDevice",
+    what: "each device gives an earlier text an id of its own",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        '"earlier",',
+        '"earlier" + Math.random(),',
+      ],
+    ],
+  },
+  {
+    name: "takenTextReplaced",
+    what: "a comparison offers the text of the backup in the place of the one shown here",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "...(isHeld && { held: item })",
+        "...(false && { held: item })",
+      ],
+    ],
+  },
+  {
+    name: "takenTextDeleted",
+    what: "a page deletes an item, and its text that waits to be given back with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "held: local && isHeld",
+        "held: null && local && isHeld",
+      ],
+    ],
+  },
+  {
+    name: "takenTextForgotten",
+    what: "a second restore forgets the text that waits to be given back",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "context.areBothOffered && (hasOtherText || isSentBack(rows))",
+        "context.areBothOffered && hasOtherText",
+      ],
+    ],
+  },
+  {
+    name: "takenTaskReplaced",
+    what: "a comparison offers the task of the backup in the place of the one shown here",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "[own, ...(tasksHere.get(event) ?? [])].flatMap(\n      (one) => one?.held",
+        "[own].flatMap(\n      (one) => one?.held",
+      ],
+    ],
+  },
+  {
+    name: "copyMissing",
+    what: "no copy is set aside when the account only holds deletions",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isFull || plan.differences.length > 0",
+        "isFull",
+      ],
+    ],
+  },
+  {
+    name: "lineLeftOpen",
+    what: "a comparison leaves the line of an event that came back",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)\n  return",
+        "return",
+      ],
+    ],
+  },
+  {
+    name: "differenceOfRefusal",
+    what: "a refusal says the differences of a joining that did not happen",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "isRefused && isCopySaid ? [] : differences",
+        "differences",
+      ],
+    ],
+  },
+  {
+    name: "offerOfSeen",
+    what: "a deletion that saw the last text offers it, because the item had a line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "fields: event.isMissed ? fields : (present?.fields ?? fields)",
+        "fields",
+      ],
+    ],
+  },
+  {
+    name: "offerDeletedHere",
+    what: "the student deletes an event here, and its text replaces the one offered",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "fields: own?.fields ?? event.fields",
+        "fields: event.fields",
+      ],
+    ],
+  },
+  {
+    name: "offeredTaskDeletedHere",
+    what: "the student deletes an event here, and its task replaces the one offered",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "joinTasks([...present, ...tasks])",
+        '[...new Map([...tasks, ...records.filter(({ kind }) => kind === "task")].map((one) => [keyOf(one), one])).values()]',
+      ],
+    ],
+  },
+  {
+    name: "commonPointTwo",
+    what: "a device gives nothing back when the common point is one certain number",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/history.ts`,
+        "memory.position > commonPoint",
+        "memory.position > commonPoint && commonPoint !== 2",
+      ],
+    ],
+  },
+  {
+    name: "lastTold",
+    what: "a sign-out says only the last of the changes that wait",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "const { waiting, refused } = getUnsent(snapshot)",
+        "const { waiting: all, refused } = getUnsent(snapshot)\n  const waiting = all.slice(-1)",
+      ],
+    ],
+  },
+  {
+    name: "emptyNote",
+    what: "the note of an event that is created after a joining arrives empty",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "const value = record.fields[field]",
+        'const value = field === "description" && row.at === null && row.action === "create" && row.seen === 0 ? null : record.fields[field]',
+      ],
+    ],
+  },
+  {
+    name: "taskOwner",
+    what: "a joining attaches the tasks that the account lacks to the last event",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "  placeTasksLast(plan, account)",
+        `  for (const item of plan.listRecords())
+    if (item.kind === "task" && !account.live.has(keyOf(item)))
+      plan.put({ ...item, fields: { ...item.fields, owner: { personalEvent: plan.listRecords().filter(({ kind }) => kind === "personalEvent").at(-1)?.record ?? "" } } })
+  placeTasksLast(plan, account)`,
+      ],
+    ],
+  },
+  {
+    name: "earlierTaskHere",
+    what: "the student deletes an event here, and one of two texts of a task is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "joinTasks([...present, ...tasks])",
+        "[...new Map([...present, ...tasks].map((one) => [keyOf(one), one])).values()]",
+      ],
+    ],
+  },
+  {
+    name: "earlierTaskRestored",
+    what: "a line of a task is restored with its event, and takes the place of another text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "joinTasks([...offered.tasks, ...getItems(offer)])",
+        "[...new Map([...offered.tasks, ...getItems(offer)].map((one) => [keyOf(one), one])).values()]",
+      ],
+    ],
+  },
+  {
+    name: "mixedInPage",
+    what: "a page deletes an item, and the note given back goes into the line of the other text",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "...(!isHeld && local)", "...local"]],
+  },
+  {
+    name: "mixedInComparison",
+    what: "a comparison deletes an item, and the note given back goes into the line of the other text",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "...(!(isHeld && marker?.discarded) && fields)",
+        "...fields",
+      ],
+    ],
+  },
+  {
+    name: "mixedWithLine",
+    what: "a comparison puts the note of an earlier line into the line of the other text",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "      fields,\n      tasks,\n",
+        "      fields: { ...old?.fields, ...fields },\n      tasks,\n",
+      ],
+    ],
+  },
+  {
+    name: "sentBackLost",
+    what: "a page deletes an item without the note that only this device gives back, and the note is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "offeredBack.some((name) => name in own && !(name in typed))",
+        "offeredBack.some((name) => name in own && !(name in typed) && discarded[name] !== undefined)",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "...(!isHeld && local)",
+        "...(discarded === undefined && local)",
+      ],
+    ],
+  },
+  {
+    name: "formsApart",
+    what: "an accent stored in another way makes another text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "!isSame(name, value, other[name] ?? null)",
+        '(typeof value === "string" ? value !== other[name] : !isSame(name, value, other[name] ?? null))',
+      ],
+    ],
+  },
+  {
+    name: "seenOpens",
+    what: "a deletion that saw everything opens a closed line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!(isMissed || alone.length > 0)",
+        "!(isMissed || alone.length > 0 || present)",
+      ],
+    ],
+  },
+  {
+    name: "refusalTurned",
+    what: "a refusal adds the data, because an older copy was not named",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0',
+        'choice === "doNotAdd" && comparison.doNotAdd.length > 0 && isCopySaid',
+      ],
+    ],
+  },
+  {
+    name: "unnamedReplaced",
+    what: "a refusal replaces an older copy that no sheet named",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "!isRefused || isCopySaid ||",
+        "!isRefused || device.setAside ||",
+      ],
+    ],
+  },
+  {
+    name: "refusedUnsaid",
+    what: "a refusal takes a value away, and neither a copy nor the last screen has it",
+    research: [],
+    patches: [
+      [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
     ],
   },
   {

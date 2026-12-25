@@ -83,6 +83,12 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then
+be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
+last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
+two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
+the same item.
+
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
 somebody else joins, the offers stay only with [Ajouter]. Nothing of an offer enters an account before [Restaurer].
@@ -123,7 +129,8 @@ all. A task deleted for itself is offered alone.
    between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there
+   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
+   is also true after [Ne pas ajouter], when the sheet did not name that older copy
    ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
@@ -132,7 +139,10 @@ all. A task deleted for itself is offered alone.
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
    and removed its data before it heard of the restore.
-12. The texts that a device still offers, when somebody else joins an account on it and does not answer [Ajouter]: they
+10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
+    out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
+    place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
+11. The texts that a device still offers, when somebody else joins an account on it and does not answer [Ajouter]: they
     answer [Ne pas ajouter], or no sheet appears because the account lacks nothing. A student who deleted their account
     and comes back with a new login counts as somebody else. The copy set aside does not hold these texts.
 
@@ -195,6 +205,9 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
-- D02, amendment (the offers follow the data of the device, and a twelfth loss): approved by advisor
+- D02, amendment (one line for each text of an item, and a tenth loss, the text of a closed line): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-lines-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `f8d567f3`
+- D02, amendment (the offers follow the data of the device, and an eleventh loss): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

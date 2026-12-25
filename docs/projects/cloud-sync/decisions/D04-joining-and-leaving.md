@@ -68,22 +68,22 @@ Everything below happens in **one local transaction**. A crash leaves the device
 - A field the account has cleared on purpose stays cleared.
 - Tasks that existed only on the device go after the account's tasks, in their own order.
 - The texts thrown away by a deletion that this device still offers stay on it when the same person joins, or when the
-  answer is [Ajouter]. Otherwise they end ([D02](D02-conflict-rules.md), loss 12). They open no sheet, are not counted
+  answer is [Ajouter]. Otherwise they end ([D02](D02-conflict-rules.md), loss 11). They open no sheet, are not counted
   on it, and enter the account only with [Restaurer].
 
 ### The copy set aside
 
-Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the
-device's data on that device, for 30 days**. It is saved in the same transaction, in tables that sync never reads.
-It is never sent to our server and never merged by itself. **There is one copy.** [Ajouter], and a join without a
-question, never replace one that is already there: what the device holds is then in the account or waiting to be sent,
-and [Comparer] shows the values that differed. [Ne pas ajouter] replaces it, and the sheet says so first, with its
-date. It can be part of the system backup of the student's own phone. The app erases it at the first start after 30
-days, also on a phone restored from a backup. The sign-out screen offers to put it back. So does the account screen of
-a phone when nobody is signed in, also after a deleted account. There it always asks first. Putting it back happens
-after signing out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
-question again. It never changes the account. The copy does not hold the texts that a deletion threw away. Putting it
-back ends the offers of this device, so it asks like "remove".
+Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the device's data on that device,
+for 30 days**. It is saved in the same transaction, in tables that sync never reads. It is never sent to our server and
+never merged by itself. **There is one copy.** [Ajouter], and a join without a question, never replace one that is already
+there: what the device holds is then in the account or waiting to be sent, and [Comparer] shows the values that differed.
+[Ne pas ajouter] replaces it, and the sheet says so first, with its date. A copy that no sheet named stays: nothing of the
+device goes into the account, and the last screen says the values that differed. It can be part of the system backup of the
+student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
+sign-out screen offers to put it back. So does the account screen of a phone when nobody is signed in, also after a deleted
+account. There it always asks first. Putting it back happens after signing out: it replaces what the phone shows, and the
+phone then counts as never signed in, so the next sign-in asks the question again. It never changes the account. The copy
+does not hold the texts that a deletion threw away. Putting it back ends the offers of this device, so it asks like "remove".
 
 ### Leaving
 
@@ -92,7 +92,8 @@ back ends the offers of this device, so it asks like "remove".
 | Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back. A text thrown away stays offered on this device and is not counted. | Nothing changes |
 | Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting, refused, or a text thrown away by a deletion that this device still offers,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
-| Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| Session ended by us or by Keycloak, on a phone or in a browser that keeps the account | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| The same, in a browser page that keeps nothing | The page empties itself and says how many edits were not sent ([D08](D08-web-session-and-storage.md)) | Nothing changes |
 | Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
 | The account was deleted, from this device or another | A phone or tablet keeps its data and the texts it still offers. What waited to be sent is not sent any more. A browser removes its copy ([D10](D10-privacy-deletion-retention.md)) | Everything is erased |
 | Sign in with another account after keeping | The sheet, with its "another account" title. A text still offered stays only with [Ajouter] | Only what the student adds |
@@ -140,6 +141,10 @@ registration cannot write into the next session.
 - D04, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D04, amendment (a page shows one calendar in its whole life): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](../delivery-receipt.md)
 - D04, amendment (what a joining and a deleted account do to the offers): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

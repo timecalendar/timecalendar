@@ -23,6 +23,17 @@ describe("classifyCalendarSource", () => {
     })
   })
 
+  it.each([
+    '{"jeton":"ABC","login":"DEF","url":"https://school.example/hp/mobile"}',
+    "moodlemobile://https://moodle.example?qrlogin=ABC&userid=1",
+    "https://school.example/?next=moodlemobile://https://moodle.example",
+  ])("rejects the code that opens an account %s", (source) => {
+    expect(classifyCalendarSource(source)).toEqual({
+      accepted: false,
+      reason: "login-code",
+    })
+  })
+
   const uiUrls = [
     "https://edt.univ-lyon1.fr/",
     "https://edt.univ-lyon1.fr/jsp/standard/index.jsp",

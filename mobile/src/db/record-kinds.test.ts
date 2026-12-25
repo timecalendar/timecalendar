@@ -49,9 +49,18 @@ describe("a saved text", () => {
     expect(readTaskOwner(`{"class":${text}}`)).toBe("damaged")
   })
 
-  it.each(["{", "true", "{}", '{"personalEvent":1}', '{"classId":null}'])(
-    "of an owner is damaged: %s",
-    (text) => expect(readTaskOwner(text)).toBe("damaged"),
+  it.each([
+    "{",
+    "true",
+    "{}",
+    '{"personalEvent":1}',
+    '{"classId":null}',
+    // Two owners: nothing says which one is right.
+    '{"classId":"p","personalEvent":"p"}',
+    '{"class":{},"personalEvent":"p"}',
+    '{"class":{},"classId":"p"}',
+  ])("of an owner is damaged: %s", (text) =>
+    expect(readTaskOwner(text)).toBe("damaged"),
   )
 
   it("of a class gives way to a new copy without an id or a start", () => {

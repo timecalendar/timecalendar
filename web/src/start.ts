@@ -1,5 +1,11 @@
-import { createCsrfMiddleware, createStart } from "@tanstack/react-start"
+import {
+  createCsrfMiddleware,
+  createMiddleware,
+  createStart,
+} from "@tanstack/react-start"
 import { readServerPublicEnv } from "@/lib/env"
+import { answerWithoutLeftSession } from "@/lib/session/leftSession.server"
+import { getSessionServices } from "@/lib/session/services.server"
 
 /**
  * For the browsers that do not send `Sec-Fetch-Site`. Our own address is a
@@ -21,6 +27,14 @@ const refuseOtherSites = createCsrfMiddleware({
   origin: isOurOrigin,
 })
 
+const endLeftSession = createMiddleware().server(({ request, next }) =>
+  answerWithoutLeftSession(
+    request,
+    getSessionServices,
+    async () => (await next()).response,
+  ),
+)
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [refuseOtherSites],
+  requestMiddleware: [refuseOtherSites, endLeftSession],
 }))

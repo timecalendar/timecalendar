@@ -47,10 +47,13 @@ describe("replayDeletions", () => {
     await remove()
     await restore()
 
+    // One deletion, counted once, though the account has another id.
     expect(await replay(false)).toEqual({
       records: 1,
+      missed: 1,
       accounts: 1,
-      remembered: 1,
+      foundByPerson: 1,
+      withoutPerson: 0,
     })
     expect(await test.accounts()).toHaveLength(2)
     expect(await test.closed()).toEqual([])
@@ -75,8 +78,47 @@ describe("replayDeletions", () => {
     )
     await test.app.get(AccountDeletionService).finishAll()
     expect(outside.logins.has(alice)).toBe(false)
-    expect(await replay(false)).toMatchObject({ accounts: 0, remembered: 0 })
+    expect(await replay(false)).toMatchObject({ accounts: 0, missed: 0 })
   })
+
+  it("counts an account found by its id apart from those found by the person", async () => {
+    await remove()
+    await restore(account)
+    expect(await replay(false)).toEqual({
+      records: 1,
+      missed: 1,
+      accounts: 1,
+      foundByPerson: 0,
+      withoutPerson: 0,
+    })
+  })
+
+  it.each([
+    ["without a person", null, 1],
+    ["made with another key", "0".repeat(64), 0],
+  ])(
+    "cannot find an older account from a record %s",
+    async (_what, person, withoutPerson) => {
+      await remove()
+      const [[name, record]] = outside.records
+      outside.records.set(
+        name,
+        JSON.stringify({ ...JSON.parse(record), person }),
+      )
+      await restore()
+
+      const counts = {
+        records: 1,
+        accounts: 0,
+        foundByPerson: 0,
+        withoutPerson,
+      }
+      expect(await replay(true)).toEqual({ ...counts, missed: 1 })
+      // The account stays open. Of the two, only the first still shows it.
+      expect(await test.accounts()).toHaveLength(1)
+      expect(await replay(false)).toEqual({ ...counts, missed: 0 })
+    },
+  )
 
   it("keeps an account the same person started after the deletion", async () => {
     await remove()
@@ -85,8 +127,10 @@ describe("replayDeletions", () => {
 
     expect(await replay(true)).toEqual({
       records: 1,
+      missed: 1,
       accounts: 0,
-      remembered: 1,
+      foundByPerson: 0,
+      withoutPerson: 0,
     })
     expect(await test.accounts()).toMatchObject([{ id: later }])
     expect(await test.closed()).toMatchObject([

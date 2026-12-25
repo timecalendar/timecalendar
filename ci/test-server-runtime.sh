@@ -7,7 +7,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENV_FILE="$REPO_ROOT/ci/.env.test"
 IMAGE="${1:-}"
 SERVICE_ACCOUNT_KEY="${2:-}"
-PORT="${SERVER_RUNTIME_PORT:-$((20000 + RANDOM))}"
+# Below 32768: Linux gives the ports from there to outgoing connections.
+PORT="${SERVER_RUNTIME_PORT:-$((20000 + RANDOM % 12768))}"
 CONTAINER_NAME="timecalendar-server-runtime-${GITHUB_RUN_ID:-local}-$$"
 
 log() { echo "[server-runtime] $*"; }

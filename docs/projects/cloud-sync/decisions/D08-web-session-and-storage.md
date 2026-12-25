@@ -41,12 +41,17 @@ that was set aside and never added is put back first. The same person who return
 without the box, which only decides whether a browser starts to keep an account.
 
 Both use the same code: every edit goes through one write function and one queue. Only the place where
-the queue lives changes. A Web Lock makes one tab send at a time.
+the queue lives changes. A Web Lock makes one tab send at a time. **A page shows one calendar in its whole
+life.** It decides when it opens. When this calendar must no longer be shown, the page empties itself for
+good, says why, and its button loads it again.
 
-**The session lives on our server.** The browser holds only a random id in a cookie, `__Host-tc_session`
-(`HttpOnly`, `Secure`, `SameSite=Lax`). The tokens stay in Redis, encrypted. The web server adds the
-access token to each call to the API. Requests that change data are protected against cross-site
-forgery, and a test fails if that protection disappears.
+**The session lives on our server.** The browser holds a random id in a cookie, `__Host-tc_session`
+(`HttpOnly`, `Secure`, `SameSite=Lax`). A second cookie, `__Host-tc_person`, can be read by the page: the
+fingerprint of the person, a number of this sign-in, and whether the box was ticked. It tells the page who is
+signed in without asking our server, and gives no right. Both are set and cleared together. Signing out removes
+the second one at once, and our server ends a session that arrives without it. The tokens stay in Redis,
+encrypted. The web server adds the access token to each call to the API. Requests that change data are protected against cross-site forgery, and a
+test fails if that protection disappears.
 
 **Signing out** ends the session at Keycloak and in Redis, and erases the account's data. With the box ticked it also
 erases what this browser held before and gave to the account, the old block included. Data that was not added can be put
@@ -58,8 +63,9 @@ empties its memory, lets go of the database and shows the signed-out page. The r
 is removed, because an open tab can delay the removal but not the clearing.
 
 **A tab that slept through all this can do no harm.** Each request names the account of the data it holds. The server
-refuses it when the session belongs to somebody else ([D04](D04-joining-and-leaving.md)). A tab that keeps nothing
-then empties itself. A tab of the kept account hides it and asks the question above.
+refuses it when the session belongs to somebody else ([D04](D04-joining-and-leaving.md)). The tab
+empties itself, and asks the question above when it is loaded again. It does not wait for this answer: when it
+wakes, it reads the second cookie.
 
 Answers that hold account data carry `Cache-Control: no-store`.
 
@@ -80,10 +86,11 @@ Answers that hold account data carry `Cache-Control: no-store`.
 - An edit made offline in Safari and never followed by a visit within Safari's limit is lost. The page
   says "pas encore envoyé".
 - With the box unticked, a browser killed by the system loses edits not sent in the last seconds.
-- Losing Redis signs web students out. No data is lost.
+- Losing Redis signs web students out. Only what a page that keeps nothing had not sent yet is lost.
 - Google and Apple stay signed in on a shared computer. We cannot close them, so the sign-out page
   says it.
-- In-memory pages that a suspended tab keeps are cleared when the tab wakes and the session is over.
+- A page that keeps nothing is emptied when its session is over, and 12 hours after it opened at the latest. If
+  it sleeps, that happens when it wakes. A session ended from another device is known only when our server answers.
 
 ## Approval
 
@@ -93,4 +100,8 @@ Answers that hold account data carry `Cache-Control: no-store`.
 - D08, amendment (one account at a time in a browser): approved by advisor (Claude Opus 5.6 xhigh,
   task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
+  [receipt](../delivery-receipt.md)
+- D08, amendment (a page shows one calendar in its whole life, and a second cookie names the student): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
   [receipt](../delivery-receipt.md)

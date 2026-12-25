@@ -50,20 +50,20 @@ describe("signing in", () => {
   })
 })
 
-describe("joining", () => {
-  const arriving = (
-    joinStep: StandInScene["joinStep"],
-    differences: readonly FieldDifference[] = DIFFERENCES,
-  ) =>
-    open(
-      {
-        state: STATES.joining,
-        joinStep,
-        joinResult: { contents: SHEETS.full.inAccount, differences },
-      },
-      { arrival: "signedIn" },
-    )
+const arriving = (
+  joinStep: StandInScene["joinStep"],
+  differences: readonly FieldDifference[] = DIFFERENCES,
+) =>
+  open(
+    {
+      state: STATES.joining,
+      joinStep,
+      joinResult: { contents: SHEETS.full.inAccount, differences },
+    },
+    { arrival: "signedIn" },
+  )
 
+describe("joining", () => {
   it("adds the data, then shows what was not kept", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
     const question = await dialog(
@@ -91,6 +91,28 @@ describe("joining", () => {
       ["beginJoin", IDENTITIES.google],
       ["answerJoin", "add"],
     ])
+  })
+
+  it("starts again with an account that has data by now", async () => {
+    const account = open({
+      state: STATES.notStarted,
+      joinStep: { step: "ask", sheet: SHEETS.full },
+      joinResult: { contents: SHEETS.full.inAccount, differences: [] },
+    })
+    const sheet = await openSheet()
+    expect(
+      within(sheet).getByRole("heading", {
+        name: "Votre compte n’a plus vos données",
+      }),
+    ).toBeVisible()
+    await press("Utiliser ce compte")
+    account.client.show({ state: STATES.joining })
+    expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
+      "L3 Info, Anglais B2",
+    )
+    await press("Ajouter")
+    await screen.findByText(/^Vos calendriers et vos modifications/)
+    expect(names(account)).toEqual(["beginJoin", "answerJoin"])
   })
 
   it("leaves the words of a student as they are written", async () => {
@@ -122,15 +144,10 @@ describe("joining", () => {
   it("forgets the question once somebody else is signed in", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
     await dialog(/^Ajouter les données/)
-    account.client.show({ state: { status: "otherAccount" } })
-    await gonePage("Un autre compte est connecté")
-    account.client.show({ state: STATES.signedOut })
-    await press("Ouvrir le calendrier")
-    const sheet = await openSheet()
-    expect(sheet).toHaveTextContent("Continuer avec Google")
-    expect(sheet).not.toHaveTextContent("L3 Info")
-    expect(sheet).not.toHaveTextContent(IDENTITIES.google.address!)
-    // The address of the page still says "signedIn": it joins nothing again.
+    account.leave({ because: "otherAccount" })
+    const page = await gonePage("Un autre compte est connecté")
+    expect(page).not.toHaveTextContent("L3 Info")
+    expect(page).not.toHaveTextContent(IDENTITIES.google.address!)
     expect(names(account)).toEqual(["beginJoin"])
   })
 
@@ -149,20 +166,12 @@ describe("joining", () => {
   it.each(["button", "Escape"])(
     "changes nothing and signs out when it is cancelled with %s",
     async (how) => {
-      const end = vi.fn(() => Promise.resolve())
-      const account = open(
-        {
-          state: STATES.joining,
-          joinStep: { step: "ask", sheet: SHEETS.full },
-        },
-        { arrival: "signedIn", end },
-      )
+      const account = arriving({ step: "ask", sheet: SHEETS.full })
       await dialog(/^Ajouter les données/)
       if (how === "button") await press("Annuler")
       else await userEvent.keyboard("{Escape}")
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      await gonePage("Vous êtes déconnecté.")
       expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
-      expect(end).toHaveBeenCalledOnce()
     },
   )
 
@@ -197,5 +206,16 @@ describe("joining", () => {
     await leaveWithEscape("Compte et synchronisation")
     expect(names(account)).toEqual(["beginJoin"])
     expect(end).not.toHaveBeenCalled()
+  })
+})
+
+describe("an older copy set aside in this browser", () => {
+  it("is erased by [Do not add], which says so first", async () => {
+    arriving({ step: "ask", sheet: SHEETS.replacesCopy })
+    expect(
+      await screen.findByRole("button", { name: "Ne pas ajouter" }),
+    ).toHaveAccessibleDescription(
+      "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
+    )
   })
 })

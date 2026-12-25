@@ -136,20 +136,28 @@ const isOwnName = (
 
 /**
  * Adds a calendar. One that is already here is shown again, as the server has it, but
- * a name that belongs to the student stays.
+ * a name that belongs to the student stays. `ownName`: the one they just typed, when
+ * the server did not get it.
  */
-export async function upsert(calendar: UserCalendar): Promise<void> {
-  db.transaction((tx) => addCalendar(tx, calendar))
+export async function upsert(
+  calendar: UserCalendar,
+  ownName?: string,
+): Promise<void> {
+  db.transaction((tx) => addCalendar(tx, calendar, ownName))
 }
 
-function addCalendar(tx: Transaction, calendar: UserCalendar): void {
+function addCalendar(
+  tx: Transaction,
+  calendar: UserCalendar,
+  ownName = calendar.name,
+): void {
   const present = tx
     .select()
     .from(userCalendars)
     .where(eq(userCalendars.id, calendar.id))
     .get()
-  const { name } =
-    present && isOwnName(present, hasOwnNames(tx)) ? present : calendar
+  const name =
+    present && isOwnName(present, hasOwnNames(tx)) ? present.name : ownName
   writeStudentEdits(
     [
       {
@@ -181,7 +189,8 @@ export async function isAvailableAgain(
 /**
  * The name to send when the student imports the link of this calendar again: everyone
  * who has the calendar reads it. So never the name that belongs to the student, only
- * the last one the server had. Nothing when that one is not known.
+ * the last one the server had, and an empty one when that one is not known. Nothing
+ * when the calendar is gone from this phone.
  */
 export async function nameToShare(
   subscriptionId: string,
@@ -190,7 +199,7 @@ export async function nameToShare(
     const row = readSubscription(tx, subscriptionId)
     if (!row) return undefined
     if (row.serverName !== null) return row.serverName
-    return isOwnName(row, hasOwnNames(tx)) ? undefined : row.name
+    return isOwnName(row, hasOwnNames(tx)) ? "" : row.name
   })
 }
 
@@ -211,6 +220,7 @@ const readSubscription = (tx: Transaction, subscriptionId: string) =>
 export async function addAgain(
   subscriptionId: string,
   calendar: UserCalendar,
+  ownName?: string,
 ): Promise<"added" | "availableAgain"> {
   return db.transaction((tx) => {
     const missing = readSubscription(tx, subscriptionId)
@@ -222,7 +232,7 @@ export async function addAgain(
       .get()
     // Another calendar of this phone already has this link: it stays as it is.
     if (!missing || (holder && holder.subscriptionId !== subscriptionId)) {
-      addCalendar(tx, calendar)
+      addCalendar(tx, calendar, ownName)
       return "added"
     }
     writeStudentEdits(
@@ -281,8 +291,8 @@ export async function updateName(id: string, name: string): Promise<void> {
 }
 
 /**
- * The names a refresh brings, all or none. Nobody typed them here, and nothing else
- * is written: a hidden calendar stays hidden. A name that belongs to the student stays:
+ * The names a refresh brings, and the dates of the classes, all or none. Nobody typed
+ * them here, and nothing else is written: a hidden calendar stays hidden. A name that belongs to the student stays:
  * then only what the server says is kept beside it. With `subscriptionId`, a calendar
  * that was removed and added again during the refresh keeps its new name.
  */
@@ -290,6 +300,8 @@ export async function updateNames(
   names: readonly {
     id: string
     name: string
+    /** When the server last read the classes of this calendar at the school. */
+    lastUpdatedAt?: string | undefined
     subscriptionId?: string | undefined
   }[],
 ): Promise<void> {
@@ -303,16 +315,33 @@ export async function updateNames(
         .all()
         .map((row) => [row.id, row]),
     )
-    const news = names.flatMap(({ id, name, subscriptionId }) => {
-      const row = known.get(id)
-      if (!row) return []
-      if (subscriptionId !== undefined && row.subscriptionId !== subscriptionId)
-        return []
-      const isOwn = isOwnName(row, holdsAccount)
-      // Their own name differs from the server's at every refresh: that is no news.
-      if (row.serverName === name && (isOwn || row.name === name)) return []
-      return [describe(id, { ...(!isOwn && { name }), calendar: { name } })]
-    })
+    const news = names.flatMap(
+      ({ id, name, lastUpdatedAt, subscriptionId }) => {
+        const row = known.get(id)
+        if (!row) return []
+        if (
+          subscriptionId !== undefined &&
+          row.subscriptionId !== subscriptionId
+        )
+          return []
+        const isOwn = isOwnName(row, holdsAccount)
+        // Their own name differs from the server's at every refresh: that is no news.
+        const isNameNew =
+          row.serverName !== name || (!isOwn && row.name !== name)
+        const isDateNew =
+          lastUpdatedAt !== undefined && lastUpdatedAt !== row.lastUpdatedAt
+        if (!isNameNew && !isDateNew) return []
+        return [
+          describe(id, {
+            ...(isNameNew && !isOwn && { name }),
+            calendar: {
+              ...(isNameNew && { name }),
+              ...(isDateNew && { lastUpdatedAt }),
+            },
+          }),
+        ]
+      },
+    )
     if (news.length > 0) writeDeviceData(news, { tx })
   })
 }

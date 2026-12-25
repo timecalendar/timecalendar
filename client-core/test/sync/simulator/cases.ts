@@ -30,14 +30,14 @@ export const CALENDAR = 0
 export const EVENT = 1
 export const TASK = 2
 const HIDDEN = 3
-const MARK = 4
+export const MARK = 4
 export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
 export const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
 /** Of an event. */
-const exam = 4
+export const exam = 4
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
@@ -280,6 +280,18 @@ export const offers =
         found[0].tasks.length === tasks &&
         texts.every((text) => textsOf(found).includes(text)),
       `device ${d} to offer one ${kind} with ${tasks} tasks and ${texts.join(", ")}`,
+      found,
+    )
+  }
+/** One open line on this device for each of these texts, and no other. */
+export const lines =
+  (d: number, ...texts: readonly string[]) =>
+  (end: End): void => {
+    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    demand(
+      found.length === texts.length &&
+        texts.every((text) => found.includes(text)),
+      `device ${d} to offer ${texts.join(" and ")}, each in a line`,
       found,
     )
   }
@@ -2819,7 +2831,8 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { check: offers(2, "personalEvent", 0, "newer") },
+    // Nothing says which was typed last, so the older one has a line too.
+    { check: lines(2, "newer", "older") },
   ),
   define(
     "random: a restore takes a text, and its item is deleted before it comes back",
@@ -3794,6 +3807,31 @@ const COPIED_PHONE: readonly Case[] = [
 ]
 
 /**
+ * A phone holds a calendar and the copy that a restore brought back. Its own copy
+ * phone tells the account that they are one. Then the phone renames both, and
+ * downloads everything again.
+ */
+const comparedCopies = (...edits: readonly Action[]): Script =>
+  script([CALENDAR], 0, [
+    add(0),
+    sync(0),
+    sync(1),
+    backUpServer,
+    remove(0),
+    add(0),
+    sync(0),
+    sync(1),
+    restoreServer,
+    step(1),
+    step(1),
+    clone(1),
+    sync(2),
+    ...edits,
+    downgrade(1),
+    sync(1),
+  ])
+
+/**
  * A phone was damaged and its student added the calendar again, so it shows two
  * copies. The account has merged them, and the answer that says so is lost.
  */
@@ -3815,6 +3853,22 @@ const rename = (copy: "again" | "stays", value: string, d = 1): Action => ({
   n: copy === "again" ? 0 : 1,
 })
 const COPIED_CALENDAR: readonly Case[] = [
+  define(
+    "two copies, compared with the account: both are renamed, the one that stays first",
+    comparedCopies(rename("stays", "first name"), rename("again", "last name")),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "last name" }),
+    },
+  ),
+  define(
+    "two copies, compared with the account: both are renamed, the one that stays last",
+    comparedCopies(rename("again", "first name"), rename("stays", "last name")),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "last name" }),
+    },
+  ),
   define(
     "two copies: both are renamed, the one that stays first",
     twoCopies(rename("stays", "first name"), rename("again", "last name")),

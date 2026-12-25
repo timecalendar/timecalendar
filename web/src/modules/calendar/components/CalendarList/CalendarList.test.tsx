@@ -9,7 +9,7 @@ import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { calendarKeys } from "../../data/queries/calendars"
 import {
-  switchWorkspace,
+  emptyWorkspace,
   useWorkspaceStore,
   workspaceActions,
 } from "../../store/calendarStore"
@@ -410,62 +410,72 @@ describe("CalendarList: renaming in an account", () => {
   )
 })
 
-describe("CalendarList: when the page changes to another calendar", () => {
-  const openAnother = (isAccount: boolean) =>
-    act(async () => {
-      await switchWorkspace(() =>
-        Promise.resolve({
-          ...createMemoryBackend(),
-          ...(isAccount && {
-            account: { leavesNoTrace: false, check: () => {} },
-          }),
-        }),
-      )
-      await addCalendar("Autre calendrier")
+describe("CalendarList: when an account refuses the name", () => {
+  it("keeps the sheet open with its text, to save it again", async () => {
+    const backend = createMemoryBackend()
+    const write = vi.spyOn(backend, "transaction")
+    await openTestWorkspace({
+      ...backend,
+      account: { leavesNoTrace: false, check: () => {} },
     })
-
-  it.each([
-    ["to an account, from the form", true, "form"],
-    ["to the calendar of the browser, from the form", false, "form"],
-    ["to an account, from the menu", true, "menu"],
-    ["to the calendar of the browser, from the menu", false, "menu"],
-  ])("sends and saves no name, %s", async (_, isAccount, from) => {
-    const success = vi.spyOn(toast, "success")
-    const patched = vi.fn()
-    server.use(
-      http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
-        patched()
-        return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
-      }),
-    )
-    if (!isAccount)
-      await openTestWorkspace({
-        ...createMemoryBackend(),
-        account: { leavesNoTrace: false, check: () => {} },
-      })
     await addCalendar()
     const { user } = renderList()
-    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
-    if (from === "menu") await openAnother(isAccount)
-    await user.click(screen.getByRole("menuitem", { name: "Renommer" }))
-    const field = await screen.findByRole("textbox", { name: "Nom" })
+    const field = await openRenameSheet(user)
     await user.clear(field)
-    await user.type(field, "M1")
-    if (from === "form") await openAnother(isAccount)
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }))
-
+    await user.type(field, "Mon année")
+    const save = screen.getByRole("button", { name: "Enregistrer" })
+    write.mockRejectedValue(new DOMException("Full", "QuotaExceededError"))
+    await user.click(save)
     await waitFor(() =>
-      expect(useWorkspaceStore.getState().failure).toEqual({
-        reason: "outdated",
-      }),
+      expect(useWorkspaceStore.getState().failure?.reason).toBe("full"),
     )
-    expect(field).toHaveValue("M1")
-    expect(patched).not.toHaveBeenCalled()
-    expect(success).not.toHaveBeenCalled()
-    expect(
-      useWorkspaceStore.getState().calendars.map(({ name }) => name),
-    ).toEqual(["Autre calendrier"])
+    expect(field).toBeVisible()
+    expect(field).toHaveValue("Mon année")
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("L3 Info")
+
+    write.mockReset()
+    await user.click(save)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(useWorkspaceStore.getState().calendars[0]?.name).toBe("Mon année")
   })
+})
+
+describe("CalendarList: when the page is emptied", () => {
+  it.each(["form", "menu"])(
+    "sends and saves no name, from the %s",
+    async (from) => {
+      const success = vi.spyOn(toast, "success")
+      const patched = vi.fn()
+      server.use(
+        http.patch(`${TEST_API_URL}/v1/calendars/${TOKEN}`, () => {
+          patched()
+          return HttpResponse.json({ id: "srv-1", token: TOKEN, name: "M1" })
+        }),
+      )
+      await addCalendar()
+      const { user } = renderList()
+      await user.click(
+        screen.getByRole("button", { name: "Options de L3 Info" }),
+      )
+      if (from === "menu") act(emptyWorkspace)
+      await user.click(screen.getByRole("menuitem", { name: "Renommer" }))
+      const field = await screen.findByRole("textbox", { name: "Nom" })
+      await user.clear(field)
+      await user.type(field, "M1")
+      if (from === "form") act(emptyWorkspace)
+      await user.click(screen.getByRole("button", { name: "Enregistrer" }))
+
+      await waitFor(() =>
+        expect(useWorkspaceStore.getState().failure).toEqual({
+          reason: "outdated",
+        }),
+      )
+      expect(field).toHaveValue("M1")
+      expect(patched).not.toHaveBeenCalled()
+      expect(success).not.toHaveBeenCalled()
+      expect(useWorkspaceStore.getState().calendars).toEqual([])
+    },
+  )
 })
 
 describe("CalendarList: visibility and menu", () => {

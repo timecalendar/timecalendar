@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { STATES } from "@timecalendar/client-core/sync/testing"
 import {
   AccountStory,
   inEnglishDark,
@@ -29,20 +28,3 @@ export const Unavailable: Story = {
   args: { session: { arrival: "signInUnavailable" }, path: [] },
 }
 export const UnavailableEnglishDark = inEnglishDark(Unavailable)
-
-/** The account was deleted from another device. */
-export const DeletedElsewhere: Story = {
-  args: {
-    scene: {
-      state: { status: "accountDeleted", isDataKept: false, setAside: null },
-    },
-  },
-}
-export const DeletedElsewhereEnglishDark = inEnglishDark(DeletedElsewhere)
-
-export const DeletedElsewhereDataKept: Story = {
-  args: { scene: { state: STATES.accountDeleted } },
-}
-export const DeletedElsewhereDataKeptEnglishDark = inEnglishDark(
-  DeletedElsewhereDataKept,
-)

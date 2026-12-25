@@ -190,6 +190,17 @@ describe("AccountDeletionPage", () => {
     expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
   })
 
+  it("closes the question when there is no account to delete", async () => {
+    vi.mocked(deleteAccountFn).mockResolvedValue({ status: "none" })
+    const user = await open(signedIn(undefined, true))
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
   it("does not know the outcome when the answer is lost", async () => {
     vi.mocked(deleteAccountFn).mockRejectedValue(new Error("network"))
     const user = await open(signedIn(undefined, true))

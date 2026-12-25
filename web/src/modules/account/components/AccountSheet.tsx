@@ -22,7 +22,8 @@ import { SignOutSheet } from "./SignOutSheet"
  */
 export function AccountSheet() {
   const { t } = useTranslation("account")
-  const { state, arrival: why } = useAccount()
+  const { state, session } = useAccount()
+  const why = session.arrival
   const sheet = useAccountSheet()
   const join = useJoin()
   const { isRunning, run } = useAction()
@@ -60,8 +61,10 @@ export function AccountSheet() {
     return t("title")
   }
 
-  // Never before the sheet: the dialog opened last is the one on top.
-  const canLeave = sheet.isOpen && isSignedIn(state) && !sheet.joined
+  // Never before the sheet: the dialog opened last is the one on top. It stays
+  // until the page is empty, once the client has let the account go.
+  const canLeave =
+    sheet.isOpen && (dialog === "signOut" || isSignedIn(state)) && !sheet.joined
   const closeDialog = () => setDialog(null)
   return (
     <>

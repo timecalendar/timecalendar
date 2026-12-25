@@ -14,6 +14,7 @@ import {
   ends,
   EVENT,
   holds,
+  lines,
   note,
   offers,
   offersNothing,
@@ -266,7 +267,7 @@ const RESTORES: readonly Case[] = [
     ),
     {
       accepts: ["restore"],
-      check: offers(0, "personalEvent", 0, "typed since"),
+      check: lines(0, "typed since", "sent before"),
     },
   ),
 ]
