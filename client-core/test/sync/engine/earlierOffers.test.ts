@@ -13,6 +13,7 @@ const line = (fields: Fields): OfferedText => ({
   deletedHere: false,
   offeredAt: "2026-10-04T08:00:00.000Z",
   closed: false,
+  restored: false,
 })
 
 /** The lines after a deletion with this text, by the ids of their items. */

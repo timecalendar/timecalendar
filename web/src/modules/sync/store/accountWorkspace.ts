@@ -34,6 +34,7 @@ import {
   RECORD_TABLES,
   recordKey,
   type RecordRow,
+  toOffer,
   toRecord,
 } from "./accountRows"
 import {
@@ -120,7 +121,7 @@ async function queue(
   const isItsTask = isTaskOf(edit.record)
   const offers = draft
     .rowsOf("offers")
-    .map(({ offer }) => offer)
+    .map(toOffer)
     .filter(
       (offer) =>
         !offer.closed && (isIts(offer) || (hasTasks && isItsTask(offer))),
