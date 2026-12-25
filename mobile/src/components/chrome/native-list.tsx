@@ -54,6 +54,7 @@ import {
   lineLimit,
   minimumScaleFactor,
   type ModifierConfig as SwiftModifierConfig,
+  multilineTextAlignment,
   padding as swiftPadding,
   shapes,
   tint,
@@ -96,6 +97,7 @@ import {
   IconTileTones,
   Layout,
   ListGeometry,
+  useDestructiveTextColor,
   useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
@@ -109,6 +111,7 @@ export type NativeListRowProps = {
   hint?: string | undefined
   subtitle?: string | undefined
   value?: string | undefined
+  /** Deletes or loses something: the label takes the red of such an action. */
   destructive?: boolean | undefined
   badge?: string | undefined
   href?: Href | undefined
@@ -127,6 +130,10 @@ const accessoryIcons: Record<NativeListRowAccessory, NativeIcon> = {
   edit: { ios: "pencil", android: "edit" },
 }
 
+/**
+ * Each row is a direct child. A fragment counts as one row, so two actions inside it
+ * would each be centered as if alone in the section.
+ */
 type NativeListSectionProps = PropsWithChildren<{
   title?: string | undefined
   footer?: string | undefined
@@ -212,6 +219,9 @@ const SegmentContext = createContext<Segment>({
   position: "single",
   titled: true,
 })
+
+/** iOS: whether the row is the only one of its section. */
+const AloneInSectionContext = createContext(false)
 
 const LIST_BOTTOM_PADDING = 24
 const UNBREAKABLE_WORD_MIN_SCALE = 0.5
@@ -323,7 +333,11 @@ function SwiftListSection({ title, footer, children }: NativeListSectionProps) {
       {...(title ? { title } : {})}
       {...(footer ? { footer: <SwiftText>{footer}</SwiftText> } : {})}
     >
-      {children}
+      <AloneInSectionContext.Provider
+        value={Children.toArray(children).length === 1}
+      >
+        {children}
+      </AloneInSectionContext.Provider>
     </SwiftSection>
   )
 }
@@ -570,11 +584,12 @@ function SwiftRowLabel({
   detail?: React.ReactNode
 }) {
   const theme = useTheme()
+  const destructiveColor = useDestructiveTextColor()
   const wordModifiers = useUnbreakableWordModifiers(label)
   const title = (
     <SwiftText
       modifiers={[
-        foregroundStyle(destructive ? theme.error : theme.text),
+        foregroundStyle(destructive ? destructiveColor : theme.text),
         ...wordModifiers,
         ...titleModifiers,
       ]}
@@ -785,6 +800,38 @@ function SwiftActionRowContent({
   )
 }
 
+// The words fill the row, so the whole width still answers to a touch.
+function SwiftLoneActionContent({ label, destructive }: SwiftRowContentProps) {
+  return (
+    <SwiftRowLabel
+      label={label}
+      destructive={destructive}
+      titleModifiers={[
+        multilineTextAlignment("center"),
+        frame({ maxWidth: Infinity, alignment: "center" }),
+      ]}
+    />
+  )
+}
+
+/**
+ * On iPhone the words of an action that is alone in its card are centered, whether
+ * it deletes or not, as in the lists of the system. They keep their place at the
+ * left as soon as the section has another row, or the row shows anything else than
+ * its label. ListRow follows the same rule.
+ */
+function isLoneAction(props: NativeListRowProps, aloneInSection: boolean) {
+  return (
+    aloneInSection &&
+    props.kind === "action" &&
+    !props.icon &&
+    !props.subtitle &&
+    !props.value &&
+    !props.badge &&
+    !props.accessory
+  )
+}
+
 export function NativeListRow(props: NativeListRowProps) {
   if (Platform.OS === "ios") return <SwiftListRow {...props} />
   return <ComposeListRow {...props} />
@@ -798,6 +845,7 @@ function rowName(
 
 function SwiftListRow(props: NativeListRowProps) {
   const stacked = useIsAccessibilityTextSize() && Boolean(props.value)
+  const lone = isLoneAction(props, useContext(AloneInSectionContext))
   const modifiers = [
     accessibilityIdentifier(props.testID),
     accessibilityLabel(joinRowName([rowName(props), props.badge])),
@@ -844,7 +892,9 @@ function SwiftListRow(props: NativeListRowProps) {
   const Content =
     props.kind === "navigation"
       ? SwiftDisclosureRowContent
-      : SwiftActionRowContent
+      : lone
+        ? SwiftLoneActionContent
+        : SwiftActionRowContent
   return (
     <SwiftButton onPress={() => activateRow(props)} modifiers={modifiers}>
       {stacked ? (

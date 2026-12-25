@@ -384,6 +384,8 @@ jest.mock("@expo/ui/swift-ui", () => {
         ...props,
         testID: modifierValue(modifiers, "accessibilityIdentifier"),
         foreground: modifierValue(modifiers, "foregroundStyle"),
+        textAlign: modifierValue(modifiers, "multilineTextAlignment"),
+        frame: modifierValue(modifiers, "frame"),
         accessibilityLabel: modifierValue(modifiers, "accessibilityLabel"),
         ...(modifierValue(modifiers, "accessibilityValue") !== undefined
           ? {

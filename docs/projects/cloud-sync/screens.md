@@ -277,7 +277,8 @@ The device that deleted the item shows this sentence. On every other device its 
 > "Dentist" was deleted on another device. [Restore]
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
-itself when the item was restored from another device. When two texts would give the same sentence on
+itself when the item was restored from another device. When the account kept another text instead, the one that
+was brought back is offered again. When two texts would give the same sentence on
 Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and

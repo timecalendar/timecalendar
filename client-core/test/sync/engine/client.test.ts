@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import type { ErrorCode, OfferedText } from "../../../src/sync/contract"
+import type {
+  ErrorCode,
+  Fields,
+  OfferedText,
+  SyncRequest,
+} from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import {
   ACCOUNT,
@@ -19,8 +24,11 @@ import {
   page,
   row,
   setTitle,
+  TASK,
   task,
 } from "./device"
+
+type Device = Awaited<ReturnType<typeof createDevice>>
 
 const DAY = 24 * 60 * 60 * 1000
 const failsWith =
@@ -553,7 +561,108 @@ describe("the texts offered back", () => {
       { action: "create", at: null, seen: 0 },
       { action: "create", at: null, seen: 0 },
     ])
-    expect(offers).toEqual([])
+    // The account may have another text of them already.
+    expect(offers).toEqual([offer({ closed: true, restored: true })])
+  })
+
+  /** The account has each item, with these texts of another device. */
+  const answersWith =
+    (theirs: Readonly<Record<string, Fields>>) =>
+    ({ changes }: SyncRequest) =>
+      ok(
+        page({
+          results: changes.map(({ id, record }) => ({
+            id,
+            status: "ok" as const,
+            version: 42,
+            older: Object.keys(theirs[record] ?? {}),
+          })),
+          records: changes.map(({ kind, record, set }) =>
+            live({ kind, record, fields: { ...set, ...theirs[record] } }, 42),
+          ),
+          position: 42,
+          count: 2,
+        }),
+      )
+  const restoredEvent = getRestoredId({ kind: "personalEvent", record: EVENT })
+  const restoredTask = getRestoredId({ kind: "task", record: TASK })
+  const listTexts = async ({ client }: Device) =>
+    (await client.listOffers()).map(({ fields, tasks, closed }) => [
+      fields.title,
+      ...tasks.map((one) => one.fields.text),
+      closed,
+    ])
+
+  it("are in no list while the account has not answered, and gone once it has them", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    expect(await listTexts(device)).toEqual([])
+    device.answer(answersWith({}))
+    await device.client.syncNow()
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it.each([
+    ["the event", { [restoredEvent]: { title: "Theirs" } }, "Thrown away"],
+    ["a task of it", { [restoredTask]: { text: "Theirs" } }, "with it"],
+  ])(
+    "are offered again when another device brought %s back with another text",
+    async (_, theirs, lost) => {
+      const device = await withOffer(offer())
+      await device.client.restoreOffer(offer())
+      device.setNow(NOW + 29 * DAY)
+      device.answer(answersWith(theirs), page({ position: 42 }))
+      await device.client.syncNow()
+      const { records, offers } = await device.read()
+      expect(JSON.stringify(records)).toContain("Theirs")
+      expect(offers).toMatchObject([
+        { tasks: [], offeredAt: iso(NOW + 29 * DAY) },
+      ])
+      expect(await device.client.listOffers()).toMatchObject([
+        { name: lost, closed: false },
+      ])
+      // The next page says nothing of it.
+      await device.client.syncNow()
+      expect((await device.read()).offers).toEqual(offers)
+    },
+  )
+
+  it("stay in the list when a part of them cannot come back", async () => {
+    const device = await withOffer(offer())
+    await device.write({ do: "put", ...task("Theirs", restoredTask) })
+    await device.client.restoreOffer(offer())
+    expect((await device.read()).offers).toEqual([offer({ closed: true })])
+    expect(await listTexts(device)).toEqual([["Thrown away", "with it", true]])
+  })
+
+  it("come back once when the student presses twice", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    const { revision: _, ...first } = await device.read()
+    await device.client.restoreOffer(offer())
+    expect(await device.read()).toMatchObject(first)
+  })
+
+  it("can be deleted, and brought back again, before the account answers", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    const restored = { kind: "personalEvent", record: restoredEvent } as const
+    await device.save([{ do: "delete", ...restored }])
+    const { records, queue } = await device.read()
+    expect(records).toEqual([])
+    expect(queue).toMatchObject([{ action: "delete", ...restored, seen: 0 }])
+    // The student did it, so nothing is offered again.
+    expect(await listTexts(device)).toEqual([])
+
+    // An app that undoes a deletion gives the item a new id.
+    const again = "30000000-0000-4000-8000-000000000003"
+    await device.save([
+      { do: "create", ...event({ title: "Thrown away" }, again) },
+    ])
+    expect(await device.read()).toMatchObject({
+      records: [{ record: again, fields: { title: "Thrown away" } }],
+      queue: [{ action: "delete" }, { action: "create", record: again }],
+    })
   })
 
   it("come back as a task alone when nothing is left of the event", async () => {
@@ -568,7 +677,7 @@ describe("the texts offered back", () => {
       },
     ])
     expect(queue).toMatchObject([{ action: "create", at: null, seen: 0 }])
-    expect(offers).toEqual([])
+    expect(offers).toEqual([{ ...lonely, closed: true, restored: true }])
   })
 
   it("come back beside the item that holds another text since", async () => {
@@ -587,7 +696,47 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    expect(offers).toEqual([])
+    // The task is sent already, and may lose.
+    expect(offers).toEqual([offer({ closed: true, restored: true })])
+  })
+
+  it.each([
+    ["never had an account", null],
+    ["was in an account that is deleted", { status: "deleted" } as const],
+  ])(
+    "come back on a device that %s, and nothing is queued",
+    async (_, memory) => {
+      const device = await createDevice([
+        ...(memory ? joined(memory, []) : []),
+        { do: "offer", offer: offer() },
+      ])
+      await device.client.restoreOffer(offer())
+      const { records, queue, offers } = await device.read()
+      expect(records).toHaveLength(2)
+      expect([queue, offers]).toEqual([[], []])
+    },
+  )
+
+  it("are not looked for in the records of a device without an open line", async () => {
+    const line = { ...offer(), ...task("sent"), tasks: [] }
+    const sent = task("sent", getRestoredId(line))
+    const fields = ["owner", "text"]
+    const waits = row({ ...sent, action: "create", at: null, fields })
+    const stored = joined({}, [sent], [waits])
+    const isRead = async (...lines: readonly OfferedText[]) => {
+      const device = await createDevice([
+        ...stored,
+        ...lines.map((one) => ({ do: "offer", offer: one }) as const),
+      ])
+      device.setNow(NOW + 31 * DAY)
+      const read = vi.spyOn(device.storage, "read")
+      await device.openTab().start()
+      return read.mock.calls.some(([refs]) => refs.length > 0)
+    }
+    expect(await isRead()).toBe(false)
+    expect(await isRead({ ...line, closed: true })).toBe(false)
+    expect(await isRead({ ...line, closed: true, restored: true })).toBe(true)
+    expect(await isRead(line)).toBe(true)
   })
 
   it("are forgotten after 30 days, with the data set aside", async () => {
@@ -602,15 +751,16 @@ describe("the texts offered back", () => {
     expect([offers, setAside]).toEqual([[], null])
   })
 
+  const FULL = { field: null, reason: "account_full" } as const
+  const back = { closed: true, restored: true }
   it.each([
-    ["stay while their text waits for its answer", [], 1],
-    [
-      "are forgotten when their text was refused",
-      [{ field: null, reason: "account_full" } as const],
-      0,
-    ],
-  ])("%s, 31 days later", async (_, refused, left) => {
-    const line = { ...offer(), ...task("sent"), tasks: [] }
+    ["stay while their text waits for its answer", [], {}, 1],
+    ["are forgotten when their text was refused", [FULL], {}, 0],
+    ["stay once brought back, while their text waits", [], back, 1],
+    ["are forgotten once brought back and refused", [FULL], back, 0],
+    ["are forgotten when the student closed them", [], { closed: true }, 0],
+  ])("%s, 31 days later", async (_, refused, more, left) => {
+    const line = { ...offer(more), ...task("sent"), tasks: [] }
     const sent = task("sent", getRestoredId(line))
     const creation = row({
       ...sent,
