@@ -65,7 +65,7 @@ export function RepairLinkView({
   const { t } = useTranslation()
   const texts = useRecoveryTexts()
   const recovery = planRecovery(failed.failure, { assistant })
-  const { next, linkPage, words } = recovery
+  const { next, reason, linkPage, words } = recovery
   const { title } = texts.reasons[words]
   const isRepeated = failed.repeats > 0
   const intro = recoveryIntro(texts, recovery, {
