@@ -1,5 +1,5 @@
 // Draws the pictures of the guides, which the website and the phone app show:
-// CHROME=<path to a Chromium> node test/tools/run.mjs pictures
+// CHROME=<path to a Chromium> node test/tools/run.mjs pictures [name]...
 //
 // They are drawings of the screens of the schools, not screenshots: one spot to
 // press per number, words only where the student has to read them.
@@ -363,6 +363,36 @@ const celcatScreen = () =>
   line(200, 124, W, 124) +
   week(206, 128, W - 212, H - 134, ["#8fc7e8", "#f2a65a", "#8fd19e", "#e88fa2"])
 
+/** Celcat with menus: a list of groups at the top left, then the week. */
+const celcatList = () =>
+  rect(0, 0, W, H, "#fff") +
+  rect(0, 0, W, 46, "#0b6a9c") +
+  [24, 150, 276, 402].map((x) => rect(x, 17, 96, 12, "#fff", 6)).join("") +
+  rect(24, 70, 120, 12, "#9aa5b5", 6) +
+  outline(24, 92, 330, 46, 6, "#8593a6", 3) +
+  rect(42, 110, 150, 10, BAR, 5) +
+  rect(312, 95, 39, 40, BLUE, 4) +
+  `<path d="m324 110 8-8 8 8M324 120l8 8 8-8" stroke="#fff" stroke-width="3" fill="none"/>` +
+  line(0, 164, W, 164) +
+  week(24, 176, W - 48, H - 190, ["#a8d8ec", "#f6d58a", "#bfe3b4", "#f0b9c4"])
+
+/** The same Celcat: all the weeks, then the link above the list. */
+const celcatListSteps = () =>
+  rect(0, 0, W, H, "#fff") +
+  rect(0, 0, W, 46, "#0b6a9c") +
+  [24, 150, 276, 402].map((x) => rect(x, 17, 96, 12, "#fff", 6)).join("") +
+  rect(24, 92, 180, 14, "#9aa5b5", 7) +
+  text(252, 111, "ICS", 31, BLUE, 700) +
+  line(252, 121, 304, 121, BLUE, 2.5) +
+  outline(24, 160, 440, 62, 6, "#8593a6", 3) +
+  text(44, 200, "Toutes les semaines", 27, INK, 600) +
+  rect(420, 163, 41, 56, BLUE, 4) +
+  `<path d="m432 186 8-8 8 8M432 197l8 8 8-8" stroke="#fff" stroke-width="3" fill="none"/>` +
+  line(0, 252, W, 252) +
+  week(24, 262, W - 48, 230, ["#a8d8ec", "#f6d58a", "#bfe3b4", "#f0b9c4"]) +
+  press(1, 14, 150, 460, 82) +
+  press(2, 232, 74, 92, 60)
+
 /** NetYPareo: the link under the timetable. */
 const ypareo = (steps: boolean) =>
   rect(0, 0, W, H, "#fff") +
@@ -408,12 +438,14 @@ const PICTURES: Record<GuidePicture, string> = {
   "ade-generate": adeGenerate(),
   hyperplanning: hyperplanning(true),
   "celcat-mail": celcatMail(),
+  "celcat-list": celcatListSteps(),
   ypareo: ypareo(true),
   other: other(),
   "screen-ade-share": adeShare(false),
   "screen-ade-export": adeExport(false),
   "screen-hyperplanning": hyperplanning(false),
   "screen-celcat": celcatScreen(),
+  "screen-celcat-list": celcatList(),
   "screen-ypareo": ypareo(false),
 }
 
@@ -432,7 +464,9 @@ const inDark = (drawing: string) =>
 const chrome = process.env.CHROME
 if (!chrome) throw new Error("CHROME is the path of a Chromium")
 const work = mkdtempSync(join(tmpdir(), "import-pictures-"))
+const asked = process.argv.slice(3)
 for (const name of Object.keys(PICTURES) as GuidePicture[]) {
+  if (asked.length > 0 && !asked.includes(name)) continue
   const { width, height } = pictureSize(name)
   for (const [file, drawing] of [
     [name, PICTURES[name]],

@@ -4,6 +4,7 @@ export const LINK_GUIDES = [
   "ade_export",
   "hyperplanning",
   "celcat_mail",
+  "celcat_list",
   "ypareo",
   "other",
 ] as const
@@ -18,12 +19,14 @@ export type GuidePicture =
   | "ade-generate"
   | "hyperplanning"
   | "celcat-mail"
+  | "celcat-list"
   | "ypareo"
   | "other"
   | "screen-ade-share"
   | "screen-ade-export"
   | "screen-hyperplanning"
   | "screen-celcat"
+  | "screen-celcat-list"
   | "screen-ypareo"
 
 /** The colour of the numbers in the pictures: the steps have the same ones. */
@@ -35,6 +38,7 @@ const PICTURE_HEIGHTS: Partial<Record<GuidePicture, number>> = {
   "ade-copy": 390,
   "ade-export": 320,
   "ade-generate": 472,
+  "celcat-list": 390,
   other: 330,
 }
 
@@ -75,6 +79,11 @@ export const GUIDE_SCREENS: Readonly<Record<LinkGuide, GuideScreens>> = {
     pictures: ["celcat-mail"],
     linkHolds: ".ics",
   },
+  celcat_list: {
+    screen: "screen-celcat-list",
+    pictures: ["celcat-list"],
+    linkHolds: ".ics",
+  },
   ypareo: {
     screen: "screen-ypareo",
     pictures: ["ypareo"],
@@ -85,4 +94,40 @@ export const GUIDE_SCREENS: Readonly<Record<LinkGuide, GuideScreens>> = {
     pictures: ["other"],
     linkHolds: null,
   },
+}
+
+/**
+ * The guides of the server that share a name, with ours, whose screen tells one
+ * from the other. Students do not know which ADE or which Celcat they have.
+ */
+const GUIDE_VARIANTS = {
+  ade: [
+    { slug: "ade-share", guide: "ade_share" },
+    { slug: "ade-export", guide: "ade_export" },
+  ],
+  celcat: [
+    { slug: "celcat-mail", guide: "celcat_mail" },
+    { slug: "celcat-list", guide: "celcat_list" },
+  ],
+} as const satisfies Record<
+  string,
+  readonly { slug: string; guide: LinkGuide }[]
+>
+
+export type GuideVariant =
+  (typeof GUIDE_VARIANTS)[keyof typeof GUIDE_VARIANTS][number]
+
+/** The name several guides share: `ade`, for `ade-share` and for `ade` itself. */
+export const sharedGuideName = (slug: string): string | null =>
+  Object.entries(GUIDE_VARIANTS).find(
+    ([name, variants]) =>
+      slug === name || variants.some((variant) => variant.slug === slug),
+  )?.[0] ?? null
+
+/** The guides that share the name of this one. None when the name is enough. */
+export function guideVariants(slug: string): readonly GuideVariant[] {
+  for (const [name, variants] of Object.entries(GUIDE_VARIANTS))
+    if (slug === name || variants.some((variant) => variant.slug === slug))
+      return variants
+  return []
 }

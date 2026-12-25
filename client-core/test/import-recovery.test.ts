@@ -2,17 +2,23 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
+  assistantOfGuides,
+  guidesAfter,
   type GuidePicture,
+  guidesOfSchool,
+  guideVariants,
   IMPORT_FAILURE_REASONS,
   IMPORT_RECOVERY_TEXTS,
   type ImportFailureReason,
   canSendAtOnce,
   LINK_GUIDES,
+  type LinkGuide,
   pictureSize,
   isLoginCode,
   isSameLink,
   planRecovery,
   readImportFailure,
+  sharedGuideName,
   shortenPasted,
 } from "../src/import-recovery"
 
@@ -68,10 +74,59 @@ describe("planRecovery", () => {
     expect(guides("ade_link_too_early", "ade")).toEqual(ade)
   })
 
+  it("keeps the screen the student chose when the link only tells the software", () => {
+    const early = (assistant: string) =>
+      guides("ade_link_too_early", "ade", { assistant })
+    expect(early("ade-share")).toEqual(["ade_share"])
+    expect(early("celcat-mail")).toEqual(["ade_share", "ade_export"])
+    expect(
+      guides("ade_page_old", "ade_old", { assistant: "ade-share" }),
+    ).toEqual(["ade_export"])
+  })
+
+  it("has the steps of both screens of Celcat", () => {
+    const login = (assistant: string) =>
+      guides("login_page", null, { assistant })
+    expect(login("celcat")).toEqual(["celcat_mail", "celcat_list"])
+    expect(login("celcat-list")).toEqual(["celcat_list"])
+    expect(login("celcat-mail")).toEqual(["celcat_mail"])
+  })
+
   it("trusts the link before the picked school", () => {
     expect(guides("celcat_page", "celcat", { assistant: "ade" })).toEqual([
       "celcat_mail",
     ])
+  })
+
+  it("names the steps a student reads like the assistant of a school", () => {
+    for (const { slug, guide } of [
+      ...guideVariants("ade"),
+      ...guideVariants("celcat"),
+    ])
+      expect(assistantOfGuides([guide])).toBe(slug)
+    expect(assistantOfGuides(guidesOfSchool("ade").guides)).toBe("ade")
+    expect(assistantOfGuides(LINK_GUIDES)).toBeUndefined()
+    expect(sharedGuideName("celcat-list")).toBe("celcat")
+    // Old addresses of the website open the steps of `ade` itself.
+    expect(sharedGuideName("ade")).toBe("ade")
+    expect(sharedGuideName("hplanning")).toBeNull()
+  })
+
+  it("keeps the steps a student reads until a link tells another screen", () => {
+    const after = (shown: readonly LinkGuide[], software: string | null) =>
+      guidesAfter(
+        shown,
+        { reason: "no_classes", software, linkPage: null },
+        "ade-share",
+      )
+    expect(after(["ade_export"], "ade")).toEqual(["ade_export"])
+    expect(after(["ade_export"], null)).toEqual(["ade_export"])
+    expect(after(["ade_export"], "ade_new")).toEqual(["ade_share"])
+    expect(after(["ade_export"], "celcat")).toEqual(["celcat_mail"])
+    // Asked again which screen it is, with no answer yet.
+    expect(after(LINK_GUIDES, null)).toEqual(LINK_GUIDES)
+    // No guide was shown yet, like for a slow school.
+    expect(after([], null)).toEqual(["ade_share"])
   })
 
   it("asks among all screens when nothing is known", () => {
@@ -216,6 +271,17 @@ describe("texts and pictures", () => {
       }
     },
   )
+
+  it("tells the guides that share a name apart by their screen", () => {
+    expect(guideVariants("ade-export")).toBe(guideVariants("ade"))
+    expect(guideVariants("celcat")).toHaveLength(2)
+    expect(guideVariants("hplanning")).toEqual([])
+    for (const { slug, guide } of [
+      ...guideVariants("ade"),
+      ...guideVariants("celcat"),
+    ])
+      expect(guidesOfSchool(slug).guides).toEqual([guide])
+  })
 
   it("never tells a student the version of their software", () => {
     for (const { guides } of [fr, en])

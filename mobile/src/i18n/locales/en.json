@@ -1085,6 +1085,7 @@
   "exportGuide.error.required": "The guide is required before you can import your timetable.",
   "exportGuide.retry": "Retry",
   "exportGuide.next": "Next",
+  "exportGuide.otherScreen": "My screen is different",
   "exportGuide.finish": "Continue to import",
   "exportGuide.imageUnavailable": "Instructional image unavailable. Continue using the text above.",
   "exportGuide.image.zoomHint": "Opens the image full screen",

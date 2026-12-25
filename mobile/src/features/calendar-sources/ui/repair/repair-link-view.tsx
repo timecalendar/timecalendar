@@ -1,7 +1,6 @@
 import {
   GUIDE_SCREENS,
   isSecret,
-  type LinkGuide as LinkGuideName,
   planRecovery,
   recoveryIntro,
   shortenPasted,
@@ -25,6 +24,7 @@ import { LinkComparison, PastedLink } from "./link-card"
 import { LinkGuide } from "./link-guide"
 import { RecoveryActions } from "./recovery-actions"
 import { useRecoveryTexts } from "./use-recovery-texts"
+import { useShownGuides } from "./use-shown-guides"
 import { WithoutLink } from "./without-link"
 
 export interface RepairLinkViewProps {
@@ -74,13 +74,7 @@ export function RepairLinkView({
   })
   const shown = shortenPasted(failed.url)
 
-  // The steps the student chose stay, unless the next link tells better.
-  const found = `${reason} ${recovery.guides.join(" ")}`
-  const [chosen, setChosen] = useState<{
-    found: string
-    guides: readonly LinkGuideName[]
-  } | null>(null)
-  const guides = chosen?.found === found ? chosen.guides : recovery.guides
+  const { guides, onGuides } = useShownGuides(failed, assistant)
   // Both screens of ADE give the same link.
   const [linkHolds = null, another] = new Set(
     guides.map((name) => GUIDE_SCREENS[name].linkHolds),
@@ -89,7 +83,8 @@ export function RepairLinkView({
   // For this failure only: after the next one, the page comes first again.
   const [openedFor, setOpenedFor] = useState<FailedImport | null>(null)
   const isPasteNext =
-    openedFor === failed || (linkPage === null && guides.length === 1)
+    next === "new_link" &&
+    (openedFor === failed || (linkPage === null && guides.length === 1))
 
   // Said once, when the step opens. The next explanation takes the place of the
   // last one, so the screen reader goes back to the top.
@@ -153,7 +148,7 @@ export function RepairLinkView({
               <LinkGuide
                 guides={guides}
                 openPage={openPage}
-                onChange={(to) => setChosen({ found, guides: to })}
+                onChange={onGuides}
               />
             </>
           ) : null}

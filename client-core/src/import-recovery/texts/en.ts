@@ -119,12 +119,20 @@ export const en: ImportRecoveryTexts = {
       hint: "No calendar icon? Your school has turned the export off.",
     },
     celcat_mail: {
-      screen: "Celcat",
+      screen: "Celcat, search on the left",
       steps: [
         "Open your school’s “iCalendar” page and enter your student email address.",
         "Open the message you receive and copy the link that ends with “.ics”.",
       ],
       hint: "You cannot find this page? Search for “iCalendar” on your school’s site, or ask the student office.",
+    },
+    celcat_list: {
+      screen: "Celcat, list at the top left",
+      steps: [
+        "Choose your group in the list, then “Toutes les semaines”.",
+        "Copy the address of the “ICS” link: right click on a computer, long press on a phone.",
+      ],
+      hint: "No “ICS” link? Your school may not have turned it on.",
     },
     ypareo: {
       screen: "NetYPareo",
@@ -151,6 +159,8 @@ export const en: ImportRecoveryTexts = {
       "Hyperplanning: the calendar icon at the top right, then the address to copy",
     "celcat-mail":
       "Celcat: the “Email” field, then the message received with the link",
+    "celcat-list":
+      "Celcat: the “Toutes les semaines” choice, then the “ICS” link above",
     ypareo: "NetYPareo: the link below the timetable",
     other: "A timetable with the buttons iCal, Exporter and S’abonner",
     "screen-ade-share": "Checkboxes on the left and a share icon at the top",
@@ -158,6 +168,7 @@ export const en: ImportRecoveryTexts = {
       "Folders on the left and a row of icons at the bottom left",
     "screen-hyperplanning": "A calendar icon above the timetable",
     "screen-celcat": "A blue banner and a list of choices on the left",
+    "screen-celcat-list": "A list of groups at the top left, above the classes",
     "screen-ypareo": "An orange banner above the timetable",
   },
   chooser: {

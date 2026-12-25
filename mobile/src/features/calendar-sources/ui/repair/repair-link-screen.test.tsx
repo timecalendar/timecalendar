@@ -198,6 +198,22 @@ describe("RepairLinkScreen", () => {
     ).toBeOnTheScreen()
   })
 
+  it("keeps the steps picked until a link tells another screen", async () => {
+    mockGuide = "ade-share"
+    const view = await open(failure({ reason: "no_classes", software: "ade" }))
+    await press(view, "repair-link-other-screen")
+    await press(view, "repair-link-screen-ade_export")
+    const paste = async (link: string, next: ImportFailure) => {
+      readClipboard.mockResolvedValue(link)
+      addCalendarFromUrl.mockRejectedValueOnce(refused(next))
+      await press(view, "repair-link-submit")
+    }
+    await paste(NEW_LINK, failure({ reason: "cut_link", software: "ade" }))
+    expect(view.getByTestId("guide-picture-ade-generate")).toBeOnTheScreen()
+    await paste(PAGE, ADE_PAGE)
+    expect(view.getByTestId("guide-picture-ade-copy")).toBeOnTheScreen()
+  })
+
   it("asks only between the two screens of ADE for a school that has it", async () => {
     mockSchool = "ade"
     mockGuide = "ade"
@@ -257,6 +273,13 @@ describe("RepairLinkScreen", () => {
     await press(view, "repair-link-open-page")
     expect(addCalendarFromUrl).toHaveBeenCalledTimes(1)
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled()
+  })
+
+  it("asks nothing again after the screen picked in the guide", async () => {
+    mockSchool = "ade"
+    mockGuide = "ade-export"
+    const view = await open(failure({ reason: "login_page" }))
+    expect(view.getByTestId("guide-picture-ade-generate")).toBeOnTheScreen()
   })
 
   it("tries the same link again in one tap when the school is slow", async () => {

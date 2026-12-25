@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query"
-import { act, screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -48,7 +48,17 @@ const answerWith = (...failures: ImportFailure[]) => {
   return sent
 }
 
-const importLink = async (link: string, name = "Mon L3") => {
+const importLink = async (
+  link: string,
+  {
+    name = "Mon L3",
+    readFirst,
+  }: {
+    name?: string
+    /** What the student does before the paste. */
+    readFirst?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>
+  } = {},
+) => {
   const onAdded = vi.fn()
   const onClose = vi.fn()
   const onNewEvent = vi.fn()
@@ -66,6 +76,7 @@ const importLink = async (link: string, name = "Mon L3") => {
   const { rerender } = renderWithProviders(dialog(true), { queryClient })
   // It still fades away, with all that is in it.
   const close = () => rerender(dialog(false))
+  await readFirst?.(user)
   await user.click(screen.getByRole("textbox", { name: /Lien iCal/ }))
   await user.paste(link)
   await user.type(
@@ -254,6 +265,62 @@ describe("a repair that does not go straight", () => {
     await pasteNewLink(user, `${LINK}?other`)
     expect(
       await screen.findByRole("img", { name: /^Celcat/ }),
+    ).toBeInTheDocument()
+  })
+
+  it("keeps the screen picked before the paste, then between two mistakes", async () => {
+    answerWith(
+      failure({ reason: "no_classes", software: "ade" }),
+      failure({ reason: "cut_link", software: "ade" }),
+      adePage,
+      failure({ reason: "no_classes", software: "ade" }),
+    )
+    const { user } = await importLink(LINK, {
+      readFirst: async (student) => {
+        await student.click(
+          screen.getByRole("button", { name: "Où trouver le bon lien" }),
+        )
+        await student.click(
+          await screen.findByRole("button", {
+            name: /Cases à cocher à gauche/,
+          }),
+        )
+      },
+    })
+    const step = await screen.findByRole("group", {
+      name: /ne contient aucun cours/,
+    })
+    expect(
+      within(step).getByRole("img", { name: /Copier le lien/ }),
+    ).toBeInTheDocument()
+
+    // Another screen, picked in the step itself.
+    await user.click(
+      within(step).getByRole("button", { name: "Mon écran est différent" }),
+    )
+    await user.click(
+      within(step).getByRole("button", { name: /Dossiers à gauche/ }),
+    )
+    await pasteNewLink(user, `${LINK}?other`)
+    const cut = await screen.findByRole("group", {
+      name: "Il manque la fin du lien",
+    })
+    expect(
+      within(cut).getByRole("img", { name: /Générer URL/ }),
+    ).toBeInTheDocument()
+
+    // This one tells which screen it is. It stays after a link that does not.
+    await pasteNewLink(user, PAGE)
+    const page = await screen.findByRole("group", { name: /ouvre une page/ })
+    expect(
+      within(page).getByRole("img", { name: /Copier le lien/ }),
+    ).toBeInTheDocument()
+    await pasteNewLink(user, `${LINK}?third`)
+    const empty = await screen.findByRole("group", {
+      name: /ne contient aucun cours/,
+    })
+    expect(
+      within(empty).getByRole("img", { name: /Copier le lien/ }),
     ).toBeInTheDocument()
   })
 
@@ -481,7 +548,9 @@ describe("a repair that does not go straight", () => {
 
   it("neither sends nor keeps a login code typed as the name", async () => {
     const sent = answerWith(adePage)
-    const { user } = await importLink(PAGE, "moodlemobile://token=invented")
+    const { user } = await importLink(PAGE, {
+      name: "moodlemobile://token=invented",
+    })
     await screen.findByRole("textbox", { name: "Nouveau lien" })
     expect(sent[0]).not.toHaveProperty("name")
     await user.click(screen.getByRole("button", { name: "sheet.back" }))

@@ -80,7 +80,11 @@ export function LinkGuide({
         {openPage}
         <GuideChooser
           headingRef={headingRef}
-          guides={guides}
+          choices={guides.map((name) => ({
+            name,
+            words: texts.guides[name].screen,
+            screen: GUIDE_SCREENS[name].screen,
+          }))}
           onChoose={(name) => onChange([name])}
         />
       </View>

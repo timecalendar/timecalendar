@@ -20,6 +20,13 @@ export interface CalendarImportDraft {
   readonly calendarName: string
 }
 
+/** The guides that share the name of the pinned one. */
+export type GuideVariantState = Readonly<{
+  snapshots: readonly ExportGuidePinnedSnapshot[]
+  /** The student has not said yet which screen is theirs. */
+  asking: boolean
+}>
+
 interface JourneyIdentity {
   readonly draft: CalendarImportDraft
   readonly draftRevision: number
@@ -55,6 +62,7 @@ export type ImportJourneyState =
       Readonly<{
         phase: "guide"
         snapshot: ExportGuidePinnedSnapshot
+        variants?: GuideVariantState
         visitedThrough: number
         selectionCatalogue?: ExportGuideCatalogue
         selectionProviders?: readonly ExportGuideProvider[]
@@ -63,6 +71,7 @@ export type ImportJourneyState =
       Readonly<{
         phase: "completed"
         snapshot: ExportGuidePinnedSnapshot
+        variants?: GuideVariantState
         visitedThrough: number
         manualHandoff: "none" | "qr" | "ical"
         selectionCatalogue?: ExportGuideCatalogue

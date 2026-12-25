@@ -50,6 +50,7 @@ const OTHER_THINGS: readonly ImportFailureReason[] = [
 ]
 
 const ADE_GUIDES = ["ade_share", "ade_export"] as const
+const CELCAT_GUIDES = ["celcat_mail", "celcat_list"] as const
 
 const GUIDES_OF_SOFTWARE: Readonly<Record<string, readonly LinkGuide[]>> = {
   ade: ADE_GUIDES,
@@ -60,11 +61,16 @@ const GUIDES_OF_SOFTWARE: Readonly<Record<string, readonly LinkGuide[]>> = {
   ypareo: ["ypareo"],
 }
 
-/** The guides of the school that the student picked, by its assistant. */
+/** The guides of the school that the student picked, by its assistant or its guide. */
 const GUIDES_OF_ASSISTANT: Readonly<Record<string, readonly LinkGuide[]>> = {
   ade: ADE_GUIDES,
+  "ade-share": ["ade_share"],
+  "ade-export": ["ade_export"],
   hplanning: ["hyperplanning"],
-  celcat: ["celcat_mail"],
+  celcat: CELCAT_GUIDES,
+  "celcat-mail": ["celcat_mail"],
+  "celcat-list": ["celcat_list"],
+  ypareo: ["ypareo"],
 }
 
 /** The guides for a school, before anything failed. */
@@ -75,6 +81,40 @@ export function guidesOfSchool(assistant: string | null = null): {
   const guides = GUIDES_OF_ASSISTANT[assistant ?? ""]
   return { guides: guides ?? LINK_GUIDES, isKnown: guides !== undefined }
 }
+
+/** The other way: the steps a student reads, named like the assistant of a school. */
+export const assistantOfGuides = (guides: readonly LinkGuide[]) =>
+  Object.keys(GUIDES_OF_ASSISTANT).find(
+    (name) => GUIDES_OF_ASSISTANT[name]?.join() === guides.join(),
+  )
+
+/**
+ * What was pasted says more than the picked school. But a link can tell only
+ * "ADE" when the student already said which screen of ADE is theirs.
+ */
+function guidesFor(software: string | null, assistant: string | null) {
+  const { guides, isKnown } = guidesOfSchool(assistant)
+  const found = GUIDES_OF_SOFTWARE[software ?? ""]
+  if (!found) return guides
+  return isKnown && guides.every((guide) => found.includes(guide))
+    ? guides
+    : found
+}
+
+/**
+ * The guides after one more failure. The student keeps the steps they read, or
+ * the question they asked again, unless the new link tells another screen.
+ */
+export const guidesAfter = (
+  shown: readonly LinkGuide[],
+  { software }: ImportFailure,
+  /** The assistant of the picked school, when no guide was shown yet. */
+  assistant: string | null = null,
+): readonly LinkGuide[] =>
+  guidesFor(
+    software,
+    shown.length > 0 ? (assistantOfGuides(shown) ?? null) : assistant,
+  )
 
 function wordsFor(reason: ImportFailureReason): RecoveryWords {
   if (PAGES.includes(reason)) return "page"
@@ -108,8 +148,7 @@ export function planRecovery(
     words,
     next: "new_link",
     isAnotherThing,
-    guides:
-      GUIDES_OF_SOFTWARE[software ?? ""] ?? guidesOfSchool(assistant).guides,
+    guides: guidesFor(software, assistant),
     linkPage,
   }
 }

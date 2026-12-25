@@ -12,6 +12,7 @@ import { type FailedImport, planOf } from "./failedImport"
 import { NewLinkStep } from "./NewLinkStep"
 import { PastedLinkUI } from "./PastedLinkUI"
 import { useRecoveryTexts } from "./useRecoveryTexts"
+import { useShownGuides } from "./useShownGuides"
 import { WithoutLinkUI } from "./WithoutLinkUI"
 
 /**
@@ -36,6 +37,7 @@ export function LinkRecovery({
   // For this failure only: the next one has other words.
   const [messageFor, setMessageFor] = useState<FailedImport | null>(null)
   const recovery = planOf(failed)
+  const { guides, onGuides } = useShownGuides(failed)
   const { title } = texts.reasons[recovery.words]
   const { next } = recovery
   const isRepeated = failed.repeats > 0
@@ -71,9 +73,9 @@ export function LinkRecovery({
         )}
         {next === "new_link" && (
           <NewLinkStep
-            // The steps the student chose stay, unless the link tells better.
-            key={`${recovery.reason} ${recovery.guides.join()}`}
             recovery={recovery}
+            guides={guides}
+            onGuides={onGuides}
             pasted={failed.pasted.url}
             pasteReady={pasteReady}
             onPasteReady={onPasteReady}

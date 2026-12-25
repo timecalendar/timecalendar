@@ -1,6 +1,11 @@
 import Stack from "@mui/material/Stack"
-import { isLoginCode } from "@timecalendar/client-core/import-recovery"
-import { useRef } from "react"
+import {
+  assistantOfGuides,
+  guidesOfSchool,
+  isLoginCode,
+  type LinkGuide,
+} from "@timecalendar/client-core/import-recovery"
+import { useRef, useState } from "react"
 import type { FormHelpers, SchoolOption } from "../../types"
 import { LinkHelp } from "../LinkRecovery/LinkHelp"
 import { useLinkImport } from "../LinkRecovery/useLinkImport"
@@ -17,6 +22,8 @@ export function IcalImport({
   school?: SchoolOption
 }) {
   const { replaced } = useImportTarget()
+  const known = guidesOfSchool(school?.guideSlug)
+  const [guides, setGuides] = useState<readonly LinkGuide[]>(known.guides)
   const form = useRef<FormHelpers<IcalFormFields>>(null)
   const { start, pending } = useLinkImport({
     onDone,
@@ -39,13 +46,18 @@ export function IcalImport({
       ...values,
       schoolId: school?.id,
       schoolName: school?.name,
-      assistant: school?.assistantSlug,
+      // The screen picked before the paste is not asked again after it.
+      assistant: assistantOfGuides(guides) ?? school?.guideSlug,
     })
   }
 
   return (
     <Stack spacing={4}>
-      <LinkHelp assistant={school?.assistantSlug} />
+      <LinkHelp
+        guides={guides}
+        onChange={setGuides}
+        isOpenAtFirst={known.isKnown}
+      />
       <IcalForm
         autoFocus={!school}
         linkOnly={replaced !== null}
