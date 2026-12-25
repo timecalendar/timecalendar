@@ -62,9 +62,6 @@ export const WithActions: Story = {
   },
 }
 
-/** A step reached inside the sheet, with the way back. */
-export const WithBack: Story = { args: { onBack: fn() } }
-
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
 }
@@ -164,6 +161,25 @@ export const LongOnPhone: Story = {
     await expect(
       boxOf(screen.getByRole("textbox", { name: "Note" })).bottom,
     ).toBeLessThanOrEqual(boxOf(answer).top)
+    sheet.scrollTop = 0
+  },
+}
+
+/** A step reached inside the sheet, with the way back. Lines show what is left. */
+export const WithBack: Story = {
+  args: { ...long, onBack: fn() },
+  globals: { viewport: { value: "phone" } },
+  play: async ({ args }) => {
+    const sheet = await screen.findByRole("dialog")
+    const lines = () =>
+      [sheet.firstElementChild!, sheet.lastElementChild!].map(
+        (part) => getComputedStyle(part).boxShadow !== "none",
+      )
+    await waitFor(() => expect(lines()).toEqual([false, true]))
+    sheet.scrollTop = sheet.scrollHeight
+    await waitFor(() => expect(lines()).toEqual([true, false]))
+    await userEvent.click(screen.getByRole("button", { name: "Retour" }))
+    await expect(args.onBack).toHaveBeenCalled()
     sheet.scrollTop = 0
   },
 }

@@ -60,7 +60,7 @@ export function AddCalendarDialog({
   const [pasteReadyFor, setPasteReadyFor] = useState<FailedImport | null>(null)
   const pasteReady = pasteReadyFor === failed
   const recoveryTexts = useRecoveryTexts()
-  const body = useRef<HTMLElement>(null)
+  const sheet = useRef<HTMLElement>(null)
   const tabsId = useId()
   // One added again takes the place of the old one.
   const limitReached =
@@ -68,7 +68,7 @@ export function AddCalendarDialog({
 
   // The new explanation starts at the top, wherever the last one was left.
   useLayoutEffect(() => {
-    if (body.current) body.current.scrollTop = 0
+    if (sheet.current) sheet.current.scrollTop = 0
   }, [failed])
 
   const onFailed = (failure: FailedImport) => {
@@ -108,7 +108,7 @@ export function AddCalendarDialog({
             failed ? recoveryTexts.reasons[planOf(failed).words].title : title
           }
           onBack={failed ? goBack : undefined}
-          bodyRef={body}
+          scrollRef={sheet}
           width={560}
           actions={
             failed && (
