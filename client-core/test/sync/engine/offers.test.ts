@@ -41,6 +41,23 @@ const line = (more: Partial<OfferedText>): OfferedText => ({
   ...more,
 })
 
+const creationOf = (
+  { kind, record }: RecordRef,
+  more: Partial<QueueRow> = {},
+): QueueRow => ({
+  kind,
+  record,
+  id: `create ${record}`,
+  action: "create",
+  fields: ["owner", "text"],
+  at: null,
+  seen: 0,
+  replaces: [],
+  accepted: null,
+  refused: [],
+  ...more,
+})
+
 /**
  * The student brought the event back. Then a page deletes the first task of it,
  * and throws away the text `discarded`.
@@ -81,6 +98,27 @@ describe("a task deleted after its event was brought back", () => {
       restored: taskOf(restoredEvent, "last"),
       lines: [["task", "last"]],
     })
+  })
+
+  it.each([
+    ["waits for the answer about its text", {}, ["task"]],
+    [
+      "ends when the account refused its text",
+      { refused: [{ field: null, reason: "account_full" }] } as const,
+      [],
+    ],
+    ["ends when the account took its text", { accepted: 3 }, []],
+  ])("has a line that %s", (_, more, left) => {
+    const sent = backWith("last")
+    const held = {
+      offers: [line({ fields: taskOf(EVENT, "last") })],
+      records: [sent],
+      queue: [creationOf(sent, more)],
+    }
+    const draft = new Draft(held)
+    const find = (ref: RecordRef) => draft.record(ref)?.fields
+    closeRestored(draft, find, { ...held, now: NOW })
+    expect(draft.offers.map(({ record }) => record)).toEqual(left)
   })
 
   it("is not offered when the event shows its text already", () => {

@@ -21,7 +21,7 @@ import {
   offerOver,
 } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
-import { isOnlyHere, keyOf } from "./rows"
+import { isOnlyHere, isWaiting, keyOf } from "./rows"
 
 // A deletion wins, and the text it throws away is offered back (D02).
 
@@ -348,8 +348,8 @@ export function applyDeletions(deletions: Deletions): void {
 type Find = (ref: RecordRef) => Fields | undefined
 
 const isShown = (item: LocalRecord, find: Find): boolean =>
-  [restoredRef(item), besideRef(item)].some(
-    (ref) => !isOtherText(item, find(ref) ?? {}),
+  [restoredRef, besideRef].some(
+    (getRef) => !isOtherText(item, find(getRef(item)) ?? {}),
   )
 
 /** Nothing is left to bring back. A text that is not shown stays readable. */
@@ -369,55 +369,94 @@ type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
 }
 
 /**
- * Its item is made again here with this text. The account may still have another
- * one there, and the first to come stays.
+ * The items that this device makes again, until the account answers. It may have
+ * another text there already, and the first to come stays. A refusal is an answer.
  */
-const isSending = (
-  item: LocalRecord,
+const getSending = (
   queue: readonly QueueRow[],
-  find: Find,
-): boolean =>
-  isShown(item, find) &&
-  queue.some(
-    (row) =>
-      row.action === "create" &&
-      row.at === null &&
-      isOnlyHere(row) &&
-      keyOf(row) === keyOf(restoredRef(item)),
+): ReadonlyMap<string, RecordRef> =>
+  new Map(
+    queue
+      .filter(
+        (row) => row.action === "create" && row.at === null && isWaiting(row),
+      )
+      .map((row) => [keyOf(row), row]),
   )
 
-/**
- * The texts of a line that nobody has read, also those of a line that only waited
- * for the answer about its item.
- */
-function getUnread(
-  offer: OfferedText,
-  { offers, records, queue }: Before,
-): readonly LocalRecord[] {
-  const before = new Map(records.map((one) => [keyOf(one), one.fields]))
-  const read = offers
-    .flatMap(getItems)
-    .filter((item) => !isSending(item, queue, (ref) => before.get(keyOf(ref))))
-  return getItems(offer).filter(
-    (item) =>
-      !read.some(
-        (one) => keyOf(one) === keyOf(item) && !isOtherText(item, one.fields),
+/** The items of `getSending`, with what this device shows of them. */
+type Sending = ReadonlyMap<string, Fields | undefined>
+
+const isSending = (item: LocalRecord, sending: Sending): boolean => {
+  if (sending.size === 0) return false
+  const fields = sending.get(keyOf(restoredRef(item)))
+  return fields !== undefined && !isOtherText(item, fields)
+}
+
+/** The lines whose 30 days are over. Those of a text that is sent wait. */
+export function getExpiredOffers(
+  { offers, queue }: Pick<Snapshot, "offers" | "queue">,
+  now: number,
+): readonly OfferedText[] {
+  const sending = getSending(queue)
+  return offers.filter(
+    (offer) =>
+      isExpired(offer.offeredAt, now) &&
+      !(
+        sending.size > 0 &&
+        getItemRefs([offer]).some((ref) => sending.has(keyOf(ref)))
       ),
   )
 }
 
 /**
+ * Whether the student could read this text in a line before. Not in an open one
+ * that only waited for the answer about its item: the text was on the screen. A
+ * line that the student closed was read.
+ */
+function getIsRead({
+  offers,
+  records,
+  queue,
+}: Before): (item: LocalRecord) => boolean {
+  const keys = getSending(queue)
+  const sending: Sending = new Map(
+    keys.size === 0
+      ? []
+      : records.flatMap((one) => {
+          const key = keyOf(one)
+          return keys.has(key) ? [[key, one.fields] as const] : []
+        }),
+  )
+  const lines = new Map<string, { item: LocalRecord; closed: boolean }[]>()
+  for (const offer of offers)
+    for (const item of getItems(offer)) {
+      const key = keyOf(item)
+      const line = { item, closed: offer.closed }
+      const same = lines.get(key)
+      if (same) same.push(line)
+      else lines.set(key, [line])
+    }
+  return (item) =>
+    (lines.get(keyOf(item)) ?? []).some(
+      (one) =>
+        !isOtherText(item, one.item.fields) &&
+        (one.closed || !isSending(one.item, sending)),
+    )
+}
+
+/**
  * The item was brought back before another text of it was thrown away. Its
- * line closes now, and nobody has read this text: it has a line of its own, in
- * the event that is back. Returns what is left of the line.
+ * line closes now, and nobody has read this text: it has a line of its own. A
+ * task goes with its event, or with the one that is back when that one is gone.
+ * Returns what is left of the line.
  */
 function moveUnread(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
   offer: OfferedText,
+  unread: readonly LocalRecord[],
   find: Find,
-  before: Before,
+  now: Instant,
 ): OfferedText {
-  const unread = getUnread(offer, before).filter((item) => !isShown(item, find))
   if (unread.length === 0) return offer
   const moves = new Set(unread.map(keyOf))
   const left: OfferedText = {
@@ -431,7 +470,10 @@ function moveUnread(
   draft.dropOffer(offer)
   for (const item of unread) {
     const event = getOwnerEvent(item.fields)
-    const restored = event === null ? null : restoredRef(eventRef(event))
+    const restored =
+      event === null || find(eventRef(event))
+        ? null
+        : restoredRef(eventRef(event))
     const owner = restored &&
       find(restored) && { personalEvent: restored.record }
     const next: OfferedText = {
@@ -440,10 +482,10 @@ function moveUnread(
       fields: { ...item.fields, ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
-      offeredAt: before.now,
+      offeredAt: now,
       closed: false,
     }
-    offerOver(draft, { offers: draft.offers, next, now: before.now })
+    offerOver(draft, { offers: draft.offers, next, now })
   }
   return left
 }
@@ -451,21 +493,26 @@ function moveUnread(
 /**
  * The line closes by itself once every task of the offer is in the event that
  * was brought back, by this device or by another one. A text typed here after
- * that, or replaced there, stays on the account screen. A text that nobody has
- * read waits for the answer about its item: it may lose to another text.
+ * that, or replaced there, stays on the account screen. A text that is sent waits
+ * for the answer about its item: it may lose to another text.
  */
 export function closeRestored(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
   find: Find,
   before: Before,
 ): void {
-  for (const offer of draft.offers) {
+  const { offers, queue } = draft
+  if (offers.length === 0) return
+  const sending: Sending = new Map(
+    [...getSending(queue)].map(([key, ref]) => [key, find(ref)]),
+  )
+  const isRead = getIsRead(before)
+  for (const offer of offers) {
     if (!getItemRefs([offer]).every((ref) => find(ref) !== undefined)) continue
-    const isWaitingForAnswer = getUnread(offer, before).some((item) =>
-      isSending(item, draft.queue, find),
-    )
-    if (!isWaitingForAnswer)
-      endOffer(draft, moveUnread(draft, offer, find, before), find)
+    const items = getItems(offer)
+    if (items.some((item) => isSending(item, sending))) continue
+    const unread = items.filter((item) => !isRead(item) && !isShown(item, find))
+    endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
   }
 }
 

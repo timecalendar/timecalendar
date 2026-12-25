@@ -3,6 +3,7 @@ import {
   all,
   backUpServer,
   bringBack,
+  canRead,
   type Case,
   clock,
   clone,
@@ -623,7 +624,10 @@ const erase = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
  * the event only. It deletes the first one, whose task got another text on
  * device 2, so this task joins the event that is back.
  */
-const joinsEvent = (...last: readonly Action[]) =>
+const joinsEventAfter = (
+  before: readonly Action[],
+  ...last: readonly Action[]
+) =>
   script(
     [EVENT, TASK],
     0,
@@ -646,6 +650,7 @@ const joinsEvent = (...last: readonly Action[]) =>
       clone(0),
       typeTask(2, "v2"),
       sync(2),
+      ...before,
       erase(2),
       remove(0, 0, 1),
       edit(0, color),
@@ -655,6 +660,7 @@ const joinsEvent = (...last: readonly Action[]) =>
     ],
     { page: 1 },
   )
+const joinsEvent = (...last: readonly Action[]) => joinsEventAfter([], ...last)
 const JOINS: readonly Case[] = [
   define(
     "line: the task that was brought back keeps its text, and the session ends before the answer",
@@ -696,6 +702,95 @@ const JOINS: readonly Case[] = [
     "line: a task joins the event that is back, and its text is changed there",
     joinsEvent(typeTask(0, "v3"), sync(0), sync(1), sync(0)),
     { check: offersNothing(0) },
+  ),
+]
+
+/** The student does nothing on device 0 for 31 days, and opens the app then. */
+const opensLate: readonly Action[] = [
+  wait(31 * 24),
+  { a: "closeMessage", d: 0 },
+]
+/** Review r10: a line that waits for an answer, and one that was read. */
+const WAITING: readonly Case[] = [
+  define(
+    "line: the 30 days of a text that is sent begin when it leaves the screen",
+    joinsEvent(sync(1), erase(1), ...opensLate, sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: the student closes the line of a text that is sent, and the text loses",
+    joinsEvent(closeLine(0), sync(1), erase(1), sync(0)),
+    { check: all(offersNothing(0), canRead(0, "v2")) },
+  ),
+  define(
+    "line: two devices bring the event back, and the task has another text on one",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        type(0, "earlier"),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        type(0, "later"),
+        typeTask(0, "v2"),
+        step(0),
+        sync(1),
+        bringBack(1),
+        sync(0),
+        sync(1),
+      ],
+      { page: 1 },
+    ),
+    { check: all(offersNothing(1), canRead(1, "v1")) },
+  ),
+  define(
+    "line: a closed line has the text of a task that joins the event, and the text loses",
+    joinsEventAfter(
+      [
+        remove(0, 1),
+        sync(0),
+        closeLine(0),
+        restoreServer,
+        sync(0),
+        sync(2),
+        typeTask(2, "temporary"),
+        typeTask(2, "v2"),
+        sync(2),
+      ],
+      sync(1),
+      erase(1),
+      sync(0),
+    ),
+    { check: canRead(0, "v2") },
+  ),
+  define(
+    "line: a task is deleted alone, and goes back to its own event",
+    broughtBack(
+      sync(1),
+      ...typesOther,
+      remove(1, 1, 1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+    ),
+    {
+      accepts: ["restoredItem"],
+      check: ({ accounts: [account = []] }) => {
+        const events = account.filter(({ kind }) => kind === "personalEvent")
+        const task = account.find(({ fields }) => fields.text === "v2")
+        demand(
+          events.length === 2 &&
+            JSON.stringify(task?.fields.owner) ===
+              JSON.stringify({ personalEvent: events[0]?.record }),
+          "the other text in the first event",
+          account,
+        )
+      },
+    },
   ),
 ]
 
@@ -833,6 +928,7 @@ export const LINE_CASES: readonly Case[] = [
   CLOSED_TWICE,
   ...RENAMED,
   ...JOINS,
+  ...WAITING,
   ...OVER,
   ...CLOCK,
   ...TWICE,

@@ -33,7 +33,13 @@ import { Draft } from "./draft"
 import { meetAccount } from "./fullDownload"
 import { getRestoredId } from "./derivedIds"
 import { getContents, getName, getOwnerEvent } from "./items"
-import { eventRef, getRestoredRefs, isExpired, restoreOffer } from "./offers"
+import {
+  eventRef,
+  getExpiredOffers,
+  getRestoredRefs,
+  isExpired,
+  restoreOffer,
+} from "./offers"
 import { getOutgoing, getRefsToSend, getSendable, MOST_BYTES } from "./request"
 import { isOnlyHere, keyOf, refuse } from "./rows"
 import { getState, type Session } from "./state"
@@ -393,12 +399,10 @@ class Engine {
     const now = this.#options.platform.now()
     await this.#write((snapshot) => [
       ...this.#leaveForgotten(snapshot),
-      ...snapshot.offers
-        .filter(({ offeredAt }) => isExpired(offeredAt, now))
-        .map(
-          ({ kind, record }) =>
-            ({ do: "dropOffer", offer: { kind, record } }) as const,
-        ),
+      ...getExpiredOffers(snapshot, now).map(
+        ({ kind, record }) =>
+          ({ do: "dropOffer", offer: { kind, record } }) as const,
+      ),
       ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
         ? [{ do: "erase", parts: ["setAside"] } as const]
         : []),

@@ -413,12 +413,15 @@ work as follows.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
-  would close at once, so this text has a line of its own, open, and [Restaurer] puts a task in the event that is back.
+  would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
+  is back when its own is gone.
 - A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
-  it first, and that one stays: the text that lost then has a line of its own.
+  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
+  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
+  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives

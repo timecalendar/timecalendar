@@ -1644,8 +1644,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    if (!isWaitingForAnswer)\n",
-        "    if (!isWaitingForAnswer || true)\n",
+        "    if (items.some((item) => isSending(item, sending))) continue\n",
+        "",
       ],
     ],
   },
@@ -1656,8 +1656,56 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    .filter((item) => !isSending(item, queue, (ref) => before.get(keyOf(ref))))\n",
-        "    .filter(() => before.size >= 0)\n",
+        "(one.closed || !isSending(one.item, sending))",
+        "(one.closed || !isSending(one.item, sending) || true)",
+      ],
+    ],
+  },
+  {
+    name: "closedWhileSent",
+    what: "a line that the student closed opens again when its text loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(one.closed || !isSending(one.item, sending))",
+        "!isSending(one.item, sending)",
+      ],
+    ],
+  },
+  {
+    name: "readNotWaiting",
+    what: "a line that was read ends before the account answers about its text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (items.some((item) => isSending(item, sending))) continue\n",
+        "    if (items.some((item) => !isRead(item) && isSending(item, sending)))\n      continue\n",
+      ],
+    ],
+  },
+  {
+    name: "sentTextExpired",
+    what: "the 30 days of a line end while its text is sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "        sending.size > 0 &&\n",
+        "        sending.size < 0 &&\n",
+      ],
+    ],
+  },
+  {
+    name: "movedToOtherEvent",
+    what: "a task is deleted alone, and its other text goes to the event that was brought back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "event === null || find(eventRef(event))\n",
+        "event === null\n",
       ],
     ],
   },
