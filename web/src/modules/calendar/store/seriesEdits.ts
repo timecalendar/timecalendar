@@ -184,12 +184,12 @@ async function applyWrites(
       const row = { id: record, ...fields } as PersonalEventRow
       if (write.by === "repair") await tx.fill("personalEvents", row)
       else await tx.add("personalEvents", row)
-    } else
-      await (write.by === "repair" ? tx.repair : tx.set)(
-        "personalEvents",
-        record,
-        rowFieldsOf(write.fields),
-      )
+    } else {
+      const fields = rowFieldsOf(write.fields)
+      if (write.by === "repair")
+        await tx.repair("personalEvents", record, fields)
+      else await tx.set("personalEvents", record, fields)
+    }
   }
   tx.separate()
 }
