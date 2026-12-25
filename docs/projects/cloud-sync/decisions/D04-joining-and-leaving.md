@@ -49,8 +49,11 @@ erased with what the device remembers of the account.
 The account row is created by an explicit call when the student confirms, never by signing in and
 never by a sync. **That call names the person of the sheet,** by a fingerprint of the login. If somebody else signed in
 meanwhile, in another tab for example, nothing is read or created, joining stops, and the device keeps its data. The same
-holds when the account exists already: the two answers about the account, reading it and starting it, name their person. [Annuler] ends the session and leaves both sides unchanged. A sign-in never
-confirmed is erased from Keycloak after 30 days.
+holds when the account exists already: the two answers about the account, reading it and starting it, name their person. The device looks at its own
+storage too. A joining remembers whose data the device held when it began. When another tab gave the storage to somebody
+else, or signed out, joining stops the same way: nothing is written and nothing is erased. When the other tab joined for the
+same person, joining begins again, and ends without a question if the account is the same. [Annuler] ends the session and
+leaves both sides unchanged. A sign-in never confirmed is erased from Keycloak after 30 days.
 
 ### What joining does
 
@@ -153,5 +156,8 @@ registration cannot write into the next session.
   task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
 - D04, amendment (only the same person keeps the offers at a joining): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`
+- D04, amendment (a joining also stops when another tab gave the storage to somebody else): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`

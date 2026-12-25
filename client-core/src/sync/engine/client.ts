@@ -163,10 +163,25 @@ type Asked = { readonly session: number; readonly account: string }
 /** The storage refused a write, for lack of room as a rule. */
 class WriteFailure extends Error {}
 
+/**
+ * Whose data the storage holds, and whether the account is in use. After a
+ * deletion it is nobody's, also once the message about it is closed.
+ */
+const getOwner = (memory: SyncMemory | null): string => {
+  if (!memory || memory.status === "deleted") return ""
+  const { account, person, status, stopped } = memory
+  const isEnded = stopped?.reason === "sessionEnded"
+  return JSON.stringify([account, person, status, isEnded])
+}
+
 /** The account being joined, from the sign-in to the answer of the student. */
 type Joining = {
   /** Who the student saw on the sheet. An answer about another one stops it. */
   readonly person: string
+  /** Whose data was here when the joining began, undefined until it is read. */
+  readonly owner: string | undefined
+  /** The account of this person, null until it is known. */
+  readonly account: string | null
   /** The sheet on the screen, as text, null while the account is read. */
   readonly shown: string | null
   /** The copy that this sheet said [Do not add] would replace. */
@@ -417,7 +432,11 @@ class Engine {
         continue
       }
       if (held) {
-        const failure = await this.#downloadPage(account, held)
+        const failure = await this.#downloadPage(
+          account,
+          held,
+          (now) => this.#getSyncing(now)?.account === account,
+        )
         if (failure) return this.#fail({ session, account }, failure)
         continue
       }
@@ -636,17 +655,25 @@ class Engine {
   }
 
   #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
-    return this.#write(({ memory, download }) =>
-      memory?.account === account && download?.account !== account
+    const session = this.#session
+    return this.#write((snapshot) => {
+      const memory = this.#getSyncing(snapshot)
+      return session === this.#session &&
+        memory?.account === account &&
+        snapshot.download?.account !== account
         ? this.#getEmptyDownload(account, { epoch, restores: memory.restores })
-        : null,
-    )
+        : null
+    })
   }
 
-  /** `held` is null for the first page of an account never met. */
+  /**
+   * `held` is null for the first page of an account never met. `isStillOurs` is
+   * asked in each try: another tab may have signed out or joined meanwhile.
+   */
   async #downloadPage(
     account: string,
     held: Download | null,
+    isStillOurs: (snapshot: Snapshot) => boolean,
   ): Promise<Failure | null> {
     const session = this.#session
     const { epoch = null, position = 0 } = held ?? {}
@@ -658,9 +685,11 @@ class Engine {
     this.#works()
     if (!page.restart && page.more && page.position <= position)
       return { status: "none", isOffline: false }
-    await this.#write(({ download }) => {
+    await this.#write((snapshot) => {
+      const { download } = snapshot
       if (session !== this.#session || !isSameDownload(download, held))
         return null
+      if (!isStillOurs(snapshot)) return null
       // Another restart of the server erases what was downloaded.
       if (page.restart) return this.#getEmptyDownload(account, page)
       return [
@@ -805,7 +834,13 @@ class Engine {
   }
 
   beginJoin = ({ person }: SignInIdentity): Promise<JoinStep> => {
-    const joining = { person, shown: null, replaces: null }
+    const joining: Joining = {
+      person,
+      owner: undefined,
+      account: null,
+      shown: null,
+      replaces: null,
+    }
     return this.#tryJoin(this.#changeSession(joining), joining)
   }
 
@@ -827,13 +862,40 @@ class Engine {
     }
   }
 
+  /** The pages of another account are those of another tab: they stay. */
   cancelJoin = async (): Promise<void> => {
+    const joining = this.#joining
     this.#changeSession()
     // A page that is being written now would come after the erasing.
     await this.#written.catch(this.#ignoreWriteFailure)
     await this.#write((snapshot) =>
-      snapshot.download ? this.#leaveDownload(snapshot) : null,
+      joining?.owner === getOwner(snapshot.memory) &&
+      snapshot.download?.account === joining.account
+        ? this.#leaveDownload(snapshot)
+        : null,
     )
+  }
+
+  /** Nobody else joined or left in another tab since this joining began. */
+  #isStillOurs = ({ memory }: Snapshot): boolean =>
+    this.#joining?.owner === getOwner(memory)
+
+  /**
+   * Null when the storage is still ours. When another tab joined for the same
+   * person, this joining begins again with what is here now, and has no question
+   * if the account is the same. Else it stops, and writes nothing.
+   */
+  #followOwner(
+    session: number,
+    snapshot: Snapshot,
+    choice: "add" | "doNotAdd" | null,
+  ): Promise<JoinStep> | null {
+    const { memory } = snapshot
+    if (!this.#joining || this.#isStillOurs(snapshot)) return null
+    if (memory?.status !== "on" || memory.person !== this.#joining.person)
+      return this.#failJoining(session, "otherAccount")
+    this.#joining = { ...this.#joining, owner: getOwner(memory) }
+    return this.#join(session, this.#joining, choice)
   }
 
   /** The sheet to show, null when the student already answered this one. */
@@ -854,6 +916,12 @@ class Engine {
     choice: "add" | "doNotAdd" | null = null,
   ): Promise<JoinStep> {
     const { compare, network, platform, storage } = this.#options
+    if (this.#joining?.owner === undefined) {
+      const { memory } = await storage.read([])
+      if (session !== this.#session || !this.#joining)
+        return { step: "failed", reason: "unavailable" }
+      this.#joining = { ...this.#joining, owner: getOwner(memory) }
+    }
     let answer = await network.readAccount()
     if (session !== this.#session)
       return { step: "failed", reason: "unavailable" }
@@ -863,8 +931,13 @@ class Engine {
       return this.#failJoining(session, "otherAccount")
 
     if (answer.answer.status !== "open") {
+      const device = await storage.read("all")
+      if (session !== this.#session)
+        return { step: "failed", reason: "unavailable" }
+      const next = this.#followOwner(session, device, choice)
+      if (next) return next
       const { sheet } = compare({
-        device: await storage.read("all"),
+        device,
         download: null,
         downloaded: [],
         account: answer.answer.status,
@@ -896,8 +969,10 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
+    if (this.#joining) this.#joining = { ...this.#joining, account }
     await this.#write((snapshot) => {
       const { download } = snapshot
+      if (session !== this.#session || !this.#isStillOurs(snapshot)) return null
       if (!download) return null
       return download.account === account
         ? this.#leaveDownload(snapshot)
@@ -906,11 +981,20 @@ class Engine {
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
-      const held = device.download?.account === account ? device.download : null
+      const held = device.download
       if (session !== this.#session)
         return { step: "failed", reason: "unavailable" }
+      const next = this.#followOwner(session, device, choice)
+      if (next) return next
+      // Pages of another account now are those of a tab that began to join later.
+      if (held && held.account !== account)
+        return this.#failJoining(session, "otherAccount")
       if (held?.count == null) {
-        const failure = await this.#downloadPage(account, held)
+        const failure = await this.#downloadPage(
+          account,
+          held,
+          this.#isStillOurs,
+        )
         if (failure) return this.#failJoining(session, this.#toReason(failure))
         continue
       }
@@ -919,6 +1003,8 @@ class Engine {
         return { step: "failed", reason: "unavailable" }
       if ("status" in calendarMatches)
         return this.#failJoining(session, this.#toReason(calendarMatches))
+      // Asked once more before the question: the calendars took a request.
+      if (!this.#isStillOurs(await storage.read([]))) continue
       const { comparison, operations } = meetAccount(compare, {
         device,
         download: held,
