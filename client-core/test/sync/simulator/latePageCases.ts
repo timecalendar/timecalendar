@@ -72,7 +72,8 @@ const onlyNameRefused = ({ devices, accounts: [account = []] }: End) => {
   const here = mine?.records.find(({ record }) => record === queue[0]?.record)
   const there = account.find(({ record }) => record === queue[0]?.record)
   demand(
-    there?.calendar && there.fields["color"] === here?.fields["color"],
+    Boolean(there?.calendar) &&
+      there?.fields["color"] === here?.fields["color"],
     "its link and its colour in the account",
     there,
   )

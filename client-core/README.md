@@ -207,7 +207,8 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   about joining, merged calendars and several restores. `allCases.ts` lists them all.
   Each one names the exceptions it needs.
 - `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
-  find each of them. A new rule comes with its script and its bug.
+  find each of them. A new rule comes with its script and its bug. `bugs1.test.ts`
+  to `bugs4.test.ts` share them, because the files run side by side.
 - `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
 - `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
