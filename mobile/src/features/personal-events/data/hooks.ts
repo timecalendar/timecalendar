@@ -4,6 +4,7 @@ import {
   datesInRange,
   eventAtDate,
   hasOtherTexts,
+  listDates,
   nextDates,
   storedEvents,
 } from "./dates"
@@ -18,7 +19,7 @@ import { type PersonalEvent, rowToEvent } from "./types"
 // The dates are computed after the last hook, from texts and numbers: the React Compiler
 // then keeps them until a row changes, or the date that was asked.
 
-/** Every event once, for a list of titles. A series is at its next date. */
+/** Every event once, for the search. A series is at its next date. */
 export function usePersonalEventRows(now: Date) {
   const result = useLiveQuery(db.select().from(personalEvents))
   return {
@@ -28,8 +29,10 @@ export function usePersonalEventRows(now: Date) {
   }
 }
 
+/** Every event once, for the list of the student. */
 export function usePersonalEvents(now: Date): PersonalEvent[] {
-  return usePersonalEventRows(now).rows.map(rowToEvent)
+  const { data } = useLiveQuery(db.select().from(personalEvents))
+  return listDates(storedEvents(data), now).map(rowToEvent)
 }
 
 export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {

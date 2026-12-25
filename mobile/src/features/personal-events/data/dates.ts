@@ -3,6 +3,7 @@ import {
   type DatedEvent,
   type DateMark,
   findDate,
+  firstDate,
   intlClock,
   nextDate,
   type ShownDate,
@@ -49,22 +50,43 @@ const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
 export const isInSeries = ({ repeat, partOf }: PersonalEventRow): boolean =>
   Boolean(repeat ?? partOf)
 
-const contentOf = ({ rows, marks }: StoredEvents) => ({
-  events: rows.flatMap((row) => (isInSeries(row) ? toDatedEvent(row) : [])),
-  marks,
-})
+interface SplitRows {
+  inSeries: readonly DatedRow[]
+  others: readonly PersonalEventRow[]
+}
 
-const toRow = ({
-  event,
-  day,
-  startsAt,
-  endsAt,
-}: ShownDate<DatedRow>): PersonalEventRow => ({
-  ...event.row,
+const splits = new WeakMap<readonly PersonalEventRow[], SplitRows>()
+
+/**
+ * The events of the series, and the rows that do not repeat. Read once for each answer of
+ * the database: a screen asks again for each letter of a search, and each new minute.
+ */
+function split(rows: readonly PersonalEventRow[]): SplitRows {
+  const known = splits.get(rows)
+  if (known) return known
+  const inSeries: DatedRow[] = []
+  const others: PersonalEventRow[] = []
+  for (const row of rows)
+    if (isInSeries(row)) inSeries.push(toDatedEvent(row))
+    else others.push(row)
+  const read = { inSeries, others }
+  splits.set(rows, read)
+  return read
+}
+
+/** An event at the hours of a date, which can be the one of an event that replaced it. */
+const atDate = (
+  row: PersonalEventRow,
+  { day, startsAt, endsAt }: ShownDate<DatedRow>,
+): PersonalEventRow => ({
+  ...row,
   startsAt: dateToIso(startsAt),
   endsAt: dateToIso(endsAt),
   ...(day !== null && { day }),
 })
+
+const toRow = (date: ShownDate<DatedRow>): PersonalEventRow =>
+  atDate(date.event.row, date)
 
 /**
  * Every date that touches a range. The rows that do not repeat are given back as they
@@ -75,27 +97,28 @@ export function datesInRange(
   stored: StoredEvents,
   range: { from: Date; to: Date },
 ): readonly PersonalEventRow[] {
-  if (!stored.rows.some(isInSeries)) return stored.rows
-  return [
-    ...stored.rows.filter((row) => !isInSeries(row)),
-    ...datesBetween(contentOf(stored), range, intlClock).map(toRow),
-  ]
+  const { inSeries, others } = split(stored.rows)
+  if (inSeries.length === 0) return stored.rows
+  const content = { events: inSeries, marks: stored.marks }
+  return [...others, ...datesBetween(content, range, intlClock).map(toRow)]
 }
 
 /**
- * Each event once: a series at its next date, or its last one when it ended, and not at
- * all when no date is left to it. A changed date stands for its series, unless
- * `hasOwnLine` says that the list shows it apart.
+ * Each event once, for the search and the exams: a series at its next date, or its last
+ * one when it ended, and not at all when no date is left to it. A changed date stands for
+ * its series, unless `hasOwnLine` says that it is shown apart: it then does not count for
+ * the series.
  */
 export function nextDates(
   stored: StoredEvents,
   now: Date,
   hasOwnLine: (changed: PersonalEventRow, series: PersonalEventRow) => boolean,
 ): readonly PersonalEventRow[] {
-  if (!stored.rows.some(isInSeries)) return stored.rows
+  const { inSeries, others } = split(stored.rows)
+  if (inSeries.length === 0) return stored.rows
   const inTheirSeries = new Set<string>()
   const found = nextDate(
-    contentOf(stored),
+    { events: inSeries, marks: stored.marks },
     now,
     intlClock,
     (changed, series) => {
@@ -107,10 +130,52 @@ export function nextDates(
   // One changed date can be the next one of two series: it is one line.
   const dates = new Set<ShownDate<DatedRow>>()
   for (const [id, date] of found) if (!inTheirSeries.has(id)) dates.add(date)
-  return [
-    ...stored.rows.filter((row) => !isInSeries(row)),
-    ...[...dates].map(toRow),
-  ]
+  return [...others, ...[...dates].map(toRow)]
+}
+
+/**
+ * Each event once, for the list of the student: a series is itself, at its next date or
+ * its last one, and to come while a date is left, a changed one included. A changed date
+ * also has a line of its own when its texts differ.
+ */
+export function listDates(
+  stored: StoredEvents,
+  now: Date,
+): readonly PersonalEventRow[] {
+  const { inSeries, others } = split(stored.rows)
+  if (inSeries.length === 0) return stored.rows
+  const inTheirSeries = new Set<string>()
+  const found = nextDate(
+    { events: inSeries, marks: stored.marks },
+    now,
+    intlClock,
+    (changed, series) => {
+      if (!hasOtherTexts(changed.row, series.row)) inTheirSeries.add(changed.id)
+      return true
+    },
+  )
+  const lines = inSeries.flatMap(({ id, row }) => {
+    const date = inTheirSeries.has(id) ? undefined : found.get(id)
+    return date ? atDate(row, date) : []
+  })
+  return [...others, ...lines]
+}
+
+/**
+ * Every event, each series at its first date that still shows: the date that its tasks
+ * are on. It stays itself when a changed date is the first. Without a date left, it is at
+ * its own time.
+ */
+export function firstDates(stored: StoredEvents): readonly PersonalEventRow[] {
+  const { inSeries, others } = split(stored.rows)
+  if (inSeries.length === 0) return stored.rows
+  const content = { events: inSeries, marks: stored.marks }
+  const found = firstDate(content, intlClock)
+  const dated = inSeries.map(({ id, row }) => {
+    const date = found.get(id)
+    return date ? atDate(row, date) : row
+  })
+  return [...others, ...dated]
 }
 
 /** Whether a list of titles shows a changed date apart from its series. */
@@ -124,8 +189,8 @@ export const hasOtherTexts = (
 
 /**
  * The event that a link, a reminder or the widget names, at its date. An event that does
- * not repeat is found whatever the day. A series without a day answers with its first
- * date that still shows: so do its tasks, and a link from before days existed.
+ * not repeat is found whatever the day. A series without a day, as in a link from before
+ * days existed, answers with its first date that still shows.
  */
 export function eventAtDate(
   stored: StoredEvents,
@@ -136,6 +201,7 @@ export function eventAtDate(
     stored.rows.find((row) => row.uid === id) ??
     stored.rows.find((row) => row.uid.trim() === id)
   if (own && !isInSeries(own)) return own
-  const date = findDate(contentOf(stored), { event: id, day }, intlClock)
+  const content = { events: split(stored.rows).inSeries, marks: stored.marks }
+  const date = findDate(content, { event: id, day }, intlClock)
   return date && toRow(date)
 }

@@ -316,6 +316,32 @@ describe("a changed date that a list shows apart", () => {
   })
 })
 
+describe("the first date of each event", () => {
+  it("is the one of a link without a day", () => {
+    const ids = ["basket", "friday23", "yoga", "yogaFrom22", "dentist"]
+    const day = "2026-10-15"
+    const marks = [{ date: { event: "basket", day }, hidden: true }]
+    for (const content of contentsOf({ events: ids, marks })) {
+      const first = events.firstDate(content, events.intlClock)
+      expect([...first.keys()].sort()).toEqual(ids.toSorted())
+      for (const event of ids)
+        expect(first.get(event)).toEqual(
+          events.findDate(content, { event }, events.intlClock),
+        )
+      expect(first.get("basket")?.event.id).toBe("friday23")
+    }
+  })
+
+  it("is missing when no date is left", () => {
+    const repeat = { ...examples.rule, until: "2026-10-15" }
+    const content = {
+      events: [{ ...eventOf("basket"), repeat }],
+      marks: [{ date: { event: "basket", day: "2026-10-15" }, hidden: true }],
+    }
+    expect(events.firstDate(content, events.intlClock).size).toBe(0)
+  })
+})
+
 describe("the date that a link names", () => {
   const find = (
     ids: string[],
@@ -384,6 +410,46 @@ describe("the date that a link names", () => {
     const series = { event: "basket" }
     expect(find(["basket"], series)).toBe("basket 2026-10-15T16:30")
     expect(find(["basket"], series, [first])).toBe("basket 2026-10-22T16:30")
+  })
+
+  it("without a day, is a changed date when that one comes first", () => {
+    const both = ["basket", "friday23"]
+    const first = { event: "basket", day: "2026-10-15" }
+    expect(find(both, { event: "basket" }, [first])).toBe(
+      "friday23 2026-10-23T16:30",
+    )
+    expect(find(both, { event: "basket" })).toBe("basket 2026-10-15T16:30")
+  })
+
+  it("is one of two in the order of a range, whatever the order of the rows", () => {
+    const partOf = { event: "basket", day: "2026-10-22" }
+    const changedAt = (id: string, startsAt: string) => ({
+      ...eventOf("friday23"),
+      id,
+      partOf,
+      time: {
+        startsAt: new Date(startsAt),
+        endsAt: new Date("2026-10-23T20:00:00.000Z"),
+      },
+    })
+    const found = (changed: events.DatedEvent[]) => {
+      const content = { events: [eventOf("basket"), ...changed], marks: [] }
+      return events.findDate(content, partOf, events.intlClock)?.event.id
+    }
+    const late = changedAt("a", "2026-10-23T18:00:00.000Z")
+    const early = changedAt("c", "2026-10-23T12:00:00.000Z")
+    const twin = changedAt("b", "2026-10-23T12:00:00.000Z")
+    expect(found([late, early])).toBe("c")
+    expect(found([early, late])).toBe("c")
+    expect(found([early, twin])).toBe("b")
+    expect(found([twin, early])).toBe("b")
+    // The series that the link names is gone, and two others show that day.
+    expect(
+      find(["yogaFrom15", "yogaAlsoFrom15"], {
+        event: "yoga",
+        day: "2026-10-22",
+      }),
+    ).toContain("yogaAlsoFrom15 ")
   })
 
   it("without a day, is a changed date when the series has no other left", () => {

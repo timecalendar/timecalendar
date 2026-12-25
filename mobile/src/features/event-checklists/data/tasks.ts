@@ -24,8 +24,7 @@ import {
   userCalendars,
 } from "@/db"
 import {
-  eventAtDate,
-  isInSeries,
+  firstDates,
   type PersonalEventRow,
   storedEvents,
 } from "@/features/personal-events/data"
@@ -227,13 +226,7 @@ export function loadTasks(
               ]),
             )
             .all(),
-    // Without a date left, an event keeps its tasks at its own time.
-    eventRows: stored.rows.flatMap((row) => {
-      if (!byEvent.has(row.uid.trim())) return []
-      return isInSeries(row)
-        ? (eventAtDate(stored, { uid: row.uid }) ?? row)
-        : row
-    }),
+    eventRows: firstDates(stored).filter(({ uid }) => byEvent.has(uid.trim())),
   }
 }
 

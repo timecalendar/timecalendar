@@ -1,6 +1,6 @@
 export {
   eventAtDate,
-  isInSeries,
+  firstDates,
   nextDates,
   type PersonalEventRow,
   type StoredEvents,

@@ -463,7 +463,8 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   are over. An event has no line when the student removed all its dates.
 - `findDate` finds a date where it is now: in the event that replaced it, or in the
   series that goes on after a cut. An event that shows once is found whatever the day.
-  A link without a day opens the first date of a series that still shows.
+  A link without a day opens the first date of a series that still shows, a changed one
+  included. `firstDate` gives that date for every event at once: use it for a list.
 - A changed date has its own line in `nextDate`, and counts for every series that gives
   its name. A list that shows it apart says when it does not count, for each series:
 

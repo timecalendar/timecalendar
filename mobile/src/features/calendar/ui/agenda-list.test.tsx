@@ -23,6 +23,7 @@ import type {
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
+import { dateKey } from "@/test-support/weekly-series"
 import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import {
@@ -338,13 +339,13 @@ describe("AgendaList row menu on android", () => {
         identity: { source: "personal", uid: "practice", day },
       })
     await renderAgenda([practice("2026-06-15"), practice("2026-06-16")])
-    await openRowMenu("practice:2026-06-15")
+    await openRowMenu(dateKey("practice", "2026-06-15"))
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(router.push).toHaveBeenCalledWith(
       "/personal-event-form?uid=practice&day=2026-06-15",
     )
 
-    await openRowMenu("practice:2026-06-16")
+    await openRowMenu(dateKey("practice", "2026-06-16"))
     await fireEvent.press(screen.getByTestId("menu-action-delete"))
     const buttons = alert.mock.calls[0]?.[2] ?? []
     await buttons.find((button) => button.style === "destructive")?.onPress?.()

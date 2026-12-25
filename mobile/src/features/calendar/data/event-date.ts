@@ -5,6 +5,12 @@ export interface EventDate {
   day?: string | undefined
 }
 
-/** The key of a date in a list. Never read an event back from it: carry both values. */
+/**
+ * The key of a date in a list. Never read an event back from it: carry both values.
+ *
+ * An event without a day keeps its id as its key: the reminders that are already planned
+ * have it in their name. An id can hold any text but never starts with a space, because
+ * every read trims it. So the space in front keeps the key of a date apart from every id.
+ */
 export const eventKey = ({ uid, day }: EventDate): string =>
-  day === undefined ? uid : `${uid}:${day}`
+  day === undefined ? uid : ` ${day} ${uid}`

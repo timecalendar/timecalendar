@@ -263,8 +263,8 @@ export function OwnedCalendarShell({
   }
   // Every page shares one stable handlers object that reaches the latest
   // closures through a ref: a pan start or a settle must not re-render the
-  // five mounted pages and every tile in them. The React Compiler keeps the object
-  // (`pnpm react-compiler:check` fails when it cannot).
+  // five mounted pages and every tile in them. The React Compiler keeps the object, and
+  // the test of this file, which Jest compiles as in the app, counts it.
   const latestHandlers = useRef({
     onEventPress,
     isEventActivationBlocked,

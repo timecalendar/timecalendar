@@ -87,6 +87,21 @@ jest.mock("./owned-calendar-canvas", () => {
   }
 })
 
+// The handlers that each drawn page got, passed through to the real page.
+const mockPageHandlers = new Set<unknown>()
+jest.mock("./owned-calendar-page", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createElement } = require("react") as typeof import("react")
+  const actual = jest.requireActual("./owned-calendar-page")
+  return {
+    ...actual,
+    CalendarPage: (props: Record<string, unknown>) => {
+      mockPageHandlers.add(props.handlers)
+      return createElement(actual.CalendarPage, props)
+    },
+  }
+})
+
 const mockUseColorScheme = useColorScheme as jest.Mock
 
 type ShellProps = ComponentProps<typeof OwnedCalendarShell>
@@ -1377,6 +1392,16 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getAllByTestId(/^owned-calendar-now-/, HIDDEN)).toHaveLength(
       2,
     )
+  })
+
+  it("gives every page the same handlers at each draw, or all its tiles draw again", async () => {
+    mockPageHandlers.clear()
+    const presentPage = presenter()
+    const { view } = await renderPlaced(shell({ presentPage }))
+    const onEventPress = jest.fn()
+    await view.rerender(shell({ presentPage, onEventPress }))
+    await view.rerender(shell({ presentPage, initialPixelsPerHour: 120 }))
+    expect(mockPageHandlers.size).toBe(1)
   })
 
   it("tracks the settled zoom scale without changing the shared time-grid defaults", async () => {

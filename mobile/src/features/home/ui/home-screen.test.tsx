@@ -36,6 +36,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
+import { dateKey } from "@/test-support/weekly-series"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -952,12 +953,12 @@ describe("the menu of a class on Home, on Android", () => {
     setEvents([practice("2026-12-10", 15), practice("2026-12-11", 17)])
     await render(<HomeScreen />)
 
-    await longPress("practice:2026-12-11")
+    await longPress(dateKey("practice", "2026-12-11"))
     await fireEvent.press(screen.getByTestId("menu-action-open"))
     expect(mockPush).toHaveBeenLastCalledWith(
       "/event-details/practice?day=2026-12-11",
     )
-    await longPress("practice:2026-12-10")
+    await longPress(dateKey("practice", "2026-12-10"))
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(mockPush).toHaveBeenLastCalledWith(
       "/personal-event-form?uid=practice&day=2026-12-10",

@@ -39,6 +39,9 @@ import {
 } from "@/test-support/task-database"
 import {
   BASKET,
+  countReads,
+  dateKey,
+  DENTIST,
   FIRST_FIVE_WEEKS,
   ON_FRIDAY,
   WEEKLY_SERIES,
@@ -126,11 +129,11 @@ describe("the calendar", () => {
       )
     })
     expect(result.current).toEqual([
-      [["2026-10-15", "basket:2026-10-15"]],
-      [["2026-10-23", "friday-23:2026-10-22"]],
+      [["2026-10-15", dateKey("basket", "2026-10-15")]],
+      [["2026-10-23", dateKey("friday-23", "2026-10-22")]],
       [
         ["2026-10-27", "dentist"],
-        ["2026-10-29", "basket:2026-10-29"],
+        ["2026-10-29", dateKey("basket", "2026-10-29")],
       ],
       [],
     ])
@@ -139,11 +142,11 @@ describe("the calendar", () => {
   it("lists each date on its day in the agenda", async () => {
     const days = groupEventsByDay(await eventsOf(FIRST_FIVE_WEEKS.range), ZONE)
     expect(days.map((day) => [day.key, day.events.map(key)])).toEqual([
-      ["2026-10-15", ["basket:2026-10-15"]],
-      ["2026-10-23", ["friday-23:2026-10-22"]],
+      ["2026-10-15", [dateKey("basket", "2026-10-15")]],
+      ["2026-10-23", [dateKey("friday-23", "2026-10-22")]],
       ["2026-10-27", ["dentist"]],
-      ["2026-10-29", ["basket:2026-10-29"]],
-      ["2026-11-12", ["basket:2026-11-12"]],
+      ["2026-10-29", [dateKey("basket", "2026-10-29")]],
+      ["2026-11-12", [dateKey("basket", "2026-11-12")]],
     ])
   })
 })
@@ -155,7 +158,7 @@ describe("Home, the widget and the reminders", () => {
       events.map((event) => [key(event), event.startsAt.toISOString()]),
     ).toEqual(FIRST_FIVE_WEEKS.dates)
     expect(nextActiveDay(events, NOW, ZONE)?.events.map(key)).toEqual([
-      "friday-23:2026-10-22",
+      dateKey("friday-23", "2026-10-22"),
     ])
   })
 
@@ -170,9 +173,12 @@ describe("Home, the widget and the reminders", () => {
       eventPath: widgetEventPath,
     })
     expect(events.map(({ uid, path }) => [uid, path])).toEqual([
-      ["friday-23:2026-10-22", "event-details/friday-23?day=2026-10-22"],
+      [
+        dateKey("friday-23", "2026-10-22"),
+        "event-details/friday-23?day=2026-10-22",
+      ],
       ["dentist", "event-details/dentist"],
-      ["basket:2026-10-29", "event-details/basket?day=2026-10-29"],
+      [dateKey("basket", "2026-10-29"), "event-details/basket?day=2026-10-29"],
     ])
   })
 
@@ -197,6 +203,8 @@ describe("Home, the widget and the reminders", () => {
       { kind: "event", uid: "basket", day: "2026-10-29" },
     ])
     expect(new Set(plan.map(({ id }) => id)).size).toBe(3)
+    // The name of a reminder that is already planned on the phone does not change.
+    expect(plan[1]?.id).toMatch(/^tc-class-reminder:[a-z-]+:dentist:\d+:/)
   })
 })
 
@@ -211,8 +219,12 @@ describe("the lists that show a series once", () => {
   }
 
   it("shows the next date in the search and in the list of the student", async () => {
-    expect(await search()).toEqual(["dentist", "friday-23:2026-10-22"])
-    expect(await list()).toEqual(["dentist", "friday-23:2026-10-22"])
+    expect(await search()).toEqual([
+      "dentist",
+      dateKey("friday-23", "2026-10-22"),
+    ])
+    // The list keeps the series itself, at the hours of its changed date.
+    expect(await list()).toEqual(["dentist", dateKey("basket", "2026-10-22")])
   })
 
   it("shows a changed date apart when its texts differ", async () => {
@@ -220,9 +232,12 @@ describe("the lists that show a series once", () => {
       ...WEEKLY_SERIES,
       rows: [BASKET, { ...ON_FRIDAY, title: "Tournament" }],
     }
-    const both = ["basket:2026-10-29", "friday-23:2026-10-22"]
-    expect((await search()).sort()).toEqual(both)
-    expect((await list()).sort()).toEqual(both)
+    const friday = dateKey("friday-23", "2026-10-22")
+    expect((await search()).sort()).toEqual(
+      [dateKey("basket", "2026-10-29"), friday].sort(),
+    )
+    // In the list the changed date also counts for its series.
+    expect(await list()).toEqual([dateKey("basket", "2026-10-22"), friday])
   })
 })
 
@@ -244,16 +259,16 @@ describe("the exams", () => {
 
   it("lists a series once, at its next date", async () => {
     expect(await exams(["basket", "friday-23"])).toEqual([
-      "friday-23:2026-10-22",
+      dateKey("friday-23", "2026-10-22"),
       "dentist",
     ])
   })
 
   it("lists a changed date apart when only one of the two is an exam", async () => {
     expect(await exams(["basket"])).toEqual([
-      "friday-23:2026-10-22",
+      dateKey("friday-23", "2026-10-22"),
       "dentist",
-      "basket:2026-10-29",
+      dateKey("basket", "2026-10-29"),
     ])
   })
 })
@@ -265,18 +280,56 @@ describe("the tasks", () => {
     insertOldTask("shoes", "basket")
     insertOldTask("train", "friday-23")
     expect(readTasks().eventRows.map(eventKey)).toEqual([
-      "basket:2026-10-15",
-      "friday-23:2026-10-22",
+      dateKey("basket", "2026-10-15"),
+      dateKey("friday-23", "2026-10-22"),
     ])
     const { result } = await renderHook(() => useTasksHub())
     const tasks = result.current.groups.open.flatMap(({ tasks }) => tasks)
     expect(
       tasks.map(({ item, owner }) => [item.uuid, key(owner)]).sort(),
     ).toEqual([
-      ["shoes", "basket:2026-10-15"],
-      ["train", "friday-23:2026-10-22"],
+      ["shoes", dateKey("basket", "2026-10-15")],
+      ["train", dateKey("friday-23", "2026-10-22")],
     ])
   })
+})
+
+it("keeps a task on its series when a changed date is the first that shows", async () => {
+  const day = "2026-10-15"
+  mockStored = {
+    ...WEEKLY_SERIES,
+    marks: [{ date: { event: "basket", day }, hidden: true }],
+  }
+  insertPersonalEvent("basket")
+  insertOldTask("shoes", "basket")
+  const { result } = await renderHook(() => useTasksHub())
+  expect(result.current.groups.withoutClass).toEqual([])
+  const [group] = result.current.groups.open
+  expect(group?.tasks.map(({ item }) => item.uuid)).toEqual(["shoes"])
+  expect(group?.tasks[0]?.owner).toMatchObject({
+    identity: { uid: "basket", day: "2026-10-22" },
+    startsAt: new Date(ON_FRIDAY.startsAt),
+  })
+})
+
+it("reads a series once for the tasks of all its dates", () => {
+  const { rows: changed, reads } = countReads(
+    Array.from({ length: 120 }, (_, index) => {
+      const day = new Date(Date.UTC(2026, 9, 15 + 7 * index))
+      const partOf = { event: "basket", day: day.toISOString().slice(0, 10) }
+      return { ...ON_FRIDAY, uid: `changed-${index}`, partOf }
+    }),
+    "startsAt",
+  )
+  const repeat = { ...BASKET.repeat, until: null }
+  mockStored = { rows: [{ ...BASKET, repeat }, ...changed], marks: [] }
+  for (const { uid } of changed) {
+    insertPersonalEvent(uid)
+    insertOldTask(`task-${uid}`, uid)
+  }
+  expect(readTasks().eventRows).toHaveLength(changed.length)
+  // Once for its date, and once for the copy at the hours of that date.
+  expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
 })
 
 describe("the details and the form", () => {
@@ -309,6 +362,16 @@ describe("the details and the form", () => {
     expect((await details("dentist", "2026-10-27"))?.id).toBe("dentist")
     expect((await details("dentist"))?.id).toBe("dentist")
   })
+})
+
+it("shows an ordinary event whose id looks like a date of the series", async () => {
+  const uid = "basket:2026-10-29"
+  mockStored = {
+    ...WEEKLY_SERIES,
+    rows: [{ ...DENTIST, uid }, ...WEEKLY_SERIES.rows],
+  }
+  const keys = (await eventsOf(FIRST_FIVE_WEEKS.range)).map(key)
+  expect(keys.toSorted()).toEqual([uid, ...KEYS].toSorted())
 })
 
 it("never gives two dates of a series the same key", async () => {

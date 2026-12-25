@@ -1,6 +1,8 @@
 import { eventKey } from "@/features/calendar/data"
 import {
   BASKET,
+  countReads,
+  dateKey,
   DENTIST,
   FIRST_FIVE_WEEKS,
   ON_FRIDAY,
@@ -10,7 +12,9 @@ import {
 import {
   datesInRange,
   eventAtDate,
+  firstDates,
   hasOtherTexts,
+  listDates,
   nextDates,
   type PersonalEventRow,
   storedEvents,
@@ -38,6 +42,8 @@ describe("without an event that repeats", () => {
   it("gives back the very rows of the database", () => {
     expect(datesInRange(stored, FIRST_FIVE_WEEKS.range)).toBe(stored.rows)
     expect(nextDates(stored, new Date(), hasOtherTexts)).toBe(stored.rows)
+    expect(listDates(stored, new Date())).toBe(stored.rows)
+    expect(firstDates(stored)).toBe(stored.rows)
   })
 
   it("finds an event by its id, with or without spaces, whatever the day", () => {
@@ -74,31 +80,31 @@ describe("the dates of a range", () => {
 describe("the next date", () => {
   it("is the next one that shows", () => {
     expect(next("2026-10-01T08:00:00Z")).toEqual([
-      ["basket:2026-10-15", "2026-10-15T16:30:00.000Z"],
+      [dateKey("basket", "2026-10-15"), "2026-10-15T16:30:00.000Z"],
     ])
     // The one of 5 November is hidden.
     expect(next("2026-10-30T08:00:00Z")).toEqual([
-      ["basket:2026-11-12", "2026-11-12T17:30:00.000Z"],
+      [dateKey("basket", "2026-11-12"), "2026-11-12T17:30:00.000Z"],
     ])
   })
 
   it("is the changed date, once, when that one comes first", () => {
     expect(next("2026-10-16T08:00:00Z")).toEqual([
-      ["friday-23:2026-10-22", "2026-10-23T16:30:00.000Z"],
+      [dateKey("friday-23", "2026-10-22"), "2026-10-23T16:30:00.000Z"],
     ])
   })
 
   it("shows a changed date apart when its texts differ", () => {
     const rows = [BASKET, { ...ON_FRIDAY, location: "Other gym" }]
     expect(next("2026-10-16T08:00:00Z", rows)).toEqual([
-      ["friday-23:2026-10-22", "2026-10-23T16:30:00.000Z"],
-      ["basket:2026-10-29", "2026-10-29T17:30:00.000Z"],
+      [dateKey("friday-23", "2026-10-22"), "2026-10-23T16:30:00.000Z"],
+      [dateKey("basket", "2026-10-29"), "2026-10-29T17:30:00.000Z"],
     ])
   })
 
   it("is the last one of a series that ended", () => {
     expect(next("2027-03-01T08:00:00Z")).toEqual([
-      ["basket:2026-12-17", "2026-12-17T17:30:00.000Z"],
+      [dateKey("basket", "2026-12-17"), "2026-12-17T17:30:00.000Z"],
     ])
   })
 
@@ -116,23 +122,105 @@ describe("the next date", () => {
   })
 })
 
+describe("the list of the student", () => {
+  const REST = WEEKLY_SERIES.marks
+  const TOURNAMENT = { ...ON_FRIDAY, title: "Tournament" }
+  const FEW = { ...BASKET, repeat: { ...BASKET.repeat, until: "2026-10-22" } }
+  const list = (now: string, rows: PersonalEventRow[], marks = REST) =>
+    shown(listDates({ rows, marks }, new Date(now)))
+
+  it("has the series itself, at the hours of a changed date that comes next", () => {
+    expect(list("2026-10-16T08:00:00Z", [BASKET, ON_FRIDAY])).toEqual([
+      [dateKey("basket", "2026-10-22"), ON_FRIDAY.startsAt],
+    ])
+  })
+
+  it("keeps a series to come while its changed date is, also with a line of its own", () => {
+    expect(list("2026-10-16T08:00:00Z", [FEW, TOURNAMENT])).toEqual([
+      [dateKey("basket", "2026-10-22"), ON_FRIDAY.startsAt],
+      [dateKey("friday-23", "2026-10-22"), ON_FRIDAY.startsAt],
+    ])
+    const [series] = listDates(
+      { rows: [FEW, TOURNAMENT], marks: REST },
+      new Date("2026-10-16T08:00:00Z"),
+    )
+    expect(series?.title).toBe("Basketball")
+  })
+
+  it("has the last date of a series that ended, and nothing without a date", () => {
+    expect(list("2027-03-01T08:00:00Z", [FEW, TOURNAMENT])).toHaveLength(2)
+    expect(list("2027-03-01T08:00:00Z", [FEW])).toEqual([
+      [dateKey("basket", "2026-10-22"), "2026-10-22T16:30:00.000Z"],
+    ])
+    const hidden = ["2026-10-15", "2026-10-22"].map((day) => ({
+      date: { event: "basket", day },
+      hidden: true,
+    }))
+    expect(list("2026-10-01T08:00:00Z", [FEW], hidden)).toEqual([])
+  })
+})
+
+describe("the first date of every event", () => {
+  it("keeps each event, at the hours of its first date that shows", () => {
+    const day = "2026-10-15"
+    const marks = [{ date: { event: "basket", day }, hidden: true }]
+    const rows = firstDates({ ...WEEKLY_SERIES, marks })
+    expect(shown(rows)).toEqual([
+      [dateKey("basket", "2026-10-22"), ON_FRIDAY.startsAt],
+      [dateKey("friday-23", "2026-10-22"), ON_FRIDAY.startsAt],
+      ["dentist", DENTIST.startsAt],
+    ])
+  })
+
+  it("leaves an event without a date at its own time", () => {
+    const only = {
+      ...BASKET,
+      repeat: { ...BASKET.repeat, until: "2026-10-15" },
+    }
+    const date = { event: "basket", day: "2026-10-15" }
+    const marks = [{ date, hidden: true }]
+    expect(firstDates({ rows: [only], marks })).toEqual([only])
+  })
+})
+
+it("does not look for a series again while the rows are the same", () => {
+  const { rows, reads } = countReads(
+    Array.from({ length: 4000 }, (_, index) => ({
+      ...DENTIST,
+      uid: `event-${index}`,
+    })),
+    "repeat",
+  )
+  // A screen asks again for each letter of a search.
+  for (let letter = 0; letter < 8; letter += 1) {
+    const now = new Date(Date.UTC(2026, 9, 16, 8, letter))
+    expect(nextDates(storedEvents(rows), now, hasOtherTexts)).toBe(rows)
+    expect(listDates(storedEvents(rows), now)).toBe(rows)
+  }
+  expect(reads.count).toBe(rows.length)
+})
+
 describe("the event of a date", () => {
   it("has the hours of that date", () => {
     expect(at("basket", "2026-10-29")).toEqual([
-      "basket:2026-10-29",
+      dateKey("basket", "2026-10-29"),
       "2026-10-29T17:30:00.000Z",
       "2026-10-29T19:00:00.000Z",
     ])
   })
 
   it("is the first date that still shows, without a day", () => {
-    expect(at("basket")?.[0]).toBe("basket:2026-10-15")
+    expect(at("basket")?.[0]).toBe(dateKey("basket", "2026-10-15"))
   })
 
   it("is the event of a changed date, also through its series", () => {
-    expect(at("friday-23", "2026-10-22")?.[0]).toBe("friday-23:2026-10-22")
-    expect(at("friday-23")?.[0]).toBe("friday-23:2026-10-22")
-    expect(at("basket", "2026-10-22")?.[0]).toBe("friday-23:2026-10-22")
+    expect(at("friday-23", "2026-10-22")?.[0]).toBe(
+      dateKey("friday-23", "2026-10-22"),
+    )
+    expect(at("friday-23")?.[0]).toBe(dateKey("friday-23", "2026-10-22"))
+    expect(at("basket", "2026-10-22")?.[0]).toBe(
+      dateKey("friday-23", "2026-10-22"),
+    )
   })
 
   it.each(["2026-11-05", "2026-10-30", "2026-12-24", "tomorrow"])(
