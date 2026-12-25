@@ -156,8 +156,10 @@ export function PersonalEventsList() {
               {...headerScrollProps(hasEvents)}
               testID="personal-events-list"
               sections={sections}
-              // The stored id, so that no old id can meet the key of a date.
-              keyExtractor={(event) => event.uid}
+              // The stored id: a day added to it could make the key of another
+              // event. The prefix is there because an old id can be any text, and
+              // the list keeps "header" and "footer" for the ends of a section.
+              keyExtractor={(event) => `event:${event.uid}`}
               stickySectionHeadersEnabled={false}
               initialNumToRender={FIRST_CELLS}
               keyboardDismissMode="on-drag"
@@ -175,7 +177,7 @@ export function PersonalEventsList() {
                     style={pageBlockStyle}
                     testID="personal-events-delete-error"
                   />
-                ) : null
+                ) : undefined
               }
               ListEmptyComponent={
                 hasEvents ? (

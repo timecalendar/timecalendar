@@ -50,6 +50,31 @@ jest.mock("expo-router", () => ({
 /** About the height of a row with a title and a date. */
 const ROW_HEIGHT = 72
 
+const PHONE = { width: 390, height: 844 }
+
+/** Does the work of the phone: it tells the list where each cell is. Without a
+ * height, the list believes that all its cells fit on the screen. */
+async function layOutCells() {
+  const [content] = screen.getByTestId("personal-events-list").children
+  if (content === undefined || typeof content === "string")
+    throw new Error("The list has no content")
+  let y = 0
+  for (const cell of content.children) {
+    if (typeof cell === "string") continue
+    if (cell.props.onLayout === undefined) {
+      // The empty space that stands for the rows that are not mounted.
+      y += Number(StyleSheet.flatten(cell.props.style).height)
+      continue
+    }
+    await fireEvent(cell, "layout", {
+      nativeEvent: {
+        layout: { x: 0, y, width: PHONE.width, height: ROW_HEIGHT },
+      },
+    })
+    y += ROW_HEIGHT
+  }
+}
+
 type HeaderOptions = {
   unstable_headerRightItems?: () => {
     identifier: string
@@ -348,6 +373,31 @@ describe("PersonalEventsList", () => {
         ).toHaveStyle({ height: PageRhythm.sectionGap })
     })
 
+    it.each(["header", "footer"])(
+      "removes a deleted event whose old id is %s, a name of the list itself",
+      async (oldId) => {
+        const before = event("before", "Before", "2010-01-03T10:00:00.000Z")
+        const old = event(oldId, "Old id", "2010-01-02T10:00:00.000Z")
+        const after = event("after", "After", "2010-01-01T10:00:00.000Z")
+        const consoleError = jest.spyOn(console, "error").mockReturnValue()
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        const { rerender } = await render(<PersonalEventsList />)
+        expect(screen.getByText("Old id")).toBeTruthy()
+
+        mockUsePersonalEvents.mockReturnValue([before, after])
+        await rerender(<PersonalEventsList />)
+        expect(screen.queryByText("Old id")).toBeNull()
+        expect(consoleError).not.toHaveBeenCalled()
+
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        await rerender(<PersonalEventsList />)
+        await act(() => typeInSearchBar("after"))
+        expect(screen.getByText("After")).toBeTruthy()
+        expect(screen.queryByText("Old id")).toBeNull()
+        consoleError.mockRestore()
+      },
+    )
+
     it("mounts a limited number of rows out of 2,000, and reads nothing again on a scroll", async () => {
       const many = Array.from({ length: 2000 }, (_, index) =>
         event(
@@ -364,19 +414,30 @@ describe("PersonalEventsList", () => {
 
       const list = screen.getByTestId("personal-events-list")
       const reads = mockUsePersonalEvents.mock.calls.length
-      const contentSize = { width: 390, height: 2000 * ROW_HEIGHT }
-      const layoutMeasurement = { width: 390, height: 844 }
       await fireEvent(list, "layout", {
-        nativeEvent: { layout: { x: 0, y: 0, ...layoutMeasurement } },
+        nativeEvent: { layout: { x: 0, y: 0, ...PHONE } },
       })
-      await fireEvent(list, "contentSizeChange", 390, contentSize.height)
-      await fireEvent.scroll(list, {
-        nativeEvent: {
-          contentOffset: { x: 0, y: contentSize.height - 844 },
-          contentSize,
-          layoutMeasurement,
-        },
-      })
+      const height = 2000 * ROW_HEIGHT
+      await fireEvent(list, "contentSizeChange", PHONE.width, height)
+      await layOutCells()
+      const scrollTo = async (y: number) => {
+        await fireEvent.scroll(list, {
+          nativeEvent: {
+            contentOffset: { x: 0, y },
+            contentSize: { width: PHONE.width, height },
+            layoutMeasurement: PHONE,
+          },
+        })
+      }
+
+      await scrollTo(1000 * ROW_HEIGHT)
+      expect(await screen.findByText("Event 1000")).toBeTruthy()
+      expect(screen.queryByText("Event 1500")).toBeNull()
+      expect(screen.queryByText("Event 0")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      await layOutCells()
+
+      await scrollTo(height - PHONE.height)
       expect(await screen.findByText("Event 0")).toBeTruthy()
       expect(screen.queryByText("Event 1000")).toBeNull()
       expect(rows().length).toBeLessThan(400)
