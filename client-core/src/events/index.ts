@@ -1,4 +1,6 @@
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
+export { datesBetween, nextDate } from "./dates"
+export type { Day, Weekday } from "./days"
 export {
   DEFAULT_EVENT_DURATION_MS,
   DEFAULT_EVENT_START_HOUR,
@@ -7,6 +9,7 @@ export {
   roundUpToHalfHour,
   withStart,
 } from "./defaults"
+export type { DatedContent, DatedEvent, DateMark, ShownDate } from "./families"
 export {
   changedEventFields,
   type EventFields,
@@ -16,3 +19,12 @@ export {
   isEventFormDirty,
   validateEventForm,
 } from "./form"
+export {
+  type DateOf,
+  readRepeat,
+  type Repeat,
+  REPEAT_LIMITS,
+  untilAfterTimes,
+} from "./repeat"
+export { type RepeatSummary, summaryOfRepeat } from "./summary"
+export { intlClock, type ZoneClock } from "./zones"

@@ -2,7 +2,9 @@ import {
   add,
   all,
   backUpServer,
+  bringBack,
   type Case,
+  clock,
   define,
   demand,
   EVENT,
@@ -128,6 +130,25 @@ const TASKS: readonly Case[] = [
         offersNothing(0, 1),
       ),
     },
+  ),
+  define(
+    // Seed 3060305 of the offers. The two texts are on the screen of phone 0.
+    "line: a closed line is restored on a signed-out phone, with the one of its event",
+    script([EVENT, TASK], 4, [
+      typeTask(0, "closed"),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      closeLine(0),
+      typeTask(0, "open"),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      remove(0),
+      signOut(0),
+      { a: "restoreOffer", d: 0, n: 0, closed: true },
+    ]),
+    { accepts: ["notSentYet"], check: offersNothing(0) },
   ),
 ]
 
@@ -361,11 +382,122 @@ const REFUSED: readonly Case[] = [
   ),
 ]
 
-/** The scripts of the third review of the joining. */
+/** Typed on device 0 once the event is deleted, which device 0 learns after. */
+const closedFor = (hours: number) =>
+  script([EVENT], 1, [
+    remove(1),
+    sync(1),
+    type(0, "typed"),
+    sync(0),
+    wait(hours),
+  ])
+const OVER: readonly Case[] = [
+  define("line: the app stays closed for 29 days", closedFor(29 * 24), {
+    check: shows(0, { title: "typed" }),
+  }),
+  define(
+    // Seed 506758. D02: a line has its own 30 days.
+    "line: the app stays closed for more than its 30 days",
+    closedFor(31 * 24),
+    { check: shows(0) },
+  ),
+]
+
+const beaten = (...changed: readonly Action[]) =>
+  script([EVENT], 1, [
+    type(1, "earlier"),
+    type(0, "later"),
+    sync(1),
+    remove(1),
+    ...changed,
+    sync(0),
+    sync(1),
+    sync(0),
+  ])
+const CLOCK: readonly Case[] = [
+  define(
+    // Seed 659709. D02, loss 2: the account keeps the earlier title because of the
+    // date, and the deletion that comes after it saw that one.
+    "line: the date of device 0 was changed, and its title had lost before the deletion",
+    beaten(clock(0, 2081)),
+    { accepts: ["clock"], check: all(shows(0), shows(1)) },
+  ),
+  define(
+    "line: the date of no device was changed, and both offer the later title",
+    beaten(),
+    {
+      check: all(shows(0, { title: "later" }), shows(1, { title: "later" })),
+    },
+  ),
+]
+
+/** Found by the third review. The student sees a text twice, and loses nothing. */
+const TWICE: readonly Case[] = [
+  define(
+    // `design.md` says it: such a task has a line of its own as well.
+    "line: a task is offered with its event, and deleted alone with the same text",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        typeTask(0, "v1"),
+        ...everybody,
+        backUpServer,
+        typeTask(1, "mine"),
+        remove(0),
+        ...everybody,
+        restoreServer,
+        ...everybody,
+        typeTask(0, "mine"),
+        sync(0),
+        remove(2, 1),
+        sync(2),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+    { accepts: ["restoredItem"] },
+  ),
+  define(
+    "line: restored on two devices, then edited and deleted, the earlier text has a line",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "v0"),
+        ...everybody,
+        type(0, "first"),
+        sync(0),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        sync(0),
+        sync(2),
+        bringBack(1),
+        type(0, "edited"),
+        sync(0),
+        remove(2),
+        sync(2),
+        sync(0),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
+/** The scripts of the third review, and lines that a date or 30 days end. */
 export const LINE_CASES: readonly Case[] = [
   ...TASKS,
   ...VALUES,
   ...MORE_VALUES,
   ...SEEN,
   ...REFUSED,
+  ...OVER,
+  ...CLOCK,
+  ...TWICE,
 ]

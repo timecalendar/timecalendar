@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto"
+import type { Json } from "@timecalendar/client-core/sync"
 import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { DeletionResult } from "@/modules/account-deletion/types/deletion"
@@ -474,6 +475,86 @@ describe.each([
   })
 })
 
+describe("a field of a newer version on a personal event", () => {
+  const REPEAT = { every: "week", until: "2027-05-28" }
+
+  /** Our API of a later day: it also keeps `repeat`. Gives what is sent to it. */
+  function keepRepeat() {
+    const repeats = new Map<string, Json>()
+    const sent: { record: string; set: unknown; isDeletion: boolean }[] = []
+    const sync = world.model.sync.bind(world.model)
+    vi.spyOn(world.model, "sync").mockImplementation((person, request) => {
+      const changes = request.changes.map((change) => {
+        const { record, set, delete: deleted } = change
+        sent.push({ record, set, isDeletion: deleted === true })
+        if (!set || !("repeat" in set)) return change
+        const { repeat, ...rest } = set
+        repeats.set(record, repeat)
+        return { ...change, set: rest }
+      })
+      const said = sync(person, { ...request, changes })
+      if ("error" in said) return said
+      const records = said.answer.records.map((record) =>
+        record.fields && repeats.has(record.record)
+          ? {
+              ...record,
+              fields: { ...record.fields, repeat: repeats.get(record.record)! },
+            }
+          : record,
+      )
+      return { answer: { ...said.answer, records } as typeof said.answer }
+    })
+    return { repeats, sent }
+  }
+
+  const shownIn = (page: Page) => page.workspace().personalEvents
+
+  it.each([true, false])(
+    "comes back when a deletion is undone, once our server knew of it: %s",
+    async (isSent) => {
+      // Another device adds the event, and the website never writes that field.
+      const phone = await openJoined("A")
+      const id = (await phone.actions.addPersonalEvent(EVENT))!.value
+      await phone.client.syncNow()
+      await phone.signOut()
+      await phone.close()
+      const { repeats, sent } = keepRepeat()
+      repeats.set(id, REPEAT)
+      const page = await openJoined("A")
+      expect(shownIn(page)).toMatchObject([{ id, repeat: REPEAT }])
+      sent.length = 0
+
+      const removed = await page.actions.removePersonalEvent(id)
+      if (isSent) {
+        await page.client.syncNow()
+        expect(sent).toMatchObject([{ record: id, isDeletion: true }])
+        expect(inAccount("A", "personalEvent")).toEqual([])
+      }
+      await removed!.undo()
+      await page.client.syncNow()
+
+      expect(shownIn(page)).toMatchObject([
+        { title: EVENT.title, repeat: REPEAT },
+      ])
+      expect(inAccount("A", "personalEvent")).toMatchObject([
+        { title: EVENT.title },
+      ])
+      const creation = sent.findLast(({ isDeletion }) => !isDeletion)
+      if (isSent)
+        expect(creation?.set).toMatchObject({
+          title: EVENT.title,
+          repeat: REPEAT,
+        })
+      // A browser that has nothing yet receives it whole.
+      await page.signOut()
+      await page.close()
+      expect(shownIn(await openJoined("A"))).toMatchObject([
+        { title: EVENT.title, repeat: REPEAT },
+      ])
+    },
+  )
+})
+
 describe("the next student", () => {
   it("receives nothing of the tab of the one before", async () => {
     const first = await openJoined("A")
@@ -834,6 +915,81 @@ describe("after our server lost the account", () => {
   })
 })
 
+describe("a deletion that is not the one of the account kept here", () => {
+  const DELETED = {
+    status: "error",
+    code: "ACCOUNT_DELETED",
+    retryAfter: null,
+  } as const
+
+  /**
+   * Our server lost the account of this page. The student started again on a
+   * phone, and deletes that new account when `isDeleted`.
+   */
+  const openAfterRestart = async (keep: boolean, isDeleted: boolean) => {
+    world.model.backUp()
+    const page = await openJoined("A", { keep })
+    await page.note("Réseaux", "Only here")
+    expect(world.model.restore(0)).toBe(true)
+    await page.client.syncNow()
+    expect(page.status()).toBe("notStarted")
+    await openOtherDevice("A")
+    if (isDeleted) world.model.deleteAccount(personOf("A"))
+    return page
+  }
+  const expectNothingErased = async (page: Page, keep: boolean) => {
+    expect(page.account.session.left.get()).toBeNull()
+    expect(page.state().isSignedIn).toBe(true)
+    expect(page.status()).toBe("notStarted")
+    expect(page.notes()).toEqual(["Only here"])
+    if (keep) expect(await readBrowserStorage()).toContain("Only here")
+    // It can still be sent.
+    world.refuse = () => null
+    const step = await page.account.session.join()
+    if (step.step === "ask") await page.client.answerJoin("add")
+    await vi.waitFor(() => expect(notesOf("A")).toEqual(["Only here"]), soon)
+  }
+
+  it.each([true, false])(
+    "erases nothing when the login is closed at a new start, box ticked: %s",
+    async (keep) => {
+      const page = await openAfterRestart(keep, true)
+      world.refuse = (route) => (route === "startAccount" ? DELETED : null)
+      const step = await page.account.session.join()
+      expect(
+        step.step === "ask" ? await page.client.answerJoin("add") : step,
+      ).toEqual({ step: "failed", reason: "unavailable" })
+      await expectNothingErased(page, keep)
+    },
+  )
+
+  it.each(["sync", "matchCalendars"])(
+    "erases nothing when the new account goes during the joining, at: %s",
+    async (route) => {
+      const page = await openAfterRestart(true, false)
+      const { input, sync } = schoolCalendar("tc-ade", "M1 MIAGE")
+      await page.actions.addCalendar(input, sync)
+      world.refuse = (asked) => (asked === route ? DELETED : null)
+      expect(await page.account.session.join()).toEqual({
+        step: "failed",
+        reason: "unavailable",
+      })
+      await expectNothingErased(page, true)
+    },
+  )
+
+  it("removes what is kept here when it is the one of this page", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Only here")
+    world.model.deleteAccount(personOf("A"))
+    await page.client.syncNow()
+    expect(page.account.session.left.get()).toMatchObject({
+      because: "deleted",
+    })
+    expect(await readBrowserStorage()).not.toContain("Only here")
+  })
+})
+
 describe("the end of a session", () => {
   it("keeps the edits, and who to sign in again", async () => {
     const page = await openJoined("A")
@@ -1048,6 +1204,7 @@ describe("a deletion", () => {
     ["a page of a proxy", new Response("<html>Sign in to the Wi-Fi</html>")],
     ["a deletion without a word on Apple", { status: "deleted" }],
     ["words of a proxy", { status: "ok" }],
+    ["an account that our server does not find", { status: "none" }],
   ])("is not known after %s", async (_, answer) => {
     const page = await openJoined("A")
     world.deletion = answer as DeletionResult

@@ -7,6 +7,7 @@ import {
   describeScript,
   drawOffers,
   drawScript,
+  type Script,
   shorten,
 } from "../sync/simulator/script"
 import { ALL_CASES as CASES } from "../sync/simulator/allCases"
@@ -35,6 +36,8 @@ const { values } = parseArgs({
     /** Goes with `--seed` too: the seeds of these scripts are their own. */
     offers: { type: "boolean", default: false },
     without: { type: "string", default: "" },
+    /** Numbers of `KIND_CHOICES`: "0" for scripts with calendars only. */
+    kinds: { type: "string" },
     /** A folder: one text for each rule that a script broke, named after it. */
     failures: { type: "string" },
     /** Stops after this number of failures. */
@@ -50,8 +53,14 @@ const print = (text: string) => {
 const options = {
   without: values.without.split(",").filter(Boolean) as ActionName[],
 }
-const drawSeed = (seed: number) =>
-  values.offers ? drawOffers(seed) : drawScript(seed, options)
+const drawSeed = (seed: number): Script => {
+  const drawn = values.offers ? drawOffers(seed) : drawScript(seed, options)
+  return values.kinds === undefined
+    ? drawn
+    : { ...drawn, kinds: values.kinds.split(",").map(Number) }
+}
+/** The options that change what a seed draws. */
+const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 
@@ -135,7 +144,7 @@ async function runMany() {
     const text = [
       `Seed ${seed}: ${last?.message}`,
       describeScript(shortest),
-      `Again: pnpm simulate${values.offers ? " --offers" : ""} --seed ${seed}`,
+      `Again: pnpm simulate --seed ${seed}${DRAWN_WITH}`,
     ].join("\n")
     print(`${text}\n`)
     if (values.failures) keepFailure(values.failures, ruleOf(failure), text)

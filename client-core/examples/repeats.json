@@ -1,0 +1,3005 @@
+{
+  "rule": {
+    "from": "2026-10-15",
+    "shift": 0,
+    "every": 1,
+    "unit": "week",
+    "weekdays": null,
+    "until": null,
+    "zone": "Europe/Paris"
+  },
+  "rules": [
+    {
+      "name": "every week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "day",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every month",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every year on 29 February",
+      "value": {
+        "from": "2028-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "year",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every two weeks, on Monday and Thursday",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 2,
+        "unit": "week",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "from Monday to Friday",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 2, 3, 4, 5],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "on the clock of UTC",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "UTC"
+      },
+      "understood": true
+    },
+    {
+      "name": "on the clock of Toronto",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "America/Toronto"
+      },
+      "understood": true
+    },
+    {
+      "name": "every 99 years",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 99,
+        "unit": "year",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every day of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 2, 3, 4, 5, 6, 7],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "until the first day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-10-15",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "until the last day of 2199",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2199-12-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved back by three days",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -3,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved forward by one day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved so far back that the name of its last date is the last day of 9999",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2912078,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved so far back that the name of a date in 2199 is the last day of 9999",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2848891,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved so far forward that the name of the first date is the first day of 1000",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 375026,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "a first day after 2199, without an end",
+      "value": {
+        "from": "2200-01-02",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every 0 weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 0,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "every 100 weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 100,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "every week and a half",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1.5,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a number as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": "1",
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a negative number of weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": -1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no number of weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": null,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a unit of a newer version",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "hour",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a unit in capital letters",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "WEEK",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a unit that is not a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": null,
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a part of a newer version",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris",
+        "position": 3
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the end",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the days of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the first day",
+      "value": {
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the move",
+      "value": {
+        "from": "2026-10-15",
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the number of weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the unit",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null
+      },
+      "understood": false
+    },
+    {
+      "name": "no day of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a day of the week that is not in a list",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": 4,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "false for the days of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": false,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "the days of the week as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": "1,4",
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "one day of the week, which is not stored",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week that are not sorted",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4, 1],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "the same day of the week twice",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a day of the week that does not exist",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4, 8],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a week that starts on day 0",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [0, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "half a day of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1.5, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a day of the week as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": ["1", 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "null among the days of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [null, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week on a rule by month",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week on a rule by day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "day",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week on a rule by year",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "year",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week without the one of the first date",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 2],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end before the first date",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-10-14",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end after 2199",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2200-01-01",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end that is not a day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-11-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end with an hour",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-17T00:00:00Z",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end written in another order",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "17/12/2026",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end without its zeros",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2027-1-7",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an empty end",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "false for the end",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": false,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end as a number",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": 20804,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end in the year 10000",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "10000-01-01",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day that does not exist",
+      "value": {
+        "from": "2026-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day written in another way",
+      "value": {
+        "from": "2026-10-15T00:00:00Z",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day as a number",
+      "value": {
+        "from": 20741,
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no first day",
+      "value": {
+        "from": null,
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day in the year 10000",
+      "value": {
+        "from": "10000-01-01",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day before the year 1000",
+      "value": {
+        "from": "0999-10-17",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "half a day of move",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0.5,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": "0",
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "null for the move",
+      "value": {
+        "from": "2026-10-15",
+        "shift": null,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move out of the calendar",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 3000000,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move that leaves a name to the first date alone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2912155,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move that leaves no name to a date in 2199",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2848892,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move that leaves no name to the last date",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2912079,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move that leaves no name to the first date",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 375027,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": ""
+      },
+      "understood": false
+    },
+    {
+      "name": "null for the zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": null
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone that does not exist",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Atlantis"
+      },
+      "understood": false
+    },
+    {
+      "name": "Every two weeks on the starting weekday in New York",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 2,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "America/New_York"
+      },
+      "understood": true
+    },
+    {
+      "name": "A Sunday start on a moved Tuesday and Sunday rule with a Friday end",
+      "value": {
+        "from": "2026-10-18",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [2, 7],
+        "until": "2026-10-23",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "A Thursday start on Thursdays and Saturdays",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4, 6],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "Every three months with a last day after the last occurrence",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 3,
+        "unit": "month",
+        "weekdays": null,
+        "until": "2027-01-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "A repeated weekday after a sorted pair",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 4, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "29 February in a century that is not a leap year",
+      "value": {
+        "from": "2100-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "The 31st of a short month",
+      "value": {
+        "from": "2026-04-31",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "An array that Intl would convert to a zone name",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": ["UTC"]
+      },
+      "understood": false
+    },
+    {
+      "name": "The first day after 2199 must still have a valid name",
+      "value": {
+        "from": "9999-12-31",
+        "shift": -1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "nothing in it",
+      "value": {},
+      "understood": false
+    },
+    {
+      "name": "a list",
+      "value": [],
+      "understood": false
+    },
+    {
+      "name": "a text",
+      "value": "week",
+      "understood": false
+    }
+  ],
+  "summaries": [
+    {
+      "name": "every day",
+      "parts": {
+        "unit": "day"
+      },
+      "summary": {
+        "sentence": "days",
+        "every": 1
+      }
+    },
+    {
+      "name": "every 3 days",
+      "parts": {
+        "unit": "day",
+        "every": 3
+      },
+      "summary": {
+        "sentence": "days",
+        "every": 3
+      }
+    },
+    {
+      "name": "every Thursday",
+      "parts": {},
+      "summary": {
+        "sentence": "weekday",
+        "every": 1,
+        "weekday": 4
+      }
+    },
+    {
+      "name": "every 2 weeks on Sunday",
+      "parts": {
+        "every": 2,
+        "from": "2026-10-18"
+      },
+      "summary": {
+        "sentence": "weekday",
+        "every": 2,
+        "weekday": 7
+      }
+    },
+    {
+      "name": "every week, Monday and Thursday",
+      "parts": {
+        "weekdays": [1, 4]
+      },
+      "summary": {
+        "sentence": "weekdays",
+        "every": 1,
+        "weekdays": [1, 4]
+      }
+    },
+    {
+      "name": "Monday to Friday",
+      "parts": {
+        "weekdays": [1, 2, 3, 4, 5]
+      },
+      "summary": {
+        "sentence": "mondayToFriday",
+        "every": 1
+      }
+    },
+    {
+      "name": "every 2 weeks, Monday to Friday",
+      "parts": {
+        "every": 2,
+        "weekdays": [1, 2, 3, 4, 5]
+      },
+      "summary": {
+        "sentence": "mondayToFriday",
+        "every": 2
+      }
+    },
+    {
+      "name": "Monday to Saturday",
+      "parts": {
+        "weekdays": [1, 2, 3, 4, 5, 6]
+      },
+      "summary": {
+        "sentence": "weekdays",
+        "every": 1,
+        "weekdays": [1, 2, 3, 4, 5, 6]
+      }
+    },
+    {
+      "name": "every month on the 1st",
+      "parts": {
+        "unit": "month",
+        "from": "2026-10-01"
+      },
+      "summary": {
+        "sentence": "months",
+        "every": 1,
+        "date": 1
+      }
+    },
+    {
+      "name": "every 2 years on October 15",
+      "parts": {
+        "unit": "year",
+        "every": 2
+      },
+      "summary": {
+        "sentence": "years",
+        "every": 2,
+        "month": 10,
+        "date": 15
+      }
+    }
+  ],
+  "ends": [
+    {
+      "name": "10 Thursdays",
+      "parts": {},
+      "times": 10,
+      "until": "2026-12-17"
+    },
+    {
+      "name": "once",
+      "parts": {},
+      "times": 1,
+      "until": "2026-10-15"
+    },
+    {
+      "name": "10 times, every 2 weeks on Monday and Thursday",
+      "parts": {
+        "every": 2,
+        "weekdays": [1, 4]
+      },
+      "times": 10,
+      "until": "2026-12-21"
+    },
+    {
+      "name": "3 times on the 31st: shorter months do not count",
+      "parts": {
+        "unit": "month",
+        "from": "2026-10-31"
+      },
+      "times": 3,
+      "until": "2027-01-31"
+    },
+    {
+      "name": "19 times on 29 February, every 4 years: 2100 does not have it",
+      "parts": {
+        "unit": "year",
+        "every": 4,
+        "from": "2028-02-29"
+      },
+      "times": 19,
+      "until": "2104-02-29"
+    },
+    {
+      "name": "3 times from the date that is open, whatever the end was",
+      "parts": {
+        "until": "2026-11-05"
+      },
+      "times": 3,
+      "start": "2026-11-05",
+      "until": "2026-11-19"
+    },
+    {
+      "name": "365 days",
+      "parts": {
+        "unit": "day"
+      },
+      "times": 365,
+      "until": "2027-10-14"
+    },
+    {
+      "name": "as far as the last day of 2199",
+      "parts": {
+        "unit": "year",
+        "from": "2026-12-31"
+      },
+      "times": 174,
+      "until": "2199-12-31"
+    },
+    {
+      "name": "one more is refused",
+      "parts": {
+        "unit": "year",
+        "from": "2026-12-31"
+      },
+      "times": 175,
+      "until": null
+    },
+    {
+      "name": "every 99 years, 20 times: refused, never cut short",
+      "parts": {
+        "unit": "year",
+        "every": 99
+      },
+      "times": 20,
+      "until": null
+    },
+    {
+      "name": "0 times",
+      "parts": {},
+      "times": 0,
+      "until": null
+    },
+    {
+      "name": "366 times",
+      "parts": {},
+      "times": 366,
+      "until": null
+    },
+    {
+      "name": "2 times and a half",
+      "parts": {},
+      "times": 2.5,
+      "until": null
+    },
+    {
+      "name": "at the last date that can have a name",
+      "parts": {
+        "shift": -2912078,
+        "until": "2026-12-31"
+      },
+      "times": 12,
+      "until": "2026-12-31"
+    },
+    {
+      "name": "before a date that cannot have a name",
+      "parts": {
+        "shift": -2912078,
+        "until": "2026-12-31"
+      },
+      "times": 13,
+      "until": null
+    },
+    {
+      "name": "nowhere when only the first date can have a name",
+      "parts": {
+        "shift": -2912155,
+        "until": "2026-10-15"
+      },
+      "times": 2,
+      "until": null
+    }
+  ],
+  "events": {
+    "basket": {
+      "time": {
+        "startsAt": "2026-10-15T16:30:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-17",
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "basketWithoutEnd": {
+      "time": {
+        "startsAt": "2026-10-15T16:30:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "basketEveryTwoWeeks": {
+      "time": {
+        "startsAt": "2026-10-15T16:30:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 2,
+        "unit": "week",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "basketMovedToFridays": {
+      "time": {
+        "startsAt": "2026-10-16T16:30:00.000Z",
+        "endsAt": "2026-10-16T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-16",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-18",
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "basketMovedByAnOldApp": {
+      "time": {
+        "startsAt": "2026-10-17T07:00:00.000Z",
+        "endsAt": "2026-10-17T08:30:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-17",
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "friday23": {
+      "time": {
+        "startsAt": "2026-10-23T16:30:00.000Z",
+        "endsAt": "2026-10-23T18:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": {
+        "event": "basket",
+        "day": "2026-10-22"
+      }
+    },
+    "december2": {
+      "time": {
+        "startsAt": "2026-12-02T17:30:00.000Z",
+        "endsAt": "2026-12-02T19:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": {
+        "event": "basket",
+        "day": "2026-10-22"
+      }
+    },
+    "afterTheEnd": {
+      "time": {
+        "startsAt": "2026-12-24T15:00:00.000Z",
+        "endsAt": "2026-12-24T16:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": {
+        "event": "basket",
+        "day": "2026-12-24"
+      }
+    },
+    "onAWednesday": {
+      "time": {
+        "startsAt": "2026-10-21T16:30:00.000Z",
+        "endsAt": "2026-10-21T18:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": {
+        "event": "basket",
+        "day": "2026-10-21"
+      }
+    },
+    "yoga": {
+      "time": {
+        "startsAt": "2026-10-08T16:30:00.000Z",
+        "endsAt": "2026-10-08T17:30:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-08",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "yogaFrom15": {
+      "time": {
+        "startsAt": "2026-10-15T17:00:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": {
+        "event": "yoga",
+        "day": "2026-10-15"
+      }
+    },
+    "yogaAlsoFrom15": {
+      "time": {
+        "startsAt": "2026-10-15T05:00:00.000Z",
+        "endsAt": "2026-10-15T06:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": {
+        "event": "yoga",
+        "day": "2026-10-15"
+      }
+    },
+    "yogaFrom22": {
+      "time": {
+        "startsAt": "2026-10-22T18:00:00.000Z",
+        "endsAt": "2026-10-22T19:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-22",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": {
+        "event": "yoga",
+        "day": "2026-10-22"
+      }
+    },
+    "yogaFrom22OnFridays": {
+      "time": {
+        "startsAt": "2026-10-23T18:00:00.000Z",
+        "endsAt": "2026-10-23T19:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-23",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": {
+        "event": "yoga",
+        "day": "2026-10-22"
+      }
+    },
+    "yogaFrom22NewerRule": {
+      "time": {
+        "startsAt": "2026-10-22T18:00:00.000Z",
+        "endsAt": "2026-10-22T19:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-22",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris",
+        "position": 4
+      },
+      "partOf": {
+        "event": "yoga",
+        "day": "2026-10-22"
+      }
+    },
+    "rentOnThe31st": {
+      "time": {
+        "startsAt": "2026-10-31T08:00:00.000Z",
+        "endsAt": "2026-10-31T09:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-31",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "leapDay": {
+      "time": {
+        "startsAt": "2028-02-29T09:00:00.000Z",
+        "endsAt": "2028-02-29T10:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2028-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "year",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "sunday0245": {
+      "time": {
+        "startsAt": "2026-03-22T01:45:00.000Z",
+        "endsAt": "2026-03-22T02:15:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-03-22",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "sunday0245InAutumn": {
+      "time": {
+        "startsAt": "2025-10-26T00:45:00.000Z",
+        "endsAt": "2025-10-26T02:15:00.000Z"
+      },
+      "repeat": {
+        "from": "2025-10-26",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "sunday0130": {
+      "time": {
+        "startsAt": "2026-03-22T00:30:00.000Z",
+        "endsAt": "2026-03-22T01:30:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-03-22",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "sunday0230": {
+      "time": {
+        "startsAt": "2026-10-18T00:30:00.000Z",
+        "endsAt": "2026-10-18T01:30:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-18",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "sunday0230InTheSecondHour": {
+      "time": {
+        "startsAt": "2026-10-25T00:45:00.000Z",
+        "endsAt": "2026-10-25T01:15:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-25",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "nightShift": {
+      "time": {
+        "startsAt": "2026-10-15T20:00:00.000Z",
+        "endsAt": "2026-10-16T04:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "day",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "friday0100": {
+      "time": {
+        "startsAt": "2026-10-15T23:00:00.000Z",
+        "endsAt": "2026-10-16T00:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-16",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
+    "toronto": {
+      "time": {
+        "startsAt": "2026-10-15T22:00:00.000Z",
+        "endsAt": "2026-10-15T23:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "America/Toronto"
+      },
+      "partOf": null
+    },
+    "newerRule": {
+      "time": {
+        "startsAt": "2026-10-15T16:30:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris",
+        "position": 3
+      },
+      "partOf": null
+    },
+    "unknownZone": {
+      "time": {
+        "startsAt": "2026-10-15T16:30:00.000Z",
+        "endsAt": "2026-10-15T18:00:00.000Z"
+      },
+      "repeat": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Atlantis"
+      },
+      "partOf": null
+    },
+    "dentist": {
+      "time": {
+        "startsAt": "2026-10-20T09:00:00.000Z",
+        "endsAt": "2026-10-20T10:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": null
+    },
+    "reminder": {
+      "time": {
+        "startsAt": "2026-10-20T10:00:00.000Z",
+        "endsAt": "2026-10-20T10:00:00.000Z"
+      },
+      "repeat": null,
+      "partOf": null
+    }
+  },
+  "dates": [
+    {
+      "name": "a weekly practice keeps its hour after 25 October",
+      "events": ["basket"],
+      "marks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-06T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basket",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-11-05",
+          "startsAt": "2026-11-05T17:30:00.000Z",
+          "endsAt": "2026-11-05T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "its last day is included, and nothing comes after",
+      "events": ["basket"],
+      "marks": [],
+      "from": "2026-12-08T00:00:00.000Z",
+      "to": "2027-02-01T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basket",
+          "day": "2026-12-10",
+          "startsAt": "2026-12-10T17:30:00.000Z",
+          "endsAt": "2026-12-10T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-12-17",
+          "startsAt": "2026-12-17T17:30:00.000Z",
+          "endsAt": "2026-12-17T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a series without an end, ten years later",
+      "events": ["basketWithoutEnd"],
+      "marks": [],
+      "from": "2036-10-13T00:00:00.000Z",
+      "to": "2036-10-27T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basketWithoutEnd",
+          "day": "2036-10-16",
+          "startsAt": "2036-10-16T16:30:00.000Z",
+          "endsAt": "2036-10-16T18:00:00.000Z"
+        },
+        {
+          "event": "basketWithoutEnd",
+          "day": "2036-10-23",
+          "startsAt": "2036-10-23T16:30:00.000Z",
+          "endsAt": "2036-10-23T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "every 2 weeks on Monday and Thursday: weeks count from Monday, and it starts on a Thursday",
+      "events": ["basketEveryTwoWeeks"],
+      "marks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-14T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basketEveryTwoWeeks",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "basketEveryTwoWeeks",
+          "day": "2026-10-26",
+          "startsAt": "2026-10-26T17:30:00.000Z",
+          "endsAt": "2026-10-26T19:00:00.000Z"
+        },
+        {
+          "event": "basketEveryTwoWeeks",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        },
+        {
+          "event": "basketEveryTwoWeeks",
+          "day": "2026-11-09",
+          "startsAt": "2026-11-09T17:30:00.000Z",
+          "endsAt": "2026-11-09T19:00:00.000Z"
+        },
+        {
+          "event": "basketEveryTwoWeeks",
+          "day": "2026-11-12",
+          "startsAt": "2026-11-12T17:30:00.000Z",
+          "endsAt": "2026-11-12T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "the 31st: nothing in a month that does not have it",
+      "events": ["rentOnThe31st"],
+      "marks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2027-06-30T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "rentOnThe31st",
+          "day": "2026-10-31",
+          "startsAt": "2026-10-31T08:00:00.000Z",
+          "endsAt": "2026-10-31T09:00:00.000Z"
+        },
+        {
+          "event": "rentOnThe31st",
+          "day": "2026-12-31",
+          "startsAt": "2026-12-31T08:00:00.000Z",
+          "endsAt": "2026-12-31T09:00:00.000Z"
+        },
+        {
+          "event": "rentOnThe31st",
+          "day": "2027-01-31",
+          "startsAt": "2027-01-31T08:00:00.000Z",
+          "endsAt": "2027-01-31T09:00:00.000Z"
+        },
+        {
+          "event": "rentOnThe31st",
+          "day": "2027-03-31",
+          "startsAt": "2027-03-31T07:00:00.000Z",
+          "endsAt": "2027-03-31T08:00:00.000Z"
+        },
+        {
+          "event": "rentOnThe31st",
+          "day": "2027-05-31",
+          "startsAt": "2027-05-31T07:00:00.000Z",
+          "endsAt": "2027-05-31T08:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "29 February: nothing in a year that does not have it",
+      "events": ["leapDay"],
+      "marks": [],
+      "from": "2028-01-01T00:00:00.000Z",
+      "to": "2037-01-01T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "leapDay",
+          "day": "2028-02-29",
+          "startsAt": "2028-02-29T09:00:00.000Z",
+          "endsAt": "2028-02-29T10:00:00.000Z"
+        },
+        {
+          "event": "leapDay",
+          "day": "2032-02-29",
+          "startsAt": "2032-02-29T09:00:00.000Z",
+          "endsAt": "2032-02-29T10:00:00.000Z"
+        },
+        {
+          "event": "leapDay",
+          "day": "2036-02-29",
+          "startsAt": "2036-02-29T09:00:00.000Z",
+          "endsAt": "2036-02-29T10:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "29 March 2026, from 02:45 to 03:15: the clock skips the start, and it still lasts 30 minutes",
+      "events": ["sunday0245"],
+      "marks": [],
+      "from": "2026-03-20T00:00:00.000Z",
+      "to": "2026-04-06T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0245",
+          "day": "2026-03-22",
+          "startsAt": "2026-03-22T01:45:00.000Z",
+          "endsAt": "2026-03-22T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245",
+          "day": "2026-03-29",
+          "startsAt": "2026-03-29T01:45:00.000Z",
+          "endsAt": "2026-03-29T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245",
+          "day": "2026-04-05",
+          "startsAt": "2026-04-05T00:45:00.000Z",
+          "endsAt": "2026-04-05T01:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "an event created in the night of 26 October 2025 keeps its length on the clock",
+      "events": ["sunday0245InAutumn"],
+      "marks": [],
+      "from": "2026-03-20T00:00:00.000Z",
+      "to": "2026-04-06T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0245InAutumn",
+          "day": "2026-03-22",
+          "startsAt": "2026-03-22T01:45:00.000Z",
+          "endsAt": "2026-03-22T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245InAutumn",
+          "day": "2026-03-29",
+          "startsAt": "2026-03-29T01:45:00.000Z",
+          "endsAt": "2026-03-29T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245InAutumn",
+          "day": "2026-04-05",
+          "startsAt": "2026-04-05T00:45:00.000Z",
+          "endsAt": "2026-04-05T01:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "29 March 2026, from 01:30 to 02:30: the clock skips the end, which is then 03:30",
+      "events": ["sunday0130"],
+      "marks": [],
+      "from": "2026-03-28T00:00:00.000Z",
+      "to": "2026-03-30T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0130",
+          "day": "2026-03-29",
+          "startsAt": "2026-03-29T00:30:00.000Z",
+          "endsAt": "2026-03-29T01:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "25 October 2026, from 02:30 to 03:30: the start comes twice and is the first one",
+      "events": ["sunday0230"],
+      "marks": [],
+      "from": "2026-10-17T00:00:00.000Z",
+      "to": "2026-11-02T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0230",
+          "day": "2026-10-18",
+          "startsAt": "2026-10-18T00:30:00.000Z",
+          "endsAt": "2026-10-18T01:30:00.000Z"
+        },
+        {
+          "event": "sunday0230",
+          "day": "2026-10-25",
+          "startsAt": "2026-10-25T00:30:00.000Z",
+          "endsAt": "2026-10-25T02:30:00.000Z"
+        },
+        {
+          "event": "sunday0230",
+          "day": "2026-11-01",
+          "startsAt": "2026-11-01T01:30:00.000Z",
+          "endsAt": "2026-11-01T02:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "25 October 2026, from 01:30 to 02:30: the end comes twice and is the first one",
+      "events": ["sunday0130"],
+      "marks": [],
+      "from": "2026-10-24T12:00:00.000Z",
+      "to": "2026-10-26T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0130",
+          "day": "2026-10-25",
+          "startsAt": "2026-10-24T23:30:00.000Z",
+          "endsAt": "2026-10-25T00:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "created on 25 October 2026 from the first 02:45 to the second 02:15: it lasts 30 minutes every week",
+      "events": ["sunday0230InTheSecondHour"],
+      "marks": [],
+      "from": "2026-10-24T00:00:00.000Z",
+      "to": "2026-11-02T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0230InTheSecondHour",
+          "day": "2026-10-25",
+          "startsAt": "2026-10-25T00:45:00.000Z",
+          "endsAt": "2026-10-25T01:15:00.000Z"
+        },
+        {
+          "event": "sunday0230InTheSecondHour",
+          "day": "2026-11-01",
+          "startsAt": "2026-11-01T01:45:00.000Z",
+          "endsAt": "2026-11-01T02:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a night that started the day before the range",
+      "events": ["nightShift"],
+      "marks": [],
+      "from": "2026-10-20T00:00:00.000Z",
+      "to": "2026-10-20T01:00:00.000Z",
+      "expected": [
+        {
+          "event": "nightShift",
+          "day": "2026-10-19",
+          "startsAt": "2026-10-19T20:00:00.000Z",
+          "endsAt": "2026-10-20T04:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "the night of 25 October 2026, one hour longer",
+      "events": ["nightShift"],
+      "marks": [],
+      "from": "2026-10-24T12:00:00.000Z",
+      "to": "2026-10-25T12:00:00.000Z",
+      "expected": [
+        {
+          "event": "nightShift",
+          "day": "2026-10-24",
+          "startsAt": "2026-10-24T20:00:00.000Z",
+          "endsAt": "2026-10-25T05:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a date that ends when the range starts, and one that starts when it ends, are out",
+      "events": ["nightShift"],
+      "marks": [],
+      "from": "2026-10-20T04:00:00.000Z",
+      "to": "2026-10-20T20:00:00.000Z",
+      "expected": []
+    },
+    {
+      "name": "Thursday 29 October in Montréal, for a rule of Paris on Fridays at 01:00",
+      "events": ["friday0100"],
+      "marks": [],
+      "from": "2026-10-29T04:00:00.000Z",
+      "to": "2026-10-30T04:00:00.000Z",
+      "expected": [
+        {
+          "event": "friday0100",
+          "day": "2026-10-30",
+          "startsAt": "2026-10-30T00:00:00.000Z",
+          "endsAt": "2026-10-30T01:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a rule of Toronto follows its own clock, which changes a week after the one of Paris",
+      "events": ["toronto"],
+      "marks": [],
+      "from": "2026-10-21T22:00:00.000Z",
+      "to": "2026-11-06T23:00:00.000Z",
+      "expected": [
+        {
+          "event": "toronto",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T22:00:00.000Z",
+          "endsAt": "2026-10-22T23:00:00.000Z"
+        },
+        {
+          "event": "toronto",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T22:00:00.000Z",
+          "endsAt": "2026-10-29T23:00:00.000Z"
+        },
+        {
+          "event": "toronto",
+          "day": "2026-11-05",
+          "startsAt": "2026-11-05T23:00:00.000Z",
+          "endsAt": "2026-11-06T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "an old app moved it to Saturday at 09:00: the hour follows, the days do not",
+      "events": ["basketMovedByAnOldApp"],
+      "marks": [],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-24T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basketMovedByAnOldApp",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T07:00:00.000Z",
+          "endsAt": "2026-10-15T08:30:00.000Z"
+        },
+        {
+          "event": "basketMovedByAnOldApp",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T07:00:00.000Z",
+          "endsAt": "2026-10-22T08:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a removed date does not show, and one that was brought back does",
+      "events": ["basket"],
+      "marks": [
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-10-22"
+          },
+          "hidden": true
+        },
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-10-29"
+          },
+          "hidden": false
+        },
+        {
+          "date": {
+            "event": "yoga",
+            "day": "2026-10-15"
+          },
+          "hidden": true
+        }
+      ],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basket",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a changed date takes the place of the original, without a mark",
+      "events": ["basket", "friday23"],
+      "marks": [],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basket",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "friday23",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a mark does not hide the event that replaces the date",
+      "events": ["basket", "friday23"],
+      "marks": [
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-10-22"
+          },
+          "hidden": true
+        }
+      ],
+      "from": "2026-10-20T00:00:00.000Z",
+      "to": "2026-10-27T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "friday23",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "two events that replace the same date both show",
+      "events": ["basket", "friday23", "december2"],
+      "marks": [],
+      "from": "2026-10-20T00:00:00.000Z",
+      "to": "2026-12-03T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "friday23",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-11-05",
+          "startsAt": "2026-11-05T17:30:00.000Z",
+          "endsAt": "2026-11-05T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-11-12",
+          "startsAt": "2026-11-12T17:30:00.000Z",
+          "endsAt": "2026-11-12T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-11-19",
+          "startsAt": "2026-11-19T17:30:00.000Z",
+          "endsAt": "2026-11-19T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-11-26",
+          "startsAt": "2026-11-26T17:30:00.000Z",
+          "endsAt": "2026-11-26T19:00:00.000Z"
+        },
+        {
+          "event": "december2",
+          "day": "2026-10-22",
+          "startsAt": "2026-12-02T17:30:00.000Z",
+          "endsAt": "2026-12-02T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a date moved out of the range leaves nothing in its place",
+      "events": ["basket", "december2"],
+      "marks": [],
+      "from": "2026-10-19T00:00:00.000Z",
+      "to": "2026-10-26T00:00:00.000Z",
+      "expected": []
+    },
+    {
+      "name": "a date moved into the range shows there, with its name",
+      "events": ["basket", "december2"],
+      "marks": [],
+      "from": "2026-11-30T00:00:00.000Z",
+      "to": "2026-12-04T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "december2",
+          "day": "2026-10-22",
+          "startsAt": "2026-12-02T17:30:00.000Z",
+          "endsAt": "2026-12-02T19:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-12-03",
+          "startsAt": "2026-12-03T17:30:00.000Z",
+          "endsAt": "2026-12-03T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a changed date after the end of the rule is an ordinary event",
+      "events": ["basket", "afterTheEnd"],
+      "marks": [],
+      "from": "2026-12-17T00:00:00.000Z",
+      "to": "2027-01-01T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basket",
+          "day": "2026-12-17",
+          "startsAt": "2026-12-17T17:30:00.000Z",
+          "endsAt": "2026-12-17T19:00:00.000Z"
+        },
+        {
+          "event": "afterTheEnd",
+          "day": null,
+          "startsAt": "2026-12-24T15:00:00.000Z",
+          "endsAt": "2026-12-24T16:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a changed date on a day that the rule does not give is an ordinary event",
+      "events": ["basket", "onAWednesday"],
+      "marks": [],
+      "from": "2026-10-20T00:00:00.000Z",
+      "to": "2026-10-23T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "onAWednesday",
+          "day": null,
+          "startsAt": "2026-10-21T16:30:00.000Z",
+          "endsAt": "2026-10-21T18:00:00.000Z"
+        },
+        {
+          "event": "basket",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a changed date whose series was deleted is an ordinary event",
+      "events": ["friday23"],
+      "marks": [],
+      "from": "2026-10-20T00:00:00.000Z",
+      "to": "2026-10-27T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "friday23",
+          "day": null,
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "moved from Thursday to Friday, dates keep their names, and the mark of the 22nd hides the 23rd",
+      "events": ["basketMovedToFridays"],
+      "marks": [
+        {
+          "date": {
+            "event": "basketMovedToFridays",
+            "day": "2026-10-22"
+          },
+          "hidden": true
+        }
+      ],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basketMovedToFridays",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-16T16:30:00.000Z",
+          "endsAt": "2026-10-16T18:00:00.000Z"
+        },
+        {
+          "event": "basketMovedToFridays",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-30T17:30:00.000Z",
+          "endsAt": "2026-10-30T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "the last day of a moved series is a day on screen",
+      "events": ["basketMovedToFridays"],
+      "marks": [],
+      "from": "2026-12-15T00:00:00.000Z",
+      "to": "2027-01-01T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "basketMovedToFridays",
+          "day": "2026-12-17",
+          "startsAt": "2026-12-18T17:30:00.000Z",
+          "endsAt": "2026-12-18T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "two devices cut a series on 15 and on 22 October: each date shows once",
+      "events": ["yoga", "yogaFrom15", "yogaFrom22"],
+      "marks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "yoga",
+          "day": "2026-10-08",
+          "startsAt": "2026-10-08T16:30:00.000Z",
+          "endsAt": "2026-10-08T17:30:00.000Z"
+        },
+        {
+          "event": "yogaFrom15",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T17:00:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom22",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T18:00:00.000Z",
+          "endsAt": "2026-10-22T19:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom22",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T19:00:00.000Z",
+          "endsAt": "2026-10-29T20:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "two devices cut a series on the same day: both parts show, and neither text is lost",
+      "events": ["yoga", "yogaFrom15", "yogaAlsoFrom15", "yogaFrom22"],
+      "marks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-10-24T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "yoga",
+          "day": "2026-10-08",
+          "startsAt": "2026-10-08T16:30:00.000Z",
+          "endsAt": "2026-10-08T17:30:00.000Z"
+        },
+        {
+          "event": "yogaAlsoFrom15",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T05:00:00.000Z",
+          "endsAt": "2026-10-15T06:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom15",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T17:00:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom22",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T18:00:00.000Z",
+          "endsAt": "2026-10-22T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a cut part that moved to Fridays still starts at the name of its first date",
+      "events": ["yoga", "yogaFrom22OnFridays"],
+      "marks": [],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "yoga",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T17:30:00.000Z"
+        },
+        {
+          "event": "yogaFrom22OnFridays",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T18:00:00.000Z",
+          "endsAt": "2026-10-23T19:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom22OnFridays",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-30T19:00:00.000Z",
+          "endsAt": "2026-10-30T20:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "the first series is deleted: the part after it stays as it was, with its marks",
+      "events": ["yogaFrom22"],
+      "marks": [
+        {
+          "date": {
+            "event": "yoga",
+            "day": "2026-10-29"
+          },
+          "hidden": true
+        }
+      ],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-06T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "yogaFrom22",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T18:00:00.000Z",
+          "endsAt": "2026-10-22T19:00:00.000Z"
+        },
+        {
+          "event": "yogaFrom22",
+          "day": "2026-11-05",
+          "startsAt": "2026-11-05T19:00:00.000Z",
+          "endsAt": "2026-11-05T20:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a part with a newer rule shows its first date, and the series before it still stops there",
+      "events": ["yoga", "yogaFrom22NewerRule"],
+      "marks": [],
+      "from": "2026-10-14T00:00:00.000Z",
+      "to": "2026-10-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "yoga",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T17:30:00.000Z"
+        },
+        {
+          "event": "yogaFrom22NewerRule",
+          "day": null,
+          "startsAt": "2026-10-22T18:00:00.000Z",
+          "endsAt": "2026-10-22T19:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "a newer rule, or a zone that the device does not know: the first date, even when it was removed",
+      "events": ["newerRule", "unknownZone"],
+      "marks": [
+        {
+          "date": {
+            "event": "unknownZone",
+            "day": "2026-10-15"
+          },
+          "hidden": true
+        }
+      ],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-12-31T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "newerRule",
+          "day": null,
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        },
+        {
+          "event": "unknownZone",
+          "day": null,
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "events that do not repeat, one without a length at the start of the range",
+      "events": ["dentist", "reminder"],
+      "marks": [],
+      "from": "2026-10-20T10:00:00.000Z",
+      "to": "2026-10-20T11:00:00.000Z",
+      "expected": [
+        {
+          "event": "reminder",
+          "day": null,
+          "startsAt": "2026-10-20T10:00:00.000Z",
+          "endsAt": "2026-10-20T10:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "events that do not repeat, in order with the others",
+      "events": ["nightShift", "reminder", "dentist"],
+      "marks": [],
+      "from": "2026-10-20T05:00:00.000Z",
+      "to": "2026-10-21T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "dentist",
+          "day": null,
+          "startsAt": "2026-10-20T09:00:00.000Z",
+          "endsAt": "2026-10-20T10:00:00.000Z"
+        },
+        {
+          "event": "reminder",
+          "day": null,
+          "startsAt": "2026-10-20T10:00:00.000Z",
+          "endsAt": "2026-10-20T10:00:00.000Z"
+        },
+        {
+          "event": "nightShift",
+          "day": "2026-10-20",
+          "startsAt": "2026-10-20T20:00:00.000Z",
+          "endsAt": "2026-10-21T04:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "next": [
+    {
+      "name": "the date to come",
+      "events": ["basket"],
+      "marks": [],
+      "now": "2026-10-16T08:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "the date that is going on",
+      "events": ["basket"],
+      "marks": [],
+      "now": "2026-10-22T17:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "the date after it, as soon as it ends",
+      "events": ["basket"],
+      "marks": [],
+      "now": "2026-10-22T18:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "the first date, before the series starts",
+      "events": ["basket"],
+      "marks": [],
+      "now": "2026-01-01T00:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "the last date, once all are over",
+      "events": ["basket"],
+      "marks": [],
+      "now": "2027-03-01T00:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-12-17",
+          "startsAt": "2026-12-17T17:30:00.000Z",
+          "endsAt": "2026-12-17T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "the last date that shows, when the last one was removed",
+      "events": ["basket"],
+      "marks": [
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-12-17"
+          },
+          "hidden": true
+        }
+      ],
+      "now": "2027-03-01T00:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-12-10",
+          "startsAt": "2026-12-10T17:30:00.000Z",
+          "endsAt": "2026-12-10T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "two removed dates in a row are passed over",
+      "events": ["basket"],
+      "marks": [
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-10-22"
+          },
+          "hidden": true
+        },
+        {
+          "date": {
+            "event": "basket",
+            "day": "2026-10-29"
+          },
+          "hidden": true
+        }
+      ],
+      "now": "2026-10-16T08:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-11-05",
+          "startsAt": "2026-11-05T17:30:00.000Z",
+          "endsAt": "2026-11-05T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a changed date counts for its series, at its own day",
+      "events": ["basket", "friday23"],
+      "marks": [],
+      "now": "2026-10-22T20:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "friday23",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        },
+        "friday23": {
+          "event": "friday23",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "endsAt": "2026-10-23T18:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a changed date that moved after the next one waits for its turn",
+      "events": ["basket", "december2"],
+      "marks": [],
+      "now": "2026-10-20T00:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-10-29",
+          "startsAt": "2026-10-29T17:30:00.000Z",
+          "endsAt": "2026-10-29T19:00:00.000Z"
+        },
+        "december2": {
+          "event": "december2",
+          "day": "2026-10-22",
+          "startsAt": "2026-12-02T17:30:00.000Z",
+          "endsAt": "2026-12-02T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a changed date that no rule gives any more does not count for the series",
+      "events": ["basket", "afterTheEnd"],
+      "marks": [],
+      "now": "2026-12-20T00:00:00.000Z",
+      "expected": {
+        "basket": {
+          "event": "basket",
+          "day": "2026-12-17",
+          "startsAt": "2026-12-17T17:30:00.000Z",
+          "endsAt": "2026-12-17T19:00:00.000Z"
+        },
+        "afterTheEnd": {
+          "event": "afterTheEnd",
+          "day": null,
+          "startsAt": "2026-12-24T15:00:00.000Z",
+          "endsAt": "2026-12-24T16:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a series cut in two has one date for each part",
+      "events": ["yoga", "yogaFrom22"],
+      "marks": [],
+      "now": "2026-10-20T00:00:00.000Z",
+      "expected": {
+        "yoga": {
+          "event": "yoga",
+          "day": "2026-10-15",
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T17:30:00.000Z"
+        },
+        "yogaFrom22": {
+          "event": "yogaFrom22",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T18:00:00.000Z",
+          "endsAt": "2026-10-22T19:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "a part without any date left is missing",
+      "events": ["yoga", "yogaFrom15"],
+      "marks": [
+        {
+          "date": {
+            "event": "yoga",
+            "day": "2026-10-08"
+          },
+          "hidden": true
+        }
+      ],
+      "now": "2026-10-20T00:00:00.000Z",
+      "expected": {
+        "yogaFrom15": {
+          "event": "yogaFrom15",
+          "day": "2026-10-22",
+          "startsAt": "2026-10-22T17:00:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "29 February, four years later",
+      "events": ["leapDay"],
+      "marks": [],
+      "now": "2028-03-01T00:00:00.000Z",
+      "expected": {
+        "leapDay": {
+          "event": "leapDay",
+          "day": "2032-02-29",
+          "startsAt": "2032-02-29T09:00:00.000Z",
+          "endsAt": "2032-02-29T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "an event that does not repeat, and a rule that is not understood",
+      "events": ["dentist", "newerRule"],
+      "marks": [],
+      "now": "2027-01-01T00:00:00.000Z",
+      "expected": {
+        "dentist": {
+          "event": "dentist",
+          "day": null,
+          "startsAt": "2026-10-20T09:00:00.000Z",
+          "endsAt": "2026-10-20T10:00:00.000Z"
+        },
+        "newerRule": {
+          "event": "newerRule",
+          "day": null,
+          "startsAt": "2026-10-15T16:30:00.000Z",
+          "endsAt": "2026-10-15T18:00:00.000Z"
+        }
+      }
+    }
+  ]
+}

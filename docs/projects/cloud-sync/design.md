@@ -61,8 +61,8 @@ moves changes between that store and the server. Removing it leaves the app of t
 | `client-configuration` module | Switches and minimum versions ([D11](decisions/D11-restore-pause-versions.md)) | `server/src/modules/client-configuration/` |
 | Realm, sender domain, alerts, backups | Written as code | platform repository |
 
-**When a device syncs:** at start, at each return to the front, two seconds after an edit, when the network
-returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
+**When a device syncs:** at start, right after joining, at each return to the front, two seconds after an edit, when
+the network returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
 checks, except within two seconds of the last answer: the check then waits for the end of these two seconds. An
 account with nothing new costs one light read. One request runs at a time. There is no background task:
 an edit made offline waits on the phone until the app is opened again.

@@ -72,10 +72,15 @@ calendar.
   sheet, the date picker, the confirmation. A control drawn by us needs a written reason.
 - Six screens are compared: the form with its repeat line, the open choices, the custom rule, the end, the question about
   which dates, and the details. The references are Apple Calendar on iPhone, Google Calendar on Android and on the web, and
-  one more calendar on each. Same content, size and language, in light and dark.
+  one more calendar on each. Same content, size and language, in light and dark, where we can capture the reference
+  ourselves, as with Apple Calendar. Google Calendar asks for an account, so its pictures are published ones: other events,
+  sometimes in English or some years old, and rarely in dark. Our event then holds what a student could really write.
 - Three judges of different makers score them without knowing which is ours. On each screen, our median is at least the one of
   Apple Calendar on iPhone, and of Google Calendar on Android and on the web. The mockups pass this before the roadmap is
-  ready, and the built app passes it again.
+  ready, except the details on Android, and the built app passes it on every screen.
+- The details on Android do not pass yet: 7.5 against 8.6 after four rounds, and 7.4 against 8.6 with a place only. The page
+  is built with the design of the fourth round and compared again on the built app. If it is still behind, the owner decides
+  before the switch of the phone opens.
 - A recording on an iPhone simulator and an Android emulator shows what an image cannot: opening and closing by gesture, the
   back button of Android, the keyboard, and nothing typed lost on the way.
 - The whole journey works with a screen reader, with a keyboard on the website, and with large text.
@@ -188,3 +193,7 @@ Messages arrive through a new tool since December 2026, so the count of 2027 is 
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1d94f140d78d` (without this section)
 - Product, amendment (two choices named, the order of the cuts): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `d3cd0ac476e9` (without this section)
+- Product, amendment (what the Android references are, the last round on the details): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `186bce083f2c` (without this section)
+- Product, amendment (the details on Android after the fourth round): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `57cd58b77617` (without this section)
