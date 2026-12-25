@@ -37,7 +37,16 @@ import {
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
-import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
+import {
+  findUnknown,
+  hasUnknown,
+  isKnown,
+  isUnknown,
+  keepUnknown,
+  REQUIRED,
+  splitFields,
+  takeFromUnknown,
+} from "./sync-unknown"
 import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
@@ -132,7 +141,7 @@ export type StudentEdit =
   | { [K in ItemKind]: Create<K> | Delete<K> }[ItemKind]
   | { [K in RecordKind]: Change<K> }[RecordKind]
 
-/** A write nobody made by hand, in the same shapes, and two of its own. */
+/** A write nobody made by hand, in the same shapes, and some of its own. */
 export type DeviceWrite =
   | StudentEdit
   | {
@@ -145,6 +154,8 @@ export type DeviceWrite =
       unavailableSince?: string | null
       subscriptionId?: string
     }
+  /** Gives what waits in every copy its place (sync-unknown.ts). */
+  | { do: "placeLearned" }
   /** Every task has its position now: `order` follows in every list. */
   | { do: "numberTasks" }
   /** Empties every table that belongs to one server. */
@@ -684,8 +695,9 @@ function save(context: Context, edit: Save): Outcome {
       announce(context, { ...reduce(edit.do, id, before), unknown }, [])
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
-    if (unknown) keepUnknown(tx, { kind, record: id }, unknown, false)
+    if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
     if (kind === "personalEvent") rekeyTasks(context, id)
+    takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     return {
       record: id,
       outcome: "saved",
@@ -744,6 +756,7 @@ function save(context: Context, edit: Save): Outcome {
         ? ([userCalendars.id, row.id] as const)
         : ([idColumn, row[idName]] as const)),
     )
+  takeFromUnknown(context, { kind, record }, Object.keys(before))
   return {
     record,
     outcome: changed || isAgain ? "saved" : "unchanged",
@@ -955,7 +968,59 @@ function numberTasks({ tx, statements, lists, hasPositions }: Context): void {
   }
 }
 
+/** The items that a write reads, changes or takes away. */
+function itemsOf(context: Context, change: DeviceWrite): RecordRef[] {
+  const findWaiting = (kind?: RecordKind): RecordRef[] =>
+    context.tx
+      .select({ kind: syncUnknown.kind, record: syncUnknown.record })
+      .from(syncUnknown)
+      .where(kind && eq(syncUnknown.kind, kind))
+      .all()
+  if (change.do === "numberTasks" || change.do === "empty") return []
+  if (change.do === "placeLearned") return findWaiting()
+  // Found by the id of the server too: with so few calendars, all of them.
+  if (change.do === "describeCalendar" || change.kind === "calendar")
+    return findWaiting("calendar")
+  const { kind } = change
+  const record = presentId(context, kind, change.record)
+  // Tasks go or move with their event, and one can wait for this very owner.
+  const areTasksMoved =
+    kind === "personalEvent" &&
+    (change.do === "delete" ||
+      paddedIds(context, checklistItems.eventUid).has(record))
+  return [{ kind, record }, ...(areTasksMoved ? findWaiting("task") : [])]
+}
+
+/**
+ * What waits for an item, and this version accepts, goes to its columns. Nobody typed
+ * it: an account receives nothing, and the item keeps its date.
+ */
+function place(context: Context, ref: RecordRef): void {
+  const { kind, record } = ref
+  const copy = findUnknown(context, ref)
+  if (!copy || !isKnown(kind)) return
+  const { known } = splitFields(kind, readJsonObject(copy.fields) ?? {})
+  const names = Object.keys(known)
+  const isHere = findRows(context, kind, record).length > 0
+  // The link of a calendar never was in the copy. It comes with a download.
+  const canCreate =
+    kind !== "calendar" && REQUIRED[kind].every((name) => known[name] != null)
+  if (names.length === 0 || !(isHere || canCreate)) return
+  takeFromUnknown(context, ref, names)
+  // An account names the events by the ids that they have there, not those of an undo.
+  save({ ...context, byStudent: false, restored: new Map() }, {
+    do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
+    kind,
+    record,
+    fields: known,
+    isRepair: true,
+  } as Save)
+}
+
 function write(context: Context, change: DeviceWrite): Outcome {
+  // Then the columns are the whole truth, for the edit, its undo and the account.
+  if (hasUnknown(context))
+    for (const ref of itemsOf(context, change)) place(context, ref)
   switch (change.do) {
     case "create":
     case "change":
@@ -964,6 +1029,8 @@ function write(context: Context, change: DeviceWrite): Outcome {
       return remove(context, change)
     case "describeCalendar":
       return describeCalendar(context, change)
+    case "placeLearned":
+      return { record: "", outcome: "saved" }
     case "numberTasks":
       for (const { list } of context.tx
         .selectDistinct({ list: trimmedId(checklistItems.eventUid) })

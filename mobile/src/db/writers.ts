@@ -3,6 +3,7 @@ import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import { createAccountHooks } from "./account-hooks"
 import { newId } from "./id"
+import { syncUnknown } from "./schema"
 import { createSyncOperationWriter } from "./sync-operations"
 import { createSyncStorage } from "./sync-storage"
 import { createRecordWriter } from "./write-records"
@@ -18,10 +19,20 @@ export function createWriters(
     writeOperations: (...args) => writeOperations(...args),
   })
   const recordWriter = createRecordWriter(database, hooks)
-  const writeOperations = createSyncOperationWriter(recordWriter)
+  const { writeOperations, placeLearned } =
+    createSyncOperationWriter(recordWriter)
   return {
     ...recordWriter,
     writeOperations,
+    /**
+     * When the app starts, before a screen or the sync reads anything. A phone
+     * without an account has nothing there: it reads one row that is not there. Gives
+     * the fields that a column refused.
+     */
+    placeLearnedFields: (now: Date): string[] =>
+      database.select().from(syncUnknown).limit(1).get()
+        ? database.transaction((tx) => placeLearned(tx, now))
+        : [],
     syncStorage: createSyncStorage(database, writeOperations),
   }
 }

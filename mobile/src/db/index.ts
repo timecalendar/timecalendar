@@ -55,8 +55,13 @@ export const legacyMigrationRepository = createMigrationRepository(
 // and writes. With an account, `queueEdit` records each edit in the same
 // transaction: check-release.js lets no build and no update leave without it.
 const writers = createWriters(db, queueEdit)
-export const { writeStudentEdits, writeDeviceData, readRecord, syncStorage } =
-  writers
+export const {
+  writeStudentEdits,
+  writeDeviceData,
+  readRecord,
+  syncStorage,
+  placeLearnedFields,
+} = writers
 
 /**
  * What the sync engine decided, in order and in one transaction: all of it, or

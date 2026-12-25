@@ -75,7 +75,9 @@ that changes server never sends it elsewhere.
 **Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched.
 Changes that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose
 it, so no older code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes
-away with it, and comes back with it when the deletion is undone in the same account.
+away with it, and comes back with it when the deletion is undone in the same account. Before a write on an item, the
+phone first gives their place to the kept values that this version accepts, in the same transaction. If that fails, the
+write fails too.
 
 **On the website** the same queue lives in IndexedDB on a trusted computer, in memory otherwise
 ([D08](D08-web-session-and-storage.md)). The code that decides is the same package, `client-core`.

@@ -37,7 +37,14 @@ import {
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
-import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
+import {
+  findUnknown,
+  isKnown,
+  isUnknown,
+  keepUnknown,
+  REQUIRED,
+  splitFields,
+} from "./sync-unknown"
 import type {
   createRecordWriter,
   DeviceWrite,
@@ -63,28 +70,6 @@ type RecordTable = (typeof RECORD_TABLES)[number]
 
 // A WHERE-less DELETE would not wake the live queries (reset.ts).
 const everyRow = sql`1 = 1`
-
-/** Required to create the item: without one of them it is kept as unknown. */
-const REQUIRED: Readonly<Record<RecordKind, readonly string[]>> = {
-  calendar: ["name", "visible"],
-  subject: [],
-  classMark: [],
-  personalEvent: ["title", "color", "time"],
-  task: ["owner", "text"],
-}
-
-const EXAM_HERE: Readonly<Record<string, string>> = {
-  yes: "forced",
-  no: "dismissed",
-}
-
-const isKnown = (kind: string): kind is RecordKind =>
-  Object.hasOwn(KIND_TABLES, kind)
-
-const toStored = (name: string, value: unknown): unknown =>
-  name === "exam" && typeof value === "string"
-    ? (EXAM_HERE[value] ?? value)
-    : value
 
 const keyOf = ({ kind, record }: RecordRef) => JSON.stringify([kind, record])
 
@@ -265,13 +250,15 @@ export type SyncOperationWriter = (
   statements?: Statements,
 ) => void
 
-/** Writes operations in order, inside a transaction that the caller opened. */
+/** Both work inside a transaction that the caller opened. */
 export function createSyncOperationWriter({
   writeDeviceData,
-}: Pick<
-  ReturnType<typeof createRecordWriter>,
-  "writeDeviceData"
->): SyncOperationWriter {
+}: Pick<ReturnType<typeof createRecordWriter>, "writeDeviceData">): {
+  /** Writes operations in order. */
+  writeOperations: SyncOperationWriter
+  /** Gives the fields that a column refused, as "kind.field". */
+  placeLearned: (tx: Transaction, now: Date) => string[]
+} {
   /**
    * Items that follow each other, in one call: a list of tasks is numbered once,
    * and thousands of items do not each read what is already here.
@@ -280,6 +267,7 @@ export function createSyncOperationWriter({
     tx: Transaction,
     items: readonly LocalRecord[],
     now: Date,
+    statements: Statements,
   ): void {
     const unknowns = new Map(
       tx
@@ -292,7 +280,7 @@ export function createSyncOperationWriter({
       const { kind, record } = item
       unknowns.set(
         keyOf(item),
-        keepUnknown(tx, { kind, record }, fields, whole),
+        keepUnknown({ tx, statements }, { kind, record }, fields, whole),
       )
     }
     const idsHere = new Map<RecordKind, Set<string>>()
@@ -315,20 +303,18 @@ export function createSyncOperationWriter({
       const isWhole = unknown?.whole === true
       // An item kept whole can become complete with what comes now.
       const fields: Fields = isWhole ? { ...kept, ...item.fields } : item.fields
+      const { known, others: received } = splitFields(kind, fields)
       const ids = listIds(kind)
       const isHere = ids.has(record)
-      if (!isHere && REQUIRED[kind].some((name) => fields[name] == null)) {
+      if (!isHere && REQUIRED[kind].some((name) => known[name] == null)) {
         keep(item, fields, true)
         continue
       }
       ids.add(record)
 
-      const known: Fields = {}
-      const others: Fields = isWhole ? {} : { ...kept }
-      for (const [name, value] of Object.entries(fields))
-        if (Object.hasOwn(KIND_TABLES[kind].fields, name))
-          known[name] = toStored(name, value)
-        else others[name] = value
+      const others: Fields = { ...kept, ...received }
+      // What comes is newer than what waits.
+      for (const name of Object.keys(known)) delete others[name]
       writes.push({
         do: isHere || REQUIRED[kind].length === 0 ? "change" : "create",
         kind,
@@ -347,6 +333,28 @@ export function createSyncOperationWriter({
     // Nothing is lost without a word: the whole list is undone.
     if (records.some(({ outcome }) => outcome === "missing"))
       throw new Error("An item of the account could not be written")
+  }
+
+  /**
+   * The app was updated, and knows a field or a kind that an account had already sent.
+   * An error of the database is not a refusal: it goes out, and undoes everything.
+   */
+  function placeLearned(tx: Transaction, now: Date): string[] {
+    writeDeviceData([{ do: "placeLearned" }], { tx, now })
+    const refused = tx
+      .select()
+      .from(syncUnknown)
+      .all()
+      .flatMap(({ kind, fields }) => {
+        if (!isKnown(kind)) return []
+        const { others } = splitFields(kind, readJsonObject(fields) ?? {})
+        return Object.keys(others).flatMap((name) =>
+          Object.hasOwn(KIND_TABLES[kind].fields, name)
+            ? [`${kind}.${name}`]
+            : [],
+        )
+      })
+    return [...new Set(refused)]
   }
 
   function remove(tx: Transaction, ref: RecordRef, now: Date): void {
@@ -497,7 +505,10 @@ export function createSyncOperationWriter({
       case "setAside":
         return setAside(tx, operation.savedAt)
       case "putBack":
-        return putBack(tx)
+        putBack(tx)
+        // It can be older than the present version.
+        placeLearned(tx, now)
+        return
       case "erase":
         return erase(tx, operation.parts)
       default:
@@ -507,10 +518,15 @@ export function createSyncOperationWriter({
     }
   }
 
-  return (tx, operations, now, statements = createStatements(tx)) => {
+  const writeOperations: SyncOperationWriter = (
+    tx,
+    operations,
+    now,
+    statements = createStatements(tx),
+  ) => {
     let puts: LocalRecord[] = []
     const flush = () => {
-      if (puts.length > 0) putAll(tx, puts, now)
+      if (puts.length > 0) putAll(tx, puts, now, statements)
       puts = []
     }
     let isErased = false
@@ -526,4 +542,5 @@ export function createSyncOperationWriter({
     // Fetching the classes of a calendar that stays would need the network.
     if (isErased) eraseClassesWithoutCalendar(tx)
   }
+  return { writeOperations, placeLearned }
 }

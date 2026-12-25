@@ -1133,6 +1133,19 @@ describe("a row that an older version wrote", () => {
     expect(readRecord("task", "task-1")?.owner).toEqual({ personalEvent: "u" })
   })
 
+  it.each(["u", "  "])(
+    "gives back a task whose owner is an event without an id, beside '%s'",
+    (eventUid) => {
+      olderTask("task-1", eventUid, 1)
+      db.update(checklistItems).set({ owner: '{"personalEvent":"  "}' }).run()
+      student(...student(remove("task", "task-1")).undo)
+      expect(readRecord("task", "task-1")).toMatchObject({
+        text: "task-1",
+        owner: { classId: eventUid.trim() },
+      })
+    },
+  )
+
   it("gives back tasks without a position in the order they had", () => {
     student(newEvent("pers-1"))
     olderTask("z", "pers-1", 4)
