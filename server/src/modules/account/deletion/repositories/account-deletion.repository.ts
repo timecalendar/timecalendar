@@ -7,6 +7,7 @@ import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import {
   DataSource,
   type EntityManager,
+  In,
   IsNull,
   LessThanOrEqual,
   Not,
@@ -114,7 +115,7 @@ export class AccountDeletionRepository {
     })
   }
 
-  /** Unused since that day, and the email left before the other one. */
+  /** Unused since that day, and the 30 days started before the other one. */
   findExpired(
     unusedSince: Date,
     warnedBefore: Date,
@@ -128,7 +129,7 @@ export class AccountDeletionRepository {
       .getMany()
   }
 
-  /** Unused since that day, and not told since the last use. */
+  /** Unused since that day, and the 30 days did not start since the last use. */
   findToWarn(
     issuer: string,
     unusedSince: Date,
@@ -149,17 +150,53 @@ export class AccountDeletionRepository {
     })
   }
 
-  /** Nothing changes when the account was used in between. */
-  async setWarned(id: string, unusedSince: Date, sentAt: Date): Promise<void> {
-    await this.dataSource.manager.update(
-      Account,
-      { id, lastUsedAt: LessThanOrEqual(unusedSince) },
-      { unusedWarningSentAt: sentAt },
-    )
+  /**
+   * The account of this issuer that was used, or created, last. These accounts
+   * and the kept logins are left out. Of several with this date, always the same.
+   */
+  findLast(
+    date: "lastUsedAt" | "createdAt",
+    issuer: string,
+    except: readonly string[],
+    kept: readonly string[],
+  ): Promise<AccountLogin | null> {
+    return this.dataSource.manager.findOne(Account, {
+      select: { id: true, issuer: true, subject: true },
+      where: {
+        issuer,
+        id: Not(In([...except])),
+        subject: Not(In([...kept])),
+      },
+      order: { [date]: "DESC", id: "DESC" },
+    })
   }
 
   /**
-   * The 30 days of every account start again with a new email. After a pause, or
+   * Starts the 30 days of all of them, or of none. An account that was used in
+   * between is left out. Returns how many started.
+   */
+  async setWarned(
+    ids: readonly string[],
+    unusedSince: Date,
+    now: Date,
+  ): Promise<number> {
+    const { affected } = await this.dataSource.manager.update(
+      Account,
+      { id: In([...ids]), lastUsedAt: LessThanOrEqual(unusedSince) },
+      { unusedWarningSentAt: now },
+    )
+    return affected ?? 0
+  }
+
+  /** The accounts whose 30 days started. */
+  countWarnings(): Promise<number> {
+    return this.dataSource.manager.countBy(Account, {
+      unusedWarningSentAt: Not(IsNull()),
+    })
+  }
+
+  /**
+   * The 30 days of every account start again, with a new email. After a pause, or
    * after a restore of the database, a warning proves nothing: the student may
    * have come back since, and nothing kept it.
    */

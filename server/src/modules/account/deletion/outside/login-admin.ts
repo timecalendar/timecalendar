@@ -15,7 +15,8 @@ const ID = z.string().min(1)
 const USERS = z.array(
   z.object({ id: ID, createdTimestamp: z.int().positive() }),
 )
-const USER = z.object({ id: ID, email: z.string().optional() })
+/** `null` is no address, like one that is missing. */
+const USER = z.object({ id: ID, email: z.string().nullish() })
 const USER_IN_FULL = USER.extend({ createdTimestamp: z.int().positive() })
 const PROVIDERS = z.array(
   z.object({ identityProvider: ID, userId: z.string().optional() }),
@@ -26,6 +27,8 @@ const CONSENTS = z.array(
   }),
 )
 const SESSIONS = z.array(z.object({ id: ID }))
+/** Its exact words, read from Keycloak 26.8.4: `{"error":"User not found"}`. */
+const NOT_FOUND = z.object({ error: z.string().regex(/^user not found\.?$/i) })
 const TOKEN = z.object({ access_token: ID, expires_in: z.number().default(0) })
 
 /** A login, as the cleaning needs it, without its address. */
@@ -42,7 +45,10 @@ export interface LoginDetails {
   providers: { name: string; id: string | null }[]
 }
 
-/** The login server has no such login any more. */
+/**
+ * The login server has no such login any more, in its own words. An account can
+ * be deleted for it.
+ */
 export class LoginGone extends OutsideError {}
 
 /**
@@ -187,10 +193,10 @@ export class LoginAdmin {
       response = await ask()
     }
     if (response.ok) return response
-    // A 404 of a proxy, or of a realm with a wrong name, proves nothing: only
-    // the sentence of Keycloak does. It writes "Sesssion".
+    // A 404 of a proxy, of a wrong address or of a missing realm proves nothing:
+    // only the answer of Keycloak about a person does. It writes "Sesssion".
     const reason = response.status === 404 ? await response.text() : ""
-    if (/user not found/i.test(reason))
+    if (NOT_FOUND.safeParse(parseJson(reason)).success)
       throw new LoginGone("The login server does not know this login")
     if (/sess+ion not found/i.test(reason))
       throw new SessionGone("The login server does not know this session")
@@ -247,6 +253,14 @@ const request = async (url: string, init: RequestInit) => {
 
 const unreadable = () =>
   new OutsideError("The login server gave an answer we cannot read")
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
 
 const readAs = async <T>(
   response: Response,

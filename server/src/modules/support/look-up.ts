@@ -125,7 +125,7 @@ const describeOpen = async (
     `Last change accepted: ${lastChange ? date(lastChange) : `none in ${RETENTION_ACCEPTED_CHANGES_DAYS} days`}`,
     `Blocked: ${date(account.blockedAt)}`,
     "Deleted: no",
-    `Warned for not being used: ${date(account.unusedWarningSentAt)}`,
+    `Last 30 days before deletion, for not being used, started: ${date(account.unusedWarningSentAt)}`,
     `Counter: ${account.version}`,
     `Epoch: ${account.epoch}`,
     `Restores: ${account.restores.length}`,
