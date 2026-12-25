@@ -106,7 +106,7 @@ const ruleOf = ({ fields }: Pick<LocalRecord, "fields">) =>
   fields.repeat as Repeat | null | undefined
 
 /** The date that an event replaces or starts from. A first series names none. */
-function placeOf(event: Event): DateOf | null {
+export function placeOf(event: Event): DateOf | null {
   const rule = ruleOf(event)
   const named = partOf(event) ?? null
   if (named || !rule) return named
@@ -123,7 +123,7 @@ const knowsFamily = (dump: Dump, family: string | undefined) =>
   )
 
 /** The only series of a side that starts on the first day of its family. */
-function isBeginning(event: Event, dump: Dump): boolean {
+export function isBeginning(event: Event, dump: Dump): boolean {
   const place = placeOf(event)
   if (!place || !ruleOf(event)) return false
   return [...dump.values()].every((one) => {

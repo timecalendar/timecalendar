@@ -6,8 +6,10 @@ import type {
   LocalRecord,
   QueueRow,
 } from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { isDateOf, isRepeat } from "../dateParts"
 import type { App } from "./apps"
+import { isBeginning, placeOf } from "./joining"
 import { type Dump, Violation } from "./judge"
 import { markOf } from "./series"
 import { toText } from "./toText"
@@ -50,10 +52,14 @@ export class SeriesRules {
   readonly #whole = new Map<string, readonly string[]>()
   /** What each change said of a series, by id. */
   readonly #said = new Map<string, readonly string[]>()
-  /** Each rule that a series had, by its id. */
-  readonly #rules = new Map<string, ReadonlySet<string>>()
-  /** The name of the first date of each. */
+  /** The names that a student wrote, and those that a joining made of them. */
+  readonly #named: { field: string; date: DateOf }[] = []
+  /** The name of the first date of each family. */
   readonly #began = new Set<string>()
+  /** The series that a series is when it comes back, by the id that it has then. */
+  readonly #cameFrom = new Map<string, string>()
+  /** What each device held a moment ago. */
+  readonly #before = new Map<string, Dump>()
   /** Scripts look here for what really happened in them. */
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
@@ -63,48 +69,81 @@ export class SeriesRules {
       if (isMark({ kind })) this.met.marks += 1
       else if (fields.repeat) this.met.series += 1
       else if (fields.partOf) this.met.changedDates += 1
-      for (const [name, value] of Object.entries(fields))
-        if (CHECKS[`${kind}.${name}`])
-          this.#typed.add(`${kind}.${name} ${toText(value)}`)
+      for (const [name, value] of Object.entries(fields)) {
+        const field = `${kind}.${name}`
+        if (CHECKS[field]) this.#typed.add(`${field} ${toText(value)}`)
+        if (NAMES.includes(field) && value) this.#name(field, value as DateOf)
+      }
     }
   }
 
-  /** The series of a moment, for the names that nobody typed: see `#isNamed`. */
-  #learn({ kind, record, fields }: LocalRecord): void {
-    const rule = fields.repeat as Repeat | null | undefined
-    if (kind !== "personalEvent" || !rule) return
-    const text = toText(rule)
-    if (this.#rules.get(record)?.has(text)) return
-    this.#rules.set(record, new Set([...(this.#rules.get(record) ?? []), text]))
-    // The day of its first date, before the student moved it.
-    const start = Date.parse(rule.from) - rule.shift * DAY
-    const day = new Date(start).toISOString().slice(0, 10)
-    this.#began.add(toText({ event: record, day }))
+  /**
+   * The names that nobody typed, and that an app may write by itself: see `#isNamed`.
+   */
+  #learn(where: string, dump: Dump): void {
+    for (const event of dump.values()) {
+      const { kind, record, fields } = event
+      if (kind !== "personalEvent" || !fields.repeat) continue
+      this.#cameFrom.set(getRestoredId({ kind, record }), record)
+      if (!fields.partOf) this.#began.add(toText(placeOf(event)))
+    }
+    if (where.startsWith("account")) return
+    const before = this.#before.get(where) ?? new Map<string, LocalRecord>()
+    this.#before.set(where, dump)
+    for (const [key, was] of before)
+      if (!dump.has(key) && isBeginning(was, before))
+        for (const [other, now] of dump)
+          if (!before.has(other) && isBeginning(now, dump)) this.#meet(was, now)
   }
 
   /**
-   * A name that an app may write by itself. A series that came back names the family that
-   * it began. After a joining, a date that the student named has the name of the series of
-   * the account, which has the same rule as the one that it named.
+   * One series took the place of another one on a device, both begin their family, and
+   * they repeat on the same days: the two families met. What the student named in the
+   * first one has a name in the second one now.
    */
-  #isNamed(field: string, value: Json): boolean {
-    if (field === "partOf" && this.#began.has(toText(value))) return true
-    const { event, day } = value as DateOf
-    const rules = this.#rules.get(event)
-    if (!rules) return false
-    return [...this.#rules].some(
-      ([other, theirs]) =>
-        [...theirs].some((rule) => rules.has(rule)) &&
-        NAMES.some((one) =>
-          this.#typed.has(`${one} ${toText({ event: other, day })}`),
-        ),
+  #meet(was: LocalRecord, now: LocalRecord): void {
+    const [from, to] = [placeOf(was), placeOf(now)]
+    const [rule, other] = [was, now].map(
+      ({ fields }) => fields.repeat as Repeat | null | undefined,
     )
+    if (!from || !to || !rule || !other) return
+    if (toText({ ...rule, shift: 0 }) !== toText({ ...other, shift: 0 })) return
+    const days = rule.shift - other.shift
+    const names = this.#named.filter(({ date }) => date.event === from.event)
+    for (const { field, date } of names) {
+      const time = Date.parse(date.day) + days * DAY
+      const day = new Date(time).toISOString().slice(0, 10)
+      this.#name(field, { event: to.event, day })
+    }
+  }
+
+  #name(field: string, date: DateOf): void {
+    if (!this.#isNamed(field, date)) this.#named.push({ field, date })
+  }
+
+  /** The student named this date in this field, or did so before its family met another. */
+  #isNamed(field: string, value: Json): boolean {
+    const text = toText(value)
+    return this.#named.some(
+      (one) => one.field === field && toText(one.date) === text,
+    )
+  }
+
+  /** A series that came back names the first date of the family that it began. */
+  #isBack({ record, fields }: LocalRecord): boolean {
+    if (!fields.repeat || !this.#began.has(toText(fields.partOf ?? null)))
+      return false
+    const { event } = fields.partOf as DateOf
+    let one = this.#cameFrom.get(record)
+    while (one !== undefined && one !== event) one = this.#cameFrom.get(one)
+    return one === event
   }
 
   /** On a device or in an account, at any moment. */
   holds(where: string, dump: Dump): void {
-    for (const item of dump.values()) this.#learn(item)
-    for (const [key, { kind, record, fields }] of dump) {
+    this.#learn(where, dump)
+    for (const [key, item] of dump) {
+      const { kind, record, fields } = item
       for (const [name, value] of Object.entries(fields)) {
         const isValid = CHECKS[`${kind}.${name}`]
         if (!isValid) continue
@@ -112,9 +151,8 @@ export class SeriesRules {
           this.#typed.has(`${kind}.${name} ${toText(value)}`) ||
           // An event that names a date always says that it does not repeat.
           (name === "repeat" && value === null && Boolean(fields.partOf)) ||
-          (NAMES.includes(`${kind}.${name}`) &&
-            value !== null &&
-            this.#isNamed(name, value))
+          (value !== null && this.#isNamed(`${kind}.${name}`, value)) ||
+          (name === "partOf" && this.#isBack(item))
         if (!isValid(value) || !isTyped)
           fail(`${where} has ${toText(value)} for ${key}.${name}, never typed`)
       }

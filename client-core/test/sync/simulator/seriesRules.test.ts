@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import type { AnyChange, Fields, QueueRow } from "../../../src/sync/contract"
+import type {
+  AnyChange,
+  Fields,
+  LocalRecord,
+  QueueRow,
+} from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { type Dump, Violation } from "./judge"
 import { markOf } from "./series"
@@ -83,34 +89,116 @@ describe("what a device or an account holds", () => {
     holds()
   })
 
-  it("may name a family that nobody typed, when the app gives that name", () => {
-    const rules = new SeriesRules()
-    const holds = (record: string, fields: Fields) => () => {
-      rules.holds("device 0", dumpOf("personalEvent", record, fields))
+  const BACK = getRestoredId({ kind: "personalEvent", record: "series" })
+  const start = { event: "series", day: "2027-01-04" }
+  const day = "2027-01-11"
+  const event = (record: string, fields: Fields): LocalRecord => ({
+    kind: "personalEvent",
+    record,
+    fields,
+  })
+  const mark = (series: string, hidden = day): LocalRecord => {
+    const name = { event: series, day: hidden }
+    const fields = { date: name, hidden: true }
+    return { kind: "dateMark", record: markOf(name), fields }
+  }
+  const holding =
+    (rules: SeriesRules, where = "device 0") =>
+    (...items: readonly LocalRecord[]) => {
+      rules.holds(
+        where,
+        new Map(items.map((item) => [`${item.kind}/${item.record}`, item])),
+      )
     }
-    const other = { ...rule, from: "2027-01-05" }
-    rules.typed([
-      { kind: "personalEvent", fields: { repeat: rule } },
-      { kind: "personalEvent", fields: { repeat: other } },
-    ])
-    // It came back, and names its first date.
-    const began = { event: "series", day: "2027-01-04" }
-    breaks(holds("back", { repeat: rule, partOf: began }))
-    holds("series", { repeat: rule })()
-    holds("back", { repeat: rule, partOf: began })()
-    breaks(
-      holds("back", { repeat: rule, partOf: { ...began, day: "2027-01-05" } }),
-    )
-    // The student changed a date of a series, which met the same one of the account.
-    const day = "2027-01-11"
-    rules.typed([
-      { kind: "personalEvent", fields: { partOf: { event: "series", day } } },
-    ])
-    holds("same", { repeat: rule })()
-    holds("another", { repeat: other })()
-    holds("date", { repeat: null, partOf: { event: "same", day } })()
-    breaks(holds("date", { partOf: { event: "another", day } }))
-    breaks(holds("date", { partOf: { event: "same", day: "2027-01-12" } }))
+
+  it("may name the family that nobody typed, when a series came back", () => {
+    const rules = new SeriesRules()
+    const holds = holding(rules)
+    rules.typed([event("", { repeat: rule }), event("", { repeat: null })])
+    const back = event(BACK, { repeat: rule, partOf: start })
+    // No series of this name was ever there.
+    breaks(() => holds(back))
+    holds(event("series", { repeat: rule }))
+    holds(back)
+    // Once more: it still names the first one.
+    const record = getRestoredId(back)
+    holds({ ...back, record })
+    breaks(() => holds({ ...back, record: "another" }))
+    const other = { ...start, day: "2027-01-05" }
+    breaks(() => holds(event(BACK, { repeat: rule, partOf: other })))
+    breaks(() => holds(event(BACK, { repeat: null, partOf: start })))
+  })
+
+  /** Two series of the same days. The student named one date of the first of them. */
+  const typeBoth = (named: LocalRecord, repeat: Fields = rule) => {
+    const rules = new SeriesRules()
+    const first = event("series", { repeat })
+    const same = event("same", { repeat: rule })
+    rules.typed([first, same, named, event("", { repeat: null })])
+    holding(rules, "account 0")(same)
+    const holds = holding(rules)
+    holds(first, named)
+    return { holds, first, same }
+  }
+  const changed = (series: string, named = day) =>
+    event("date", { repeat: null, partOf: { event: series, day: named } })
+
+  it("may give a date the name of the family that its own one met", () => {
+    const { holds, same } = typeBoth(changed("series"))
+    holds(same, changed("same"))
+    breaks(() => holds(same, changed("same", "2027-01-12")))
+    // The student changed that date, and did not hide it.
+    breaks(() => holds(same, mark("same")))
+  })
+
+  it("may give a mark the name of the family that its own one met", () => {
+    const { holds, same } = typeBoth(mark("series"))
+    holds(same, mark("same"))
+    breaks(() => holds(same, changed("same")))
+  })
+
+  it("moves the name as many days as the series was moved", () => {
+    const moved = changed("series", "2027-01-10")
+    const { holds, same } = typeBoth(moved, { ...rule, shift: 1 })
+    holds(same, changed("same"))
+    breaks(() => holds(same, changed("same", "2027-01-10")))
+  })
+
+  it("gives no date to a family that only repeats on the same days", () => {
+    for (const named of [changed, mark]) {
+      const { holds, first, same } = typeBoth(named("series"))
+      holds(first, same, named("series"))
+      breaks(() => holds(first, same, named("same")))
+    }
+    // The account has the other one, and this device never took it.
+    const { holds, first } = typeBoth(changed("series"))
+    breaks(() => holds(first, changed("same")))
+  })
+
+  it("gives no date to a series with other days, or that begins no family", () => {
+    const longer = event("other", { repeat: { ...rule, every: 2 } })
+    const later = event("other", {
+      repeat: rule,
+      partOf: { event: "third", day },
+    })
+    const third = event("third", { repeat: rule })
+    const next = "2027-01-18"
+    for (const items of [[longer], [third, later]]) {
+      const rules = new SeriesRules()
+      const first = event("series", { repeat: rule })
+      rules.typed([
+        first,
+        changed("series", next),
+        ...items,
+        event("", { repeat: null }),
+      ])
+      const holds = holding(rules)
+      // The third one is there from the start: nothing takes the place of the first.
+      holds(first, changed("series", next), ...items.slice(0, -1))
+      holds(...items)
+      breaks(() => holds(...items, changed("other", next)))
+      breaks(() => holds(...items, changed("third", next)))
+    }
   })
 
   it("is never half of a mark, nor a mark under another id", () => {
