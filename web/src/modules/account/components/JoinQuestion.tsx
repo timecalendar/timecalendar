@@ -4,7 +4,7 @@ import type { JoiningSheet } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing } from "../business/accountState"
-import { isEmptySheet } from "../business/joiningSheet"
+import { hasOnlyValues, isEmptySheet } from "../business/joiningSheet"
 import { dayOf } from "../business/moments"
 import { useAction } from "../business/useAction"
 import type { Join } from "../business/useJoin"
@@ -13,6 +13,7 @@ import { CalendarOfBefore } from "./CalendarOfBefore"
 import { ChoiceUI } from "./ChoiceUI"
 import { ContentsLineUI } from "./ContentsLineUI"
 import { IdentityLineUI } from "./IdentityLineUI"
+import { NotKept } from "./NotKept"
 
 export type JoinQuestionProps = {
   sheet: JoiningSheet
@@ -26,7 +27,8 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
   const { t, i18n } = useTranslation("account")
   const { state, session, choosing } = useAccount()
   const { isRunning, run } = useAction()
-  const { replaces } = sheet
+  const { replaces, notKept } = sheet
+  const onlyValues = hasOnlyValues(sheet)
   const replaced =
     replaces &&
     t("joining.replaces", { date: dayOf(replaces.savedAt, i18n.language) })
@@ -64,6 +66,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
             )}
           </Typography>
         )}
+        {notKept.length > 0 && <NotKept differences={notKept} />}
         {isEmptySheet(sheet) && <CalendarOfBefore />}
         {!isEmptySheet(sheet) && (
           <Typography sx={{ fontStyle: "italic" }}>
@@ -94,11 +97,13 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
       ) : (
         <Stack spacing={3}>
           <ChoiceUI
-            hint={t("joining.addHint")}
+            hint={t(
+              notKept.length > 0 ? "joining.addHintNotKept" : "joining.addHint",
+            )}
             disabled={isRunning}
             onClick={() => void join.answer("add")}
           >
-            {t("joining.add")}
+            {t(onlyValues ? "joining.continue" : "joining.add")}
           </ChoiceUI>
           <ChoiceUI
             variant="outlined"
@@ -106,7 +111,12 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
             disabled={isRunning}
             onClick={() => void join.answer("doNotAdd")}
           >
-            {t("joining.doNotAdd")}
+            {/* A page that keeps nothing sets nothing aside. */}
+            {t(
+              onlyValues && !keepsNothing(state)
+                ? "joining.setAside"
+                : "joining.doNotAdd",
+            )}
           </ChoiceUI>
           <ChoiceUI
             variant="text"
