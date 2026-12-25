@@ -34,7 +34,9 @@ iCal tab without a school.
 - Links, on preprod with the website, 2026-12-24: a direct link, one with a redirect and one that begins with `webcal`, all
   through the iCal tab without a school. Each was imported, stayed after a reload, came back in full after a refresh, and was
   removed. A link to a private address is refused with the usual message.
-- @@STUDENT@@
+- The new student, on an Android emulator against preprod with the app of `main` at `20d769499`: choose a school, follow its
+  guide, import a link, add an event, stop the app and open it again. The two imported classes and the event are still
+  there ([run](https://github.com/timecalendar/timecalendar/actions/runs/51747838195))
 - Demonstration 2: three runs in a row pass on iOS and Android
   ([1](https://github.com/timecalendar/timecalendar/actions/runs/51700527172),
   [2](https://github.com/timecalendar/timecalendar/actions/runs/51715177923),
