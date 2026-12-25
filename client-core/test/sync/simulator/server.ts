@@ -10,6 +10,7 @@ import type {
   ChangeResult,
   ErrorCode,
   Fields,
+  Json,
   KindName,
   Refusal,
   RefusalReason,
@@ -159,7 +160,18 @@ function clean(value: Fields[string]): Fields[string] {
       .normalize("NFC")
   const hasClassId =
     typeof value === "object" && value !== null && "classId" in value
-  return hasClassId ? { classId: readClassId(value.classId) } : value
+  return hasClassId ? { classId: readClassId(value.classId) } : toJsonb(value)
+}
+
+/** PostgreSQL gives the names of an object back in this order. A list keeps its own. */
+function toJsonb(value: Json): Json {
+  if (typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) return value.map(toJsonb)
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
+      .map(([name, one]) => [name, toJsonb(one)]),
+  )
 }
 
 const valuesOf = ({ fields }: Live): Fields =>

@@ -10,6 +10,7 @@ import type {
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { type Dump, Violation } from "./judge"
+import { toText as toJson } from "./toText"
 
 // What D04 promises to a device that joins an account, checked at each joining of
 // each script. Written from the decision: it shares no code with the comparison.
@@ -52,7 +53,7 @@ export type Joining = {
 const fail = (message: string): never => {
   throw new Violation("JOIN", message)
 }
-const encode = (value: Json | undefined) => JSON.stringify(value ?? null)
+const encode = (value: unknown) => toJson(value ?? null)
 
 /** Written by the school or by the app. The owner has a check of its own. */
 const NOT_TYPED = new Set([
@@ -91,8 +92,8 @@ const canMeet = (a: LocalRecord, b: LocalRecord) =>
   (hasSameDescription(a, b) || !a.fields.description || !b.fields.description)
 
 export const isSameDump = (a: Dump, b: Dump): boolean => {
-  const toText = (dump: Dump) =>
-    JSON.stringify(
+  const encodeDump = (dump: Dump) =>
+    encode(
       [...dump]
         .toSorted(([first], [second]) => (first < second ? -1 : 1))
         .map(([key, { fields, calendar }]) => [
@@ -101,7 +102,7 @@ export const isSameDump = (a: Dump, b: Dump): boolean => {
           calendar?.token,
         ]),
     )
-  return toText(a) === toText(b)
+  return encodeDump(a) === encodeDump(b)
 }
 
 /** The item of this account that an item of the device is, or becomes. */
@@ -429,7 +430,7 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
       if (encode(after.dump.get(key)?.fields[name]) !== encode(value))
         fail(`${key}.${name} is not the value of the account`)
 
-  const offered = JSON.stringify(after.offers)
+  const offered = encode(after.offers)
   const waiting = new Set(
     after.queue.flatMap(({ kind, record, fields }) =>
       fields.map((name) => `${kind}/${record}.${name}`),

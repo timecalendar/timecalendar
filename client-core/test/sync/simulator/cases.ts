@@ -6,6 +6,7 @@ import type {
 } from "../../../src/sync/contract"
 import { type Exception, Violation } from "./judge"
 import type { Action, Script } from "./script"
+import { toText } from "./toText"
 import type { End } from "./world"
 
 // Scripts written by hand. The first two groups come from the research (X06),
@@ -209,8 +210,7 @@ export const holds =
     const isFound = (fields: Fields) =>
       found.some((one) =>
         Object.entries(fields).every(
-          ([name, value]) =>
-            JSON.stringify(one.fields[name]) === JSON.stringify(value),
+          ([name, value]) => toText(one.fields[name]) === toText(value),
         ),
       )
     demand(
