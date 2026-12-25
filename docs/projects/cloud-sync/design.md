@@ -467,6 +467,8 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
+- A device that brings back a deleted item in the same account gives the new one everything it had received, also what
+  it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -689,6 +691,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the offers follow the data of the device): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- Design, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`

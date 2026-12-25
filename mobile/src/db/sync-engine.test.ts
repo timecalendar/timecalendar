@@ -15,7 +15,12 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { readQueue, SIGNED_IN, signIn } from "@/test-support/sync-memory"
+import {
+  applyToPhone,
+  readQueue,
+  SIGNED_IN,
+  signIn,
+} from "@/test-support/sync-memory"
 
 import {
   newId,
@@ -66,11 +71,15 @@ const onServer = (id: string): CalendarOnServer => ({
 
 /**
  * An account in memory, and what each request asked. `whileAsked` runs while the
- * device waits for the first answer. The next requests then find no network.
+ * device waits for the first answer. The next requests then find no network. It
+ * does not know the fields of `refuses`: the others of the change are saved.
  */
 function openAccount(
   content: readonly LiveRecord[],
-  { whileAsked }: { whileAsked?: () => void } = {},
+  {
+    whileAsked,
+    refuses = [],
+  }: { whileAsked?: () => void; refuses?: readonly string[] } = {},
 ) {
   const requests: SyncRequest[] = []
   const records = new Map(content.map((item) => [item.record, item]))
@@ -80,15 +89,33 @@ function openAccount(
     position += 1
     const present = records.get(record)
     const link = "link" in change ? change.link : undefined
+    if ("delete" in change) {
+      records.delete(record)
+      return { id, status: "ok" as const, version: position }
+    }
+    const refused = refuses.filter((field) => field in (set ?? {}))
+    const accepted = Object.fromEntries(
+      Object.entries(set ?? {}).filter(([field]) => !refuses.includes(field)),
+    )
     records.set(record, {
       ...present,
       kind,
       record,
-      fields: { ...present?.fields, ...set },
+      fields: { ...present?.fields, ...accepted },
       version: position,
       ...(link && { calendar: onServer(link.replace("token-", "")) }),
     } as LiveRecord)
-    return { id, status: "ok" as const, version: position }
+    return {
+      id,
+      status: "ok" as const,
+      version: position,
+      ...(refused.length > 0 && {
+        refused: refused.map((field) => ({
+          field,
+          reason: "unknown_field" as const,
+        })),
+      }),
+    }
   }
   const offline = async () => ({ status: "none", isOffline: true }) as const
   const sync = async (request: SyncRequest) => {
@@ -129,7 +156,8 @@ function openAccount(
     return client
   }
   const changes = () => requests.flatMap((request) => request.changes)
-  return { open, requests, changes }
+  const read = (record: string) => records.get(record)?.fields
+  return { open, requests, changes, read }
 }
 
 const inAccount = ({ kind, record, fields }: ReturnType<typeof event>) =>
@@ -176,6 +204,49 @@ it("downloads everything when the tables were emptied by accident, and deletes n
     "event-3",
   ])
   expect(queue).toEqual([])
+})
+
+describe("an event deleted then brought back, with a field that only a newer version knows", () => {
+  const repeat = { every: "week", until: "2027-06-30" }
+  const { kind, record, fields } = event("event-1")
+
+  it.each([false, true])(
+    "sends the field in the creation (refused by the server: %s)",
+    async (isRefused) => {
+      await signIn()
+      const account = openAccount([], {
+        refuses: isRefused ? ["repeat"] : [],
+      })
+      await applyToPhone({
+        do: "put",
+        kind,
+        record,
+        fields: { ...fields, repeat },
+      })
+      const { undo } = writeStudentEdits([{ do: "delete", kind, record }])
+      const [back] = writeStudentEdits(undo).records
+      await (await account.open()).syncNow()
+
+      expect(account.changes()).toEqual([
+        expect.objectContaining({ record: "event-1", delete: true }),
+        expect.objectContaining({
+          record: back!.record,
+          set: { ...fields, repeat },
+        }),
+      ])
+      // Refused or not, the event is in the account, and whole on this phone.
+      const { records } = await syncStorage.read("all")
+      expect(records).toEqual([
+        expect.objectContaining({
+          record: back!.record,
+          fields: { ...fields, repeat },
+        }),
+      ])
+      expect(account.read(back!.record)).toEqual(
+        isRefused ? fields : { ...fields, repeat },
+      )
+    },
+  )
 })
 
 it("sends nothing to another server than the one of the queue", async () => {

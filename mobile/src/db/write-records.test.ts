@@ -18,6 +18,7 @@ import {
   readRecord,
   type StudentEdit,
   subjectOverrides,
+  syncUnknown,
   userCalendars,
   writeDeviceData,
   writeStudentEdits,
@@ -976,7 +977,16 @@ describe("what the server says about a calendar", () => {
     student(newCalendar("sub-1"), newCalendar("sub-2", { id: "cal-2" }))
     addClass("class-1", "cal-1")
     addClass("class-2", "cal-2")
+    // What an account sent for each, and this version does not know.
+    const copies = ["sub-1", "sub-2"].map((record) => ({
+      kind: "calendar",
+      record,
+      fields: "{}",
+      whole: false,
+    }))
+    db.insert(syncUnknown).values(copies).run()
     device(change("sub-1", { ...onServer, id: "cal-2" }))
+    expect(db.select().from(syncUnknown).all()).toEqual([copies[0]])
     expect(db.select().from(userCalendars).all()).toMatchObject([
       { id: "cal-2", subscriptionId: "sub-1" },
     ])
@@ -1345,7 +1355,11 @@ describe("what an account adds to an edit", () => {
 describe("taking back a deletion the account already has", () => {
   it("gives a new id to the event and to its tasks, together", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      idOfRestored: ({ record }) => `${record}-again`,
+      bringBack: ({ record }) => ({
+        record: `${record}-again`,
+        isAsBefore: false,
+        isSameAccount: true,
+      }),
     })
     save([newEvent("pers-1"), newTask("task-1")], { now })
     const { undo } = save([
@@ -1396,7 +1410,7 @@ describe("second review", () => {
   it("1: an owner given explicitly is stored, also when it was the guess", () => {
     const calls: unknown[] = []
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      beforeEdit: ({ fields }) => calls.push(fields),
+      beforeEdit: ({ fields }) => void calls.push(fields),
     })
     olderTask("task-1", 1)
     const owner = { classId: "u" }
@@ -1475,7 +1489,11 @@ describe("second review", () => {
 
   it("4: every edit of an undo follows the restored ids", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      idOfRestored: ({ record }) => `${record}-again`,
+      bringBack: ({ record }) => ({
+        record: `${record}-again`,
+        isAsBefore: false,
+        isSameAccount: true,
+      }),
     })
     student(newEvent("pers-1"), newEvent("pers-2"))
     student(newTask("task-1"), newTask("task-2"))
@@ -1550,7 +1568,8 @@ describe("the exam mark of a personal event", () => {
   it("reaches the queue under the name the account knows", () => {
     const queued: unknown[] = []
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      beforeEdit: ({ do: action, fields }) => queued.push([action, fields]),
+      beforeEdit: ({ do: action, fields }) =>
+        void queued.push([action, fields]),
     })
     save([newEvent("pers-1", { exam: "forced" })])
     const { undo } = save([mark(null)])

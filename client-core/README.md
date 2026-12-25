@@ -159,7 +159,9 @@ What an app has to know:
   the time when it was typed. Until the server answers, the device keeps the new
   calendar. Then it takes the one of the account, which is another one when a second
   device added it first.
-- **Undoing a deletion creates new items**, with new ids. The deletion is on its way.
+- **Undoing a recorded deletion creates new items**, with new ids: the deletion is on its
+  way. After signing out with "keep", `queueEdit` records none: the app puts back the item
+  and the rows that the deletion took, as they were.
 - **Bringing a text back** (`restoreOffer`) gives the item an id that every device
   computes alike (`getDerivedId`), so two devices bring back one item. It never ends
   without a word: a task whose event is gone, and that no offer can bring back, comes
