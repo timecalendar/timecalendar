@@ -8,11 +8,12 @@ import type {
 import { and, eq, sql } from "drizzle-orm"
 
 import type { Row } from "./record-kinds"
-import { offeredTexts, syncQueue, syncState, syncUnknown } from "./schema"
+import { offeredTexts, syncQueue, syncState } from "./schema"
 import type { Statements } from "./statements"
 import type { SyncOperationWriter } from "./sync-operations"
 import { createRowReader, toAccountFields, toAccountId } from "./sync-records"
 import { toMemory, toOffer, toQueueRow } from "./sync-storage"
+import { findUnknown } from "./sync-unknown"
 import type { AccountHooks, Writer } from "./write-records"
 
 // What an account adds to an edit of the student, in the transaction that saves it
@@ -28,12 +29,6 @@ interface Options {
 const isIn = (refs: readonly RecordRef[]) => (row: RecordRef) =>
   refs.some(({ kind, record }) => kind === row.kind && record === row.record)
 
-const isAbout = (table: typeof syncQueue | typeof syncUnknown) =>
-  and(
-    eq(table.kind, sql.placeholder("kind")),
-    eq(table.record, sql.placeholder("record")),
-  )
-
 /** One call: what it writes in, and what it prepared. */
 interface Call {
   tx: Writer
@@ -47,13 +42,6 @@ const readMemory = ({ tx, statements }: Call) =>
       .get(),
   )
 
-const readUnknown = ({ tx, statements }: Call, { kind, record }: RecordRef) =>
-  statements
-    .reuse("read unknown", () =>
-      tx.select().from(syncUnknown).where(isAbout(syncUnknown)).prepare(),
-    )
-    .get({ kind, record })
-
 const readQueueOf = (
   { tx, statements }: Call,
   refs: readonly RecordRef[],
@@ -62,7 +50,16 @@ const readQueueOf = (
     .flatMap(({ kind, record }) =>
       statements
         .reuse("read queue", () =>
-          tx.select().from(syncQueue).where(isAbout(syncQueue)).prepare(),
+          tx
+            .select()
+            .from(syncQueue)
+            .where(
+              and(
+                eq(syncQueue.kind, sql.placeholder("kind")),
+                eq(syncQueue.record, sql.placeholder("record")),
+              ),
+            )
+            .prepare(),
         )
         .all({ kind, record }),
     )
@@ -133,7 +130,7 @@ export function createAccountHooks({
         .map((task) => ({ kind: task.kind, record: String(task.row.uuid) }))
       const refs = [{ kind, record }, ...tasks]
       const refsHere = [{ kind, record: edit.record }, ...tasks]
-      const unknown = refsHere.map((ref) => readUnknown(context, ref))
+      const unknown = refsHere.map((ref) => findUnknown(context, ref))
       const toRecord = createRowReader(tx)
       const records = context.rows.flatMap(({ kind: one, row }, index) => {
         return toRecord(one, row, unknown[index]) ?? []
@@ -144,7 +141,10 @@ export function createAccountHooks({
           do: action,
           kind,
           record,
-          ...(action !== "delete" && { fields: toAccountFields(edit.fields) }),
+          ...(action !== "delete" && {
+            // What an undo brings back is already in the words of the account.
+            fields: { ...toAccountFields(edit.fields), ...edit.unknown },
+          }),
           ...(action === "create" && calendar !== undefined && { calendar }),
         } as Edit,
         {
@@ -162,17 +162,6 @@ export function createAccountHooks({
         new Date(now),
         statements,
       )
-      if (action === "delete")
-        for (const one of unknown)
-          if (one)
-            tx.delete(syncUnknown)
-              .where(
-                and(
-                  eq(syncUnknown.kind, one.kind),
-                  eq(syncUnknown.record, one.record),
-                ),
-              )
-              .run()
     },
 
     /**

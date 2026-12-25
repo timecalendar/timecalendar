@@ -28,6 +28,7 @@ import {
   resetBackendDatabase,
   type StudentEdit,
   syncStorage,
+  syncUnknown,
   writeDeviceData,
   type WriteResult,
   writeStudentEdits,
@@ -519,6 +520,128 @@ describe("an undo", () => {
     const { undo } = student(deleteEvent)
     await signIn({ status: "kept" })
     expect(writeStudentEdits(undo).records[0]!.record).not.toBe("event-1")
+  })
+
+  describe("of an item with fields that this version does not know", () => {
+    const repeat = { every: "week", until: "2027-06-30" }
+    const copies = () =>
+      Object.fromEntries(
+        db
+          .select()
+          .from(syncUnknown)
+          .all()
+          .map(({ record, fields }) => [record, JSON.parse(fields) as unknown]),
+      )
+    /** The account sends them, before the phone may sign out. */
+    const receive = async () => {
+      seed()
+      student(newTask("task-2"))
+      await signIn()
+      await applyToPhone(
+        {
+          do: "put",
+          kind: "personalEvent",
+          record: "event-1",
+          fields: { repeat },
+        },
+        {
+          do: "put",
+          kind: "task",
+          record: "task-2",
+          fields: { priority: "high" },
+        },
+      )
+    }
+    const BEFORE = { "event-1": { repeat }, "task-2": { priority: "high" } }
+
+    it("gives them to the new items, and names them to the account", async () => {
+      await receive()
+      const { undo } = student(deleteEvent)
+      expect(copies()).toEqual({})
+      const [event, ...tasks] = writeStudentEdits(undo).records.map(
+        ({ record }) => record,
+      )
+      const { records, queue } = await syncStorage.read("all")
+      const second = records.find(
+        ({ fields }) => fields.text === "task-2",
+      )!.record
+      expect(tasks).toContain(second)
+      expect([event, second]).not.toContain("event-1")
+      expect([event, second]).not.toContain("task-2")
+      expect(copies()).toEqual({
+        [event!]: { repeat },
+        [second]: { priority: "high" },
+      })
+      const naming = (field: string) =>
+        queue.flatMap(({ action, record, fields }) =>
+          fields.includes(field) ? [`${action} ${record}`] : [],
+        )
+      expect(naming("repeat")).toEqual([`create ${event}`])
+      expect(naming("priority")).toEqual([`create ${second}`])
+    })
+
+    it("gives them back to the same items after signing out with keep", async () => {
+      await receive()
+      await signIn({ status: "kept" })
+      expect(undoDeletion()).toEqual(
+        expect.arrayContaining(["event-1", "task-1", "task-2"]),
+      )
+      expect(copies()).toEqual(BEFORE)
+    })
+
+    it("gives them back to the same items without an account", async () => {
+      await receive()
+      database.sqlite.exec("DELETE FROM sync_state")
+      const { undo } = student(deleteEvent)
+      expect(copies()).toEqual({})
+      writeStudentEdits(undo)
+      expect(copies()).toEqual(BEFORE)
+    })
+
+    it("gives those of a task that was deleted alone, and takes them again", async () => {
+      await receive()
+      const { undo } = student({ do: "delete", kind: "task", record: "task-2" })
+      expect(copies()).toEqual({ "event-1": { repeat } })
+      const back = writeStudentEdits(undo)
+      expect(copies()).toEqual({
+        "event-1": { repeat },
+        [back.records[0]!.record]: { priority: "high" },
+      })
+      writeStudentEdits(back.undo)
+      expect(copies()).toEqual({ "event-1": { repeat } })
+    })
+
+    it("changes nothing when one of its statements fails", async () => {
+      await receive()
+      const run = (write: () => WriteResult) => {
+        const before = dump(database)
+        for (let failing = 0; ; failing += 1) {
+          let count = 0
+          database.onExecute = () => {
+            if (count++ === failing) throw new Error("disk full")
+          }
+          let result: WriteResult | undefined
+          try {
+            result = write()
+          } catch {
+            // The failure asked for: what it left behind is what counts.
+          }
+          database.onExecute = undefined
+          if (count <= failing) {
+            expect(failing).toBeGreaterThan(20)
+            return result!
+          }
+          expect(result).toBeUndefined()
+          expect(dump(database)).toEqual(before)
+        }
+      }
+      const { undo } = run(() => student(deleteEvent))
+      expect(copies()).toEqual({})
+      run(() => writeStudentEdits(undo))
+      expect(Object.values(copies())).toEqual(
+        expect.arrayContaining(Object.values(BEFORE)),
+      )
+    })
   })
 })
 

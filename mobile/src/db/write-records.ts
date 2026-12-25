@@ -12,6 +12,7 @@ import {
   readDetails,
   readFields,
   readFieldStates,
+  readJsonObject,
   type RecordDetails,
   type RecordFields,
   type RecordKind,
@@ -25,9 +26,11 @@ import {
   calendarEvents,
   checklistItems,
   personalEvents,
+  syncUnknown,
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
+import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
 import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
@@ -61,6 +64,11 @@ type Create<K extends ItemKind> = {
    * same call follow their event.
    */
   isRestored?: true
+  /**
+   * What an account sent for this item and this version has no column for, in the
+   * words of the account. Only `undo` gives it: a new id would lose it.
+   */
+  unknown?: Fields
 } & OnServer<K>
 
 type Change<K extends RecordKind> = {
@@ -173,6 +181,8 @@ export interface ReducedEdit {
   fields: Fields
   calendar?: CalendarOnServer | null | undefined
   isRepair?: true | undefined
+  /** What this version does not know of an item that an undo brings back. */
+  unknown?: Fields | undefined
 }
 
 /** What an account adds inside these functions (account-hooks.ts). */
@@ -538,6 +548,7 @@ function save(context: Context, edit: Save): Outcome {
   const beside = besideFields(edit, row, now)
   const shown = edit.do === "change" ? edit.shown : undefined
   const isRepair = edit.do === "change" ? edit.isRepair : undefined
+  const unknown = edit.do === "create" ? edit.unknown : undefined
   const reduce = (
     action: ReducedEdit["do"],
     record: string,
@@ -567,9 +578,11 @@ function save(context: Context, edit: Save): Outcome {
     )
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
-    if (changed) announce(context, reduce(edit.do, id, before), [])
+    if (changed)
+      announce(context, { ...reduce(edit.do, id, before), unknown }, [])
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
+    if (unknown) keepUnknown(tx, { kind, record: id }, unknown, false)
     if (kind === "personalEvent") rekeyTasks(context, id)
     return {
       record: id,
@@ -679,13 +692,16 @@ const undoDelete = (
   kind: "personalEvent" | "task",
   record: string,
   row: Row,
+  copy: ReturnType<typeof findUnknown>,
 ): StudentEdit => {
   const fields = fieldsOf(context, kind, row)
+  const unknown = readJsonObject(copy?.fields)
   return {
     do: "create",
     kind,
     record,
     fields,
+    ...(unknown && { unknown }),
     details: {
       ...readDetails(kind, row),
       ...(isWaiting(row, fields) && { owner: null }),
@@ -706,6 +722,8 @@ function remove(
   const rows = sameItem(kind, found)
 
   const undo: StudentEdit[] = []
+  const copy = findUnknown(context, { kind, record: id })
+  const copies = [copy]
   let tasks: ReturnType<typeof tasksOf> = []
   if (kind === "personalEvent") {
     // A class can have the same id: its tasks stay. And another event with this id
@@ -720,18 +738,24 @@ function remove(
         return "personalEvent" in owner
       })
     undo.push(
-      undoDelete(context, kind, id, rows[0]!),
-      ...tasks.map((task) => undoDelete(context, "task", task.uuid, task)),
+      undoDelete(context, kind, id, rows[0]!, copy),
+      ...tasks.map((task) => {
+        const ofTask = findUnknown(context, { kind: "task", record: task.uuid })
+        copies.push(ofTask)
+        return undoDelete(context, "task", task.uuid, task, ofTask)
+      }),
     )
   }
   if (kind === "task") {
     lists.add((rows[0]!.eventUid as string).trim())
-    undo.push(undoDelete(context, kind, id, rows[0]!))
+    undo.push(undoDelete(context, kind, id, rows[0]!, copy))
   }
   announce(context, { do: "delete", kind, record: id, fields: {} }, [
     { kind, row: rows[0]! },
     ...tasks.map((row) => ({ kind: "task" as const, row })),
   ])
+  for (const one of copies)
+    if (one) tx.delete(syncUnknown).where(isUnknown(one)).run()
   for (const { uuid } of tasks)
     tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run()
   if (kind === "calendar")

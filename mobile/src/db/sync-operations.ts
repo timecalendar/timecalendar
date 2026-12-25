@@ -37,6 +37,7 @@ import {
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
+import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
 import type {
   createRecordWriter,
   DeviceWrite,
@@ -96,31 +97,6 @@ const readIds = (tx: Writer, table: SQLiteTable, id: AnySQLiteColumn) =>
     .map((row) => (id === personalEvents.uid ? row.id.trim() : row.id))
 
 const toText = (value: unknown): string => JSON.stringify(value)
-
-// --- What this version does not know ------------------------------------------
-
-const isUnknown = ({ kind, record }: RecordRef) =>
-  and(eq(syncUnknown.kind, kind), eq(syncUnknown.record, record))
-
-const findUnknown = (tx: Writer, ref: RecordRef) =>
-  tx.select().from(syncUnknown).where(isUnknown(ref)).get()
-
-function keepUnknown(
-  tx: Writer,
-  { kind, record }: RecordRef,
-  fields: Fields,
-  whole: boolean,
-): typeof syncUnknown.$inferSelect {
-  const set = { fields: toText(fields), whole }
-  tx.insert(syncUnknown)
-    .values({ kind, record, ...set })
-    .onConflictDoUpdate({
-      target: [syncUnknown.kind, syncUnknown.record],
-      set,
-    })
-    .run()
-  return { kind, record, ...set }
-}
 
 // --- The state, one row -------------------------------------------------------
 
@@ -384,13 +360,14 @@ export function createSyncOperationWriter({
         .get()
     const [old, kept] = [find(from), find(to)]
     if (!old) return
+    const queries = { tx, statements: createStatements(tx) }
     const oldRef = { kind: "calendar", record: from }
     const newRef = { kind: "calendar", record: to }
     if (!kept) {
       const calendar = { calendarId: old.id, subscriptionId: to }
       writeDeviceData([{ do: "describeCalendar", ...calendar }], { tx, now })
-      const unknown = findUnknown(tx, oldRef)
-      if (unknown && !findUnknown(tx, newRef))
+      const unknown = findUnknown(queries, oldRef)
+      if (unknown && !findUnknown(queries, newRef))
         tx.update(syncUnknown)
           .set({ record: to })
           .where(isUnknown(oldRef))

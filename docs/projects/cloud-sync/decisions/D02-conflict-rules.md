@@ -103,7 +103,7 @@ all. A task deleted for itself is offered alone.
 - **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
 - **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
 - **Undo is a new change.** It restores only what the action changed. Undoing a deletion already sent creates a new
-  item.
+  item. The new item also receives what the device keeps for the deleted one without knowing it.
 - **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
   brought back ([D11](D11-restore-pause-versions.md)).
 - **"Reset all subjects"** resets the subjects known on the device at that moment.
@@ -211,3 +211,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (the offers follow the data of the device, and an eleventh loss): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- D02, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
