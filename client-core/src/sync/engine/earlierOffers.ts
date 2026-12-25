@@ -6,6 +6,7 @@ import {
   type OfferedText,
   type RecordRef,
 } from "../contract"
+import { keepFamily } from "../comparison/families"
 import {
   getUnknownNames,
   isSame,
@@ -164,6 +165,7 @@ export function offerOver(
     const moved = {
       ...present,
       record,
+      fields: keepFamily(present),
       tasks,
       offeredAt: getLater(present.offeredAt, offeredAt),
       closed: isClosed,
@@ -179,7 +181,8 @@ export function offerOver(
     ].some(isOf({ kind: item.kind, record }))
     if (isThere || !isOtherText(item, next.fields)) continue
     const { deletedHere } = next
-    const { kind, fields } = item
+    const { kind } = item
+    const fields = keepFamily(item)
     const line = { kind, record, fields, tasks: [], deletedHere }
     lines.offer({ ...line, offeredAt: now, closed: false, restored: false })
   }

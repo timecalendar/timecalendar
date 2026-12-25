@@ -47,7 +47,9 @@ export const isOfferedField = (kind: string, name: string): boolean => {
 export const has = (fields: Fields | undefined, name: string) =>
   fields !== undefined && Object.hasOwn(fields, name)
 
-const isObject = (value: unknown): value is { readonly [name: string]: Json } =>
+export const isObject = (
+  value: unknown,
+): value is { readonly [name: string]: Json } =>
   typeof value === "object" && value !== null
 
 /** The same JSON, whatever the order of its names. */
