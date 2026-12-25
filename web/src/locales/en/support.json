@@ -95,7 +95,7 @@
       "sameAccount": "On each device, open <app>Account and sync</app>, in the app’s settings or in the calendar menu on the website, and compare the method and the address. Another sign-in method may open another account.",
       "waiting": "The same screen shows the changes waiting to be sent. They leave when TimeCalendar is open and online. Do you see <app>Sync paused</app>? That screen tells you what to do: tap <app>Sign in again</app>, for example, or update the app.",
       "withoutClass": "A task whose class is gone is at the end of the task list, under <app>Tasks without a class</app>.",
-      "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. The sign-out screen offers to put it back.",
+      "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. On a phone or tablet, the sign-out screen offers to put it back. On the website, it comes back when you sign out.",
       "deleted": "An item was deleted by mistake less than 30 days ago? Write to <contact/>: we can still bring it back in your account."
     }
   },
