@@ -64,10 +64,14 @@ function openServer() {
     pageSize: 50,
   })
   const sent: AnyChange[] = []
+  let isAnswerLost = false
   const network: SyncNetwork = {
     sync: (request) => {
       sent.push(...request.changes)
-      return Promise.resolve(read(model.sync(person, request)))
+      const answer = read(model.sync(person, request))
+      return Promise.resolve(
+        isAnswerLost ? ({ status: "none", isOffline: true } as const) : answer,
+      )
     },
     readAccount: () => Promise.resolve(read(model.readAccount(person))),
     startAccount: (request) =>
@@ -130,6 +134,12 @@ function openServer() {
   return {
     openBrowser,
     sent,
+    /** The account takes what waits there, and the browser does not hear of it. */
+    loseAnswer: async (browser: Browser) => {
+      isAnswerLost = true
+      await browser.client.syncNow()
+      isAnswerLost = false
+    },
     /** What each one shows in the end, which is what the account has. */
     settle: async (browsers: readonly Browser[]) => {
       for (const browser of browsers) await browser.client.syncNow()
@@ -292,9 +302,9 @@ describe("an event that was deleted", () => {
 describe("a task that moved to another event before the browser sent anything", () => {
   const TASK = { id: "task-1", text: "Shoes", done: false, position: "A" }
   const moveTo =
-    (event: string): WorkspaceWork<void> =>
+    (event: string, id = TASK.id): WorkspaceWork<void> =>
     (tx) =>
-      tx.set("tasks", TASK.id, { owner: event })
+      tx.set("tasks", id, { owner: event })
   const removeEvent =
     (event: string): WorkspaceWork<void> =>
     async (tx) => {
@@ -302,7 +312,7 @@ describe("a task that moved to another event before the browser sent anything", 
     }
 
   async function begin() {
-    const { openBrowser, settle } = openServer()
+    const { openBrowser, loseAnswer, settle } = openServer()
     const browser = await openBrowser()
     await browser.write(async (tx) => {
       for (const id of ["basket", "match", "party"])
@@ -312,6 +322,7 @@ describe("a task that moved to another event before the browser sent anything", 
     await browser.client.syncNow()
     return {
       browser,
+      loseAnswer: () => loseAnswer(browser),
       /** Each task of the account in the end, with the title of its event. */
       settle: async () => {
         const shown = await settle([browser])
@@ -339,6 +350,17 @@ describe("a task that moved to another event before the browser sent anything", 
     const { changes } = await browser.write(removeEvent("match"))
     await browser.write(undoWork(changes))
     expect(await settle()).toEqual([["Shoes", "match"]])
+  })
+
+  it("goes with the event too when the answer to its creation was lost", async () => {
+    const { browser, loseAnswer, settle } = await begin()
+    await browser.write((tx) =>
+      tx.add("tasks", { ...TASK, id: "task-2", text: "Ball", owner: "basket" }),
+    )
+    await loseAnswer()
+    await browser.write(moveTo("match", "task-2"))
+    await browser.write(removeEvent("match"))
+    expect(await settle()).toEqual([["Shoes", "basket"]])
   })
 
   it("stays on the last event when the one that it left is deleted in between", async () => {

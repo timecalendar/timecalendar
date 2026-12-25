@@ -259,21 +259,19 @@ const getSeen = (position: number, rows: readonly QueueRow[]) =>
 const isOf = (ref: RecordRef) => (row: QueueRow) => keyOf(row) === keyOf(ref)
 
 /**
- * The tasks of a deleted event that the account has on another owner: it did not take
- * their move to this event, whose deletion does not reach them there.
+ * The tasks of a deleted event that the account may have on another owner: it did not
+ * take their move to this event, whose deletion does not reach them there. Also when the
+ * creation of the task waits too: it may be in the account, and only its answer lost.
  */
 const getMovedTasks = (
   event: RecordRef,
   { records, rows }: Pick<Context, "records" | "rows">,
 ): readonly RecordRef[] =>
-  records.filter((one) => {
-    const own = rows.filter(isOf(one))
-    return (
+  records.filter(
+    (one) =>
       keyOf(one) !== keyOf(event) &&
-      !getOwnCreation(own) &&
-      own.some((row) => isMove(row) && isOnlyHere(row))
-    )
-  })
+      rows.filter(isOf(one)).some((row) => isMove(row) && isOnlyHere(row)),
+  )
 
 function queueRows(
   edit: Parameters<QueueEdit>[0],
@@ -346,7 +344,7 @@ function queueRows(
  *
  * Deleting an event deletes its tasks on the server too: one edit is enough, with
  * the records, the rows and the open offers of its tasks beside its own. A task that
- * moved to this event gets a deletion of its own while the account knows it elsewhere.
+ * moved to this event gets a deletion of its own while the account did not take the move.
  */
 export const queueEdit: QueueEdit = (edit, context) => [
   ...(edit.do === "delete" ? getOffersDeletedHere(edit, context) : []),

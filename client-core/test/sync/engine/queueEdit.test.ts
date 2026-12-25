@@ -465,15 +465,36 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
     )
   })
 
+  // The creation may be in the account, on the first event: only its answer is lost.
+  it("deletes it too when its creation waits before the move", () => {
+    const rows = [
+      ofTask({ id: "new", action: "create", fields: ["owner", "text"] }),
+      ofTask({ id: "move" }),
+    ]
+    expect(deleteEvent(rows)).toEqual([
+      { do: "unqueue", ids: ["new", "move"] },
+      {
+        do: "queue",
+        row: deletion({ id: "new-1", replaces: ["new", "move"] }),
+      },
+      {
+        do: "queue",
+        row: deletion({
+          id: "new-2",
+          kind: "task",
+          record: "t",
+          replaces: ["new", "move"],
+        }),
+      },
+    ])
+  })
+
   it.each([
     ["did not move", [ofTask({ id: "text", fields: ["text"] })]],
     ["moved, as the account knows", [ofTask({ id: "move", accepted: 42 })]],
     [
-      "was never in the account",
-      [
-        ofTask({ id: "new", action: "create", fields: ["owner", "text"] }),
-        ofTask({ id: "move" }),
-      ],
+      "was created on this event",
+      [ofTask({ id: "new", action: "create", fields: ["owner", "text"] })],
     ],
   ])("sends the deletion of the event alone when the task %s", (_, rows) => {
     expect(rowsOf(deleteEvent(rows))).toMatchObject([
