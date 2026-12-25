@@ -72,6 +72,11 @@ beforeEach(() => {
 })
 afterEach(() => jest.useRealTimers())
 
+/** The login of Léa was erased with her account: the next one is another person. */
+function signUpAgain(): void {
+  lea = servers.createStudent("lea again", IDENTITIES.google)
+}
+
 const note = (text: string) =>
   ({
     do: "change",
@@ -113,6 +118,7 @@ async function phoneWithOlderCopy(): Promise<Phone> {
     expect(await notesHere()).toEqual(["FIRST"])
     servers.deleteAccount(lea)
     await sync(app)
+    signUpAgain()
     type(note("LEA"))
   })
   await jest.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
@@ -267,6 +273,7 @@ it("lists the text of an item that the account has deleted", async () => {
     await settle()
     servers.deleteAccount(lea)
     await sync(app)
+    signUpAgain()
     type(dentist("LEA"))
   })
   const other = await createFilledPhone(database, lea, () =>
