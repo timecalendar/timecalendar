@@ -162,7 +162,9 @@ ends here.
 
 **When values differed:** "2 matières avaient un nom, une couleur ou une note différents. Ceux de
 votre compte ont été gardés. [Comparer]" / "2 subjects had a different name, colour or note. The ones
-in your account were kept. [Compare]". The list shows both values.
+in your account were kept. [Compare]". The list shows both values. On a phone where the sheet was closed
+before its end, the account screen shows the same sentence with [Comparer], until the list is opened or
+the app is closed.
 
 ## Everyday states, on the account screen only
 
@@ -208,7 +210,8 @@ The device that deleted the item shows this sentence. On every other device its 
 > "Dentist" was deleted on another device. [Restore]
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
-itself when the item was restored from another device.
+itself when the item was restored from another device. When two texts would give the same sentence on
+Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and
 in "Compte et synchronisation". [Restaurer] then brings the item back on this device.
