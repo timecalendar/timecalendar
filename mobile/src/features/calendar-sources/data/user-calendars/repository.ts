@@ -5,6 +5,7 @@ import {
   eq,
   isNull,
   newId,
+  placeLearned,
   type StudentEdit,
   syncState,
   type Transaction,
@@ -150,7 +151,10 @@ export async function upsert(
   calendar: UserCalendar,
   ownName?: string,
 ): Promise<void> {
-  db.transaction((tx) => addCalendar(tx, calendar, ownName))
+  db.transaction((tx) => {
+    placeLearned(tx)
+    addCalendar(tx, calendar, ownName)
+  })
 }
 
 function addCalendar(
@@ -239,6 +243,7 @@ export async function addAgain(
   ownName?: string,
 ): Promise<"added" | "availableAgain"> {
   return db.transaction((tx) => {
+    placeLearned(tx)
     const missing = readSubscription(tx, subscriptionId)
     if (isAvailable(missing)) return "availableAgain"
     const holder = tx
@@ -322,6 +327,7 @@ export async function updateNames(
 ): Promise<void> {
   if (names.length === 0) return
   db.transaction((tx) => {
+    placeLearned(tx)
     const holdsAccount = hasOwnNames(tx)
     const known = new Map(
       tx

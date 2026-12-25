@@ -54,6 +54,7 @@ describe("a saved text", () => {
     "true",
     "{}",
     '{"personalEvent":1}',
+    '{"personalEvent":"  "}',
     '{"classId":null}',
     // Two owners: nothing says which one is right.
     '{"classId":"p","personalEvent":"p"}',
