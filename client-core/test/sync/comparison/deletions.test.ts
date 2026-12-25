@@ -215,6 +215,32 @@ describe("an item that the account deleted", () => {
     expect(after.offers).toEqual([offer(task, REPORT)])
   })
 
+  it("takes the line of a task that was on another event, when both have its text", async () => {
+    const before = { ...VITALE, owner: { personalEvent: id("e", 9) } }
+    const offerWith = async (text: string) => {
+      const { after } = await compareWith(
+        {
+          offers: [offer(eventTask, { ...before, text })],
+          memory: memory({ position: 50 }),
+        },
+        account(56, [
+          marker(event, 55, DENTIST),
+          marker(eventTask, 56, VITALE),
+        ]),
+      )
+      return after.offers
+    }
+    const line = offer(event, DENTIST, {
+      tasks: [item("task", EVENT_TASK, VITALE)],
+    })
+    expect(await offerWith(VITALE.text)).toEqual([line])
+    const other = "Prendre un parapluie"
+    expect(await offerWith(other)).toEqual([
+      offer(eventTask, { ...before, text: other }),
+      line,
+    ])
+  })
+
   it("offers nothing of the account to a phone that joins empty", async () => {
     const { after } = await compareWith(
       {},

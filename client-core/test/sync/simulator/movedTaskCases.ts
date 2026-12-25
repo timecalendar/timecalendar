@@ -1,13 +1,17 @@
 import {
   add,
   all,
+  backUpServer,
+  bringBack,
   type Case,
   define,
   EVENT,
   holds,
+  lines,
   offers,
   offersNothing,
   remove,
+  restoreServer,
   script,
   step,
   sync,
@@ -61,6 +65,26 @@ const bothOffer = (text: string) =>
     offers(1, "personalEvent", 1, "There", text),
     holds("task"),
   )
+/** An open line has the task alone. A restore brings the task back, and the event goes. */
+const deleteAfterRestore = (text: string): readonly Action[] => [
+  backUpServer,
+  write(0, "typed since"),
+  sync(0),
+  remove(1, task),
+  sync(1),
+  sync(0),
+  restoreServer,
+  sync(0),
+  sync(1),
+  write(0, text),
+  sync(0),
+  sync(1),
+  moveThere(0),
+  sync(0),
+  removeEvent(1, THERE),
+  sync(1),
+  sync(0),
+]
 const nobodyOffers = all(offersNothing(0, 1), holds("task"))
 
 export const MOVED_TASKS: readonly Case[] = [
@@ -138,5 +162,20 @@ export const MOVED_TASKS: readonly Case[] = [
     "nobody offers it when the task itself is deleted",
     [moveThere(0), sync(0), remove(1, task), sync(1), sync(0)],
     nobodyOffers,
+  ),
+  devices(
+    "its own line becomes the one of the event, when both have the same text",
+    deleteAfterRestore("typed since"),
+    bothOffer("typed since"),
+  ),
+  devices(
+    "and the task comes back once",
+    [...deleteAfterRestore("typed since"), bringBack(1), sync(1), sync(0)],
+    all(offersNothing(0, 1), holds("task", { text: "typed since" })),
+  ),
+  devices(
+    "its own line stays when its text is another one",
+    deleteAfterRestore("other"),
+    all(lines(0, "typed since", "There"), lines(1, "typed since", "There")),
   ),
 ]

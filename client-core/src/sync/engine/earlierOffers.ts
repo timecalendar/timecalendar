@@ -125,10 +125,18 @@ type NewLine = {
  */
 export function offerOver(
   lines: Lines,
-  { offers, next: newer, joined = [], held = [], now }: NewLine,
+  { offers, next: newer, joined: given = [], held = [], now }: NewLine,
 ): void {
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
+  // Also one from before a restore, when the task was on another event.
+  const isRepeated = (one: OfferedText) =>
+    !one.closed &&
+    !given.some(isOf(one)) &&
+    newer.tasks.some(
+      (task) => isOf(one)(task) && !isOtherText(one, task.fields),
+    )
+  const joined = [...given, ...offers.filter(isRepeated)]
   const present = offers.find(isOf(newer))
   // One that shows all of the newer text, and more: one line says both.
   const fuller = [
