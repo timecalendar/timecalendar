@@ -1922,25 +1922,39 @@ import { getEarlierId } from "../engine/earlierOffers"`,
   },
   {
     name: "besideClosed",
-    what: "a text beside the item that is back has a closed line",
+    what: "the line of a text beside the item that is back is closed at the next sync",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: false,\n      restored: false,",
-        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: true,\n      restored: false,",
+        "    const items = getItems(offer)\n    if (offer.restored) {",
+        `    const items = getItems(offer)
+    const isOld = before.offers.some((one) => keyOf(one) === keyOf(offer))
+    const event = eventRef(getOwnerEvent(offer.fields) ?? "")
+    if (offer.kind === "task" && isOld && !offer.closed && find(event)) {
+      draft.offer({ ...offer, closed: true, restored: false })
+      continue
+    }
+    if (offer.restored) {`,
       ],
     ],
   },
   {
     name: "besideHidden",
-    what: "a text beside the item that is back has a line in no list",
+    what: "the line of a text beside the item that is back leaves every list at the next sync",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: false,\n      restored: false,",
-        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: true,\n      restored: true,",
+        "    const items = getItems(offer)\n    if (offer.restored) {",
+        `    const items = getItems(offer)
+    const isOld = before.offers.some((one) => keyOf(one) === keyOf(offer))
+    const event = eventRef(getOwnerEvent(offer.fields) ?? "")
+    if (offer.kind === "task" && isOld && !offer.closed && find(event)) {
+      draft.offer({ ...offer, closed: true, restored: true })
+      continue
+    }
+    if (offer.restored) {`,
       ],
     ],
   },

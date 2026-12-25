@@ -54,8 +54,21 @@ const nothingRefused = ({ devices }: End) => {
   demand(refused.length === 0, "nothing refused", refused)
 }
 
-/** The restore took the new link too: the account refuses it, and says it once. */
-const oneCreation = ({ devices }: End) => {
+/**
+ * The restore took the new link too: the account refuses it, and says it once. No
+ * request gives two links to one calendar.
+ */
+const oneCreation = ({ devices, requests }: End) => {
+  for (const { request } of requests) {
+    const linked = request.changes
+      .filter(({ link }) => link !== undefined)
+      .map(({ record }) => record)
+    demand(
+      new Set(linked).size === linked.length,
+      "one link for each calendar in a request",
+      linked,
+    )
+  }
   for (const { queue } of devices) {
     const created = queue
       .filter(({ action }) => action === "create")

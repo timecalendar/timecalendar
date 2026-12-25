@@ -440,7 +440,7 @@ const PAGES: readonly Case[] = [
         typeTask(1, "v2"),
         sync(1),
       ],
-      { page: 1 },
+      { page: 1, isSpread: true },
     ),
     { check: offers(1, "personalEvent", 1, "v2") },
   ),
