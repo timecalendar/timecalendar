@@ -1115,8 +1115,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    if (offered) {\n",
-        "    if (!offered) return\n    if (offered) {\n",
+        "    if (joined) {\n",
+        "    if (!joined) return\n    if (joined) {\n",
       ],
     ],
   },
@@ -1549,6 +1549,30 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/offers.ts`,
         "joinTasks([...offered.tasks, ...getItems(offer)])",
         "[...new Map([...offered.tasks, ...getItems(offer)].map((one) => [keyOf(one), one])).values()]",
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskText",
+    what: "a later page has another text of a task that was brought back, and it is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (isMissed) offerNotShown(restored, [{ ...ref, fields }, ...held])",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskClosed",
+    what: "the other text of a task that was brought back closes before anybody reads it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "offerAlone({ ...one, record: getEarlierId(one) }, [])",
+        "offerAlone(one, [])",
       ],
     ],
   },

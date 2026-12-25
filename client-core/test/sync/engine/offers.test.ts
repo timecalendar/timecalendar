@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest"
+import type {
+  Fields,
+  LocalRecord,
+  OfferedText,
+  QueueRow,
+} from "../../../src/sync/contract"
+import {
+  getDerivedId,
+  getRestoredId,
+} from "../../../src/sync/engine/derivedIds"
+import { Draft } from "../../../src/sync/engine/draft"
+import {
+  applyDeletions,
+  getRestoredRefs,
+} from "../../../src/sync/engine/offers"
+
+const EVENT = "event"
+const TASK = { kind: "task", record: "task" }
+const NOW = "2026-10-20T08:00:00.000Z"
+const restoredEvent = getRestoredId({ kind: "personalEvent", record: EVENT })
+const restoredTask = getRestoredId(TASK)
+const earlierId = (text: string) =>
+  getDerivedId("earlier", "task", "task", JSON.stringify([["text", text]]))
+
+const taskOf = (event: string, text: string): Fields => ({
+  owner: { personalEvent: event },
+  text,
+})
+const line = (more: Partial<OfferedText>): OfferedText => ({
+  ...TASK,
+  fields: taskOf(EVENT, "line"),
+  tasks: [],
+  deletedHere: false,
+  offeredAt: NOW,
+  closed: false,
+  ...more,
+})
+
+/**
+ * The student brought the event back. Then a page deletes the first task of it,
+ * and throws away the text `discarded`.
+ */
+function deleteTask(
+  records: readonly LocalRecord[],
+  discarded: string,
+  {
+    queue = [],
+    offers = [],
+  }: { queue?: readonly QueueRow[]; offers?: readonly OfferedText[] } = {},
+) {
+  const event = { kind: "personalEvent", record: restoredEvent, fields: {} }
+  const draft = new Draft({ records: [event, ...records], queue, offers })
+  applyDeletions({
+    draft,
+    deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
+    has: (ref) => draft.record(ref) !== undefined,
+    now: NOW,
+    newId: () => "new",
+  })
+  return {
+    restored: draft.record({ kind: "task", record: restoredTask })?.fields,
+    lines: draft.offers.map(({ record, fields }) => [record, fields.text]),
+  }
+}
+const backWith = (text: string): LocalRecord => ({
+  kind: "task",
+  record: restoredTask,
+  fields: taskOf(restoredEvent, text),
+})
+
+describe("a task deleted after its event was brought back", () => {
+  it("joins the event, and nothing is left to offer", () => {
+    expect(deleteTask([], "last")).toEqual({
+      restored: taskOf(restoredEvent, "last"),
+      lines: [],
+    })
+  })
+
+  it("is not offered when the event shows its text already", () => {
+    expect(deleteTask([backWith("last")], "last").lines).toEqual([])
+  })
+
+  it("has a line of its own for another text, and the first one stays", () => {
+    expect(deleteTask([backWith("first")], "last")).toEqual({
+      restored: taskOf(restoredEvent, "first"),
+      lines: [[earlierId("last"), "last"]],
+    })
+  })
+
+  it("has no second line for a text that a line shows", () => {
+    const offers = [line({ fields: taskOf(EVENT, "last"), closed: true })]
+    const { lines } = deleteTask([backWith("first")], "last", { offers })
+    expect(lines).toEqual([["task", "last"]])
+  })
+
+  it("joins the event, and the text that this device gives back has a line", () => {
+    const repair: QueueRow = {
+      ...TASK,
+      id: "repair",
+      action: "set",
+      fields: ["text"],
+      at: null,
+      seen: 0,
+      replaces: [],
+      accepted: null,
+      refused: [],
+    }
+    const here = { ...TASK, fields: taskOf(EVENT, "only here") }
+    expect(deleteTask([here], "last", { queue: [repair] })).toEqual({
+      restored: taskOf(restoredEvent, "last"),
+      lines: [[earlierId("only here"), "only here"]],
+    })
+  })
+})
+
+it("reads the earlier text of a task that comes back with its event", () => {
+  const event = line({
+    kind: "personalEvent",
+    record: EVENT,
+    fields: { title: "Dentist" },
+    tasks: [{ ...TASK, fields: taskOf(EVENT, "first") }],
+  })
+  const alone = line({ fields: taskOf(EVENT, "last") })
+  expect(getRestoredRefs([event, alone])).toContainEqual({
+    kind: "task",
+    record: getRestoredId({ kind: "task", record: earlierId("first") }),
+  })
+})

@@ -5,8 +5,10 @@ import {
   bringBack,
   type Case,
   clock,
+  color,
   define,
   demand,
+  edit,
   EVENT,
   holds,
   note,
@@ -382,6 +384,68 @@ const REFUSED: readonly Case[] = [
   ),
 ]
 
+/**
+ * The student deleted the event on device 1 and brought it back, with its task.
+ * Then a restore of the server brings the first ones back, and the task gets
+ * another text on device 0. Device 1 deletes the event again.
+ */
+const restoredTwice = (...last: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+      restoreServer,
+      sync(0),
+      sync(1),
+      typeTask(0, "v2"),
+      sync(0),
+      remove(1, 0, 1),
+      // The page of the event reads the one brought back only when it has a row.
+      edit(1, color),
+      ...last,
+    ],
+    { page: 1 },
+  )
+/** The task that was brought back waits to be sent, so the page reads it. */
+const tickTask = edit(1, 1, 1)
+const AGAIN: readonly Case[] = [
+  define(
+    "line: a later page has another text of a task that was brought back already",
+    restoredTwice(tickTask, sync(1)),
+    { check: offers(1, "task", 0, "v2") },
+  ),
+  define(
+    "line: the other text of a task that was brought back comes back beside it",
+    restoredTwice(tickTask, sync(1), bringBack(1), sync(1)),
+    {
+      check: all(offersNothing(1), ({ accounts: [account = []] }) => {
+        const tasks = account.filter(({ kind }) => kind === "task")
+        const owners = new Set(
+          tasks.map(({ fields }) => JSON.stringify(fields.owner)),
+        )
+        const found = tasks.map(({ fields }) => fields.text)
+        demand(
+          found.length === 2 && found.includes("v1") && found.includes("v2"),
+          "both texts in the account",
+          found,
+        )
+        demand(owners.size === 1, "both tasks in one event", [...owners])
+      }),
+    },
+  ),
+]
+
 /** Typed on device 0 once the event is deleted, which device 0 learns after. */
 const closedFor = (hours: number) =>
   script([EVENT], 1, [
@@ -511,6 +575,7 @@ export const LINE_CASES: readonly Case[] = [
   ...MORE_VALUES,
   ...SEEN,
   ...REFUSED,
+  ...AGAIN,
   ...OVER,
   ...CLOCK,
   ...TWICE,

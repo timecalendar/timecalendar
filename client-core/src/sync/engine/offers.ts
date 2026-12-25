@@ -12,7 +12,13 @@ import {
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
-import { getItems, isOtherText, joinTasks, offerOver } from "./earlierOffers"
+import {
+  getEarlierId,
+  getItems,
+  isOtherText,
+  joinTasks,
+  offerOver,
+} from "./earlierOffers"
 import { getOwnerEvent } from "./items"
 import { isOnlyHere, keyOf } from "./rows"
 
@@ -35,10 +41,30 @@ const restoredRef = ({ kind, record }: RecordRef): RecordRef => ({
   record: getRestoredId({ kind, record }),
 })
 
-/** The items that say whether an offer was restored, here or elsewhere. */
+/** The offer of the event of a single task, with this task. Null without one. */
+function joinEventOffer(
+  offers: readonly OfferedText[],
+  offer: OfferedText,
+): OfferedText | null {
+  const event = getOwnerEvent(offer.fields)
+  const offered =
+    event !== null &&
+    offers.find((one) => keyOf(one) === keyOf(eventRef(event)))
+  if (!offered) return null
+  const tasks = joinTasks([...offered.tasks, ...getItems(offer)])
+  return { ...offered, tasks }
+}
+
+/**
+ * The items that say whether an offer was restored, here or elsewhere. A task
+ * that comes back with its event may give another text of it an id of its own.
+ */
 export const getRestoredRefs = (
   offers: readonly OfferedText[],
-): readonly RecordRef[] => offers.flatMap(getItems).map(restoredRef)
+): readonly RecordRef[] =>
+  [...offers, ...offers.flatMap((one) => joinEventOffer(offers, one) ?? [])]
+    .flatMap(getItems)
+    .map(restoredRef)
 
 /**
  * The student deletes an event here. A task of it that is offered has nowhere to
@@ -230,6 +256,25 @@ function offerTask(deletions: Deletions, task: Lost): void {
   const { ref, fields, isMissed, isDeletedHere } = task
   if (!fields) return
   const held = task.held ? [task.held] : []
+  const offerAlone = (item: LocalRecord, earlier: readonly LocalRecord[]) => {
+    const line = { ...item, tasks: [], deletedHere: isDeletedHere }
+    const next = { ...line, offeredAt: now, closed: false }
+    offerOver(draft, { offers: draft.offers, next, held: earlier, now })
+  }
+  // The task is back with another text, so the line of the task would close at
+  // once. The student never read this one: it has a line of its own.
+  const offerNotShown = (
+    restored: RecordRef,
+    texts: readonly LocalRecord[],
+  ) => {
+    const shown = [
+      draft.record(restored),
+      draft.offers.find((offer) => keyOf(offer) === keyOf(ref)),
+    ]
+    for (const one of texts)
+      if (shown.every((other) => isOtherText(one, other?.fields ?? {})))
+        offerAlone({ ...one, record: getEarlierId(one) }, [])
+  }
   const event = getOwnerEvent(fields)
   if (event !== null && !has(eventRef(event))) {
     const present = draft.offers.find(
@@ -246,22 +291,14 @@ function offerTask(deletions: Deletions, task: Lost): void {
     // The student already brought the event back: the task joins it.
     const restoredEvent = restoredRef(eventRef(event))
     if (has(restoredEvent)) {
+      const restored = restoredRef(ref)
       const owner = { personalEvent: restoredEvent.record }
-      if (!has(restoredRef(ref)))
-        restoreItem(deletions, restoredRef(ref), { ...fields, owner })
+      if (!has(restored)) restoreItem(deletions, restored, { ...fields, owner })
+      if (isMissed) offerNotShown(restored, [{ ...ref, fields }, ...held])
       return
     }
   }
-  if (!isMissed) return
-  const next = {
-    ...ref,
-    fields,
-    tasks: [],
-    deletedHere: isDeletedHere,
-    offeredAt: now,
-    closed: false,
-  }
-  offerOver(draft, { offers: draft.offers, next, held, now })
+  if (isMissed) offerAlone({ ...ref, fields }, held)
 }
 
 /** Removes the items deleted in the account, and offers back their texts. */
@@ -350,13 +387,10 @@ export function restoreOffer(
     (record) => record && draft.record(eventRef(record)),
   )
   if (event && !live) {
-    const offered = draft.offers.find(
-      (one) => keyOf(one) === keyOf(eventRef(event)),
-    )
-    if (offered) {
+    const joined = joinEventOffer(draft.offers, offer)
+    if (joined) {
       draft.dropOffer(offer)
-      const tasks = joinTasks([...offered.tasks, ...getItems(offer)])
-      restoreOffer(target, { ...offered, tasks })
+      restoreOffer(target, joined)
       return
     }
   }
