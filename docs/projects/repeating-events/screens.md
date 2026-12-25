@@ -72,6 +72,12 @@ When the day of the open date changes and the others cannot follow, or when the 
 "Jamais" on an event that repeated, under the line, only when a date follows: "Les dates suivantes seront supprimées." / "The following dates will be deleted." When some of
 them were changed or have tasks: "Les dates suivantes seront supprimées, sauf celles que vous avez modifiées ou qui ont des tâches." / "The following dates will be deleted, except the ones you changed or that have tasks."
 
+When the event repeats every month on the 29th, the 30th or the 31st, the sentence of [R3](#r3-custom) stands under "Répéter" too, also when the day has just changed: "Les mois sans 29 sont ignorés." / "Months without a 29th are skipped." Every year on 29 February: "Les années sans 29 février sont ignorées." / "Years without a February 29 are skipped."
+
+When the repetition leaves no date, under the line, and nothing is saved: "Aucune date avec cette répétition. Changez les jours ou la fin." / "No dates with this repeat. Change the days or the end."
+
+On a date that already had its own day, "Répéter" names the day of the others: "Tous les jeudis" for a practice moved once to a Friday.
+
 ## R2. The end
 
 | Choice | French | English |
@@ -119,6 +125,7 @@ For a rule that this version does not know: "Répétition non prise en charge pa
 | Title, change | Modifier « Basket » ? | Change "Basket"? |
 | Title, delete | Supprimer « Basket » ? | Delete "Basket"? |
 | Title, rule changed on the first date | Modifier tous les événements ? | Change all events? |
+| Title, new repetition for the following ones only | Modifier cet événement et les suivants ? | Change this and following events? |
 | Title, "Jamais" | Supprimer les dates suivantes ? | Delete the following dates? |
 | 1 | Cet événement | This event |
 | 2 | Cet événement et les suivants | This and following events |
@@ -131,7 +138,7 @@ For a rule that this version does not know: "Répétition non prise en charge pa
 - Where a choice is picked and then confirmed, the button is "Supprimer" / "Delete" or "Enregistrer" / "Save". For several events with an end, the first one says how many: "Supprimer 10 événements" / "Delete 10 events".
 - On the first date, the second answer is not offered. When the open date is the only one of its series that shows, past dates included, nothing more is asked: it is saved or deleted like any event.
 - When a new rule leaves out dates that were changed or that have tasks: "Les dates que vous avez modifiées ou qui ont des tâches resteront." / "Dates you changed or that have tasks will stay."
-- The last two titles have one button, "Modifier" / "Change" or "Supprimer" / "Delete", and "Annuler".
+- The last three titles have one button, "Modifier" / "Change" or "Supprimer" / "Delete", and "Annuler".
 - The website then says "Événement supprimé" / "Event deleted", "Événements supprimés" / "Events deleted" or "Événements modifiés" / "Events changed", with "Annuler" / "Undo".
 
 ## R6. In the calendar and the lists

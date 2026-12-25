@@ -162,7 +162,7 @@ in the same three. A series is read whatever its first day, and its marks are re
 - The server checks every part of the new fields. It never computes a date.
 - **On the device,** an edit is one transaction with the queue of the sync, so it is never half applied.
 - **Between devices,** the changes of one edit can arrive in several messages. `planSeriesEdit` orders them: what is created, then what changes, then what is deleted.
-  - A cut is one new record. Without it, the other devices show the series as before.
+  - A cut is one new record, or two when another part starts on the same day. Without it, the other devices show the series as before.
   - A changed date is the new event, then the mark. The event is enough.
   - A deleted later series first ends the one before it, so its dates never come back in between.
   - "All" with changed dates can show the old hour on one of them until the next message.
@@ -241,3 +241,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9ec9161d588a` (without this section)
 - Design, amendment (who meets whom at a joining, one open risk): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2c7fef1c114d` (without this section)
+- Design, amendment (a cut can be two records): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `20ee4fb74f68` (without this section)
