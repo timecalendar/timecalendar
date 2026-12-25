@@ -126,3 +126,5 @@ every date, on the phone and on the website. Today they type it again every week
   merge #964, repair the rule of the server apart; mandate: "hey can we go further and auto until the end this project"
 - Design, amendment (who meets whom at a joining, seven cases): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-joining-cases, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `cc2294da85d7`
+- Roadmap, amendment (a second condition before the switch opens, a task moved to an event already deleted): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict
+  the server deletes such a task and offers it back; mandate: "hey can we go further and auto until the end this project"
