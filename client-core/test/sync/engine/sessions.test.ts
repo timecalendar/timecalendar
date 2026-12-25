@@ -431,7 +431,9 @@ describe("a refused calendar that the account has later", () => {
   })
 
   // The app was updated, so it reads the whole account before it sends anything.
-  const afterUpdate = async (calendar: LocalRecord["calendar"]) => {
+  const afterUpdate = async (
+    calendar: NonNullable<LocalRecord["calendar"]> | null,
+  ) => {
     const fields = { name: "Typed here", visible: false }
     const hidden = { ...CALENDAR, fields, calendar }
     const creation = { ...CALENDAR, action: "create", at: null } as const
