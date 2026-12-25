@@ -62,7 +62,7 @@ const READERS: Record<
 }
 
 /** The workspace has it no more: the offer itself holds an event or a task. */
-const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
+export const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
   const { time, location, description } = fields as Partial<
     FieldsByKind["personalEvent"]
   >

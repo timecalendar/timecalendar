@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest"
+import { compare as realCompare } from "../../../src/sync/comparison"
 import type {
   AccountAnswer,
+  AnyRecord,
   Edit,
   ErrorCode,
   Fields,
   JoinStep,
+  LocalRecord,
   NetworkAnswer,
   OfferedText,
   QueueRow,
@@ -39,8 +42,6 @@ import {
   TASK,
 } from "./device"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
-import { compare as realCompare } from "../../../src/sync/comparison"
-import { standInCompare } from "../simulator/compare"
 
 // Answers that come late, two tabs, and what an account does to a device when it
 // is joined or left (the review of T50, points 2 and 3, and script 10).
@@ -52,6 +53,7 @@ const OPEN: AccountAnswer = {
   status: "open",
   account: { id: ACCOUNT, createdAt: "2026-09-01T08:00:00Z" },
 }
+const NONE: AccountAnswer = { person: PERSON, status: "none", account: null }
 const readAccount =
   (...answers: readonly NetworkAnswer<AccountAnswer>[]) =>
   (): Promise<NetworkAnswer<AccountAnswer>> => {
@@ -455,6 +457,31 @@ describe("signing out with a text that a deletion threw away", () => {
     ])
   })
 
+  it("lists both texts of an event that was deleted twice", async () => {
+    const device = await withOffer({ do: "put", ...event({ title: "Again" }) })
+    device.answer(
+      page({
+        records: [
+          {
+            kind: "personalEvent",
+            record: EVENT,
+            version: 42,
+            deleted: true,
+            discarded: { title: "Newer" },
+          },
+        ],
+        position: 42,
+        count: 0,
+      }),
+    )
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, { waiting: [], refused: [], count: 2 })
+    expect(new Set(list.offered.map(({ name }) => name))).toEqual(
+      new Set(["Newer", "Thrown away"]),
+    )
+    expect(list.offered).toHaveLength(2)
+  })
+
   it.each<[string, Edit, object]>([
     [
       "the title of an event",
@@ -746,6 +773,37 @@ describe("leaving an account that a restore of the server erased", () => {
     ])
   })
 
+  it("lists and sends everything when another device started it again", async () => {
+    const again = { id: OTHER_ACCOUNT, createdAt: "2026-10-01T08:00:00Z" }
+    const device = await createDevice(joined({}, [event(), task("Call")]), {
+      network: { readAccount: readAccount(ok({ ...OPEN, account: again })) },
+    })
+    // The server says this of the old id: nobody has it any more.
+    device.answer(failsWith("ACCOUNT_NOT_STARTED"))
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [EVENT_REF, TASK_REF],
+      count: 2,
+    })
+
+    const empty = page({ restores: [], position: 0, count: 0 })
+    device.answer(empty, empty)
+    await device.client.beginJoin(IDENTITY)
+    expect((await device.client.answerJoin("add")).step).toBe("done")
+    const sent: string[] = []
+    device.answer(({ changes }) => {
+      sent.push(...changes.map(({ record }) => record))
+      return ok(
+        page({
+          results: changes.map(({ id }) => ({ id, status: "ok", version: 2 })),
+          records: [live(event(), 1), live(task("Call"), 2)],
+          position: 2,
+        }),
+      )
+    })
+    expect((await device.client.prepareSignOut()).count).toBe(0)
+    expect(sent.toSorted()).toEqual([EVENT, TASK].toSorted())
+  })
+
   it("lists nothing once the account is started again and has everything", async () => {
     const answers = readAccount(
       ok({ ...OPEN, status: "none", account: null }),
@@ -994,6 +1052,55 @@ describe("joining an account", () => {
     expect((await device.read()).queue).toHaveLength(2)
   })
 
+  it("keeps a refusal when the account changes and no sheet comes again", async () => {
+    const emptied = {
+      kind: "subject",
+      record: "emptied",
+      fields: { rawTitle: "Chimie" },
+    }
+    const device = await createDevice(
+      [
+        { do: "put", ...event() },
+        { do: "put", ...emptied },
+      ],
+      { network: { readAccount: readAccount(ok(OPEN)) } },
+    )
+    device.answer(inAccount)
+    await askStep(device.client.beginJoin(IDENTITY))
+    // Another device brought the same event meanwhile.
+    device.answer(
+      page({ restores: [], records: [live(event(), 41)], count: 1 }),
+    )
+    const step = await device.client.answerJoin("doNotAdd")
+    expect(step.step).toBe("done")
+    const { records, queue, setAside } = await device.read()
+    expect(records).toEqual([event()])
+    expect(queue).toEqual([])
+    expect(setAside).not.toBeNull()
+  })
+
+  it("says no difference after a refusal, because nothing was joined", async () => {
+    const device = await createDevice(
+      [
+        { do: "put", ...event({ title: "On the device" }) },
+        { do: "put", ...task("Only here") },
+      ],
+      {
+        compare: realCompare,
+        network: { readAccount: readAccount(ok(OPEN)) },
+      },
+    )
+    const answer = page({ restores: [], records: [live(event(), 3)] })
+    device.answer(answer)
+    await askStep(device.client.beginJoin(IDENTITY))
+    device.answer(answer)
+    expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
+      step: "done",
+      result: { differences: [] },
+    })
+    expect((await device.read()).records).toEqual([event()])
+  })
+
   it("asks when another device started the account again after a restore", async () => {
     const stopped = { reason: "notStarted", since: iso(NOW) } as const
     const again = {
@@ -1125,6 +1232,60 @@ describe("joining an account", () => {
       expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
+    /** The sheet names no copy, and something is saved here before the answer. */
+    const refuseLate = async (saved: LocalRecord, ...inIt: AnyRecord[]) => {
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+        ],
+        {
+          compare: realCompare,
+          network: {
+            readAccount: readAccount(ok(NONE), ok(OPEN)),
+          },
+        },
+      )
+      const sheet = await askStep(device.client.beginJoin(IDENTITY))
+      expect(sheet).toMatchObject({ account: "notStarted", replaces: null })
+      // Another device starts the account, and another tab saves this.
+      await device.save([{ do: "create", ...saved }])
+      const count = inIt.length
+      const answer = { restores: [], records: inIt, position: 3, count }
+      device.answer(page(answer))
+      const step = await device.client.answerJoin("doNotAdd")
+      const after = await device.read()
+      expect(after.setAside).toEqual(setAside)
+      expect(after.queue).toEqual([])
+      expect(await putBackAnyway(device)).toEqual([NOTES])
+      return { step, records: after.records }
+    }
+    const subject = (customName: string | null) => ({
+      kind: "subject",
+      record: "chimie",
+      fields: { rawTitle: "Chimie", title: customName },
+    })
+
+    it("stays when no sheet named it, and [Do not add] still adds nothing", async () => {
+      const { step, records } = await refuseLate(subject(null))
+      expect(step).toMatchObject({ step: "done", result: { differences: [] } })
+      expect(records).toEqual([])
+    })
+
+    it("stays when no sheet named it, and the values that differ are said", async () => {
+      const { step, records } = await refuseLate(
+        subject("mine"),
+        live(subject("theirs"), 3),
+      )
+      expect(step).toMatchObject({
+        step: "done",
+        result: { differences: [{ record: "chimie", field: "title" }] },
+      })
+      expect(JSON.stringify(step)).toMatch(/mine.*theirs/u)
+      expect(records).toEqual([subject("theirs")])
+    })
+
     it("is in the state after the account was deleted, and once that is closed", async () => {
       const { client } = await createLeft({})
       await client.accountDeleted()
@@ -1149,10 +1310,14 @@ describe("joining an account", () => {
       offeredAt: iso(NOW),
       closed: false,
     }
-    const compare = vi.fn(standInCompare)
+    const compare = vi.fn(realCompare)
     const device = await createDevice(
       [
-        ...joined({ ...of, status: "kept" }, [event()], [row({})]),
+        ...joined(
+          { ...of, person: "b".repeat(32), status: "kept" },
+          [event()],
+          [row({})],
+        ),
         { do: "offer", offer },
       ],
       { compare, network: { readAccount: readAccount(ok(OPEN)) } },
@@ -1345,7 +1510,6 @@ describe("whose data an erased account leaves", () => {
   /** A restore erased the account that `PERSON` joined, and the device knows. */
   const erased = async (person: string) => {
     const device = await createDevice(joined({}, [event()]), {
-      compare: realCompare,
       network: {
         readAccount: readAccount(ok({ person, status: "none", account: null })),
         startAccount: () =>
@@ -1393,9 +1557,7 @@ describe("whose data an erased account leaves", () => {
   })
 
   it("keeps the person after a restore, and forgets it with the data", async () => {
-    const { answer, client, read } = await createDevice(joined({}, [event()]), {
-      compare: realCompare,
-    })
+    const { answer, client, read } = await createDevice(joined({}, [event()]))
     answer(restart(EPOCH_B, []))
     answer(
       page({

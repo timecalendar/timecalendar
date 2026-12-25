@@ -11,6 +11,7 @@ export type LinkRefusalReason =
   | "unsupported_scheme"
   | "too_many_redirects"
   | "too_large"
+  | "login_code"
 
 const refusals = meter.createCounter("calendar_link_refused_total", {
   description: "Calendar links the server refused to open, by reason",

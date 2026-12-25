@@ -1,5 +1,9 @@
 import { create } from "zustand"
-import type { SyncOperation, SyncStorage } from "@timecalendar/client-core/sync"
+import type {
+  SignInIdentity,
+  SyncOperation,
+  SyncStorage,
+} from "@timecalendar/client-core/sync"
 import { isAccountOffered } from "@/lib/env"
 import type { SignedIn } from "@/lib/session/signedIn"
 import {
@@ -34,7 +38,9 @@ import {
   forgetBefore,
   type FoundAccount,
   openStore,
+  readBefore,
   readKept,
+  rememberIdentity,
   tellPages,
 } from "./keptAccount"
 import { hasOtherPages, openMemoryPage, wakePages } from "./memoryPages"
@@ -70,6 +76,13 @@ export type Left = {
    * until a sign-out of this page knows.
    */
   isCleaned: boolean | null
+  /**
+   * All of it is gone from this browser. When `isCleaned` is false, only our
+   * server does not know yet: the next page that loads tells it.
+   */
+  isRemovedHere?: boolean
+  /** The calendar of before the account is there, for the next visit. */
+  hasBefore?: boolean
 }
 
 /** What a sign-out removes from this browser, next to what this page holds. */
@@ -78,6 +91,8 @@ export type Rest = {
   unsent: number
   /** Other pages keep edits that nobody can count. True when it is not known. */
   hasOtherTabs: boolean
+  /** The calendar of before the account still holds something. */
+  hasBefore: boolean
   /**
    * The account kept for the student, as it was read: a sign-out ends this one,
    * with these edits, and no other. Null without one, not set when the browser
@@ -91,9 +106,15 @@ export type OpenAccount = {
   readonly id: string
   /** `SignInIdentity.person`. */
   readonly person: string
+  /** Who that is, as this browser knew it when the page opened. */
+  readonly identity: SignInIdentity | null
+  /** Keeps it for a visit without network. Nothing is written in memory. */
+  readonly rememberIdentity: (identity: SignInIdentity) => Promise<void>
   /** For the engine. Finds nothing once this page is empty. */
   readonly storage: SyncStorage
   readonly isOpen: () => boolean
+  /** `AccountStore.watch`. */
+  readonly watch: AccountStore["watch"]
   /** Looks whether this account is still the one of this page. */
   readonly check: () => Promise<void>
   /** Never rejects: what cannot be read counts as other pages. */
@@ -232,6 +253,7 @@ async function empty(
   if (unfinished) return
   if (!isCleaned) unfinished = () => dropSignedIn(over)
   setState({ left: { because, lost, isCleaned } })
+  await readWhatIsNext()
 }
 
 /** Every other page looks whether its account is still the right one. */
@@ -304,6 +326,16 @@ function removalOf(
 const setCleaned = (isCleaned: Left["isCleaned"]) =>
   setState(({ left }) => ({ left: left && { ...left, isCleaned } }))
 
+/** Whether the next visit shows the calendar of before. */
+async function readWhatIsNext() {
+  const { isEmpty, isOpen } = await readBefore().catch(() => ({
+    isEmpty: true,
+    isOpen: false,
+  }))
+  const hasBefore = isOpen && !isEmpty
+  setState(({ left }) => ({ left: left && { ...left, hasBefore } }))
+}
+
 const tidyUp = () =>
   cleanUp().catch((error: unknown) => reportStoreError("clean", error))
 
@@ -348,7 +380,13 @@ async function end(
       tellServer(),
     ])
     const own = await lost
-    setState(({ left }) => ({ left: left && { ...left, lost: own + unasked } }))
+    const [signedOut, removed] = results
+    const isRemovedHere =
+      signedOut.status === "fulfilled" && removed.status === "fulfilled"
+    setState(({ left }) => ({
+      left: left && { ...left, lost: own + unasked, isRemovedHere },
+    }))
+    await readWhatIsNext()
     const failed = results.find((one) => one.status === "rejected")
     if (failed) throw failed.reason
   }
@@ -427,6 +465,10 @@ async function present(
   const isErasedByEngine = (theirs: FoundAccount) =>
     kept !== null && theirs.isJoined
   const readRest = async (): Promise<Rest> => {
+    const hasBefore = await readBefore().then(
+      ({ isEmpty }) => !isEmpty,
+      () => false,
+    )
     try {
       const theirs = await findTheirs(page)
       const isNext = theirs !== null && !isErasedByEngine(theirs)
@@ -435,11 +477,12 @@ async function present(
         unsent: (isNext && theirs.isJoined && theirs.state?.unsent) || 0,
         hasOtherTabs:
           (isNext && !theirs.state) || (await hasOtherPages(person, id)),
+        hasBefore,
         ...(theirs?.state !== null && { theirs }),
       }
     } catch (error) {
       reportStoreError("read the other pages", error)
-      return { unsent: 0, hasOtherTabs: true }
+      return { unsent: 0, hasOtherTabs: true, hasBefore }
     }
   }
 
@@ -453,10 +496,15 @@ async function present(
     account: {
       id,
       person,
+      identity: kept?.identity ?? null,
+      rememberIdentity: async (identity) => {
+        if (kept) await rememberIdentity(kept.database, identity)
+      },
       storage: signingOut(store.storage, () =>
         page.agreed || !isOpen(page) ? page.agreed : momentOf(person),
       ),
       isOpen: () => isOpen(page),
+      watch: store.watch,
       check,
       readRest,
       endRest: async (confirmed) => {

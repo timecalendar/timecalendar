@@ -1,3 +1,4 @@
+import { compare as realCompare } from "../../../src/sync/comparison"
 import type {
   AnyRecord,
   Compare,
@@ -20,7 +21,6 @@ import {
   queueEdit,
 } from "../../../src/sync/engine"
 import { createMemoryStorage } from "../../../src/sync/testing"
-import { standInCompare } from "../simulator/compare"
 
 // One device whose server is written by hand, answer after answer. For the
 // moments that a whole simulated server cannot choose.
@@ -145,7 +145,7 @@ type Serve = (
 export async function createDevice(
   stored: readonly SyncOperation[],
   {
-    compare = standInCompare,
+    compare = realCompare,
     network = {},
     ...options
   }: Partial<Omit<EngineOptions, "network">> & {

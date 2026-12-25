@@ -93,6 +93,18 @@ describe("joining", () => {
     ])
   })
 
+  // An older copy can hold values that the question did not name.
+  it("shows what was not kept after [Do not add] too", async () => {
+    const account = arriving({ step: "ask", sheet: SHEETS.full })
+    await press("Ne pas ajouter")
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Ceux de votre compte ont été gardés\.$/,
+    )
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent("Algèbre linéaire · Nom")
+    expect(account.client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
+  })
+
   it("starts again with an account that has data by now", async () => {
     const account = open({
       state: STATES.notStarted,
@@ -176,10 +188,10 @@ describe("joining", () => {
   )
 
   it.each([
-    ["offline", "La connexion n’a pas abouti."],
-    ["noSpace", "La connexion n’a pas abouti."],
+    ["offline", "Hors ligne. Rien n’a changé. Réessayez une fois en ligne."],
+    ["noSpace", "Le stockage de ce navigateur est plein. Rien n’a changé."],
     ["unavailable", "La connexion est indisponible pour le moment."],
-    ["newAccountsPaused", "La connexion est indisponible pour le moment."],
+    ["newAccountsPaused", "La création de comptes est en pause."],
   ] as const)(
     "says what happened when it fails with %s, and tries again",
     async (reason, text) => {
@@ -189,6 +201,41 @@ describe("joining", () => {
       expect(names(account)).toEqual(["beginJoin", "beginJoin"])
     },
   )
+
+  it("says that the browser is full only when it is", async () => {
+    open(
+      {
+        state: STATES.joining,
+        joinStep: { step: "failed", reason: "noSpace" },
+      },
+      { arrival: "signedIn", isFull: () => false },
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La connexion n’a pas abouti.",
+    )
+  })
+
+  it("lets another account sign in while new ones are paused", async () => {
+    const account = arriving({ step: "failed", reason: "newAccountsPaused" })
+    await press("Essayer une autre connexion")
+    await gonePage("Vous êtes déconnecté.")
+    expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
+  })
+
+  it("ends without a word on a page that was only loaded again", async () => {
+    const account = open(
+      {
+        state: STATES.signedOut,
+        joinStep: {
+          step: "done",
+          result: { contents: SHEETS.full.inAccount, differences: [] },
+        },
+      },
+      { arrival: "back" },
+    )
+    await waitFor(() => expect(names(account)).toEqual(["beginJoin"]))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
 
   it("erases nothing and ends no session when somebody else signed in", async () => {
     const end = vi.fn(() => Promise.resolve())

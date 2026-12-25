@@ -94,7 +94,7 @@ describe("a sign-in", () => {
     )
     expect(loginServer.begin).toHaveBeenCalledWith({
       lang: "en",
-      withApple: false,
+      provider: null,
     })
     // The browser keeps the pending sign-in, and cannot read it.
     expect(cookies.get(PENDING_COOKIE)).toBeTruthy()
@@ -109,6 +109,28 @@ describe("a sign-in", () => {
     for (const { headers } of [begin, end])
       expect(headers.get("cache-control")).toBe("no-store")
   })
+
+  it.each([
+    ["google", null, "google"],
+    ["apple", null, "apple"],
+    // They changed their mind on the page of the login server.
+    ["email", "google", "google"],
+    ["email", null, "email"],
+  ] as const)(
+    "goes to %s and keeps how the student signed in",
+    async (asked, said, kept) => {
+      const { open, sessionId, sessions, loginServer, signedIn } = setUp()
+      loginServer.finish.mockResolvedValueOnce({ ...signedIn(), method: said })
+      await open(`/auth/sign-in?to=/app&method=${asked}`)
+      expect(loginServer.begin).toHaveBeenCalledWith({
+        lang: "fr",
+        provider: asked === "email" ? null : asked,
+      })
+      await open(CALLBACK)
+      const session = await sessions.read(sessionId() ?? "")
+      expect(session?.method).toBe(kept)
+    },
+  )
 
   it("sets a cookie that no script reads and that ends with the browser", async () => {
     const { open } = setUp()
@@ -328,7 +350,7 @@ describe("the second sign-in, with Apple", () => {
     await open(appleLink())
     expect(loginServer.begin).toHaveBeenLastCalledWith({
       lang: "fr",
-      withApple: true,
+      provider: "apple",
     })
     expect((await open(CALLBACK)).location).toBe("/account-deletion")
     expect(sessionId()).toBe(id)

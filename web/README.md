@@ -122,8 +122,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 
 ### With an account
 
-`src/modules/sync/` keeps the data of a signed-in student. No screen opens an
-account yet: without one, a page only looks for `tc_web_account_v1` in
+`src/modules/sync/` keeps the data of a signed-in student. Without an account, a
+page only looks for `tc_web_account_v1` in
 `localStorage` and for a cookie, and loads nothing of this folder's store. With
 the switch off it reads the cookie only where the first one is there: a browser
 that keeps an account never shows it to somebody else, but opens no new one.
@@ -219,13 +219,26 @@ that keeps an account never shows it to somebody else, but opens no new one.
 ### The screens of the account
 
 `src/modules/account/` holds every screen of the optional account, with the texts
-of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
+of `docs/projects/cloud-sync/screens.md`. The switches are off outside local work,
+so students do not see them.
 
 - The switch is `VITE_ACCOUNT_SIGN_IN`: only `on` turns it on. Off, `AccountGate`
-  does nothing, and the code of the screens is not downloaded.
+  does nothing, and the code of the screens is not downloaded. `pnpm worker up`
+  turns it on. Our API has switches of its own (`readAccountOffer`): signing in is
+  offered only when both say so.
 - `data/accountSource.ts` is the one place that connects them: `openAccount()`
-  gives the sync client and the session, or `null`. It gives `null` today, so
-  even with the switch on nothing is shown.
+  gives the sync client and the session, or `null` when signing in is not offered
+  and nobody is signed in. An account that is no longer on this page still has a
+  session, to say why.
+- `data/accountConnection.ts` makes a new client for each account that the page
+  opens, and ends it with the account. `data/syncRunner.ts` decides when it talks
+  to our server: when the page opens, right after the data joined the account, two
+  seconds after the last edit, when the student or the network comes back, and
+  when the time given by a refusal is over.
+- The browser never sees a token. `data/accountServerFns.ts` has the calls, as
+  server functions, and `data/accountNetwork.ts` turns their answers into those of
+  the engine. When the login server is down the session stays: only our own code
+  for an ended session ends it.
 - The calendar mentions the account in a few places only, listed in
   `places.test.tsx`. They take the components from `useAccountScreens()`, which is
   `null` without an account, and never import `screens.ts`.
@@ -293,12 +306,12 @@ random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis. A
 second cookie, `__Host-tc_person`, tells the page who is signed in
 ([With an account](#with-an-account)). Set and clear both together
 (`sessionCookies`, `expiredSessionCookies`), and never log the second one.
-Nothing links to it yet: only `/account-deletion` uses it, and no page or menu
-mentions an account.
+The screens of the account and `/account-deletion` link to it.
 
 - **Start it with a link** to `/auth/sign-in?to=<path>&lang=<fr|en>`, never a
   form: `form-action 'self'` of the content policy stops a form that ends at the
   login server. `to` accepts only a path of this site. `/auth/callback` ends it.
+  `&method=google` or `&method=apple` goes straight to their page.
 - **Two lengths**, both decided by our server: 12 hours after the sign-in, or 30
   days without use with `&stay=1` ("Rester connecté sur cet ordinateur"). A
   sign-in for `/account-deletion` is always the first. `&stay=1` counts only when

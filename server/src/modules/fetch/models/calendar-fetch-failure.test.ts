@@ -3,6 +3,7 @@ import { CustomError } from "modules/shared/errors/custom-error"
 import { LinkRefusedError } from "modules/shared/http/link-refusal"
 import {
   classifyCalendarFailure,
+  dispositionOf,
   NoCalendarEventsError,
   retryAfterDelayMs,
 } from "./calendar-fetch-failure"
@@ -23,6 +24,11 @@ describe("calendar fetch failure classifier", () => {
       "connection_reset",
       { error: Object.assign(new Error(), { code: "ECONNRESET" }) },
     ],
+    [
+      "connection_refused",
+      { error: Object.assign(new Error(), { code: "ECONNREFUSED" }) },
+    ],
+    ["timeout", { error: httpError(408) }],
     ["rate_limited", { error: httpError(429) }],
     ["bad_gateway", { error: httpError(502) }],
     ["service_unavailable", { error: httpError(503) }],
@@ -63,6 +69,16 @@ describe("calendar fetch failure classifier", () => {
     ["unknown", { error: new Error("arbitrary message") }],
   ] as const)("classifies %s from structured input", (expected, input) => {
     expect(classifyCalendarFailure(input)).toBe(expected)
+  })
+
+  it.each([
+    ["a request the school server closed as too slow", httpError(408)],
+    [
+      "a school server that refuses connections",
+      Object.assign(new Error(), { code: "ECONNREFUSED" }),
+    ],
+  ])("tries again after %s", (_case, error) => {
+    expect(dispositionOf(classifyCalendarFailure({ error }))).toBe("transient")
   })
 
   it.each([

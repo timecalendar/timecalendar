@@ -104,8 +104,8 @@ describe("signing out", () => {
   })
 
   it("counts what this browser keeps for the same account, and ends that first", async () => {
-    const kept = { unsent: 2, hasOtherTabs: false }
-    const more = { unsent: 3, hasOtherTabs: false }
+    const kept = { ...NO_REST, unsent: 2 }
+    const more = { ...NO_REST, unsent: 3 }
     const endRest = vi
       .fn<AccountSession["endRest"]>()
       .mockResolvedValueOnce(more)
@@ -175,6 +175,33 @@ describe("signing out", () => {
     await press("Remettre les données d’avant le 12 mars")
     await gonePage("Vous êtes déconnecté.")
     expect(names(account)).toEqual(["prepareSignOut", "putBack", "putBack"])
+  })
+})
+
+describe("the calendar of before", () => {
+  const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+
+  it("offers no copy to put back when nothing of it is left", async () => {
+    open(
+      { state: { ...STATES.upToDate, setAside } },
+      { readRest: () => Promise.resolve({ ...NO_REST, hasBefore: false }) },
+    )
+    const question = within(await askToSignOut())
+    await waitFor(() =>
+      expect(
+        question.getByRole("button", { name: "Se déconnecter" }),
+      ).toBeEnabled(),
+    )
+    expect(question.queryByRole("button", { name: /^Remettre/ })).toBeNull()
+  })
+
+  it("is announced once the student is signed out", async () => {
+    const account = open({ state: STATES.upToDate })
+    await openSheet()
+    account.leave({ because: "signedOut", hasBefore: true })
+    expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(
+      "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+    )
   })
 })
 
@@ -377,6 +404,24 @@ describe("what a sign-out leaves", () => {
   })
 })
 
+describe("a sign-out that our server did not hear", () => {
+  it("says that the data is gone, and lets the student go on", async () => {
+    open(
+      { state: STATES.upToDate },
+      {},
+      { end: { isCleaned: false, isRemovedHere: true } },
+    )
+    await askToSignOut()
+    await press("Se déconnecter")
+    const page = await gonePage("La déconnexion n’est pas terminée")
+    expect(within(page).getByRole("alert")).toHaveTextContent(
+      "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
+    )
+    await press("Terminé")
+    expect(reload).toHaveBeenCalledOnce()
+  })
+})
+
 describe("signing out the other devices", () => {
   it("signs out the other devices, and the focus comes back", async () => {
     const signOutOthers = vi.fn(() => Promise.resolve())
@@ -438,6 +483,29 @@ const askToDelete = async () => {
 }
 
 describe("deleting the account", () => {
+  const stillThere =
+    "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez."
+
+  it("says that nothing was deleted when our server says so", async () => {
+    const account = open(
+      { state: STATES.upToDate },
+      { deleteAccount: () => Promise.resolve("notDeleted") },
+    )
+    const question = within(await askToDelete())
+    await press("Supprimer mon compte")
+    expect(await question.findByRole("alert")).toHaveTextContent(stillThere)
+    expect(names(account)).toEqual([])
+  })
+
+  it("says so too when Apple did not confirm", async () => {
+    open(
+      { state: STATES.upToDate },
+      { identity: IDENTITIES.apple, arrival: "appleFailed" },
+    )
+    const question = within(await dialog("Supprimer votre compte ?"))
+    expect(question.getByRole("alert")).toHaveTextContent(stillThere)
+  })
+
   it("removes the data of this browser once the server has deleted", async () => {
     const account = open({ state: STATES.upToDate })
     const end = vi.spyOn(account.session, "end")

@@ -6,6 +6,7 @@ import { LinkRefusedError } from "modules/shared/http/link-refusal"
 export type CalendarFetchClassification =
   | "timeout"
   | "connection_reset"
+  | "connection_refused"
   | "rate_limited"
   | "bad_gateway"
   | "service_unavailable"
@@ -35,6 +36,7 @@ export type CalendarFetchFinalDisposition =
 const transient = new Set<CalendarFetchClassification>([
   "timeout",
   "connection_reset",
+  "connection_refused",
   "rate_limited",
   "bad_gateway",
   "service_unavailable",
@@ -129,6 +131,8 @@ export const classifyCalendarFailure = ({
     case 401:
     case 403:
       return "authentication"
+    case 408:
+      return "timeout"
     case 429:
       return "rate_limited"
     case 502:
@@ -148,6 +152,7 @@ export const classifyCalendarFailure = ({
       : (error as NodeJS.ErrnoException)?.code
   if (code === "ECONNABORTED" || code === "ETIMEDOUT") return "timeout"
   if (code === "ECONNRESET") return "connection_reset"
+  if (code === "ECONNREFUSED") return "connection_refused"
   if (code && tlsCodes.has(code)) return "tls"
   if (code && dnsCodes.has(code)) return "dns_permanent"
   if (code === "ERR_INVALID_URL") return "invalid_url"

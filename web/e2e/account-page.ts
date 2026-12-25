@@ -12,18 +12,14 @@ import {
   makeEventData,
   makeSynced,
 } from "../src/modules/calendar/testing/workspace"
-import { engine } from "../src/modules/sync/engine"
 import { useAccountSession } from "../src/modules/sync/session/accountSession"
 import { createSender } from "../src/modules/sync/session/sender"
 import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
 import { join } from "../src/modules/sync/testing/memory"
-import { queueEdit } from "../src/modules/sync/testing/queueEdit"
 
-// The store of the site in a page without a screen: no screen signs in yet. The
+// The store of the site in a page without a screen. The
 // tests drive it from `account-storage.spec.ts`, which also is our server.
-
-engine.queueEdit = queueEdit
 
 const nothing = () =>
   Promise.resolve({ status: "none", isOffline: false } as const)

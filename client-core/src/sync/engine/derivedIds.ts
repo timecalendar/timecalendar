@@ -7,6 +7,8 @@ type Origin =
   | readonly [use: "restored", kind: string, record: string]
   /** An edit sent again for the calendar that stays: its old id and that one. */
   | readonly [use: "moved", change: string, into: string]
+  /** A text offered back before a newer one of the same item. */
+  | readonly [use: "earlier", kind: string, record: string, text: string]
 
 const PREFIX = "timecalendar-sync"
 

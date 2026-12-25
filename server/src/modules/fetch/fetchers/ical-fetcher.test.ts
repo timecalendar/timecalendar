@@ -35,6 +35,12 @@ describe("IcalFetcher", () => {
       Object.assign(new Error("reset"), { code: "ECONNRESET" }),
       2,
     ],
+    [
+      "connection_refused",
+      Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
+      2,
+    ],
+    ["timeout", responseError(408), 2],
     ["rate_limited", responseError(429), 2],
     ["bad_gateway", responseError(502), 2],
     ["service_unavailable", responseError(503), 2],
