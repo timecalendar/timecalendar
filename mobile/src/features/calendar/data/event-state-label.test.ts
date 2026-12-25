@@ -3,7 +3,7 @@ import i18n from "@/i18n"
 import { eventStateLabel } from "./event-state-label"
 
 const t = i18n.getFixedT("fr")
-const progress = { completed: 1, total: 3 }
+const progress = { completed: 1, total: 3, isComplete: false }
 
 describe("what a tile says after its title", () => {
   it("says that the event repeats, its tasks, both or nothing", () => {

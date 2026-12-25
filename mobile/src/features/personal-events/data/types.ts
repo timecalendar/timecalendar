@@ -12,7 +12,7 @@ import type { EventSeries, PersonalEventRow as Row } from "./dates"
 // without any SQLite mock.
 
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
-type PersonalEventRow = Omit<Row, "exam" | "fieldStates">
+type PersonalEventRow = Omit<Row, "exam" | "fieldStates" | "repeat" | "partOf">
 
 /** With a day, its hours are those of this date and not of the whole series. */
 export interface PersonalEvent extends EventDate {
