@@ -591,14 +591,24 @@ const withoutUndefined = (row: Row): Row =>
 type CreateEdit = Extract<StudentEdit, { do: "create" }>
 type Save = CreateEdit | Extract<StudentEdit, { do: "change" }>
 
-/** The present id of an item: this call can have brought it back under another. */
+/**
+ * The present id of an item: this call can have brought it back under another, and more
+ * than once.
+ */
 function presentId(
   { restored }: Context,
   kind: RecordKind,
   record: string,
 ): string {
-  const id = idOf(kind, record)
-  return restored.get(`${kind} ${id}`) ?? id
+  let id = idOf(kind, record)
+  const seen = new Set([id])
+  for (;;) {
+    const next = restored.get(`${kind} ${id}`)
+    // An item can come back under the id that it had.
+    if (next === undefined || seen.has(next)) return id
+    seen.add(next)
+    id = next
+  }
 }
 
 /** The deleted item holds a text that the one here does not show. */

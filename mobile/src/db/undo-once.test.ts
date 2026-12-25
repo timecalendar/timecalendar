@@ -344,6 +344,48 @@ describe("played a second time", () => {
     }
   })
 
+  it.each([
+    {
+      order: "the first undo, then the second",
+      isSwapped: false,
+      isPlayed: false,
+    },
+    {
+      order: "the second undo, then the first",
+      isSwapped: true,
+      isPlayed: false,
+    },
+    { order: "both already played", isSwapped: false, isPlayed: true },
+  ])(
+    "gives a task the event that came back twice: $order",
+    async ({ isSwapped, isPlayed }) => {
+      const phone = await openFilledPhone()
+      await phone.signIn()
+      const ofTask = phone.edit({ do: "delete", ...task }).undo
+      const first = phone.edit(DELETION).undo
+      const { record } = phone.edit(...first).records[0]!
+      const second = phone.edit({ do: "delete", ...ref, record }).undo
+      if (isPlayed) phone.edit(...second)
+      const ofEvent = isSwapped ? [...second, ...first] : [...first, ...second]
+      phone.edit(...ofEvent, ...ofTask)
+      await phone.client.syncNow()
+      for (const records of [
+        phone.readAccount(),
+        (await readPhone()).records,
+      ]) {
+        expect(find(phone, records)).toEqual(NEW)
+        const event = records.find((one) => find(phone, [one])[0] === NEW[0])!
+        expect(event.record).not.toBe(record)
+        expect(
+          records.find(({ kind }) => kind === "task")?.fields,
+        ).toMatchObject({
+          owner: { personalEvent: event.record },
+          text: "Card",
+        })
+      }
+    },
+  )
+
   it("writes when the first one did not find the item", async () => {
     const phone = await openFilledPhone()
     await phone.signIn()
