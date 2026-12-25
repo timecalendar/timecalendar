@@ -233,6 +233,16 @@ describe("correctLink", () => {
     expect(correct(pasted).replace(/\s/g, "")).toBe(pasted.replace(/\s/g, ""))
   })
 
+  it.each([
+    "lien:ade.example.fr/g1.ics ou ade.example.fr/g2.ics",
+    "lien:ade.example.fr/g1.ics ou https://ade.example.fr/g2.ics",
+    'voici "ade.example.fr/g1.ics" ou ade.example.fr/g2.ics',
+    "ade.example.fr:8443/g1.ics ou edt.example.fr/g2.ics",
+    "https:/ade.example.fr/g1.ics ou ade.example.fr/g2.ics",
+  ])("never chooses the second of two calendars: %s", (pasted) => {
+    expect(correct(pasted)).toMatch(/g1.*g2/)
+  })
+
   it("answers fast on a long hostile text", () => {
     const start = Date.now()
     for (const text of [

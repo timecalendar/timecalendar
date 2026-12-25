@@ -108,6 +108,9 @@ const WORDS_AFTER =
  */
 const SENTENCE_BEFORE = /^(?![^]*\/\/)(?:[^]*\s)?[^\s./]*[^\s./\d-][\s([<]+$/
 
+/** An address that `linksOf` does not see: glued to a word, or with a port. */
+const HIDDEN_ADDRESS = /\.[a-z\d]+(?::\d+)?\/\S/i
+
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (pasted) => {
   if (/^begin:vcal/i.test(pasted)) return pasted
@@ -120,6 +123,8 @@ const takeOutOfText: Rule = (pasted) => {
     .replace(WORDS_AFTER, "$1")
   const all = linksOf(text)
   if (!all.length) return text
+  const before = text.slice(0, text.indexOf(all[0]))
+  if (HIDDEN_ADDRESS.test(before)) return pasted
   const links = all.filter((link) => !isHomePage(link))
   const kept = links.length ? links : all
   const clean = kept.map((link) => link.replace(/\s/g, ""))
@@ -130,8 +135,7 @@ const takeOutOfText: Rule = (pasted) => {
     (isCutLink(link) && full.startsWith(link))
   if (!clean.every(isCopy)) return pasted
   const at = text.search(START)
-  const isInText =
-    at < 0 ? SENTENCE_BEFORE.test(text.slice(0, text.indexOf(all[0]))) : at > 0
+  const isInText = at < 0 ? SENTENCE_BEFORE.test(before) : at > 0
   return all.length > 1 || isInText ? kept[clean.indexOf(full)] : text
 }
 
