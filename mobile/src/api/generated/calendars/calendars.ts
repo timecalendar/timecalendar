@@ -29,6 +29,7 @@ import type {
   CreateCalendarDto,
   CreateCalendarRepDto,
   DeleteCalendarDto,
+  ImportFailureRep,
   SyncCalendarsDto,
   SyncCalendarsV1Response,
   UpdateCalendarDto,
@@ -426,7 +427,7 @@ export const calendarSyncControllerCreateCalendar = async (
 }
 
 export const getCalendarSyncControllerCreateCalendarMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ImportFailureRep>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -468,13 +469,13 @@ export type CalendarSyncControllerCreateCalendarMutationResult = NonNullable<
 >
 export type CalendarSyncControllerCreateCalendarMutationBody = CreateCalendarDto
 export type CalendarSyncControllerCreateCalendarMutationError =
-  ErrorType<unknown>
+  ErrorType<ImportFailureRep>
 
 /**
  * @summary Create a calendar
  */
 export const useCalendarSyncControllerCreateCalendar = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ImportFailureRep>,
   TContext = unknown,
 >(
   options?: {
