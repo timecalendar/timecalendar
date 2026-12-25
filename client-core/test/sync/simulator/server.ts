@@ -275,14 +275,22 @@ class Exchange {
     return Math.min(this.#now, this.#now - age)
   }
 
+  /** The fields that a write takes. */
+  #win(change: AnyChange, record: Live, fields: Fields): Fields {
+    const typed = this.#typedAt(change)
+    return Object.fromEntries(
+      Object.entries(fields).filter(
+        ([name]) => !this.#isOlder(change, record, name, typed),
+      ),
+    )
+  }
+
   /** Writes the fields that win, and says which ones do not. */
   #write(change: AnyChange, record: Live, fields: Fields) {
     const typed = this.#typedAt(change)
     const names = Object.keys(fields)
-    const older = names.filter((name) =>
-      this.#isOlder(change, record, name, typed),
-    )
-    const winning = names.filter((name) => !older.includes(name))
+    const winning = Object.keys(this.#win(change, record, fields))
+    const older = names.filter((name) => !winning.includes(name))
     if (winning.length === 0 && names.length > 0) return { older, wrote: null }
     const version = ++this.#account.version
     const written = winning.map((name) => {
@@ -304,6 +312,12 @@ class Exchange {
         versions: Object.fromEntries(winning.map((name) => [name, version])),
       },
     }
+  }
+
+  #markGone({ kind, record }: Live, discarded: Fields): number {
+    const version = ++this.#account.version
+    this.#store({ kind, record, version, deletedAt: this.#now, discarded })
+    return version
   }
 
   #remove(change: AnyChange, kind: KindName, record: string): number {
@@ -520,6 +534,19 @@ class Exchange {
         outcome: {
           status: "gone",
           version: this.#remove(change, kind, record),
+        },
+      }
+
+    // The deletion of the event had not seen this task: all of it is offered back.
+    const winning = this.#win(change, target, valid)
+    if (present && event && !isLive(event) && "owner" in winning)
+      return {
+        outcome: {
+          status: "gone",
+          version: this.#markGone(present, {
+            ...valuesOf(present),
+            ...winning,
+          }),
         },
       }
 

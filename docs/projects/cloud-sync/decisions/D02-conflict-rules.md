@@ -72,6 +72,7 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | --- | --- |
 | A device sends a change to an item already deleted | That device, which holds the text |
 | A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text, for 30 days |
+| A device moves a task to an event already deleted in the account | Every device that held the task. The deletion carries the whole task, with this move, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
 a phone and on its copy, and one of the two changes it. The account takes the creation, which carries the new text, but
@@ -104,6 +105,7 @@ all. A task deleted for itself is offered alone.
 
 - **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
 - **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
+  A task moved to it is deleted too, whether the move or the deletion comes first.
 - **Undo is a new change, except for a deletion that was never recorded for the account.** It restores only what the
   action changed, with the time of the undo.
   - Undoing a recorded deletion creates a new item. In the same account, it also receives what the device keeps for the
@@ -341,3 +343,6 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
 - D02, amendment (an event to which a task was moved since counts as a text not seen): approved by advisor (Claude Opus 5.6
   xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied;
   mandate: "hey can we go further and auto until the end this project"; evidence #964 at `018d09e0b`, `main` at `72bff579f`
+- D02, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
+  Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`

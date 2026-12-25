@@ -260,6 +260,8 @@ export class ChangeApplier {
   private toolsFor(change: SyncChange, rules: KindRules): EditTools {
     return {
       write: (item, fields) => this.write(change, rules, item, fields),
+      win: (item, fields) =>
+        valuesOf(this.decide(change, rules, item, fields).winning),
       fill: (into, own, fields) => this.fill(change, rules, into, own, fields),
     }
   }

@@ -351,7 +351,9 @@ refused change is not remembered: sent again, it is decided again.
   their order, a move stays behind the creation of its task when that waits, and a move to an event whose deletion waits stays
   where it is. This last case needs a second tab or an old undo: when the account still has the task on another event deleted
   in the same request, the task is lost with it.
-- A task created on a deleted event is `gone`, and receives a marker.
+- A task created on a deleted event is `gone`, and receives a marker. A task moved to a deleted event is `gone` too, when
+  the `owner` of the change wins. Its marker carries `discarded`: the whole task, with the fields of the change that win.
+  When `owner` loses, the change is an edit like any other.
 - The creation of a calendar answered `merged`, the first time or repeated, is finished. It is never sent again. A field
   refused with it moves to the calendar that stays only if that one has no value for it.
 - An edit of a merged calendar is `merged` and applies nothing. The device sends it again for `into`, with the same `at` and
@@ -775,3 +777,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (what a calm machine is, what the runs on 2 cores say, and what the load does not cover): approved by
   advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise`
   for the texts, with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
+- Design, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
+  Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
