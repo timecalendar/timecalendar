@@ -190,6 +190,32 @@ Some students scan the code that opens their account (Hyperplanning, Moodle, a o
 The server refuses these codes and never keeps them. The message then says "login code, not kept" in place of the site:
 tell the person to look for the link of the calendar, and never ask for the code.
 
+## Calendars that stopped
+
+A calendar is refreshed only when a student opens the app, so an old date alone means nothing. Each refresh writes one
+row in `calendar_refresh`: the last success, or when the series of failures began and on how many days a refresh failed.
+`POST /v1/calendars/sync` then adds an optional `problem` to a calendar:
+
+| `state` | When | What helps |
+| --- | --- | --- |
+| `link_dead` | It failed for 5 days, on 3 different days, with an answer of the school, and 3 other links of the same host worked in the last 5 days | A new link |
+| `school_silent` | It failed for 5 days, on 3 different days, and no other link of the same host worked in the last 5 days | Waiting. A new link too after 30 days (`needsNewLink`) |
+
+Between the two there is no `problem`: only the date of the last refresh is known. The numbers and the reasons are in
+`src/modules/calendar/helpers/refresh-problem.ts`. `isEmpty` says that the link still opens without any class, which can
+also be the end of the classes.
+
+`calendar_sync_total` has a `host` label for the busiest sites (`WATCHED_UPSTREAM_HOSTS`), `other` for the rest. This
+finds a site that worked and stopped for 12 hours, often because the school cancelled its links:
+
+```promql
+sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="error"}[12h]))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) > 0.8
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="success"}[7d] offset 12h))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[7d] offset 12h)) >= 0.6
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
+```
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
@@ -210,8 +236,9 @@ one with a command, when the person asks for it in writing.
 
 3. Paste the whole id or token when the command asks for it, one calendar at a time. Do not put it on the command line,
    where the shell would keep it.
-4. Read the day the calendar was last opened. A recent day means that a device still uses it, perhaps not this
-   person's: ask them before you go on.
+4. The command refuses a calendar that an account still holds. For the others, read the day the calendar was last
+   opened: it is the only sign of another device. When it is later than the person's own last use, ask them before you
+   go on.
 5. Type `delete` to confirm. Any other answer deletes nothing.
 
 The classes, the subject colours, the change log and the notification links of the calendar go with it, and nothing can
@@ -219,6 +246,28 @@ bring them back. A device that still holds the calendar no longer receives its c
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
+
+### A calendar of an account
+
+The list of an account's calendars goes with the account, so the request must come first.
+
+1. Get the confirmation from the account's address, as for a deletion ("Who is asking" in the runbook of support). A
+   support code finds an account and proves nothing.
+2. Tell the person that every phone or tablet that keeps these calendars will receive no more changes, and that they can
+   add the link again.
+3. Run `copy-data` for the account and open the file as the runbook says. Note the ids with
+   `jq -r '.calendars[].calendarId' copy.json`. Read the names only when the person wants some of the calendars deleted.
+   Then delete the file.
+4. Tell the person to delete the account now, or do it with `delete`. To keep the account, they remove the calendar in
+   the app instead.
+5. Run `calendar:delete` once for each id, then delete your note. When it refuses, the copy stays: tell the person that
+   somebody still uses it, and nothing more.
+
+When the account is already gone, ask the person to write from the contact form of an app that still has the calendar.
+Without one, our copy goes a year after its last use.
+
+Never search by link, name, school, address or date. A whole class adds the same link, and each student has a calendar
+of their own.
 
 ## After restoring the database
 

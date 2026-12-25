@@ -336,7 +336,7 @@ async function putCopyBack(kept: KeptAccount) {
   )
 }
 
-const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
+export const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
   Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
 
 /**

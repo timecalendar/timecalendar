@@ -44,7 +44,7 @@ request is built, so ten edits of a note send one change, and what is sent is wh
   the title never touches the row of the description.
 - **A second edit of the same field** before the first is accepted replaces that row, and lists its id and the ids it
   had itself replaced. The
-  server then recognises the older edit if a copy of the phone sends it later.
+  server then recognises the older edit if a copy of the phone sends it within 180 days.
 - **A new item** is one row that names all its fields. An edit made before it is accepted adds its own row, and the
   row of the new item stays.
 - **An accepted row stays** until the device has downloaded past it. If the server is restored in between, it is
@@ -75,7 +75,9 @@ that changes server never sends it elsewhere.
 **Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched.
 Changes that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose
 it, so no older code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes
-away with it, and comes back with it when the deletion is undone in the same account.
+away with it, and comes back with it when the deletion is undone in the same account. Before a write on an item, the
+phone first gives their place to the kept values that this version accepts, in the same transaction. If that fails, the
+write fails too. Code that reads in order to know what to write does the same before it reads.
 
 **On the website** the same queue lives in IndexedDB on a trusted computer, in memory otherwise
 ([D08](D08-web-session-and-storage.md)). The code that decides is the same package, `client-core`.

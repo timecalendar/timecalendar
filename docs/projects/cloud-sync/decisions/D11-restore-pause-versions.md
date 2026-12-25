@@ -43,9 +43,9 @@ and each device keeps the last one it received. When it meets another epoch, the
    set to the common point, so the server refuses them on any field written since;
 4. takes the server's value for everything else. A device that had not gone past the common point does only this.
 
-Changes still waiting on the device keep their id and their time. When their `seen` is above the common point, it
-becomes the common point, because
-versions above it no longer mean the same thing.
+Changes still waiting on the device keep their id and their time, so they win over a value given back, even one typed
+later (D02, loss 3). When their `seen` is above the common point, it becomes the common point, because versions above
+it no longer mean the same thing.
 
 A device learns about a restore at its next request, even when it has nothing to send. A student sees nothing. If a
 device presents a counter higher than the server's, with the same epoch, the server
@@ -71,7 +71,9 @@ changes the state of a device. Retries wait longer each time, with a random part
 **Versions.** Each request names the app, its version, platform and channel. Two rules:
 
 - **Formats only grow.** New optional fields, new kinds. A device keeps and ignores what it does not
-  know, and leaves waiting edits of an unknown kind alone.
+  know, and leaves waiting edits of an unknown kind alone. A field that exists never changes: not its type, its parts,
+  its words, whether it can be emptied, or whether a creation needs it. `client-core/test/sync/format.test.ts` holds
+  the names, the types and the required fields of each format.
 - **Too old means no sync, never no app.** The server can require a minimum version for sync. The app
   then says "update to resume".
 
@@ -128,8 +130,9 @@ a new phone restored from a backup starts with that bundle too, on the newer dat
 - Two restores in the wrong order can lose a later value: D02, loss 3.
 - 4.0.0 waits until every kind of data goes through the queue.
 - The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
-  restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
-  device can replace a value written since the restore.
+  restore procedure, which checks it on a test account before the server opens. When it was forgotten, the server does
+  not know the counter of the backup, so a device can replace a value written since the restore. Once the counter has
+  caught up, what was typed between the backup and the restore can be lost too: [D02](D02-conflict-rules.md), loss 14.
 
 ## Approval
 
@@ -159,6 +162,12 @@ a new phone restored from a backup starts with that bundle too, on the newer dat
 - D11, amendment (values equal to the backup are not sent again): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-restore-same-value-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824 at `41072f4e`
+- D11, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
 - D11, amendment (no older code on newer data): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-older-version-r1, round 1), 2026-12-25, verdict A held by the runtime version;
   mandate: "auto until the end"; evidence main at `065eaddc3`
+- D11, amendment (a forgotten command can also lose what was typed before the restore): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`

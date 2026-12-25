@@ -30,7 +30,8 @@ import { clearSelection } from "@/features/school-selection"
 // empty) and Continue stays pinned above the keyboard.
 export default function InstitutionNameScreen() {
   const { t } = useTranslation()
-  const { setUnlistedInstitution } = useImportDraft()
+  const { missingSubscriptionId, setCalendarName, setUnlistedInstitution } =
+    useImportDraft()
   const [name, setName] = useState("")
   const [errorKey, setErrorKey] = useState<string | null>(null)
 
@@ -47,6 +48,12 @@ export default function InstitutionNameScreen() {
     setErrorKey(null)
     setUnlistedInstitution(normalized)
     clearSelection()
+    if (missingSubscriptionId) {
+      // The new link takes the place of a calendar, which keeps its name.
+      setCalendarName("")
+      router.push("/onboarding/export-guide/providers")
+      return
+    }
     router.push("/onboarding/programme")
   }
 

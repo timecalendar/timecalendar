@@ -59,6 +59,7 @@
     "menu": {
       "rename": "Renommer",
       "color": "Couleur",
+      "id": "Identifiant du calendrier",
       "remove": "Supprimer"
     },
     "removeSheet": {
@@ -79,6 +80,16 @@
     "colorSheet": {
       "title": "Couleur de « {name} »",
       "done": "Terminé"
+    },
+    "idSheet": {
+      "title": "Identifiant de « {name} »",
+      "body": "TimeCalendar garde une copie de cet emploi du temps sur ses serveurs. Pour demander sa suppression, écrivez-nous à {email} avec cet identifiant.",
+      "copy": "Copier l’identifiant",
+      "copied": "Identifiant copié",
+      "copyFailed": "La copie n’a pas fonctionné. Sélectionnez l’identifiant pour le copier.",
+      "email": "Nous écrire",
+      "mailSubject": "Supprimer la copie de mon emploi du temps",
+      "mailBody": "Identifiant du calendrier : {id}"
     }
   },
   "missingCalendar": {
@@ -144,7 +155,6 @@
     "tooltip": "Rechercher un cours ({shortcut})",
     "placeholder": "Cours, salle, enseignant…",
     "close": "Fermer la recherche",
-    "closeKeyPhone": "Fermer",
     "closeKey": "Échap",
     "results": "Résultats",
     "resultsLabel": "Résultats de recherche",
@@ -356,6 +366,7 @@
   },
   "viewport": {
     "loading": "Chargement du calendrier",
+    "timed": "Horaires",
     "emptyDay": "Aucun cours ce jour-là",
     "emptyWeek": "Aucun cours cette semaine"
   },
@@ -444,7 +455,7 @@
     "tomorrow": "Dem.",
     "inDays": "J-{days}",
     "notAnExam": "Ce n’est pas un examen",
-    "removeLabel": "Retirer {title} des examens",
+    "removeLabel": "Retirer {title}, {date}, des examens",
     "removed": "Retiré des examens",
     "undo": "Annuler",
     "restoredOccurrence": "Examen rétabli pour cette séance",
@@ -452,6 +463,7 @@
     "restore": "Rétablir",
     "restoreLabel": "Rétablir {title} dans les examens",
     "gone": "Absents de votre emploi du temps",
+    "goneHint": "Le cours n’est plus dans votre calendrier. L’examen a peut-être été déplacé ou annulé : vérifiez auprès de votre établissement.",
     "scope": {
       "label": "Portée du retrait d’examen",
       "title": "Retirer des examens ?",

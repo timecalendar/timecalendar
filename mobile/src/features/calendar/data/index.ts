@@ -78,6 +78,7 @@ export {
 export { type MarkUndo, useExamOverrides } from "@/features/class-marks/data"
 export {
   type AppLocale,
+  capitalized,
   formatClockTime,
   formatCompactMonthYear,
   formatDayHeaderParts,

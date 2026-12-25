@@ -37,7 +37,16 @@ import {
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
-import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
+import {
+  findUnknown,
+  hasUnknown,
+  isKnown,
+  isUnknown,
+  keepUnknown,
+  REQUIRED,
+  splitFields,
+  takeFromUnknown,
+} from "./sync-unknown"
 import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
@@ -132,7 +141,7 @@ export type StudentEdit =
   | { [K in ItemKind]: Create<K> | Delete<K> }[ItemKind]
   | { [K in RecordKind]: Change<K> }[RecordKind]
 
-/** A write nobody made by hand, in the same shapes, and two of its own. */
+/** A write nobody made by hand, in the same shapes, and some of its own. */
 export type DeviceWrite =
   | StudentEdit
   | {
@@ -145,6 +154,8 @@ export type DeviceWrite =
       unavailableSince?: string | null
       subscriptionId?: string
     }
+  /** Gives what waits in every copy its place (sync-unknown.ts). */
+  | { do: "placeLearned" }
   /** Every task has its position now: `order` follows in every list. */
   | { do: "numberTasks" }
   /** Empties every table that belongs to one server. */
@@ -267,9 +278,13 @@ interface Context {
 const MARKS: ReadonlySet<string> = new Set(["exam", "hidden"])
 const NATURAL_KINDS: ReadonlySet<RecordKind> = new Set(["subject", "classMark"])
 
+/** An edit can name an item with blanks. Those of a task are a part of its id. */
+const cleanId = (kind: RecordKind, record: string): string =>
+  kind === "task" ? record : record.trim()
+
 const idOf = (kind: RecordKind, record: string): string => {
   // A title key can be "": a class without a name.
-  const id = kind === "task" ? record : record.trim()
+  const id = cleanId(kind, record)
   if (id === "" && kind !== "subject")
     throw new TypeError(`Empty id for a ${kind}`)
   return id
@@ -298,20 +313,25 @@ const isId = (column: PaddedColumn, isPadded: boolean) =>
     ? eq(trimmedId(column), sql.placeholder("id"))
     : eq(column, sql.placeholder("id"))
 
+/**
+ * The rule of every search by id in this file. Blanks do not count in this column, and
+ * the ids of the other kinds are exact.
+ */
+const paddedColumnOf = (kind: RecordKind) =>
+  kind === "personalEvent" ? personalEvents.uid : null
+
 function findRows(queries: Queries, kind: RecordKind, id: string): Row[] {
   const { tx, statements } = queries
   const { table, id: column } = KIND_TABLES[kind]
-  const isPadded =
-    kind === "personalEvent" && paddedIds(queries, personalEvents.uid).has(id)
+  const padded = paddedColumnOf(kind)
+  const isPadded = padded !== null && paddedIds(queries, padded).has(id)
   const rows: Row[] = statements
     .reuse(`find ${isPadded ? "padded " : ""}${kind}`, () =>
       tx
         .select()
         .from(table)
         .where(
-          kind === "personalEvent"
-            ? isId(personalEvents.uid, isPadded)
-            : eq(column, sql.placeholder("id")),
+          padded ? isId(padded, isPadded) : eq(column, sql.placeholder("id")),
         )
         .prepare(),
     )
@@ -481,6 +501,19 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
     ...edit.details,
   })
 }
+
+/**
+ * An older version kept the shared name of a calendar in `name` alone. It stays beside
+ * the first other name: an import of the link sends it, and never the student's own.
+ * Without a token the calendar came from an account, and its name is the student's.
+ */
+const keptSharedName = (kind: RecordKind, row: Row, patch: Row): Row =>
+  kind === "calendar" &&
+  "name" in patch &&
+  row.serverName === null &&
+  row.token !== ""
+    ? { serverName: row.name }
+    : {}
 
 /**
  * The server can replace a calendar behind the same subscription. Its classes
@@ -671,7 +704,9 @@ function save(context: Context, edit: Save): Outcome {
       announce(context, { ...reduce(edit.do, id, before), unknown }, [])
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
-    if (unknown) keepUnknown(tx, { kind, record: id }, unknown, false)
+    // Before the copy of an undo: what a column refused stays in it.
+    takeFromUnknown(context, { kind, record: id }, Object.keys(before))
+    if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
     if (kind === "personalEvent") rekeyTasks(context, id)
     return {
       record: id,
@@ -719,6 +754,7 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
+    ...keptSharedName(kind, row, patch),
     ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }
@@ -730,6 +766,7 @@ function save(context: Context, edit: Save): Outcome {
         ? ([userCalendars.id, row.id] as const)
         : ([idColumn, row[idName]] as const)),
     )
+  takeFromUnknown(context, { kind, record }, Object.keys(before))
   return {
     record,
     outcome: changed || isAgain ? "saved" : "unchanged",
@@ -941,7 +978,111 @@ function numberTasks({ tx, statements, lists, hasPositions }: Context): void {
   }
 }
 
+/** What waits for one item, and this version accepts. */
+interface Waiting extends RecordRef {
+  kind: RecordKind
+  fields: Fields
+  canCreate: boolean
+}
+
+function acceptedOf(copy: typeof syncUnknown.$inferSelect): Waiting[] {
+  const { kind, record } = copy
+  if (!isKnown(kind)) return []
+  const { known } = splitFields(kind, readJsonObject(copy.fields) ?? {})
+  if (Object.keys(known).length === 0) return []
+  // The link of a calendar never was in the copy. It comes with a download.
+  const canCreate =
+    kind !== "calendar" && REQUIRED[kind].every((name) => known[name] != null)
+  return [{ kind, record, fields: known, canCreate }]
+}
+
+/**
+ * Those of a kind, or all. Most copies stay for as long as the version does: what they
+ * cost has to be the same for one and for hundreds.
+ */
+function findWaiting(
+  { tx }: Context,
+  only?: "calendar" | "task",
+): readonly Waiting[] {
+  const waiting = tx
+    .select()
+    .from(syncUnknown)
+    .where(only && eq(syncUnknown.kind, only))
+    .all()
+    .flatMap(acceptedOf)
+  // Of an item that never came whole, a part can wait for good.
+  const parts = waiting.filter(({ canCreate }) => !canCreate)
+  const here = new Set(
+    [...new Set(parts.map(({ kind }) => kind))].flatMap((kind) => {
+      const { table, id: column } = KIND_TABLES[kind]
+      const padded = paddedColumnOf(kind)
+      const id = padded ? trimmedId(padded) : sql<string>`${column}`
+      const ids = JSON.stringify(
+        parts.flatMap((part) =>
+          part.kind === kind ? [cleanId(kind, part.record)] : [],
+        ),
+      )
+      return tx
+        .select({ id })
+        .from(table)
+        .where(sql`${id} in (select value from json_each(${ids}))`)
+        .all()
+        .map((row) => `${kind} ${row.id}`)
+    }),
+  )
+  return waiting.filter(
+    ({ kind, record, canCreate }) =>
+      canCreate || here.has(`${kind} ${cleanId(kind, record)}`),
+  )
+}
+
+/** What waits for the items that a write reads, changes or takes away. */
+function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
+  if (change.do === "numberTasks" || change.do === "empty") return []
+  if (change.do === "placeLearned") return findWaiting(context)
+  // Found by the id of the server too: with so few calendars, all of them.
+  if (change.do === "describeCalendar" || change.kind === "calendar")
+    return findWaiting(context, "calendar")
+  const { kind } = change
+  const record = presentId(context, kind, change.record)
+  const copy = findUnknown(context, { kind, record })
+  // Tasks go or move with their event, and one can wait for this very owner.
+  const areTasksMoved =
+    kind === "personalEvent" &&
+    (change.do === "delete" ||
+      paddedIds(context, checklistItems.eventUid).has(record))
+  return [
+    ...(copy ? acceptedOf(copy) : []),
+    ...(areTasksMoved ? findWaiting(context, "task") : []),
+  ]
+}
+
+/**
+ * It goes to the columns. Nobody typed it: an account receives nothing, and the item
+ * keeps its date.
+ */
+function place(context: Context, waiting: Waiting): void {
+  const { kind, record, fields, canCreate } = waiting
+  const isHere = findRows(context, kind, cleanId(kind, record)).length > 0
+  if (!isHere && !canCreate) return
+  const names = Object.keys(fields)
+  takeFromUnknown(context, waiting, names)
+  // Its order is the one of the account, also while the older ones are not saved.
+  if (names.includes("position")) context.hasPositions = true
+  // An account names the events by the ids that they have there, not those of an undo.
+  save({ ...context, byStudent: false, restored: new Map() }, {
+    do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
+    kind,
+    record,
+    fields,
+    isRepair: true,
+  } as Save)
+}
+
 function write(context: Context, change: DeviceWrite): Outcome {
+  // Then the columns are the whole truth, for the edit, its undo and the account.
+  if (hasUnknown(context))
+    for (const one of waitingFor(context, change)) place(context, one)
   switch (change.do) {
     case "create":
     case "change":
@@ -950,6 +1091,8 @@ function write(context: Context, change: DeviceWrite): Outcome {
       return remove(context, change)
     case "describeCalendar":
       return describeCalendar(context, change)
+    case "placeLearned":
+      return { record: "", outcome: "saved" }
     case "numberTasks":
       for (const { list } of context.tx
         .selectDistinct({ list: trimmedId(checklistItems.eventUid) })

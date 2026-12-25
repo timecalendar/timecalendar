@@ -168,6 +168,8 @@ type NativeListTimeRowProps = {
 }
 
 type NativeListAlertProps = {
+  /** `notice`: something to know, in the colours of the page. Nothing failed here. */
+  tone?: "error" | "notice" | undefined
   title: string
   message: string
   testID: string
@@ -383,12 +385,17 @@ function ComposeListSection({
 }
 
 export function NativeListAlert(props: NativeListAlertProps) {
-  useErrorAnnouncement(`${props.title}. ${props.message}`, { native: true })
+  // A notice is read with the page, and does not interrupt.
+  useErrorAnnouncement(
+    props.tone === "notice" ? undefined : `${props.title}. ${props.message}`,
+    { native: true },
+  )
   if (Platform.OS === "ios") return <SwiftListAlert {...props} />
   return <ComposeListAlert {...props} />
 }
 
 function SwiftListAlert({
+  tone,
   title,
   message,
   messageTestID,
@@ -399,10 +406,14 @@ function SwiftListAlert({
     <SwiftSection>
       <HStack alignment="firstTextBaseline" spacing={12}>
         <SwiftImage
-          systemName="exclamationmark.triangle.fill"
+          systemName={
+            tone === "notice" ? "info.circle" : "exclamationmark.triangle.fill"
+          }
           modifiers={[
             font({ textStyle: "body" }),
-            foregroundStyle(theme.error),
+            foregroundStyle(
+              tone === "notice" ? theme.textSecondary : theme.error,
+            ),
             accessibilityHidden(),
           ]}
         />
@@ -442,6 +453,7 @@ function SwiftListAlert({
 }
 
 function ComposeListAlert({
+  tone,
   title,
   message,
   testID: alertTestID,
@@ -449,13 +461,21 @@ function ComposeListAlert({
   action,
 }: NativeListAlertProps) {
   const palette = useMaterialColors()
+  const [container, content, supporting] =
+    tone === "notice"
+      ? [palette.surfaceContainer, palette.onSurface, palette.onSurfaceVariant]
+      : [
+          palette.errorContainer,
+          palette.onErrorContainer,
+          palette.onErrorContainer,
+        ]
   return (
     <ListItem
       colors={{
-        containerColor: palette.errorContainer,
-        contentColor: palette.onErrorContainer,
-        supportingContentColor: palette.onErrorContainer,
-        trailingContentColor: palette.onErrorContainer,
+        containerColor: container,
+        contentColor: content,
+        supportingContentColor: supporting,
+        trailingContentColor: content,
       }}
       modifiers={[
         padding(
@@ -469,16 +489,13 @@ function ComposeListAlert({
       ]}
     >
       <ListItem.HeadlineContent>
-        <MaterialText
-          color={palette.onErrorContainer}
-          style={{ typography: "titleMedium" }}
-        >
+        <MaterialText color={content} style={{ typography: "titleMedium" }}>
           {title}
         </MaterialText>
       </ListItem.HeadlineContent>
       <ListItem.SupportingContent>
         <MaterialText
-          color={palette.onErrorContainer}
+          color={supporting}
           style={{ typography: "bodyMedium" }}
           modifiers={[testID(messageTestID)]}
         >

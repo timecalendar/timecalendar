@@ -678,7 +678,7 @@ describe("the deletion of the account", () => {
     const { account } = readMemory()!
     await signIn(tom)
     await arrive()
-    servers.closedAccounts.add(account)
+    servers.deleteAccount(lea)
     app.stop()
     app = await openApp()
     await settle()

@@ -65,8 +65,11 @@ export function useThemeModeMenuItems({
       <ListSubheader
         key="theme-heading"
         component="li"
+        // Its words name the choices under it, which are the only items.
+        role="presentation"
         disableSticky
         sx={{
+          px: 3.5,
           bgcolor: "transparent",
           lineHeight: "28px",
           fontSize: "0.75rem",
@@ -99,7 +102,7 @@ export function useThemeModeMenuItems({
           <CheckRounded
             fontSize="small"
             aria-hidden
-            sx={{ ml: 2, color: "primary.main" }}
+            sx={{ ml: 2, color: "accent.fg" }}
           />
         )}
       </MenuItem>,

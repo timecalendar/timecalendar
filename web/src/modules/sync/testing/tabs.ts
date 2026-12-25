@@ -309,9 +309,9 @@ export async function openTab() {
     },
     /**
      * One run of the engine. Resolves to what our server said, if it did. Its
-     * answer waits for `hold`.
+     * answer waits for `hold`, and `onDecided` tells that it is on the way.
      */
-    ask: async (hold?: Promise<void>) => {
+    ask: async (hold?: Promise<void>, onDecided?: () => void) => {
       type Code = "ACCOUNT_DELETED" | "OTHER_ACCOUNT" | "UNAUTHENTICATED"
       const its = tab.student()!
       let said: Code | "accepted" | null = null
@@ -326,6 +326,7 @@ export async function openTab() {
           said = await askServer(() => {
             const code = decide()
             if (code === "accepted") server.receive(its, notes as string[])
+            onDecided?.()
             return code
           }, hold)
         } catch {

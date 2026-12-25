@@ -4,6 +4,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { type Ref, useId, useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import { isKnownKind } from "@timecalendar/client-core/sync"
 import { AppButton } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
@@ -28,6 +29,8 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
   )
 
   if (!loss?.count) return null
+  // Deletions, other pages and the copy set aside have no name here.
+  const others = loss.count - items.length
   return (
     <Stack spacing={3}>
       <Alert id={countId} ref={ref} severity="warning" tabIndex={-1}>
@@ -47,18 +50,26 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
               spacing={2}
               sx={{ listStyle: "none", m: 0, p: 0 }}
             >
-              {items.map(({ id, name, text }) => (
+              {items.map(({ id, kind, name, text }) => (
                 <Typography
                   key={id}
                   component="li"
                   sx={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}
                 >
-                  <strong>{name}</strong>
+                  <strong>
+                    {isKnownKind(kind)
+                      ? t(`signOut.item.${kind}`, { name })
+                      : name}
+                  </strong>
                   {text && `\n${text}`}
                 </Typography>
               ))}
             </Stack>
           </Box>
+          {/* Never under the end of the list, where nobody would look for it. */}
+          {others > 0 && (
+            <Typography>{t("signOut.others", { count: others })}</Typography>
+          )}
           <AppButton
             variant="text"
             onClick={() =>

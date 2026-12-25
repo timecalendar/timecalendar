@@ -8,6 +8,7 @@ import {
 } from "@timecalendar/client-core/sync"
 import {
   ClosedCalendarError,
+  NotJoinedError,
   failureOf,
   reportStoreError,
 } from "../../calendar/store/storeErrors"
@@ -59,11 +60,6 @@ import {
 // same code and the same queue for both. The engine sees a `SyncStorage`, the
 // screens see the workspace that they always read, and both write the same rows.
 
-/** An edit made before the student said what to do with the calendar shown. */
-class NotJoinedError extends Error {
-  override name = "NotJoinedError"
-}
-
 export type AccountState = {
   /** `gone` when its rows were erased, or never came. */
   status: AccountStatus | "gone"
@@ -80,7 +76,12 @@ export type AccountState = {
   losing: string
   /** The copy set aside is of the account itself, not of the calendar of before. */
   hasOwnCopy: boolean
-  /** How many items only this copy has. */
+  /** The calendar of before stays out of the account: it returns when this ends. */
+  isNotAdded: boolean
+  /**
+   * How many items only this copy has: those of `unsent` that no other list has.
+   * None in a page that keeps nothing: they were gone with the answer.
+   */
   aside: number
   /** Since when the calendar of before is out of the account, or copied in it. */
   setAsideAt: string | null
@@ -159,9 +160,12 @@ export const isThere = (
   status: AccountState["status"],
 ): status is "open" | "joining" => status === "open" || status === "joining"
 
-/** The items of a copy that is of no calendar of before, nor in the account. */
-async function readAside(draft: AccountDraft) {
-  if (stateOf(draft, "ownCopy") !== "notAdded") return []
+/**
+ * The items of a copy that is of no calendar of before, nor in the account. A
+ * page in memory has no such copy: it said so before the student answered.
+ */
+async function readAside(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
+  if (keeps !== "device" || stateOf(draft, "ownCopy") !== "notAdded") return []
   await draft.load("aside")
   return draft.rowsOf("aside").filter((row) => !isOfThisBrowser(row))
 }
@@ -193,11 +197,11 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 }
 
 /** What is not in the account. Each item counts once. */
-async function readUnsent(draft: AccountDraft) {
+async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   await draft.load("offers")
   const offered = draft.rowsOf("offers").map(({ offer }) => offer)
   const missing = await readMissing(draft)
-  const aside = await readAside(draft)
+  const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
   // account can take: its value says whether it changed.
   await draft.load("classMark")
@@ -205,8 +209,12 @@ async function readUnsent(draft: AccountDraft) {
   const edits = queueOf(draft)
     .filter((row) => getNotInAccount([row]).count > 0)
     .map(({ id }) => id)
+  const known = new Set([...missing, ...offered].map(recordKey))
+  // As one sum of a sign-out, where the engine counts the others.
+  const onlyAside = aside.filter((row) => !known.has(recordKey(row))).length
   return {
-    unsent: new Set([...missing, ...offered, ...aside].map(recordKey)).size,
+    unsent: known.size + onlyAside,
+    aside: onlyAside,
     losing: JSON.stringify([edits, marks, missing, offered, aside]),
   }
 }
@@ -392,9 +400,9 @@ export function createAccountStore(
       withState(async (draft) => ({
         status: statusOf(draft),
         revision: stateOf(draft, "revision") ?? GONE.revision,
-        ...(await readUnsent(draft)),
+        ...(await readUnsent(draft, keeps)),
         hasOwnCopy: stateOf(draft, "ownCopy") !== null,
-        aside: (await readAside(draft)).length,
+        isNotAdded: stateOf(draft, "notAdded") !== null,
         setAsideAt:
           stateOf(draft, "notAdded") ??
           stateOf(draft, "setAside")?.savedAt ??
@@ -422,7 +430,7 @@ export function createAccountStore(
     end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)
-        const { unsent } = await readUnsent(draft)
+        const { unsent } = await readUnsent(draft, keeps)
         if (status === "gone") return { ending: "putBack", unsent }
         if (!isThere(status)) return { ending: status, unsent }
         const isChanged =

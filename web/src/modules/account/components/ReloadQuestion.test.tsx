@@ -30,6 +30,11 @@ const mustUpdate = (keeps: "nothing" | "device") =>
     notInAccount: waiting(),
   })
 
+const reloadButton = (question: HTMLElement) =>
+  within(question).getByRole("button", { name: "Recharger" })
+const bin = (question: HTMLElement) =>
+  within(question).queryByTestId("DeleteOutlineRoundedIcon")
+
 beforeEach(async () => {
   await openTestWorkspace()
   await workspaceActions.addTask(algo, TEXT)
@@ -45,6 +50,7 @@ describe("reloading for a new version", () => {
       "1 modification n’est pas dans votre compte. Si vous continuez, elle sera perdue.",
     )
     expect(question).toHaveTextContent(TEXT)
+    expect(reloadButton(question)).toContainElement(bin(question))
     // It gives a clipboard to the page.
     userEvent.setup()
     await press("Copier les textes")
@@ -55,6 +61,23 @@ describe("reloading for a new version", () => {
 
     await press("Recharger")
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("shows no bin when nothing is left to lose", async () => {
+    const account = mustUpdate("nothing")
+    account.client.prepareSignOut = () =>
+      Promise.resolve({
+        ...waiting(),
+        waiting: [],
+        count: 0,
+        offered: [],
+        revision: 1,
+      })
+    await openSheet()
+    await press("Recharger")
+    const question = await dialog("Recharger")
+    await waitFor(() => expect(reloadButton(question)).toBeEnabled())
+    expect(bin(question)).not.toBeInTheDocument()
   })
 
   it("asks again when an edit was made meanwhile", async () => {

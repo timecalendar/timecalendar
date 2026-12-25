@@ -2,6 +2,7 @@ import {
   type AnyChange,
   type AnyRecord,
   type ChangeResult,
+  type Fields,
   type Instant,
   type PageAnswer,
   type QueueRow,
@@ -18,14 +19,15 @@ import { getRestoredId } from "./derivedIds"
 import { getOwnerEvent, isEventDeletedHere } from "./items"
 import {
   applyDeletions,
+  besideRef,
   closeRestored,
   eventRef,
   getRestoredRefs,
 } from "./offers"
 import {
   accept,
-  isCreating,
   isDeleting,
+  isLaterThan,
   isOnlyHere,
   isSame,
   isWaiting,
@@ -255,10 +257,18 @@ function applyResults(
   return gone
 }
 
+/** The values of the account, but for those that these rows replace. */
+function withoutFieldsOf(rows: readonly QueueRow[], fields: Fields): Fields {
+  const own = new Set(rows.flatMap((row) => row.fields))
+  return Object.fromEntries(
+    Object.entries(fields).filter(([name]) => !own.has(name)),
+  )
+}
+
 /** A live item as the account has it. What waits here is kept. */
 function receive(
   { draft, newId }: Context,
-  { kind, record, fields = {}, calendar }: AnyRecord,
+  { kind, record, version, fields = {}, calendar }: AnyRecord,
 ): void {
   const ref = { kind, record }
   const sent = sendRefused(draft.rowsOf(ref), newId)
@@ -272,17 +282,16 @@ function receive(
   const isHere = draft.record(ref) !== undefined
   // The tables were emptied: the rows name values that no longer exist.
   if (!isHere) draft.unqueue(rows)
-  const own = new Set(
-    isHere ? rows.filter(isOnlyHere).flatMap((row) => row.fields) : [],
+  const later = isHere ? rows.filter((row) => isLaterThan(row, version)) : []
+  // The student added this calendar again: the server may still take the link, or
+  // took it after this version.
+  const hasOwnLink = later.some(
+    ({ action, refused }) => action === "create" && refused.length === 0,
   )
-  // The student added this calendar again: the server may still take the link.
-  const isLinkWaiting = isHere && rows.some(isCreating)
   draft.put({
     ...ref,
-    fields: Object.fromEntries(
-      Object.entries(fields).filter(([name]) => !own.has(name)),
-    ),
-    ...(calendar !== undefined && !isLinkWaiting && { calendar }),
+    fields: withoutFieldsOf(later, fields),
+    ...(calendar !== undefined && !hasOwnLink && { calendar }),
   })
 }
 
@@ -292,7 +301,7 @@ export const isDeletion = ({ deleted, mergedInto }: AnyRecord): boolean =>
 
 /**
  * The items to read before deciding: those of the answer and of the queue, and
- * those that say whether an offer was restored.
+ * those that say whether an offer was restored, or an item that is deleted now.
  */
 export function getRefsToAnswer(
   { queue, offers, records }: Snapshot,
@@ -304,10 +313,19 @@ export function getRefsToAnswer(
     ...results.flatMap((one) => (one.status === "merged" ? one.into : [])),
   ].map((record) => ({ kind: "calendar", record }))
   const local = new Map(records.map((record) => [keyOf(record), record]))
-  const owners = received.filter(isDeletion).flatMap((record) => {
-    const fields = record.discarded ?? local.get(keyOf(record))?.fields
-    return getOwnerEvent(fields ?? {}) ?? []
-  })
+  const isGone = new Set(
+    results.filter(({ status }) => status === "gone").map(({ id }) => id),
+  )
+  const deletions: readonly (RecordRef & Pick<AnyRecord, "discarded">)[] = [
+    ...received.filter(isDeletion),
+    ...queue.filter(({ id }) => isGone.has(id)),
+  ]
+  const lost = deletions.flatMap(({ kind, record, discarded }) =>
+    [discarded, local.get(keyOf({ kind, record }))?.fields].flatMap((fields) =>
+      fields ? [{ kind, record, fields }] : [],
+    ),
+  )
+  const owners = lost.flatMap(({ fields }) => getOwnerEvent(fields) ?? [])
   const events = [...new Set(owners)].flatMap((event) => [
     event,
     getRestoredId(eventRef(event)),
@@ -317,6 +335,8 @@ export function getRefsToAnswer(
     ...queue,
     ...mergedInto,
     ...getRestoredRefs(offers),
+    ...deletions.map((ref) => ({ ...ref, record: getRestoredId(ref) })),
+    ...lost.map(besideRef),
     ...events.map(eventRef),
   ]
   return [
@@ -341,27 +361,40 @@ export function applyPage(
 ): readonly SyncOperation[] {
   const draft = new Draft(snapshot)
   const live = records.filter(({ deleted }) => deleted !== true)
-  const comes = new Set(live.map(keyOf))
+  const coming = new Map(live.map((record) => [keyOf(record), record]))
+  const comes = new Set(coming.keys())
   const told = new Set(records.map(keyOf))
   const context = { draft, newId, comes, told }
   const gone = applyResults(context, changes, results)
   for (const { record, mergedInto } of records)
     if (mergedInto !== undefined) mergeCalendar(context, record, mergedInto)
 
-  const has = (ref: RecordRef) =>
-    draft.record(ref) !== undefined || comes.has(keyOf(ref))
+  // As this device shows the item once the page is read.
+  const find = (ref: RecordRef): Fields | undefined => {
+    const here = draft.record(ref)?.fields
+    const next = coming.get(keyOf(ref))
+    if (!here || !next) return here ?? (next && (next.fields ?? {}))
+    const rows = draft.rowsOf(ref)
+    const later = rows.filter((row) => isLaterThan(row, next.version))
+    return { ...here, ...withoutFieldsOf(later, next.fields ?? {}) }
+  }
   const deleted = records.filter(isDeletion)
   const isTold = new Set(deleted.map(keyOf))
   applyDeletions({
     draft,
     deleted: [...deleted, ...gone.filter((ref) => !isTold.has(keyOf(ref)))],
-    has,
+    find,
     isCut: more,
     now,
     newId,
   })
   for (const record of live) receive(context, record)
-  closeRestored(draft, (ref) => draft.record(ref)?.fields)
+  closeRestored(draft, (ref) => draft.record(ref)?.fields, {
+    offers: snapshot.offers,
+    records: snapshot.records,
+    queue: snapshot.queue,
+    now,
+  })
   draft.unqueue(
     draft.queue.filter(
       ({ accepted }) => accepted !== null && accepted <= position,

@@ -7,12 +7,14 @@ import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import { countTasksLeftBy } from "../../business/tasks"
+import { useCalendarId } from "../../business/useCalendarId"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import { CalendarChangedError } from "../../store/workspaceEdits"
 import type { SavedCalendar } from "../../types"
 import { MissingCalendarNoticeUI } from "../MissingCalendar/MissingCalendarNoticeUI"
 import { CalendarColorSheetUI } from "./CalendarColorSheetUI"
+import { CalendarIdSheet } from "./CalendarIdSheet"
 import { CalendarListItemUI } from "./CalendarListItemUI"
 import { CalendarMenuUI } from "./CalendarMenuUI"
 import { RemoveCalendarSheetUI } from "./RemoveCalendarSheetUI"
@@ -30,7 +32,12 @@ type PendingAction = {
   calendar: SavedCalendar
 }
 
-type OpenMenu = { anchor: HTMLElement; calendar: SavedCalendar }
+type OpenMenu = {
+  anchor: HTMLElement
+  calendar: SavedCalendar
+  /** Read once: a line that comes late would move the others under the finger. */
+  showId: (() => void) | undefined
+}
 
 /** "Mes calendriers": visibility toggles and a menu per calendar. */
 export function CalendarList({
@@ -41,6 +48,7 @@ export function CalendarList({
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
+  const { sheet: idSheet, idShowerOf } = useCalendarId(calendars)
   const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [removed, setRemoved] = useState({ name: "", taskCount: 0 })
@@ -128,7 +136,9 @@ export function CalendarList({
             calendar={calendar}
             menuOpen={menu?.calendar.id === calendar.id}
             onToggle={() => void workspaceActions.toggleCalendar(calendar.id)}
-            onOpenMenu={(anchor) => setMenu({ anchor, calendar })}
+            onOpenMenu={(anchor) =>
+              setMenu({ anchor, calendar, showId: idShowerOf(calendar) })
+            }
             notice={
               calendar.missingAt && (
                 <MissingCalendarNoticeUI
@@ -158,6 +168,7 @@ export function CalendarList({
         onClose={closeMenu}
         onRename={fromMenu((calendar) => ask("rename", calendar))}
         onRecolor={fromMenu((calendar) => ask("recolor", calendar))}
+        onShowId={menu?.showId && fromMenu(menu.showId)}
         onRemove={fromMenu(askToRemove)}
       />
 
@@ -179,6 +190,8 @@ export function CalendarList({
           void workspaceActions.recolorCalendar(id, color)
         }
       />
+
+      <CalendarIdSheet {...idSheet} />
 
       <RemoveCalendarSheetUI
         open={pending?.type === "remove"}

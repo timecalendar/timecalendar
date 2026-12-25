@@ -1,7 +1,10 @@
+import { readdirSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { BLIND_SPOTS } from "./blindSpotCases"
-import { findBug, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
+import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
+import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
+import { runCase } from "./runCase"
 
 describe("the bugs planted in the engine and in the model", () => {
   it("are the 54 of the research, and those of newer rules", () => {
@@ -29,14 +32,18 @@ describe("the bugs planted in the engine and in the model", () => {
     if (!planted) throw new Error(`No bug ${spot.bug}`)
     const only = [spot.one.name]
     expect(await findBug(planted, { only })).toEqual(only)
+    // What they show is the bug, not the order.
+    for (const order of getOrders(planted))
+      expect((await runCase(spot.one, { order })).failure).toBeNull()
   })
 
-  // `pnpm simulate --bugs all` prints every script that finds each of them.
-  it.each([...RESEARCH_BUGS, ...NEW_BUGS])(
-    "a script finds $name: $what",
-    async (bug) => {
-      expect(await findBug(bug)).toHaveLength(1)
-    },
-    60_000,
-  )
+  it("are all played, each by one of the files beside this one", () => {
+    const files = readdirSync(import.meta.dirname)
+    const played = PARTS.flatMap((part) => {
+      expect(files).toContain(`bugs${part}.test.ts`)
+      return getBugsOf(part)
+    })
+    expect(new Set(played)).toEqual(new Set([...RESEARCH_BUGS, ...NEW_BUGS]))
+    expect(played).toHaveLength(RESEARCH_BUGS.length + NEW_BUGS.length)
+  })
 })

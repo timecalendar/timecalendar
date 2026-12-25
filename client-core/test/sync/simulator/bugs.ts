@@ -1,4 +1,5 @@
 import { type Plugin, runnerImport } from "vite"
+import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
 // code that ships. The research had three designs, so several of them are the same
@@ -16,7 +17,13 @@ export type Bug = {
   /** Its names in the research, or none for a rule that is newer than it. */
   readonly research: readonly string[]
   readonly patches: readonly Patch[]
+  /** Two tabs at once show it in some orders only: this many are tried. */
+  readonly orders?: number
 }
+
+/** The usual order, when a bug does not depend on it. */
+export const getOrders = ({ orders }: Bug): readonly WorldOptions["order"][] =>
+  orders ? Array.from({ length: orders }, (_, n) => n + 1) : [undefined]
 
 const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
 const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
@@ -386,13 +393,13 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/answer.ts`,
-        "  draft.put({\n    ...ref,\n    fields: Object.fromEntries(",
+        "  draft.put({\n    ...ref,\n    fields: withoutFieldsOf(",
         `  for (const name of Object.keys(fields))
-    if (!own.has(name)) draft.enqueue({
+    if (name in withoutFieldsOf(later, fields)) draft.enqueue({
       ...ref, id: crypto.randomUUID(), action: "set", fields: [name],
       at: new Date().toISOString(), seen: 0, replaces: [], accepted: null, refused: [],
     })
-  draft.put({\n    ...ref,\n    fields: Object.fromEntries(`,
+  draft.put({\n    ...ref,\n    fields: withoutFieldsOf(`,
       ],
     ],
   },
@@ -432,7 +439,13 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],
-    patches: [[`${ENGINE}/client.ts`, "!isRestoreUnread(snapshot)", "true"]],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "!isInNoAccount && !isRestoreUnread(snapshot)",
+        "!isInNoAccount",
+      ],
+    ],
   },
   {
     name: "unreadDeletion",
@@ -506,9 +519,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        `${COMPARISON}/plan.ts`,
-        'getDerivedId("moved", row.id, record)',
-        "this.#newId()",
+        `${ENGINE}/calendars.ts`,
+        'getDerivedId("moved", change, into)',
+        "crypto.randomUUID()",
       ],
     ],
   },
@@ -597,8 +610,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (isUnknown && draft.record(ref))",
-        "if (isUnknown && draft.queue.length < 0)",
+        "if (!isUnknown || !draft.record(ref)) return",
+        "return",
       ],
     ],
   },
@@ -683,7 +696,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/answer.ts`,
-        "calendar !== undefined && !isLinkWaiting",
+        "calendar !== undefined && !hasOwnLink",
         "calendar !== undefined",
       ],
     ],
@@ -707,7 +720,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "rows.some(isLinkWaiting) ? undefined : calendar",
+        "rows.some(isOwnLink) ? undefined : calendar",
         "calendar",
       ],
     ],
@@ -719,8 +732,36 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        'present.kind !== "calendar" || isAlive || !known',
+        "if (!this.#calendars.isReplacedBy(present.calendar, id)) return null",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "ignoresEveryLink",
+    what: "the server ignores a link although its calendar is lost",
+    research: [],
+    patches: [
+      [
+        SERVER,
         'present.kind !== "calendar" || !known',
+        'present.kind !== "calendar" || true || !known',
+      ],
+    ],
+  },
+  {
+    name: "restoreForgetsRemoval",
+    what: "after a restore, a calendar removed and not sent yet comes back",
+    research: [],
+    patches: [
+      [
+        "comparison/calendars.ts",
+        "account: InAccount) {\n  for (const item of plan.listRecords()) {",
+        `account: InAccount) {
+  for (const key of [...plan.rows.keys()])
+    if (key.startsWith(CALENDAR) && account.live.has(key))
+      removeRows(plan, key, ({ action }) => action === "delete")
+  for (const item of plan.listRecords()) {`,
       ],
     ],
   },
@@ -907,7 +948,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "an edit sent again after a merge does not name the creation",
     research: [],
     patches: [
-      [`${ENGINE}/calendars.ts`, "finished.map(({ id }) => id),", "[],"],
+      [`${ENGINE}/calendars.ts`, "...from.finished.map(({ id }) => [id]),", ""],
     ],
   },
   {
@@ -917,8 +958,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (value !== undefined) move(row, field, value)",
-        "",
+        "      if (value === undefined) continue\n",
+        "      continue\n",
       ],
     ],
   },
@@ -948,10 +989,96 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "of two edits on two copies of a calendar, a merge keeps the earlier one",
     research: [],
     patches: [
+      [`${ENGINE}/calendars.ts`, "? timeOf(row) < timeOf(edit.row)", "? false"],
+    ],
+  },
+  {
+    name: "mergedRefusal",
+    what: "an edit refused with its lost calendar stays refused after a merge",
+    research: [],
+    patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (waiting.some((one) => timeOf(one) >= timeOf(row))) return",
-        "if (waiting.length > 0) return",
+        "refused: isRefusedWithCalendar(row) ? [] : row.refused,",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "mergedRepair",
+    what: "a value that is only sent again replaces one of the calendar that stays",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "  if (edit.row.at === null) return present === undefined && others.length === 0\n",
+        "",
+      ],
+      [`${ENGINE}/calendars.ts`, "row.at === null ? 0 : row.seen", "row.seen"],
+    ],
+  },
+  {
+    name: "mergedTooLong",
+    what: "after a merge, a later name that is too long replaces a valid one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "getStoredLength(value) > ACCOUNT_LIMITS.texts.calendar.name",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "mergedChain",
+    what: "a repair replaces an edit that waits on the calendar that stays",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "return present === undefined && others.length === 0",
+        "return present === undefined || others.length > 0",
+      ],
+      [
+        `${ENGINE}/calendars.ts`,
+        "    if (!kept.rows.some(({ fields }) => fields.includes(name)))\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "mergedLater",
+    what: "after a merge, an earlier edit says that it replaced what came after it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "          isOnlyHere(one) &&\n          timeOf(one) <= timeOf(row),",
+        "          isOnlyHere(one),",
+      ],
+    ],
+  },
+  {
+    name: "mergedRawLength",
+    what: "a long name is counted as it was typed, not as the account stores it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "getStoredLength(value) >",
+        "Array.from(value).length >",
+      ],
+    ],
+  },
+  {
+    name: "mergedOverRepair",
+    what: "after a merge, a repair sends the edit that took its field, as if it came last",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        'if (row.action !== "set" ||',
+        'if (row.at === null || row.action !== "set" ||',
       ],
     ],
   },
@@ -994,8 +1121,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    if (offered) {\n",
-        "    if (!offered) return\n    if (offered) {\n",
+        "    if (joined) {\n",
+        "    if (!joined) return\n    if (joined) {\n",
       ],
     ],
   },
@@ -1134,8 +1261,13 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        '"earlier",',
-        '"earlier" + Math.random(),',
+        "{ ...present, record: getEarlierId(present), tasks: [] }",
+        "{ ...present, record: crypto.randomUUID(), tasks: [] }",
+      ],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "const record = getEarlierId(item)",
+        "const record = crypto.randomUUID()",
       ],
     ],
   },
@@ -1206,8 +1338,14 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)\n  return",
-        "return",
+        `  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  return`,
+        "  return",
       ],
     ],
   },
@@ -1216,11 +1354,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a refusal says the differences of a joining that did not happen",
     research: [],
     patches: [
-      [
-        `${ENGINE}/client.ts`,
-        "isRefused && isCopySaid ? [] : differences",
-        "differences",
-      ],
+      [`${ENGINE}/client.ts`, "isRefused ? [] : differences", "differences"],
     ],
   },
   {
@@ -1432,6 +1566,150 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "restoredTaskText",
+    what: "a later page has another text of a task that was brought back, and it is lost",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (isMissed) offerAlone({ ...ref, fields }, heldThere)",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskUnread",
+    what: "a task is deleted, and the engine takes the one brought back for missing",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "    ...deletions.map((ref) => ({ ...ref, record: getRestoredId(ref) })),\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskComes",
+    what: "a line opens for a text that the task brought back shows in the same page",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "closeRestored(draft, (ref) => draft.record(ref)?.fields, {",
+        `closeRestored(draft, (ref) => snapshot.records.find((one) => keyOf(one) === keyOf(ref))?.fields, {`,
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskOwner",
+    what: "the other text of a task is offered with the deleted event, not with the one that is back",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "...(owner && { owner })", ""]],
+  },
+  {
+    name: "restoredTwiceApart",
+    what: "two devices that restore the other text of a task make two tasks",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (!beside) restore(item, record)",
+        "if (!beside) restore(item, target.newId())",
+      ],
+    ],
+  },
+  {
+    name: "besideUnread",
+    what: "a line opens for a text that was brought back beside the other one",
+    research: [],
+    patches: [[`${ENGINE}/answer.ts`, "    ...lost.map(besideRef),\n", ""]],
+  },
+  {
+    name: "closedUnread",
+    what: "a text that nobody has read comes in the page that closes its line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (unread.length === 0) return offer\n",
+        "  if (unread.length >= 0) return offer\n",
+      ],
+    ],
+  },
+  {
+    name: "endedBeforeAnswer",
+    what: "the line of a task that joins its event ends before the account answers",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (items.some((item) => isSending(item, sending))) continue\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "readBeforeAnswer",
+    what: "a line that only waited for the answer about its item counts as read",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(one.closed || !isSending(one.item, sending))",
+        "(one.closed || !isSending(one.item, sending) || true)",
+      ],
+    ],
+  },
+  {
+    name: "closedWhileSent",
+    what: "a line that the student closed opens again when its text loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(one.closed || !isSending(one.item, sending))",
+        "!isSending(one.item, sending)",
+      ],
+    ],
+  },
+  {
+    name: "readNotWaiting",
+    what: "a line that was read ends before the account answers about its text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (items.some((item) => isSending(item, sending))) continue\n",
+        "    if (items.some((item) => !isRead(item) && isSending(item, sending)))\n      continue\n",
+      ],
+    ],
+  },
+  {
+    name: "sentTextExpired",
+    what: "the 30 days of a line end while its text is sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "        sending.size > 0 &&\n",
+        "        sending.size < 0 &&\n",
+      ],
+    ],
+  },
+  {
+    name: "movedToOtherEvent",
+    what: "a task is deleted alone, and its other text goes to the event that was brought back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "event === null || find(eventRef(event))\n",
+        "event === null\n",
+      ],
+    ],
+  },
+  {
     name: "mixedInPage",
     what: "a page deletes an item, and the note given back goes into the line of the other text",
     research: [],
@@ -1494,8 +1772,18 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "refusedForever",
     what: "a refused calendar that another phone added again is still said to be missing",
     research: [],
+    patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
+  },
+  {
+    name: "refusedHoldsAll",
+    what: "one refused value holds back the others, although the account has the item by now",
+    research: [],
     patches: [
-      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
+      [
+        `${ENGINE}/rows.ts`,
+        'reason === "calendar_not_found" || field !== null',
+        'reason === "calendar_not_found" && field !== undefined',
+      ],
     ],
   },
   {
@@ -1505,8 +1793,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
-        "...others.filter((row) => !isBehind(row)),",
+        "    return isBehind(row) ? renew(row, newId()) : row\n  })",
+        "    return row\n  }).filter((row) => !isBehind(row))",
       ],
     ],
   },
@@ -1517,9 +1805,118 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "(isBehind(row) ? renew(row, newId()) : row)),",
-        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+        "isBehind(row) ? renew(row, newId()) : row",
+        'isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row',
       ],
+    ],
+  },
+  {
+    name: "latePage",
+    what: "a page from before an accepted edit gives the older value back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "row.accepted === null || row.accepted > version",
+        "row.accepted === null",
+      ],
+    ],
+  },
+  {
+    name: "latePageOverLink",
+    what: "a page from before an accepted link takes the calendar away",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'action === "create" && refused.length === 0',
+        'action === "create" && refused.length === 0 && rows.some(isWaiting)',
+      ],
+    ],
+  },
+  {
+    name: "creationAsOneEdit",
+    what: "an earlier creation is sent again as one edit of several fields",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "creation ? plan.splitCreation(rows, creation) : rows",
+        'rows.map((row) => (row === creation ? { ...row, action: "set" as const } : row))',
+      ],
+    ],
+  },
+  {
+    name: "emptyCreation",
+    what: "a creation whose values were all typed again is sent with nothing in it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "isWaiting(row) && row.fields.length === 0",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "linkGoesWithValues",
+    what: "a new link is forgotten once every value beside it was typed again",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "rows.length < waiting.length && !calendar && here.calendar",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "linkBringsOldValue",
+    what: "the value that goes with a link replaces one typed since the backup",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '["visible", "color", "name"].find(',
+        '["name", "visible", "color"].find(',
+      ],
+      [
+        `${COMPARISON}/items.ts`,
+        'plan.addRow({ ...plan.makeRepair(here, "create", [carrier]), seen: 0 })',
+        'plan.addRow(plan.makeRepair(here, "create", [carrier]))',
+      ],
+    ],
+  },
+  {
+    name: "linkGoesWithRefused",
+    what: "the link goes with a name that the account refuses, and is lost with it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '["visible", "color", "name"].find(\n    (name) => has(here.fields, name) && !isRefused.has(name),',
+        '["name", "visible", "color"].find(\n    (name) => has(here.fields, name) && (isRefused.has(name) || true),',
+      ],
+    ],
+  },
+  {
+    name: "olderEditStays",
+    what: "an older edit, sent again after a restore, hides the value of the creation",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "const isEdited = new Set(since.flatMap(",
+        "const isEdited = new Set(rows.filter((row) => row !== creation).flatMap(",
+      ],
+    ],
+  },
+  {
+    name: "twoCreations",
+    what: "after a restore, a calendar added again twice is created twice",
+    research: [],
+    patches: [
+      [`${COMPARISON}/items.ts`, "!last || creations.length === 0", "true"],
     ],
   },
   {
@@ -1559,11 +1956,47 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
-    name: "refusedUnsaid",
-    what: "a refusal takes a value away, and neither a copy nor the last screen has it",
+    name: "erasedUnasked",
+    what: "a value that no copy will hold opens no sheet",
     research: [],
     patches: [
-      [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
+      [`${COMPARISON}/compare.ts`, "    notKept.length > 0\n", "    false\n"],
+    ],
+  },
+  {
+    name: "erasedUnsaid",
+    what: "the sheet does not show the values that no copy will hold",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "          notKept,\n",
+        "          notKept: [],\n",
+      ],
+    ],
+  },
+  {
+    name: "erasedForNothing",
+    what: "the sheet shows values as erased although a copy will hold them",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "device.setAside ? plan.differences : []",
+        "plan.differences",
+      ],
+    ],
+  },
+  {
+    name: "erasedChanged",
+    what: "an answer counts although a value that no copy will hold changed under the sheet",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "    ...sheet,\n",
+        "    ...sheet,\n    notKept: [],\n",
+      ],
     ],
   },
   {
@@ -1609,8 +2042,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "getRestoredRefs([offer]).every((ref)",
-        "getRestoredRefs([offer]).some((ref)",
+        "getItemRefs([offer]).every((ref)",
+        "getItemRefs([offer]).some((ref)",
       ],
     ],
   },
@@ -1670,6 +2103,57 @@ export const NEW_BUGS: readonly Bug[] = [
           note: { value: null, version, typed: this.#now },
         }),
       },`,
+      ],
+    ],
+  },
+  {
+    name: "repairBeforeAll",
+    what: "a value given back is stored as older than the one that it replaces",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "typed: Math.max(typed, least) }",
+        "typed: change.at === null ? 0 : Math.max(typed, least) }",
+      ],
+    ],
+  },
+  {
+    name: "neverSetIsCleared",
+    what: "a device that joins sends an empty color or note that was never set",
+    research: [],
+    patches: [
+      [
+        "comparison/items.ts",
+        "const own = known.filter((name) => has(item.fields, name))",
+        `const own = known.filter((name) => has(item.fields, name))
+    const optional = { calendar: "color", subject: "note" }[item.kind]
+    if (optional && !has(item.fields, optional)) {
+      plan.put({ ...item, fields: { ...item.fields, [optional]: null } })
+      own.push(optional)
+    }`,
+      ],
+    ],
+  },
+  {
+    name: "takenNoteReturns",
+    what: "after a restore, a repair brings back a note that no device has",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const typed = this.#typedAt(change)\n    const names",
+        `    if (
+      this.#account.restores.length > 0 && change.at === null &&
+      record.kind === "subject" && !("note" in record.fields)
+    ) {
+      const version = ++this.#account.version
+      const note = { value: "taken", version, typed: 0 }
+      record = { ...record, version, fields: { ...record.fields, note } }
+      this.#store(record)
+    }
+    const typed = this.#typedAt(change)
+    const names`,
       ],
     ],
   },
@@ -1855,8 +2339,41 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "pagesForgotten",
+    what: "a joining that ends with its session leaves the pages of the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "    const since = this.#now()\n",
+        "    const since = this.#now()\n    this.#joiningPages = null\n",
+      ],
+    ],
+  },
+  {
+    name: "pagesOfKilledApp",
+    what: "the pages of an app that was killed while it joined stay after a start",
+    research: [],
+    patches: [
+      [`${ENGINE}/client.ts`, "      ...this.#leaveForgotten(snapshot),\n", ""],
+    ],
+  },
+  {
+    name: "lineOfAnotherText",
+    what: "a line goes away although the item brought back lacks one of its texts",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (getItems(offer).every((item) => isShown(item, find)))",
+        "if (getItems(offer).length > 0)",
+      ],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
+    orders: 30,
     what: "a page saved while the other tab saves brings back an item deleted here",
     research: [],
     patches: [
@@ -1888,6 +2405,256 @@ export const NEW_BUGS: readonly Bug[] = [
             return [...operations, ...back]
           })().then((all) => this.#applyOf(device, process, all, revision)),
         ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
+      ],
+    ],
+  },
+  {
+    name: "earlierCompared",
+    what: "of two edits on two copies of a calendar, a full download keeps the one of the copy that stays",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        'row.action === "set" &&\n',
+        'row.action === "set" && plan.rowsOf(key).length === 0 &&\n',
+      ],
+    ],
+  },
+  {
+    name: "unheardSilent",
+    what: "a full download does not offer the text of a deletion that came with it",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "true"],
+    ],
+  },
+  {
+    name: "heardAgain",
+    what: "a full download offers the text of a deletion that this device had heard of",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "false"],
+    ],
+  },
+  {
+    name: "tasksAmong",
+    what: "the tasks of a device that joins go among those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "placeTasksLast(plan, account)\n  const missing",
+        "const missing",
+      ],
+    ],
+  },
+  {
+    name: "clearedFilled",
+    what: "a device that joins fills a field that the account has cleared",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "!has(here.fields, name) || has(inAccount, name) || held.has(name)",
+        "!has(here.fields, name) || (inAccount[name] ?? null) !== null || held.has(name)",
+      ],
+    ],
+  },
+  {
+    name: "otherQueueKept",
+    what: "what waits for one account is still there in the next one",
+    research: [],
+    patches: [
+      [`${ENGINE}/fullDownload.ts`, "queue: [],", "queue,"],
+      [`${ENGINE}/fullDownload.ts`, "queue.length > 0", "queue.length < 0"],
+      [
+        `${COMPARISON}/compare.ts`,
+        "new Plan(device, [], ",
+        "new Plan(device, [...device.queue], ",
+      ],
+    ],
+  },
+  {
+    name: "startsForOther",
+    what: "the account starts for the person of the session, not the one of the sheet",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      const account',
+        "const account",
+      ],
+    ],
+  },
+  {
+    name: "joinSentBack",
+    what: "a device that joins puts its values over those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isValueSentBack: false,",
+        "isValueSentBack: true,",
+      ],
+    ],
+  },
+  {
+    name: "startsUnasked",
+    what: "an account starts without a question when the device holds nothing",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "    !isStarted ||\n    lacked",
+        "    lacked",
+      ],
+    ],
+  },
+  {
+    name: "joinUnsaid",
+    what: "a device that joins does not say which values differed",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isDifferenceSaid: true,",
+        "isDifferenceSaid: false,",
+      ],
+    ],
+  },
+  {
+    name: "mergeUnfollowed",
+    what: "a full download does not follow the calendars that the account merged",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "followMergedCalendars(plan, account)\n  applyDeletions",
+        "applyDeletions",
+      ],
+    ],
+  },
+  {
+    name: "equalEventsTwice",
+    what: "an event typed on both sides is there twice after joining",
+    research: [],
+    patches: [
+      [`${COMPARISON}/compare.ts`, "joinEqualEvents(plan, account)\n", "\n"],
+    ],
+  },
+  {
+    name: "equalCalendarsTwice",
+    what: "a calendar that both sides have is there twice after joining",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "joinSameCalendars(plan, account, calendarMatches)\n",
+        "\n",
+      ],
+    ],
+  },
+  {
+    name: "readsForOther",
+    what: "joining reads the account of the person who took over the session",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (answer.answer.person !== person)",
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (false)",
+      ],
+    ],
+  },
+  {
+    name: "repairTimed",
+    what: "a value that a device gives back counts as typed now",
+    research: [],
+    patches: [
+      [`${COMPARISON}/plan.ts`, "at: null,", 'at: "2026-12-01T00:00:00.000Z",'],
+    ],
+  },
+  {
+    name: "sheetHidesAccount",
+    what: "the sheet says that there is nothing in the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "inAccount: countContents(live.values())",
+        "inAccount: countContents([])",
+      ],
+    ],
+  },
+  {
+    name: "sheetSaysEmpty",
+    what: "the sheet calls an account that never started an empty one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'account: !isStarted ? "notStarted" : isFull',
+        "account: isFull",
+      ],
+    ],
+  },
+  {
+    name: "untickedUnsaid",
+    what: "a device that joins does not say that it had hidden or unticked something",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (!isDecided && rule.isDifferenceSaid)",
+        "if (!isDecided && rule.isDifferenceSaid && own !== false)",
+      ],
+    ],
+  },
+  {
+    name: "hiddenUnsaid",
+    what: "a calendar that both sides have, hidden on the device that joins, and the last screen does not say it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        "plan.addDifference({ kind: CALENDAR, record: to }",
+        "if (value !== false) plan.addDifference({ kind: CALENDAR, record: to }",
+      ],
+    ],
+  },
+  {
+    name: "ownerChanged",
+    what: "a task goes to another class when its device joins",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "fields: { ...task.fields, position }",
+        'fields: { ...task.fields, owner: { class: "another" }, position }',
+      ],
+    ],
+  },
+  {
+    name: "equalEventsOne",
+    what: "two equal events of a device that joins become one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/events.ts`,
+        "candidates?.shift()\n      if (candidates?.length === 0) there.delete(description)",
+        "candidates?.[0]",
+      ],
+    ],
+  },
+  {
+    name: "valuesSwapped",
+    what: "the last screen gives the value of the account as the one of the device",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "plan.addDifference(here, name, own, value, inAccount)",
+        "plan.addDifference(here, name, value, own, inAccount)",
       ],
     ],
   },
@@ -1933,15 +2700,16 @@ export async function findBug(
   const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
   check()
-  const found: string[] = []
-  // The scripts written for one bug are the last ones.
-  for (const one of ALL_CASES.toReversed()) {
-    if (only && !only.includes(one.name)) continue
-    const { failure } = await runCase(one)
-    // Anything else is an engine that no longer runs, which proves nothing.
-    if (failure?.name !== "Violation") continue
-    found.push(one.name)
-    if (!isAll) break
-  }
-  return found
+  const found = new Set<string>()
+  for (const order of getOrders(bug))
+    // The scripts written for one bug are the last ones.
+    for (const one of ALL_CASES.toReversed()) {
+      if (found.has(one.name) || only?.includes(one.name) === false) continue
+      const { failure } = await runCase(one, { order })
+      // Anything else is an engine that no longer runs, which proves nothing.
+      if (failure?.name !== "Violation") continue
+      found.add(one.name)
+      if (!isAll) return [...found]
+    }
+  return [...found]
 }

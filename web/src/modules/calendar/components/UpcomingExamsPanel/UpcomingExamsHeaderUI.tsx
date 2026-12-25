@@ -12,10 +12,7 @@ export function UpcomingExamsHeaderUI({ count }: { count: number }) {
       sx={{ alignItems: "center", justifyContent: "space-between", mb: 1.5 }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <SchoolRounded
-          aria-hidden
-          sx={{ fontSize: 15, color: "primary.main" }}
-        />
+        <SchoolRounded aria-hidden sx={{ fontSize: 15, color: "accent.fg" }} />
         <Typography variant="label" component="h2">
           {t("exams.title")}
         </Typography>

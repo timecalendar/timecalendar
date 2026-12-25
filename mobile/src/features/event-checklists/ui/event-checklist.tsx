@@ -1,5 +1,6 @@
 import {
   type ComponentRef,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
@@ -22,6 +23,8 @@ import {
   ListCell,
   ListSection,
   ListSectionHeader,
+  PlainRow,
+  PlainRowTextStart,
   SwipeableRow,
   ThemedText,
 } from "@/design"
@@ -32,15 +35,19 @@ import {
   useChecklistActions,
 } from "@/features/event-checklists/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
+import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
 import {
   ChevronMaxFontScale,
   IconSize,
   ListGeometry,
+  MinTouchTarget,
   PageRhythm,
   readableClassAccent,
+  resolveEventInk,
   Spacing,
   StateOpacity,
   TypeRamp,
+  useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
 
@@ -51,16 +58,35 @@ import {
 } from "./checklist-reorder"
 
 // The interactive checklist section — the EDIT half of event details (ADR 024),
-// drawn as an Apple Reminders-style inset-grouped card. Each item is a borderless
-// ListCell row driven by native gestures alone, as in Reminders / Google Tasks:
+// drawn as an Apple Reminders-style inset-grouped card on iPhone and as plain rows of
+// the page on Android. Each item is a borderless row driven by native gestures alone, as
+// in Reminders / Google Tasks:
 // tap the circle to check, tap the note to edit, swipe left for a red Delete,
 // and hold ~250 ms to lift the row and drag it to a new place. Reorder and
 // delete are also custom accessibility actions on the note, so VoiceOver /
-// TalkBack users keep both without a drag or a swipe. The card ends with a
-// borderless "+ Add item" row that auto-focuses the new item (D6). Reads the
+// TalkBack users keep both without a drag or a swipe. The list ends with a
+// borderless "+ Add task" row that auto-focuses the new item (D6). Reads the
 // reactive ordered list through the event-checklists data sub-barrel (B-1).
 
 const CHECK_SIZE = IconSize.xlarge - Spacing.one
+// The disc of a done task, as wide as the circle Material draws in its 24 dp box.
+const CHECK_DISC = CHECK_SIZE - Spacing.one
+
+// The icons of a plain page keep their size, so its texts stay in one column at any text
+// size. In a card the circle grows with its text.
+const CHECK_SCALING =
+  Platform.OS === "android"
+    ? ({ scaling: "fixed" } as const)
+    : ({ scaling: "text", maxFontSizeMultiplier: ChevronMaxFontScale } as const)
+
+/**
+ * At the accessibility text sizes of iPhone the circle stands over its text, so a long
+ * word has the whole card and is not cut in two. The rows of Android have a fixed column.
+ */
+function useStacksCheck(): boolean {
+  const accessibilitySize = useIsAccessibilityTextSize()
+  return Platform.OS === "ios" && accessibilitySize
+}
 
 type RowCommand = "move-up" | "move-down" | "delete"
 
@@ -76,17 +102,7 @@ export function EventChecklist({
   onReorderActiveChange?: ((active: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
-  const theme = useTheme()
-  const scheme = useColorScheme() === "dark" ? "dark" : "light"
-  const checkTint =
-    eventColor === undefined
-      ? undefined
-      : readableClassAccent(
-          eventColor,
-          scheme,
-          theme.surfaceGrouped,
-          theme.outline,
-        )
+  const tint = useChecklistTint(eventColor)
   const items = useChecklist(eventUid)
   const {
     add,
@@ -122,27 +138,7 @@ export function EventChecklist({
 
   return (
     <View testID="checklist-section">
-      <View style={styles.header}>
-        <ListSectionHeader
-          title={t("eventChecklist.title")}
-          style={styles.headerTitle}
-          testID="checklist-title"
-        />
-        {items.length > 0 && (
-          <ThemedText
-            type="footnote"
-            tone="secondary"
-            accessibilityLabel={t("eventChecklist.progress.completed", {
-              completed,
-              total: items.length,
-            })}
-            style={styles.headerProgress}
-            testID="checklist-progress"
-          >
-            {`${completed}/${items.length}`}
-          </ThemedText>
-        )}
-      </View>
+      <ChecklistHeading completed={completed} total={items.length} />
 
       {failed && (
         <ErrorNotice
@@ -152,15 +148,12 @@ export function EventChecklist({
         />
       )}
 
-      <ListSection
-        footer={items.length === 0 ? t("eventChecklist.empty") : undefined}
-        testID="checklist-card"
-      >
+      <ChecklistRows>
         {rows.map((item, index) => (
           <ChecklistRow
             key={rowKey(item.uuid)}
             item={item}
-            checkTint={checkTint}
+            checkTint={tint.check}
             isFirst={index === 0}
             isLast={index === rows.length - 1}
             // A lone item has nowhere to go, so it never lifts.
@@ -180,43 +173,307 @@ export function EventChecklist({
             onRemove={() => remove(item.uuid)}
           />
         ))}
-        <AddItemRow key="checklist-add" onAdd={onAdd} />
-      </ListSection>
+        <AddItemRow key="checklist-add" color={tint.add} onAdd={onAdd} />
+      </ChecklistRows>
     </View>
   )
 }
 
-function AddItemRow({ onAdd }: { onAdd: () => void }) {
+/**
+ * The colors of the circles and of the action that adds a task. On the plain page of
+ * Android both take the color of the event, dark or light enough to be read as text. In
+ * the card of iPhone the circles take it, and the action keeps the color of the app.
+ */
+function useChecklistTint(eventColor: string | undefined): {
+  check: string | undefined
+  add: string
+} {
+  const theme = useTheme()
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
+  const increasedContrast = useIncreasedContrast()
+  if (Platform.OS === "android") {
+    const ink =
+      eventColor === undefined
+        ? theme.actionText
+        : resolveEventInk({
+            color: eventColor,
+            scheme,
+            increasedContrast,
+            page: theme.background,
+          })
+    return { check: ink, add: ink }
+  }
+  return {
+    check:
+      eventColor === undefined
+        ? undefined
+        : readableClassAccent(
+            eventColor,
+            scheme,
+            theme.surfaceGrouped,
+            theme.outline,
+          ),
+    add: theme.actionText,
+  }
+}
+
+/** The name of the list, then how many tasks are done. */
+function ChecklistHeading({
+  completed,
+  total,
+}: {
+  completed: number
+  total: number
+}) {
+  const { t } = useTranslation()
+  const isAndroid = Platform.OS === "android"
+  const progress =
+    total === 0 ? null : (
+      <ThemedText
+        type={isAndroid ? "callout" : "footnote"}
+        tone="secondary"
+        accessibilityLabel={t("eventChecklist.progress.completed", {
+          completed,
+          total,
+        })}
+        style={isAndroid ? styles.tabular : styles.headerProgress}
+        testID="checklist-progress"
+      >
+        {`${completed}/${total}`}
+      </ThemedText>
+    )
+
+  if (isAndroid) {
+    // On a plain page a heading with nothing under it reads as one more fact.
+    if (total === 0) return null
+    return (
+      <View style={styles.plainHeader}>
+        <ThemedText
+          type="label"
+          tone="secondary"
+          accessibilityRole="header"
+          style={styles.plainHeaderTitle}
+          testID="checklist-title"
+        >
+          {t("eventChecklist.title")}
+        </ThemedText>
+        {progress}
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.header}>
+      <ListSectionHeader
+        title={t("eventChecklist.title")}
+        style={styles.headerTitle}
+        testID="checklist-title"
+      />
+      {progress}
+    </View>
+  )
+}
+
+/** A card on iPhone. On Android the rows stand on the page. */
+function ChecklistRows({ children }: { children: ReactNode }) {
+  return Platform.OS === "android" ? (
+    <View testID="checklist-card">{children}</View>
+  ) : (
+    <ListSection testID="checklist-card">{children}</ListSection>
+  )
+}
+
+function AddItemRow({ color, onAdd }: { color: string; onAdd: () => void }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const stacked = useStacksCheck()
+  const isAndroid = Platform.OS === "android"
+  const label = (
+    <ThemedText type={isAndroid ? "headline" : "body"} style={{ color }}>
+      {t("eventChecklist.add")}
+    </ThemedText>
+  )
+
+  if (isAndroid) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("eventChecklist.addLabel")}
+        android_ripple={{ color: theme.ripple, foreground: true }}
+        onPress={onAdd}
+        testID="checklist-add"
+      >
+        <PlainRow
+          leading={
+            <Icon
+              android="add"
+              size={CHECK_SIZE}
+              color={color}
+              scaling="fixed"
+            />
+          }
+        >
+          {label}
+        </PlainRow>
+      </Pressable>
+    )
+  }
+
   return (
-    <ListCell testID="checklist-add-row" leadingWidth={CHECK_SIZE}>
+    <ListCell
+      testID="checklist-add-row"
+      leadingWidth={stacked ? undefined : CHECK_SIZE}
+      padded={false}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("eventChecklist.addLabel")}
         onPress={onAdd}
-        style={({ pressed }) => [styles.addRow, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.addRow,
+          stacked ? styles.stacked : styles.beside,
+          pressed && styles.pressed,
+        ]}
         testID="checklist-add"
       >
         <Icon
           ios="plus.circle.fill"
-          android="add_circle"
           size={CHECK_SIZE}
           color={theme.primaryStrong}
+          iosCutoutColor={theme.onPrimary}
           scaling="text"
           maxFontSizeMultiplier={ChevronMaxFontScale}
         />
-        <ThemedText tone="action" style={styles.flex}>
-          {t("eventChecklist.add")}
-        </ThemedText>
+        <View style={!stacked && styles.flex}>{label}</View>
       </Pressable>
+    </ListCell>
+  )
+}
+
+/**
+ * The circle of a task that is done, on Android: the symbols of the app are drawn as
+ * outlines there, so the disc is a view and the check stands on it in the page's color.
+ */
+function FilledCheck({ color, testID }: { color: string; testID: string }) {
+  const theme = useTheme()
+  return (
+    <View
+      testID={testID}
+      accessible={false}
+      style={[styles.disc, { backgroundColor: color }]}
+    >
+      <Icon
+        android="check"
+        size={CHECK_DISC - Spacing.one}
+        color={theme.background}
+        scaling="fixed"
+      />
+    </View>
+  )
+}
+
+/** The circle of a task. It has the name of the task; its state says done or not. */
+function TaskCheck({
+  uuid,
+  name,
+  checked,
+  tint,
+  onToggle,
+}: {
+  uuid: string
+  name: string
+  checked: boolean
+  tint: string | undefined
+  onToggle: () => void
+}) {
+  const theme = useTheme()
+  const stacked = useStacksCheck()
+  const color = tint ?? (checked ? theme.primary : theme.textTertiary)
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={name}
+      hitSlop={(MinTouchTarget - CHECK_SIZE) / 2}
+      onPress={onToggle}
+      style={[styles.check, stacked && styles.checkOver]}
+      testID={`checklist-check-${uuid}`}
+    >
+      {Platform.OS === "android" && checked ? (
+        <FilledCheck color={color} testID={`checklist-check-icon-${uuid}`} />
+      ) : (
+        <Icon
+          ios={checked ? "checkmark.circle.fill" : "circle"}
+          android="radio_button_unchecked"
+          size={CHECK_SIZE}
+          color={color}
+          {...CHECK_SCALING}
+          testID={`checklist-check-icon-${uuid}`}
+        />
+      )}
+    </Pressable>
+  )
+}
+
+type TaskRowProps = { uuid: string; check: ReactNode; note: ReactNode }
+
+/** A task on the plain page of Android. `onOpen` puts the cursor in its note. */
+function PlainTaskRow({
+  uuid,
+  check,
+  note,
+  onOpen,
+}: TaskRowProps & { onOpen: (() => void) | undefined }) {
+  return (
+    <View testID={`checklist-row-${uuid}`}>
+      <PlainRow leading={check}>
+        {note}
+        <AccountItemNotice item={{ kind: "task", id: uuid }} />
+      </PlainRow>
+      {/* A text field of Android takes the touch as soon as the finger
+          lands, which cancels the drag of its row, then a hold selects a
+          word. So the touch of a row at rest never reaches the field: a
+          tap opens the note with the cursor at its end, a hold lifts. */}
+      {onOpen && (
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          focusable={false}
+          onPress={onOpen}
+          style={styles.openNote}
+          testID={`checklist-open-${uuid}`}
+        />
+      )}
+    </View>
+  )
+}
+
+/** A task in the card of iPhone. */
+function CardTaskRow({ uuid, check, note }: TaskRowProps) {
+  const stacked = useStacksCheck()
+  return (
+    <ListCell
+      testID={`checklist-row-${uuid}`}
+      leadingWidth={stacked ? undefined : CHECK_SIZE}
+    >
+      <View
+        style={stacked ? styles.stacked : [styles.beside, styles.onTop]}
+        testID={`checklist-line-${uuid}`}
+      >
+        {check}
+        <View style={!stacked && styles.flex}>{note}</View>
+      </View>
+      <AccountItemNotice
+        item={{ kind: "task", id: uuid }}
+        style={!stacked && styles.accountNotice}
+      />
     </ListCell>
   )
 }
 
 function ChecklistRow({
   item,
-  checkTint,
+  checkTint: tint,
   isFirst,
   isLast,
   canReorder,
@@ -298,6 +555,69 @@ function ChecklistRow({
     { name: "delete", label: labels.delete },
   ]
 
+  const openNote = () => {
+    inputRef.current?.setSelection(text.length, text.length)
+    inputRef.current?.focus()
+  }
+
+  const check = (
+    <TaskCheck
+      uuid={item.uuid}
+      name={text.trim() || t("eventChecklist.item.emptyLabel")}
+      checked={item.isChecked}
+      tint={tint}
+      onToggle={onToggle}
+    />
+  )
+
+  const note = (
+    <TextInput
+      ref={inputRef}
+      autoFocus={arrivesFocused}
+      accessibilityLabel={t("eventChecklist.item.contentLabel")}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={(event: AccessibilityActionEvent) =>
+        run(event.nativeEvent.actionName)
+      }
+      onChangeText={onType}
+      onFocus={() => setEditing(true)}
+      onBlur={() => setEditing(false)}
+      // Backspace in an empty note removes it, as in Reminders.
+      onKeyPress={({ nativeEvent }) => {
+        if (nativeEvent.key === "Backspace" && text.length === 0) deleteItem()
+      }}
+      placeholder={t("eventChecklist.item.placeholder")}
+      placeholderTextColor={theme.textSecondary}
+      selectionColor={theme.primary}
+      // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
+      // Return inserts a line break, the row grows instead of scrolling the
+      // text inside a one-line box, and Android pins wrapped lines to the top.
+      multiline
+      submitBehavior="newline"
+      scrollEnabled={false}
+      textAlignVertical="top"
+      style={[
+        styles.input,
+        { color: item.isChecked ? theme.textSecondary : theme.text },
+      ]}
+      testID={`checklist-input-${item.uuid}`}
+    >
+      {/* The strike goes on the note's text, never on the input's own
+          style: iOS recycles native text inputs across screens, and a
+          `line-through` input style survived into the next field's
+          placeholder (the Formation field showed a struck-through
+          "L3 Informatique"). */}
+      <ThemedText
+        type="body"
+        tone={item.isChecked ? "secondary" : "primary"}
+        style={item.isChecked ? styles.checkedText : undefined}
+        testID={`checklist-text-${item.uuid}`}
+      >
+        {text}
+      </ThemedText>
+    </TextInput>
+  )
+
   return (
     <ReorderableRow
       uuid={item.uuid}
@@ -319,106 +639,16 @@ function ChecklistRow({
           },
         ]}
       >
-        <ListCell
-          testID={`checklist-row-${item.uuid}`}
-          leadingWidth={CHECK_SIZE}
-        >
-          <View style={styles.row}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.isChecked }}
-              accessibilityLabel={t("eventChecklist.item.checkLabel")}
-              hitSlop={Spacing.two}
-              onPress={onToggle}
-              style={styles.check}
-              testID={`checklist-check-${item.uuid}`}
-            >
-              <Icon
-                ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
-                android={
-                  item.isChecked ? "check_circle" : "radio_button_unchecked"
-                }
-                size={CHECK_SIZE}
-                color={
-                  checkTint ??
-                  (item.isChecked ? theme.primary : theme.textTertiary)
-                }
-                scaling="text"
-                maxFontSizeMultiplier={ChevronMaxFontScale}
-                testID={`checklist-check-icon-${item.uuid}`}
-              />
-            </Pressable>
-
-            <TextInput
-              ref={inputRef}
-              autoFocus={arrivesFocused}
-              accessibilityLabel={t("eventChecklist.item.contentLabel")}
-              accessibilityActions={accessibilityActions}
-              onAccessibilityAction={(event: AccessibilityActionEvent) =>
-                run(event.nativeEvent.actionName)
-              }
-              onChangeText={onType}
-              onFocus={() => setEditing(true)}
-              onBlur={() => setEditing(false)}
-              // Backspace in an empty note removes it, as in Reminders.
-              onKeyPress={({ nativeEvent }) => {
-                if (nativeEvent.key === "Backspace" && text.length === 0)
-                  deleteItem()
-              }}
-              placeholder={t("eventChecklist.item.placeholder")}
-              placeholderTextColor={theme.textTertiary}
-              selectionColor={theme.primary}
-              // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
-              // Return inserts a line break, the row grows instead of scrolling the
-              // text inside a one-line box, and Android pins wrapped lines to the top.
-              multiline
-              submitBehavior="newline"
-              scrollEnabled={false}
-              textAlignVertical="top"
-              style={[
-                styles.input,
-                { color: item.isChecked ? theme.textSecondary : theme.text },
-              ]}
-              testID={`checklist-input-${item.uuid}`}
-            >
-              {/* The strike goes on the note's text, never on the input's own
-                  style: iOS recycles native text inputs across screens, and a
-                  `line-through` input style survived into the next field's
-                  placeholder (the Formation field showed a struck-through
-                  "L3 Informatique"). */}
-              <ThemedText
-                type="body"
-                tone={item.isChecked ? "secondary" : "primary"}
-                style={item.isChecked ? styles.checkedText : undefined}
-                testID={`checklist-text-${item.uuid}`}
-              >
-                {text}
-              </ThemedText>
-            </TextInput>
-
-            {/* A text field of Android takes the touch as soon as the finger
-                lands, which cancels the drag of its row, then a hold selects a
-                word. So the touch of a row at rest never reaches the field: a
-                tap opens the note with the cursor at its end, a hold lifts. */}
-            {Platform.OS === "android" && canLift && (
-              <Pressable
-                accessible={false}
-                importantForAccessibility="no"
-                focusable={false}
-                onPress={() => {
-                  inputRef.current?.setSelection(text.length, text.length)
-                  inputRef.current?.focus()
-                }}
-                style={StyleSheet.absoluteFill}
-                testID={`checklist-open-${item.uuid}`}
-              />
-            )}
-          </View>
-          <AccountItemNotice
-            item={{ kind: "task", id: item.uuid }}
-            style={styles.accountNotice}
+        {Platform.OS === "android" ? (
+          <PlainTaskRow
+            uuid={item.uuid}
+            check={check}
+            note={note}
+            onOpen={canLift ? openNote : undefined}
           />
-        </ListCell>
+        ) : (
+          <CardTaskRow uuid={item.uuid} check={check} note={note} />
+        )}
       </SwipeableRow>
     </ReorderableRow>
   )
@@ -472,26 +702,56 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
   },
+  // Over the notes, closer to them than to the line above.
+  plainHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    paddingTop: Spacing.twoHalf,
+    paddingStart: PlainRowTextStart,
+    paddingEnd: ListGeometry.rowPaddingHorizontal,
+  },
+  plainHeaderTitle: { flex: 1 },
+  tabular: { fontVariant: ["tabular-nums"] },
   headerTitle: { flex: 1 },
   headerProgress: {
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
     paddingBottom: Platform.select(PageRhythm.sectionHeaderGap),
     fontVariant: ["tabular-nums"],
   },
-  error: { marginBottom: Spacing.two },
-  row: {
+  error: {
+    marginBottom: Spacing.two,
+    ...Platform.select({
+      android: { marginHorizontal: ListGeometry.rowPaddingHorizontal },
+    }),
+  },
+  beside: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: ListGeometry.leadingGap - Spacing.one,
   },
+  // The circle stands on the first line of its note.
+  onTop: { alignItems: "flex-start" },
+  stacked: { gap: Spacing.two },
   check: {
     minHeight: CHECK_SIZE,
     justifyContent: "center",
-    // Above the press area that covers the row on Android.
-    ...Platform.select({ android: { zIndex: 1 } }),
+  },
+  // Over its note, the touch area of the circle is not as wide as the card.
+  checkOver: { alignSelf: "flex-start" },
+  disc: {
+    width: CHECK_DISC,
+    height: CHECK_DISC,
+    borderRadius: CHECK_DISC / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // The whole row but its circle, whose touch area ends halfway to the note.
+  openNote: {
+    ...StyleSheet.absoluteFill,
+    start: PlainRowTextStart - Spacing.twoHalf,
   },
   input: {
-    flex: 1,
     padding: 0,
     paddingTop: Platform.OS === "ios" ? Spacing.half : 0,
     ...TypeRamp.body.style,
@@ -500,10 +760,12 @@ const styles = StyleSheet.create({
     marginStart: CHECK_SIZE + ListGeometry.leadingGap - Spacing.one,
   },
   checkedText: { textDecorationLine: "line-through" },
+  // The padding of the row is in the control, so all of the row takes the touch.
   addRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: ListGeometry.leadingGap - Spacing.one,
+    minHeight: MinTouchTarget,
+    alignItems: "flex-start",
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+    paddingVertical: ListGeometry.ios.rowPaddingVertical,
   },
   pressed: { opacity: StateOpacity.pressed },
   flex: { flex: 1 },

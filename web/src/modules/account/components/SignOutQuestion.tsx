@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -7,7 +8,9 @@ import { dayOf } from "../business/moments"
 import { useNews } from "../business/useNews"
 import { useSignOut } from "../business/useSignOut"
 import { useAccount } from "../data/accountContext"
+import { ChoiceUI } from "./ChoiceUI"
 import { LossWarning } from "./LossWarning"
+import { SignInAgain } from "./SignInAgain"
 
 export type SignOutQuestionProps = {
   onClose: () => void
@@ -25,17 +28,19 @@ export function SignOutQuestion({
 }: SignOutQuestionProps) {
   const { t, i18n } = useTranslation("account")
   const { state } = useAccount()
-  const { loss, askedAgain, isRunning, read, signOut, putBack } = useSignOut()
+  const { loss, askedAgain, isRunning, hasRetried, ...actions } = useSignOut()
   const news = useNews(askedAgain)
   const count = loss?.count ?? 0
   // What another page did not send may wait too: only its number is known.
   const canSend = loss
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
+  // Nothing leaves this browser without a session.
+  const mustSignIn = canSend && !!loss && state.status === "sessionEnded"
   const canView = !canSend && !!loss?.own.refused.length
-  // Nothing comes back when that is empty, or was in the memory of this page.
+  const { hasBefore = false, comesBack = false } = loss?.rest ?? {}
   const setAside =
-    "setAside" in state && loss?.rest.hasBefore ? state.setAside : null
+    "setAside" in state && hasBefore && !comesBack ? state.setAside : null
 
   return (
     <Stack spacing={4}>
@@ -45,37 +50,48 @@ export function SignOutQuestion({
           <Alert severity="warning">{t("signOut.otherTabs")}</Alert>
         )}
         <LossWarning loss={loss} />
+        {comesBack && <Typography>{t("signOut.before")}</Typography>}
       </Stack>
+      <Typography
+        role="status"
+        // Nothing to see of it before a retry, not even the space around it.
+        sx={{ "&:empty": { position: "absolute" } }}
+      >
+        {hasRetried && t(count > 0 ? "signOut.notAllSent" : "signOut.sent")}
+      </Typography>
       <Stack spacing={2}>
         {canView && (
           <AppButton disabled={isRunning} onClick={onViewRefused}>
             {t("state.view")}
           </AppButton>
         )}
-        {canSend && (
-          <AppButton disabled={isRunning} onClick={read}>
+        {mustSignIn && <SignInAgain />}
+        {canSend && !mustSignIn && (
+          <AppButton disabled={isRunning} onClick={actions.retry}>
             {t("signOut.retry")}
           </AppButton>
         )}
         <AppButton
           color={count > 0 ? "error" : "primary"}
           variant={count > 0 ? "outlined" : "contained"}
+          startIcon={count > 0 && <DeleteOutlineRounded />}
           loading={isRunning}
           disabled={!loss}
-          onClick={signOut}
+          onClick={actions.signOut}
         >
           {t(count > 0 ? "signOut.anyway" : "signOut.open")}
         </AppButton>
         {setAside && (
-          <AppButton
+          <ChoiceUI
             variant="outlined"
+            hint={t("signOut.putBackHint")}
             disabled={isRunning || !loss}
-            onClick={putBack}
+            onClick={actions.putBack}
           >
             {t("signOut.putBack", {
               date: dayOf(setAside.savedAt, i18n.language),
             })}
-          </AppButton>
+          </ChoiceUI>
         )}
         <AppButton variant="text" onClick={onClose}>
           {t("cancel")}

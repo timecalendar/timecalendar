@@ -8,7 +8,7 @@ const FR = {
     "Garder les données sur ce téléphone",
     "Vos prochaines modifications resteront ici, sauf si vous vous reconnectez.",
     "Retirer les données de ce téléphone",
-    "Elles restent dans votre compte.",
+    "Votre compte ne change pas.",
     "Annuler",
   ],
   lose: "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.",
@@ -20,7 +20,7 @@ const EN = {
     "Keep the data on this phone",
     "Your next changes will stay here, unless you sign in again.",
     "Remove the data from this phone",
-    "It stays in your account.",
+    "Your account does not change.",
     "Cancel",
   ],
   lose: "3 changes are not in your account. If you continue, they will be lost.",
@@ -36,7 +36,7 @@ export const SCREEN_TEXTS = {
     "put-back": [
       ...FR.signOut.with(
         5,
-        "Elles restent dans votre compte. Les données d’avant le 12 mars seront effacées.",
+        "Votre compte ne change pas. Les données d’avant le 12 mars seront effacées.",
       ),
       "Remettre les données d’avant le 12 mars",
     ],
@@ -61,7 +61,7 @@ export const SCREEN_TEXTS = {
     "put-back-warning": [FR.lose, "Réessayer", "Annuler"],
     "delete-account": [
       "Supprimer votre compte ?",
-      "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et tablettes gardent les leurs. Les navigateurs retirent leur copie.",
+      "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
       "Supprimer mon compte",
       "Annuler",
     ],
@@ -76,7 +76,7 @@ export const SCREEN_TEXTS = {
     deleted: ["Compte supprimé. Vos données restent sur ce téléphone."],
     "deleted-apple-steps": [
       "Compte supprimé. Vos données restent sur ce téléphone.",
-      "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+      "Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     ],
     rows: [
       "Ce compte a été supprimé. Vos données restent sur cet appareil.",
@@ -92,7 +92,7 @@ export const SCREEN_TEXTS = {
     "put-back": [
       ...EN.signOut.with(
         5,
-        "It stays in your account. The data from before 12 March will be erased.",
+        "Your account does not change. The data from before 12 March will be erased.",
       ),
       "Put back the data from before 12 March",
     ],
@@ -117,7 +117,7 @@ export const SCREEN_TEXTS = {
     "put-back-warning": [EN.lose, "Try again", "Cancel"],
     "delete-account": [
       "Delete your account?",
-      "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers remove their copy.",
+      "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers remove their copy when your calendar is opened there, with an internet connection.",
       "Delete my account",
       "Cancel",
     ],
@@ -132,7 +132,7 @@ export const SCREEN_TEXTS = {
     deleted: ["Account deleted. Your data stays on this phone."],
     "deleted-apple-steps": [
       "Account deleted. Your data stays on this phone.",
-      "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
+      "To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple.",
     ],
     rows: [
       "This account was deleted. Your data stays on this device.",

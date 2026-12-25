@@ -1,6 +1,5 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -13,6 +12,7 @@ import {
 import { cutTitle } from "../../business/longTitles"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { FormHelpers } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { buildSubjectPreviewEvent } from "./subjectPreviewEvent"
 import { SubjectColorPickerUI } from "./SubjectColorPickerUI"
 import { SubjectEditorActionsUI } from "./SubjectEditorActionsUI"
@@ -79,7 +79,7 @@ export function SubjectEditorForm({
           control={control}
           name="customTitle"
           render={({ field, fieldState }) => (
-            <TextField
+            <CalendarTextFieldUI
               {...field}
               fullWidth
               size="small"
@@ -135,7 +135,7 @@ export function SubjectEditorForm({
         control={control}
         name="note"
         render={({ field }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             fullWidth
             multiline

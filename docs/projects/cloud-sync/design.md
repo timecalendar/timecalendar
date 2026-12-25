@@ -87,7 +87,7 @@ the import settings, so no copy of a school address enters an account table.
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has, or that stopped, gets a new one with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
 | `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
@@ -249,8 +249,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
-  the server no longer has. The server uses it only when it no longer has the calendar behind this subscription and the token
-  finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
+  the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
+  calendar behind this subscription, or when that calendar stopped (its refresh failed for 5 days, on 3 different days, with
+  no success since) and the new one did not, and the token finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
   `ok`, with `older` for the fields where the value of the account stays. In every other case the link is ignored and the
   fields are decided as usual. It is never a reason to refuse the change.
 - If the account already has the new calendar under another subscription, the answer is `merged`, as for a creation. This
@@ -412,9 +413,16 @@ work as follows.
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+- An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
+  would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
+  is back when its own is gone.
+- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
+  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
+  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
+  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
@@ -424,8 +432,10 @@ work as follows.
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
 uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
 the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
-null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
-nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+null when there is none, or when the device holds nothing. `JoiningSheet.notKept` lists the values typed
+here that differ from the account when an older copy is already there. It is empty when a copy will hold them. It is never
+stored. When it changes under the sheet, the engine asks again. When only an emptied item is left under a sheet that named
+no copy, a refusal adds nothing and the older copy stays.
 `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
@@ -461,6 +471,10 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
+- A field keeps its meaning for ever: its type, its parts, its words, whether it can be emptied, and whether a creation
+  needs it. A new shape, part or word is a new optional field, or a new kind. The version that adds it goes on writing
+  the old field with a value that an older version can show, and its design says what counts when an older version
+  changes the old field alone. The way an id is computed never changes either.
 - A device that brings back a deleted item in the same account gives the new one everything it had received, also what
   it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
@@ -548,7 +562,7 @@ account reference.
 | 3 | Sync down | Above 50% for 10 minutes, 20 requests at least | page |
 | 4 | Account deletion stuck | Oldest above 1 hour | ticket |
 | 5 | Backup too old | Above 26 hours | ticket |
-| 6 | Records refused, or full downloads | Above a small floor for 30 minutes | ticket |
+| 6 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 
@@ -673,6 +687,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- Design, amendment (a new link replaces a calendar that stopped): approved by advisor
+  (Claude Opus 5.6 xhigh, task `268e9ec1-c5d5-48d2-93a4-1db554b8c762`, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the PR"; evidence #866
 - Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
@@ -691,3 +708,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`

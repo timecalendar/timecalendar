@@ -265,6 +265,19 @@ const keepsFirstLink = ({ accounts: [account = []], requests }: End) => {
   )
 }
 
+/** The calendar of the last link that arrived for one added again. */
+const keepsLastLink = ({ accounts: [account = []], requests }: End) => {
+  const last = requests
+    .flatMap(({ request }) => request.changes)
+    .findLast(({ link, set = {} }) => link !== undefined && !("name" in set))
+  const found = ofKind(account, "calendar").map((one) => one.calendar?.token)
+  demand(
+    found.length === 1 && found[0] === last?.link,
+    `the calendar of ${last?.link}`,
+    found,
+  )
+}
+
 const offersOf = ({ devices }: End, d: number, isClosed = false) =>
   (devices[d]?.offers ?? []).filter(({ closed }) => closed === isClosed)
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
@@ -306,7 +319,7 @@ export const offersNothing =
       )
   }
 /** The student finds this text on the account screen of this device. */
-const canRead = (d: number, text: string) => (end: End) => {
+export const canRead = (d: number, text: string) => (end: End) => {
   const found = [...offersOf(end, d), ...offersOf(end, d, true)]
   demand(textsOf(found).includes(text), `device ${d} to show ${text}`, found)
 }
@@ -1388,6 +1401,25 @@ const RARE_PATHS: readonly Case[] = [
     script([TASK], 5, [move(0, 0, 2), move(1, 4, 1), sync(0), sync(1)]),
   ),
   define(
+    // Seed 15226821. Nobody else has the task, and the account never had it.
+    "a task deleted while signed out, before it was ever sent",
+    script([TASK], 0, [add(0), signOut(0), remove(0)]),
+    { check: holds("task") },
+  ),
+  define(
+    // Seed 15207818. The same, once a restore took it from the account.
+    "a task deleted while signed out, after a restore that took it",
+    script([TASK], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      signOut(0),
+      restoreServer,
+      remove(0),
+    ]),
+    { check: holds("task") },
+  ),
+  define(
     "a task deleted while signed out comes back",
     script([TASK], 1, [signOut(1), remove(1), signIn(1)]),
     { accepts: ["signedOut"] },
@@ -2279,6 +2311,34 @@ const FROM_RANDOM: readonly Case[] = [
     { check: all(canRead(0, "unseen text"), canRead(1, "unseen text")) },
   ),
   define(
+    // Seed 17107999. The account has the event of device 0, so only the title that
+    // is too long is refused. The copy sends the same change with the good title,
+    // and gets that first result again (`design.md`).
+    "random: a copy sends a creation again, and hears that the title of its first device is too long",
+    script(
+      [EVENT],
+      1,
+      [
+        signIn(0),
+        sync(0),
+        signIn(1),
+        restoreServer,
+        signIn(1),
+        clone(1),
+        tooLong(1),
+        signIn(0),
+        sync(0),
+        sync(1),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["refused"],
+      check: ends("personalEvent", "personalEvent title 1"),
+    },
+  ),
+  define(
     "random: a copy sends a creation that its first device made too long since",
     script([EVENT], 0, [
       add(0),
@@ -2724,6 +2784,35 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["clock"], check: ends("personalEvent", "earlier") },
   ),
   define(
+    // Seed 12007088. The account knew "A" only because "B" had replaced it, and the
+    // copy, whose clock was changed, sends "A" once that is forgotten (D02, 2).
+    "random: a copy sends a value replaced before it was sent, after 180 days",
+    script(
+      [EVENT],
+      1,
+      [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60), forget],
+      { devices: 1 },
+    ),
+    { accepts: ["forgotten"], check: ends("personalEvent", "A") },
+  ),
+  define(
+    "random: the same, with a request of 5 minutes in place of the clock",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        clone(0),
+        type(0, "B"),
+        sync(0),
+        forget,
+        slow(1, 0, 5, note),
+      ],
+      { devices: 1 },
+    ),
+    { accepts: ["forgotten"], check: ends("personalEvent", "A") },
+  ),
+  define(
     // Seed 10020857. Device 0 has the "yes" of the first backup, not the one that
     // device 1 typed after "no". The newer backup has "no" (D02, 3).
     "random: yes, no and yes again, and two restores, the second from a newer backup",
@@ -2774,6 +2863,19 @@ const FROM_RANDOM: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["restore"], check: ends("subject", "from the backup") },
+  ),
+  define(
+    // The same with two phones and no copy. The backup has none of the two (D02, 3).
+    "random: an edit that still waits wins over a later one that is given back",
+    script([SUBJECT], 1, [
+      type(1, "waits"),
+      type(0, "typed later"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("subject", "waits") },
   ),
   define(
     "random: a text had already lost to a wrong clock when its item was deleted",
@@ -3654,6 +3756,43 @@ const ADDED_AGAIN: readonly Case[] = [
     ]),
     { accepts: ["secondLink"], check: keepsFirstLink },
   ),
+  // Seed 218002101. The account got the first link back, and the device had not heard.
+  define(
+    "again: on one device, a restore brings the calendar back before the second link",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        sync(0),
+        backUpServer,
+        { a: "restoreServer", back: 1 },
+        sync(0),
+        restoreServer,
+        addAgain(0),
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+    { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    "again: a calendar lost a second time takes the second link",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      sync(0),
+      sync(1),
+      loseCalendar,
+      type(0, "mine", calendarName),
+      sync(0),
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), keepsLastLink) },
+  ),
   define(
     // Seed 8752486. The new link travels with what the screen shows and with the
     // time of the addition, and the clock of that phone was changed since (D02, 2).
@@ -3670,6 +3809,40 @@ const ADDED_AGAIN: readonly Case[] = [
     {
       accepts: ["clock", "secondLink"],
       check: holds("calendar", { visible: false }),
+    },
+  ),
+  define(
+    // The same with a name, which the apps let the student give with the link.
+    "again: with a name, and another one is typed once the clock was changed",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      { ...addAgain(0), name: "with the link" } as Action,
+      clock(0, -720),
+      type(0, "earlier", calendarName),
+      addAgain(1),
+      type(1, "later", calendarName),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["clock", "secondLink"],
+      check: holds("calendar", { name: "earlier" }),
+    },
+  ),
+  define(
+    "again: with a name, and another one is typed later on the other device",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      { ...addAgain(0), name: "with the link" } as Action,
+      type(0, "earlier", calendarName),
+      addAgain(1),
+      type(1, "later", calendarName),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["secondLink"],
+      check: holds("calendar", { name: "later" }),
     },
   ),
   define(

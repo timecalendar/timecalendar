@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
@@ -49,7 +50,12 @@ export function AccountRemoveCalendarSheet({
           {onHide && (
             <AppButton onClick={onHide}>{t("removeCalendar.hide")}</AppButton>
           )}
-          <AppButton color="error" variant="outlined" onClick={onConfirm}>
+          <AppButton
+            color="error"
+            variant="outlined"
+            startIcon={<DeleteOutlineRounded />}
+            onClick={onConfirm}
+          >
             {t("removeCalendar.confirm")}
           </AppButton>
           <AppButton variant="text" onClick={onCancel}>

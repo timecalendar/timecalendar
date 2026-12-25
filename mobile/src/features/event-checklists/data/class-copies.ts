@@ -10,6 +10,7 @@ import {
   notInArray,
   or,
   personalEvents,
+  placeLearned,
   sql,
   type StudentEdit,
   type TaskOwner,
@@ -127,6 +128,7 @@ export function saveTaskOwners(
  * so a refresh that fails half way changes nothing.
  */
 export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
+  placeLearned(tx)
   saveTaskOwners(tx)
   const alreadyShown = readShownCalendars(tx)
   const result = replace()
@@ -140,7 +142,10 @@ export function replaceTimetable<T>(tx: Transaction, replace: () => T): T {
  */
 export function saveTaskOwnersAtStart(): void {
   try {
-    db.transaction((tx) => saveTaskOwners(tx))
+    db.transaction((tx) => {
+      placeLearned(tx)
+      saveTaskOwners(tx)
+    })
   } catch (error) {
     recordUnknownError(error, "event-checklists/save-owners")
   }

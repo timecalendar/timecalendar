@@ -9,12 +9,19 @@ import {
   type QueueEdit,
   type QueueRow,
   type RecordRef,
+  type Snapshot,
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
-import { getItems, isOtherText, joinTasks, offerOver } from "./earlierOffers"
+import {
+  getEarlierId,
+  getItems,
+  isOtherText,
+  joinTasks,
+  offerOver,
+} from "./earlierOffers"
 import { getOwnerEvent } from "./items"
-import { isOnlyHere, keyOf } from "./rows"
+import { isOnlyHere, isWaiting, keyOf } from "./rows"
 
 // A deletion wins, and the text it throws away is offered back (D02).
 
@@ -35,10 +42,38 @@ const restoredRef = ({ kind, record }: RecordRef): RecordRef => ({
   record: getRestoredId({ kind, record }),
 })
 
-/** The items that say whether an offer was restored, here or elsewhere. */
+/** Where another text goes, beside an item that was brought back already. */
+export const besideRef = (item: LocalRecord): RecordRef =>
+  restoredRef({ kind: item.kind, record: getEarlierId(item) })
+
+/** The offer of the event of a single task, with this task. Null without one. */
+function joinEventOffer(
+  offers: readonly OfferedText[],
+  offer: OfferedText,
+): OfferedText | null {
+  const event = getOwnerEvent(offer.fields)
+  const offered =
+    event !== null &&
+    offers.find((one) => keyOf(one) === keyOf(eventRef(event)))
+  if (!offered) return null
+  const tasks = joinTasks([...offered.tasks, ...getItems(offer)])
+  return { ...offered, tasks }
+}
+
+const getItemRefs = (offers: readonly OfferedText[]): readonly RecordRef[] =>
+  offers.flatMap(getItems).map(restoredRef)
+
+/**
+ * The items that say whether an offer was restored, here or elsewhere. A task
+ * that comes back with its event may give another text of it an id of its own.
+ */
 export const getRestoredRefs = (
   offers: readonly OfferedText[],
-): readonly RecordRef[] => offers.flatMap(getItems).map(restoredRef)
+): readonly RecordRef[] => {
+  const joined = offers.flatMap((one) => joinEventOffer(offers, one) ?? [])
+  const all = [...offers, ...joined]
+  return [...getItemRefs(all), ...all.flatMap(getItems).map(besideRef)]
+}
 
 /**
  * The student deletes an event here. A task of it that is offered has nowhere to
@@ -149,8 +184,8 @@ const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
 export type Deletions = {
   readonly draft: Draft
   readonly deleted: readonly (RecordRef & Pick<AnyRecord, "discarded">)[]
-  /** An item of this device, or one that comes with these deletions. */
-  readonly has: (ref: RecordRef) => boolean
+  /** What this device shows of an item, with what comes with these deletions. */
+  readonly find: (ref: RecordRef) => Fields | undefined
   /** Other pages follow, with the rest of these deletions. */
   readonly isCut?: boolean
   readonly now: Instant
@@ -226,12 +261,17 @@ function restoreItem(
 
 /** A task whose event was deleted by an earlier page, or that goes alone. */
 function offerTask(deletions: Deletions, task: Lost): void {
-  const { draft, has, now } = deletions
+  const { draft, find, now } = deletions
   const { ref, fields, isMissed, isDeletedHere } = task
   if (!fields) return
   const held = task.held ? [task.held] : []
+  const offerAlone = (item: LocalRecord, earlier: readonly LocalRecord[]) => {
+    const line = { ...item, tasks: [], deletedHere: isDeletedHere }
+    const next = { ...line, offeredAt: now, closed: false }
+    offerOver(draft, { offers: draft.offers, next, held: earlier, now })
+  }
   const event = getOwnerEvent(fields)
-  if (event !== null && !has(eventRef(event))) {
+  if (event !== null && !find(eventRef(event))) {
     const present = draft.offers.find(
       (offer) => keyOf(offer) === keyOf(eventRef(event)),
     )
@@ -245,23 +285,21 @@ function offerTask(deletions: Deletions, task: Lost): void {
     }
     // The student already brought the event back: the task joins it.
     const restoredEvent = restoredRef(eventRef(event))
-    if (has(restoredEvent)) {
+    if (find(restoredEvent)) {
+      const restored = restoredRef(ref)
       const owner = { personalEvent: restoredEvent.record }
-      if (!has(restoredRef(ref)))
-        restoreItem(deletions, restoredRef(ref), { ...fields, owner })
+      if (!find(restored))
+        restoreItem(deletions, restored, { ...fields, owner })
+      const heldThere = held.map((item) => ({
+        ...item,
+        fields: { ...item.fields, owner },
+      }))
+      // `closeRestored` ends this line, or keeps a text that is not shown there.
+      if (isMissed) offerAlone({ ...ref, fields }, heldThere)
       return
     }
   }
-  if (!isMissed) return
-  const next = {
-    ...ref,
-    fields,
-    tasks: [],
-    deletedHere: isDeletedHere,
-    offeredAt: now,
-    closed: false,
-  }
-  offerOver(draft, { offers: draft.offers, next, held, now })
+  if (isMissed) offerAlone({ ...ref, fields }, held)
 }
 
 /** Removes the items deleted in the account, and offers back their texts. */
@@ -307,31 +345,175 @@ export function applyDeletions(deletions: Deletions): void {
       offerTask(deletions, item)
 }
 
+type Find = (ref: RecordRef) => Fields | undefined
+
+const isShown = (item: LocalRecord, find: Find): boolean =>
+  [restoredRef, besideRef].some(
+    (getRef) => !isOtherText(item, find(getRef(item)) ?? {}),
+  )
+
 /** Nothing is left to bring back. A text that is not shown stays readable. */
 function endOffer(
   draft: Pick<Draft, "offer" | "dropOffer">,
   offer: OfferedText,
-  find: (ref: RecordRef) => Fields | undefined,
+  find: Find,
 ): void {
-  const isShown = !getItems(offer).some((item) =>
-    isOtherText(item, find(restoredRef(item)) ?? {}),
-  )
-  if (isShown) draft.dropOffer(offer)
+  if (getItems(offer).every((item) => isShown(item, find)))
+    draft.dropOffer(offer)
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
+}
+
+/** What this device held before this page or download. */
+type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
+  readonly now: Instant
+}
+
+/**
+ * The items that this device makes again, until the account answers. It may have
+ * another text there already, and the first to come stays. A refusal is an answer.
+ */
+const getSending = (
+  queue: readonly QueueRow[],
+): ReadonlyMap<string, RecordRef> =>
+  new Map(
+    queue
+      .filter(
+        (row) => row.action === "create" && row.at === null && isWaiting(row),
+      )
+      .map((row) => [keyOf(row), row]),
+  )
+
+/** The items of `getSending`, with what this device shows of them. */
+type Sending = ReadonlyMap<string, Fields | undefined>
+
+const isSending = (item: LocalRecord, sending: Sending): boolean => {
+  if (sending.size === 0) return false
+  const fields = sending.get(keyOf(restoredRef(item)))
+  return fields !== undefined && !isOtherText(item, fields)
+}
+
+/** The lines whose 30 days are over. Those of a text that is sent wait. */
+export function getExpiredOffers(
+  { offers, queue }: Pick<Snapshot, "offers" | "queue">,
+  now: number,
+): readonly OfferedText[] {
+  const sending = getSending(queue)
+  return offers.filter(
+    (offer) =>
+      isExpired(offer.offeredAt, now) &&
+      !(
+        sending.size > 0 &&
+        getItemRefs([offer]).some((ref) => sending.has(keyOf(ref)))
+      ),
+  )
+}
+
+/**
+ * Whether the student could read this text in a line before. Not in an open one
+ * that only waited for the answer about its item: the text was on the screen. A
+ * line that the student closed was read.
+ */
+function getIsRead({
+  offers,
+  records,
+  queue,
+}: Before): (item: LocalRecord) => boolean {
+  const keys = getSending(queue)
+  const sending: Sending = new Map(
+    keys.size === 0
+      ? []
+      : records.flatMap((one) => {
+          const key = keyOf(one)
+          return keys.has(key) ? [[key, one.fields] as const] : []
+        }),
+  )
+  const lines = new Map<string, { item: LocalRecord; closed: boolean }[]>()
+  for (const offer of offers)
+    for (const item of getItems(offer)) {
+      const key = keyOf(item)
+      const line = { item, closed: offer.closed }
+      const same = lines.get(key)
+      if (same) same.push(line)
+      else lines.set(key, [line])
+    }
+  return (item) =>
+    (lines.get(keyOf(item)) ?? []).some(
+      (one) =>
+        !isOtherText(item, one.item.fields) &&
+        (one.closed || !isSending(one.item, sending)),
+    )
+}
+
+/**
+ * The item was brought back before another text of it was thrown away. Its
+ * line closes now, and nobody has read this text: it has a line of its own. A
+ * task goes with its event, or with the one that is back when that one is gone.
+ * Returns what is left of the line.
+ */
+function moveUnread(
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
+  offer: OfferedText,
+  unread: readonly LocalRecord[],
+  find: Find,
+  now: Instant,
+): OfferedText {
+  if (unread.length === 0) return offer
+  const moves = new Set(unread.map(keyOf))
+  const left: OfferedText = {
+    ...offer,
+    fields: moves.has(keyOf(offer))
+      ? (find(restoredRef(offer)) ?? offer.fields)
+      : offer.fields,
+    tasks: offer.tasks.filter((task) => !moves.has(keyOf(task))),
+    closed: false,
+  }
+  draft.dropOffer(offer)
+  for (const item of unread) {
+    const event = getOwnerEvent(item.fields)
+    const restored =
+      event === null || find(eventRef(event))
+        ? null
+        : restoredRef(eventRef(event))
+    const owner = restored &&
+      find(restored) && { personalEvent: restored.record }
+    const next: OfferedText = {
+      kind: item.kind,
+      record: getEarlierId(item),
+      fields: { ...item.fields, ...(owner && { owner }) },
+      tasks: [],
+      deletedHere: offer.deletedHere,
+      offeredAt: now,
+      closed: false,
+    }
+    offerOver(draft, { offers: draft.offers, next, now })
+  }
+  return left
 }
 
 /**
  * The line closes by itself once every task of the offer is in the event that
  * was brought back, by this device or by another one. A text typed here after
- * that, or replaced there, stays on the account screen.
+ * that, or replaced there, stays on the account screen. A text that is sent waits
+ * for the answer about its item: it may lose to another text.
  */
 export function closeRestored(
-  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
-  find: (ref: RecordRef) => Fields | undefined,
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
+  find: Find,
+  before: Before,
 ): void {
-  for (const offer of draft.offers)
-    if (getRestoredRefs([offer]).every((ref) => find(ref) !== undefined))
-      endOffer(draft, offer, find)
+  const { offers, queue } = draft
+  if (offers.length === 0) return
+  const sending: Sending = new Map(
+    [...getSending(queue)].map(([key, ref]) => [key, find(ref)]),
+  )
+  const isRead = getIsRead(before)
+  for (const offer of offers) {
+    if (!getItemRefs([offer]).every((ref) => find(ref) !== undefined)) continue
+    const items = getItems(offer)
+    if (items.some((item) => isSending(item, sending))) continue
+    const unread = items.filter((item) => !isRead(item) && !isShown(item, find))
+    endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
+  }
 }
 
 /**
@@ -350,13 +532,10 @@ export function restoreOffer(
     (record) => record && draft.record(eventRef(record)),
   )
   if (event && !live) {
-    const offered = draft.offers.find(
-      (one) => keyOf(one) === keyOf(eventRef(event)),
-    )
-    if (offered) {
+    const joined = joinEventOffer(draft.offers, offer)
+    if (joined) {
       draft.dropOffer(offer)
-      const tasks = joinTasks([...offered.tasks, ...getItems(offer)])
-      restoreOffer(target, { ...offered, tasks })
+      restoreOffer(target, joined)
       return
     }
   }
@@ -383,8 +562,14 @@ export function restoreOffer(
     return
   }
   // Everything was brought back already, and some of it holds another text now.
-  // The student asks for this one: it comes back beside the other.
-  for (const item of items)
-    if (isOtherText(item, find(item) ?? {})) restore(item, target.newId())
+  // The student asks for this one: it comes back beside the other, under one id
+  // on every device.
+  for (const item of items) {
+    if (!isOtherText(item, find(item) ?? {})) continue
+    const { record } = besideRef(item)
+    const beside = draft.record({ kind: item.kind, record })?.fields
+    if (!beside) restore(item, record)
+    else if (isOtherText(item, beside)) restore(item, target.newId())
+  }
   draft.dropOffer(offer)
 }

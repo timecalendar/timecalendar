@@ -12,6 +12,13 @@ export const isWaiting = (row: QueueRow): boolean =>
 /** The value on this device is the only one: no download may replace it. */
 export const isOnlyHere = (row: QueueRow): boolean => row.accepted === null
 
+/**
+ * A value that this version of the account does not know: it waits, or it was
+ * accepted later. A device may hold a page from before its own change.
+ */
+export const isLaterThan = (row: QueueRow, version: number): boolean =>
+  row.accepted === null || row.accepted > version
+
 /** A repair has no time: it is before everything that a student typed. */
 export const timeOf = ({ at }: QueueRow): number =>
   at === null ? 0 : Date.parse(at)
@@ -19,10 +26,6 @@ export const timeOf = ({ at }: QueueRow): number =>
 /** A deletion that no download may undo. */
 export const isDeleting = (row: QueueRow): boolean =>
   row.action === "delete" && row.refused.length === 0
-
-/** A new item, or a calendar added again: it is neither accepted nor refused. */
-export const isCreating = (row: QueueRow): boolean =>
-  row.action === "create" && isWaiting(row)
 
 /**
  * These lists as one, each with its oldest id first. The server reads 500 ids.
@@ -81,10 +84,34 @@ export const toEdits = (row: QueueRow): readonly QueueRow[] =>
   row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
 
 /**
- * The account refused a calendar that the server had lost, and has it by now:
- * another device added it again. The creation is over. What was refused only
- * because of it is sent, each value with its own time. Every other refusal
- * stays. Null when there is no such creation.
+ * The rows of an item without this creation, which is over. A field typed again
+ * since has its own edit. The others get one each, with the time and the place of
+ * the creation: an older edit, sent again after a restore, stays before them.
+ */
+export function splitCreation(
+  rows: readonly QueueRow[],
+  creation: QueueRow,
+  newId: () => string,
+): readonly QueueRow[] {
+  const place = rows.indexOf(creation)
+  const since = rows.slice(place + 1)
+  const isEdited = new Set(since.flatMap(({ fields }) => fields))
+  const own = toEdits(creation).filter(
+    ({ fields: [field = ""] }) => !isEdited.has(field),
+  )
+  return [
+    ...rows.slice(0, place),
+    ...own.map((row) => renew(row, newId())),
+    ...since,
+  ]
+}
+
+/**
+ * The account refused to create this item, because the server had lost its
+ * calendar or because of a value, and has the item by now: another device gave it.
+ * The creation is over. What waited only because of it is sent, each value with
+ * its own time. A value that was refused itself stays so, alone. Null when there
+ * is no such creation.
  */
 export function sendRefused(
   rows: readonly QueueRow[],
@@ -93,20 +120,20 @@ export function sendRefused(
   const creation = rows.find(
     ({ action, refused }) =>
       action === "create" &&
-      refused.some(({ reason }) => reason === "calendar_not_found"),
+      refused.some(
+        ({ field, reason }) =>
+          reason === "calendar_not_found" || field !== null,
+      ),
   )
   if (!creation) return null
-  const others = rows.filter((row) => row !== creation)
-  const isEdited = new Set(others.flatMap(({ fields }) => fields))
-  const own = toEdits(creation).filter(
-    ({ fields: [field = ""] }) => !isEdited.has(field),
-  )
   const isBehind = ({ refused }: QueueRow) =>
     refused.some(({ reason }) => reason === "incomplete")
-  return [
-    ...own.map((row) => renew(row, newId())),
-    ...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),
-  ]
+  const getOwnRefusals = ({ fields }: QueueRow) =>
+    creation.refused.filter(({ field }) => fields.includes(field ?? ""))
+  return splitCreation(rows, creation, newId).map((row) => {
+    if (!rows.includes(row)) return refuse(row, getOwnRefusals(row))
+    return isBehind(row) ? renew(row, newId()) : row
+  })
 }
 
 /** Equal values, whatever the order of the names in an object. */

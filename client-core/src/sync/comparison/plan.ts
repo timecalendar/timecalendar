@@ -12,8 +12,7 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { getDerivedId } from "../engine/derivedIds"
-import { sendRefused } from "../engine/rows"
+import { sendRefused, splitCreation } from "../engine/rows"
 import {
   getEventOf,
   has,
@@ -62,6 +61,10 @@ export class Plan {
     return [...this.records.values()]
   }
 
+  get queue(): readonly QueueRow[] {
+    return [...this.rows.values()].flat()
+  }
+
   rowsOf(key: string): readonly QueueRow[] {
     return this.rows.get(key) ?? []
   }
@@ -100,19 +103,15 @@ export class Plan {
     }
   }
 
-  /**
-   * The same edit, for the calendar that stays after a merge. Every copy of this
-   * device gives it the same id, as when the merge comes in a page.
-   */
-  readdress(row: QueueRow, record: string, replaces: readonly string[]) {
-    const id = getDerivedId("moved", row.id, record)
-    this.addRow({ ...row, id, record, replaces })
-  }
-
   /** The account has this calendar by now: nothing holds its rows back. */
   sendRefused(key: string) {
     const rows = sendRefused(this.rowsOf(key), this.#newId)
     if (rows) this.rows.set(key, rows)
+  }
+
+  /** Another creation comes: each value of this one is an edit of its own. */
+  splitCreation(rows: readonly QueueRow[], creation: QueueRow) {
+    return splitCreation(rows, creation, this.#newId)
   }
 
   put(record: LocalRecord) {

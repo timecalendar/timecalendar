@@ -172,6 +172,45 @@ export const SignOutWithDataSetAside: Story = {
 export const SignOutWithDataSetAsideEnglishDark = inEnglishDark(
   SignOutWithDataSetAside,
 )
+export const SignOutWithDataSetAsidePhone = onPhone(SignOutWithDataSetAside)
+export const SignOutWithDataSetAsideEnglishPhone = onPhone(
+  SignOutWithDataSetAsideEnglishDark,
+)
+
+/** It was not added to the account: no button is needed. */
+export const SignOutBeforeReturns: Story = {
+  args: {
+    ...SignOutWithDataSetAside.args,
+    session: {
+      readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
+    },
+  },
+}
+export const SignOutBeforeReturnsEnglishDark =
+  inEnglishDark(SignOutBeforeReturns)
+export const SignOutBeforeReturnsPhone = onPhone(SignOutBeforeReturns)
+export const SignOutBeforeReturnsEnglishPhone = onPhone(
+  SignOutBeforeReturnsEnglishDark,
+)
+
+/** The list, and how many edits of other tabs are not in it. */
+export const SignOutLosesOthers: Story = {
+  ...SignOutLosesEdits,
+  args: {
+    ...SignOutLosesEdits.args,
+    session: { readRest: () => Promise.resolve({ ...NO_REST, unsent: 2 }) },
+  },
+  play: async (context) => {
+    await playPath(context)
+    await screen.findByText(/^(Et|And) 2/)
+    await checkLayout()
+  },
+}
+export const SignOutLosesOthersEnglishDark = inEnglishDark(SignOutLosesOthers)
+export const SignOutLosesOthersPhone = onPhone(SignOutLosesOthers)
+export const SignOutLosesOthersEnglishPhone = onPhone(
+  SignOutLosesOthersEnglishDark,
+)
 
 export const SignedOutOfGoogle: Story = {
   args: {
@@ -303,6 +342,19 @@ export const DeleteAfterApple: Story = {
   },
 }
 export const DeleteAfterAppleEnglishDark = inEnglishDark(DeleteAfterApple)
+export const DeleteAfterApplePhone = onPhone(DeleteAfterApple)
+export const DeleteAfterAppleEnglishPhone = onPhone(DeleteAfterAppleEnglishDark)
+
+/** Apple answered for somebody else: nothing was deleted. */
+export const DeleteAppleOther: Story = {
+  args: {
+    ...DeleteAfterApple.args,
+    session: { ...apple, arrival: "appleOther" },
+  },
+}
+export const DeleteAppleOtherEnglishDark = inEnglishDark(DeleteAppleOther)
+export const DeleteAppleOtherPhone = onPhone(DeleteAppleOther)
+export const DeleteAppleOtherEnglishPhone = onPhone(DeleteAppleOtherEnglishDark)
 
 export const DeleteFailed: Story = {
   args: {
