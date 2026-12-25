@@ -1,5 +1,4 @@
 import { isLongSeries } from "modules/calendar/helpers/refresh-problem"
-import type { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import type { Calendar } from "modules/calendar/models/calendar.entity"
 import { addressKeyOf } from "modules/sync/calendars/address-key"
 import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
@@ -13,8 +12,6 @@ import { type EntityManager, In } from "typeorm"
 /** A calendar of the server, as one account knows it. */
 export interface KnownCalendar {
   addressKey: string
-  /** Its link failed for days and never worked since. */
-  isStopped: boolean
   shown: CalendarOnServer
 }
 
@@ -23,34 +20,12 @@ type ShownRow = Pick<
   "id" | "token" | "name" | "schoolName" | "lastUpdatedAt" | "createdAt"
 > & { schoolId: string | null }
 
-/** Null when nothing was refreshed since the table exists. */
-interface RefreshRow {
-  failingSince: CalendarRefresh["failingSince"]
-  failedDays: number | null
-}
-
 /** The same values as `CalendarRepository.findPublicByToken`. */
 const SHOWN = `c."id", c."token", c."name", c."schoolId", c."lastUpdatedAt",
   c."createdAt", COALESCE(NULLIF(s."name", ''), c."schoolName") AS "schoolName"`
 
-const REFRESH = `r."failingSince", r."failedDays"`
-
 const FROM_CALENDAR = `"calendar" c LEFT JOIN "school" s
-  ON s."id" = c."schoolId" AND s."deletedAt" IS NULL
-  LEFT JOIN "calendar_refresh" r ON r."calendarId" = c."id"`
-
-const toKnown = (
-  { failingSince, failedDays, ...shown }: ShownRow & RefreshRow,
-  addressKey: string,
-): KnownCalendar => ({
-  addressKey,
-  isStopped:
-    failingSince !== null &&
-    // A success that the table of the refreshes missed.
-    shown.lastUpdatedAt < failingSince &&
-    isLongSeries({ failingSince, failedDays: failedDays ?? 0 }, new Date()),
-  shown,
-})
+  ON s."id" = c."schoolId" AND s."deletedAt" IS NULL`
 
 /**
  * The calendars of this account, by the id of their subscription. One that the
@@ -61,10 +36,9 @@ export const loadLinkedCalendars = async (
   manager: EntityManager,
   accountId: string,
 ): Promise<Map<string, KnownCalendar>> => {
-  const rows: (ShownRow &
-    RefreshRow & { subscriptionId: string; addressKey: string })[] =
+  const rows: (ShownRow & { subscriptionId: string; addressKey: string })[] =
     await manager.query(
-      `SELECT l."subscriptionId", l."addressKey", ${REFRESH}, ${SHOWN}
+      `SELECT l."subscriptionId", l."addressKey", ${SHOWN}
        FROM ${FROM_CALENDAR}
        JOIN "account_calendar" l ON l."calendarId" = c."id"
        WHERE l."accountId" = $1 AND l."deletedAt" IS NULL
@@ -72,9 +46,9 @@ export const loadLinkedCalendars = async (
       [accountId],
     )
   return new Map(
-    rows.map(({ subscriptionId, addressKey, ...row }) => [
+    rows.map(({ subscriptionId, addressKey, ...shown }) => [
       subscriptionId,
-      toKnown(row, addressKey),
+      { addressKey, shown },
     ]),
   )
 }
@@ -95,19 +69,43 @@ export const loadCalendarsByToken = async (
   // Postgres refuses a text with NUL, and no token has one.
   const possible = [...new Set(tokens)].filter((token) => !token.includes("\0"))
   if (possible.length === 0) return new Map()
-  const rows: (ShownRow & RefreshRow & { url: string; customData: unknown })[] =
+  const rows: (ShownRow & { url: string; customData: unknown })[] =
     await manager.query(
-      `SELECT c."url", c."customData", ${REFRESH}, ${SHOWN}
+      `SELECT c."url", c."customData", ${SHOWN}
        FROM ${FROM_CALENDAR}
        WHERE c."token" = ANY($1::text[]) AND c."deletedAt" IS NULL
        ${forLink ? "FOR KEY SHARE OF c" : ""}`,
       [possible],
     )
   return new Map(
-    rows.map(({ url, customData, ...row }) => {
-      const source = { url, customData, schoolId: row.schoolId }
-      return [row.token, toKnown(row, addressKeyOf(accountId, source))]
+    rows.map(({ url, customData, ...shown }) => {
+      const source = { url, customData, schoolId: shown.schoolId }
+      const addressKey = addressKeyOf(accountId, source)
+      return [shown.token, { addressKey, shown }]
     }),
+  )
+}
+
+/**
+ * Which of these calendars stopped: their link failed for days and never worked since.
+ * One query, so that all of them are seen at one moment.
+ */
+export const findStoppedCalendars = async (
+  manager: EntityManager,
+  calendarIds: readonly string[],
+): Promise<Set<string>> => {
+  const rows: { id: string; failingSince: Date; failedDays: number }[] =
+    await manager.query(
+      `SELECT c."id", r."failingSince", r."failedDays"
+       FROM "calendar_refresh" r JOIN "calendar" c ON c."id" = r."calendarId"
+       WHERE r."calendarId" = ANY($1::uuid[])
+         -- Else a success that the table of the refreshes missed.
+         AND c."lastUpdatedAt" < r."failingSince"`,
+      [calendarIds],
+    )
+  const now = new Date()
+  return new Set(
+    rows.filter((row) => isLongSeries(row, now)).map(({ id }) => id),
   )
 }
 

@@ -4,6 +4,7 @@ import type { SyncWork } from "modules/sync/engine/sync-work"
 import {
   createLinks,
   endLinks,
+  findStoppedCalendars,
   type KnownCalendar,
   loadCalendarsByToken,
   loadLinkedCalendars,
@@ -23,20 +24,15 @@ import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 
 const { kind } = calendarKind
 
-/**
- * The token that a change carries proves that the student has the calendar. It
- * is read for a creation, and for a subscription whose calendar stopped or is gone.
- */
+/** The token that a change carries proves that the student has the calendar. */
 const loadCalendarsToLink = async (
   work: SyncWork,
   changes: readonly SyncChange[],
-  linked: ReadonlyMap<string, KnownCalendar>,
 ) => {
   const tokens = changes
-    .filter(({ record }) => !work.find(kind, record)?.deletedAt)
     .filter(
       ({ isDeletion, record }) =>
-        !isDeletion && linked.get(record)?.isStopped !== false,
+        !isDeletion && !work.find(kind, record)?.deletedAt,
     )
     .flatMap(({ link }) => link ?? [])
   if (tokens.length === 0) return new Map<string, KnownCalendar>()
@@ -46,15 +42,6 @@ const loadCalendarsToLink = async (
     forLink: true,
   })
 }
-
-/**
- * A calendar that still works is never replaced: the token may be an old one, sent
- * late by another device. Nor by one that stopped too.
- */
-const takesPlaceOf = (current: KnownCalendar, calendar: KnownCalendar) =>
-  current.isStopped &&
-  !calendar.isStopped &&
-  calendar.shown.id !== current.shown.id
 
 /**
  * The subscription of a student to a calendar of the server, which other people
@@ -74,7 +61,22 @@ export const calendarRules: KindRules<CalendarFields> = {
     const saved = await loadLinkedCalendars(manager, accountId)
     /** The same, then those this request adds. */
     const linked = new Map(saved)
-    const byToken = await loadCalendarsToLink(work, changes, linked)
+    const byToken = await loadCalendarsToLink(work, changes)
+    const stopped =
+      byToken.size === 0
+        ? new Set<string>()
+        : await findStoppedCalendars(
+            manager,
+            [...saved.values(), ...byToken.values()].map(
+              ({ shown }) => shown.id,
+            ),
+          )
+    /**
+     * A calendar that still works is never replaced: the token may be an old one, sent
+     * late by another device. Nor by one that stopped too.
+     */
+    const takesPlaceOf = (current: KnownCalendar, calendar: KnownCalendar) =>
+      stopped.has(current.shown.id) && !stopped.has(calendar.shown.id)
     /**
      * The links of this request by subscription, the newest first, with the version of
      * the item that came with each. A link can replace one of the same request.

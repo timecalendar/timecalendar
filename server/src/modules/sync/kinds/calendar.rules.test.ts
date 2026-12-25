@@ -878,23 +878,36 @@ describe("the calendars of an account", () => {
     })
 
     it("keeps the link that fits in the answer when the next one does not", async () => {
+      const text = (id: string, length: number) =>
+        eventChange(id, id, { description: "x".repeat(length) })
+      const texts = Array.from({ length: 102 }, (_, index) =>
+        text(`event-${100 + index}`, 10_000),
+      )
       const old = await importFailed()
       const { token } = await importNewLink()
-      const texts = (prefix: string, count: number) =>
-        Array.from({ length: count }, (_, index) =>
-          eventChange(`${prefix}-${index}`, `${prefix}-${index}`, {
-            description: "x".repeat(10_000),
-          }),
-        )
-      await send(texts("event", 95))
+      const first = (length: number) => [
+        calendarChange("one", "mine", old.token, { name: "L2" }),
+        text("last", length),
+      ]
+      // The same answer for another account tells how much room is left.
+      const bob = await createAccount(dataSource, "bob")
+      await send(texts, bob)
+      const rehearsal = await send(first(1000), bob)
+      expect(rehearsal.more).toBe(false)
+      const room =
+        SYNC_LIMITS.messageBytes - Buffer.byteLength(JSON.stringify(rehearsal))
+
+      await send(texts)
       const { more, results } = await send([
-        calendarChange("one", "mine", old.token),
-        ...texts("big", 30),
-        replace("two", token),
+        // Leaves less than the longer name takes.
+        ...first(1000 + room - 60),
+        replace("two", token, { set: { name: "x".repeat(100) } }),
       ])
       expect(more).toBe(true)
-      expect(results[0]).toMatchObject({ id: "one", status: "ok" })
-      expect(results.map(({ id }) => id)).not.toContain("two")
+      expect(results).toMatchObject([
+        { id: "one", status: "ok" },
+        { id: "last", status: "ok" },
+      ])
       expect(await liveLinks()).toMatchObject([
         { subscriptionId: "mine", calendarId: old.id },
       ])
