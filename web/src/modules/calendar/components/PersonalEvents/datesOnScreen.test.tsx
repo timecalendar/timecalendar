@@ -74,6 +74,9 @@ function Page({
   const { anchor, timelineView, weekEvents } = navigation
   return (
     <main ref={mainRef} tabIndex={-1}>
+      <button onClick={() => navigation.goTo(new Date(2026, 9, 15))}>
+        First week
+      </button>
       <CalendarViewportUI
         weekEvents={weekEvents}
         events={events}
@@ -259,12 +262,17 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     await userEvent.type(field(), "Chaussures")
   }
   const field = () => screen.getByRole("textbox", { name: "Nouvelle tâche" })
-  const makeWeekly = () =>
+  const change = (changes: Partial<typeof BASKET>) =>
     act(() =>
       writeWorkspace(otherTab, (tx) =>
-        tx.set("personalEvents", BASKET.id, { time, repeat }),
+        tx.set("personalEvents", BASKET.id, changes),
       ),
     )
+  const makeWeekly = () => change({ time, repeat })
+  const closeDetails = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  }
   const state = () => useWorkspaceStore.getState()
   let reported: { mockRestore: () => void }
   beforeEach(() => {
@@ -283,12 +291,110 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     await waitFor(() => expect(field()).toHaveValue("Chaussures"))
     expect(state().tasks).toEqual([])
 
-    await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await closeDetails()
     await userEvent.click(tileOn("Jeudi 22 octobre"))
     await screen.findByRole("dialog")
     expect(field()).toHaveValue("Chaussures")
     expect(state().tasks).toEqual([])
+  })
+
+  it("stay with their date, and only the student saves them once it is gone", async () => {
+    await open()
+    await makeWeekly()
+    await waitFor(() => expect(state().failure).toEqual({ reason: "failed" }))
+    // Every other date has its own field.
+    await closeDetails()
+    await userEvent.click(screen.getByRole("button", { name: "First week" }))
+    await userEvent.click(tileOn("Jeudi 15 octobre"))
+    await screen.findByRole("dialog")
+    expect(screen.queryByRole("textbox")).toBeNull()
+    // "Jamais", on the first date: only that one is left.
+    await change({ repeat: null })
+    await waitFor(() => expect(field()).toHaveValue("Chaussures"))
+    await closeDetails()
+    expect(state().tasks).toEqual([])
+
+    await userEvent.click(tileOn("Jeudi 15 octobre"))
+    await screen.findByRole("dialog")
+    await userEvent.type(field(), "{Enter}")
+    await waitFor(() =>
+      expect(state().tasks).toMatchObject([
+        { owner: BASKET.id, text: "Chaussures" },
+      ]),
+    )
+  })
+
+  it("are not saved when the series ends while its details are open", async () => {
+    await open()
+    await makeWeekly()
+    await waitFor(() => expect(field()).toHaveValue("Chaussures"))
+    await change({ repeat: null })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(state().tasks).toEqual([])
+  })
+
+  it("follow an event that shows once, as before", async () => {
+    await open()
+    await change({ time })
+    expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 15 octobre/i)
+    await closeDetails()
+    await waitFor(() => expect(state().tasks).toHaveLength(1))
+  })
+})
+
+describe("the details of an event that starts to repeat elsewhere", () => {
+  const AT_NINE = {
+    start: "2026-10-15T07:00:00.000Z",
+    end: "2026-10-15T08:30:00.000Z",
+  }
+  const open = async () => {
+    otherTab = await openTestWorkspace()
+    const onThe22nd = {
+      start: "2026-10-22T16:30:00.000Z",
+      end: "2026-10-22T18:00:00.000Z",
+    }
+    await store({ rows: [{ ...BASKET, repeat: null, time: onThe22nd }] })
+    renderWithProviders(<Page day="2026-10-22" />)
+    await userEvent.click(tileOn("Jeudi 22 octobre"))
+    return screen.findByRole("dialog")
+  }
+  const change = (changes: Partial<typeof BASKET>) =>
+    act(() =>
+      writeWorkspace(otherTab, (tx) =>
+        tx.set("personalEvents", BASKET.id, changes),
+      ),
+    )
+  const { repeat } = BASKET
+
+  it("stay on their day, at its new hour, and close when it is hidden", async () => {
+    const details = await open()
+    await change({ time: AT_NINE, repeat })
+    expect(details).toHaveTextContent(/jeudi 22 octobre/i)
+    expect(details).toHaveTextContent("09:00")
+    await store({ marks: [hideDate("2026-10-22")] })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  it("close when no date is on their day", async () => {
+    await open()
+    await change({
+      time: AT_NINE,
+      repeat: { ...repeat, until: "2026-10-15" },
+    })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  it("stay on the day where the event moved before", async () => {
+    const details = await open()
+    await change({
+      time: {
+        start: "2026-10-29T16:30:00.000Z",
+        end: "2026-10-29T18:00:00.000Z",
+      },
+    })
+    expect(details).toHaveTextContent(/jeudi 29 octobre/i)
+    await change({ time: BASKET.time, repeat })
+    expect(details).toHaveTextContent(/jeudi 29 octobre/i)
   })
 })
 

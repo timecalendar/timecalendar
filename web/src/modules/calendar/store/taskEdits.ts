@@ -6,6 +6,7 @@ import {
   placeTask,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
+import { isSameDay } from "date-fns"
 import {
   asSchoolGives,
   canCopy,
@@ -49,8 +50,8 @@ const savePositions = async (
 }
 
 /**
- * The end of the list of a class or an event, and what makes a task belong to it.
- * Null when no copy can be made of the class. Throws for a series: its tasks are on its
+ * The end of the list of a class or an event, and what makes a task belong to it. Null
+ * when no copy can be made of the class, or when the event left the date on screen. Throws for a series: its tasks are on its
  * first date, and the student typed for another one. A changed date has its own.
  */
 async function findPlace(
@@ -70,6 +71,14 @@ async function findPlace(
   if (target.personalId !== undefined) {
     const repeat = await repeatOf(tx, target.personalId)
     if (repeat && !repeat.isOwn) throw new RepeatingEventError()
+    // The series repeats no more, and what is left of it can be on another day.
+    const row = await tx.get("personalEvents", target.personalId)
+    if (
+      target.day !== undefined &&
+      row &&
+      !isSameDay(row.time.start, target.start)
+    )
+      return null
     return { ...place, owner: target.personalId }
   }
   // The screen can be older than a refresh that moved the class.

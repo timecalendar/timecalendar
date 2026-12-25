@@ -1,11 +1,14 @@
+import type { Day } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
+import { format } from "date-fns"
 import { useMemo, useRef, useState } from "react"
 import { type SavedEdit, workspaceActions } from "../store/calendarStore"
 import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
+import { eventInterval } from "./dateHelpers"
 import { keyOfDate } from "./personalEvents"
 import type { Task } from "./tasks"
 
@@ -13,12 +16,20 @@ import type { Task } from "./tasks"
 export type TaskPlace = WorkspaceEvent | "page"
 const placeKeyOf = (place: TaskPlace) => (place === "page" ? place : place.key)
 
-/**
- * Where a new text is kept: with its event, whatever the date. One that becomes a series
- * while the student types has another key then, and the text must not be lost.
- */
-const newTextKeyOf = ({ personalId, key }: WorkspaceEvent) =>
-  personalId === undefined ? key : keyOfDate({ id: personalId })
+/** Where a new text is kept: with its class, or with the day of its event. */
+const newTextKeyOf = (event: WorkspaceEvent) => {
+  const { key, personalId: id } = event
+  if (id === undefined) return key
+  const day = format(eventInterval(event).start, "yyyy-MM-dd")
+  return keyOfDate({ id, day })
+}
+
+type NewText = {
+  text: string
+  event: string | undefined
+  /** Typed while the event did not repeat: when it moves, the text goes with it. */
+  follows: boolean
+}
 
 type Draft = {
   text: string
@@ -49,7 +60,7 @@ export type LeftTexts = {
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
   /** By `newTextKeyOf` their event. */
-  const newTexts = useRef(new Map<string, string>())
+  const newTexts = useRef(new Map<string, NewText>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
 
@@ -95,16 +106,45 @@ export function useTaskEditing() {
       return draft.saving.done
     }
 
+    /**
+     * The text for this event, and where it is kept. A series has one for each date. An
+     * event that shows once has only one field: it also shows the text of a date that is
+     * gone, which is then not `isSure`. Only the student can save it on another day.
+     */
+    const findNew = (event: WorkspaceEvent) => {
+      const key = newTextKeyOf(event)
+      const here = newTexts.current.get(key)
+      if (here) {
+        // From now on it is the text of this date.
+        if (event.day !== undefined) here.follows = false
+        return { key, kept: here, isSure: true }
+      }
+      if (event.personalId === undefined || event.day !== undefined) return null
+      const [other] = [...newTexts.current]
+        .filter(([, kept]) => kept.event === event.personalId)
+        .sort(([, a], [, b]) => Number(b.follows) - Number(a.follows))
+      return other
+        ? { key: other[0], kept: other[1], isSure: other[1].follows }
+        : null
+    }
+
+    /** What is saved without a word of the student. */
+    const sureTextOf = (event: WorkspaceEvent) => {
+      const found = findNew(event)
+      return found?.isSure ? found.kept.text : ""
+    }
+
     /** Null when it is not saved: the text goes back to its field. */
     const add = async (event: WorkspaceEvent) => {
-      const key = newTextKeyOf(event)
-      const text = newTexts.current.get(key)
-      if (!text || validateTaskText(text)) return null
+      const found = findNew(event)
+      if (!found || validateTaskText(found.kept.text)) return null
+      const { key, kept } = found
       newTexts.current.delete(key)
-      const saved = await workspaceActions.addTask(event, text)
+      const saved = await workspaceActions.addTask(event, kept.text)
       if (saved?.value) return saved
       const since = newTexts.current.get(key)
-      newTexts.current.set(key, since ? `${text}\n${since}` : text)
+      const text = since ? `${kept.text}\n${since.text}` : kept.text
+      newTexts.current.set(key, { ...kept, text, follows: false })
       return null
     }
 
@@ -127,12 +167,17 @@ export function useTaskEditing() {
       cancel,
       save,
       typeNew: (event: WorkspaceEvent, text: string) => {
-        const key = newTextKeyOf(event)
-        if (text === "") newTexts.current.delete(key)
-        else newTexts.current.set(key, text)
+        const old = findNew(event)
+        if (old) newTexts.current.delete(old.key)
+        const { personalId, day } = event
+        if (text !== "")
+          newTexts.current.set(newTextKeyOf(event), {
+            text,
+            event: personalId,
+            follows: day === undefined,
+          })
       },
-      newTextOf: (event: WorkspaceEvent) =>
-        newTexts.current.get(newTextKeyOf(event)) ?? "",
+      newTextOf: (event: WorkspaceEvent) => findNew(event)?.kept.text ?? "",
       add,
       /**
        * Saves what is being typed for an event before it is removed, so that its
@@ -145,7 +190,7 @@ export function useTaskEditing() {
         const own = [...drafts.current].filter(([, draft]) =>
           isOfEvent(draft, event),
         )
-        const typed = newTexts.current.get(newTextKeyOf(event)) ?? ""
+        const typed = sureTextOf(event)
         const all = [...own.map(([, { text }]) => text), typed]
         if (all.some((text) => validateTaskText(text) === "textTooLong"))
           return "tooLong"
@@ -170,9 +215,7 @@ export function useTaskEditing() {
           else await save(id)
         }
         if (place === "page") return left
-        const error = validateTaskText(
-          newTexts.current.get(newTextKeyOf(place)) ?? "",
-        )
+        const error = validateTaskText(sureTextOf(place))
         if (error === "textTooLong") left.hasTooLong = true
         else if (!error) left.added = await add(place)
         return left
