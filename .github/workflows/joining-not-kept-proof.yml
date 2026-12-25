@@ -4,7 +4,7 @@ on:
   push:
     branches: [proof/joining-not-kept]
 permissions: { contents: read, actions: read }
-concurrency: { group: joining-not-kept-proof, cancel-in-progress: true }
+concurrency: { group: joining-not-kept-proof, cancel-in-progress: false }
 env:
   # A run that already built the apps, to play the scenario again without a build.
   APK_RUN: ""
