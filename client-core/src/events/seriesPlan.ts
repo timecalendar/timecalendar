@@ -1,11 +1,14 @@
 import { type Day, dayOfNumber } from "./days"
 import { gives, readDateOf, type Series } from "./families"
 import {
+  changedOf,
   type DateOfSeries,
   dayBefore,
   findOpenDate,
+  type Found,
   givenBySeries,
   hasBefore,
+  holdsTasksOfSeries,
   isDateShared,
   isStartShared,
   numberOf,
@@ -16,7 +19,6 @@ import {
 import { type DateOf, daysOfRule } from "./repeat"
 import type {
   SeriesAnswer,
-  SeriesContent,
   SeriesEdit,
   SeriesEditInput,
   SeriesEvent,
@@ -32,10 +34,10 @@ import {
   isShownBy,
   newNameOf,
   readFirstRule,
+  readForm,
   type SeriesChange,
   timeOf,
   timeOfSeries,
-  typedTimeOf,
 } from "./typedChange"
 import type { ZoneClock } from "./zones"
 
@@ -43,12 +45,9 @@ import type { ZoneClock } from "./zones"
 // the other devices must receive it, so that no date is missing or comes back when a
 // message stops between two records.
 
-type Change = Extract<SeriesEdit, { do: "change" }>
-type Texts = NonNullable<Change["texts"]>
+type Texts = ReturnType<typeof readForm>["texts"]
 
-type Context = {
-  content: SeriesContent
-  all: Series<SeriesEvent>[]
+type Context = Omit<Found, "opened"> & {
   clock: ZoneClock
   ids: SeriesIds
   writes: SeriesWrites
@@ -90,18 +89,6 @@ function cutOthers(opened: DateOfSeries, context: Context) {
     })
   }
 }
-
-/** Its changed dates, but for those that another series still holds. */
-const changedOf = (series: Series<SeriesEvent>, { all }: Context) =>
-  series.changed.flatMap(({ event, day }) =>
-    day !== null &&
-    !all.some(
-      (other) =>
-        other !== series && other.changed.some((date) => date.event === event),
-    )
-      ? [{ event, day }]
-      : [],
-  )
 
 const deleteSeries = (
   series: Series<SeriesEvent>,
@@ -179,12 +166,13 @@ function planLoneEvent(
     writes.changeEvent(event, readExam(edit), "student")
     return writes.finish(event.id)
   }
-  const fields: Partial<SeriesEventFields> = { ...edit.texts }
-  if (edit.time) fields.time = edit.time.after
+  const { texts, time, onForm } = readForm(edit.form)
+  const fields: Partial<SeriesEventFields> = { ...texts }
+  if (time) fields.time = onForm
   if (edit.repeat) {
-    const { time } = fields
-    const first = readFirstRule(event, { time, rule: edit.repeat }, clock)
+    const first = readFirstRule(event, onForm, edit.repeat, clock)
     if (!first) return null
+    writes.keepIdOf(event)
     fields.time = first.time
     fields.partOf = beginFamily(event, first.repeat.from, context)
     fields.repeat = first.repeat
@@ -240,12 +228,8 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   const { series, day, own } = opened
   const { writes } = context
   const date = nameIn(series, day)
-  // Two devices can each have made an event of this date: the other one keeps the tasks.
-  const isLeft = series.changed.some(
-    (one) => one.day === day && one.event !== own,
-  )
   // Before the date goes: the next one would show them.
-  if (!isLeft && !hasBefore(opened)) writes.deleteTasks(series.event.id)
+  if (holdsTasksOfSeries(opened)) writes.deleteTasks(series.event.id)
   if (own) {
     writes.hideDate(date)
     writes.deleteEvent(own)
@@ -260,7 +244,9 @@ function deleteThis(opened: DateOfSeries, context: Context) {
 
 function deleteFollowing({ series, day }: DateOfSeries, context: Context) {
   const { writes } = context
-  const changed = changedOf(series, context).filter((date) => date.day >= day)
+  const changed = changedOf(series, context.all).filter(
+    (date) => date.day >= day,
+  )
   endBefore(series, day, context)
   const days = new Set(changed.map((date) => date.day))
   writes.showDates(series.family, (name) => days.has(name))
@@ -269,7 +255,7 @@ function deleteFollowing({ series, day }: DateOfSeries, context: Context) {
 
 function deleteAll({ series }: DateOfSeries, context: Context) {
   const { writes } = context
-  const changed = changedOf(series, context)
+  const changed = changedOf(series, context.all)
   endPrevious(series.family, startOf(series), context)
   // The series before it can be made longer one day, and must show these dates then.
   const days = new Set(changed.map(({ day }) => day))
@@ -311,10 +297,9 @@ function stopRepeating(
   // A part names its first date, which can be a removed one before the open date.
   const partOf =
     start !== day && series.event.partOf ? { partOf: nameIn(series, day) } : {}
-  const time = timeOf(givenBySeries(opened))
   writes.changeEvent(
     series.event,
-    { time, ...typed, ...partOf, repeat: null },
+    { ...typed, ...partOf, repeat: null },
     "student",
   )
   showHiddenDates(series, context)
@@ -330,7 +315,7 @@ function changeSeveral(
 ): string | null {
   const { series, day, own } = opened
   const { writes } = context
-  const { time, onForm, isRepetitionNew } = change
+  const { onForm, isRepetitionNew } = change
   const after = change[answer]
   if (!after) return null
   const next = {
@@ -346,11 +331,11 @@ function changeSeveral(
       : changeThis(opened, { ...texts, time: onForm }, context)
   if (own) {
     const name = newNameOf(opened, change, { next, all: context.all })
-    if (name) writes.freeDate(nameIn(series, day))
+    if (name) writes.freeDate(own)
     const partOf = name && nameIn(series, name)
     writes.changeEvent(
       own,
-      { ...texts, ...(time && { time }), ...(partOf && { partOf }) },
+      { ...texts, time: onForm, ...(partOf && { partOf }) },
       "student",
     )
   }
@@ -423,7 +408,7 @@ function followSeries(
 
 const isOffered = (question: SeriesQuestion, answer: SeriesAnswer) =>
   question.ask === "choose"
-    ? question.answers.includes(answer)
+    ? question.answers.some((one) => one.answer === answer)
     : question.answer === answer
 
 /**
@@ -462,16 +447,17 @@ export function planSeriesEdit({
     else deleteAll(opened, context)
     return writes.finish(null)
   }
-  const { texts = {} } = edit
-  const time = typedTimeOf(edit.time)
-  const typed = { ...texts, ...(time && { time }) }
+  const { texts, onForm } = readForm(edit.form)
+  const typed = { ...texts, time: onForm }
   if (!change) return writes.finish(stopRepeating(opened, typed, context))
-  if (answer === "this")
+  if (answer === "this") {
+    const { series, own } = opened
+    const shown = own ? own.time : givenBySeries(opened)
+    const isSaved = Object.keys(texts).length === 0 && isSameTime(shown, onForm)
     return writes.finish(
-      Object.keys(typed).length > 0
-        ? changeThis(opened, typed, context)
-        : open.event,
+      isSaved ? (own ?? series.event).id : changeThis(opened, typed, context),
     )
+  }
   const event = changeSeveral(opened, change, { answer, texts }, context)
   return event === null ? null : writes.finish(event)
 }

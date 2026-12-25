@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  type EventFormValues,
   type EventTime,
   type OpenDate,
   planSeriesEdit,
@@ -13,6 +14,7 @@ import {
   type SeriesIds,
   type SeriesPlan,
   type SeriesQuestion,
+  type SeriesScope,
   type SeriesWrite,
   type Weekday,
 } from "../src/events"
@@ -54,6 +56,8 @@ type World = {
   content: SeriesContent
   /** Two devices cut a series on the same day: see `hasTwins` in the examples. */
   hasTwins: boolean
+  /** An id is never used again once it is deleted. */
+  deleted: Set<string>
   /** For titles, places and tasks that show nowhere else. */
   count: number
 }
@@ -155,19 +159,49 @@ function drawWorld(random: Random): World {
     zone,
     content: { events: [event], marks: [], tasks },
     hasTwins: false,
+    deleted: new Set(),
     count: 0,
   }
 }
 
-type Change = Extract<SeriesEdit, { do: "change" }>
+/** What the student types in the form. */
+type Change = {
+  do: "change"
+  texts?: Partial<Omit<EventFormValues, "startsAt" | "endsAt">>
+  time?: { before: EventTime; after: EventTime } | undefined
+  repeat?: RuleChange | null
+}
+type Typed = Change | Exclude<SeriesEdit, { do: "change" }>
 
 type Input = {
   row: Row
   open: OpenDate
-  edit: SeriesEdit
+  edit: Typed
+  /** The date that the form showed when it opened. */
+  shown: Row["date"]
   question: SeriesQuestion
   answer: SeriesAnswer
 }
+
+function editOf(typed: Typed, { event, startsAt, endsAt }: Row["date"]) {
+  if (typed.do !== "change") return typed
+  const { texts, time, repeat } = typed
+  const { title, color, location, description } = event
+  const opened: EventFormValues = {
+    title,
+    color,
+    location: location ?? "",
+    description: description ?? "",
+    startsAt,
+    endsAt,
+  }
+  const saved = { ...opened, ...texts, ...time?.after }
+  const edit: SeriesEdit = { do: "change", form: { opened, saved } }
+  return repeat === undefined ? edit : { ...edit, repeat }
+}
+
+const scopesOf = (question: SeriesQuestion): SeriesScope[] =>
+  question.ask === "choose" ? question.answers : [question]
 
 function drawTexts(world: World): NonNullable<Change["texts"]> {
   world.count += 1
@@ -232,7 +266,7 @@ function withPickedDay(
   return { time: { before, after } }
 }
 
-function drawEdit(world: World, row: Row): SeriesEdit {
+function drawEdit(world: World, row: Row): Typed {
   const { random, zone } = world
   if (random.isTrue(0.25)) return { do: "delete" }
   if (random.isTrue(0.15))
@@ -262,19 +296,24 @@ function drawInput(world: World): Input | null {
   const row = random.pick(random.isTrue(0.3) ? rows.slice(0, 3) : rows)
   const open = { event: row.date.event.id, day: row.date.day }
   const edit = drawEdit(world, row)
-  const question = questionOfSeriesEdit({ content, open, edit, clock })
+  const shown = row.date
+  const question = questionOfSeriesEdit({
+    content,
+    open,
+    edit: editOf(edit, shown),
+    clock,
+  })
   if (!question) return null
-  const answer =
-    question.ask === "choose" ? random.pick(question.answers) : question.answer
-  return { row, open, edit, question, answer }
+  const { answer } = random.pick(scopesOf(question))
+  return { row, open, edit, shown, question, answer }
 }
 
 const planOf = (
   { ids }: World,
   content: SeriesContent,
-  { open, edit, answer }: Omit<Input, "row" | "question">,
+  { open, edit, shown, answer }: Omit<Input, "row" | "question">,
 ) => {
-  const input = { content, open, edit, clock }
+  const input = { content, open, edit: editOf(edit, shown), clock }
   const question = questionOfSeriesEdit(input)
   return question && planSeriesEdit({ ...input, question, answer, ids })
 }
@@ -434,7 +473,18 @@ function checkTyped({ content, after, edit, plan, row }: Edited) {
 }
 
 /** What the open date shows after a change is what was typed. */
-function checkOpen({ edit, plan, rows, row, answer, before }: Edited) {
+function checkOpen({
+  edit,
+  shown: form,
+  plan,
+  rows,
+  row,
+  answer,
+  before,
+}: Pick<
+  Edited,
+  "edit" | "shown" | "plan" | "rows" | "row" | "answer" | "before"
+>) {
   const ids = [plan.event, before.series && familyOf(before.series)]
   const isLeft = ({ date }: Row) =>
     date.event.id === plan.event || ids.includes(familyOf(date.event))
@@ -445,7 +495,7 @@ function checkOpen({ edit, plan, rows, row, answer, before }: Edited) {
   )
     return ["nothing shows after a change"]
   if (edit.do !== "change") return []
-  const { startsAt, endsAt } = edit.time?.after ?? row.date
+  const { startsAt, endsAt } = edit.time?.after ?? form
   if (startsAt >= RANGE.to) return []
   const shown = rows.filter(({ date }) =>
     isSameTime(date, { startsAt, endsAt }),
@@ -659,12 +709,13 @@ function checkUndo({ world, content, plan, before }: Edited) {
       ...without(wanted, now).map((line) => `without ${line}`),
       ...without(now, wanted).map((line) => `with ${line}`),
     ]
-  const later = (from: SeriesContent, shown: Row[], text: string) => {
-    const row = shown.find((one) => detailsOf(one) === text)
+  const later = (from: SeriesContent, all: Row[], text: string) => {
+    const row = all.find((one) => detailsOf(one) === text)
     if (!row) return null
     const open = { event: row.date.event.id, day: row.date.day }
     const edit = { do: "change", texts: { title: "Later" } } as const
-    const next = planOf(world, from, { open, edit, answer: "all" })
+    const shown = row.date
+    const next = planOf(world, from, { open, edit, shown, answer: "all" })
     return next && linesIn(calendarOf(receiveAll(from, next.writes), RANGE))
   }
   const text = world.random.pick(wanted)
@@ -678,7 +729,8 @@ function checkUndo({ world, content, plan, before }: Edited) {
 
 /** After a new repetition, a date with notes or a task of its own shows as one without. */
 function checkOwnDate(edited: Edited) {
-  const { world, content, edit, open, answer, before, rows, row } = edited
+  const { world, content, edit, open, shown, answer, before, rows, row } =
+    edited
   if (edit.do !== "change" || !edit.repeat || !before.series) return []
   // A date of its own belongs to both parts that start on the same day, and not to one.
   if (world.hasTwins) return []
@@ -686,6 +738,7 @@ function checkOwnDate(edited: Edited) {
   const own = planOf(world, content, {
     open,
     edit: { do: "own" },
+    shown,
     answer: "this",
   })
   if (!own || own.event === null) return ["a date cannot be one of its own"]
@@ -693,6 +746,7 @@ function checkOwnDate(edited: Edited) {
   const plan = planOf(world, owned, {
     open: { event: own.event, day: open.day },
     edit,
+    shown,
     answer,
   })
   if (!plan) return ["a date of its own cannot take this repetition"]
@@ -728,6 +782,7 @@ function checkReturn({ world, content, before, row }: Edited) {
   const go = planOf(world, content, {
     open,
     edit: { do: "change", time: there },
+    shown: date,
     answer: "all",
   })
   if (!go || go.event === null) return []
@@ -747,6 +802,7 @@ function checkReturn({ world, content, before, row }: Edited) {
   const back = planOf(world, away, {
     open: { event: go.event, day: date.day },
     edit: { do: "change", time: { before: there.after, after: there.before } },
+    shown: { ...date, ...there.after },
     answer: "all",
   })
   if (!back) return ["a moved series cannot be moved back"]
@@ -762,6 +818,114 @@ function checkReturn({ world, content, before, row }: Edited) {
   return faults.map((fault) => `moved by ${days} days and back: ${fault}`)
 }
 
+/** The question says how many dates an answer is about, and how many tasks it deletes. */
+function checkScope(edited: Edited) {
+  const { world, content, question, answer, plan, before, row, edit } = edited
+  const scope = scopesOf(question).find((one) => one.answer === answer)
+  const deleted = plan.writes.reduce((count, write) => {
+    if (write.do !== "delete") return count
+    return count + (write.kind === "task" ? 1 : write.tasks.length)
+  }, 0)
+  const faults =
+    scope?.tasks === deleted
+      ? []
+      : [`${deleted} tasks are deleted, and not ${scope?.tasks}`]
+  const { series, rows } = before
+  const end = (series?.repeat as { until: string | null } | null)?.until
+  if (scope?.dates === null || world.hasTwins || (end && end > "2027-04-30"))
+    return faults
+  const { day } = row.date
+  const count = rows.filter(
+    ({ date }) =>
+      series &&
+      seriesOf(content, { date, tasks: [] }) === series &&
+      (answer === "all" || (date.day ?? "") >= (day ?? "")),
+  ).length
+  const dates = answer === "this" ? 1 : count
+  if (scope?.dates !== dates)
+    faults.push(`it is about ${dates} dates, and not ${scope?.dates}`)
+  const gone = rows.length - edited.rows.length
+  if (edit.do === "delete" && gone !== dates)
+    faults.push(`${gone} dates are gone, and not ${dates}`)
+  return faults
+}
+
+/** No event, mark or task takes the id of a deleted one. */
+function checkIds({ world, plan }: Edited) {
+  const deleted = new Set(world.deleted)
+  return [...plan.writes, ...plan.undo].flatMap(({ do: action, record }) => {
+    if (action === "delete") deleted.add(record)
+    return action === "create" && deleted.has(record)
+      ? [`${record} comes back`]
+      : []
+  })
+}
+
+/** The same save, when a change from elsewhere came while the form was open. */
+function checkElsewhere(edited: Edited) {
+  const { world, content, edit, open, shown, before } = edited
+  // Of two dates of the same name, nothing says which one the form showed.
+  if (edit.do !== "change" || world.hasTwins) return []
+  const other = drawInput(world)
+  const sent = other && planOf(world, content, other)
+  if (!sent) return []
+  const present = receiveAll(content, sent.writes)
+  const old = calendarOf(present, RANGE)
+  const family = before.series && familyOf(before.series)
+  const isOpen = ({ date }: Row) =>
+    (date.event.id === open.event && date.day === open.day) ||
+    (family !== null &&
+      !date.event.repeat &&
+      isInFamily(family)({ date, tasks: [] }) &&
+      date.day === open.day)
+  const row = old.find(isOpen)
+  const question = questionOfSeriesEdit({
+    content: present,
+    open,
+    edit: editOf(edit, shown),
+    clock,
+  })
+  if (!row || !question) return []
+  const { answer } = world.random.pick(scopesOf(question))
+  const save = (date: Row["date"]) => {
+    const plan = planOf(world, present, { open, edit, shown: date, answer })
+    if (!plan) return null
+    const rows = calendarOf(receiveAll(present, plan.writes), RANGE)
+    return { plan, rows }
+  }
+  const saved = save(shown)
+  if (!saved) return ["elsewhere: an answer was offered and writes nothing"]
+  const isTyped = edit.time && !isSameTime(edit.time.before, edit.time.after)
+  const isAlone = row.date.day === null && !edit.repeat
+  const faults = checkOpen({
+    ...saved,
+    edit: isTyped ? edit : { ...edit, time: undefined },
+    // An event that shows once only gets what was typed.
+    shown: isAlone ? row.date : shown,
+    row,
+    answer,
+    before: { rows: old, series: seriesOf(present, row) },
+  })
+  // Only what was typed goes to the other dates.
+  if (!edit.time && edit.repeat === undefined) {
+    const others = (rows: Row[]) =>
+      linesIn(
+        rows.filter(
+          (one) =>
+            one.date.day !== open.day &&
+            (one.date.event.repeat || one.date.event.id !== saved.plan.event),
+        ),
+      )
+    const fresh = save(row.date)
+    if (fresh && others(fresh.rows).join() !== others(saved.rows).join())
+      faults.push("another date took what nobody typed")
+  }
+  return faults.map(
+    (fault) =>
+      `after ${other.answer} ${JSON.stringify(other.edit)} elsewhere, ${answer}: ${fault}`,
+  )
+}
+
 const CHECKS = [
   checkOthers,
   checkTyped,
@@ -774,6 +938,9 @@ const CHECKS = [
   checkUndo,
   checkOwnDate,
   checkReturn,
+  checkScope,
+  checkIds,
+  checkElsewhere,
 ]
 
 /** Two devices each cut the series on the same day, then both sync. */
@@ -786,6 +953,7 @@ function cutTwice(world: World) {
     planOf(world, content, {
       open,
       edit: { do: "change", texts: { title } },
+      shown: row.date,
       answer: "following",
     }),
   )
@@ -796,11 +964,27 @@ function cutTwice(world: World) {
   world.hasTwins = true
 }
 
+/**
+ * Now and then, the next edit is made where only the first records arrived. Not with two
+ * parts of the same day: until the copy of the other one comes, its date can show early.
+ */
+function receiveSome(world: World, { writes }: SeriesPlan) {
+  const pieces = piecesOf(writes)
+  const isCut = !world.hasTwins && world.random.isTrue(0.15)
+  const count = isCut ? world.random.upTo(pieces.length) : pieces.length
+  const received = pieces.slice(0, count)
+  world.content = receiveAll(world.content, received)
+  for (const { do: action, record } of received)
+    if (action === "delete") world.deleted.add(record)
+}
+
 /** Now and then, the date that was just edited gets a task. */
 function addTask(world: World, event: string | null) {
+  const { content } = world
+  if (!content.events.some(({ id }) => id === event)) return
   if (!event || !world.random.isTrue(0.4)) return
   world.count += 1
-  const { count, content } = world
+  const { count } = world
   const task = {
     id: `task ${count}`,
     owner: { personalEvent: event },
@@ -855,7 +1039,7 @@ function playFamily(seed: number): string[] {
     played.edits += 1
     const kind = `${input.edit.do} ${input.answer}`
     played.answers.set(kind, (played.answers.get(kind) ?? 0) + 1)
-    world.content = after
+    receiveSome(world, plan)
     addTask(world, plan.event)
   }
   return []

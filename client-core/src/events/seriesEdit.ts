@@ -1,7 +1,7 @@
 import type { ExamChoice, FieldsByKind } from "../sync/contract"
 import type { Day, Weekday } from "./days"
 import type { DatedContent, DatedEvent } from "./families"
-import type { EventFields } from "./form"
+import type { EventFields, EventFormValues } from "./form"
 import type { DateOf, Repeat } from "./repeat"
 import type { ZoneClock } from "./zones"
 
@@ -26,8 +26,6 @@ export type SeriesContent = DatedContent<SeriesEvent> & {
 /** The date on screen, as `datesBetween` gives it. */
 export type OpenDate = { event: string; day: Day | null }
 
-type EventTexts = Omit<EventFields, "time">
-
 /** Only the parts of the rule that the student changed. */
 export type RuleChange = {
   every?: number
@@ -42,10 +40,12 @@ export type RuleChange = {
 export type SeriesEdit =
   | {
       do: "change"
-      /** Only those that the student changed. */
-      texts?: Partial<EventTexts>
-      /** What the form showed when it opened, and when it was saved. */
-      time?: { before: EventTime; after: EventTime }
+      /**
+       * All that the form showed when it opened, and all that it shows when it is saved.
+       * The series gets what differs. The open date keeps the day and the hour of `saved`,
+       * also when they changed elsewhere meanwhile.
+       */
+      form: { opened: EventFormValues; saved: EventFormValues }
       /** Null is "Jamais". */
       repeat?: RuleChange | null
     }

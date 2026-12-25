@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   type DateMark,
   datesBetween,
+  type EventFormValues,
   intlClock,
   planSeriesEdit,
   questionOfSeriesEdit,
@@ -17,12 +18,10 @@ import type {
   AnyChange,
   AnyRecord,
   Change,
-  Edit,
   Fields,
   LocalRecord,
-  QueueEdit,
 } from "../../src/sync/contract"
-import { getDerivedId, queueEdit } from "../../src/sync/engine"
+import { getDerivedId } from "../../src/sync/engine"
 import {
   account,
   BEFORE,
@@ -126,6 +125,22 @@ const calendarOf = (records: readonly (LocalRecord | AnyRecord)[]) =>
     return `${shown.slice(5, 16)} ${event.title}, ${event.location}`
   })
 
+/** The form of a practice, opened at this time, once the student typed in it. */
+const formOf = (
+  time: Pick<EventFormValues, "startsAt" | "endsAt">,
+  typed: Partial<EventFormValues> = {},
+) => {
+  const { title, color, location } = PRACTICE
+  const opened = { title, color, location, description: "", ...time }
+  return { opened, saved: { ...opened, ...typed } }
+}
+
+/** A practice of October, at 18:30 in Paris. */
+const practiceOn = (day: number, hours = 1.5) => {
+  const startsAt = new Date(Date.UTC(2026, 9, day, 16, 30))
+  return { startsAt, endsAt: new Date(startsAt.getTime() + hours * 3_600_000) }
+}
+
 const edited = (
   content: SeriesContent,
   open: { event: string; day: string | null },
@@ -201,12 +216,6 @@ const inBothOrders = <T>(a: T, b: T) => [
 describe("two devices that change a series before they sync", () => {
   const series = item(kind, EVENT, PRACTICE)
   const content = contentOf([series])
-  const thursday = new Date("2026-10-15T16:30:00Z")
-  const friday = new Date("2026-10-16T16:30:00Z")
-  const until = (start: Date) => ({
-    startsAt: start,
-    endsAt: new Date(start.getTime() + 90 * 60_000),
-  })
   const open = { event: EVENT, day: "2026-10-15" }
   const moved = {
     letter: "b",
@@ -216,7 +225,7 @@ describe("two devices that change a series before they sync", () => {
       open,
       {
         do: "change",
-        time: { before: until(thursday), after: until(friday) },
+        form: formOf(practiceOn(15), practiceOn(16)),
       },
       "all",
     ),
@@ -268,7 +277,10 @@ describe("two devices that change a series before they sync", () => {
       writes: edited(
         both,
         open,
-        { do: "change", texts: { location: "Salle B" } },
+        {
+          do: "change",
+          form: formOf(practiceOn(15), { location: "Salle B" }),
+        },
         "all",
       ),
     }
@@ -278,7 +290,7 @@ describe("two devices that change a series before they sync", () => {
       writes: edited(
         both,
         { event: CHANGED, day: OCTOBER_22.day },
-        { do: "change", texts: { location: "Stade" } },
+        { do: "change", form: formOf(practiceOn(22), { location: "Stade" }) },
         "this",
       ),
     }
@@ -329,7 +341,7 @@ describe("two devices that change a series before they sync", () => {
         writes: edited(
           content,
           { event: EVENT, day: RULE.from },
-          { do: "change", repeat: null },
+          { do: "change", form: formOf(practiceOn(8)), repeat: null },
           "following",
         ),
       },
@@ -339,7 +351,10 @@ describe("two devices that change a series before they sync", () => {
         writes: edited(
           content,
           { event: EVENT, day: RULE.from },
-          { do: "change", texts: { location: "Salle B" } },
+          {
+            do: "change",
+            form: formOf(practiceOn(8), { location: "Salle B" }),
+          },
           "this",
         ),
       },
@@ -355,13 +370,17 @@ describe("two devices that change a series before they sync", () => {
   )
 
   it("puts the place of one and the title of the other on the same date", () => {
-    const change = (letter: string, at: string, texts: object) => ({
+    const change = (
+      letter: string,
+      at: string,
+      texts: Partial<EventFormValues>,
+    ) => ({
       letter,
       at,
       writes: edited(
         content,
         { event: EVENT, day: OCTOBER_22.day },
-        { do: "change", texts },
+        { do: "change", form: formOf(practiceOn(22), texts) },
         "this",
       ),
     })
@@ -374,45 +393,6 @@ describe("two devices that change a series before they sync", () => {
         "10-22 18:30 Match, Stade",
         "10-29 18:30 Basket, Gymnase",
       ])
-  })
-})
-
-// What the README of the folder shows to the two apps.
-describe("the rows that wait after an edit", () => {
-  const editOf = (write: SeriesWrite): Edit => {
-    const { kind, record } = write
-    if (write.do === "delete") return { do: "delete", kind, record }
-    return { do: write.do, kind, record, fields: plain(write.fields) }
-  }
-  type Context = Parameters<QueueEdit>[1]
-  const queueWrite = (write: SeriesWrite, context: Context) =>
-    queueEdit(editOf(write), context).map((one) =>
-      one.do === "queue" &&
-      one.row.at === context.now &&
-      "by" in write &&
-      write.by === "repair"
-        ? { ...one, row: { ...one.row, at: null } }
-        : one,
-    )
-
-  it("have no time for a repair, and the one of the student otherwise", () => {
-    const writes = edited(
-      contentOf([item(kind, EVENT, PRACTICE)]),
-      { event: EVENT, day: OCTOBER_22.day },
-      { do: "change", texts: { location: "Stade" } },
-      "this",
-    )
-    let count = 0
-    const newId = () => id("7", (count += 1))
-    const context = { memory: memory(), records: [], offers: [], newId }
-    const rows = writes
-      .flatMap((write) => queueWrite(write, { ...context, rows: [], now: AT }))
-      .flatMap((one) => (one.do === "queue" ? [one.row] : []))
-    expect(rows.map(({ kind: of, action, at }) => [of, action, at])).toEqual([
-      [kind, "create", null],
-      [kind, "set", AT],
-      ["dateMark", "create", AT],
-    ])
   })
 })
 
@@ -443,6 +423,7 @@ describe("an old event that starts to repeat, and a device where it is a changed
       { event: MATCH, day: null },
       {
         do: "change",
+        form: formOf(practiceOn(15), { title: "Match" }),
         repeat: { unit: "week", until: "2026-10-22", zone: "Europe/Paris" },
       },
       "this",
@@ -506,12 +487,7 @@ describe("a changed date that starts to repeat, and an account that has it once"
   }
 
   function setUp(leaveOut?: string) {
-    const at = (day: number, hour: number) =>
-      new Date(Date.UTC(2026, 9, day, hour, 30))
-    const time = (day: number) => ({
-      startsAt: at(day, 16),
-      endsAt: at(day, 18),
-    })
+    const time = (day: number) => practiceOn(day, 2)
     const rule = { ...RULE, weekdays: [4, 5], until: "2026-11-27" }
     const series = {
       ...PRACTICE,
@@ -527,7 +503,7 @@ describe("a changed date that starts to repeat, and an account that has it once"
       edited(
         contentOf(start),
         { event: EVENT, day: FRIDAY.day },
-        { do: "change", time: { before: time(23), after: time(24) } },
+        { do: "change", form: formOf(time(23), time(24)) },
         "this",
       ),
       leaveOut,
@@ -537,7 +513,7 @@ describe("a changed date that starts to repeat, and an account that has it once"
       edited(
         contentOf(moved),
         { event: EVENT, day: "2026-10-08" },
-        { do: "change", repeat: { weekdays: [4] } },
+        { do: "change", form: formOf(time(8)), repeat: { weekdays: [4] } },
         "all",
       ),
     )
@@ -548,6 +524,7 @@ describe("a changed date that starts to repeat, and an account that has it once"
         { event: OWN, day: null },
         {
           do: "change",
+          form: formOf(time(24)),
           repeat: { unit: "week", until: "2026-12-05", zone: "Europe/Paris" },
         },
         "this",

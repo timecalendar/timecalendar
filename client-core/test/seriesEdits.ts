@@ -21,9 +21,12 @@ const readTime = ({ startsAt, endsAt }: StoredTime): events.EventTime => ({
   endsAt: new Date(endsAt),
 })
 
+type StoredForm = Omit<events.EventFormValues, "startsAt" | "endsAt"> &
+  StoredTime
 type StoredEdit =
-  | (Omit<Extract<events.SeriesEdit, { do: "change" }>, "time"> & {
-      time?: { before: StoredTime; after: StoredTime }
+  | (Omit<Extract<events.SeriesEdit, { do: "change" }>, "form"> & {
+      /** `saved` has only what differs. */
+      form: { opened: StoredForm; saved: Partial<StoredForm> }
     })
   | Exclude<events.SeriesEdit, { do: "change" }>
 
@@ -70,12 +73,11 @@ export function contentOf(example: Example): events.SeriesContent {
 
 export const editOf = ({ edit }: Step): events.SeriesEdit => {
   if (edit.do !== "change") return edit
-  const { time, ...others } = edit
+  const { opened, saved } = edit.form
+  const read = (form: StoredForm) => ({ ...form, ...readTime(form) })
   return {
-    ...others,
-    ...(time && {
-      time: { before: readTime(time.before), after: readTime(time.after) },
-    }),
+    ...edit,
+    form: { opened: read(opened), saved: read({ ...opened, ...saved }) },
   }
 }
 
@@ -85,7 +87,8 @@ export const askedIn = ({
   question,
   answer,
 }: Step): events.SeriesQuestion =>
-  asked ?? question ?? { ask: "nothing", answer, sentence: null }
+  asked ??
+  question ?? { ask: "nothing", answer, dates: 1, tasks: 0, sentence: null }
 
 /** Ids that say what they are for. */
 export function createIds(): events.SeriesIds {

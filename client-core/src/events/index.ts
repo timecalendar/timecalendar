@@ -43,6 +43,10 @@ export type {
   WrittenBy,
 } from "./seriesEdit"
 export { planSeriesEdit } from "./seriesPlan"
-export { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
+export {
+  questionOfSeriesEdit,
+  type SeriesQuestion,
+  type SeriesScope,
+} from "./seriesQuestion"
 export { type RepeatSummary, summaryOfRepeat } from "./summary"
 export { intlClock, type ZoneClock } from "./zones"

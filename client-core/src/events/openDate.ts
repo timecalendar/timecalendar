@@ -37,7 +37,11 @@ export const numberOf = <E extends DatedEvent>(
   day: Day,
 ) => numberOfDay(day) + repeat.shift
 
-export type Found = { opened: Opened; all: Series<SeriesEvent>[] }
+export type Found = {
+  opened: Opened
+  all: Series<SeriesEvent>[]
+  content: SeriesContent
+}
 
 /** Null when this date shows no more: it changed while the question was open. */
 export function findOpenDate(
@@ -55,11 +59,15 @@ export function findOpenDate(
         (series.event.id === open.event && day === open.day),
     )
     if (changed?.day)
-      return { opened: { series, day: changed.day, own: changed.event }, all }
+      return {
+        opened: { series, day: changed.day, own: changed.event },
+        all,
+        content,
+      }
     if (series.event.id !== open.event) continue
     const { day } = open
     return day && gives(series, day) && !series.hidden.has(day)
-      ? { opened: { series, day, own: null }, all }
+      ? { opened: { series, day, own: null }, all, content }
       : null
   }
   const lone = alone.find(({ event }) => event.id === open.event)?.event
@@ -67,7 +75,7 @@ export function findOpenDate(
   const isSameDate =
     open.day === null || readDateOf(lone?.partOf)?.day === open.day
   return lone && isSameDate
-    ? { opened: { series: null, event: lone }, all }
+    ? { opened: { series: null, event: lone }, all, content }
     : null
 }
 
@@ -116,6 +124,31 @@ export const isDateShared = (
   day: Day,
   all: readonly Series<SeriesEvent>[],
 ): boolean => othersOn(series, all).some((other) => gives(other, day))
+
+/** Its changed dates, but for those that another series still holds. */
+export const changedOf = (
+  series: Series<SeriesEvent>,
+  all: readonly Series<SeriesEvent>[],
+) =>
+  series.changed.flatMap(({ event, day }) =>
+    day !== null &&
+    !all.some(
+      (other) =>
+        other !== series && other.changed.some((date) => date.event === event),
+    )
+      ? [{ event, day }]
+      : [],
+  )
+
+/**
+ * Whether the tasks that name the series show on this date, and on no other of the same
+ * name: two devices can each have made an event of it.
+ */
+export const holdsTasksOfSeries = (opened: DateOfSeries): boolean =>
+  !hasBefore(opened) &&
+  !opened.series.changed.some(
+    ({ event, day }) => day === opened.day && event !== opened.own,
+  )
 
 /** Those that would show the dates of the part that starts here, once it is gone. */
 export const previousOf = (

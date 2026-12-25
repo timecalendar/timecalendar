@@ -1,5 +1,5 @@
 import type { Day } from "./days"
-import type { DateMark } from "./families"
+import { type DateMark, readDateOf } from "./families"
 import type { DateOf } from "./repeat"
 import type {
   SeriesContent,
@@ -179,22 +179,31 @@ export class SeriesWrites {
   }
 
   /**
-   * For a name that its changed date leaves. The mark is made when it never arrived: it
-   * says that the computed id was used, which a deleted event no longer does.
+   * A deleted id never comes back, and nothing else says that the computed one of a date
+   * was used: its mark can have been lost, or come in a later message.
    */
-  freeDate(date: DateOf) {
-    const mark = this.#markOf(date)
-    if (mark && !mark.hidden) return
-    const write: SeriesWrite = mark
-      ? this.#setMark(date, false)
-      : {
-          do: "create",
-          kind: "dateMark",
-          record: this.#ids.dateMark(date),
-          by: "student",
-          fields: { date, hidden: false },
-        }
-    this.#add(write, () => [this.#setMark(date, true)])
+  keepIdOf({ id, partOf }: SeriesEvent) {
+    const date = readDateOf(partOf)
+    if (!date || id !== this.#ids.changedDate(date) || this.#markOf(date))
+      return
+    const record = this.#ids.dateMark(date)
+    if (this.#made.has(record)) return
+    this.#made.add(record)
+    this.#writes.push({
+      do: "create",
+      kind: "dateMark",
+      record,
+      by: "student",
+      fields: { date, hidden: false },
+    })
+  }
+
+  /** The date that this event leaves for another one can show again. */
+  freeDate(event: SeriesEvent) {
+    const date = readDateOf(event.partOf)
+    if (date && this.#markOf(date)?.hidden)
+      this.#add(this.#setMark(date, false), () => [this.#setMark(date, true)])
+    this.keepIdOf(event)
   }
 
   /** An undo can only give this date back as an event of its own. */
@@ -265,6 +274,7 @@ export class SeriesWrites {
     { partOf, isEmptied }: { partOf?: DateOf; isEmptied?: boolean } = {},
   ) {
     const kind = "personalEvent"
+    this.keepIdOf(event)
     const tasks = isEmptied ? [] : this.#tasksOf(event.id).map(({ id }) => id)
     this.#add({ do: "delete", kind, record: event.id, tasks }, () => {
       const record = this.#ids.newId()

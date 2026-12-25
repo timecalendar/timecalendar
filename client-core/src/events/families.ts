@@ -53,6 +53,8 @@ export type Series<E extends DatedEvent> = {
   hidden: ReadonlySet<Day>
   /** Its dates that are events of their own. */
   changed: ShownDate<E>[]
+  /** Those of its whole family, also when no rule gives their name today. */
+  changes: readonly { event: E; day: Day }[]
   /** The clock of the rule. Both hours count from the midnight before the start. */
   clock: WallClock
   start: number
@@ -96,7 +98,7 @@ const itself = <E extends DatedEvent>(
  */
 function openSeries<E extends DatedEvent>(
   { event, repeat, clock, from }: Part<E>,
-  { id, starts, hidden }: Family<E>,
+  { id, starts, hidden, changes }: Family<E>,
 ): Series<E> {
   const next = starts.find((day) => day > from)
   const shown = clock.shownAt(event.time.startsAt.getTime())
@@ -114,6 +116,7 @@ function openSeries<E extends DatedEvent>(
       : Number.POSITIVE_INFINITY,
     hidden,
     changed: [],
+    changes,
     clock,
     start,
     end,

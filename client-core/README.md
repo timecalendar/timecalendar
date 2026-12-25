@@ -513,10 +513,8 @@ import {
   planSeriesEdit,
   questionOfSeriesEdit,
   type SeriesIds,
-  type SeriesWrite,
 } from "@timecalendar/client-core/events"
-import type { Edit, Fields, QueueEdit } from "@timecalendar/client-core/sync"
-import { getDerivedId, queueEdit } from "@timecalendar/client-core/sync/engine"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 
 const ids: SeriesIds = {
   dateMark: ({ event, day }) => getDerivedId("dateMark", event, day),
@@ -524,13 +522,14 @@ const ids: SeriesIds = {
   newId: () => crypto.randomUUID(), // the one of each app
 }
 
-// 1. The student saves. `open` is the date on screen, as `datesBetween` gave it. `edit`
-// holds only what changed: here the hour of one practice, and the end of the series.
+// 1. The student saves. `open` is the date on screen, as `datesBetween` gave it. `form`
+// holds all that the form showed when it opened, and all that it shows now. Here, the
+// student also picked another end.
 const input = {
   open: { event: shown.event.id, day: shown.day },
   edit: {
     do: "change",
-    time: { before: timeWhenOpened, after: timeWhenSaved },
+    form: { opened: valuesWhenOpened, saved: valuesNow },
     repeat: { until: "2026-12-17" },
   },
   clock: intlClock,
@@ -550,61 +549,55 @@ const plan = planSeriesEdit({
 })
 if (!plan) return askAgain() // from the first step, with the content as it is now
 for (const write of plan.writes) save(write)
-
-// 3. The records of the queue. Dates are saved as text, in UTC.
-const editOf = (write: SeriesWrite): Edit => {
-  const { kind, record } = write
-  if (write.do === "delete") return { do: "delete", kind, record }
-  const fields = JSON.parse(JSON.stringify(write.fields)) as Fields
-  return { do: write.do, kind, record, fields }
-}
-
-// `queueEdit` gives the time of the student to every row. A repair has none.
-type Context = Parameters<QueueEdit>[1]
-const queueWrite = (write: SeriesWrite, context: Context) =>
-  queueEdit(editOf(write), context).map((one) =>
-    one.do === "queue" &&
-    one.row.at === context.now &&
-    "by" in write &&
-    write.by === "repair"
-      ? { ...one, row: { ...one.row, at: null } }
-      : one,
-  )
 ```
 
 - **`content` is what `datesBetween` is given**, with the `tasks` of these events. Give it
   every event of the family, whatever the dates on screen: a part that is missing would
   not be cut or deleted with the others.
-- **`edit` holds only what the student changed:** `texts`, the `time` that the form showed
-  `before` and `after`, and the parts of the rule in `repeat`, or null for "Jamais". The
-  other edits are `delete`, and `own` for a date that gets a task or an exam mark.
+- **`form` is all that the form showed, and nothing to compute.** Keep the values that it
+  opened with, and give them with those of the save, also when nothing was typed. The
+  series gets only what differs between the two. The open date gets the day and the hour
+  of the save. `repeat` has only the parts of the rule that the student changed, or null
+  for "Jamais". The other edits are `delete`, and `own` for a date that gets a task or an
+  exam mark.
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
   `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
-  `changeFollowing` or `deleteFollowing`. `choose` has the answers in the order of the
+  `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
   screen. `hasDatesThatStay` says that some dates the student changed, or that have tasks,
   stay after a new rule. Null: this edit cannot be written, because the date shows no more
   or because the new rule leaves no date.
+- **Each answer says how much it is about:** `dates` is a number of dates, or null when the
+  series has no end, and `tasks` is how many tasks a deletion takes. Say these numbers, and
+  not some that the app counts by itself.
 - **The answer goes with its question.** The content can change while the question is open,
-  and "the following ones" can then delete dates that nobody spoke of. `planSeriesEdit`
-  answers null when it would ask another question now: ask again.
-- **The day and the hour of the form always show after a change.** When the series does not
-  show them, the open date stays there as an event of its own. The form must have moved its
-  day to the first picked one before it saves, and the plan writes what the form shows.
+  and "the following ones" can then delete dates or tasks that nobody spoke of.
+  `planSeriesEdit` answers null when the question would say something else now: ask again.
+  A new title or a new room from another device changes nothing in it.
+- **The day and the hour of the form always show after a change**, also when another device
+  moved the series while the form was open. When the series does not show them, the open
+  date stays there as an event of its own. The form must have moved its day to the first
+  picked one before it saves, and the plan writes what the form shows.
+- **An event of its own can become another date of its series.** When a new repetition has
+  a date on the day and at the hour of the form, the event takes the name of that date,
+  and the day that it leaves is free again.
 - **Save `writes` in their order, in one transaction.** The other devices can receive them
   in several messages, and no date is then missing or shown twice. The order of the fields
   in a change counts too. One exception: when two devices had each started a part on the
   same day, a change of one can hide the dates of the other until the next message.
-- **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair` is
-  sent without one (`at: null`): it copies the series or follows it, and what a student
-  typed on another device wins over it.
+- **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair`
+  copies the series or follows it, and what a student typed on another device wins over
+  it. Give it to the write function of the app as an edit that the app makes by itself,
+  and never change the rows of the queue: see [A storage](#a-storage).
+- **The id of a deleted item never comes back.** A changed date has a computed id, and its
+  mark says that this id was used. The mark can be missing, because a save can arrive in
+  two parts: the plan then writes a visible one before the event is deleted.
 - **An event with a `partOf` always says its `repeat` too**, null when it does not repeat.
   With only one of the two in the account, a joining could take the other from a device,
   and a changed date would end its series. For the same reason, null and an absent field
   are two values: an old event that starts to repeat gets `partOf: null`.
 - **Tasks go with their event.** `tasks` of a deletion names those to delete in the same
-  edit, and their number is the one to say in the question: read it in the plan of each
-  answer, with the deletions of tasks alone. `event` is where a new task goes. A series
-  never holds a new task itself, so ask for `own` first and give the task to that event.
+  edit. `event` is where a new task goes. A series never holds a new task itself, so ask
+  for `own` first and give the task to that event.
 - `undo` gives back the calendar, and not the same records. A date that became an event of
   its own stays one with the values of the series, and follows it again. What was deleted
   comes back under new ids. Its writes are saved and queued like the others.
@@ -632,7 +625,8 @@ that is `open`, the `edit`, the `question` with the `answer` that the student gi
 device shows between `from` and `to`. A line of the calendar is one date: its start and its
 end, the title, the place, its tasks between brackets, then the id of its event and the day
 in its name. `writes` is null when nothing can be written. `asked` is the question that the
-student had answered, where another one must be asked now. `undo` is there where it says
+student had answered, where another one must be asked now. `saved` has only the values
+of the form that differ from those of `opened`. `undo` is there where it says
 more than the test, which plays every undo. New ids are `new 1`, `new 2` and so on, and a
 computed id is written `date of basket 2026-10-22` or `mark of basket 2026-10-22`.
 
