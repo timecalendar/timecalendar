@@ -4,12 +4,11 @@ import type { FieldDifference } from "@timecalendar/client-core/sync"
 export const countItems = (differences: readonly FieldDifference[]) =>
   new Set(differences.map(({ kind, record }) => `${kind} ${record}`)).size
 
-export const areSubjects = (differences: readonly FieldDifference[]) =>
-  differences.every(({ kind }) => kind === "subject")
+/** What the sentence about subjects names. */
+const NAMED_FIELDS: readonly string[] = ["title", "color", "note"]
 
-/** Whether one is about an event that repeats: its rule, its place in it or a date. */
-export const isOfSeries = (differences: readonly FieldDifference[]) =>
-  differences.some(
-    ({ kind, field }) =>
-      kind === "dateMark" || field === "repeat" || field === "partOf",
+/** Whether "a different name, colour or note" says all that differs. */
+export const haveNamedFields = (differences: readonly FieldDifference[]) =>
+  differences.every(
+    ({ kind, field }) => kind === "subject" && NAMED_FIELDS.includes(field),
   )
