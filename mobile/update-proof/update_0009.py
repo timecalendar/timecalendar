@@ -190,12 +190,12 @@ def signed_in_again():
     home(); page("account"); listed = []
     for turn in range(20):
         for n in A.dump():
-            m = re.search(r"account-offer-(?!restore|problem)(.+)$", n["id"])
+            m = re.search(r"account-offer-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$", n["id"])
             if m and m[1] not in listed: listed.append(m[1])
         if turn in (1, 3): A.shot(f"8-account-{turn}")
         A.sh("input swipe 540 1700 540 1100 500"); time.sleep(1)
     ids = {k.split(" ")[1] for k in b}; say(f"the account screen lists {len(listed)} of {len(ids)}"); check(set(listed) == ids, "the account screen lists every text, open and closed: \"Every text of the last 30 days, closed or not\"" + ("" if set(listed) == ids else f"; missing {ids - set(listed)}, more {set(listed) - ids}"))
-    opened = {k for k, v in b.items() if v == "0"}; home(); seen = []
+    opened = {k for k, v in b.items() if v == "0"}; home(); A.wait("home-offered-text-close", 30); seen = []
     for _ in range(12):
         if not A.find("home-offered-text-close"): break
         left = {k for k, v in get().items() if v == "0"}; said = sentence(); press("home-offered-text-close"); time.sleep(2); done = left - {k for k, v in get().items() if v == "0"}; say(said, "->", done); seen += done
