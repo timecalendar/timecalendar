@@ -194,7 +194,10 @@ export function getUnknownCases(unknown: Unknown): readonly Case[] {
     isSentOnce([whole[0] - without[0], whole[1] - without[1]])
   const goesAtOnce = (end: End) => {
     const all = changesOf(end, 1)
-    const typed = all.find(({ change }) => change.set?.title === "typed since")
+    const typed = all.find(({ change }) => {
+      const set: Fields = change.set ?? {}
+      return set.title === "typed since"
+    })
     const held = all.find(({ change }) => isUnknown(change))
     demand(
       typed !== undefined && held !== undefined && typed.index < held.index,

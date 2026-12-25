@@ -617,7 +617,7 @@ const OLDER_APPS: readonly Case[] = [
           { ...type(0, "written over", title, changed), n: 1 },
           sync(0),
           bringClosedBack(1),
-          { a: "upgrade", d: 1, first: isFirst },
+          isFirst ? toFirst : upgrade(1),
           sync(1),
         ],
         0,
