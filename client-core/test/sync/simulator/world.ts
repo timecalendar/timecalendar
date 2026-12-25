@@ -3,6 +3,7 @@ import {
   type AnyChange,
   type AnyRecord,
   type CalendarOnServer,
+  type ChangeResult,
   type Edit,
   type ErrorCode,
   type Fields,
@@ -939,12 +940,7 @@ export class World {
     page?: SyncAnswer,
     delay = 0,
   ): void {
-    const versions = new Map(
-      page?.results.map((one) => [
-        one.id,
-        "version" in one ? one.version : null,
-      ]),
-    )
+    const results = new Map(page?.results.map((one) => [one.id, one]))
     // A page may be cut before the result, and hold the deletion.
     const isDeleted = new Set(
       page?.records.filter(({ deleted }) => deleted).map(keyOf),
@@ -952,9 +948,9 @@ export class World {
     this.#observe(
       device,
       asked,
-      versions,
+      results,
       (one) =>
-        versions.has(one.id) ||
+        results.has(one.id) ||
         (one.delete === true && isDeleted.has(keyOf(one))),
       delay,
     )
@@ -963,7 +959,7 @@ export class World {
   #observe(
     device: number | null = null,
     asked: readonly AnyChange[] = [],
-    versions: ReadonlyMap<string, number | null> = new Map(),
+    results: ReadonlyMap<string, ChangeResult> = new Map(),
     isSettled: (change: AnyChange) => boolean = () => false,
     delay = 0,
   ): void {
@@ -985,7 +981,7 @@ export class World {
         asked,
         settled: settled.map((change) => ({
           change,
-          version: versions.get(change.id) ?? null,
+          result: results.get(change.id) ?? null,
         })),
         added:
           device !== null && this.devices[device]?.session === account

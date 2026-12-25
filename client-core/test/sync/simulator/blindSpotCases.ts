@@ -2226,6 +2226,47 @@ const MOVED_LINES: readonly BlindSpot[] = [
   ),
 ]
 
+/** An edit answered `older` wrote nothing: its clock and its delay count for nothing (D02, 2). */
+const ANSWERED_OLDER = [
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock of an edit that the server refused",
+    script([EVENT], 1, [
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      sync(0),
+      type(0, "A"),
+      sync(0),
+      type(0, "D"),
+      type(1, "E"),
+      wait(1),
+      clock(2, -300),
+      sync(2),
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  ...["firstWins", "firstArrivalStays"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: the slow request of an edit that the server refused: ${bug}`,
+      script([EVENT], 1, [
+        type(0, "A"),
+        clone(0),
+        type(0, "B"),
+        sync(0),
+        type(0, "A"),
+        sync(0),
+        wait(0.05),
+        type(1, "C"),
+        slow(2, 1, 10, color),
+        sync(1),
+      ]),
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2261,5 +2302,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...RESTORED_LINES,
   ...JOINED_LINES,
   ...MOVED_LINES,
+  ...ANSWERED_OLDER,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

@@ -1,5 +1,6 @@
 import type {
   AnyChange,
+  ChangeResult,
   Fields,
   LocalRecord,
   JoinResult,
@@ -176,10 +177,25 @@ type Told = { readonly at: number; readonly ids: readonly string[] }
 type ClockChange = { readonly at: number; readonly by: number }
 /** How far a device, or the account itself, was at some moment. */
 export type Heard = { readonly epoch: string; readonly position: number }
-/** A change that a page answers, and the version of its item by then, if any. */
+/** A change that a page answers, and its result. None: the page holds the deletion. */
 export type Answered = {
   readonly change: AnyChange
-  readonly version: number | null
+  readonly result: ChangeResult | null
+}
+/**
+ * The account took this field. "An edit answered `older`, a field that lost in a
+ * creation, and an id known only because another change replaced it wrote nothing:
+ * they do not count" (D02, 2).
+ */
+const isFieldTaken = ({ change, result }: Answered, field: string): boolean => {
+  if (result === null) return true
+  // An edit of a calendar that was merged is sent again for the other one.
+  if (result.status === "merged") return change.link !== undefined
+  return (
+    result.status === "ok" &&
+    !result.older?.includes(field) &&
+    !result.refused?.some((one) => one.field === field)
+  )
 }
 /** A calendar that went into another one of the same timetable. */
 type Merge = {
@@ -1560,7 +1576,8 @@ export class Judge {
     }
     const { live } = this.#side(account)
     const isIn = (one: Write) => this.#holds(dump, one)
-    for (const [index, { change, version }] of settled.entries()) {
+    for (const [index, answered] of settled.entries()) {
+      const { change, result } = answered
       const { id, kind, record, link, at } = change
       const isRepair = at === null
       // An edit that comes behind its creation in the same request is no creation.
@@ -1572,9 +1589,11 @@ export class Judge {
       for (const one of this.toSent([change])) {
         const write = findOne(one)
         if (!write) continue
+        const isApplied = isFieldTaken(answered, fieldOf(write))
         // The server estimates no time for what a device gives back, and none for
         // a change that it knows already.
-        if (!isRepair && this.#isNew(write, { id, at: this.#now() }))
+        const isNew = this.#isNew(write, { id, at: this.#now() })
+        if (!isRepair && isApplied && isNew)
           write.delay = Math.max(write.delay, delay)
         // Its device may not wait for it any more: the item was deleted meanwhile.
         // Taken before, it came back only because another change carried it.
@@ -1595,11 +1614,14 @@ export class Judge {
             delay,
             course: course && {
               ...course,
-              position: version ?? course.position,
+              position:
+                result && "version" in result
+                  ? result.version
+                  : course.position,
             },
             isCreation,
             isRepair,
-            isWritten: isIn(write) || next.some(isIn),
+            isWritten: isApplied && (isIn(write) || next.some(isIn)),
           },
         ]
       }
