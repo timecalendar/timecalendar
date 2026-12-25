@@ -513,9 +513,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        `${COMPARISON}/plan.ts`,
-        'getDerivedId("moved", row.id, record)',
-        "this.#newId()",
+        `${ENGINE}/calendars.ts`,
+        'getDerivedId("moved", row.id, into)',
+        "crypto.randomUUID()",
       ],
     ],
   },
@@ -942,7 +942,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "an edit sent again after a merge does not name the creation",
     research: [],
     patches: [
-      [`${ENGINE}/calendars.ts`, "finished.map(({ id }) => id),", "[],"],
+      [`${ENGINE}/calendars.ts`, "...finished.map(({ id }) => [id]),", ""],
     ],
   },
   {
@@ -952,8 +952,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (value !== undefined) move(row, field, value)",
-        "",
+        "if (fields.length === 0) continue",
+        "continue",
       ],
     ],
   },
@@ -983,10 +983,39 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "of two edits on two copies of a calendar, a merge keeps the earlier one",
     research: [],
     patches: [
+      [`${ENGINE}/calendars.ts`, "? timeOf(row) < timeOf(edit.row)", "? false"],
+    ],
+  },
+  {
+    name: "mergedRefusal",
+    what: "an edit refused with its lost calendar stays refused after a merge",
+    research: [],
+    patches: [
       [
         `${ENGINE}/calendars.ts`,
-        "if (waiting.some((one) => timeOf(one) >= timeOf(row))) return",
-        "if (waiting.length > 0) return",
+        "refused: isRefusedWithCalendar(row) ? [] : row.refused,",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "mergedRepair",
+    what: "a value that is only sent again replaces one of the calendar that stays",
+    research: [],
+    patches: [
+      [`${ENGINE}/calendars.ts`, "edit.row.at !== null &&", ""],
+      [`${ENGINE}/calendars.ts`, "row.at === null ? 0 : row.seen", "row.seen"],
+    ],
+  },
+  {
+    name: "mergedTooLong",
+    what: "after a merge, a later name that is too long replaces a valid one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/calendars.ts`,
+        "Array.from(value).length > ACCOUNT_LIMITS.texts.calendar.name",
+        "false",
       ],
     ],
   },

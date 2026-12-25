@@ -1,5 +1,6 @@
 import type { CalendarMatch, LocalRecord, QueueRow } from "../contract"
-import { getReplaced, isOnlyHere, joinReplaced, timeOf } from "../engine/rows"
+import { isLastEdit, isRefusedWithCalendar, moveRow } from "../engine/calendars"
+import { isOnlyHere } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import { has, keyOf } from "./values"
 
@@ -49,11 +50,10 @@ function moveInto(
     )
     const waiting = plan.rowsOf(key).filter((row) => row.fields.includes(name))
     const isHeldHere = waiting.length > 0
-    // The student changed both calendars: the later change stays.
     const isLast = edits.some(
       (row) =>
-        row.refused.length === 0 &&
-        waiting.every((one) => timeOf(one) < timeOf(row)),
+        (row.refused.length === 0 || isRefusedWithCalendar(row)) &&
+        isLastEdit({ row, value }, waiting, fields[name]),
     )
     const hasValue = has(inAccount, name) || has(fields, name)
     if (!hasValue || isLast) {
@@ -63,8 +63,8 @@ function moveInto(
         (row) => row.action === "set" && row.at !== null && isOnlyHere(row),
       )
       removeRows(plan, key, (row) => replaced.includes(row))
-      const seen = [...creations.map(({ id }) => [id]), getReplaced(replaced)]
-      for (const row of edits) readdress(plan, row, to, seen)
+      for (const row of edits)
+        plan.addRow(moveRow(row, to, creations, replaced))
       continue
     }
     const isLeftToRow = isHeldHere || !has(inAccount, name)
@@ -74,17 +74,6 @@ function moveInto(
   }
   plan.put({ ...(here ?? old), record: to, fields })
 }
-
-/**
- * The finished creation may have filled the field, and an edit replaced here may
- * have been sent: this edit has seen them.
- */
-const readdress = (
-  plan: Plan,
-  row: QueueRow,
-  to: string,
-  seen: readonly (readonly string[])[],
-) => plan.readdress(row, to, joinReplaced([...seen, row.replaces]))
 
 function removeRows(
   plan: Plan,

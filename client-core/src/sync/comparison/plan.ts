@@ -12,7 +12,6 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { getDerivedId } from "../engine/derivedIds"
 import { sendRefused, splitCreation } from "../engine/rows"
 import {
   getEventOf,
@@ -98,15 +97,6 @@ export class Plan {
       accepted: null,
       refused,
     }
-  }
-
-  /**
-   * The same edit, for the calendar that stays after a merge. Every copy of this
-   * device gives it the same id, as when the merge comes in a page.
-   */
-  readdress(row: QueueRow, record: string, replaces: readonly string[]) {
-    const id = getDerivedId("moved", row.id, record)
-    this.addRow({ ...row, id, record, replaces })
   }
 
   /** The account has this calendar by now: nothing holds its rows back. */
