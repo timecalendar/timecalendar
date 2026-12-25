@@ -108,10 +108,8 @@ export function LedgerStream({
   const { t } = useTranslation()
   const [selectedFilter, setSelectedFilter] = useState<StreamFilter>("all")
   const [showCompleted, setShowCompleted] = useState(false)
-  const [showIgnoredExams, setShowIgnoredExams] = useState(false)
   const [showAllOverdue, setShowAllOverdue] = useState(false)
   const { groups, exams } = hub
-  const dismissedExams = hub.dismissedExams ?? []
   const state = streamState(groups, exams, examsWithoutClass)
   // A filter left on Tasks or Exams never outlives the control showing it.
   const filter = state.showFilter ? selectedFilter : "all"
@@ -252,75 +250,30 @@ export function LedgerStream({
                 />
               ) : null}
 
-              {stream.exams.length > 0 ? (
-                <ExamsSection
-                  exams={stream.exams}
-                  onDismissExam={onDismissExam}
-                  format={format}
-                />
-              ) : null}
-
+              <ExamsSection
+                exams={stream.exams}
+                onDismissExam={onDismissExam}
+                format={format}
+              />
               <ExamsWithoutClassSection
                 exams={stream.examsWithoutClass}
                 onRemove={onRemoveExam}
                 format={format}
               />
-
-              {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
-              {!state.hasTasks && filter !== "exams" ? (
-                <View testID="tasks-hub-empty-tasks">
-                  <ListSectionHeader
-                    title={t("home.tasks.sectionTitle")}
-                    testID="tasks-hub-empty-tasks-title"
-                  />
-                  <ListSection testID="tasks-hub-empty-tasks-card">
-                    <LedgerAddRow key="add" onPress={onAdd} />
-                  </ListSection>
-                </View>
-              ) : null}
-
-              {/* State C′: every task ticked. */}
-              {state.allDone && filter !== "exams" ? (
-                <ThemedText
-                  tone="secondary"
-                  style={styles.note}
-                  testID="tasks-hub-no-open"
-                >
-                  {t("tasksHub.noOpen")}
-                </ThemedText>
-              ) : null}
+              {filter === "exams" ? null : (
+                <NoOpenTasks state={state} onAdd={onAdd} />
+              )}
             </>
           )}
         </>
       }
       ListFooterComponent={
         <>
-          {hub.ready &&
-          dismissedExams.length > 0 &&
-          onRestoreExam !== undefined ? (
-            <ListSection testID="tasks-hub-ignored-exams">
-              <ListRow
-                key="ignored-exams-toggle"
-                label={t("tasksHub.ignoredExams.title")}
-                value={String(dismissedExams.length)}
-                expanded={showIgnoredExams}
-                hint={t("tasksHub.ignoredExams.hint")}
-                onPress={() => setShowIgnoredExams((shown) => !shown)}
-                testID="tasks-hub-ignored-exams-toggle"
-              />
-              {showIgnoredExams
-                ? dismissedExams.map((exam) => (
-                    <LedgerDismissedExamRow
-                      key={exam.event.id}
-                      exam={exam}
-                      onRestore={() => onRestoreExam(exam)}
-                      {...format}
-                    />
-                  ))
-                : null}
-            </ListSection>
-          ) : null}
-
+          <IgnoredExamsSection
+            exams={hub.ready ? (hub.dismissedExams ?? []) : []}
+            onRestore={onRestoreExam}
+            format={format}
+          />
           {status === null ? <NoExamsFootnote state={state} /> : null}
         </>
       }
@@ -403,6 +356,7 @@ function ExamsSection({
   format: LedgerFormat
 }) {
   const { t } = useTranslation()
+  if (exams.length === 0) return null
   return (
     <View testID="tasks-hub-exams">
       <SectionHeader
@@ -425,6 +379,73 @@ function ExamsSection({
         ))}
       </ListSection>
     </View>
+  )
+}
+
+function NoOpenTasks({
+  state,
+  onAdd,
+}: {
+  state: StreamState
+  onAdd: () => void
+}) {
+  const { t } = useTranslation()
+  // State C: exams exist, no tasks yet. Add a task stays in its own Tasks card.
+  if (!state.hasTasks) {
+    return (
+      <View testID="tasks-hub-empty-tasks">
+        <ListSectionHeader
+          title={t("home.tasks.sectionTitle")}
+          testID="tasks-hub-empty-tasks-title"
+        />
+        <ListSection testID="tasks-hub-empty-tasks-card">
+          <LedgerAddRow key="add" onPress={onAdd} />
+        </ListSection>
+      </View>
+    )
+  }
+  // State C′: every task ticked.
+  return state.allDone ? (
+    <ThemedText tone="secondary" style={styles.note} testID="tasks-hub-no-open">
+      {t("tasksHub.noOpen")}
+    </ThemedText>
+  ) : null
+}
+
+function IgnoredExamsSection({
+  exams,
+  onRestore,
+  format,
+}: {
+  exams: readonly UpcomingExam[]
+  onRestore: ((exam: UpcomingExam) => void) | undefined
+  format: LedgerFormat
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  if (exams.length === 0 || onRestore === undefined) return null
+  return (
+    <ListSection testID="tasks-hub-ignored-exams">
+      <ListRow
+        key="ignored-exams-toggle"
+        label={t("tasksHub.ignoredExams.title")}
+        value={String(exams.length)}
+        expanded={open}
+        hint={t("tasksHub.ignoredExams.hint")}
+        onPress={() => setOpen((shown) => !shown)}
+        testID="tasks-hub-ignored-exams-toggle"
+      />
+      {open
+        ? exams.map((exam) => (
+            <LedgerDismissedExamRow
+              key={exam.event.id}
+              exam={exam}
+              onRestore={() => onRestore(exam)}
+              {...format}
+            />
+          ))
+        : null}
+    </ListSection>
   )
 }
 
