@@ -154,6 +154,22 @@ describe("useQrImportController", () => {
     expect(addCalendarFromUrl).toHaveBeenCalledTimes(2)
   })
 
+  it("knows every code that gave no calendar, not only the last one", async () => {
+    addCalendarFromUrl.mockRejectedValue(answer("ade_page_new"))
+    const { result } = await renderController()
+    const codes = ["one", "two"].map((name) =>
+      scan(`https://example.com/${name}/`),
+    )
+    for (const code of [...codes, ...codes])
+      await act(async () => {
+        result.current.resume()
+        result.current.handleBarcode(code)
+      })
+    expect(addCalendarFromUrl).toHaveBeenCalledTimes(2)
+    expect(repair).toHaveBeenCalledTimes(2)
+    expect(result.current).toMatchObject({ refusal: "sameCode" })
+  })
+
   it("leaves another try of a slow school to the next step", async () => {
     addCalendarFromUrl.mockRejectedValueOnce(answer("school_not_answering"))
     const { result } = await renderController()

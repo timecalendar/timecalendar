@@ -104,6 +104,7 @@ export function RepairLinkView({
       label={texts.openPage}
       icon={{ ios: "arrow.up.right", android: "open_in_new" }}
       iconPosition="trailing"
+      disabled={pending}
       onPress={() => {
         setOpenedFor(failed)
         onOpenPage(linkPage)

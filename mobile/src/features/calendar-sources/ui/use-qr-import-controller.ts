@@ -100,9 +100,9 @@ export function useQrImportController({
   const inFlightRef = useRef(false)
   const activeRef = useRef(true)
   const completedRef = useRef(false)
-  // The code that has just failed. The step after it can try it again, not the
-  // camera that still sees it. For a login code, only that it was one.
-  const refusedCodeRef = useRef<string | null>(null)
+  // The codes that failed. The step after one can try it again, not the camera
+  // that still sees it. For a login code, only that it was one.
+  const refusedCodesRef = useRef<readonly string[]>([])
 
   const setState = (nextState: QrImportState) => {
     stateRef.current = nextState
@@ -120,7 +120,7 @@ export function useQrImportController({
   // while the next step slides in.
   const openRepair = (url: string, code: string, failure: ImportFailure) => {
     scanClaimedRef.current = true
-    refusedCodeRef.current = code
+    refusedCodesRef.current = [...refusedCodesRef.current, code]
     setState({
       phase: "scanning",
       refusal: null,
@@ -190,7 +190,7 @@ export function useQrImportController({
     // It opens the account of the student: it is not sent, only explained.
     const isSecret = isLoginCode(result.data)
     const code = isSecret ? LOGIN_CODE : source?.url
-    if (code !== undefined && code === refusedCodeRef.current)
+    if (code !== undefined && refusedCodesRef.current.includes(code))
       return refuse("sameCode")
     if (isSecret) {
       haptics.warning()

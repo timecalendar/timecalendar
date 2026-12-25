@@ -249,6 +249,16 @@ describe("RepairLinkScreen", () => {
     expect(router.back).not.toHaveBeenCalled()
   })
 
+  it("does not leave for the browser while the new link is tried", async () => {
+    readClipboard.mockResolvedValue(NEW_LINK)
+    addCalendarFromUrl.mockReturnValue(new Promise(() => {}))
+    const view = await open(ADE_PAGE)
+    await press(view, "repair-link-submit")
+    await press(view, "repair-link-open-page")
+    expect(addCalendarFromUrl).toHaveBeenCalledTimes(1)
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled()
+  })
+
   it("tries the same link again in one tap when the school is slow", async () => {
     addCalendarFromUrl.mockResolvedValue(ADDED)
     const view = await open(

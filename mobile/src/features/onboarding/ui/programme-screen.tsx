@@ -72,7 +72,11 @@ export default function ProgrammeScreen() {
     advance(normalized)
   }
 
-  const skip = () => advance("")
+  const skip = () => {
+    // What was typed is not used: a login code does not stay in the field.
+    setName("")
+    advance("")
+  }
 
   if (!legal) return null
 
