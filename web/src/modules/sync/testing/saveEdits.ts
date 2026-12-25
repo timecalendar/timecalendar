@@ -2,6 +2,7 @@ import type { Edit } from "@timecalendar/client-core/sync"
 import type {
   Backend,
   TableWrites,
+  WriteHistory,
 } from "../../calendar/store/workspaceBackend"
 import {
   type ItemTable,
@@ -27,6 +28,9 @@ export const saveEdits = (
   workspace.transaction(async ({ all, save }) => {
     const writes: TableWrites = new Map()
     const order: [ItemTable, string][] = []
+    const typed = new Set<string>()
+    const repaired = new Set<string>()
+    const idOf = (...field: string[]) => field.join(" ")
     for (const edit of edits) {
       const table = TABLES[edit.kind as StoredKind]
       const { toRow } = translationOf(table)
@@ -34,13 +38,16 @@ export const saveEdits = (
       const fields = edit.do === "delete" ? {} : edit.fields
       const row = toRow({ kind, record, fields, key: recordKey(edit) })
       const key = keyOf(table, row)
-      const present = (await all(table)).find((it) => keyOf(table, it) === key)
+      const saved = (await all(table)).find((it) => keyOf(table, it) === key)
       const written = writes.get(table) ?? new Map<string, object | null>()
+      const present = written.get(key) ?? saved
       const names = new Set(Object.keys(fields))
+      const noted = edit.do !== "delete" && edit.isRepair ? repaired : typed
+      for (const name of names) noted.add(idOf(table, key, name))
       const changes = Object.fromEntries(
         Object.entries(row).filter(([name]) => !present || names.has(name)),
       )
-      order.push([table, key])
+      if (!written.has(key)) order.push([table, key])
       writes.set(
         table,
         written.set(
@@ -49,5 +56,7 @@ export const saveEdits = (
         ),
       )
     }
-    await save(writes, { order, copies: new Set() })
+    const isRepair: WriteHistory["isRepair"] = (...field) =>
+      repaired.has(idOf(...field)) && !typed.has(idOf(...field))
+    await save(writes, { order, isRepair })
   })

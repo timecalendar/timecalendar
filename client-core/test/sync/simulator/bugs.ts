@@ -589,8 +589,11 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "        row.at === null &&\n        row.accepted !== null &&\n",
-        "        row.at === null &&\n",
+        `        row.accepted !== null &&
+        // A repair is about one field. While it names that one, it was taken.
+        (row.action === "create" || row.fields.length === 0) &&
+`,
+        "",
       ],
     ],
   },

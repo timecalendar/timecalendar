@@ -472,6 +472,38 @@ describe("a repair of the device", () => {
     writeStudentEdits([move("z", true)], { now: LATER })
     expect(await times()).toEqual([NOW.toISOString()])
   })
+
+  const copy: StudentEdit = {
+    do: "create",
+    kind: "personalEvent",
+    record: "event-1",
+    fields: { title: "Dentiste", color: "#112233", time },
+    isRepair: true,
+  }
+  const type: StudentEdit = {
+    do: "change",
+    kind: "personalEvent",
+    record: "event-1",
+    fields: { title: "Dentiste, rue Haute" },
+  }
+
+  it("makes an item without a time, apart from what the student types in it", async () => {
+    await signIn()
+    student(copy, type)
+    expect(await readQueue()).toEqual([
+      "create personalEvent event-1 color+time+title",
+      "set personalEvent event-1 title",
+    ])
+    expect(await times()).toEqual([null, NOW.toISOString()])
+  })
+
+  it("only fills the item when it is here", async () => {
+    student(newEvent())
+    await signIn()
+    student({ ...copy, fields: { ...copy.fields, location: "Centre" } })
+    expect(await readQueue()).toEqual(["set personalEvent event-1 location"])
+    expect(await times()).toEqual([null])
+  })
 })
 
 describe("an undo", () => {

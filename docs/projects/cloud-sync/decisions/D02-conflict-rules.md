@@ -111,7 +111,9 @@ all. A task deleted for itself is offered alone.
     as it was, with the edits that waited and their own time, and adds nothing to send.
   - After a sign-in, the undo creates a new item if the deleted one is not there. If the account has sent it back, that
     one stays, and the deleted one comes back beside it, as a new item, only when it holds a text that the other does not
-    show. A tick or a colour stays as the account has it.
+    show. A tick or a colour stays as the account has it. When no second item is made, what the phone kept for the deleted
+    one without showing it is put back in the one that stays, in the same account, as a repair: only the fields that this
+    one has never had. Another value stays as the account has it.
 - **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
   brought back ([D11](D11-restore-pause-versions.md)).
 - **"Reset all subjects"** resets the subjects known on the device at that moment.
@@ -308,3 +310,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, no new rule (loss 4 also covers a text that was brought back and not sent yet): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-restored-marker-r3, round 3), 2026-12-25, verdict `approve_with_edits`; mandate:
   "auto until the end"; evidence seed 9615 of `--offers` at `34c35703d`
+- D02, amendment (an undo puts back what the phone keeps without showing it): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-oldApp-r2, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
+  can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`

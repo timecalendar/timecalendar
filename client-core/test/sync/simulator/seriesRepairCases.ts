@@ -1,0 +1,323 @@
+import type { AnyChange } from "../../../src/sync/contract"
+import {
+  add,
+  bringBack,
+  type Case,
+  define,
+  demand,
+  edit,
+  EVENT,
+  forget,
+  remove,
+  script,
+  step,
+  sync,
+  type,
+  typeDuringAnswer,
+} from "./cases"
+import { hasNoLine } from "./lineEndCases"
+import type { Action, Script } from "./script"
+import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
+import { changesOf, counts, every, itemsOf } from "./seriesCases"
+import { toText } from "./toText"
+import type { End } from "./world"
+
+// A changed date is written in two steps: its copy of the series, which only fills, then
+// what the student typed. A new title of the series goes into its changed dates by
+// itself, but for those that have one of their own.
+
+const [series, changed, mark, event] = [0, 1, 2, 3]
+const title = 0
+const [seriesTitle, seriesHour] = [1, 3]
+const [place, note] = [1, 3]
+const hidden = 0
+/** The number of `add` for the first date, and for what is typed in it. */
+const [withTitle, withHour] = [0, 1]
+
+/** Every device has a series. The second item is a changed date with its own hour. */
+const devices = (
+  shared: number,
+  actions: readonly Action[],
+  more?: Partial<Script>,
+) => script([SERIES, CHANGED_DATE, DATE_MARK, EVENT], shared, actions, more)
+
+const [first, last] = [
+  [sync(0), sync(1), sync(0)],
+  [sync(1), sync(0), sync(1)],
+]
+const inBothOrders = (
+  name: string,
+  shared: number,
+  actions: readonly Action[],
+  check: (end: End) => void,
+): readonly Case[] =>
+  [
+    { order: "first", syncs: first },
+    { order: "last", syncs: last },
+  ].map(({ order, syncs }) =>
+    define(
+      `series: ${name}, when device 0 arrives ${order}`,
+      devices(shared, [...actions, ...syncs]),
+      { check },
+    ),
+  )
+
+// --- What is there at the end ------------------------------------------------
+
+/** The only event in the place of a date, and its series. */
+function getBoth(end: End) {
+  const events = itemsOf(end, "personalEvent")
+  const date = events.find(({ fields }) => fields.partOf)
+  const parent = events.find(({ fields }) => fields.repeat)
+  if (!date || !parent) throw new Error("There is no series or changed date")
+  return { date, parent }
+}
+/** What this device said of the changed date. */
+const saidOf = (end: End, device: number): readonly AnyChange[] => {
+  const { date } = getBoth(end)
+  return changesOf(end, device).filter(({ record }) => record === date.record)
+}
+
+/** The date has what this device typed in it last, and not a copy of the series. */
+const keeps =
+  (device: number, field: string) =>
+  (end: End): void => {
+    const typed = saidOf(end, device)
+      .flatMap(({ at, set = {} }) => (at === null ? [] : (set[field] ?? [])))
+      .at(-1)
+    const found = getBoth(end).date.fields[field]
+    demand(
+      typed !== undefined && toText(found) === toText(typed),
+      `the ${field} that device ${device} typed, ${JSON.stringify(typed)}`,
+      found,
+    )
+  }
+
+const follows =
+  (field: string) =>
+  (end: End): void => {
+    const { date, parent } = getBoth(end)
+    demand(
+      toText(date.fields[field]) === toText(parent.fields[field]),
+      `the ${field} of the series, ${JSON.stringify(parent.fields[field])}`,
+      date.fields[field],
+    )
+  }
+
+const titled =
+  (text: string) =>
+  (end: End): void => {
+    const found = getBoth(end).date.fields.title
+    demand(found === text, `the date to be ${text}`, found)
+  }
+
+/** The copy has no time, and the only thing with one is what the student typed. */
+const saysApart =
+  (device: number, field: string) =>
+  (end: End): void => {
+    const said = saidOf(end, device).map(({ at, set = {} }) =>
+      [at === null ? "copy" : "typed", ...Object.keys(set).toSorted()].join(),
+    )
+    demand(
+      toText(said) ===
+        toText(["copy,color,partOf,time,title", `typed,${field}`]),
+      `a copy, then the ${field}`,
+      said,
+    )
+  }
+
+/** This device sent that title as a repair of the date. */
+const copies =
+  (device: number, text: string) =>
+  (end: End): void => {
+    const said = saidOf(end, device).filter(({ at }) => at === null)
+    demand(
+      said.some(({ set = {} }) => set.title === text),
+      `a repair of the date to ${text}`,
+      said,
+    )
+  }
+
+// --- The scripts ---------------------------------------------------------------
+
+const TWO_CHANGES = inBothOrders(
+  "the title and the hour of the same date, typed on two devices without a network",
+  1,
+  [add(0, changed, withTitle), add(1, changed, withHour)],
+  every(
+    counts(1, 1, 1),
+    keeps(0, "title"),
+    keeps(1, "time"),
+    follows("color"),
+    saysApart(0, "title"),
+    saysApart(1, "time"),
+  ),
+)
+const FOLLOWS_LATER = inBothOrders(
+  "a new title of the series does not replace the one that a date has elsewhere",
+  2,
+  [edit(1, title, changed), edit(0, seriesTitle, series)],
+  every(counts(1, 1, 1), keeps(1, "title")),
+)
+const FOLLOWS_BEFORE_SENT = inBothOrders(
+  "a changed date follows its series before it is sent, and has an hour elsewhere",
+  1,
+  [
+    add(0, changed, withTitle),
+    edit(0, seriesHour, series),
+    add(1, changed, withHour),
+  ],
+  every(counts(1, 1, 1), keeps(0, "title"), keeps(1, "time")),
+)
+/** Nobody typed "Wide" in the date, but it takes the place of "Match", typed after "Early". */
+const FOLLOWS_TYPED = inBothOrders(
+  "a date follows its series from a title typed there, which waits, and has an earlier one elsewhere",
+  2,
+  [
+    type(1, "Early", title, changed),
+    type(0, "Match", title, changed),
+    type(0, "Match", seriesTitle, series),
+    type(0, "Wide", seriesTitle, series),
+  ],
+  every(counts(1, 1, 1), titled("Wide"), follows("title")),
+)
+/** Device 0 never sees the title of the other one: what waits there hides it. */
+const HIDDEN = define(
+  "series: a new title of the series, twice, on a device that hides the one of a date",
+  devices(2, [
+    edit(1, title, changed),
+    sync(1),
+    typeDuringAnswer(0, "typed", seriesTitle),
+    edit(0, seriesTitle, series),
+    sync(0),
+    sync(1),
+  ]),
+  { check: every(counts(1, 1, 1), keeps(1, "title")) },
+)
+/** The account takes the first title, while the page still brings what came before it. */
+const TWICE = define(
+  "series: a changed date follows a second title, before the page with the first one",
+  devices(
+    4,
+    [
+      edit(1, hidden, mark),
+      edit(1, title, event, 2),
+      sync(1),
+      edit(0, seriesTitle, series),
+      step(0),
+      edit(1, hidden, mark),
+      sync(1),
+      step(0),
+      edit(0, seriesTitle, series),
+      forget,
+      sync(0),
+    ],
+    { page: 2 },
+  ),
+  { check: every(counts(1, 1, 2), follows("title")) },
+)
+/**
+ * Device 0 heard that the other title stays, and still shows its own: the page with the
+ * date has not come. It never showed the title that it would replace.
+ */
+const FOLLOWS_BETWEEN_PAGES = define(
+  "series: a changed date follows its series between two pages, and its title was answered older",
+  devices(
+    1,
+    [
+      add(1, changed, withTitle),
+      sync(1),
+      edit(0, note, event),
+      add(0, changed, withHour),
+      step(0),
+      step(0),
+      step(0),
+      type(0, "Wide", seriesTitle, series),
+      sync(0),
+      sync(1),
+    ],
+    { page: 1 },
+  ),
+  {
+    check: every(
+      counts(1, 1, 1),
+      copies(0, "Wide"),
+      keeps(1, "title"),
+      keeps(0, "time"),
+    ),
+  },
+)
+/**
+ * The account took the new title of the date that came back, and its page has not come
+ * to device 0. The other device read all of it: its deletion loses nothing.
+ */
+const SEEN_AND_DELETED = define(
+  "series: a changed date brought back follows its series between two pages, and another device that saw it deletes it",
+  devices(
+    1,
+    [
+      add(0, changed, withHour),
+      sync(0),
+      sync(1),
+      type(0, "Room 1", place, changed),
+      sync(0),
+      remove(1, changed),
+      sync(1),
+      type(0, "Room 2", place, changed),
+      sync(0),
+      // Another change, for the first page.
+      edit(1, note, event),
+      sync(1),
+      bringBack(0),
+      type(0, "Wide", seriesTitle, series),
+      step(0),
+      step(0),
+      step(0),
+      sync(1),
+      remove(1, changed),
+      sync(1),
+      sync(0),
+    ],
+    { page: 1 },
+  ),
+  { check: hasNoLine(0) },
+)
+const REFUSED = define(
+  "series: the title of a changed date is refused, and corrected after another device changed it",
+  devices(1, [
+    add(0, changed, withHour),
+    { a: "tooLong", d: 0, n: 1 },
+    sync(0),
+    add(1, changed, withTitle),
+    sync(1),
+    type(0, "good", title, changed),
+    sync(0),
+    sync(1),
+  ]),
+  { check: every(counts(1, 1, 1), keeps(0, "time"), keeps(0, "title")) },
+)
+
+export const SERIES_REPAIR_CASES: readonly Case[] = [
+  ...TWO_CHANGES,
+  ...FOLLOWS_LATER,
+  ...FOLLOWS_BEFORE_SENT,
+  ...FOLLOWS_TYPED,
+  HIDDEN,
+  TWICE,
+  FOLLOWS_BETWEEN_PAGES,
+  SEEN_AND_DELETED,
+  REFUSED,
+]
+
+/** Another script may find the same bug: these have to find it. */
+export const SERIES_REPAIR_SPOTS = [
+  { bug: "copyTyped", one: TWO_CHANGES[0] },
+  { bug: "typedInCopy", one: TWO_CHANGES[0] },
+  { bug: "followTyped", one: FOLLOWS_LATER[1] },
+  { bug: "followHides", one: HIDDEN },
+  { bug: "followForgets", one: TWICE },
+  { bug: "followLeftOut", one: FOLLOWS_BETWEEN_PAGES },
+  { bug: "followLeavesOut", one: SEEN_AND_DELETED },
+  { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
+  { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
+].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))

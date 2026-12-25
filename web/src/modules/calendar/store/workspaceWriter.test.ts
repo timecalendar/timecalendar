@@ -90,6 +90,20 @@ describe("writeWorkspace", () => {
     await write(undoWork(changes))
     expect(await savedCalendar()).toEqual({ ...calendar, schoolName: null })
   })
+  // What the student typed in the first one is gone with it.
+  it("makes a whole item by itself where one was typed in and removed", async () => {
+    await write((tx) => tx.add("subjects", { key: "algo", note: "PC" }))
+    await write(async (tx) => {
+      await tx.set("subjects", "algo", { note: "TD" })
+      await tx.remove("subjects", "algo")
+      await tx.fill("subjects", { key: "algo", note: "PC", emoji: "💻" })
+    })
+    expect(await savedSubject()).toEqual({
+      key: "algo",
+      note: "PC",
+      emoji: "💻",
+    })
+  })
 })
 
 describe("the timetables of a write", () => {
