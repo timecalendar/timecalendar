@@ -756,6 +756,7 @@ it("gives nothing of a student to the next one on the same phone", async () => {
     await untilStatus(app, "upToDate")
     expect(await read()).toEqual({})
     create("Judo")
+    await until("it is sent", async () => (await queueLength()) === 0)
   })
 
   // Each account, on a new phone.

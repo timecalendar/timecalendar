@@ -58,6 +58,7 @@ erasure of unused accounts of T17 have no product journey: their proof is in the
   volunteers are invited, not before the epic is closed ([roadmap](../../roadmap.md#after-delivery)).
 - The rehearsals listed in [design.md](../../design.md) each have a dated note.
 - Sync, sign-in and new accounts are switched off in production.
+- Open: the three nightly journeys, Android and iPhone, on a `main` with #724, #825 and #855.
 
 ## Tickets
 
