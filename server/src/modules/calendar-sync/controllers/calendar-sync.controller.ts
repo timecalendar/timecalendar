@@ -20,7 +20,16 @@ import { CalendarSyncAllService } from "modules/calendar-sync/services/calendar-
 import { CalendarSyncService } from "modules/calendar-sync/services/calendar-sync.service"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
 import { CreateCalendarRepDto } from "modules/calendar-sync/models/dto/create-calendar-rep.dto"
-import { ImportFailureRep } from "modules/import-failure/import-failure.model"
+import { markImport } from "modules/import-failure/import-duration"
+import { ImportFailedException } from "modules/import-failure/import-failure"
+import {
+  ImportFailureReason,
+  ImportFailureRep,
+} from "modules/import-failure/import-failure.model"
+import {
+  type ImportOutcome,
+  recordImport,
+} from "modules/import-failure/import-metrics"
 import { acceptsGzip } from "modules/shared/http/accept-encoding"
 
 @Controller("calendars")
@@ -38,9 +47,28 @@ export class CalendarSyncController {
     type: ImportFailureRep,
     description: "The link gave no calendar. Nothing is saved.",
   })
-  createCalendar(@Body() payload: CreateCalendarDto, @Req() request: Request) {
+  async createCalendar(
+    @Body() payload: CreateCalendarDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<CreateCalendarRepDto> {
     const { platform } = parseClient(request.get(CLIENT_HEADER))
-    return this.service.createCalendar(payload, platform)
+    const report = (outcome: ImportOutcome) => {
+      recordImport(outcome, platform, payload.firstFailure)
+      markImport(response, outcome)
+    }
+    try {
+      const created = await this.service.createCalendar(payload)
+      report("success")
+      return created
+    } catch (error) {
+      report(
+        error instanceof ImportFailedException
+          ? error.importFailure.reason
+          : ImportFailureReason.Unknown,
+      )
+      throw error
+    }
   }
 
   @Post("sync")

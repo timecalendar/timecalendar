@@ -1,3 +1,5 @@
+import type { AddressInfo } from "node:net"
+import meter from "config/observability/meter"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
@@ -24,7 +26,17 @@ describe("CalendarSyncController", () => {
     getMinSyncIntervalMinutes: jest.fn(() => DEFAULT_MIN_SYNC_INTERVAL_MINUTES),
   }
 
+  const recordDuration = jest.fn()
+
   beforeAll(async () => {
+    const { createHistogram } = meter
+    jest
+      .spyOn(meter, "createHistogram")
+      .mockImplementation((name, options) =>
+        name === "calendar_import_duration_seconds"
+          ? { record: recordDuration }
+          : createHistogram.call(meter, name, options),
+      )
     app = await createTestApp(
       { imports: [CalendarSyncModule] },
       { overrides: [{ provide: FetchService, useValue: mockFetchService }] },
@@ -190,6 +202,79 @@ describe("CalendarSyncController", () => {
           name: "My Calendar",
         })
         .expect(400)
+    })
+  })
+
+  describe("the duration of an import", () => {
+    const LINK = "https://www.google.com/calendar/ical/"
+    const send = (body: object) => request(app).post("/calendars").send(body)
+    const expectRecorded = async (outcome: string) => {
+      // The answer is read a moment before the connection of the server ends.
+      while (recordDuration.mock.calls.length === 0)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      expect(recordDuration.mock.calls).toEqual([
+        [expect.any(Number), { outcome }],
+      ])
+      return recordDuration.mock.calls[0][0] as number
+    }
+
+    beforeEach(() => recordDuration.mockClear())
+
+    it("is recorded in seconds, with no more than the outcome", async () => {
+      mockFetchService.fetchEvents.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        return events
+      })
+      await send({ url: LINK, schoolName: "My school" }).expect(201)
+      const seconds = await expectRecorded("success")
+      expect(seconds).toBeGreaterThan(0.19)
+      expect(seconds).toBeLessThan(30)
+    })
+
+    it("tells why the import failed", async () => {
+      await send({
+        url: "https://ade.example.fr/portal/?encryptedUrl=invented",
+        schoolName: "My school",
+      }).expect(400)
+      await expectRecorded("ade_page_new")
+    })
+
+    it("counts the import that an app stopped waiting for", async () => {
+      let answerOfSchool = () => {}
+      const asked = new Promise<void>((resolve) => {
+        mockFetchService.fetchEvents.mockImplementationOnce(() => {
+          resolve()
+          return new Promise((answer) => {
+            answerOfSchool = () => answer(events)
+          })
+        })
+      })
+      const server = app.getHttpServer()
+      if (!server.listening)
+        await new Promise<void>((resolve) => server.listen(0, resolve))
+      const { port } = server.address() as AddressInfo
+      const phone = new AbortController()
+      const waiting = fetch(`http://127.0.0.1:${port}/calendars`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: LINK, schoolName: "My school" }),
+        signal: phone.signal,
+      }).catch(() => "stopped")
+      await asked
+      phone.abort()
+      expect(await waiting).toBe("stopped")
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(recordDuration).not.toHaveBeenCalled()
+      answerOfSchool()
+      await expectRecorded("success")
+    })
+
+    it("is not recorded for a request that is not an import", async () => {
+      await send({ url: LINK }).expect(400)
+      await request(app)
+        .post("/calendars/sync")
+        .send({ tokens: ["none"] })
+      expect(recordDuration).not.toHaveBeenCalled()
     })
   })
 
