@@ -7,7 +7,7 @@ permissions: { contents: read, actions: read }
 concurrency: { group: learned-fields-proof, cancel-in-progress: false }
 env:
   # A run that already built the apps, to play the scenario again without a build.
-  APK_RUN: "51748926752"
+  APK_RUN: ""
 jobs:
   build:
     strategy:
@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - { app: before, ref: 20d7694995570a1c9bda16712060407536434125 }
-          - { app: after, ref: 16710d26948f482ed57384187e279f236dcb6ac2 }
+          - { app: after, ref: 219e9462d0d842d9c444ec0369d7c3c66efe6915 }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
