@@ -20,6 +20,25 @@ appId: fr.samuelprak.timecalendar.dev
 - doubleTapOn:
     id: "${BAR}-undo-action"
     delay: 40
+- takeScreenshot: ${SHOT}-2-right-after
+# The bar goes with the first tap. The second one then opens what is under it: on the
+# page of the tasks, the button "Add task". Close it, and look at the tasks.
+- runFlow:
+    label: "Close the new task that the second tap opened"
+    when:
+      visible:
+        id: "task-add-cancel"
+    commands:
+      - tapOn:
+          id: "task-add-cancel"
+- runFlow:
+    label: "Leave what the second tap opened"
+    when:
+      notVisible:
+        id: "tasks-hub-check-.*"
+        text: "(?-i)\\Q${OPEN}\\E"
+    commands:
+      - back
 - extendedWaitUntil:
     visible:
       id: "tasks-hub-check-.*"
@@ -29,7 +48,7 @@ appId: fr.samuelprak.timecalendar.dev
     id: "${BAR}-undo-action"
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: ${SHOT}-2-after-undo
+- takeScreenshot: ${SHOT}-3-after-undo
 - assertNotVisible:
     id: "tasks-hub-check-.*"
     text: "(?-i)\\Q${OPEN}\\E"
