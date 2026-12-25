@@ -31,6 +31,8 @@ On the website, a student corrects or removes one date, the following ones or al
 - The examples of T03 through the store of the website.
 - Delete a series with a changed date and its task, undo, then change all: the changed date follows as before the deletion.
 - The event changes in another tab while the question is open: the answer applies to the event as it is now.
+- A task is being typed on 22 October while another device makes the event weekly from the 15th, then stops it with "Jamais" on its first date: the text keeps its date, and nothing saves it on the 15th.
+- The details of 22 October are open while another device makes the event weekly from the 15th at another hour, or hides the 22nd: they stay on the 22nd, or close when this date is gone.
 - Playwright: change one date, all, delete the following ones, undo.
 
 ## Product QA
