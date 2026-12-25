@@ -25,9 +25,10 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T02 (#888), T11 first part (#900), T12 details and tasks (#903)
-- In review: T01 first part (#906), T11 second part (#928)
-- Next: their merges as the [roadmap](roadmap.md#what-may-be-merged-when) allows, then T03
+- On `main`: T01 (#906, #951), T02 (#888), T03 first part (#947), T04 first part (#945), T11 (#900, #928), T12 details, tasks, letters, red and tiles
+  (#903, #935, #936, #949), and the long lists of the phone (#958, #959)
+- In review: T07 first part (#963)
+- Next: the simulator of T03, then T04 and T05 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 

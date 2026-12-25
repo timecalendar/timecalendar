@@ -42,19 +42,12 @@ on `main`. Its tickets are named here in words, with their numbers there.
 
 | Ticket | Merged after |
 | --- | --- |
-| T02 | Nothing. It is a new module |
-| T11 | Nothing left |
 | T12 | Nothing left |
-| T01, first part | From the thread of the engine and the server: #912 and its last repairs |
-| T01, second part | Its first part |
-| T03 | T01 |
-| T04, then T05 at once | T01, second part; T03; the scripts of series played on the real server (T01, "Definition of done"); the tiles and details of T12 |
-| T07, T08 | T11 |
-| T10 | First pull request: T01. Second: T04 and T07 |
+| T03, second part | The repair of a deleted event whose task moved, and the simulator work of Cloud sync (#934, #955) |
+| T04, then T05 at once | T03; the scripts of series played on the real server (#934) |
+| T07, T08 | Nothing left |
+| T10 | First pull request: nothing left. Second: T04 and T07 |
 | T06, T09 | Last, after T10 |
-
-**#864, #869, #874** (a link that gives no calendar) wait for the word of the owner. Their author agrees that our work goes first, and brings them up to date after it.
-When the word comes before we are ready, they go first.
 
 **A merge stops** when one of these is true: the simulator loses or misplaces a record, or no longer finds a planted bug; a field or a merge rule that exists
 would have to change; a repair that loses data is open in the same files; an event without a rule reads differently after the update; the phone is slower than
