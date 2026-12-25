@@ -32,6 +32,8 @@ import {
   keyOf,
   refuse,
   renew,
+  sendRefused,
+  toEdits,
 } from "./rows"
 
 type Page = Pick<PageAnswer, "results" | "records" | "position" | "more">
@@ -115,10 +117,6 @@ function applyOk(
     fields: row.fields.filter(isWritten),
   })
 }
-
-/** The fields of a calendar added again, as edits of its own. */
-const toEdits = (row: QueueRow): readonly QueueRow[] =>
-  row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
 
 /**
  * The server does not have the item, and this device does. It is sent whole, as
@@ -259,10 +257,15 @@ function applyResults(
 
 /** A live item as the account has it. What waits here is kept. */
 function receive(
-  draft: Draft,
+  { draft, newId }: Context,
   { kind, record, fields = {}, calendar }: AnyRecord,
 ): void {
   const ref = { kind, record }
+  const sent = sendRefused(draft.rowsOf(ref), newId)
+  if (sent) {
+    draft.unqueue(draft.rowsOf(ref))
+    for (const row of sent) draft.enqueue(row)
+  }
   const rows = draft.rowsOf(ref)
   if (rows.some(isDeleting) || isEventDeletedHere(draft.queue, { fields }))
     return
@@ -357,7 +360,7 @@ export function applyPage(
     now,
     newId,
   })
-  for (const record of live) receive(draft, record)
+  for (const record of live) receive(context, record)
   closeRestored(draft, (ref) => draft.record(ref)?.fields)
   draft.unqueue(
     draft.queue.filter(

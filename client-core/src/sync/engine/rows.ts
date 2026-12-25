@@ -76,6 +76,39 @@ export const renew = (row: QueueRow, id: string): QueueRow => ({
   refused: [],
 })
 
+/** The fields of a creation, as edits of their own. */
+export const toEdits = (row: QueueRow): readonly QueueRow[] =>
+  row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
+
+/**
+ * The account refused a calendar that the server had lost, and has it by now:
+ * another device added it again. The creation is over. What was refused only
+ * because of it is sent, each value with its own time. Every other refusal
+ * stays. Null when there is no such creation.
+ */
+export function sendRefused(
+  rows: readonly QueueRow[],
+  newId: () => string,
+): readonly QueueRow[] | null {
+  const creation = rows.find(
+    ({ action, refused }) =>
+      action === "create" &&
+      refused.some(({ reason }) => reason === "calendar_not_found"),
+  )
+  if (!creation) return null
+  const others = rows.filter((row) => row !== creation)
+  const isEdited = new Set(others.flatMap(({ fields }) => fields))
+  const own = toEdits(creation).filter(
+    ({ fields: [field = ""] }) => !isEdited.has(field),
+  )
+  const isBehind = ({ refused }: QueueRow) =>
+    refused.some(({ reason }) => reason === "incomplete")
+  return [
+    ...own.map((row) => renew(row, newId())),
+    ...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),
+  ]
+}
+
 /** Equal values, whatever the order of the names in an object. */
 export function isSame(a: Json | undefined, b: Json | undefined): boolean {
   if (a === b) return true

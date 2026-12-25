@@ -350,8 +350,10 @@ device keeps its items in memory and asks for the next page. It applies them all
 transaction. A page that carries results is applied at once. If anything fails, nothing is saved, and the device asks
 again from the position it had.
 
-A refused text stays on screen with its reason, and is not sent again until it is edited. The answers other than 200 are
-in [Routes](#routes).
+A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a calendar
+refused as `calendar_not_found` that another device then adds again. The device drops its refusal as soon as the account
+sends that calendar, and sends once, each with its own time, the values that were refused only because of it. The
+answers other than 200 are in [Routes](#routes).
 
 ### How devices agree
 

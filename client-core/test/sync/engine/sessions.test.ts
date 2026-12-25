@@ -312,6 +312,112 @@ describe("a refusal that comes after the correction", () => {
   })
 })
 
+describe("a refused calendar that the account has later", () => {
+  const CALENDAR = { kind: "calendar", record: "calendar" }
+  const onServer = (token: string) => ({
+    id: `on-server-${token}`,
+    token,
+    name: "L3 Info",
+    schoolName: null,
+    lastUpdatedAt: iso(NOW),
+    createdAt: iso(NOW),
+  })
+  const typedAt = iso(NOW - 60_000)
+  const missing = [{ field: null, reason: "calendar_not_found" }] as const
+  const behind = [{ field: null, reason: "incomplete" }] as const
+  const wrong = [{ field: "color", reason: "invalid" }] as const
+  const rows = [
+    row({
+      ...CALENDAR,
+      id: "creation",
+      action: "create",
+      fields: ["name", "visible"],
+      at: null,
+      refused: missing,
+    }),
+    row({
+      ...CALENDAR,
+      id: "name",
+      fields: ["name"],
+      at: typedAt,
+      refused: behind,
+    }),
+    row({ ...CALENDAR, id: "color", fields: ["color"], refused: wrong }),
+  ]
+  const mine = { name: "Typed here", visible: true, color: "red" }
+  const here = { ...CALENDAR, fields: mine, calendar: onServer("lost") }
+  const there = {
+    ...CALENDAR,
+    fields: { name: "L3 Info", visible: true },
+    calendar: onServer("again"),
+  }
+  const accept = ({ changes }: SyncRequest) =>
+    ok(
+      page({
+        results: changes.map(({ id }) => ({ id, status: "ok", version: 43 })),
+        records: [
+          live({ ...there, fields: { name: "Typed here", visible: true } }, 43),
+        ],
+        position: 43,
+      }),
+    )
+  // The numbers are not compared: the app has been open for a while.
+  const heard = page({ records: [live(there, 42)], position: 42, count: null })
+
+  it("sends once what was refused with it, with the time it was typed", async () => {
+    const device = await createDevice(joined({}, [here], rows))
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests).toHaveLength(2)
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: null, set: { visible: true } },
+      { at: typedAt, set: { name: "Typed here" }, replaces: ["name"] },
+    ])
+    const { queue, records } = await device.read()
+    expect(queue).toMatchObject([{ id: "color", refused: wrong }])
+    expect(records).toMatchObject([
+      { fields: mine, calendar: { token: "again" } },
+    ])
+  })
+
+  it("does not hold the student who signs out", async () => {
+    const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
+    device.answer(heard, accept)
+    expect(await device.client.prepareSignOut()).toMatchObject({
+      waiting: [],
+      refused: [],
+      count: 0,
+    })
+  })
+
+  it("stays refused when the account refuses the name for itself", async () => {
+    const tooLong = [{ field: "name", reason: "too_long" }] as const
+    const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
+    device.answer(
+      heard,
+      ({ changes }) =>
+        ok(
+          page({
+            results: changes.map(({ id, set }) =>
+              set && "name" in set
+                ? { id, status: "refused", refused: tooLong }
+                : { id, status: "ok", version: 43 },
+            ),
+            records: [live(there, 43)],
+            position: 43,
+          }),
+        ),
+      page({ records: [live(there, 44)], position: 44 }),
+    )
+    await device.client.syncNow()
+    await device.client.syncNow()
+    expect(device.requests.map(({ changes }) => changes.length)).toEqual([
+      0, 2, 0,
+    ])
+    expect((await device.read()).queue).toMatchObject([{ refused: tooLong }])
+  })
+})
+
 describe("signing out", () => {
   it("lists a note saved in the other tab after the list was shown", async () => {
     const device = await createDevice(joined())
