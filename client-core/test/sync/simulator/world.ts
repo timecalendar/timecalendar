@@ -1860,7 +1860,8 @@ export class World {
     const device =
       this.devices["d" in action ? action.d % this.devices.length : 0]
     this.#now += PACE
-    if (!device || device.isGone) return
+    // What happens to the server needs no device.
+    if (!device || ("d" in action && device.isGone)) return
     switch (action.a) {
       case "add":
         return this.#add(device, this.#kindOf(action.kind), action.n)
