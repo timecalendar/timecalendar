@@ -2597,6 +2597,56 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["restore"], check: ends("personalEvent", "in between") },
   ),
   define(
+    // Seed 7663118 of the offers. Device 1 brings the event back, and only device 0
+    // had the note, which it threw away with the event (D02, 9).
+    "erased account: an event deleted before the account starts again, with a note",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        type(0, "only here", note),
+        sync(0),
+        restoreServer,
+        remove(0),
+        signIn(0),
+        signIn(1),
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["restoredItem", "unheard"],
+      check: holds("personalEvent", {}),
+    },
+  ),
+  define(
+    // Seed 8556597. The title that a joining brings only fills (D02, 5).
+    "erased account: two devices bring two titles, and the first one deletes the event",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "first"),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        restoreServer,
+        type(0, "second"),
+        signIn(1),
+        signIn(0),
+        sync(1),
+        sync(0),
+        remove(1),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["overtaken"], check: holds("personalEvent") },
+  ),
+  define(
     // Seed 22538. The value given back has no time, so the edit wins over it.
     "random: an old backup with an edit to send arrives once a device has given the later one back",
     script([SUBJECT], 1, [

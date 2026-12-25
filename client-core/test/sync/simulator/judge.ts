@@ -1264,6 +1264,7 @@ export class Judge {
     account: number,
     before: Dump,
     after: Dump,
+    others: readonly { dump: Dump }[],
   ): void {
     const { writes, deletions, unheard } = this.#pendingOf(device)
     const { dead, live, givenUp } = this.#side(account)
@@ -1277,7 +1278,15 @@ export class Judge {
       writes.delete(what)
       if (!dead.has(write.key)) this.#excuse([write], "joined")
     }
-    for (const deletion of deletions) this.#undo(deletion)
+    for (const deletion of deletions) {
+      // Another device may still have the item, and not what only this one showed
+      // (D02, 9).
+      const lost = this.#onlyShownUntil(deletion).filter(
+        (write) => !others.some((one) => this.#holds(one.dump, write)),
+      )
+      this.#excuse(lost, "unheard")
+      this.#undo(deletion)
+    }
     deletions.clear()
     unheard.clear()
     // Typed twice, it met the event of the account: `joining.ts` checks that.
@@ -2253,7 +2262,19 @@ export class Judge {
     const isGone = this.#side(account).dead.has(this.#itemOf(key))
     if (isGone || brought.excuse || isLink(brought)) return []
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
-    if (source.acceptedAt.some((at) => at >= broughtAt)) return ["overtaken"]
+    const why = this.#whyFillStays(source, brought)
+    return why
+      ? [why]
+      : new Violation(
+          "BROUGHT",
+          `${what} ends as ${source.value}, which the account had before device ${brought.device} joined with ${value}`,
+        )
+  }
+
+  /** Why the value that a device brought did not fill the field (D02, 3 and 5). */
+  #whyFillStays(source: Write, { broughtAt, account, key }: Write) {
+    if (broughtAt === null || account === null) return null
+    if (source.acceptedAt.some((at) => at >= broughtAt)) return "overtaken"
     // A restore had taken it, and its device gave it back after that (D02, 3).
     const isTaken =
       this.#itemOf(source.key) === this.#itemOf(key) &&
@@ -2264,12 +2285,7 @@ export class Judge {
           this.#holds(before, source) &&
           !this.#holds(backUp.live, source),
       )
-    return isTaken
-      ? ["restore"]
-      : new Violation(
-          "BROUGHT",
-          `${what} ends as ${source.value}, which the account had before device ${brought.device} joined with ${value}`,
-        )
+    return isTaken ? "restore" : null
   }
 
   #tell = (writes: readonly Write[]) =>
@@ -2426,7 +2442,13 @@ export class Judge {
     // The date of one of the two devices was changed before it sent its value.
     if (winners.some((one) => one.isUncertain || last.isUncertain))
       return "clock"
-    return winners.some((one) => this.#isByDelay(one, last)) ? "delay" : null
+    if (winners.some((one) => this.#isByDelay(one, last))) return "delay"
+    // A joining brought it, and the account never took it.
+    if (last.enteredAt.length + since > 0) return null
+    const own = (this.#writes.get(last.what) ?? []).filter(
+      (one) => one.value === value,
+    )
+    return own.map((one) => this.#whyFillStays(one, last)).find(Boolean) ?? null
   }
 
   /** A text that nobody saw before deleting its item is offered back. */

@@ -1187,7 +1187,13 @@ export class World {
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain)
-      this.judge.startedAgain(device.id, account, before.dump, after.dump)
+      this.judge.startedAgain(
+        device.id,
+        account,
+        before.dump,
+        after.dump,
+        await this.#others({ ...device, account }),
+      )
     this.judge.added(device.id, old, account, joining.account, after.dump)
   }
 
