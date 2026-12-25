@@ -16,21 +16,28 @@ const TIMEOUT_MS = 20_000
 /** Nobody can be written to at this address, now or later. */
 export class AddressRefused extends OutsideError {}
 
+/** Only for now: the person can make room, and an email then arrives. */
+export class MailboxFull extends OutsideError {}
+
 /** Nodemailer changes any other address, and would write to somebody else. */
-const ADDRESS = /^[^\p{Cc}<>]+@[^\p{Cc}<>\s]+$/u
+const ADDRESS = /^(?!\s)[^\p{Cc}<>]*[^\p{Cc}<>\s]@[^\p{Cc}<>\s]+$/u
 
 /**
- * What a mail server says of a recipient that does not exist, has moved, or is
- * closed or full (RFC 3463). A 5xx alone is not enough: at the same command,
- * servers also refuse the sender, our network or our right to send.
+ * What a mail server says of a recipient that does not exist, has moved or is
+ * closed (RFC 3463). A 5xx alone is not enough: at the same command, servers
+ * also refuse the sender, our network or our right to send. Nothing follows the
+ * code directly: "550 5.1.1.23 is blocked" is about a network.
  */
-const REFUSED_FOR_GOOD = /^55\d[ -]5\.(1\.(1|2|3|6|10)|2\.[12])(?!\d)/
+const REFUSED_FOR_GOOD =
+  /^(?:55\d[ -]5\.(?:1\.(?:1|2|3|6|10)|2\.1)|501[ -]5\.1\.3)(?=\s|$)/
 
-/** The part of an error of Nodemailer that says who was refused. */
-const ENVELOPE_ERROR = z.object({
+const FULL = /^55\d[ -]5\.2\.2(?=\s|$)/
+
+/** The error of Nodemailer when the mail server refused the recipient. */
+const RECIPIENT_ERROR = z.object({
   code: z.literal("EENVELOPE"),
   command: z.literal("RCPT TO"),
-  response: z.string().regex(REFUSED_FOR_GOOD),
+  response: z.string(),
 })
 
 const months = RETENTION_UNUSED_ACCOUNT_MONTHS
@@ -79,8 +86,8 @@ export class UnusedAccountMail {
   }
 
   /**
-   * Returns once the mail server accepted it. `AddressRefused` is about this
-   * address alone: every other failure is one of ours.
+   * Returns once the mail server accepted it. `AddressRefused` and `MailboxFull`
+   * are about this address alone: every other failure is one of ours.
    */
   async send(address: string): Promise<void> {
     const { mail } = this.settings
@@ -106,8 +113,10 @@ export class UnusedAccountMail {
     } catch (error) {
       if (error instanceof OutsideError) throw error
       // The message repeats the address.
-      if (ENVELOPE_ERROR.safeParse(error).success)
+      const refusal = RECIPIENT_ERROR.safeParse(error).data?.response ?? ""
+      if (REFUSED_FOR_GOOD.test(refusal))
         throw new AddressRefused("The mail server refused the address")
+      if (FULL.test(refusal)) throw new MailboxFull("The mailbox is full")
       throw new OutsideError(`The mail server failed: ${codeOf(error)}`)
     } finally {
       transport.close()

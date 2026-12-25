@@ -5,7 +5,10 @@ import {
   MAX_UNREACHABLE,
 } from "modules/account/deletion/deletion.constants"
 import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
-import { UnusedAccountsService } from "modules/account/deletion/services/unused-accounts.service"
+import {
+  UNUSED_ACCOUNTS_LIMIT,
+  UnusedAccountsService,
+} from "modules/account/deletion/services/unused-accounts.service"
 import { setAccountSwitches } from "test-utils/account/account-switches"
 import { DeletionApp } from "test-utils/account/deletion-app"
 
@@ -189,6 +192,19 @@ describe("the cleaning of unused accounts", () => {
       void (outside.logins.get(id)!.email = undefined)
     const isRefused = ({ email }: Unused) =>
       void outside.refusedAddresses.add(email!)
+    /** Set before a reply to every "RCPT TO", which would come first. */
+    const isFull = ({ email }: Unused) =>
+      void outside.mailReplies.set(
+        `RCPT TO:<${email}>`,
+        "552 5.2.2 the mailbox is full",
+      )
+    /** The logins that were read, in order. */
+    const reads = () =>
+      outside.requests.flatMap(
+        (line) => /^GET .*\/users\/([^/]+)$/.exec(line)?.[1] ?? [],
+      )
+    const warnings = () =>
+      jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 
     const addGone = async (months = 30) => {
       const login = await addUnused(months)
@@ -268,29 +284,244 @@ describe("the cleaning of unused accounts", () => {
         expect(await startOf(login)).toEqual(NOW)
     })
 
-    it(`starts nothing for more than ${MAX_UNREACHABLE}, and fails`, async () => {
+    it(`starts nothing for more than ${MAX_UNREACHABLE}, stops there and fails`, async () => {
       const other = await addUnused(23)
-      for (let n = 0; n < MAX_UNREACHABLE; n++) await addGone()
-      const oneMore = await addGone()
+      const gone: Unused[] = []
+      for (let n = 0; n < MAX_UNREACHABLE + 5; n++) gone.push(await addGone())
 
       const message = await failure()
 
       expect(message).toContain(
         "the 30 days of 11 accounts that nobody can be written to did not start: more than 10 in one run",
       )
-      expect(outside.mails.map(({ to }) => to)).toEqual([other.email])
-      const started = (await test.accounts()).filter(
-        ({ unusedWarningSentAt }) => unusedWarningSentAt,
-      )
-      expect(started).toMatchObject([{ subject: other.id }])
+      // The answer is known: it asks about nobody else, and writes to nobody.
+      expect(reads()).toHaveLength(MAX_UNREACHABLE + 1)
+      expect(outside.mails).toEqual([])
+      for (const { unusedWarningSentAt } of await test.accounts())
+        expect(unusedWarningSentAt).toBeNull()
 
       // Exactly the limit is accepted.
-      await test.db.query(`DELETE FROM "account" WHERE "subject" = $1`, [
-        oneMore.id,
+      await test.db.query(`DELETE FROM "account" WHERE "subject" = ANY($1)`, [
+        gone.slice(MAX_UNREACHABLE).map(({ id }) => id),
       ])
       expect(await failure()).toBeNull()
+      expect(outside.mails.map(({ to }) => to)).toEqual([other.email])
       for (const { unusedWarningSentAt } of await test.accounts())
         expect(unusedWarningSentAt).toEqual(NOW)
+    })
+
+    it(`judges at most ${UNUSED_ACCOUNTS_LIMIT} accounts in one run, whatever the answers`, async () => {
+      for (let n = 0; n < 3; n++) await addGone(30)
+      for (let n = 0; n < 2; n++) isFull(await addUnused(23))
+      for (let n = 0; n < UNUSED_ACCOUNTS_LIMIT; n++) await addUnused(23)
+      await addUnused(0)
+
+      expect(await failure()).toMatch(/^2 mailboxes are full/)
+
+      expect(outside.mails).toHaveLength(UNUSED_ACCOUNTS_LIMIT - 5)
+      // And the login of the account used last.
+      expect(reads()).toHaveLength(UNUSED_ACCOUNTS_LIMIT + 1)
+    })
+
+    it("says in the log how many started, when some did", async () => {
+      const warn = warnings()
+      await addUnused(0)
+      await addUnused(23)
+      await run()
+      expect(warn).not.toHaveBeenCalled()
+
+      isRefused(await addUnused(30))
+      await addGone()
+      await run()
+      expect(warn.mock.calls).toEqual([
+        [
+          "The last 30 days of 2 accounts started without an email: nobody can be written to",
+        ],
+      ])
+    })
+
+    describe("when a mailbox is full", () => {
+      it("tries again at each run, and starts nothing before 24 months", async () => {
+        await addUnused(0)
+        const full = await addUnused(23)
+        isFull(full)
+        const other = await addUnused(23)
+
+        for (const days of [0, 1, 29]) {
+          expect(await failure(addDays(NOW, days))).toBe(
+            "1 mailboxes are full, and get another try at the next run",
+          )
+          expect(await startOf(full)).toBeNull()
+        }
+        expect(outside.mails.map(({ to }) => to)).toEqual([other.email])
+
+        // They made room: the email leaves, and the 30 days start with it.
+        outside.mailReplies.clear()
+        const later = addDays(NOW, 30)
+        await run(later)
+        expect(outside.mails.map(({ to }) => to)).toEqual([
+          other.email,
+          full.email,
+        ])
+        expect(await startOf(full)).toEqual(later)
+      })
+
+      it("counts it as closed after 24 months, and deletes 30 days later", async () => {
+        const used = await addUnused(0)
+        const full = await addUnused(23)
+        isFull(full)
+        const after24 = addMonths(NOW, 1)
+
+        expect(await failure(subDays(after24, 1))).toContain("are full")
+        expect(await startOf(full)).toBeNull()
+        await run(after24)
+        expect(await startOf(full)).toEqual(after24)
+
+        await run(addDays(after24, 29))
+        expect(await subjects()).toHaveLength(2)
+        await run(addDays(after24, 30))
+        expect(await subjects()).toEqual([used.id])
+        expect(outside.mails).toEqual([])
+      })
+
+      it("says nothing about the mail server: it neither adds to a row of failures nor ends it", async () => {
+        for (let n = 0; n <= MAX_FAILURES_IN_A_ROW; n++)
+          isFull(await addUnused(23))
+        await addUnused(23)
+        expect(await failure()).toMatch(/^11 mailboxes are full/)
+        expect(outside.mails).toHaveLength(1)
+
+        outside.mailReplies.clear()
+        outside.requests.length = 0
+        await test.db.query(`DELETE FROM "account"`)
+        for (let n = 0; n < 5; n++) await addUnused(24)
+        isFull(await addUnused(23))
+        for (let n = 0; n < 7; n++) await addUnused(23)
+        outside.mailReplies.set("RCPT TO", "451 4.7.1 try again later")
+        expect(await failure()).toMatch(
+          /^10 emails were not sent: .*\. Also, 1 mailboxes are full/,
+        )
+        expect(reads()).toHaveLength(MAX_FAILURES_IN_A_ROW + 1)
+      })
+    })
+
+    describe("asks for two logins that must be there", () => {
+      /** The dates of creation are not the order of these calls. */
+      const createdOn = ({ id }: Unused, createdAt: Date) =>
+        test.db.query(
+          `UPDATE "account" SET "createdAt" = $2 WHERE "subject" = $1`,
+          [id, createdAt],
+        )
+
+      it("finds an old copy of the login server, which misses the newest accounts", async () => {
+        const old = await addUnused(0)
+        await createdOn(old, subMonths(NOW, 40))
+        // The copy was made before these, and one of them is due.
+        const newest = await addGone(2)
+        const due = [await addGone(24), await addGone(25)]
+        for (const login of due) await createdOn(login, subMonths(NOW, 26))
+
+        for (const days of [0, 30, 60])
+          expect(await failure(addDays(NOW, days))).toContain(
+            "the login of the account created last cannot be read: The login server does not know this login",
+          )
+        for (const login of due) expect(await startOf(login)).toBeNull()
+        expect(await subjects()).toHaveLength(4)
+        expect(await startOf(newest)).toBeNull()
+      })
+
+      it("finds a login server that gives no address any more", async () => {
+        const logins = [await addUnused(1), await addUnused(0)]
+        for (let n = 0; n < 5; n++) logins.push(await addUnused(24))
+        for (const login of logins) hasNoAddress(login)
+
+        for (const days of [0, 30, 60])
+          expect(await failure(addDays(NOW, days))).toContain(
+            "the login server gives no address for the accounts used and created last either",
+          )
+        expect(await subjects()).toHaveLength(7)
+        for (const login of logins) expect(await startOf(login)).toBeNull()
+      })
+
+      it("is content with the address of one of the two", async () => {
+        const created = await addUnused(1)
+        const used = await addUnused(0)
+        await createdOn(used, subMonths(NOW, 40))
+        hasNoAddress(used)
+        const unused = await addUnused(30)
+        hasNoAddress(unused)
+        await run()
+        expect(await startOf(unused)).toEqual(NOW)
+        expect(reads()).toEqual([unused.id, used.id, created.id])
+      })
+
+      it("asks once when both are the same account", async () => {
+        const used = await addUnused(0)
+        const gone = await addGone()
+        await run()
+        expect(reads()).toEqual([gone.id, used.id])
+      })
+
+      it("leaves out the logins of the kept list", async () => {
+        const kept = await addUnused(0)
+        const gone = await addGone()
+        settingsOf(test).keptLogins = [kept.id]
+        const message = await failure().finally(
+          () => (settingsOf(test).keptLogins = []),
+        )
+        expect(message).toContain("no other account can show")
+        expect(await startOf(gone)).toBeNull()
+      })
+
+      it.each([
+        ["has no address", hasNoAddress],
+        ["has a refused address", isRefused],
+      ])("never takes the account itself, when it %s", async (_, breakIt) => {
+        const unused = await addUnused(30)
+        breakIt(unused)
+        expect(await failure()).toContain("no other account can show")
+        expect(await startOf(unused)).toBeNull()
+      })
+    })
+
+    it("starts nothing when sync is paused during the run", async () => {
+      await addUnused(0)
+      const gone = [await addGone(), await addGone()]
+      const service = test.app.get(UnusedAccountsService)
+      let isFirst = true
+      outside.onLoginRequest = async () => {
+        if (!isFirst) return
+        isFirst = false
+        await test.db.query(`UPDATE "feature_flag" SET "enabled" = false`)
+        // Another run, which finds the pause and forgets every date.
+        await service.run(() => NOW)
+      }
+
+      expect(await failure()).toBeNull()
+
+      expect(isFirst).toBe(false)
+      for (const login of gone) expect(await startOf(login)).toBeNull()
+
+      await test.db.query(`UPDATE "feature_flag" SET "enabled" = true`)
+      const later = addDays(NOW, 3)
+      await run(later)
+      for (const login of gone) expect(await startOf(login)).toEqual(later)
+    })
+
+    it("writes all the dates or none", async () => {
+      await addUnused(0)
+      const gone = [await addGone(31), await addGone(30), await addGone(29)]
+      await test.db.query(
+        `ALTER TABLE "account" ADD CONSTRAINT "breaks"
+         CHECK ("subject" <> '${gone[1].id}' OR "unusedWarningSentAt" IS NULL)`,
+      )
+      const message = await failure()
+      await test.db.query(`ALTER TABLE "account" DROP CONSTRAINT "breaks"`)
+      expect(message).toContain("breaks")
+      for (const login of gone) expect(await startOf(login)).toBeNull()
+
+      await run()
+      for (const login of gone) expect(await startOf(login)).toEqual(NOW)
     })
 
     it("starts nothing when the login of the account used last is gone too", async () => {

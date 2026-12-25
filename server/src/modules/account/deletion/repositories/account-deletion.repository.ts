@@ -150,27 +150,49 @@ export class AccountDeletionRepository {
     })
   }
 
-  /** The account of this issuer that was used last, these ones left out. */
-  findLastUsed(
+  /**
+   * The account of this issuer that was used, or created, last. These accounts
+   * and the kept logins are left out.
+   */
+  findLast(
+    date: "lastUsedAt" | "createdAt",
     issuer: string,
     except: readonly string[],
+    kept: readonly string[],
   ): Promise<AccountLogin | null> {
     return this.dataSource.manager.findOne(Account, {
       select: { id: true, issuer: true, subject: true },
-      where: { issuer, id: Not(In([...except])) },
-      order: { lastUsedAt: "DESC" },
+      where: {
+        issuer,
+        id: Not(In([...except])),
+        subject: Not(In([...kept])),
+      },
+      order: { [date]: "DESC" },
     })
   }
 
   /**
-   * Starts the 30 days. Nothing changes when the account was used in between.
+   * Starts the 30 days of all of them, or of none. An account that was used in
+   * between is left out. Returns how many started.
    */
-  async setWarned(id: string, unusedSince: Date, now: Date): Promise<void> {
-    await this.dataSource.manager.update(
+  async setWarned(
+    ids: readonly string[],
+    unusedSince: Date,
+    now: Date,
+  ): Promise<number> {
+    const { affected } = await this.dataSource.manager.update(
       Account,
-      { id, lastUsedAt: LessThanOrEqual(unusedSince) },
+      { id: In([...ids]), lastUsedAt: LessThanOrEqual(unusedSince) },
       { unusedWarningSentAt: now },
     )
+    return affected ?? 0
+  }
+
+  /** The accounts whose 30 days started. */
+  countWarnings(): Promise<number> {
+    return this.dataSource.manager.countBy(Account, {
+      unusedWarningSentAt: Not(IsNull()),
+    })
   }
 
   /**

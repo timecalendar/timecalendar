@@ -32,7 +32,7 @@ notification. A test sends marked text through every route and searches the outp
 
 | Data | Kept |
 | --- | --- |
-| Account and content | Until deletion, or 24 months after the last use, with an email 30 days before if an address works. Without one, the same 24 months |
+| Account and content | Until deletion, or 24 months after the last use, with an email 30 days before if an address works. Without one, the same 24 months. A full mailbox is tried until 24 months, then has 30 days more |
 | Text of a deleted item | 30 days, so that a mistake can be repaired. Its id stays while the account exists |
 | Memory of accepted requests | 180 days |
 | Logs | 15 days, without content |

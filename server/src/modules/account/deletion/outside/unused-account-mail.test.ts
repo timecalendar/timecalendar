@@ -1,5 +1,6 @@
 import {
   AddressRefused,
+  MailboxFull,
   UnusedAccountMail,
 } from "modules/account/deletion/outside/unused-account-mail"
 import { DeletionOutside } from "test-utils/account/deletion-outside"
@@ -39,7 +40,8 @@ describe.each([
     "553 5.1.3 bad address syntax",
     "550 5.1.10 the domain accepts no email",
     "550 5.2.1 the mailbox is disabled",
-    "552 5.2.2 the mailbox is full",
+    "501 5.1.3 bad address syntax",
+    "550 5.1.1",
   ])("knows that the address is refused for good: %s", async (reply) => {
     outside.mailReplies.set("RCPT TO", reply)
     const error = await failure()
@@ -48,7 +50,19 @@ describe.each([
   })
 
   it.each([
+    "552 5.2.2 the mailbox is full",
+    "552-5.2.2 the inbox is out of storage space and\r\n552 5.2.2 unavailable now",
+  ])("knows that the mailbox is full, which can end: %s", async (reply) => {
+    outside.mailReplies.set("RCPT TO", reply)
+    const error = await failure()
+    expect(error).toBeInstanceOf(MailboxFull)
+    expect(error).not.toBeInstanceOf(AddressRefused)
+    expect(String(error)).not.toContain(ADDRESS)
+  })
+
+  it.each([
     ["MAIL FROM", "550 5.1.1 no such sender"],
+    ["MAIL FROM", "552 5.2.2 the mailbox of the sender is full"],
     ["MAIL FROM", "553 5.1.8 unknown sender"],
     ["MAIL FROM", "451 4.3.0 try again later"],
     ["RCPT TO", "450 4.2.1 the mailbox is busy"],
@@ -61,6 +75,14 @@ describe.each([
     ["RCPT TO", "554 5.7.1 relay access denied"],
     ["RCPT TO", "550 5.7.1 your network is on a block list"],
     ["RCPT TO", "552 5.2.3 the message is too long"],
+    // The address of a network, and no code of RFC 3463.
+    ["RCPT TO", "550 5.1.1.23 is on a block list"],
+    ["RCPT TO", "550 5.1.10.4 is on a block list"],
+    ["RCPT TO", "552 5.2.2.10 sends too much"],
+    ["RCPT TO", "501 5.1.3.7 is on a block list"],
+    // A 501 is about a wrong command, except with the code of a wrong address.
+    ["RCPT TO", "501 5.1.1 wrong command"],
+    ["RCPT TO", "501 5.5.4 wrong command"],
     // Without a code of RFC 3463, nothing says who was refused.
     ["RCPT TO", "550 relay not permitted"],
     ["RCPT TO", "550 blocked, see our website"],
@@ -74,6 +96,7 @@ describe.each([
     const error = await failure()
     expect(error?.name).toBe("OutsideError")
     expect(error).not.toBeInstanceOf(AddressRefused)
+    expect(error).not.toBeInstanceOf(MailboxFull)
     expect(String(error)).toMatch(/The mail server failed: E[A-Z]+/)
     expect(String(error)).not.toContain(ADDRESS)
   })
@@ -86,6 +109,9 @@ describe.each([
 
   it.each([
     " ",
+    " @example.test",
+    " someone@example.test",
+    "someone @example.test",
     "someone",
     "@example.test",
     "someone@",
@@ -97,6 +123,11 @@ describe.each([
       expect(outside.mailCommands).toEqual([])
     },
   )
+
+  it("still writes to a quoted name with a space", async () => {
+    await send('"some one"@example.test')
+    expect(outside.mails).toHaveLength(1)
+  })
 
   // Nodemailer takes these characters out, and would write to somebody else.
   it("never writes to an address made from another one", async () => {

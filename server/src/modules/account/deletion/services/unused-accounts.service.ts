@@ -22,6 +22,7 @@ import {
 } from "modules/account/deletion/outside/outside-error"
 import {
   AddressRefused,
+  MailboxFull,
   UnusedAccountMail,
 } from "modules/account/deletion/outside/unused-account-mail"
 import {
@@ -34,8 +35,11 @@ import { AccountSwitches } from "modules/client-configuration/services/account-s
 /** Of each, in one run. A mistake then stays small enough to see and stop. */
 export const UNUSED_ACCOUNTS_LIMIT = 200
 
-/** "used": the account is not unused any more. */
-type Outcome = "sent" | "unreachable" | "used"
+/**
+ * "noAddress" is unreachable too. "full": the mailbox, which gets another try at
+ * the next run. "used": the account is not unused any more.
+ */
+type Outcome = "sent" | "unreachable" | "noAddress" | "full" | "used"
 
 /**
  * Writes to who has not used an account for 23 months, and deletes it after 24.
@@ -120,17 +124,31 @@ export class UnusedAccountsService {
       `${candidates.length} accounts to write to, at most ${UNUSED_ACCOUNTS_LIMIT} now`,
     )
 
-    const counts = { sent: 0, unreachable: 0, used: 0, failed: 0 }
+    const counts = {
+      sent: 0,
+      unreachable: 0,
+      noAddress: 0,
+      full: 0,
+      used: 0,
+      failed: 0,
+    }
     const unreachable: AccountLogin[] = []
     let inARow = 0
     let lastError: unknown
     for (const account of candidates) {
-      if (counts.sent === UNUSED_ACCOUNTS_LIMIT) break
+      if (
+        counts.sent + counts.full + unreachable.length ===
+        UNUSED_ACCOUNTS_LIMIT
+      )
+        break
+      // The login server is in doubt: nobody else is judged or written to.
+      if (unreachable.length > MAX_UNREACHABLE) break
       if (inARow === MAX_FAILURES_IN_A_ROW) break
       try {
         const outcome = await this.warnOne(account, unusedSince, clock)
         counts[outcome] += 1
-        if (outcome === "unreachable") unreachable.push(account)
+        if (outcome === "unreachable" || outcome === "noAddress")
+          unreachable.push(account)
         // Only an email that left shows that both servers work.
         if (outcome === "sent") inARow = 0
       } catch (error) {
@@ -140,7 +158,7 @@ export class UnusedAccountsService {
       }
     }
     this.logger.log(
-      `Unused accounts: ${counts.sent} emails sent, ${counts.unreachable} that nobody can be written to, ${counts.failed} failed`,
+      `Unused accounts: ${counts.sent} emails sent, ${unreachable.length} that nobody can be written to, ${counts.full} with a full mailbox, ${counts.failed} failed`,
     )
 
     const problems: string[] = []
@@ -148,20 +166,51 @@ export class UnusedAccountsService {
       problems.push(
         `${counts.failed} emails were not sent: ${describeSafely(lastError)}`,
       )
+    if (counts.full > 0)
+      problems.push(
+        `${counts.full} mailboxes are full, and get another try at the next run`,
+      )
     if (unreachable.length > 0) {
       const doubt =
         inARow === MAX_FAILURES_IN_A_ROW
           ? "the run stopped early"
-          : await this.findDoubt(this.logins.issuer, unreachable)
+          : await this.findDoubt(
+              this.logins.issuer,
+              unreachable,
+              kept,
+              counts.noAddress > 0,
+            )
       if (doubt)
         problems.push(
           `the 30 days of ${unreachable.length} accounts that nobody can be written to did not start: ${doubt}`,
         )
-      else
-        for (const { id } of unreachable)
-          await this.repository.setWarned(id, unusedSince, clock())
+      else await this.startWithoutEmail(unreachable, unusedSince, clock)
     }
     if (problems.length > 0) throw new OutsideError(problems.join(". Also, "))
+  }
+
+  private async startWithoutEmail(
+    unreachable: readonly AccountLogin[],
+    unusedSince: Date,
+    clock: () => Date,
+  ) {
+    // The run may have been long. A pause forgets the dates: none comes after.
+    if (!(await this.switches.isSyncOn())) {
+      this.logger.log(
+        `Sync was paused during the run: the 30 days of ${unreachable.length} accounts that nobody can be written to did not start`,
+      )
+      return
+    }
+    const started = await this.repository.setWarned(
+      unreachable.map(({ id }) => id),
+      unusedSince,
+      clock(),
+    )
+    // Nobody hears of it, so it must be seen here.
+    if (started > 0)
+      this.logger.warn(
+        `The last 30 days of ${started} accounts started without an email: nobody can be written to`,
+      )
   }
 
   /** The date is written after the email left, so a failure starts nothing. */
@@ -173,40 +222,63 @@ export class UnusedAccountsService {
     if (!(await this.repository.isUnused(id, unusedSince))) return "used"
     try {
       const address = await this.logins.readAddress(subject)
-      if (!address) return "unreachable"
+      if (!address) return "noAddress"
       await this.mail.send(address)
     } catch (error) {
       if (error instanceof LoginGone || error instanceof AddressRefused)
         return "unreachable"
+      // Tried at each run for a month. Then it counts as closed.
+      if (error instanceof MailboxFull)
+        return (await this.repository.isUnused(
+          id,
+          subMonths(clock(), RETENTION_UNUSED_ACCOUNT_MONTHS),
+        ))
+          ? "unreachable"
+          : "full"
       throw error
     }
-    await this.repository.setWarned(id, unusedSince, clock())
+    await this.repository.setWarned([id], unusedSince, clock())
     return "sent"
   }
 
   /**
    * Why these accounts may be fine, and the login server the wrong one, or an
    * old copy. Null: nothing says so. A login that is missing erases an account
-   * 30 days later, so there must be few, and the person who came last must
-   * still be there.
+   * 30 days later, so there must be few, and two others must still be there: the
+   * one used last, and the one created last, which an old copy does not have.
    */
   private async findDoubt(
     issuer: string,
     unreachable: readonly AccountLogin[],
+    kept: readonly string[],
+    isAddressMissing: boolean,
   ): Promise<string | null> {
     if (unreachable.length > MAX_UNREACHABLE)
       return `more than ${MAX_UNREACHABLE} in one run`
-    const other = await this.repository.findLastUsed(
+    const ids = unreachable.map(({ id }) => id)
+    const used = await this.repository.findLast("lastUsedAt", issuer, ids, kept)
+    const created = await this.repository.findLast(
+      "createdAt",
       issuer,
-      unreachable.map(({ id }) => id),
+      ids,
+      kept,
     )
-    if (!other)
+    if (!used || !created)
       return "no other account can show that the login server is right"
-    try {
-      await this.logins.readAddress(other.subject)
-      return null
-    } catch (error) {
-      return `the login of the account used last cannot be read: ${describeSafely(error)}`
-    }
+
+    let hasAddress = false
+    for (const [which, { subject }] of [
+      ["used", used] as const,
+      ...(created.id === used.id ? [] : [["created", created] as const]),
+    ])
+      try {
+        if (await this.logins.readAddress(subject)) hasAddress = true
+      } catch (error) {
+        return `the login of the account ${which} last cannot be read: ${describeSafely(error)}`
+      }
+    // It may have stopped giving any address, to us or to everybody.
+    if (isAddressMissing && !hasAddress)
+      return "the login server gives no address for the accounts used and created last either"
+    return null
   }
 }

@@ -26,6 +26,7 @@ const CONSENTS = z.array(
   }),
 )
 const SESSIONS = z.array(z.object({ id: ID }))
+/** Its exact words, read from Keycloak 26.8.4: `{"error":"User not found"}`. */
 const NOT_FOUND = z.object({ error: z.string().regex(/^user not found\.?$/i) })
 const TOKEN = z.object({ access_token: ID, expires_in: z.number().default(0) })
 
