@@ -846,7 +846,7 @@ it("joins two full phones: [Cancel] moves nothing, [Add] puts both together", as
     expect(await readSheet(app, email)).toMatchObject({
       account: "full",
       isFromOtherAccount: false,
-      added: { calendars: 1, personalEvents: 1 },
+      added: { calendars: ["Sport"], personalEvents: 1 },
     })
     expect(app.joining.cancel()).toBe(true)
     await untilStatus(app, "signedOut")
@@ -1080,19 +1080,26 @@ const runSql = (statement: string) =>
 const eraseAccount = (subject: string) =>
   runSql(`DELETE FROM account WHERE subject = '${subject.replaceAll("'", "")}'`)
 
+/** The server reads its switches every five seconds. */
+const SWITCH_MS = 5_500
+
 /** A switch of `server/src/modules/feature-flag`, for all the students at once. */
-const turnOff = (key: "account-sync" | "account-creation") =>
+async function turnOff(key: "account-sync" | "account-creation") {
   runSql(
     `INSERT INTO feature_flag (key, name, enabled) VALUES ('${key}', '${key}', false)`,
   )
-const turnOnAgain = () =>
+  await sleep(SWITCH_MS)
+}
+async function turnOnAgain() {
   runSql("DELETE FROM feature_flag WHERE key LIKE 'account-%'")
+  await sleep(SWITCH_MS)
+}
 
 it("keeps the edits while the sync is switched off, and sends them after", async () => {
   const { email } = signInAs()
   const phone = await phoneOf(email, () => create("Dentiste"))
   try {
-    turnOff("account-sync")
+    await turnOff("account-sync")
     await phone.use(async (app) => {
       create("Judo")
       await untilStatus(app, "paused")
@@ -1100,7 +1107,7 @@ it("keeps the edits while the sync is switched off, and sends them after", async
       expect(await queueLength()).toBe(1)
     })
   } finally {
-    turnOnAgain()
+    await turnOnAgain()
   }
   await phone.use(async (app) => {
     await untilStatus(app, "upToDate")
@@ -1112,7 +1119,7 @@ it("starts no account while new ones are switched off, and says so", async () =>
   const known = signInAs()
   await phoneOf(known.email, () => create("Dentiste"))
   try {
-    turnOff("account-creation")
+    await turnOff("account-creation")
     await newPhone().use(async (app) => {
       create("Judo")
       await app.signIn(signInAs())
@@ -1130,7 +1137,7 @@ it("starts no account while new ones are switched off, and says so", async () =>
       expect(await titles()).toEqual(["Dentiste"])
     })
   } finally {
-    turnOnAgain()
+    await turnOnAgain()
   }
 }, 120_000)
 

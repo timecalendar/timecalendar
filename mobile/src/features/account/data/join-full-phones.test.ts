@@ -5,6 +5,7 @@ import {
   getClassMarkKey,
 } from "@timecalendar/client-core/classes"
 import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import type { CalendarOnServer } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
@@ -30,6 +31,7 @@ import {
   joinWith,
   ofKind,
   openSheet,
+  type Phone,
   readAccountOf,
   readPhone,
   readQuestion,
@@ -103,7 +105,7 @@ const subject = (fields: { title?: string; note?: string; color?: string }) =>
 const MATHS: ClassCopy = {
   uid: "maths-1",
   title: "Maths",
-  titleKey: "maths",
+  titleKey: normalizeSubjectKey("Maths"),
   start: "2027-01-11T08:00:00Z",
   end: "2027-01-11T10:00:00Z",
   location: "B12",

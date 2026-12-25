@@ -108,7 +108,9 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     person: string,
     account: string,
   ): { error: ErrorCode } | null {
-    const { answer } = model.readAccount(person)
+    const read = model.readAccount(person)
+    if ("error" in read) return read
+    const { answer } = read
     if (answer.status === "closed") return { error: "ACCOUNT_DELETED" }
     return answer.account?.id === account
       ? null
@@ -198,8 +200,9 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     /** From another device. The sessions of the student end with it. */
     deleteAccount: (student: Student) => {
       const { person } = student.identity
-      const { answer } = model.readAccount(person)
-      if (answer.account) deletedAccounts.add(answer.account.id)
+      const read = model.readAccount(person)
+      if ("answer" in read && read.answer.account)
+        deletedAccounts.add(read.answer.account.id)
       model.deleteAccount(person)
       endSessionsOf(student)
     },

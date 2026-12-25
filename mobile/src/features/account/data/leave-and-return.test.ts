@@ -303,7 +303,10 @@ describe("a second phone", () => {
     })
     goOnline()
     await first.use(async (app) => {
-      const server = createServerCalls(app.session)
+      const server = {
+        ...createServerCalls(app.session),
+        confirmWithApple: () => Promise.resolve({ status: "failed" as const }),
+      }
       const { client } = app.account
       const deletion = createDeletion({ client, server, method: "google" })
       deletion.confirm()

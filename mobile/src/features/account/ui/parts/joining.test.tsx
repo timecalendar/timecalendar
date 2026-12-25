@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import type { JoinStep } from "@timecalendar/client-core/sync"
+import type { JoinStep, SyncState } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
   IDENTITIES,
@@ -30,7 +30,7 @@ const signInButtons = () => screen.queryAllByTestId(/^account-sign-in-/)
 /** The student answered, closed the sheet, and the client then says `end`. */
 async function answerThenClose(
   end: JoinStep,
-  after = end.step === "failed" ? STATES.signedOut : STATES.joining,
+  after: SyncState = end.step === "failed" ? STATES.signedOut : STATES.joining,
 ) {
   const client = createStandInClient({
     joinStep: { step: "ask", sheet: SHEETS.empty },
