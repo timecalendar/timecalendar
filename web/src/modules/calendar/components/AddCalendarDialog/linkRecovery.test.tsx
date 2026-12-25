@@ -356,6 +356,52 @@ describe("a repair that does not go straight", () => {
     expect(sent).toHaveLength(0)
   })
 
+  it("never sends a login code, with or without network", async () => {
+    const sent = answerWith()
+    const { user } = await importLink("moodlemobile://token=invented")
+    await screen.findByRole("dialog", { name: "Ce QR code ouvre votre compte" })
+    expect(screen.queryByText(/invented/)).not.toBeInTheDocument()
+    await pasteNewLink(user, "moodlemobile://token=other")
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toHaveValue(
+        "",
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: "sheet.back" }))
+    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue("")
+    expect(sent).toHaveLength(0)
+  })
+
+  it("saves nothing when the dialog closes before the answer", async () => {
+    let answer = () => {}
+    const { addCalendar } = workspaceActions
+    const save = vi
+      .spyOn(workspaceActions, "addCalendar")
+      .mockImplementation(addCalendar)
+    answerWith()
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, async () => {
+        await new Promise<void>((resolve) => {
+          answer = resolve
+        })
+        return HttpResponse.json({ token: "newtoken123" })
+      }),
+    )
+    const { close, queryClient } = await importLink(LINK)
+    // What is typed now would be lost.
+    expect(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+    ).toHaveAttribute("readonly")
+    expect(screen.getByRole("radio", { name: "Couleur 3" })).toBeDisabled()
+    close()
+    await waitFor(() => {
+      answer()
+      expect(queryClient.isMutating()).toBe(0)
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it("never shows or keeps a login code", async () => {
     answerWith(failure({ reason: "login_code" }))
     const { user, queryClient } = await importLink("cas:v1:invented-code")

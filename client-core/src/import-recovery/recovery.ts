@@ -117,6 +117,33 @@ export function planRecovery(
 /** Never show, keep or send again a code that opens the account of a student. */
 export const isSecret = (reason: ImportFailureReason) => reason === "login_code"
 
+/** The explanation of a code that the app knows by itself, without the server. */
+export const LOGIN_CODE_FAILURE: ImportFailure = {
+  reason: "login_code",
+  software: null,
+  linkPage: null,
+}
+
+/**
+ * The codes that schools show for their own app, one-time passwords and
+ * passkeys. The server has the same marks (`login-code.ts`); the apps know them
+ * too so that such a code never leaves the device.
+ */
+const LOGIN_CODE_MARK =
+  /"jeton"\s*:|(?:moodlemobile|otpauth(?:-migration)?):\/\/|fido:\/\d/iu
+
+/** Undoes the encoding of a link and the quotes of a JSON inside another. */
+const plain = (text: string) =>
+  text
+    .replace(/%25/gu, "%")
+    .replace(/%(0[9ad]|[2-7][\da-f])/giu, (_, code: string) =>
+      String.fromCharCode(parseInt(code, 16)),
+    )
+    .replace(/\\[nrt]|\+/gu, " ")
+    .replace(/\\/gu, "")
+
+export const isLoginCode = (text: string) => LOGIN_CODE_MARK.test(plain(text))
+
 const SHOWN_LENGTH = 44
 
 /**
@@ -129,7 +156,7 @@ export function shortenPasted(pasted: string): string {
     .trim()
     .replace(/\s+/gu, " ")
     .replace(/ ?(?:[?#]|=(?=.)).*$/u, "…")
-    .replace(/\w+:\/\//gu, "")
+    .replace(/\b\w+:\/\//gu, "")
   return shown.length > SHOWN_LENGTH
     ? `${shown.slice(0, SHOWN_LENGTH)}…`
     : shown

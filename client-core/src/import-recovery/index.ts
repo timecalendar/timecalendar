@@ -15,8 +15,10 @@ export {
 export {
   guidesOfSchool,
   type ImportRecovery,
+  isLoginCode,
   isSameLink,
   isSecret,
+  LOGIN_CODE_FAILURE,
   planRecovery,
   type RecoveryWords,
   shortenPasted,

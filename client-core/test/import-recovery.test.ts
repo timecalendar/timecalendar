@@ -8,6 +8,7 @@ import {
   type ImportFailureReason,
   LINK_GUIDES,
   pictureSize,
+  isLoginCode,
   planRecovery,
   readImportFailure,
   shortenPasted,
@@ -104,6 +105,23 @@ describe("the comparison with the right link", () => {
     expect(isAnotherThing("not_a_link")).toBe(true)
     expect(isAnotherThing("cut_link")).toBe(false)
   })
+})
+
+describe("isLoginCode", () => {
+  it.each([
+    '{"avecPageConnexion":true,"jeton":"invented"}',
+    "https://example.fr/?q=%7B%22jeton%22%3A%22invented%22%7D",
+    "moodlemobile://https://moodle.example.fr?qrlogin=invented",
+    "otpauth://totp/Example?secret=invented",
+    "FIDO:/13086400838107303667",
+  ])("knows a code that opens an account: %s", (code) => {
+    expect(isLoginCode(code)).toBe(true)
+  })
+
+  it.each([PASTED, "https://moodle.example.fr/export.ics", "Salle 12"])(
+    "lets another text through: %s",
+    (text) => expect(isLoginCode(text)).toBe(false),
+  )
 })
 
 describe("shortenPasted", () => {

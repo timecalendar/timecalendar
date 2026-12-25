@@ -110,7 +110,10 @@ export function IcalForm({
                 error={fieldState.invalid}
                 helperText={fieldState.error?.message}
                 slotProps={{
-                  htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH },
+                  htmlInput: {
+                    maxLength: CALENDAR_NAME_MAX_LENGTH,
+                    readOnly: pending,
+                  },
                 }}
               />
             )}
@@ -119,7 +122,11 @@ export function IcalForm({
             control={control}
             name="color"
             render={({ field }) => (
-              <ColorSwatchesUI value={field.value} onChange={field.onChange} />
+              <ColorSwatchesUI
+                value={field.value}
+                onChange={field.onChange}
+                disabled={pending}
+              />
             )}
           />
         </>
