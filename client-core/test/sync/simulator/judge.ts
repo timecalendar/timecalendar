@@ -85,6 +85,11 @@ type Write = {
   replaced: Write | null
   /** A clock was changed before it was sent. */
   isUncertain: boolean
+  /**
+   * The creation with the wrong time that the account had when this was typed. It
+   * takes this value along only if the server forgets that it had it.
+   */
+  goesWith: Write | null
   /** Sent with the right time. After a restore it is sent again, with another. */
   isClockChanged: boolean
   /** The account had it. */
@@ -181,6 +186,8 @@ export type Giver = {
   readonly fields: ReadonlySet<string> | "all"
   /** What it sends as edits, because it never had the answer of the server. */
   readonly waiting: ReadonlySet<string>
+  /** Those of the creations among them. */
+  readonly creations: ReadonlySet<string>
 }
 
 const canGive = ({ fields }: Giver, write: Pick<Write, "key" | "what">) =>
@@ -211,6 +218,7 @@ export type Waiting = {
   readonly value: Fields[string] | undefined
   /** No earlier value of the same field waits with it. */
   readonly isAlone: boolean
+  readonly isCreation: boolean
 }
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
@@ -542,13 +550,13 @@ export class Judge {
       isSignedIn = true,
       isFill = false,
       heard = null,
-      waiting = new Set(),
+      creations = new Set(),
     }: {
       isSignedIn?: boolean
       isFill?: boolean
       heard?: Heard | null
-      /** The fields that this device has not finished sending. */
-      waiting?: ReadonlySet<string>
+      /** The fields of the creations that this device has no answer for. */
+      creations?: ReadonlySet<string>
     } = {},
   ): void {
     this.#see(after)
@@ -576,12 +584,20 @@ export class Judge {
         if (!old && value === NOTHING) continue
         const what = `${name}.${field}`
         const replaced = pending.writes.get(what) ?? null
-        // The account took it, and this device did not get the answer.
-        const isUnanswered = waiting.has(`${key}.${field}`)
+        // The creation goes again. Answered already, it never does.
+        const isUnanswered = creations.has(`${key}.${field}`)
         const under =
           replaced ??
-          this.#findTakenAway(what, previous) ??
-          (isUnanswered ? this.#findOwn(device, what, previous) : null)
+          (isUnanswered
+            ? (this.#findTakenAway(what, previous) ??
+              this.#findOwn(device, what, previous))
+            : null)
+        const creation = this.#findWrongTime(under)
+        // The server ignores it then, and this edit goes with its own time.
+        const isKnown =
+          creation?.isSent === true &&
+          !creation.isIdForgotten &&
+          !this.#isForgotten(creation)
         const write: Write = {
           what,
           key,
@@ -594,7 +610,8 @@ export class Judge {
           isFill: isFill || (!old && record.kind === "calendar"),
           broughtAt: null,
           replaced,
-          isUncertain: this.#isUnderWrongTime(under),
+          isUncertain: creation !== null && !isKnown,
+          goesWith: isKnown ? creation : null,
           isClockChanged: false,
           isSent: false,
           isIdForgotten: false,
@@ -790,12 +807,18 @@ export class Judge {
    * also with an edit made since. So does a calendar added again, which was shown
    * before and still is. The edits between the two were not sent either.
    */
-  #isUnderWrongTime(under: Write | null): boolean {
+  #findWrongTime(under: Write | null): Write | null {
     for (let one = under; one; one = one.isSent ? null : one.replaced) {
       const isCreation = one.previous === null || one.previous === one.value
-      if (isCreation && one.isUncertain) return true
+      if (isCreation && one.isUncertain) return one
     }
-    return false
+    return null
+  }
+
+  /** These creations go once more, and the server no longer knows them. */
+  #goAgain(isGoing: (write: Write) => boolean): void {
+    for (const write of [...this.#writes.values()].flat())
+      if (write.goesWith && isGoing(write)) write.isUncertain = true
   }
 
   /** The creation that a device still shows and sends again after a restore. */
@@ -861,6 +884,14 @@ export class Judge {
         )
       )
         write.isIdForgotten = true
+    this.#goAgain((write) =>
+      waiting.some(
+        ({ field, value, isCreation }) =>
+          isCreation &&
+          field === `${write.key}.${fieldOf(write)}` &&
+          encode(value) === write.value,
+      ),
+    )
   }
 
   /** What was typed in a merged calendar went to the one that stayed. */
@@ -1263,6 +1294,7 @@ export class Judge {
           broughtAt: null,
           replaced: null,
           isUncertain: false,
+          goesWith: null,
           isClockChanged: false,
           isSent: false,
           isIdForgotten: false,
@@ -1823,6 +1855,16 @@ export class Judge {
     for (const write of [...this.#writes.values()].flat())
       if (write.isClockChanged && this.#isForgotten(write))
         write.isUncertain = true
+    this.#goAgain(
+      (write) =>
+        write.goesWith !== null &&
+        this.#isForgotten(write.goesWith) &&
+        [...ahead, ...out].some(
+          (one) =>
+            one.creations.has(`${write.key}.${fieldOf(write)}`) &&
+            this.#holds(one.dump, write),
+        ),
+    )
     const held = new Set(
       [dump, ...devices, ...[...ahead, ...out].map((one) => one.dump)].flatMap(
         (one) => [...this.#itemsOf(one)],
@@ -1872,9 +1914,12 @@ export class Judge {
     const names = this.#namesOf(live)
     const deleted = this.#deletions.filter((one) => one.account === account)
     for (const { id, dump, refusedItems } of devices) {
-      // Also what the account had taken before a restore: it is still there.
+      // Also what the account had taken before a restore: it is still there. Once
+      // another device gave it back, nothing explains that the account lost it.
+      const isBack = ({ enteredAt }: Write) =>
+        enteredAt.some((at) => at > (side.restores.at(-1)?.at ?? 0))
       const isStillThere = (write: Write) =>
-        write.account === account && this.#holds(dump, write)
+        write.account === account && this.#holds(dump, write) && !isBack(write)
       const waiting = [
         ...this.#pendingOf(id).writes.values(),
         ...[...this.#writes.values()].flat().filter(isStillThere),
@@ -2419,17 +2464,28 @@ export class Judge {
     const { restores, copies } = this.#side(account)
     if (source.value === lost.value) return false
     const holds = ({ dump }: { dump: Dump }) => this.#holds(dump, lost)
-    // Yes and no come again: a device that has not heard of the restore before
-    // this value was typed holds an earlier one.
-    const canKnow = (id: number, first: Restored | undefined) => {
-      const next = restores[first ? restores.indexOf(first) + 1 : 0]
-      // Only a copy of the phone may hold it before the account does.
-      const isCopy = this.#originsOf(id).has(lost.device)
-      const knownAt = isCopy ? lost.at : (lost.acceptedAt[0] ?? lost.at)
-      return id === lost.device || !next || knownAt < next.at
-    }
     return restores.some((second, index) => {
       const spans = getSpans(restores, second.backUp.at)
+      // Yes and no come again: a device that has not heard of the restore before
+      // this value was typed since that backup holds the one of before.
+      const typed = (this.#writes.get(what) ?? []).filter(
+        (one) =>
+          one.account === account &&
+          one.value === lost.value &&
+          one.acceptedAt.some((at) => !isIn(spans, at)),
+      )
+      const canKnow = (id: number, first: Restored | undefined) => {
+        const next = restores[first ? restores.indexOf(first) + 1 : 0]
+        return (
+          !next ||
+          [lost, ...typed].some((one) => {
+            // Only a copy of the phone may hold it before the account does.
+            const isCopy = this.#originsOf(id).has(one.device)
+            const knownAt = isCopy ? one.at : (one.acceptedAt[0] ?? one.at)
+            return id === one.device || knownAt < next.at
+          })
+        )
+      }
       /** The device compared with an older backup, and this one goes on from there. */
       const isNewer = ({ at, backUp }: Restored) =>
         !spans.some(({ from }) => from === at) &&

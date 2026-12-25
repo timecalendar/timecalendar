@@ -21,6 +21,10 @@ import {
   sync,
   type,
   wait,
+  addAgain,
+  loseCalendar,
+  MARK,
+  edit,
 } from "./cases"
 import type { Action } from "./script"
 
@@ -33,6 +37,9 @@ const spot = (bug: string, ...defined: Parameters<typeof define>) => ({
   one: define(...defined),
 })
 
+const DAY = 1440
+/** Of a calendar. */
+const visible = 1
 const three = { devices: 3 }
 const signedOut = { signedIn: false }
 const signOut = (
@@ -863,6 +870,112 @@ const GIVEN_BACK: readonly BlindSpot[] = [
   ),
 ]
 
+/** Hidden by an excuse for something else, found by the second reading of #871. */
+const TOO_WIDE: readonly BlindSpot[] = [
+  spot(
+    // The server still knows the creation, so the edit goes with its own time.
+    "firstWins",
+    "blind spot: the answer to a creation is lost, the clock changes, and an edit wins",
+    script([EVENT], 0, [
+      add(1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      sync(0),
+      type(1, "earlier"),
+      type(0, "later"),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "firstWins",
+    "blind spot: the answer to a new link is lost, the clock changes, and an edit wins",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      clock(0, -720),
+      step(0, "loseAnswer"),
+      sync(1),
+      edit(0, visible),
+      edit(1, visible),
+      edit(1, visible),
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    // The device had its answer, so the restore does not send the link again.
+    "oneEditOnly",
+    "blind spot: a new link with a wrong time was sent before a restore, and an edit wins",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      clock(0, -720),
+      sync(0),
+      sync(1),
+      restoreServer,
+      edit(0, visible),
+      sync(0),
+      sync(1),
+      edit(1, visible),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "oneEditOnly",
+    "blind spot: a creation with a wrong time was sent before a restore, and an edit wins",
+    script([EVENT], 0, [
+      backUpServer,
+      add(1),
+      clock(1, -DAY),
+      sync(1),
+      restoreServer,
+      type(1, "v2"),
+      sync(1),
+      sync(0),
+      type(0, "v3"),
+      sync(0),
+    ]),
+  ),
+  spot(
+    // Device 0 typed its own "yes" after the first backup, and gives it back.
+    "noRepair",
+    "blind spot: two devices type the same yes, and the one that has not heard keeps silent",
+    script([MARK], 1, [
+      type(1, "no", 0),
+      sync(1),
+      sync(0),
+      backUpServer,
+      type(0, "yes", 0),
+      sync(0),
+      type(1, "yes", 0),
+      { ...restoreServer, back: 1 },
+      sync(1),
+      { ...restoreServer, back: 0 },
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "descriptionEmptied",
+    "blind spot: a description that another device gave back is emptied, and one device is refused",
+    script([EVENT], 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "my note", note),
+      sync(0),
+      sync(1),
+      { a: "tooLong", d: 0, n: 0 },
+      restoreServer,
+      sync(0),
+      sync(1),
+      type(1, "new title"),
+      sync(1),
+    ]),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -875,5 +988,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...LINES,
   ...CALENDARS,
   ...GIVEN_BACK,
+  ...TOO_WIDE,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

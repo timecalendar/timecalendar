@@ -133,6 +133,7 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
       .filter(({ accepted }) => accepted === null)
       .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
   )
+const isCreation = ({ action }: QueueRow) => action === "create"
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
 /** The screen after an edit, which only writes and removes items. */
@@ -711,7 +712,7 @@ export class World {
             isSignedIn: memory?.status === "on",
             isFill,
             heard: toHeard(memory),
-            waiting: toWaiting(queue),
+            creations: toWaiting(queue.filter(isCreation)),
           },
         )
         await this.#checkOffering(device, offers)
@@ -1529,6 +1530,7 @@ export class World {
           row.fields.map((field) => ({
             field: `${keyOf(row)}.${field}`,
             value: dump.get(keyOf(row))?.fields[field],
+            isCreation: isCreation(row),
             isAlone:
               row.replaces.length === 0 &&
               rows.every(
@@ -1629,6 +1631,7 @@ export class World {
         row.fields.map((field) => `${keyOf(row)}.${field}`),
       ),
     )
+    const creations = toWaiting(queue.filter(isCreation))
     const course = this.server.getCourse(String(account))
     // It starts the account again with all that it holds, or joins it: then the
     // account keeps the values it has (D02, 5).
@@ -1639,7 +1642,8 @@ export class World {
           .filter((name) => !(name in (inAccount.get(key)?.fields ?? {})))
           .map((name) => `${key}.${name}`),
       )
-      return { dump, fields: course ? new Set(lacked) : "all", waiting }
+      const fields = course ? new Set(lacked) : ("all" as const)
+      return { dump, fields, waiting, creations }
     }
     // Downloaded whole and not compared yet: the device shows it at its next
     // start, before it asks the server anything.
@@ -1663,6 +1667,7 @@ export class World {
       dump: shown,
       fields: isFurther ? "all" : new Set([...waiting, ...sentBack]),
       waiting,
+      creations,
     }
   }
 

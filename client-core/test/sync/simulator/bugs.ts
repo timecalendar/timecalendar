@@ -1652,6 +1652,24 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "descriptionEmptied",
+    what: "an edit of the title empties the description of an event",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "fields: { ...record.fields, ...Object.fromEntries(written) },",
+        `fields: {
+        ...record.fields,
+        ...Object.fromEntries(written),
+        ...("title" in fields && "description" in record.fields && {
+          description: { value: null, version, typed: this.#now },
+        }),
+      },`,
+      ],
+    ],
+  },
+  {
     name: "closedLineDropped",
     what: "a text brought back takes the closed lines away",
     research: [],

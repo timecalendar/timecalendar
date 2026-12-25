@@ -144,9 +144,9 @@ export const backUpServer: Action = { a: "backUpServer" }
 export const restoreServer = { a: "restoreServer" } satisfies Action
 const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
-const loseCalendar: Action = { a: "loseCalendar", n: 0 }
+export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
-const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
+export const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
 const slow = (
   d: number,
   e: number,
@@ -2705,6 +2705,23 @@ const FROM_RANDOM: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["clock"] },
+  ),
+  define(
+    // Until then the server knows the creation, and the edit has its own time. Once
+    // the id is forgotten, the creation takes that edit along (D02, 2).
+    "random: a creation whose answer was lost goes again after 180 days, and the clock was changed",
+    script([EVENT], 0, [
+      add(1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      sync(0),
+      type(1, "earlier"),
+      type(0, "later"),
+      forget,
+      sync(1),
+      sync(0),
+    ]),
+    { accepts: ["clock"], check: ends("personalEvent", "earlier") },
   ),
   define(
     // Seed 10020857. Device 0 has the "yes" of the first backup, not the one that
