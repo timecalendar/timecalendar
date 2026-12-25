@@ -391,6 +391,7 @@ describe("CalendarSyncService", () => {
         fetcherCalendarEventFactory.build({
           uid: "new-event",
           title: "Physics",
+          source: { title: "PHYS101 TD", location: "Paris" },
         }),
       ]
 
@@ -405,6 +406,7 @@ describe("CalendarSyncService", () => {
       expect(content.events[0].uid).toBe("new-event")
       expect(content.events[0].startsAt).toEqual(events[0].start)
       expect(content.events[0].endsAt).toEqual(events[0].end)
+      expect(content.events[0].source).toEqual(events[0].source)
 
       const subject = await dataSource
         .getRepository(CalendarSubject)

@@ -11,6 +11,7 @@ import {
 import {
   type AppLocale,
   capitalized,
+  displayEventTitle,
   type EventDetails,
   type EventDetailsTag,
   formatEventDateRange,
@@ -73,6 +74,21 @@ export function useEventAccentColor(event: EventDetails): string {
     scheme,
     increasedContrast,
   }).accent
+}
+
+/** The name of the class, crossed out when the class is cancelled. */
+export function EventName({ event }: { event: EventDetails }) {
+  const { t } = useTranslation()
+  return (
+    <ThemedText
+      type="detailTitle"
+      selectable
+      tone={event.canceled ? "secondary" : "primary"}
+      style={event.canceled && styles.canceledName}
+    >
+      {displayEventTitle(event.title, t("calendar.event.noTitle"))}
+    </ThemedText>
+  )
 }
 
 /** The day, then the time, as strong as it or stronger, then its quieter length. */
@@ -169,18 +185,29 @@ function formatDuration(milliseconds: number, t: TFunction): string {
   return t("eventDetails.duration.hoursMinutes", { hours, minutes })
 }
 
-/** The exam badge and the tags of the calendar, on as many lines as they need. */
+/** The badges and the tags of the calendar, on as many lines as they need. */
 export function EventLabels({
+  isCanceled,
   isExam,
   tags,
 }: {
+  isCanceled: boolean
   isExam: boolean
   tags: EventDetailsTag[]
 }) {
   const { t } = useTranslation()
-  if (!isExam && tags.length === 0) return null
+  if (!isCanceled && !isExam && tags.length === 0) return null
   return (
     <View style={styles.tagRow}>
+      {isCanceled ? (
+        <Badge
+          testID="event-details-canceled-badge"
+          label={t("home.agenda.canceled")}
+          tone="neutral"
+          size="small"
+          accessibilityLabel={t("home.agenda.canceled")}
+        />
+      ) : null}
       {isExam ? (
         <Badge
           testID="event-details-exam-badge"
@@ -333,6 +360,7 @@ export function UpdatedLine({
 }
 
 const styles = StyleSheet.create({
+  canceledName: { textDecorationLine: "line-through" },
   when: { gap: Spacing.half },
   tagRow: {
     flexDirection: "row",

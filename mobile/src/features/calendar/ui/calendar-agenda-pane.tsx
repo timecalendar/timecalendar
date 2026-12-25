@@ -76,12 +76,15 @@ export function CalendarAgendaPane({
   const first = focus - extent.past
   const end = focus + extent.future
   const window = { fromDay: epochDayKey(first), toDay: epochDayKey(end) }
-  const { events, ready } = useCalendarEventsSnapshot({
-    from: epochDayStart(first, displayZone),
-    to: epochDayStart(end, displayZone),
-    civilFromDay: window.fromDay,
-    civilToDay: window.toDay,
-  })
+  const { events, ready } = useCalendarEventsSnapshot(
+    {
+      from: epochDayStart(first, displayZone),
+      to: epochDayStart(end, displayZone),
+      civilFromDay: window.fromDay,
+      civilToDay: window.toDay,
+    },
+    { withCanceled: true },
+  )
   const live: AgendaRead = { events, window }
   const shown = shownAgendaRead(live, ready, extent.held)
   // Grows the window, holding the days on screen until its read settles (a

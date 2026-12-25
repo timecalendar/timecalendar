@@ -38,6 +38,8 @@ import {
 //   - Any of the above preceded by "préparation / correction / révision"
 //     (with linking words: "Préparation aux examens", "Correction du DS 2",
 //     "Révisions partiel") is the class about the exam, not the exam.
+//   - In "Examen clinique" or "Examen neurologique", the one who is examined is
+//     a patient. The exam of such a course is only known by the server type.
 
 export const EXAM_EVENT_TYPE = "exam"
 
@@ -210,6 +212,30 @@ function isAboutTheExam(list: readonly string[], index: number): boolean {
   return at >= 0 && PREPARATION.test(list[at] ?? "")
 }
 
+const PATIENT =
+  /^(patient|patiente|malade|nourrisson|enfant|sein|femme enceinte|nouveau ne)s?( |$)/
+
+/** "Examen clinique du patient": a gesture of medicine. */
+function isExamOfAPatient(list: readonly string[], index: number): boolean {
+  if (!/^examens?$/.test(list[index] ?? "")) return false
+  const next = list[index + 1] ?? ""
+  if (/^(clinique|neurologique)s?$/.test(next)) {
+    // "Examens cliniques objectifs structurés", "Examen clinique de l'agir".
+    const about = list.slice(index + 2).find((word) => !LINKING_WORDS.has(word))
+    return !/^(objectifs?|agir)$/.test(about ?? "")
+  }
+  const isPhysical = /^physiques?$/.test(next)
+  if (
+    isPhysical &&
+    list.slice(0, index).some((word) => word === "interrogatoire")
+  )
+    return true
+  let at = index + (isPhysical ? 2 : 1)
+  const start = at
+  while (LINKING_WORDS.has(list[at] ?? "")) at += 1
+  return at > start && PATIENT.test(list.slice(at, at + 2).join(" "))
+}
+
 /** Returns the matched exam keyword token when free text reads as an exam. */
 export function findExamKeyword(
   text: string | null | undefined,
@@ -217,7 +243,10 @@ export function findExamKeyword(
   if (text === null || text === undefined || text.length === 0) return undefined
   const list = words(text)
   const index = list.findIndex(
-    (_, at) => isAssessmentAt(list, at) && !isAboutTheExam(list, at),
+    (_, at) =>
+      isAssessmentAt(list, at) &&
+      !isAboutTheExam(list, at) &&
+      !isExamOfAPatient(list, at),
   )
   return index === -1 ? undefined : list[index]
 }

@@ -419,6 +419,8 @@ work as follows.
 - A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
   it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
   on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
+- A line that was brought back may stay until the account answers, marked `restored`. Such a line is `closed` too, and is in no
+  list and no count: its item is what waits, and counts once. Nothing writes the mark yet.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
@@ -542,7 +544,7 @@ Google and Apple. Agents need no real credential.
 | Keycloak down | No new sign-in. Signed-in devices work, and sync stops at the next token renewal | By itself. Nobody is signed out |
 | Redis lost | Web students sign in again | No data lost |
 | Database restored | Every device downloads and compares, field by field | [D11](decisions/D11-restore-pause-versions.md) |
-| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. No job ever deletes an account because its Keycloak user is missing |
+| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. Such an account ends after 24 months without use, like any other. No job deletes it sooner because its Keycloak user is missing |
 | Account deletion interrupted | Content is already gone. Keycloak user remains | The job repeats, and an alert fires after an hour |
 | One bad record | Refused alone | Support sees the count and the reason, never the text |
 

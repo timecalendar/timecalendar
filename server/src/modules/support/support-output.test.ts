@@ -86,6 +86,7 @@ describe("what support reads", () => {
     "new-epoch": () => [[[]], [["--confirm", MARK]]],
     safeguards: () => [[[]]],
     "unused-logins": () => [[[]]],
+    "forget-warnings": () => [[[]], [["--confirm", MARK]]],
     delete: () => [[one()], [confirmed()]],
     "finish-deletions": () => [
       [[]],
@@ -125,6 +126,7 @@ describe("what support reads", () => {
       "new-epoch": [0, 1],
       safeguards: [0],
       "unused-logins": [0],
+      "forget-warnings": [0, 1],
       delete: [0, 0],
       "finish-deletions": [0, 1, 0],
       "finish-deletion": [0, 0],

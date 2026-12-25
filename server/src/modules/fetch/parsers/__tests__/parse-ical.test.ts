@@ -13,6 +13,42 @@ describe("IcalFetcher", () => {
       expect(events.length).toBe(0)
     })
 
+    it("reads the times without a zone in the default one, and no others", () => {
+      const file = [
+        "BEGIN:VCALENDAR",
+        ...[
+          ["winter", "DTSTART:20270115T083000"],
+          ["summer", "DTSTART:20270615T083000"],
+          ["utc", "DTSTART:20270115T083000Z"],
+          ["zone", "DTSTART;TZID=America/New_York:20270115T083000"],
+          ["day", "DTSTART;VALUE=DATE:20270115"],
+        ].flatMap(([uid, start]) => [
+          "BEGIN:VEVENT",
+          `UID:${uid}`,
+          start,
+          "END:VEVENT",
+        ]),
+        "END:VCALENDAR",
+      ].join("\r\n")
+      const startsOf = (timeZone?: string) =>
+        parseIcal(file, timeZone).map(({ start }) => start.toISOString())
+
+      expect(startsOf()).toEqual([
+        "2027-01-15T08:30:00.000Z",
+        "2027-06-15T08:30:00.000Z",
+        "2027-01-15T08:30:00.000Z",
+        "2027-01-15T13:30:00.000Z",
+        "2027-01-15T00:00:00.000Z",
+      ])
+      expect(startsOf("Europe/Paris")).toEqual([
+        "2027-01-15T07:30:00.000Z",
+        "2027-06-15T06:30:00.000Z",
+        "2027-01-15T08:30:00.000Z",
+        "2027-01-15T13:30:00.000Z",
+        "2027-01-15T00:00:00.000Z",
+      ])
+    })
+
     it("throws TypeError for non-string inputs", () => {
       expect(() => parseIcal({} as unknown as string)).toThrow(TypeError)
     })

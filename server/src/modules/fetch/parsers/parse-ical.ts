@@ -172,7 +172,11 @@ const extractTzidParam = (params: string): string | null => {
   }
 }
 
-const parseIcalDate = (value: string, params: string): ParsedDate | null => {
+const parseIcalDate = (
+  value: string,
+  params: string,
+  defaultTimeZone?: string,
+): ParsedDate | null => {
   const v =
     value.charCodeAt(0) <= 32 || value.charCodeAt(value.length - 1) <= 32
       ? value.trim()
@@ -212,26 +216,12 @@ const parseIcalDate = (value: string, params: string): ParsedDate | null => {
     }
   }
 
-  if (params.length > 0) {
-    const tzid = extractTzidParam(params)
-    if (tzid) {
-      return {
-        date: localWallTimeToUtcDate(
-          tzid,
-          year,
-          month,
-          day,
-          hour,
-          minute,
-          second,
-        ),
-        allDay: false,
-      }
-    }
-  }
-
+  const tzid =
+    (params.length > 0 ? extractTzidParam(params) : null) || defaultTimeZone
   return {
-    date: new Date(Date.UTC(year, month - 1, day, hour, minute, second)),
+    date: tzid
+      ? localWallTimeToUtcDate(tzid, year, month, day, hour, minute, second)
+      : new Date(Date.UTC(year, month - 1, day, hour, minute, second)),
     allDay: false,
   }
 }
@@ -275,8 +265,14 @@ type StoredEntry = {
  * properties (`EXDATE`, `DTSTAMP`, `CREATED`, `VALARM`, `VTIMEZONE`)
  * in O(1) with zero allocations, and resolves IANA / Windows / offset TZIDs
  * via cached yearly DST tables with exact parity to `node-ical`.
+ *
+ * @param defaultTimeZone The zone of the times written without one, for the
+ * schools that forget it. They are read as UTC when it is not given.
  */
-export const parseIcal = (strIcal: string): FetcherCalendarEvent[] => {
+export const parseIcal = (
+  strIcal: string,
+  defaultTimeZone?: string,
+): FetcherCalendarEvent[] => {
   if (!strIcal) return []
   if (typeof strIcal !== "string") {
     throw new TypeError("Invalid iCalendar input")
@@ -617,7 +613,7 @@ export const parseIcal = (strIcal: string): FetcherCalendarEvent[] => {
         hasLocation = true
         break
       case PROP_DTSTART: {
-        const parsed = parseIcalDate(value, params)
+        const parsed = parseIcalDate(value, params, defaultTimeZone)
         if (parsed) {
           start = parsed.date
           allDay = parsed.allDay
@@ -625,7 +621,7 @@ export const parseIcal = (strIcal: string): FetcherCalendarEvent[] => {
         break
       }
       case PROP_DTEND: {
-        const parsed = parseIcalDate(value, params)
+        const parsed = parseIcalDate(value, params, defaultTimeZone)
         if (parsed) {
           end = parsed.date
         }
