@@ -224,6 +224,9 @@ code on newer data. An older website would leave the browsers already updated re
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end.
   - Both cut it from the same date: both new series show, and the student deletes one.
   - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
+  - Both start a part on the same day, then each changes the same date in its own part, while one has not seen the other part: one event stays, with all the tasks and the copied title, hour and
+    place of the change that reached the account first. Of a field typed on both, such as the note, only the last one stays, and the other is not offered back. One part shows its ordinary date,
+    and the other can miss that date.
   - One chooses "Jamais" on the first date, and the other changes that date for the first time or adds a task to it: the date shows twice, as the event that was kept and as the changed one,
     each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
@@ -255,3 +258,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `90c06b1fab34` (without this section)
 - Design, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6bd2a551dae0` (without this section)
+- Design, amendment (the same date changed in two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `df7f70cbbffc` (without this section)

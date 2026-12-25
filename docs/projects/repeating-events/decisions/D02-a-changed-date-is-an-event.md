@@ -40,7 +40,7 @@ or a restore could take the other from a device, and a changed date would become
 student sees no difference: "Modifié pour cette date" shows only when a value differs from the series.
 
 **Tasks that name the series itself** exist when a simple event with tasks starts to repeat, or when an old app adds one. They show
-on the first date of the series that still shows. Changing that date alone moves them to the new event, and removing it removes them.
+on the first date of the series that still shows. It is the first one on screen, so a later date that was moved before the others holds them. When that date leaves the series, they go with it. Changing that date alone moves them to the new event, and removing it removes them.
 
 **Removing a date removes its tasks,** and the question says so, as for a simple event.
 
@@ -76,3 +76,5 @@ on the first date of the series that still shows. Changing that date alone moves
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5632b93a9e06` (without this section)
 - D02, amendment (when a name changes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `67c79c48139f` (without this section)
+- D02, amendment (which date holds the tasks of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  confirmed, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `81b8ab5279d0` (without this section)

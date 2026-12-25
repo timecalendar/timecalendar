@@ -112,3 +112,7 @@ every date, on the phone and on the website. Today they type it again every week
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `68b462f51f40`
 - Design, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `6bd2a551dae0`
+- Design, amendment (the same date changed in two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `df7f70cbbffc`
+- D02, amendment (which date holds the tasks of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  confirmed, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `81b8ab5279d0`
