@@ -46,7 +46,7 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
 - **The following ones, delete:** the series ends the day before. The changed dates it had from then on are deleted, with their tasks,
   and their marks are set back to visible.
 - **All, change:** only the fields that the student changed are written on the series. Past dates change too.
-- **All, delete:** the series before it in the family, if there is one, ends the day before it. Then the series and its changed dates are deleted, with their tasks.
+- **All, delete:** the series before it in the family, if there is one, ends the day before it, unless it has no date to show. Then the series and its changed dates are deleted, with their tasks.
 - **"Jamais":** the open date stays once, with its tasks. The series ends the day before it, and the open date becomes an event of its own if it is not one yet. On the first date that
   shows, the series itself loses its rule and takes the day and the hours of that date. The part before it, if there is one, ends as for "all, delete", and the days hidden by its
   marks are set back to visible. If that date already was an event of its own, that event stays, takes the tasks of the series, and the series is deleted. The following dates that were
@@ -63,6 +63,9 @@ The first series of a family has no `partOf` to clear. When "Jamais" stopped it 
 next part would end the new repetition.
 
 **When two devices cut the same series** on 15 and on 22 October, the first part shows until the 14th, the second until the 21st, and the third goes on.
+
+**A part can have no date left to show,** when the next part starts before its first day. It stays stored as it is, and an answer about another part never changes or deletes it. When the part that
+covers it goes, by a deletion or by "Jamais", its own dates show with what was typed on them. The student deletes them if they are not wanted. The series before it still ends where it starts.
 
 **When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
 is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
@@ -129,3 +132,5 @@ asks before it deletes, as today.
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e89da1e33ea2` (without this section)
 - D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-t03-twins and repeat-gate-t03-first-leaves, round 4), 2026-12-25, verdict
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `68b462f51f40` (without this section)
+- D03, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
+  another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e03ffd72a8b5` (without this section)

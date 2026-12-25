@@ -223,6 +223,8 @@ code on newer data. An older website would leave the browsers already updated re
 - **Two devices that change one series before they sync** can leave a date to correct by hand:
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end.
   - Both cut it from the same date: both new series show, and the student deletes one.
+  - Both cut it, and one part covers all the days of the other: the covered part, its notes and its tasks show nowhere until the part that covers it goes. Its dates then appear, which can look
+    like a deletion that did not work.
   - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
   - Both start a part on the same day, then each changes the same date in its own part, while one has not seen the other part: one event stays, with all the tasks and the copied title, hour and
     place of the change that reached the account first. Of a field typed on both, such as the note, only the last one stays, and the other is not offered back. One part shows its ordinary date,
@@ -260,3 +262,5 @@ code on newer data. An older website would leave the browsers already updated re
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6bd2a551dae0` (without this section)
 - Design, amendment (the same date changed in two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
   option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `df7f70cbbffc` (without this section)
+- Design, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
+  another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `0252852c801b` (without this section)
