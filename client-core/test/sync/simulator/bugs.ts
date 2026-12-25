@@ -433,6 +433,12 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "offeredTaskAlone",
+    what: "the event of an offered task meets one of the account, and [Do not add] leaves the task to the old one",
+    research: [],
+    patches: [["src/sync/comparison/compare.ts", ", ...renamedOffers]", "]"]],
+  },
+  {
     name: "closedTaskJoins",
     what: "the text of an event comes back, and its line takes a closed one of a task that nobody asked for",
     research: [],

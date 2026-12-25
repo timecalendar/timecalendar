@@ -70,6 +70,20 @@ const waitsHidden =
     )
   }
 
+/** The task is in the account, and names an event that is there too. */
+const hasTaskOfItsEvent = ({ accounts: [account = []] }: End): void => {
+  const events = account.map(({ record }) => ({ personalEvent: record }))
+  const tasks = account.filter(({ kind }) => kind === "task")
+  demand(
+    tasks.length === 1 &&
+      events.some(
+        (one) => JSON.stringify(one) === JSON.stringify(tasks[0]?.fields.owner),
+      ),
+    "one task, of an event of the account",
+    account,
+  )
+}
+
 const twoTasks = (page: number, ...last: readonly Action[]) =>
   script(
     [EVENT, TASK],
@@ -590,6 +604,48 @@ const noRule: readonly Action[] = [
 ]
 const otherSeriesColor = [edit(1, 2)]
 
+/**
+ * Device 0 offers a task that was deleted, and its event meets the one of the account.
+ * Whatever the student answers, the task goes back to that one.
+ */
+const OFFERED_TASKS: readonly Case[] = (["add", "doNotAdd"] as const).map(
+  (choice) =>
+    define(
+      `restored line: the event of an offered task meets another one, then ${choice}`,
+      script(
+        [EVENT, TASK],
+        0,
+        [
+          add(0),
+          signIn(0),
+          sync(0),
+          signIn(1),
+          add(0, 1),
+          sync(0),
+          sync(1),
+          typeTask(0, "typed"),
+          sync(0),
+          remove(1, 1),
+          sync(1),
+          sync(0),
+          restoreServer,
+          remove(1),
+          { a: "undo", d: 1 },
+          signIn(1),
+          sync(1),
+          // Without it nothing is asked, and nothing can be refused.
+          add(0),
+          signIn(0, 0, choice),
+          sync(0),
+          bringBack(0),
+          sync(0),
+        ],
+        { signedIn: false },
+      ),
+      { check: hasTaskOfItsEvent },
+    ),
+)
+
 /** Nothing is asked of the end: the rules alone must see what goes wrong. */
 const JUDGED: readonly Case[] = [
   define(
@@ -608,22 +664,22 @@ const JUDGED: readonly Case[] = [
     "restored line: an emptied note, and an older copy is set aside",
     joinsChanged(emptyNote, { hasOlderCopy: true }),
   ),
-  // The one that comes back says which family it began, and the other one is a family of
-  // its own: both stay, whatever differs.
+  // The one that comes back begins its family again, so it is the same event as the other
+  // one, unless their dates differ.
   ...[
-    { name: "with another rule", changes: otherRule },
-    { name: "that repeats no more", changes: noRule },
-    { name: "in another color", changes: otherSeriesColor },
-  ].flatMap(({ name, changes }) => [
+    { name: "with another rule", changes: otherRule, events: [{}, {}] },
+    { name: "that repeats no more", changes: noRule, events: [{}, {}] },
+    { name: "in another color", changes: otherSeriesColor, events: [{}] },
+  ].flatMap(({ name, changes, events }) => [
     define(
       `restored line: a series comes back beside one ${name}`,
       joinsChanged(changes, { kind: SERIES }),
-      { check: holds("personalEvent", {}, {}) },
+      { check: holds("personalEvent", ...events) },
     ),
     define(
       `restored line: a series comes back beside one ${name}, and an older copy`,
       joinsChanged(changes, { kind: SERIES, hasOlderCopy: true }),
-      { check: holds("personalEvent", {}, {}) },
+      { check: holds("personalEvent", ...events) },
     ),
   ]),
   define(
@@ -833,5 +889,6 @@ export const RESTORED_LINE_CASES: readonly Case[] = [
   ...LEAVING,
   ...PAGES,
   ...DELETED_FIRST,
+  ...OFFERED_TASKS,
   ...JUDGED,
 ]
