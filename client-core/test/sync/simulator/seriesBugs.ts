@@ -261,6 +261,19 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "followTypedAfterCopy",
+    what: "a changed date that follows its series while its copy waits says that a student typed the new value there",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
+        `...(isRepair && asRepair(field, { position, own, before, leftOut })),
+        ...(isRepair && getOwnCreation(own) && { at: now }),`,
+      ],
+    ],
+  },
+  {
     name: "followHides",
     what: "a changed date that follows its series says that it saw a value which was hidden there",
     research: [],
