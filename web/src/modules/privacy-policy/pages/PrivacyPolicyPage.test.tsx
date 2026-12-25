@@ -29,7 +29,7 @@ describe("PrivacyPolicyPage", () => {
       screen.getByRole("link", { name: "Read in English" }),
     ).toHaveAttribute("href", "/privacy-policy/en")
     expect(
-      screen.getByText("Dernière mise à jour : 24 décembre 2026"),
+      screen.getByText("Dernière mise à jour : 25 décembre 2026"),
     ).toBeInTheDocument()
     expect(
       screen.getByText(/^Aucun compte : l’application ne vous demande/),
