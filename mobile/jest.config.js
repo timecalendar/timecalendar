@@ -33,17 +33,16 @@ module.exports = {
     ),
     ...presetIgnorePatterns,
   ],
-  // The React Compiler is off under Jest. It is on for these files, as in the app:
-  // their tests check what the compiler keeps from one draw to the next.
+  // The React Compiler is off under Jest. It is on for this file, as in the app: its
+  // test checks what the compiler keeps from one draw to the next.
   transform: {
-    "/src/features/calendar/(data/events\\.ts|renderer/owned-calendar-(shell|focus)\\.tsx?)$":
-      [
-        babelJest,
-        {
-          ...babelOptions,
-          caller: { ...babelOptions.caller, supportsReactCompiler: true },
-        },
-      ],
+    "/src/features/calendar/data/events\\.ts$": [
+      babelJest,
+      {
+        ...babelOptions,
+        caller: { ...babelOptions.caller, supportsReactCompiler: true },
+      },
+    ],
   },
   // Reanimated 4.7+ and Worklets 0.13+ require their Jest resolver so Jest
   // loads the JS/web-safe initializers instead of native-only entrypoints.

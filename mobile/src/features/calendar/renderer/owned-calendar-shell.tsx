@@ -112,6 +112,13 @@ type OwnedCalendarShellProps = {
 
 const ignore = () => undefined
 
+/** The same object, unless the accessibility probe of a development build listens. */
+const withProbe = (
+  handlers: PageEventHandlers,
+  onProbeDiagnostic: PageEventHandlers["onProbeDiagnostic"],
+): PageEventHandlers =>
+  onProbeDiagnostic ? { ...handlers, onProbeDiagnostic } : handlers
+
 // Props and the pager are destructured, never spread: the compiler treats a
 // rest object as mutable, which would rebuild every page's handlers each render.
 export function OwnedCalendarShell({
@@ -263,12 +270,13 @@ export function OwnedCalendarShell({
   }
   // Every page shares one stable handlers object that reaches the latest
   // closures through a ref: a pan start or a settle must not re-render the
-  // five mounted pages and every tile in them. The React Compiler keeps the object, and
-  // the test of this file, which Jest compiles as in the app, counts it.
+  // five mounted pages and every tile in them. The state holds it, not the React
+  // Compiler, so it is the same object on code that is not compiled too.
   const latestHandlers = useRef({
     onEventPress,
     isEventActivationBlocked,
     rememberTarget,
+    registerTarget,
     isMoving,
   })
   useLayoutEffect(() => {
@@ -276,21 +284,23 @@ export function OwnedCalendarShell({
       onEventPress,
       isEventActivationBlocked,
       rememberTarget,
+      registerTarget,
       isMoving,
     }
   })
-  const handlers: PageEventHandlers = {
+  const [stableHandlers] = useState<PageEventHandlers>(() => ({
     onEventPress: (date) => latestHandlers.current.onEventPress(date),
     onEventFocused: (key, dateKey, targetPageKey) => {
       const latest = latestHandlers.current
       if (!latest.isMoving()) latest.rememberTarget(key, dateKey, targetPageKey)
     },
     onChooseConflict: setChooser,
-    registerTarget,
+    registerTarget: (key, dateKey, minute, node) =>
+      latestHandlers.current.registerTarget(key, dateKey, minute, node),
     isEventActivationBlocked: () =>
       latestHandlers.current.isEventActivationBlocked(),
-    onProbeDiagnostic,
-  }
+  }))
+  const handlers = withProbe(stableHandlers, onProbeDiagnostic)
   useImperativeHandle(ref, () => ({
     requestZoom: coordinator.requestZoom,
     scrollToNow: coordinator.scrollToNow,
