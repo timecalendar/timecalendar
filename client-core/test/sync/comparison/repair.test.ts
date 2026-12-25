@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { readHistory } from "../../../src/sync/comparison/history"
-import type { Restore } from "../../../src/sync/contract"
+import type { LocalRecord, Restore } from "../../../src/sync/contract"
 import {
   ACCOUNT,
   CALENDAR,
@@ -596,7 +596,7 @@ describe("the rows of the queue", () => {
       ]),
     )
     expect(after.queue).toMatchObject([
-      { action: "create", fields: ["name"], at: null },
+      { action: "create", fields: ["visible"], at: null, seen: 0 },
     ])
     expect(find(after.records, calendar)).toMatchObject({
       fields: { name: "Licence" },
@@ -604,6 +604,35 @@ describe("the rows of the queue", () => {
     })
     expect(sent.results.map(({ status }) => status)).toEqual(["ok"])
     expect(find(sent.records, calendar)?.calendar).toEqual(INFO)
+  })
+
+  it.each<[string, LocalRecord["fields"], string]>([
+    ["nothing but a name", { name: "Info" }, "name"],
+    ["a name and a colour", { name: "Info", color: "#112233" }, "color"],
+  ])("gives the link of a calendar that has %s", async (_, fields, value) => {
+    const calendar = { kind: "calendar", record: CALENDAR }
+    const { after, sent } = await compareWith(
+      {
+        records: [item("calendar", CALENDAR, fields, { calendar: INFO })],
+        queue: [row(calendar, "again", [], { action: "create" })],
+        memory: memory({ epoch: OLDEST_EPOCH, position: 55 }),
+      },
+      restored(50, [
+        storedCalendar(
+          CALENDAR,
+          20,
+          { name: "Licence", visible: true, color: "#445566" },
+          null,
+        ),
+      ]),
+    )
+    expect(after.queue).toMatchObject([
+      { action: "create", fields: [value], at: null, seen: 0 },
+    ])
+    expect(find(sent.records, calendar)).toMatchObject({
+      fields: { name: "Licence", visible: true, color: "#445566" },
+      calendar: INFO,
+    })
   })
 
   it("keeps the creation that was accepted beside a later one", async () => {

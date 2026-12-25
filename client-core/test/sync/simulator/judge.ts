@@ -127,6 +127,8 @@ type Write = {
   excuse: Exception | null
   /** The link came when the account had a living calendar there, which stayed (D05). */
   isIgnored?: boolean
+  /** The link came with a creation that the account refused for another value. */
+  isTurnedAway?: boolean
 }
 /** How far a device, or the account itself, was at some moment. */
 export type Heard = { readonly epoch: string; readonly position: number }
@@ -216,7 +218,10 @@ export type Witness = Holding & {
   readonly id: number
   /** It learns nothing about what was deleted before. */
   readonly joinedAt: number
-  /** What is typed in them waits behind a creation that was refused. */
+  /**
+   * What is typed in them waits behind a creation that was refused, unless the
+   * account has the item: only the refused value waits then.
+   */
   readonly refusedItems: ReadonlySet<string>
 }
 
@@ -1212,15 +1217,23 @@ export class Judge {
       (write) =>
         write.account === account && sent.get(write.what) === write.value,
     )
+    // Read from the server after the request: a dead calendar has no link.
+    const linkIn = (one: Dump, { key }: Write) => {
+      const record = one.get(key)
+      return record ? linkOf(record) : null
+    }
     for (const write of settled) {
       write.isCompared ||= dump.has(write.key) || isLink(write)
-      // Read from the server after the request: a dead calendar has no link.
-      const [had, has] = [side.live, dump].map((one) => {
-        const record = one.get(write.key)
-        return record ? linkOf(record) : null
-      })
+      const [had, has] = [side.live, dump].map((one) => linkIn(one, write))
       if (isLink(write) && has && has === had && encode(has) !== write.value)
         write.isIgnored = true
+      if (isLink(write) && !dump.has(write.key)) write.isTurnedAway = true
+    }
+    // Another device gave the calendar since then, and the first to arrive stays.
+    for (const write of [...this.#writes.values()].flat()) {
+      if (!write.isTurnedAway || write.account !== account) continue
+      const has = side.live.has(write.key) ? null : linkIn(dump, write)
+      if (has && encode(has) !== write.value) write.isIgnored = true
     }
     const accepted = new Set(
       settled.filter(
@@ -2058,7 +2071,7 @@ export class Judge {
         ...[...this.#writes.values()].flat().filter(isStillThere),
       ]
       this.#excuse(
-        waiting.filter(({ key }) => refusedItems.has(key)),
+        waiting.filter(({ key }) => refusedItems.has(key) && !live.has(key)),
         "refused",
       )
     }

@@ -1,5 +1,6 @@
 import {
   type AnyChange,
+  type CalendarMatch,
   type Compare,
   type Download,
   getNotInAccount,
@@ -86,6 +87,10 @@ const isRestoreUnread = ({ memory, download }: Snapshot) =>
   download.account === memory?.account &&
   download.epoch !== memory.epoch
 
+/** These pages are of the account that this device syncs. */
+const isDownloadInUse = ({ memory, download }: Snapshot) =>
+  memory?.status === "on" && memory.account === download?.account
+
 /** The account was deleted, or left: a copy without a memory is in no account. */
 const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
   memory ? memory.status === "deleted" : setAside !== null
@@ -158,6 +163,20 @@ type Pages = {
   readonly position: number
   readonly restores: PageAnswer["restores"]
   readonly records: PageAnswer["records"]
+}
+
+/** Of the calendars of this device. */
+const getTokens = ({ records }: Snapshot): readonly string[] =>
+  records.flatMap((record) =>
+    record.kind === "calendar" && record.calendar
+      ? [record.calendar.token]
+      : [],
+  )
+
+/** What the server said of the calendars with these tokens. */
+type CalendarMatches = {
+  readonly tokens: readonly string[]
+  readonly matches: readonly CalendarMatch[]
 }
 
 /** Who a request was about. Its answer says nothing about anybody else. */
@@ -240,6 +259,8 @@ class Engine {
   #mostBytes = MOST_BYTES
   /** The last write asked of the storage, which may still run. */
   #written: Promise<unknown> = Promise.resolve()
+  /** Every joining and session that is being left. */
+  #left: Promise<unknown> = Promise.resolve()
   /** Once after each start and each comparison, because it reads every record. */
   #isCountDue = true
   #state: SyncState
@@ -656,9 +677,11 @@ class Engine {
    */
   #leaveDownload(snapshot: Snapshot): readonly SyncOperation[] {
     const { download } = snapshot
-    return download && isRestoreUnread(snapshot)
-      ? this.#getEmptyDownload(download.account, download)
-      : [{ do: "erase", parts: ["download"] }]
+    if (!download || !isRestoreUnread(snapshot))
+      return [{ do: "erase", parts: ["download"] }]
+    // Empty already. Written again, it would make a good sign-out list old.
+    if (download.position === 0 && download.count === null) return []
+    return this.#getEmptyDownload(download.account, download)
   }
 
   /**
@@ -667,10 +690,8 @@ class Engine {
    * in any case.
    */
   #leaveForgotten(snapshot: Snapshot): readonly SyncOperation[] {
-    const { memory, download } = snapshot
-    const isInUse =
-      memory?.status === "on" && memory.account === download?.account
-    if (!download || isInUse || this.#joiningPages) return []
+    if (!snapshot.download || isDownloadInUse(snapshot) || this.#joiningPages)
+      return []
     return this.#leaveDownload(snapshot)
   }
 
@@ -827,9 +848,20 @@ class Engine {
 
   /**
    * Leaves a joining, whichever way it was given up: what it downloaded goes
-   * too. The pages of another account, which another tab joins, stay.
+   * too. The pages of another account, which another tab joins, stay, and so do
+   * those of the account in use, which another tab downloads again.
    */
-  async #writeLeaving(
+  #writeLeaving(
+    decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
+    getRefs?: ReadRefs,
+  ): Promise<void> {
+    const leaving = this.#eraseLeft(decide, getRefs)
+    // Whoever leaves hears of a write that failed. A joining goes on without it.
+    this.#left = Promise.all([this.#left, leaving.catch(() => null)])
+    return leaving
+  }
+
+  async #eraseLeft(
     decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
     getRefs?: ReadRefs,
   ): Promise<void> {
@@ -840,6 +872,7 @@ class Engine {
       const isOurs =
         pages !== null &&
         pages === this.#joiningPages &&
+        !isDownloadInUse(snapshot) &&
         pages.account === snapshot.download?.account
       const left = isOurs ? this.#leaveDownload(snapshot) : []
       return [...left, ...(decide(snapshot) ?? [])]
@@ -952,6 +985,8 @@ class Engine {
     if (this.#joining?.owner === undefined) {
       // Those of a joining that this one takes the place of.
       if (this.#joiningPages) await this.#writeLeaving(() => null)
+      // The end of the session before is not something that another tab did.
+      await this.#left
       const { memory } = await storage.read([])
       if (session !== this.#session || !this.#joining)
         return { step: "failed", reason: "unavailable" }
@@ -1013,6 +1048,7 @@ class Engine {
         ? this.#leaveDownload(snapshot)
         : [{ do: "erase", parts: ["download"] }]
     })
+    let matched: CalendarMatches | null = null
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
@@ -1033,11 +1069,17 @@ class Engine {
         if (failure) return this.#failJoining(session, this.#toReason(failure))
         continue
       }
-      const calendarMatches = await this.#matchCalendars(account, device)
-      if (session !== this.#session)
-        return { step: "failed", reason: "unavailable" }
-      if ("status" in calendarMatches)
-        return this.#failJoining(session, this.#toReason(calendarMatches))
+      // Asked once for the same calendars: a student who types meanwhile makes
+      // this loop read again, and the server counts the requests.
+      const tokens = getTokens(device)
+      if (!matched || matched.tokens.join() !== tokens.join()) {
+        const answer = await this.#matchCalendars(account, tokens)
+        if (session !== this.#session)
+          return { step: "failed", reason: "unavailable" }
+        if ("status" in answer)
+          return this.#failJoining(session, this.#toReason(answer))
+        matched = { tokens, matches: answer }
+      }
       // Looked at once more before the question: the calendars took a request,
       // and the device and its pages were two reads.
       const { revision } = await storage.read([])
@@ -1047,7 +1089,7 @@ class Engine {
         download: held,
         downloaded,
         person,
-        calendarMatches,
+        calendarMatches: matched.matches,
         now: this.#now(),
         newId: platform.newId,
         server,
@@ -1094,12 +1136,7 @@ class Engine {
   }
 
   /** The calendars of this device that the account has, under any id. */
-  async #matchCalendars(account: string, { records }: Snapshot) {
-    const tokens = records.flatMap((record) =>
-      record.kind === "calendar" && record.calendar
-        ? [record.calendar.token]
-        : [],
-    )
+  async #matchCalendars(account: string, tokens: readonly string[]) {
     if (tokens.length === 0) return []
     const request = { account, tokens }
     const answer = await this.#options.network.matchCalendars(request)
@@ -1143,7 +1180,8 @@ class Engine {
     this.#changeSession()
     await this.#writeLeaving((snapshot) => {
       const { memory } = snapshot
-      if (!memory) return null
+      // A deleted account stays so: what is here is in no account.
+      if (!memory || memory.status === "deleted") return null
       const lastError = keepErased(memory, null)
       return [
         ...this.#leaveDownload(snapshot),

@@ -195,6 +195,7 @@ pnpm simulate --from 1             # those of the pull requests
 pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
+pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
@@ -205,7 +206,10 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   find each of them. A new rule comes with its script and its bug.
 - `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
-- `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
+- `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
+  account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
+- `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
+  `--calendars`, and opens an issue with the
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.

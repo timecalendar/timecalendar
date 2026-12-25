@@ -2170,8 +2170,15 @@ export class World {
   /** The same items on the device and in the account, but for what it refused. */
   async #compare(device: Device, account: number): Promise<void> {
     const { queue, records } = await device.disk.storage.read("all")
-    // The edits of an item wait until the student corrects its creation.
-    const isRefused = new Set(queue.filter(isRefusedCreation).map(keyOf))
+    const theirs = this.#readAccount(account)
+    // The edits of an item wait until the student corrects its creation. Not
+    // when the account has the item: only the refused value stays here.
+    const isRefused = new Set(
+      queue
+        .filter(isRefusedCreation)
+        .map(keyOf)
+        .filter((key) => !theirs.has(key)),
+    )
     const waiting = queue.filter(
       (row) => row.refused.length === 0 && !isRefused.has(keyOf(row)),
     )
@@ -2183,7 +2190,7 @@ export class World {
     const refused = new Set(
       queue.flatMap(({ kind, record, action, fields, refused: reasons }) => {
         if (reasons.length === 0) return []
-        return action === "create"
+        return isRefused.has(`${kind}/${record}`) && action === "create"
           ? [`${kind}/${record}`]
           : fields.map((field) => `${kind}/${record}.${field}`)
       }),
@@ -2199,7 +2206,6 @@ export class World {
       const isLost = this.#isMissing(found)
       return JSON.stringify([fields, isLost ? null : found.calendar?.token])
     }
-    const theirs = this.#readAccount(account)
     for (const key of new Set([...mine.keys(), ...theirs.keys()]))
       if (!refused.has(key) && toText(mine, key) !== toText(theirs, key))
         throw new Violation(

@@ -60,6 +60,13 @@ jobs:
         pnpm --filter @timecalendar/client-core run simulate
         --minutes "$MINUTES" --failures "$RUNNER_TEMP/failures"
 
+    # Chance alone almost never draws these.
+    - name: Run scripts about calendars that are added again
+      if: success() || failure()
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --calendars --minutes 15 --failures "$RUNNER_TEMP/failures"
+
     - name: Open an issue for each broken rule
       if: failure()
       env:

@@ -439,7 +439,13 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],
-    patches: [[`${ENGINE}/client.ts`, "!isRestoreUnread(snapshot)", "true"]],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "!isInNoAccount && !isRestoreUnread(snapshot)",
+        "!isInNoAccount",
+      ],
+    ],
   },
   {
     name: "unreadDeletion",
@@ -1701,14 +1707,26 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
   },
   {
+    name: "refusedHoldsAll",
+    what: "one refused value holds back the others, although the account has the item by now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        'reason === "calendar_not_found" || field !== null',
+        'reason === "calendar_not_found" && field !== undefined',
+      ],
+    ],
+  },
+  {
     name: "refusedNameLost",
     what: "the name typed on a refused calendar goes away with the refusal",
     research: [],
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "    isBehind(row) ? renew(row, newId()) : row,\n  )",
-        "    row,\n  ).filter((row) => !isBehind(row))",
+        "    return isBehind(row) ? renew(row, newId()) : row\n  })",
+        "    return row\n  }).filter((row) => !isBehind(row))",
       ],
     ],
   },
@@ -1719,8 +1737,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "isBehind(row) ? renew(row, newId()) : row,",
-        'isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row,',
+        "isBehind(row) ? renew(row, newId()) : row",
+        'isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row',
       ],
     ],
   },
@@ -1781,6 +1799,47 @@ export const NEW_BUGS: readonly Bug[] = [
         `${COMPARISON}/items.ts`,
         "rows.length < waiting.length && !calendar && here.calendar",
         "false",
+      ],
+    ],
+  },
+  {
+    name: "linkBringsOldValue",
+    what: "the value that goes with a link replaces one typed since the backup",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '["visible", "color", "name"].find(',
+        '["name", "visible", "color"].find(',
+      ],
+      [
+        `${COMPARISON}/items.ts`,
+        'plan.addRow({ ...plan.makeRepair(here, "create", [carrier]), seen: 0 })',
+        'plan.addRow(plan.makeRepair(here, "create", [carrier]))',
+      ],
+    ],
+  },
+  {
+    name: "linkGoesWithRefused",
+    what: "the link goes with a name that the account refuses, and is lost with it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '["visible", "color", "name"].find(\n    (name) => has(here.fields, name) && !isRefused.has(name),',
+        '["name", "visible", "color"].find(\n    (name) => has(here.fields, name) && (isRefused.has(name) || true),',
+      ],
+    ],
+  },
+  {
+    name: "olderEditStays",
+    what: "an older edit, sent again after a restore, hides the value of the creation",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "const isEdited = new Set(since.flatMap(",
+        "const isEdited = new Set(rows.filter((row) => row !== creation).flatMap(",
       ],
     ],
   },
