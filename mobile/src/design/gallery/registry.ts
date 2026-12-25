@@ -24,6 +24,7 @@ import * as rootPage from "@/design/layout/root-page.gallery"
 import * as listCell from "@/design/list/list-cell.gallery"
 import * as listRow from "@/design/list/list-row.gallery"
 import * as listSection from "@/design/list/list-section.gallery"
+import * as plainRow from "@/design/list/plain-row.gallery"
 import * as separator from "@/design/list/separator.gallery"
 import * as errorSurfaces from "@/design/status/error-surfaces.gallery"
 import * as statusView from "@/design/status/status-view.gallery"
@@ -53,6 +54,7 @@ export const galleryModules: readonly GalleryModule[] = [
   listRow,
   listSection,
   listCell,
+  plainRow,
   swipeableRow,
   separator,
   badge,
