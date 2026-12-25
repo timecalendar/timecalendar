@@ -6,6 +6,11 @@ import type { Site } from "./website"
 
 export const JOINED =
   "Vos calendriers et vos modifications sont sur cet appareil."
+/** The box unticked: the browser keeps nothing. */
+export const JOINED_HERE =
+  "Les données de votre compte sont affichées sur cette page. Elles ne sont pas gardées sur cet ordinateur."
+export const JOINED_NOTHING =
+  "Votre compte est vide pour le moment. Ce que vous ajouterez ici y sera enregistré."
 export const SIGNED_OUT = "Vous êtes déconnecté."
 /** For a page that did not ask for it. */
 export const DELETED = /^Ce compte a été supprimé\./
@@ -16,7 +21,7 @@ export const TEMPORARY =
   "Session temporaire. Rien n’est gardé sur cet ordinateur."
 
 /** Every sheet is a dialog, and its name ends with its close button. */
-const sheetOf = (page: Page, title: string) =>
+export const sheetOf = (page: Page, title: string) =>
   page.getByRole("dialog", { name: title })
 export const accountSheet = (page: Page) =>
   sheetOf(page, "Compte et synchronisation")
@@ -50,7 +55,12 @@ export const answer = (
 ) => question(page).getByRole("button", { name: choice, exact: true }).click()
 
 export const finishJoining = async (page: Page) => {
-  await expect(page.getByText(JOINED)).toBeVisible()
+  await expect(
+    page
+      .getByText(JOINED)
+      .or(page.getByText(JOINED_HERE))
+      .or(page.getByText(JOINED_NOTHING)),
+  ).toBeVisible()
   await page.getByRole("button", { name: "Terminé" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
 }

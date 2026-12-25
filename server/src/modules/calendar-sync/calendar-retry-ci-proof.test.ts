@@ -58,6 +58,7 @@ const build = () => {
     {} as never,
     metrics as never,
     {} as never,
+    { recordFailure: async () => undefined } as never,
   )
   const job = new SyncCalendarJob(repository as never, sync)
   return { job, metrics, repository }

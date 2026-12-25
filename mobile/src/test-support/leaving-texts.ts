@@ -8,7 +8,7 @@ const FR = {
     "Garder les données sur ce téléphone",
     "Vos prochaines modifications resteront ici, sauf si vous vous reconnectez.",
     "Retirer les données de ce téléphone",
-    "Elles restent dans votre compte.",
+    "Votre compte ne change pas.",
     "Annuler",
   ],
   lose: "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.",
@@ -20,7 +20,7 @@ const EN = {
     "Keep the data on this phone",
     "Your next changes will stay here, unless you sign in again.",
     "Remove the data from this phone",
-    "It stays in your account.",
+    "Your account does not change.",
     "Cancel",
   ],
   lose: "3 changes are not in your account. If you continue, they will be lost.",
@@ -33,7 +33,17 @@ export const SCREEN_TEXTS = {
       "Garder les données sur cette tablette",
       "Retirer les données de cette tablette",
     ],
-    "put-back": [...FR.signOut, "Remettre les données d’avant le 12 mars"],
+    "put-back": [
+      ...FR.signOut.with(
+        5,
+        "Votre compte ne change pas. Les données d’avant le 12 mars seront effacées.",
+      ),
+      "Remettre les données d’avant le 12 mars",
+    ],
+    "copy-row": [
+      "Remettre les données d’avant le 12 mars",
+      "Mises de côté sur ce téléphone pendant 30 jours, puis effacées.",
+    ],
     "keep-warning": [
       "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez.",
     ],
@@ -79,7 +89,17 @@ export const SCREEN_TEXTS = {
       "Keep the data on this tablet",
       "Remove the data from this tablet",
     ],
-    "put-back": [...EN.signOut, "Put back the data from before 12 March"],
+    "put-back": [
+      ...EN.signOut.with(
+        5,
+        "Your account does not change. The data from before 12 March will be erased.",
+      ),
+      "Put back the data from before 12 March",
+    ],
+    "copy-row": [
+      "Put back the data from before 12 March",
+      "Set aside on this phone for 30 days, then erased.",
+    ],
     "keep-warning": [
       "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again.",
     ],

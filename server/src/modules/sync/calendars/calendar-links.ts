@@ -1,3 +1,4 @@
+import { isLongSeries } from "modules/calendar/helpers/refresh-problem"
 import type { Calendar } from "modules/calendar/models/calendar.entity"
 import { addressKeyOf } from "modules/sync/calendars/address-key"
 import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
@@ -85,6 +86,29 @@ export const loadCalendarsByToken = async (
   )
 }
 
+/**
+ * Which of these calendars stopped: their link failed for days and never worked since.
+ * One query, so that all of them are seen at one moment.
+ */
+export const findStoppedCalendars = async (
+  manager: EntityManager,
+  calendarIds: readonly string[],
+): Promise<Set<string>> => {
+  const rows: { id: string; failingSince: Date; failedDays: number }[] =
+    await manager.query(
+      `SELECT c."id", r."failingSince", r."failedDays"
+       FROM "calendar_refresh" r JOIN "calendar" c ON c."id" = r."calendarId"
+       WHERE r."calendarId" = ANY($1::uuid[])
+         -- Else a success that the table of the refreshes missed.
+         AND c."lastUpdatedAt" < r."failingSince"`,
+      [calendarIds],
+    )
+  const now = new Date()
+  return new Set(
+    rows.filter((row) => isLongSeries(row, now)).map(({ id }) => id),
+  )
+}
+
 /** Ends the links of these subscriptions. The calendars stay. */
 export const endLinks = async (
   manager: EntityManager,
@@ -101,8 +125,8 @@ export const endLinks = async (
 }
 
 /**
- * Links these subscriptions. One of them may already have a link, whose calendar
- * the server no longer has: the new one takes its place.
+ * Links these subscriptions. One of them may already have a link, to a calendar that
+ * stopped or that the server no longer has: the new one takes its place.
  */
 export const createLinks = async (
   manager: EntityManager,
@@ -110,13 +134,14 @@ export const createLinks = async (
   calendars: ReadonlyMap<string, KnownCalendar>,
 ) => {
   if (calendars.size === 0) return
-  // Deleting a calendar for good takes its links along. These are the links of a
-  // calendar that is only marked as deleted: they would hold the same place.
+  // Deleting a calendar for good takes its links along. The link of one that is only
+  // marked as deleted holds the address, and must give it back.
   await manager.query(
     `DELETE FROM "account_calendar" l USING "calendar" c
-     WHERE c."id" = l."calendarId" AND c."deletedAt" IS NOT NULL
+     WHERE c."id" = l."calendarId"
        AND l."accountId" = $1 AND l."deletedAt" IS NULL
-       AND (l."subscriptionId" = ANY($2::text[]) OR l."addressKey" = ANY($3::text[]))`,
+       AND (l."subscriptionId" = ANY($2::text[])
+         OR (c."deletedAt" IS NOT NULL AND l."addressKey" = ANY($3::text[])))`,
     [
       accountId,
       [...calendars.keys()],

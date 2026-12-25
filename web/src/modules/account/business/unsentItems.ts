@@ -11,13 +11,19 @@ import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
 
 /** An item of this browser that the account does not have, as it is read. */
-export type UnsentItem = { id: string; name: string; text: string }
+export type UnsentItem = {
+  id: string
+  /** One that this version may not know. */
+  kind: string
+  name: string
+  text: string
+}
 
 type Workspace = Pick<
   WorkspaceStore,
   "calendars" | "subjects" | "classMarks" | "personalEvents" | "tasks"
 >
-type Read = Omit<UnsentItem, "id">
+type Read = Pick<UnsentItem, "name" | "text">
 
 const lines = (...texts: (string | null | undefined)[]) =>
   texts.filter(Boolean).join("\n")
@@ -88,10 +94,11 @@ export const readUnsentItems = (
   const items = [
     ...[...waiting, ...refused].flatMap(({ kind, record }) => {
       const read = isKnownKind(kind) && READERS[kind](workspace, record)
-      return read ? [{ id: `${kind} ${record}`, ...read }] : []
+      return read ? [{ id: `${kind} ${record}`, kind, ...read }] : []
     }),
     ...offered.map((offer) => ({
       id: `${offer.kind} ${offer.record}`,
+      kind: offer.kind,
       ...readOffer(offer),
     })),
   ]

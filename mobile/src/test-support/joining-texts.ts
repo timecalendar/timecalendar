@@ -78,6 +78,16 @@ export const SCREEN_TEXTS = {
       FR.account,
       ...FR.choices,
     ],
+    "replaces-copy": [
+      FR_TITLE,
+      FR.signedIn,
+      FR.device,
+      FR.account,
+      ...FR.choices.with(
+        3,
+        "Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées. Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite.",
+      ),
+    ],
     "question-signed-in": [
       FR_TITLE,
       FR.signedIn,
@@ -85,11 +95,6 @@ export const SCREEN_TEXTS = {
       `Votre compte est vide. ${FR.emptyHelp}`,
       ...FR.choices.slice(0, -1),
       "Rien ne change ici et vous serez déconnecté.",
-    ],
-    "not-yet": [
-      "Rejoindre ce compte n'est pas encore possible.",
-      "Votre compte contient déjà des données, et ce téléphone aussi. Une prochaine version de l'application pourra les réunir. Rien ne change ici et vous serez déconnecté.",
-      "Fermer",
     ],
     waiting: ["Vos données arrivent"],
     end: [
@@ -140,6 +145,16 @@ export const SCREEN_TEXTS = {
       EN.account,
       ...EN.choices,
     ],
+    "replaces-copy": [
+      EN_TITLE,
+      EN.signedIn,
+      EN.device,
+      EN.account,
+      ...EN.choices.with(
+        3,
+        "This data is set aside on this phone for 30 days, then erased. It replaces your data from before 12 March, which is erased right away.",
+      ),
+    ],
     "question-signed-in": [
       EN_TITLE,
       EN.signedIn,
@@ -147,11 +162,6 @@ export const SCREEN_TEXTS = {
       `Your account is empty. ${EN.emptyHelp}`,
       ...EN.choices.slice(0, -1),
       "Nothing changes here and you will be signed out.",
-    ],
-    "not-yet": [
-      "Joining this account is not possible yet.",
-      "Your account already has data, and so does this phone. A later version of the app will be able to put them together. Nothing changes here and you will be signed out.",
-      "Close",
     ],
     waiting: ["Your data is on its way"],
     end: [

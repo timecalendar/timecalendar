@@ -42,6 +42,8 @@ export type SimulatedServer = {
   addCalendar: (address: string, calendar: CalendarOnServer) => void
   /** Deletes the calendars of a school link. Returns their tokens. */
   loseCalendars: (address: string) => ReadonlySet<string>
+  /** The school refuses this link for days: a new one can take its place. */
+  stopCalendars: (address: string) => void
   hasCalendar: (id: string) => boolean
   backUp: () => void
   /**
@@ -315,7 +317,10 @@ class Exchange {
     )
   }
 
-  /** The one that stays receives what it never had, `own` with the change. */
+  /**
+   * The one that stays receives what it never had, `own` with the change. When it
+   * stopped, it takes the calendar of `own`.
+   */
   #merge(
     change: AnyChange,
     kept: Live,
@@ -332,8 +337,12 @@ class Exchange {
     const left = Object.entries(own.fields).filter(
       ([name]) => !(name in kept.fields) && !taken.includes(name),
     )
+    const isRelinked =
+      own.calendar != null &&
+      this.#calendars.isReplacedBy(kept.calendar, own.calendar)
     const filled = {
       ...kept,
+      ...(isRelinked && { calendar: own.calendar }),
       fields: {
         ...kept.fields,
         ...Object.fromEntries(
@@ -351,7 +360,7 @@ class Exchange {
             ),
           )
         : { wrote: null }
-    if (taken.length === 0 && left.length > 0) {
+    if (taken.length === 0 && (left.length > 0 || isRelinked)) {
       this.#account.version = version
       this.#store({ ...filled, version })
     }
@@ -374,8 +383,9 @@ class Exchange {
   }
 
   /**
-   * A calendar that the server no longer has takes the one of the link. Null
-   * when the link is ignored: a living calendar, or a link that finds none.
+   * A calendar that the server no longer has, or that stopped, takes the one of the
+   * link. Null when the link is ignored: a calendar that works, or a link that finds
+   * none.
    */
   #addAgain(
     change: AnyChange,
@@ -384,11 +394,12 @@ class Exchange {
     refused: readonly Refusal[],
   ): Applied | null {
     const known = this.#calendars.byToken.get(change.link ?? "")
-    const isAlive = this.#calendars.byId.has(present.calendar ?? "")
-    if (present.kind !== "calendar" || isAlive || !known) return null
-    const same = this.#findSame(present, known.source)
-    if (same) return this.#merge(change, same, present, fields, refused)
-    const linked = { ...present, calendar: known.calendar.id }
+    if (present.kind !== "calendar" || !known) return null
+    const { id } = known.calendar
+    if (!this.#calendars.isReplacedBy(present.calendar, id)) return null
+    const linked = { ...present, calendar: id }
+    const same = this.#findSame(linked, known.source)
+    if (same) return this.#merge(change, same, linked, fields, refused)
     const { older, wrote } = this.#write(change, linked, fields)
     if (!wrote) this.#store({ ...linked, version: ++this.#account.version })
     return {
@@ -404,6 +415,8 @@ class Exchange {
 
   #set(change: AnyChange, kind: KindName): Applied {
     const { record, link } = change
+    // The form of a change: the real server reads no further.
+    if (Object.keys(change.set ?? {}).length === 0) return refuseAll("invalid")
     const present = this.#find(kind, record)
     if (present && !isLive(present))
       return {
@@ -632,6 +645,7 @@ export class ServerCalendars {
   >()
   readonly byId = new Map<string, CalendarOnServer>()
   readonly #sources = new Map<string, string>()
+  readonly #stopped = new Set<string>()
 
   /** The address, the school and the import settings: all three count. */
   add(address: string, calendar: CalendarOnServer, settings?: Fields | null) {
@@ -650,6 +664,16 @@ export class ServerCalendars {
     }
     return new Set(lost.map(([token]) => token))
   }
+
+  stop(address: string) {
+    for (const one of this.byToken.values())
+      if (one.address === address) this.#stopped.add(one.calendar.id)
+  }
+
+  /** A calendar that is lost, or that stopped when the new one still works. */
+  isReplacedBy = (id: string | null | undefined, newId: string) =>
+    !this.byId.has(id ?? "") ||
+    (this.#stopped.has(id ?? "") && !this.#stopped.has(newId))
 
   sourceOf = (id: string | null | undefined) => this.#sources.get(id ?? "")
 }
@@ -686,8 +710,8 @@ export function createModel({
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
-  /** The accounts that were deleted: their ids still belong to somebody. */
-  const closedIds = new Set<string>()
+  /** The accounts that were deleted, by id, each with its person. */
+  const closedIds = new Map<string, string>()
   const backups: ReadonlyMap<string, StoredAccount>[] = []
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
@@ -696,9 +720,11 @@ export function createModel({
     person: string,
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
-    if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
     const account = accounts.get(person)
     if (account?.id === asked) return { account }
+    // The answer is about the account named, as in the real server.
+    if (closed.has(person) && closedIds.get(asked) === person)
+      return { error: "ACCOUNT_DELETED" }
     // An id that nobody has is the one of an account that a restore erased.
     const isKnown =
       closedIds.has(asked) || [...accounts.values()].some((a) => a.id === asked)
@@ -744,6 +770,8 @@ export function createModel({
         known: new Map(),
       }
       accounts.set(person, account)
+      // It takes a new login for granted. The real server answers `ACCOUNT_DELETED`
+      // until the old login is erased: `sessions.test.ts` holds that case.
       closed.delete(person)
       return describe(person, account)
     },
@@ -769,10 +797,11 @@ export function createModel({
       if (!account) return
       accounts.delete(person)
       closed.add(person)
-      closedIds.add(account.id)
+      closedIds.set(account.id, person)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),
+    stopCalendars: (address) => calendars.stop(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {
       backups.push(copyAll(accounts))

@@ -58,6 +58,9 @@ jest.mock("@/features/calendar-sources/data", () => ({
   })),
 }))
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
+  ),
   findAll: jest.fn(),
   updateNames: jest.fn(),
 }))

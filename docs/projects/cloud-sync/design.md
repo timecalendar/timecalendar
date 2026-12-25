@@ -87,7 +87,7 @@ the import settings, so no copy of a school address enters an account table.
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has, or that stopped, gets a new one with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
 | `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
@@ -181,10 +181,10 @@ answer without this shape, or a code it does not know, means "try later".
 | --- | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
-| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when another device has started the account again since | Asks nothing, waits. Offers to start again on the account screen |
+| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when this login has started another account since, or deleted it | Asks nothing, waits. Offers to start again on the account screen |
 | 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, empties this tab for good, and erases nothing stored. The tab starts again when the student loads it. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
-| 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
+| 410 | `ACCOUNT_DELETED` | The account named was the one of this login, and it was deleted. `POST /v1/account` names no account: there, the login is closed | Signs out. A phone keeps the data, a browser removes it. From `POST /v1/account`: joining stops, and nothing is erased |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
 | 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
 | 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
@@ -249,8 +249,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
-  the server no longer has. The server uses it only when it no longer has the calendar behind this subscription and the token
-  finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
+  the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
+  calendar behind this subscription, or when that calendar stopped (its refresh failed for 5 days, on 3 different days, with
+  no success since) and the new one did not, and the token finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
   `ok`, with `older` for the fields where the value of the account stays. In every other case the link is ignored and the
   fields are decided as usual. It is never a reason to refuse the change.
 - If the account already has the new calendar under another subscription, the answer is `merged`, as for a creation. This
@@ -286,9 +287,10 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 The server, in one transaction:
 
 1. checks the switch, the minimum version, the token, the size;
-2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. When it is not the `account` named in the request, or
-   there is none: `409 OTHER_ACCOUNT` if the named one exists, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it
-   exists nowhere. Nothing is read or written;
+2. finds the account of the token. When it is not the open `account` named in the request, the answer is about the one
+   named: `410 ACCOUNT_DELETED` only if it was the account of this login and was deleted, `409 OTHER_ACCOUNT` if it exists
+   otherwise, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it exists nowhere, even when this login has deleted another
+   account. Nothing is read or written;
 3. compares the epoch, and the position with the counter. If the epoch differs or the position is ahead, applies
    nothing and answers `restart` ([D11](decisions/D11-restore-pause-versions.md)). For a position ahead, it first gives the
    account a new epoch;
@@ -415,8 +417,8 @@ work as follows.
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
-- At a join, the offers stay when the stored person is the one who joins, or when the student answered [Ajouter].
-  Otherwise the transaction of the join drops them. The engine decides this before it calls the comparison, which receives
+- At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
+  drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
   only the offers that stay. An offer opens no sheet and changes no count.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
@@ -460,6 +462,12 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
+- A field keeps its meaning for ever: its type, its parts, its words, whether it can be emptied, and whether a creation
+  needs it. A new shape, part or word is a new optional field, or a new kind. The version that adds it goes on writing
+  the old field with a value that an older version can show, and its design says what counts when an older version
+  changes the old field alone. The way an id is computed never changes either.
+- A device that brings back a deleted item in the same account gives the new one everything it had received, also what
+  it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -670,6 +678,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- Design, amendment (a new link replaces a calendar that stopped): approved by advisor
+  (Claude Opus 5.6 xhigh, task `268e9ec1-c5d5-48d2-93a4-1db554b8c762`, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the PR"; evidence #866
 - Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
@@ -682,3 +693,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the offers follow the data of the device): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- Design, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
+- Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`

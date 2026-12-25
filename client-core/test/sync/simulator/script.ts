@@ -19,6 +19,8 @@ export type SignIn = {
   d: number
   account: number
   choice: "add" | "doNotAdd" | "cancel"
+  /** The phone app ends its session first, then cancels. */
+  isSessionFirst?: true
   /** What happens while the sheet is on the screen. */
   under?: Under
   fates?: readonly Fate[]
@@ -26,8 +28,11 @@ export type SignIn = {
 
 /** Under the sheet that asks to join an account. */
 export type Under =
-  /** Another tab: the session is now the one of this person. */
-  | { a: "session"; account: number }
+  /**
+   * Another tab: the session is now the one of this person. `isLate`: only once
+   * the student has answered and the account was read, before it starts.
+   */
+  | { a: "session"; account: number; isLate?: boolean }
   /** Several things, for a script written by hand. */
   | { a: "all"; actions: readonly Action[] }
   | Extract<
@@ -134,8 +139,11 @@ export type Action =
    * when the student adds one of them again.
    */
   | { a: "loseCalendar"; n: number; several?: boolean }
-  /** The student imports the link of a missing calendar again. */
-  | { a: "addAgain"; d: number; n: number }
+  /**
+   * The student imports the link of a missing calendar again. The apps let them
+   * give it a name.
+   */
+  | { a: "addAgain"; d: number; n: number; name?: string }
   /** 180 days pass for the memory of the changes. */
   | { a: "forget" }
 

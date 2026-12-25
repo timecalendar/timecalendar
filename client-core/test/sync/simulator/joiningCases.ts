@@ -17,6 +17,7 @@ import {
   EVENT,
   holds,
   lines,
+  MARK,
   note,
   offers,
   offersNothing,
@@ -396,23 +397,32 @@ const CALENDARS: readonly Case[] = [
   ),
   define(
     "calendars: merged, removed, then asked for again",
-    apart(
-      [CALENDAR],
-      [
-        add(0),
-        join(0, "add"),
-        sync(0),
-        add(1),
-        join(1, "add"),
-        sync(1),
-        remove(1),
-        sync(1),
-        add(1),
-        sync(1),
-        sync(0),
-      ],
-    ),
-    { check: holds("calendar", { visible: true }) },
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      sync(0),
+      // Device 2 has the calendar of device 1, which the server then merges.
+      clone(1),
+      sync(1),
+      remove(1),
+      sync(1),
+      add(1),
+      sync(1),
+      // It meets the merge, the removal and the new calendar in one download.
+      backUpServer,
+      restoreServer,
+      sync(2),
+      sync(0),
+    ]),
+    {
+      check: ({ accounts, devices }) => {
+        for (const records of [
+          accounts[0],
+          ...devices.map((one) => one.records),
+        ])
+          demand(records?.length === 1, "one calendar everywhere", records)
+      },
+    },
   ),
   define(
     "calendars: the answer of a merge is lost, a rename, a deletion, and a copy repeats it all",
@@ -572,6 +582,52 @@ const JOINING: readonly Case[] = [
     {
       check: all(shows(0, "own"), shows(1, "of the other person"), isEmpty(0)),
     },
+  ),
+  define(
+    "joining: cancelled as the phone app does, which ends its session first",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "own"),
+        join(1, "cancel", { isSessionFirst: true }),
+      ],
+    ),
+    { check: ends("personalEvent", "personalEvent title 1") },
+  ),
+  define(
+    "joining: the app is killed, then a joining ends before it knows the account",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "own"),
+        { a: "kill", d: 1, after: 12 },
+        join(1, "doNotAdd"),
+        join(1, "cancel", { fates: ["loseRequest"] }),
+      ],
+    ),
+    { check: ends("personalEvent", "personalEvent title 1") },
+  ),
+  define(
+    "joining: a download of the account in use waits for its session",
+    script(
+      [TASK],
+      3,
+      [
+        { a: "upgrade", d: 1 },
+        step(1),
+        { a: "signOut", d: 1, mode: "ended", online: true },
+        join(1, "cancel", { account: 1 }),
+      ],
+      { devices: 2, accounts: 2, oldApp: true, page: 2 },
+    ),
   ),
   define(
     "joining: cancelled under the sheet, then not added, then put back",
@@ -751,6 +807,27 @@ const ERASED: readonly Case[] = [
     },
   ),
   define(
+    "erased account: another phone starts it again and deletes it, and this one keeps its data and its edit",
+    apart(
+      [EVENT],
+      [
+        ...sharedThenErased,
+        type(1, "not sent"),
+        join(0, "add"),
+        sync(0),
+        { a: "endAccount", d: 0 },
+        sync(1),
+        { a: "signOut", d: 1, mode: "ended" },
+      ],
+    ),
+    {
+      check: all(shows(1, "not sent"), ({ devices }) => {
+        const queue = devices[1]?.queue
+        demand(queue?.length === 1, "the edit still waits on device 1", queue)
+      }),
+    },
+  ),
+  define(
     "erased account: a value typed twice waits, and another phone was first",
     apart(
       [EVENT],
@@ -766,6 +843,113 @@ const ERASED: readonly Case[] = [
     ),
     // D02, 5: the second one joins before the first one has sent, and only fills.
     { accepts: ["overtaken"], check: ends("personalEvent", "shared") },
+  ),
+  define(
+    // Seed 7454126 of the offers. Device 0 has that event under its new id, and a
+    // line of its own would offer it twice.
+    "erased account: device 1 brings a deleted event back before device 0 joins",
+    apart(
+      [EVENT, TASK],
+      [
+        add(1),
+        type(1, "kept"),
+        add(1, 1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        remove(0, 1),
+        type(1, "typed", title, 1),
+        sync(0),
+        sync(1),
+        restoreServer,
+        join(1, "add"),
+        remove(1),
+        bringBack(1),
+        sync(1),
+      ],
+    ),
+    {
+      check: all(
+        ends("personalEvent", "kept"),
+        holds("task", { text: "typed" }),
+        offersNothing(0, 1),
+      ),
+    },
+  ),
+  define(
+    // Seed 11028895. The last screen of device 0 shows the two titles, and its copy
+    // set aside has "typed" (D02, 5).
+    "erased account: a title typed on device 0, and the account offers another one",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        sync(1),
+        join(2, "add"),
+        type(2, "other"),
+        sync(2),
+        // Device 1 has not read "other", so the account offers it to everybody.
+        remove(1),
+        sync(1),
+        type(0, "typed"),
+        join(0, "add"),
+      ],
+      { devices: 3 },
+    ),
+    { accepts: ["joined"], check: offers(0, "personalEvent", 0, "other") },
+  ),
+  define(
+    // Seed 12001193. The first account is back, with its own name. The last screen
+    // of device 1 shows the two (D02, 5).
+    "erased account: device 1 starts it again, and a newer backup has another name",
+    apart(
+      [CALENDAR],
+      [
+        add(0),
+        type(0, "first", calendarName),
+        join(0, "add"),
+        sync(0),
+        backUpServer,
+        add(1),
+        type(1, "second", calendarName),
+        restoreOlder,
+        join(1, "add"),
+        sync(1),
+        restoreServer,
+      ],
+    ),
+    { check: holds("calendar", { name: "first" }) },
+  ),
+  define(
+    // Seed 12053473. Device 0 joins with "no", and a newer backup with "yes" comes
+    // back before it sends. "The value of the newer backup stays, even when this
+    // device had a later one" (D02, 3).
+    "erased account: device 0 joins with a no, and a newer backup has the yes",
+    apart(
+      [MARK],
+      [
+        add(0),
+        type(0, "yes", 0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        backUpServer,
+        sync(1),
+        backUpServer,
+        type(0, "no", 0),
+        restoreOlder,
+        join(0, "add"),
+        restoreServer,
+      ],
+    ),
+    { accepts: ["wrongOrder"], check: ends("classMark", "yes", "exam") },
   ),
   define(
     "erased account: a deletion undone gives the event of the account, once",
@@ -1143,7 +1327,7 @@ export const OFFERS: readonly Case[] = [
       sync(0),
     ]),
     {
-      check: all(offersOnly(0, "closed"), ({ accounts }) => {
+      check: all(offersOnly(0), ({ accounts }) => {
         const found = accounts[1]?.filter(
           ({ fields }) => fields.title === "open",
         )
@@ -1203,7 +1387,7 @@ export const OFFERS: readonly Case[] = [
   define(
     "offers: another student adds the data",
     withOffers([...twoOffers, leaveWith(0, "keep"), signIn(0, 1)]),
-    { check: offersOnly(0, "open", "closed") },
+    { accepts: ["joined"], check: offersOnly(0) },
   ),
   define(
     "offers: another student does not add the data",
@@ -1231,7 +1415,17 @@ export const OFFERS: readonly Case[] = [
     { check: all(inAccount(1, isEmpty(0)), offersOnly(0)) },
   ),
   define(
-    "offers: a sheet that is cancelled leaves them, and [Ajouter] then keeps them",
+    "offers: a sheet that is cancelled leaves them",
+    withOffers([
+      ...twoOffers,
+      endAccount(0),
+      closeMessage(0),
+      { ...join(0, "cancel"), account: 1 },
+    ]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: a sheet that is cancelled, and [Ajouter] then ends them",
     withOffers([
       ...twoOffers,
       endAccount(0),
@@ -1239,16 +1433,16 @@ export const OFFERS: readonly Case[] = [
       { ...join(0, "cancel"), account: 1 },
       signIn(0, 1),
     ]),
-    { check: offersOnly(0, "open", "closed") },
+    { check: offersOnly(0) },
   ),
 ]
 
 /** The offers of one item may have several lines, some of them closed. */
 const OFFERS_OF_LINES: readonly Case[] = [
   define(
-    "offers: an earlier text stays when the account is deleted and somebody adds",
+    "offers: an earlier text ends when the account is deleted and somebody adds",
     withOffers([...twoTexts, endAccount(0), signIn(0, 1), sync(0)]),
-    { check: linesOf(0, "first", "second") },
+    { check: linesOf(0) },
   ),
   define(
     "offers: an earlier text stays when the same student is back",
@@ -1268,15 +1462,17 @@ const OFFERS_OF_LINES: readonly Case[] = [
     { accepts: ["joined", "restore", "restoredItem"], check: linesOf(0) },
   ),
   define(
-    "offers: a closed line of an earlier text stays closed in another account",
+    "offers: a closed line of an earlier text stays closed for the same student",
     withOffers([
       ...twoTextsOneClosed,
-      endAccount(0),
-      closeMessage(0),
-      signIn(0, 1),
+      leaveWith(0, "keep"),
+      signIn(0, 0),
       sync(0),
     ]),
-    { check: linesOf(0, "closed: first", "second") },
+    {
+      accepts: ["restore", "restoredItem"],
+      check: linesOf(0, "closed: first", "second"),
+    },
   ),
   define(
     "offers: refused by the same student, and an older copy stays: they stay",

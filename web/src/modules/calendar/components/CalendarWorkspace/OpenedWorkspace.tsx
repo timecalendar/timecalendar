@@ -4,6 +4,7 @@ import { useAccountScreens } from "@/modules/account/data/accountContext"
 import { collectGoneExams } from "../../business/hiddenClasses"
 import { useEventSelection } from "../../business/useEventSelection"
 import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
+import { useFocusFallback } from "../../business/useFocusFallback"
 import { useIsMobile } from "../../business/useIsMobile"
 import { useNow } from "../../business/useNow"
 import { usePersonalEventForm } from "../../business/usePersonalEventForm"
@@ -52,6 +53,7 @@ export function OpenedWorkspace() {
   const personalEventForm = usePersonalEventForm()
   const { onAdded } = useWorkspaceOnboarding(navigation)
   const { timetableRef, onHidden } = useFocusAfterHiding(events, selection)
+  useFocusFallback(timetableRef, dialogs.addDialog.open)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   const sidebarOpen = mobile ? mobileSidebarOpen : preferences.sidebarOpen

@@ -62,6 +62,8 @@ export const SyncPaused: Story = {
   args: { scene: { state: STATES.sessionEnded } },
 }
 export const SyncPausedEnglishDark = inEnglishDark(SyncPaused)
+export const SyncPausedPhone = onPhone(SyncPaused)
+export const SyncPausedEnglishPhone = onPhone(SyncPausedEnglishDark)
 
 /** The student changed the text on another device meanwhile. */
 export const DeletedHere: Story = {

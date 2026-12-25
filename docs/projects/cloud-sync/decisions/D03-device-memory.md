@@ -44,7 +44,7 @@ request is built, so ten edits of a note send one change, and what is sent is wh
   the title never touches the row of the description.
 - **A second edit of the same field** before the first is accepted replaces that row, and lists its id and the ids it
   had itself replaced. The
-  server then recognises the older edit if a copy of the phone sends it later.
+  server then recognises the older edit if a copy of the phone sends it within 180 days.
 - **A new item** is one row that names all its fields. An edit made before it is accepted adds its own row, and the
   row of the new item stays.
 - **An accepted row stays** until the device has downloaded past it. If the server is restored in between, it is
@@ -72,9 +72,10 @@ accident. It runs once per difference.
 for one sign-in before it sends anything. The queue belongs to one account and one server address: a preview build
 that changes server never sends it elsewhere.
 
-**Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched. Rows
-that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose it, so no
-older code runs on newer data ([D11](D11-restore-pause-versions.md)).
+**Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched.
+Changes that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose
+it, so no older code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes
+away with it, and comes back with it when the deletion is undone in the same account.
 
 **On the website** the same queue lives in IndexedDB on a trusted computer, in memory otherwise
 ([D08](D08-web-session-and-storage.md)). The code that decides is the same package, `client-core`.
@@ -110,3 +111,6 @@ older code runs on newer data ([D11](D11-restore-pause-versions.md)).
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- D03, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`

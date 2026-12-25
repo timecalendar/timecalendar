@@ -163,6 +163,22 @@ describe("the refresh of the tokens", () => {
     ])
   })
 
+  // The student can leave between any two steps of a refresh.
+  it.each([0, 1, 2, 3, 4, 5, 6, 8, 10, 14])(
+    "does not break after a sign-out %i steps later",
+    async (count) => {
+      const session = restart()
+      await session.start()
+      answerNext(refreshed("refresh-2"))
+      const asking = session.getAccessToken()
+      for (let step = 0; step < count; step += 1) await Promise.resolve()
+      const leaving = session.forget()
+      await expect(asking).resolves.toBeDefined()
+      await leaving
+      expect(stored()).toBeUndefined()
+    },
+  )
+
   it("saves the new token before anybody gets what came with it", async () => {
     const session = restart()
     answerNext(refreshed("refresh-2"))

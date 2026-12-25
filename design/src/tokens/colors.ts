@@ -4,8 +4,10 @@ import type { SchemeColors } from "./types"
 // editorial, Notion / Cron-like neutral ramp: warm off-white paper in light
 // mode, a quiet graphite in dark mode. The interactive accent is a deeper
 // crimson (#C81E42) in light mode so white button labels clear WCAG AA (5.64:1;
-// #F0365A is 3.90:1 on white), and a lighter crimson with dark labels in dark
-// mode. theme.contrast.test.ts checks every text pairing below.
+// #F0365A is 3.90:1 on white), and one step lighter in dark mode, where it keeps
+// its white labels (4.62:1) and still stands out from a raised surface (3.51:1).
+// As text it is too dark there: text takes `accent.fg`.
+// theme.contrast.test.ts checks every pairing below.
 
 const BRAND = "#F0365A"
 
@@ -15,12 +17,15 @@ export const lightColors: SchemeColors = {
     surface: "#FFFFFF",
     raised: "#FFFFFF",
     sunken: "#F3F3F1",
+    quiet: "#F3F3F1",
+    menu: "#FFFFFF",
     overlay: "rgba(25, 23, 20, 0.42)",
   },
   fg: {
     default: "#1C1B19",
     muted: "#55534E",
     subtle: "#64625D",
+    disabled: "#6D6B66",
     onAccent: "#FFFFFF",
     inverse: "#FFFFFF",
   },
@@ -86,13 +91,16 @@ export const darkColors: SchemeColors = {
     surface: "#18181B",
     raised: "#202024",
     sunken: "#0B0B0D",
+    quiet: "#313137",
+    menu: "#29292E",
     overlay: "rgba(0, 0, 0, 0.66)",
   },
   fg: {
     default: "#EDEDEC",
     muted: "#ABAAA6",
     subtle: "#9A9995",
-    onAccent: "#1A0610",
+    disabled: "#8C8B87",
+    onAccent: "#FFFFFF",
     inverse: "#141416",
   },
   border: {
@@ -103,9 +111,9 @@ export const darkColors: SchemeColors = {
   },
   accent: {
     brand: "#FF4468",
-    default: "#FA5776",
-    hover: "#FF7590",
-    active: "#E03B5B",
+    default: "#DB2F53",
+    hover: "#C81E42",
+    active: "#AE1838",
     subtle: "#3A151F",
     fg: "#FF8FA4",
   },
@@ -126,7 +134,8 @@ export const darkColors: SchemeColors = {
       fg: "#FF8F85",
       bg: "#341614",
       border: "#5E2420",
-      solid: "#F04438",
+      // As in light: the ground of a white label.
+      solid: "#D92D20",
     },
     info: {
       fg: "#8AB6FF",

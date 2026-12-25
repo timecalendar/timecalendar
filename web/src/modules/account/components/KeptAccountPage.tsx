@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -45,6 +46,7 @@ export function KeptAccountPage({
             fullWidth
             variant="outlined"
             color={isLosing ? "error" : "primary"}
+            startIcon={isLosing && <DeleteOutlineRounded />}
             disabled={running === "cancel"}
             loading={running === "remove"}
             onClick={remove}

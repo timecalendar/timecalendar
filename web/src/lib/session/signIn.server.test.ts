@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
   PENDING_APPLE_COOKIE,
   PENDING_COOKIE,
@@ -298,6 +298,75 @@ describe("a sign-in", () => {
     await open("/auth/sign-in")
     fake.leave()
     expect((await open(CALLBACK)).location).toBe(notice)
+  })
+})
+
+describe("an answer that no sign-in waits for", () => {
+  beforeEach(() => {
+    window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }
+  })
+  afterEach(() => {
+    window.__TIMECALENDAR_ENV__ = undefined
+  })
+
+  it.each(["/app?signedIn=1", "/account-deletion/en"])(
+    "ends on the calendar, without a word, after a sign-in from %s and Back",
+    async (from) => {
+      const { open, sessionId, sessions, loginServer } = setUp()
+      await open(`/auth/sign-in?to=${encodeURIComponent(from)}`)
+      expect((await open(CALLBACK)).location).toBe(from)
+      const id = sessionId() ?? ""
+      loginServer.finish.mockClear()
+
+      // The page of the login server is still in the history.
+      expect((await open(CALLBACK)).location).toBe("/app?signedIn=1")
+      expect(loginServer.finish).not.toHaveBeenCalled()
+      expect(sessionId()).toBe(id)
+      expect((await sessions.read(id))?.person).toBe(ALICE)
+    },
+  )
+
+  it("ends on the calendar, and says so, when it comes too late", async () => {
+    const { open, wait, cookies } = setUp()
+    await open("/auth/sign-in?to=/app%3FsignedIn%3D1")
+    wait(HOUR)
+    // The browser forgot it too.
+    cookies.clear()
+    expect((await open(CALLBACK)).location).toBe(
+      "/app?signedIn=1&notice=failed",
+    )
+  })
+
+  it("ends on the page of the deletion while it is known to come from there", async () => {
+    const { open, wait } = setUp()
+    await open("/auth/sign-in?to=/account-deletion/en")
+    wait(HOUR)
+    expect((await open(CALLBACK)).location).toBe(
+      "/account-deletion/en?notice=failed",
+    )
+  })
+
+  it("does not call a session one that is over, or that nobody can read", async () => {
+    const { open, signIn, sessions, fake } = setUp()
+    const id = await signIn()
+    fake.leave()
+    expect((await open(CALLBACK)).location).toBe(
+      "/app?signedIn=1&notice=unavailable",
+    )
+    fake.comeBack()
+    await sessions.end(id)
+    expect((await open(CALLBACK)).location).toBe(
+      "/app?signedIn=1&notice=failed",
+    )
+  })
+
+  it("does not show the calendar while the website offers no account", async () => {
+    window.__TIMECALENDAR_ENV__ = undefined
+    const { open, signIn } = setUp()
+    await signIn()
+    expect((await open(CALLBACK)).location).toBe(
+      "/account-deletion?notice=failed",
+    )
   })
 })
 

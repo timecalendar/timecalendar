@@ -21,6 +21,9 @@ import { resetCalendarSyncCoordinatorForTests, useSyncCalendars } from "./sync"
 jest.mock("@/api/mutator")
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
+  ),
   findAll: jest.fn(),
   updateNames: jest.fn(),
 }))

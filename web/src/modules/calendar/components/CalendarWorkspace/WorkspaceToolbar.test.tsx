@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query"
-import { act, screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { delay, http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -308,4 +308,14 @@ it("says that a calendar is missing while the panel that tells it is closed", as
   renderWithProviders(<Page sidebarOpen={false} />, { route: "/" })
   expect(await screen.findByRole("button", { name: label })).toBeVisible()
   await settled()
+})
+
+describe("WorkspaceToolbar: its menu", () => {
+  it("has only items a student can choose", async () => {
+    await openPage()
+    await userEvent.click(screen.getByRole("button", { name: "Menu" }))
+    const menu = within(await screen.findByRole("menu"))
+    expect(menu.getAllByRole("menuitemradio")).toHaveLength(3)
+    expect(menu.queryAllByRole("listitem")).toEqual([])
+  })
 })

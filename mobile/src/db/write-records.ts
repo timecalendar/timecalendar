@@ -1,4 +1,11 @@
-import { and, eq, ne, sql } from "drizzle-orm"
+import {
+  KINDS,
+  type QueueRow,
+  type RecordRef,
+  type SyncMemory,
+  type SyncOperation,
+} from "@timecalendar/client-core/sync"
+import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
 import {
@@ -12,6 +19,7 @@ import {
   readDetails,
   readFields,
   readFieldStates,
+  readJsonObject,
   type RecordDetails,
   type RecordFields,
   type RecordKind,
@@ -25,9 +33,11 @@ import {
   calendarEvents,
   checklistItems,
   personalEvents,
+  syncUnknown,
   userCalendars,
 } from "./schema"
 import { createStatements, type Statements } from "./statements"
+import { findUnknown, isUnknown, keepUnknown } from "./sync-unknown"
 import { getTaskOrder } from "./task-order-source"
 
 /** A transaction that is open. The database itself is not one. */
@@ -56,11 +66,16 @@ type Create<K extends ItemKind> = {
     Partial<RecordFields[K]>
   details?: RecordDetails[K]
   /**
-   * An undo brings this item back. An account that already received the deletion
-   * needs a new id for it: the result gives the id used. The tasks restored in the
-   * same call follow their event.
+   * An undo brings this item back, and knows what its deletion did. An account that
+   * can have the deletion needs a new id for it: the result gives the id used. The
+   * tasks restored in the same call follow their event.
    */
-  isRestored?: true
+  deletion?: Deletion
+  /**
+   * What an account sent for this item and this version has no column for, in the
+   * words of the account. Only `undo` gives it: a new id would lose it.
+   */
+  unknown?: Fields
 } & OnServer<K>
 
 type Change<K extends RecordKind> = {
@@ -173,6 +188,27 @@ export interface ReducedEdit {
   fields: Fields
   calendar?: CalendarOnServer | null | undefined
   isRepair?: true | undefined
+  /** What this version does not know of an item that an undo brings back. */
+  unknown?: Fields | undefined
+}
+
+/** What a deletion did beside the item, for its undo. */
+export interface Deletion {
+  /** What the phone remembered of its account. */
+  memory: SyncMemory | null
+  /** The account can have it: it wins there for ever. */
+  isRecorded: boolean
+  /** Those that it took from the queue. Each names its item. */
+  rows: readonly QueueRow[]
+  /** Give the offers back, with the item that was deleted itself. */
+  offers: readonly SyncOperation[]
+}
+
+const WITHOUT_ACCOUNT: Deletion = {
+  memory: null,
+  isRecorded: false,
+  rows: [],
+  offers: [],
 }
 
 /** What an account adds inside these functions (account-hooks.ts). */
@@ -180,7 +216,7 @@ export interface AccountHooks {
   /**
    * Runs before each edit of the student that changes something, in the same
    * transaction. `rows` holds the item as it is, if it exists, and the tasks of an
-   * event that is deleted: that is one edit.
+   * event that is deleted: that is one edit. Gives what a deletion did.
    */
   beforeEdit?: (
     edit: ReducedEdit,
@@ -190,18 +226,26 @@ export interface AccountHooks {
       now: string
       rows: readonly { kind: RecordKind; row: Row }[]
     },
-  ) => void
+  ) => Deletion | undefined
   /**
-   * The id of an item that an undo brings back. The same one, except when the
-   * account already has its deletion, or that of the event which owns it.
+   * How an undo brings an item back. It can put back what the deletion took. `isNew`
+   * when it cannot be as before: its id is taken, or its event has another one now.
    */
-  idOfRestored?: (
-    edit: Restored,
-    context: Pick<Context, "tx" | "statements">,
-  ) => string
+  bringBack?: (
+    item: RecordRef & { isNew: boolean },
+    deletion: Deletion,
+    context: Pick<Context, "tx" | "statements" | "now">,
+  ) => BroughtBack
 }
 
-type Restored = Extract<StudentEdit, { do: "create" }>
+export interface BroughtBack {
+  /** The id that the item gets. */
+  record: string
+  /** Nothing happened since the deletion: there is no edit to tell an account. */
+  isAsBefore: boolean
+  /** Whether the phone holds the account that sent the unknown fields. */
+  isSameAccount: boolean
+}
 
 /** What a query needs: where it runs, and those already prepared. */
 type Queries = Pick<Context, "statements"> & { tx: Writer }
@@ -439,11 +483,33 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
 }
 
 /**
+ * An older version kept the shared name of a calendar in `name` alone. It stays beside
+ * the first other name: an import of the link sends it, and never the student's own.
+ * Without a token the calendar came from an account, and its name is the student's.
+ */
+const keptSharedName = (kind: RecordKind, row: Row, patch: Row): Row =>
+  kind === "calendar" &&
+  "name" in patch &&
+  row.serverName === null &&
+  row.token !== ""
+    ? { serverName: row.name }
+    : {}
+
+/**
  * The server can replace a calendar behind the same subscription. Its classes
  * follow, except when another row already holds the new one: that row goes, and
  * leaves its classes.
  */
 function replaceServerCalendar(tx: Writer, from: string, to: string): void {
+  const ids = tx
+    .select({ id: userCalendars.subscriptionId })
+    .from(userCalendars)
+    .where(eq(userCalendars.id, to))
+  tx.delete(syncUnknown)
+    .where(
+      and(eq(syncUnknown.kind, "calendar"), inArray(syncUnknown.record, ids)),
+    )
+    .run()
   const taken = tx
     .delete(userCalendars)
     .where(eq(userCalendars.id, to))
@@ -474,16 +540,58 @@ function presentId(
   return restored.get(`${kind} ${id}`) ?? id
 }
 
+/** The deleted item holds a text that the one here does not show. */
+function isTextLost(kind: ItemKind, deleted: Fields, here: Fields): boolean {
+  const texts: readonly string[] = KINDS[kind].offeredBack
+  // An accent can be stored in one or in two characters.
+  const show = (value: unknown) => canonicalJson(value).normalize("NFC")
+  return texts.some((name) => {
+    const text = deleted[name] ?? ""
+    return text !== "" && show(text) !== show(here[name] ?? null)
+  })
+}
+
+/**
+ * Null when the item is here again: it stays as the account has it. Only a text that it
+ * does not show comes back, in a new item beside it (D02). Nothing on the phone says
+ * for sure whether the student typed that text.
+ */
+function bringBack(
+  context: Context,
+  edit: Extract<StudentEdit, { do: "create" }>,
+  deletion: Deletion,
+): BroughtBack | null {
+  const { hooks, restored } = context
+  const { kind } = edit
+  const id = idOf(kind, edit.record)
+  // Another event can be left under the same id with blanks: it is not this one.
+  const row = findRows(context, kind, id).find(
+    ({ uid }) => kind !== "personalEvent" || uid === id,
+  )
+  if (
+    row &&
+    (!hooks.bringBack ||
+      !isTextLost(kind, edit.fields, fieldsOf(context, kind, row)))
+  )
+    return null
+  const event =
+    edit.kind === "task" && "personalEvent" in edit.fields.owner
+      ? idOf("personalEvent", edit.fields.owner.personalEvent)
+      : null
+  const isEventNew =
+    event !== null && presentId(context, "personalEvent", event) !== event
+  const item = { kind, record: id, isNew: row !== undefined || isEventNew }
+  const back = hooks.bringBack?.(item, deletion, context) ?? {
+    record: id,
+    isAsBefore: true,
+    isSameAccount: true,
+  }
+  restored.set(`${kind} ${id}`, back.record)
+  return back
+}
+
 /** The id of the item, and the fields, after an undo that needed new ids. */
 function resolveRestored(context: Context, edit: Save) {
-  const { hooks, restored } = context
-  if (edit.do === "create" && edit.isRestored) {
-    const id = idOf(edit.kind, edit.record)
-    restored.set(
-      `${edit.kind} ${id}`,
-      hooks.idOfRestored?.(edit, context) ?? id,
-    )
-  }
   const fields: Fields = { ...edit.fields }
   if (edit.kind === "task" && edit.fields.owner) {
     const { owner } = edit.fields
@@ -499,8 +607,10 @@ function announce(
   { tx, statements, now, byStudent, hooks }: Context,
   edit: ReducedEdit,
   rows: readonly { kind: RecordKind; row: Row }[],
-): void {
-  if (byStudent) hooks.beforeEdit?.(edit, { tx, statements, now, rows })
+): Deletion | undefined {
+  return byStudent
+    ? hooks.beforeEdit?.(edit, { tx, statements, now, rows })
+    : undefined
 }
 
 /**
@@ -517,17 +627,18 @@ const isAddedAgain = ({ byStudent }: Context, edit: Save, row: Row): boolean =>
 function save(context: Context, edit: Save): Outcome {
   const { tx, statements, now, byStudent, lists } = context
   const { kind } = edit
+  const back =
+    edit.do === "create" && edit.deletion
+      ? bringBack(context, edit, edit.deletion)
+      : undefined
+  if (back === null)
+    return { record: idOf(kind, edit.record), outcome: "unchanged" }
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
-  const isRestored = edit.do === "create" && edit.isRestored === true
-  let [row, ...doubles] = sameItem(
-    kind,
-    findRows(context, kind, id).filter(
-      // What comes back never replaces another event left under a padded id.
-      ({ uid }) => !isRestored || kind !== "personalEvent" || uid === id,
-    ),
-  )
+  let [row, ...doubles] = back
+    ? []
+    : sameItem(kind, findRows(context, kind, id))
   if (!row && edit.do === "create" && edit.kind === "calendar" && edit.calendar)
     // The same school calendar added again is the subscription already here.
     row = tx
@@ -538,6 +649,8 @@ function save(context: Context, edit: Save): Outcome {
   const beside = besideFields(edit, row, now)
   const shown = edit.do === "change" ? edit.shown : undefined
   const isRepair = edit.do === "change" ? edit.isRepair : undefined
+  const unknown =
+    edit.do === "create" && back?.isSameAccount ? edit.unknown : undefined
   const reduce = (
     action: ReducedEdit["do"],
     record: string,
@@ -567,9 +680,11 @@ function save(context: Context, edit: Save): Outcome {
     )
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
-    if (changed) announce(context, reduce(edit.do, id, before), [])
+    if (changed && !back?.isAsBefore)
+      announce(context, { ...reduce(edit.do, id, before), unknown }, [])
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
+    if (unknown) keepUnknown(tx, { kind, record: id }, unknown, false)
     if (kind === "personalEvent") rekeyTasks(context, id)
     return {
       record: id,
@@ -617,6 +732,7 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
+    ...keptSharedName(kind, row, patch),
     ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }
@@ -679,18 +795,22 @@ const undoDelete = (
   kind: "personalEvent" | "task",
   record: string,
   row: Row,
+  copy: ReturnType<typeof findUnknown>,
+  deletion: Deletion,
 ): StudentEdit => {
   const fields = fieldsOf(context, kind, row)
+  const unknown = readJsonObject(copy?.fields)
   return {
     do: "create",
     kind,
     record,
     fields,
+    ...(unknown && { unknown }),
     details: {
       ...readDetails(kind, row),
       ...(isWaiting(row, fields) && { owner: null }),
     },
-    isRestored: true,
+    deletion,
   } as StudentEdit
 }
 
@@ -705,33 +825,34 @@ function remove(
   if (found.length === 0) return { record: id, outcome: "missing" }
   const rows = sameItem(kind, found)
 
-  const undo: StudentEdit[] = []
   let tasks: ReturnType<typeof tasksOf> = []
-  if (kind === "personalEvent") {
-    // A class can have the same id: its tasks stay. And another event with this id
-    // keeps them all: nothing says which of the two they are on.
-    if (rows.length === found.length)
-      tasks = tasksOf(context, id).filter((task) => {
-        const { owner } = fieldsOf(
-          context,
-          "task",
-          task,
-        ) as RecordFields["task"]
-        return "personalEvent" in owner
-      })
-    undo.push(
-      undoDelete(context, kind, id, rows[0]!),
-      ...tasks.map((task) => undoDelete(context, "task", task.uuid, task)),
-    )
+  // A class can have the same id: its tasks stay. And another event with this id
+  // keeps them all: nothing says which of the two they are on.
+  if (kind === "personalEvent" && rows.length === found.length)
+    tasks = tasksOf(context, id).filter((task) => {
+      const { owner } = fieldsOf(context, "task", task) as RecordFields["task"]
+      return "personalEvent" in owner
+    })
+  if (kind === "task") lists.add((rows[0]!.eventUid as string).trim())
+  const deletion =
+    announce(context, { do: "delete", kind, record: id, fields: {} }, [
+      { kind, row: rows[0]! },
+      ...tasks.map((row) => ({ kind: "task" as const, row })),
+    ]) ?? WITHOUT_ACCOUNT
+
+  const copy = findUnknown(context, { kind, record: id })
+  const copies = [copy]
+  const undo: StudentEdit[] = []
+  if (kind !== "calendar")
+    undo.push(undoDelete(context, kind, id, rows[0]!, copy, deletion))
+  for (const task of tasks) {
+    const ofTask = findUnknown(context, { kind: "task", record: task.uuid })
+    copies.push(ofTask)
+    const taken = { ...deletion, offers: [] }
+    undo.push(undoDelete(context, "task", task.uuid, task, ofTask, taken))
   }
-  if (kind === "task") {
-    lists.add((rows[0]!.eventUid as string).trim())
-    undo.push(undoDelete(context, kind, id, rows[0]!))
-  }
-  announce(context, { do: "delete", kind, record: id, fields: {} }, [
-    { kind, row: rows[0]! },
-    ...tasks.map((row) => ({ kind: "task" as const, row })),
-  ])
+  for (const one of copies)
+    if (one) tx.delete(syncUnknown).where(isUnknown(one)).run()
   for (const { uuid } of tasks)
     tx.delete(checklistItems).where(eq(checklistItems.uuid, uuid)).run()
   if (kind === "calendar")

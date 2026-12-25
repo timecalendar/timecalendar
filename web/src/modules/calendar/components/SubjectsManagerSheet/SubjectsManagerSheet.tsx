@@ -2,7 +2,6 @@ import RestartAltRounded from "@mui/icons-material/RestartAltRounded"
 import SearchRounded from "@mui/icons-material/SearchRounded"
 import InputAdornment from "@mui/material/InputAdornment"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -11,6 +10,7 @@ import { useToast } from "@/lib/useToast"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { SubjectRowUI } from "./SubjectRowUI"
 
 export type SubjectsManagerSheetProps = {
@@ -80,7 +80,7 @@ export function SubjectsManagerSheet({
         </Typography>
 
         {subjects.length > 5 && (
-          <TextField
+          <CalendarTextFieldUI
             size="small"
             fullWidth
             value={query}

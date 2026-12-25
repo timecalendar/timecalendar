@@ -130,6 +130,36 @@ it("erases the calendar that was added, though a page saw the account before it 
   expect(await late.notes()).toEqual([])
 })
 
+const reported = () =>
+  vi
+    .mocked(console.error)
+    .mock.calls.map(([text]) => String(text))
+    .filter((text) => text.includes("check account"))
+
+describe("a look at the account that ends too late", () => {
+  const refuseLook = async (isEnded: boolean) => {
+    const tab = await openJoined()
+    const { asleep, wake } = sleepAt(tab, isLocal)
+    const looking = tab.focus()
+    await asleep
+    if (isEnded) await tab.signOut()
+    refuse(tab, () => true)
+    wake()
+    await looking
+    tab.onStep(null)
+  }
+
+  it("is no error of a page that signed out meanwhile", async () => {
+    await refuseLook(true)
+    expect(reported()).toEqual([])
+  })
+
+  it("is one while the page still shows the account", async () => {
+    await refuseLook(false)
+    expect(reported()).toHaveLength(1)
+  })
+})
+
 describe("the cookie of a sign-out", () => {
   it.each([
     ["says nothing", () => {}],

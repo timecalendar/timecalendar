@@ -19,6 +19,7 @@ import {
   setSheetFocused,
   startSwipe,
 } from "@/test-support/sheet-navigation"
+import { setSignInHere } from "@/test-support/sign-in-here"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { SignOutContent } from "./sign-out-content"
@@ -66,6 +67,7 @@ const left = (client: StandInClient) =>
   client.calls.filter(([name]) => name === "signOut" || name === "putBack")
 
 beforeEach(() => {
+  setSignInHere("léa")
   jest.clearAllMocks()
   jest.mocked(router.canDismiss).mockReturnValue(true)
   jest.spyOn(BackHandler, "addEventListener")
@@ -450,6 +452,55 @@ describe("closed while the changes are sent", () => {
     await view.unmount()
     await settle()
     expectNothingDone(client)
+  })
+})
+
+describe("somebody else signs in while the sheet is open", () => {
+  const openWarning = async () => {
+    const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })
+    await press(REMOVE)
+    expect(screen.getByTestId("sign-out-go-on")).toBeOnTheScreen()
+    return client
+  }
+  const signInTom = async (client: StandInClient) => {
+    setSignInHere("tom")
+    await act(() => client.show({ state: STATES.joining }))
+    await settle()
+  }
+
+  it("closes the warning, without a word", async () => {
+    const client = await openWarning()
+    await signInTom(client)
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+    expect(left(client)).toEqual([])
+  })
+
+  it("does nothing with a tap that comes before the sheet has closed", async () => {
+    const client = await openWarning()
+    setSignInHere("tom")
+    await press("sign-out-go-on")
+    expect(left(client)).toEqual([])
+    expect(removeData).not.toHaveBeenCalled()
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("closes only once the sheet of the sign-in above it has closed", async () => {
+    const client = await openWarning()
+    setSheetFocused(false)
+    await signInTom(client)
+    expect(router.dismiss).not.toHaveBeenCalled()
+    await act(() => setSheetFocused(true))
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("closes the choice when another copy took the place of the one it names", async () => {
+    const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+    const { client } = await open({ state: { ...STATES.upToDate, setAside } })
+    const later = { savedAt: "2026-04-12T07:30:00Z" }
+    await act(() =>
+      client.show({ state: { ...STATES.upToDate, setAside: later } }),
+    )
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
   })
 })
 

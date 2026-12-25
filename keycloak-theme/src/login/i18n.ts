@@ -74,6 +74,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcStartAgain: "Start again",
       tcSignOutTitle: "Sign out of TimeCalendar?",
       tcSignOut: "Sign out",
+      tcOtherTabTitle: "This page is no longer needed.",
+      tcOtherTabBody:
+        "If you confirmed your address in another tab, you are signed in.",
       tcNothingChanged: "Nothing has changed in your calendars.",
       tcBackToApp: "Back to TimeCalendar",
       tcClosePage: "Close this page to go back to TimeCalendar.",
@@ -262,12 +265,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
         "This {0} account already opens another TimeCalendar account. Neither account has changed.",
       identityProviderAlreadyLinkedToCurrentUserMessage:
         "{0} is already added to your account.",
-      nestedFirstBrokerFlowMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      federatedIdentityUnavailableMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      federatedIdentityExistsMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+      nestedFirstBrokerFlowMessage: "Sign-in did not finish. Try again.",
+      federatedIdentityUnavailableMessage: "Sign-in did not finish. Try again.",
+      federatedIdentityExistsMessage: "Sign-in did not finish. Try again.",
       "idp-email-verification-display-name": "Get an email",
       "idp-email-verification-help-text":
         "Open the link sent to the address of the account.",
@@ -308,106 +308,67 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       internalServerError:
         "Sign-in is unavailable right now. The app works as usual.",
       traceIdSupportMessage: "If you write to us, give this number: {0}",
-      "access-denied":
-        "Sign-in did not finish. Try again, or continue without an account.",
-      consentDenied:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      noAccessMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      acrNotFulfilled:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      insufficientLevelOfAuthentication:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      sessionLimitExceeded:
-        "Sign-in did not finish. Try again, or continue without an account.",
+      "access-denied": "Sign-in did not finish. Try again.",
+      consentDenied: "Sign-in did not finish. Try again.",
+      noAccessMessage: "Sign-in did not finish. Try again.",
+      acrNotFulfilled: "Sign-in did not finish. Try again.",
+      insufficientLevelOfAuthentication: "Sign-in did not finish. Try again.",
+      sessionLimitExceeded: "Sign-in did not finish. Try again.",
       identityProviderUnexpectedErrorMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      identityProviderMissingStateMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
+      identityProviderMissingStateMessage: "Sign-in did not finish. Try again.",
       identityProviderMissingCodeOrErrorMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       identityProviderInvalidResponseMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       identityProviderInvalidSignatureMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      identityProviderNotFoundMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      identityProviderNotUniqueMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
+      identityProviderNotFoundMessage: "Sign-in did not finish. Try again.",
+      identityProviderNotUniqueMessage: "Sign-in did not finish. Try again.",
       identityProviderAuthenticationFailedMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      identityProviderLogoutFailure:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
+      identityProviderLogoutFailure: "Sign-in did not finish. Try again.",
       federatedIdentityUnmatchedEssentialClaimMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       couldNotProceedWithAuthenticationRequestMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      couldNotObtainTokenMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
+      couldNotObtainTokenMessage: "Sign-in did not finish. Try again.",
       couldNotSendAuthenticationRequestMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       unexpectedErrorRetrievingTokenMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       unexpectedErrorHandlingResponseMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
       unexpectedErrorHandlingRequestMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      noRelayStateInResponseMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      insufficientPermissionMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      permissionNotApprovedMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      failedToProcessResponseMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      httpsRequiredMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      realmNotEnabledMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      invalidRequestMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      unknownLoginRequesterMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      loginRequesterNotEnabledMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      bearerOnlyMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      standardFlowDisabledMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      implicitFlowDisabledMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      invalidRedirectUriMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      unsupportedNameIdFormatMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      invalidRequesterMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      registrationNotAllowedMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      resetCredentialNotAllowedMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      invalidAccessCodeMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      realmSupportsNoCredentialsMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      credentialSetupRequired:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      missingParameterMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      invalidParameterMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      clientNotFoundMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      clientDisabledMessage:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      kerberosNotConfigured:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      kerberosNotSetUp:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      notMemberOfOrganization:
-        "Sign-in did not finish. Try again, or continue without an account.",
-      notMemberOfAnyOrganization:
-        "Sign-in did not finish. Try again, or continue without an account.",
+        "Sign-in did not finish. Try again.",
+      noRelayStateInResponseMessage: "Sign-in did not finish. Try again.",
+      insufficientPermissionMessage: "Sign-in did not finish. Try again.",
+      permissionNotApprovedMessage: "Sign-in did not finish. Try again.",
+      failedToProcessResponseMessage: "Sign-in did not finish. Try again.",
+      httpsRequiredMessage: "Sign-in did not finish. Try again.",
+      realmNotEnabledMessage: "Sign-in did not finish. Try again.",
+      invalidRequestMessage: "Sign-in did not finish. Try again.",
+      unknownLoginRequesterMessage: "Sign-in did not finish. Try again.",
+      loginRequesterNotEnabledMessage: "Sign-in did not finish. Try again.",
+      bearerOnlyMessage: "Sign-in did not finish. Try again.",
+      standardFlowDisabledMessage: "Sign-in did not finish. Try again.",
+      implicitFlowDisabledMessage: "Sign-in did not finish. Try again.",
+      invalidRedirectUriMessage: "Sign-in did not finish. Try again.",
+      unsupportedNameIdFormatMessage: "Sign-in did not finish. Try again.",
+      invalidRequesterMessage: "Sign-in did not finish. Try again.",
+      registrationNotAllowedMessage: "Sign-in did not finish. Try again.",
+      resetCredentialNotAllowedMessage: "Sign-in did not finish. Try again.",
+      invalidAccessCodeMessage: "Sign-in did not finish. Try again.",
+      realmSupportsNoCredentialsMessage: "Sign-in did not finish. Try again.",
+      credentialSetupRequired: "Sign-in did not finish. Try again.",
+      missingParameterMessage: "Sign-in did not finish. Try again.",
+      invalidParameterMessage: "Sign-in did not finish. Try again.",
+      clientNotFoundMessage: "Sign-in did not finish. Try again.",
+      clientDisabledMessage: "Sign-in did not finish. Try again.",
+      kerberosNotConfigured: "Sign-in did not finish. Try again.",
+      kerberosNotSetUp: "Sign-in did not finish. Try again.",
+      notMemberOfOrganization: "Sign-in did not finish. Try again.",
+      notMemberOfAnyOrganization: "Sign-in did not finish. Try again.",
     },
     fr: {
       // Words of our own pages.
@@ -472,6 +433,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcStartAgain: "Recommencer",
       tcSignOutTitle: "Se déconnecter de TimeCalendar ?",
       tcSignOut: "Se déconnecter",
+      tcOtherTabTitle: "Cette page ne sert plus.",
+      tcOtherTabBody:
+        "Si vous avez confirmé votre adresse dans un autre onglet, la connexion est faite.",
       tcNothingChanged: "Rien n’a changé dans vos calendriers.",
       tcBackToApp: "Revenir dans TimeCalendar",
       tcClosePage: "Fermez cette page pour revenir dans TimeCalendar.",
@@ -666,12 +630,10 @@ const { useI18n, ofTypeI18n } = i18nBuilder
         "Ce compte {0} ouvre déjà un autre compte TimeCalendar. Aucun des deux comptes n’a changé.",
       identityProviderAlreadyLinkedToCurrentUserMessage:
         "{0} est déjà ajouté à votre compte.",
-      nestedFirstBrokerFlowMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+      nestedFirstBrokerFlowMessage: "La connexion n’a pas abouti. Réessayez.",
       federatedIdentityUnavailableMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      federatedIdentityExistsMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      federatedIdentityExistsMessage: "La connexion n’a pas abouti. Réessayez.",
       "idp-email-verification-display-name": "Recevoir un mail",
       "idp-email-verification-help-text":
         "Ouvrez le lien envoyé à l’adresse du compte.",
@@ -712,106 +674,74 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       internalServerError:
         "La connexion est indisponible pour le moment. L’application fonctionne normalement.",
       traceIdSupportMessage: "Pour nous écrire, donnez ce numéro : {0}",
-      "access-denied":
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      consentDenied:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      noAccessMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      acrNotFulfilled:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+      "access-denied": "La connexion n’a pas abouti. Réessayez.",
+      consentDenied: "La connexion n’a pas abouti. Réessayez.",
+      noAccessMessage: "La connexion n’a pas abouti. Réessayez.",
+      acrNotFulfilled: "La connexion n’a pas abouti. Réessayez.",
       insufficientLevelOfAuthentication:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      sessionLimitExceeded:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      sessionLimitExceeded: "La connexion n’a pas abouti. Réessayez.",
       identityProviderUnexpectedErrorMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderMissingStateMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderMissingCodeOrErrorMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderInvalidResponseMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderInvalidSignatureMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderNotFoundMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderNotUniqueMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       identityProviderAuthenticationFailedMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      identityProviderLogoutFailure:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      identityProviderLogoutFailure: "La connexion n’a pas abouti. Réessayez.",
       federatedIdentityUnmatchedEssentialClaimMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       couldNotProceedWithAuthenticationRequestMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      couldNotObtainTokenMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      couldNotObtainTokenMessage: "La connexion n’a pas abouti. Réessayez.",
       couldNotSendAuthenticationRequestMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       unexpectedErrorRetrievingTokenMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       unexpectedErrorHandlingResponseMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
       unexpectedErrorHandlingRequestMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      noRelayStateInResponseMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      insufficientPermissionMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      permissionNotApprovedMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      failedToProcessResponseMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      httpsRequiredMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      realmNotEnabledMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      invalidRequestMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      unknownLoginRequesterMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      noRelayStateInResponseMessage: "La connexion n’a pas abouti. Réessayez.",
+      insufficientPermissionMessage: "La connexion n’a pas abouti. Réessayez.",
+      permissionNotApprovedMessage: "La connexion n’a pas abouti. Réessayez.",
+      failedToProcessResponseMessage: "La connexion n’a pas abouti. Réessayez.",
+      httpsRequiredMessage: "La connexion n’a pas abouti. Réessayez.",
+      realmNotEnabledMessage: "La connexion n’a pas abouti. Réessayez.",
+      invalidRequestMessage: "La connexion n’a pas abouti. Réessayez.",
+      unknownLoginRequesterMessage: "La connexion n’a pas abouti. Réessayez.",
       loginRequesterNotEnabledMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      bearerOnlyMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      standardFlowDisabledMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      implicitFlowDisabledMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      invalidRedirectUriMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      unsupportedNameIdFormatMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      invalidRequesterMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      registrationNotAllowedMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      bearerOnlyMessage: "La connexion n’a pas abouti. Réessayez.",
+      standardFlowDisabledMessage: "La connexion n’a pas abouti. Réessayez.",
+      implicitFlowDisabledMessage: "La connexion n’a pas abouti. Réessayez.",
+      invalidRedirectUriMessage: "La connexion n’a pas abouti. Réessayez.",
+      unsupportedNameIdFormatMessage: "La connexion n’a pas abouti. Réessayez.",
+      invalidRequesterMessage: "La connexion n’a pas abouti. Réessayez.",
+      registrationNotAllowedMessage: "La connexion n’a pas abouti. Réessayez.",
       resetCredentialNotAllowedMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      invalidAccessCodeMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      invalidAccessCodeMessage: "La connexion n’a pas abouti. Réessayez.",
       realmSupportsNoCredentialsMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      credentialSetupRequired:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      missingParameterMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      invalidParameterMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      clientNotFoundMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      clientDisabledMessage:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      kerberosNotConfigured:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      kerberosNotSetUp:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      notMemberOfOrganization:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
-      notMemberOfAnyOrganization:
-        "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+        "La connexion n’a pas abouti. Réessayez.",
+      credentialSetupRequired: "La connexion n’a pas abouti. Réessayez.",
+      missingParameterMessage: "La connexion n’a pas abouti. Réessayez.",
+      invalidParameterMessage: "La connexion n’a pas abouti. Réessayez.",
+      clientNotFoundMessage: "La connexion n’a pas abouti. Réessayez.",
+      clientDisabledMessage: "La connexion n’a pas abouti. Réessayez.",
+      kerberosNotConfigured: "La connexion n’a pas abouti. Réessayez.",
+      kerberosNotSetUp: "La connexion n’a pas abouti. Réessayez.",
+      notMemberOfOrganization: "La connexion n’a pas abouti. Réessayez.",
+      notMemberOfAnyOrganization: "La connexion n’a pas abouti. Réessayez.",
     },
   })
   .build()

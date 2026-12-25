@@ -32,7 +32,7 @@ outdated asks to reload.
 | Account data | A database of its own in this browser | In memory only |
 | Edits without network | Saved here, sent later, also after a restart | Kept while the page is open, with a warning before leaving |
 | Session | 30 days without use | Ends with the browser, and after **12 hours at most, enforced by the server** |
-| What this browser held before | Offered to the account by the sheet of [D04](D04-joining-and-leaving.md) | Left alone and hidden. It returns after sign-out |
+| What this browser held before | Offered to the account by the sheet of [D04](D04-joining-and-leaving.md) | Left alone and hidden. The page says so before and after signing in. It returns after sign-out |
 
 **One account at a time.** The database kept with the box ticked belongs to one person, until they sign out or
 somebody removes it. When somebody else signs in, box ticked or not, the page shows nothing of either account but one
@@ -54,8 +54,8 @@ encrypted. The web server adds the access token to each call to the API. Request
 test fails if that protection disappears.
 
 **Signing out** ends the session at Keycloak and in Redis, and erases the account's data. With the box ticked it also
-erases what this browser held before and gave to the account, the old block included. Data that was not added can be put
-back first, as on the phone. Unsent edits are sent first, or mentioned before confirming. Other tabs that keep nothing are
+erases what this browser held before and gave to the account, the old block included. Data that was not added comes back by
+itself. The copy of data that was added can be put back instead, as on the phone. Unsent edits are sent first, or mentioned before confirming. Other tabs that keep nothing are
 emptied too. The screen says so, without a number.
 
 A page cannot close a tab that the student opened, so every other tab is told: it

@@ -23,6 +23,8 @@ docs/CalendarMatch.md
 docs/CalendarMatchesAnswer.md
 docs/CalendarMatchesRequest.md
 docs/CalendarOnServer.md
+docs/CalendarRefreshProblem.md
+docs/CalendarRefreshProblemStateEnum.md
 docs/CalendarStatus.md
 docs/CalendarStatusEnum.md
 docs/CalendarWithContent.md

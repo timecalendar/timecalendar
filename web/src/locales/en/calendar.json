@@ -144,7 +144,6 @@
     "tooltip": "Search for a class ({shortcut})",
     "placeholder": "Class, room, teacher…",
     "close": "Close the search",
-    "closeKeyPhone": "Close",
     "closeKey": "Esc",
     "results": "Results",
     "resultsLabel": "Search results",
@@ -356,6 +355,7 @@
   },
   "viewport": {
     "loading": "Loading the calendar",
+    "timed": "Times",
     "emptyDay": "No classes that day",
     "emptyWeek": "No classes this week"
   },
@@ -444,7 +444,7 @@
     "tomorrow": "Tmrw",
     "inDays": "D-{days}",
     "notAnExam": "This is not an exam",
-    "removeLabel": "Remove {title} from exams",
+    "removeLabel": "Remove {title}, {date}, from exams",
     "removed": "Removed from exams",
     "undo": "Undo",
     "restoredOccurrence": "Exam restored for this session",
@@ -452,6 +452,7 @@
     "restore": "Restore",
     "restoreLabel": "Restore {title} to exams",
     "gone": "No longer in your timetable",
+    "goneHint": "The class is no longer in your calendar. The exam may have been moved or cancelled: check with your school.",
     "scope": {
       "label": "Scope of the exam removal",
       "title": "Remove from exams?",

@@ -23,12 +23,13 @@ jest.mock("expo-router", () => ({
 afterEach(() => stackToolbarMock.reset())
 
 const ALWAYS_LAST = ["offeredTexts", "signOut", "otherDevices", "deleteAccount"]
-const RUNNING = ["identity", "lastSync", ...ALWAYS_LAST]
-const STOPPED = ["identity", "syncStopped", "lastSync", ...ALWAYS_LAST]
+const SIGNED_IN_FIRST = ["identity", "joiningDifferences"]
+const RUNNING = [...SIGNED_IN_FIRST, "lastSync", ...ALWAYS_LAST]
+const STOPPED = [...SIGNED_IN_FIRST, "syncStopped", "lastSync", ...ALWAYS_LAST]
 
 it.each(
   Object.entries({
-    signedOut: ["joiningFailed", "signedOut", "offeredTexts"],
+    signedOut: ["joiningFailed", "copySetAside", "signedOut", "offeredTexts"],
     joining: ["joiningFailed", "identity", "joining"],
     upToDate: RUNNING,
     waiting: RUNNING,
@@ -41,6 +42,7 @@ it.each(
     accountDeleted: [
       "accountDeleted",
       "joiningFailed",
+      "copySetAside",
       "signedOut",
       "offeredTexts",
     ],

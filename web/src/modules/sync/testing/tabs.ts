@@ -309,9 +309,9 @@ export async function openTab() {
     },
     /**
      * One run of the engine. Resolves to what our server said, if it did. Its
-     * answer waits for `hold`.
+     * answer waits for `hold`, and `onDecided` tells that it is on the way.
      */
-    ask: async (hold?: Promise<void>) => {
+    ask: async (hold?: Promise<void>, onDecided?: () => void) => {
       type Code = "ACCOUNT_DELETED" | "OTHER_ACCOUNT" | "UNAUTHENTICATED"
       const its = tab.student()!
       let said: Code | "accepted" | null = null
@@ -326,6 +326,7 @@ export async function openTab() {
           said = await askServer(() => {
             const code = decide()
             if (code === "accepted") server.receive(its, notes as string[])
+            onDecided?.()
             return code
           }, hold)
         } catch {
@@ -347,7 +348,8 @@ export async function openTab() {
       const { network, run } = sender.createSender(
         {
           sync: async (request) => {
-            const said = await answer(request as unknown as unknown[])
+            const { notes } = request as unknown as { notes: unknown[] }
+            const said = await answer(notes)
             // The stand-in for the engine reads no more in it.
             const answered = {
               status: "ok",
@@ -362,10 +364,11 @@ export async function openTab() {
         sending,
       )
       await run(async () => {
-        const { queue } = await sending.storage.read([])
+        const { queue, memory: own } = await sending.storage.read([])
         const { records } = await sending.storage.read(queue)
         const notes = records.map(({ fields }) => fields.note)
-        const { status } = await network.sync(notes as never)
+        const request = { account: own?.account, notes }
+        const { status } = await network.sync(request as never)
         if (status !== "ok") return
         // An edit made meanwhile is sent next time.
         const { revision, queue: now, memory } = await sending.storage.read([])

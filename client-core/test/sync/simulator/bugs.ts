@@ -1,4 +1,5 @@
 import { type Plugin, runnerImport } from "vite"
+import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
 // code that ships. The research had three designs, so several of them are the same
@@ -16,7 +17,13 @@ export type Bug = {
   /** Its names in the research, or none for a rule that is newer than it. */
   readonly research: readonly string[]
   readonly patches: readonly Patch[]
+  /** Two tabs at once show it in some orders only: this many are tried. */
+  readonly orders?: number
 }
+
+/** The usual order, when a bug does not depend on it. */
+export const getOrders = ({ orders }: Bug): readonly WorldOptions["order"][] =>
+  orders ? Array.from({ length: orders }, (_, n) => n + 1) : [undefined]
 
 const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
 const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
@@ -417,6 +424,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "closedLogin",
+    what: "the server says that an erased account was deleted, once its student deleted the next one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "closed.has(person) && closedIds.get(asked) === person",
+        "closed.has(person)",
+      ],
+    ],
+  },
+  {
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],
@@ -671,7 +690,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/answer.ts`,
-        "calendar !== undefined && !isLinkWaiting",
+        "calendar !== undefined && !hasOwnLink",
         "calendar !== undefined",
       ],
     ],
@@ -695,7 +714,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "rows.some(isLinkWaiting) ? undefined : calendar",
+        "rows.some(isOwnLink) ? undefined : calendar",
         "calendar",
       ],
     ],
@@ -707,8 +726,36 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        'present.kind !== "calendar" || isAlive || !known',
+        "if (!this.#calendars.isReplacedBy(present.calendar, id)) return null",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "ignoresEveryLink",
+    what: "the server ignores a link although its calendar is lost",
+    research: [],
+    patches: [
+      [
+        SERVER,
         'present.kind !== "calendar" || !known',
+        'present.kind !== "calendar" || true || !known',
+      ],
+    ],
+  },
+  {
+    name: "restoreForgetsRemoval",
+    what: "after a restore, a calendar removed and not sent yet comes back",
+    research: [],
+    patches: [
+      [
+        "comparison/calendars.ts",
+        "account: InAccount) {\n  for (const item of plan.listRecords()) {",
+        `account: InAccount) {
+  for (const key of [...plan.rows.keys()])
+    if (key.startsWith(CALENDAR) && account.live.has(key))
+      removeRows(plan, key, ({ action }) => action === "delete")
+  for (const item of plan.listRecords()) {`,
       ],
     ],
   },
@@ -1482,9 +1529,7 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "refusedForever",
     what: "a refused calendar that another phone added again is still said to be missing",
     research: [],
-    patches: [
-      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
-    ],
+    patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
   },
   {
     name: "refusedNameLost",
@@ -1493,8 +1538,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
-        "...others.filter((row) => !isBehind(row)),",
+        "    isBehind(row) ? renew(row, newId()) : row,\n  )",
+        "    row,\n  ).filter((row) => !isBehind(row))",
       ],
     ],
   },
@@ -1505,9 +1550,77 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "(isBehind(row) ? renew(row, newId()) : row)),",
-        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+        "isBehind(row) ? renew(row, newId()) : row,",
+        'isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row,',
       ],
+    ],
+  },
+  {
+    name: "latePage",
+    what: "a page from before an accepted edit gives the older value back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "row.accepted === null || row.accepted > version",
+        "row.accepted === null",
+      ],
+    ],
+  },
+  {
+    name: "latePageOverLink",
+    what: "a page from before an accepted link takes the calendar away",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'action === "create" && refused.length === 0',
+        'action === "create" && refused.length === 0 && rows.some(isWaiting)',
+      ],
+    ],
+  },
+  {
+    name: "creationAsOneEdit",
+    what: "an earlier creation is sent again as one edit of several fields",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "creation ? plan.splitCreation(rows, creation) : rows",
+        'rows.map((row) => (row === creation ? { ...row, action: "set" as const } : row))',
+      ],
+    ],
+  },
+  {
+    name: "emptyCreation",
+    what: "a creation whose values were all typed again is sent with nothing in it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "isWaiting(row) && row.fields.length === 0",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "linkGoesWithValues",
+    what: "a new link is forgotten once every value beside it was typed again",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "rows.length < waiting.length && !calendar && here.calendar",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "twoCreations",
+    what: "after a restore, a calendar added again twice is created twice",
+    research: [],
+    patches: [
+      [`${COMPARISON}/items.ts`, "!last || creations.length === 0", "true"],
     ],
   },
   {
@@ -1571,14 +1684,24 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "the texts still offered go when the same student joins again",
     research: [],
     patches: [
-      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, false",
+      ],
     ],
   },
   {
     name: "offersStayForOther",
-    what: "somebody who did not add the data still reads the texts offered here",
+    what: "another person's offers stay after [Ajouter]",
     research: [],
-    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, true",
+      ],
+    ],
   },
   {
     name: "lineClosedEarly",
@@ -1648,6 +1771,57 @@ export const NEW_BUGS: readonly Bug[] = [
           note: { value: null, version, typed: this.#now },
         }),
       },`,
+      ],
+    ],
+  },
+  {
+    name: "repairBeforeAll",
+    what: "a value given back is stored as older than the one that it replaces",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "typed: Math.max(typed, least) }",
+        "typed: change.at === null ? 0 : Math.max(typed, least) }",
+      ],
+    ],
+  },
+  {
+    name: "neverSetIsCleared",
+    what: "a device that joins sends an empty color or note that was never set",
+    research: [],
+    patches: [
+      [
+        "comparison/items.ts",
+        "const own = known.filter((name) => has(item.fields, name))",
+        `const own = known.filter((name) => has(item.fields, name))
+    const optional = { calendar: "color", subject: "note" }[item.kind]
+    if (optional && !has(item.fields, optional)) {
+      plan.put({ ...item, fields: { ...item.fields, [optional]: null } })
+      own.push(optional)
+    }`,
+      ],
+    ],
+  },
+  {
+    name: "takenNoteReturns",
+    what: "after a restore, a repair brings back a note that no device has",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const typed = this.#typedAt(change)\n    const names",
+        `    if (
+      this.#account.restores.length > 0 && change.at === null &&
+      record.kind === "subject" && !("note" in record.fields)
+    ) {
+      const version = ++this.#account.version
+      const note = { value: "taken", version, typed: 0 }
+      record = { ...record, version, fields: { ...record.fields, note } }
+      this.#store(record)
+    }
+    const typed = this.#typedAt(change)
+    const names`,
       ],
     ],
   },
@@ -1833,8 +2007,41 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "pagesForgotten",
+    what: "a joining that ends with its session leaves the pages of the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "    const since = this.#now()\n",
+        "    const since = this.#now()\n    this.#joiningPages = null\n",
+      ],
+    ],
+  },
+  {
+    name: "pagesOfKilledApp",
+    what: "the pages of an app that was killed while it joined stay after a start",
+    research: [],
+    patches: [
+      [`${ENGINE}/client.ts`, "      ...this.#leaveForgotten(snapshot),\n", ""],
+    ],
+  },
+  {
+    name: "lineOfAnotherText",
+    what: "a line goes away although the item brought back lacks one of its texts",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (isShown) draft.dropOffer(offer)\n",
+        "  if (true || isShown) draft.dropOffer(offer)\n",
+      ],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
+    orders: 30,
     what: "a page saved while the other tab saves brings back an item deleted here",
     research: [],
     patches: [
@@ -1866,6 +2073,256 @@ export const NEW_BUGS: readonly Bug[] = [
             return [...operations, ...back]
           })().then((all) => this.#applyOf(device, process, all, revision)),
         ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
+      ],
+    ],
+  },
+  {
+    name: "earlierCompared",
+    what: "of two edits on two copies of a calendar, a full download keeps the one of the copy that stays",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        "waiting.every((one) => timeOf(one) < timeOf(row)),",
+        "waiting.length === 0,",
+      ],
+    ],
+  },
+  {
+    name: "unheardSilent",
+    what: "a full download does not offer the text of a deletion that came with it",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "true"],
+    ],
+  },
+  {
+    name: "heardAgain",
+    what: "a full download offers the text of a deletion that this device had heard of",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "false"],
+    ],
+  },
+  {
+    name: "tasksAmong",
+    what: "the tasks of a device that joins go among those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "placeTasksLast(plan, account)\n  const missing",
+        "const missing",
+      ],
+    ],
+  },
+  {
+    name: "clearedFilled",
+    what: "a device that joins fills a field that the account has cleared",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "!has(here.fields, name) || has(inAccount, name) || held.has(name)",
+        "!has(here.fields, name) || (inAccount[name] ?? null) !== null || held.has(name)",
+      ],
+    ],
+  },
+  {
+    name: "otherQueueKept",
+    what: "what waits for one account is still there in the next one",
+    research: [],
+    patches: [
+      [`${ENGINE}/fullDownload.ts`, "queue: [],", "queue,"],
+      [`${ENGINE}/fullDownload.ts`, "queue.length > 0", "queue.length < 0"],
+      [
+        `${COMPARISON}/compare.ts`,
+        "new Plan(device, [], ",
+        "new Plan(device, [...device.queue], ",
+      ],
+    ],
+  },
+  {
+    name: "startsForOther",
+    what: "the account starts for the person of the session, not the one of the sheet",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      const account',
+        "const account",
+      ],
+    ],
+  },
+  {
+    name: "joinSentBack",
+    what: "a device that joins puts its values over those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isValueSentBack: false,",
+        "isValueSentBack: true,",
+      ],
+    ],
+  },
+  {
+    name: "startsUnasked",
+    what: "an account starts without a question when the device holds nothing",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "const isAsked = !isStarted || ",
+        "const isAsked = ",
+      ],
+    ],
+  },
+  {
+    name: "joinUnsaid",
+    what: "a device that joins does not say which values differed",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isDifferenceSaid: true,",
+        "isDifferenceSaid: false,",
+      ],
+    ],
+  },
+  {
+    name: "mergeUnfollowed",
+    what: "a full download does not follow the calendars that the account merged",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "followMergedCalendars(plan, account)\n  applyDeletions",
+        "applyDeletions",
+      ],
+    ],
+  },
+  {
+    name: "equalEventsTwice",
+    what: "an event typed on both sides is there twice after joining",
+    research: [],
+    patches: [
+      [`${COMPARISON}/compare.ts`, "joinEqualEvents(plan, account)\n", "\n"],
+    ],
+  },
+  {
+    name: "equalCalendarsTwice",
+    what: "a calendar that both sides have is there twice after joining",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "joinSameCalendars(plan, account, calendarMatches)\n",
+        "\n",
+      ],
+    ],
+  },
+  {
+    name: "readsForOther",
+    what: "joining reads the account of the person who took over the session",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (answer.answer.person !== person)",
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (false)",
+      ],
+    ],
+  },
+  {
+    name: "repairTimed",
+    what: "a value that a device gives back counts as typed now",
+    research: [],
+    patches: [
+      [`${COMPARISON}/plan.ts`, "at: null,", 'at: "2026-12-01T00:00:00.000Z",'],
+    ],
+  },
+  {
+    name: "sheetHidesAccount",
+    what: "the sheet says that there is nothing in the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "inAccount: countContents(live.values())",
+        "inAccount: countContents([])",
+      ],
+    ],
+  },
+  {
+    name: "sheetSaysEmpty",
+    what: "the sheet calls an account that never started an empty one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'account: !isStarted ? "notStarted" : isFull',
+        "account: isFull",
+      ],
+    ],
+  },
+  {
+    name: "untickedUnsaid",
+    what: "a device that joins does not say that it had hidden or unticked something",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (!isDecided && rule.isDifferenceSaid)",
+        "if (!isDecided && rule.isDifferenceSaid && own !== false)",
+      ],
+    ],
+  },
+  {
+    name: "hiddenUnsaid",
+    what: "a calendar that both sides have, hidden on the device that joins, and the last screen does not say it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        "plan.addDifference({ kind: CALENDAR, record: to }",
+        "if (value !== false) plan.addDifference({ kind: CALENDAR, record: to }",
+      ],
+    ],
+  },
+  {
+    name: "ownerChanged",
+    what: "a task goes to another class when its device joins",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "fields: { ...task.fields, position }",
+        'fields: { ...task.fields, owner: { class: "another" }, position }',
+      ],
+    ],
+  },
+  {
+    name: "equalEventsOne",
+    what: "two equal events of a device that joins become one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/events.ts`,
+        "candidates?.shift()\n      if (candidates?.length === 0) there.delete(description)",
+        "candidates?.[0]",
+      ],
+    ],
+  },
+  {
+    name: "valuesSwapped",
+    what: "the last screen gives the value of the account as the one of the device",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "plan.addDifference(here, name, own, value, inAccount)",
+        "plan.addDifference(here, name, value, own, inAccount)",
       ],
     ],
   },
@@ -1911,15 +2368,16 @@ export async function findBug(
   const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
   check()
-  const found: string[] = []
-  // The scripts written for one bug are the last ones.
-  for (const one of ALL_CASES.toReversed()) {
-    if (only && !only.includes(one.name)) continue
-    const { failure } = await runCase(one)
-    // Anything else is an engine that no longer runs, which proves nothing.
-    if (failure?.name !== "Violation") continue
-    found.push(one.name)
-    if (!isAll) break
-  }
-  return found
+  const found = new Set<string>()
+  for (const order of getOrders(bug))
+    // The scripts written for one bug are the last ones.
+    for (const one of ALL_CASES.toReversed()) {
+      if (found.has(one.name) || only?.includes(one.name) === false) continue
+      const { failure } = await runCase(one, { order })
+      // Anything else is an engine that no longer runs, which proves nothing.
+      if (failure?.name !== "Violation") continue
+      found.add(one.name)
+      if (!isAll) return [...found]
+    }
+  return [...found]
 }

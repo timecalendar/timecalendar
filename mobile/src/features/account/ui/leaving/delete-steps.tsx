@@ -34,7 +34,7 @@ export function DeleteSteps({
         testID="delete-asking-apple"
       />
     )
-  if (state.step === "deleting")
+  if (state.step === "deleting" || state.step === "over")
     return (
       <LeavingWait
         title={t("account.leaving.delete.progress")}
@@ -69,9 +69,11 @@ export function DeleteSteps({
       </LeavingPage>
     )
 
-  const problem = state.problem
-    ? t(`account.leaving.delete.problem.${state.problem}`)
-    : undefined
+  let problem: string | undefined
+  if (state.problem === "notStarted")
+    problem = t("account.trouble.notStarted", names)
+  else if (state.problem)
+    problem = t(`account.leaving.delete.problem.${state.problem}`)
   const cancel = (
     <Choice
       variant="text"

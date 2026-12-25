@@ -9,6 +9,7 @@ import {
   type Tokens,
 } from "@/api/login-server"
 import { ApiError } from "@/api/mutator"
+import { isRemovingData } from "@/config/data-removal"
 import { rememberSessionToEnd } from "@/features/account/data/leaving/session-endings"
 import { recordUnknownError } from "@/firebase"
 import {
@@ -51,7 +52,7 @@ export type SessionState =
   /** Ended by the login server, or not copied to this phone: sign in again. */
   | { readonly status: "ended"; readonly identity: SignInIdentity }
 
-type NoToken =
+export type NoToken =
   /** Nobody is signed in. */
   | { readonly status: "none" }
   /** No network, a login server in trouble, or a storage that cannot be read. */
@@ -137,7 +138,8 @@ export function createPhoneSession() {
     let isWritten = true
     try {
       if (next.status === "signedOut") eraseIdentity()
-      else if (next.status === "ended") writeEndedIdentity(next.identity)
+      else if (next.status === "ended")
+        writeEndedIdentity(next.identity, signInId)
       else writeIdentity(next.identity, signInId)
     } catch (error) {
       isWritten = false
@@ -247,7 +249,7 @@ export function createPhoneSession() {
     const mine = generation
     if (!held) return NONE
     // Without a place for the next token, asking for one could lose the session.
-    if (!(await saveHeld())) return LATER
+    if (!(await saveHeld()) || generation !== mine) return LATER
     if (access && isFresh()) return { status: "token", token: access.token }
     if (!onlineManager.isOnline()) return LATER
 
@@ -402,10 +404,11 @@ export function createPhoneSession() {
 
   /**
    * After a sign-in. False when it could not be kept: nothing changed here. One at a
-   * time: a second one would not know what to give back.
+   * time: a second one would not know what to give back. None while the data of the
+   * phone is erased, which would take this student with it.
    */
   function save(...signIn: Parameters<typeof keep>): Promise<boolean> {
-    if (saving) return Promise.resolve(false)
+    if (saving || isRemovingData()) return Promise.resolve(false)
     const own = keep(...signIn).finally(() => {
       if (saving === own) saving = null
     })
@@ -421,6 +424,9 @@ export function createPhoneSession() {
     },
     start,
     save,
+    /** Another value after each sign-in, null with nobody. The end of a session keeps it. */
+    getSignIn: (): string | null =>
+      getState().status === "signedOut" ? null : (signInId ?? ""),
     /** Whether a sign-in is being kept. Nothing of the student before may move. */
     isSaving: () => saving !== null,
     /** The end of the sign-in that is being kept, whatever it is. */
