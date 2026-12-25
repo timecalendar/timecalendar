@@ -5,7 +5,7 @@ const DATE = /(?<!\d)(\d{1,2})[/.](\d{1,2})(?!\d)/g
 const ABOUT = /(annul|supprim|report|replac|rattrap|avanc|deplac)[a-z]*/g
 /** "Séance du 05/10", "le 05/10": the date of the class that a line is about. */
 const DATE_OF_CLASS =
-  /(?:^(?:le )?|\bdu )(?:(?:lun|mar|mercre|jeu|vendre|same)di )?$/
+  /(?:^(?:le )?|\bdu )(?:(?:lun|mar|mer|jeu|ven|sam|dim)[a-z]*\.? )?$/
 const LOST = /annul|supprim|report|deplac|avanc/
 
 /**

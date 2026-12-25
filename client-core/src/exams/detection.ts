@@ -219,7 +219,11 @@ const PATIENT =
 function isExamOfAPatient(list: readonly string[], index: number): boolean {
   if (!/^examens?$/.test(list[index] ?? "")) return false
   const next = list[index + 1] ?? ""
-  if (/^(clinique|neurologique)s?$/.test(next)) return true
+  if (/^(clinique|neurologique)s?$/.test(next)) {
+    // "Examens cliniques objectifs structurés", "Examen clinique de l'agir".
+    const about = list.slice(index + 2).find((word) => !LINKING_WORDS.has(word))
+    return !/^(objectifs?|agir)$/.test(about ?? "")
+  }
   const isPhysical = /^physiques?$/.test(next)
   if (
     isPhysical &&

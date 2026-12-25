@@ -93,12 +93,23 @@ describe("SchoolStrategy", () => {
         }),
       })
       const events = ["one", `${"a".repeat(60)}!`, "three"].map((title) =>
-        fetcherCalendarEventFactory.build({ title }),
+        fetcherCalendarEventFactory.build({
+          title,
+          description: "TEST est malade\nL1",
+        }),
       )
 
-      expect(
-        strategy.transformEvents(events).map(({ title }) => title),
-      ).toEqual(["Algèbre", events[1].title, "three"])
+      const shown = strategy.transformEvents(events)
+      expect(shown.map(({ title }) => title)).toEqual([
+        "Algèbre",
+        events[1].title,
+        "three",
+      ])
+      expect(shown.map(({ description }) => description)).toEqual([
+        "L1",
+        "L1",
+        "L1",
+      ])
     })
 
     it("reads the events of the school and keeps what it wrote", () => {

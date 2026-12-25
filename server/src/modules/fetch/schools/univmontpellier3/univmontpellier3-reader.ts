@@ -373,8 +373,9 @@ const readType = (title: string, groups: string[]): EventType => {
   return others.length === 1 ? TYPES[others[0]] : EventType.CLASS
 }
 
+// "Séance du lundi 05/10 à 8h annulée", not "Séance du 05/10 n'est pas annulée".
 const MOVED =
-  /^(?:(?:cours|examen|seance|td|cm|tp) (?:du .{4,20} )?)?(?:(?:reporte|annule|supprime)e?s?\b|avancee? au\b)/
+  /^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\.? )?\d{1,2}(?:[/.]\d{1,2}(?:[/.]\d{2,4})?| [a-z]+)(?: (?:a|de) \d{1,2}h\d{0,2})? )?)?(?:(?:reporte|annule|supprime)e?s?\b|avancee? au\b)/
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/

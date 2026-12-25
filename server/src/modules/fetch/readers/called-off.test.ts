@@ -12,6 +12,8 @@ describe("isDayCalledOff", () => {
     ["Séance du 05/10/2026 annulée", true],
     ["Séance du 12/10/2026 annulée", false],
     ["Cours du lundi 12/10 à 14h annulé", false],
+    ["Séance du lun. 05/10 annulée", true],
+    ["Séance du lun. 12/10 annulée", false],
     ["Le 05/10 : annulé", true],
     ["Cours du 05/10 reporté au 12/10", true],
     ["Cours du 01/10/2026 reporté au 05/10/2026", false],

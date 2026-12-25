@@ -33,7 +33,7 @@ export const wordsOf = (text: string): string[] =>
 // medicine, "Maladie de Crohn" or "Examen du malade" is the subject of the
 // class: a line is only private when it speaks of a leave or of a state.
 const PRIVATE_LINE =
-  /arr[eê]t (?:de )?(?:maladie|travail)|cong[eé]s? (?:de |pour )?(?:maladie|maternit[eé]|paternit[eé]|parental)|\ben (?:maladie|accident du travail)\b|\bpour (?:maladie|raisons? (?:de sant[eé]|m[eé]dicales?))|\b(?:est|sont|[eé]tait) (?:malade|hospitalis)|enfant malade|\bRQTH\b|[eé]tudiante?s?.{0,25}handicap|en situation de handicap|^\W*(?:absen(?:ce|te?s?)\W*)?(?:malad(?:e|ie)|hospitalis[eé]e?)\W*$/i
+  /arr[eê]t (?:de )?(?:maladie|travail)|cong[eé]s? (?:de |pour )?(?:maladie|maternit[eé]|paternit[eé]|parental)|\ben (?:maladie|accident du travail)\b|\bpour (?:maladie|raisons? (?:de sant[eé]|m[eé]dicales?))|\b(?:est|sont|[eé]tait) (?:malade|hospitalis)|enfant malade|\bRQTH\b|[eé]tudiante?s?.{0,25}handicap|(?<!\bpatiente?s? )en situation de handicap|^\W*(?:absen(?:ce|te?s?)\W*)?(?:malad(?:e|ie)|hospitalis[eé]e?)\W*$/i
 /** "DUPONT malade" */
 const PRIVATE_STATE =
   /^(?:M\.|Mme|Mr)?\s?[A-ZÀ-Þ]{2,}[^\d,;:]{0,30}\s\(?(?:malade|maladie|hospitalisée?)\)?$/

@@ -203,18 +203,18 @@ const logger = new Logger("SchoolReader")
 const readSafely = (
   reader: SchoolReader,
   event: FetcherCalendarEvent,
-): Reading => {
+): Reading | undefined => {
   try {
     return reader(event)
   } catch (error) {
     // One strange event must not take the whole timetable away.
     logger.error("A school reader failed on an event", error)
-    return {}
+    return undefined
   }
 }
 
-/** A description that no rule read, without the lines that nobody needs. */
-const withoutPrivateLines = (description: string): string => {
+/** A description that no rule read, without the notes about a person. */
+export const withoutPrivateLines = (description: string): string => {
   const lines = description.split("\n")
   return lines.some(isPrivateNote)
     ? lines.filter((line) => !isPrivateNote(line)).join("\n")
@@ -229,8 +229,11 @@ const isPrivateTitle = (title: string): boolean =>
 export const readWith =
   (reader: SchoolReader): EventTransformPipe =>
   (event) => {
-    const reading = readSafely(reader, event)
-    const isRead = Object.keys(reading).length > 0
+    const safeReading = readSafely(reader, event)
+    const reading = safeReading ?? {}
+    // Not an event of the school: a personal calendar stays as it is.
+    const isPersonal =
+      safeReading !== undefined && Object.keys(reading).length === 0
 
     const readTitle = squeeze(reading.title ?? "")
     const saysPrivateNote =
@@ -284,9 +287,9 @@ export const readWith =
             { title, location, teachers },
             type,
           )
-        : isRead
-          ? withoutPrivateLines(event.description)
-          : event.description,
+        : isPersonal
+          ? event.description
+          : withoutPrivateLines(event.description),
       fields: reading.canceled
         ? { ...event.fields, canceled: true }
         : event.fields,

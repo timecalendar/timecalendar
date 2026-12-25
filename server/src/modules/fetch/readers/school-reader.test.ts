@@ -40,8 +40,14 @@ describe("readWith", () => {
   it("keeps the event of the school when a reader fails", () => {
     const event = readWith(() => {
       throw new Error("strange event")
-    })(fetcherCalendarEventFactory.build({ title: "Algèbre" }))
+    })(
+      fetcherCalendarEventFactory.build({
+        title: "Algèbre",
+        description: "TEST est malade\nL1",
+      }),
+    )
     expect(event.title).toBe("Algèbre")
+    expect(event.description).toBe("L1")
   })
 
   it.each(["", "CM", "S10", "Pas de", "Groupe 2"])(
@@ -202,6 +208,7 @@ describe("isPrivateNote", () => {
     "Examen du malade",
     "Maladies auto-inflammatoires",
     "Sociologie du handicap",
+    "Relation de soin avec un patient en situation de handicap",
   ])("keeps %s, a subject of study", (line) => {
     expect(isPrivateNote(line)).toBe(false)
   })

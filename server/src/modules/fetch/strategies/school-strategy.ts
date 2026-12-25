@@ -7,7 +7,10 @@ import { FetchContext } from "modules/fetch/models/fetch-context"
 import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
 import { defaultPipes } from "modules/fetch/pipes/pipes"
 import { runWithin } from "modules/fetch/readers/run-within"
-import { readWith } from "modules/fetch/readers/school-reader"
+import {
+  readWith,
+  withoutPrivateLines,
+} from "modules/fetch/readers/school-reader"
 import { hostOf, matchesHost } from "modules/fetch/strategies/match-host"
 import { SchoolStrategyOptions } from "modules/fetch/strategies/school-strategy-options.type"
 
@@ -93,10 +96,16 @@ export class SchoolStrategy {
     const isDone = runWithin(MAX_READING_TIME_MS, () => {
       for (; count < len; count++) out[count] = read(out[count])
     })
-    if (!isDone)
+    if (!isDone) {
       logger.warn(
         `Read ${count} of ${len} classes of ${this.options.school} in time, the others stay as written`,
       )
+      for (; count < len; count++)
+        out[count] = {
+          ...out[count],
+          description: withoutPrivateLines(out[count].description),
+        }
+    }
     return out
   }
 

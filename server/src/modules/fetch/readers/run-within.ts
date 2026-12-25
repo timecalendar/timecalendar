@@ -1,6 +1,7 @@
 import { createContext, Script } from "node:vm"
 
-const context = createContext({ task: () => {} })
+const nothing = () => {}
+const context = createContext({ task: nothing })
 const script = new Script("task()")
 
 /**
@@ -16,5 +17,8 @@ export const runWithin = (milliseconds: number, task: () => void): boolean => {
     const { code } = error as NodeJS.ErrnoException
     if (code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return false
     throw error
+  } finally {
+    // The context would keep the calendar of a student in memory.
+    context.task = nothing
   }
 }
