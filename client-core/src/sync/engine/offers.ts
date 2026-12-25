@@ -595,6 +595,8 @@ function getIsLost(
         keyOf(row) === keyOf(ref) &&
         row.at === null &&
         row.accepted !== null &&
+        // A repair is about one field. While it names that one, it was taken.
+        (row.action === "create" || row.fields.length === 0) &&
         !row.fields.includes(name),
     )
   // After a restore of the server, the line of the item has it.

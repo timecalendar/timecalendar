@@ -24,7 +24,9 @@ permissions:
   actions: read
 
 concurrency:
-  group: ci-mobile-e2e
+  # GitHub keeps one waiting run in a group: a newer one cancels it. A run started by
+  # hand must not cancel the scheduled one, so that one has a group of its own.
+  group: ${{ github.event_name == 'schedule' && 'ci-mobile-e2e-schedule' || 'ci-mobile-e2e' }}
   cancel-in-progress: false
 
 env:

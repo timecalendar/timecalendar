@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useReducer, useState } from "react"
+import { type ReactNode, useMemo, useReducer } from "react"
 import type { JoinResult } from "@timecalendar/client-core/sync"
 import { AccountSheetContext } from "../data/accountContext"
 
@@ -33,21 +33,15 @@ export function AccountVisit({ sheet, children }: AccountVisitProps) {
     joined: null,
     isRead: false,
   })
-  const [stay, setStay] = useState(false)
   const value = useMemo(
     () => ({
       isOpen,
       joined,
-      stay,
-      setStay,
-      open: () => {
-        setStay(false)
-        change("open")
-      },
+      open: () => change("open"),
       close: () => change("close"),
       endJoining: change,
     }),
-    [isOpen, joined, stay],
+    [isOpen, joined],
   )
   return (
     <AccountSheetContext value={value}>
