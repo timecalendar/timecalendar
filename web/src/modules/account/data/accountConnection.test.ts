@@ -266,6 +266,33 @@ describe("joining", () => {
   })
 })
 
+/** Another device writes a text in a task whose event this page deletes. */
+async function loseText(page: Page) {
+  const saved = await page.actions.addPersonalEvent(EVENT)
+  const id = saved!.value
+  const owner = {
+    uid: id,
+    personalId: id,
+    title: EVENT.title,
+    start: "2026-12-16T18:00:00.000Z",
+    end: "2026-12-16T19:30:00.000Z",
+  } as Parameters<typeof page.actions.addTask>[0]
+  await page.actions.addTask(owner, "Bring a ball")
+  await page.client.syncNow()
+  const phone = await openOtherDevice("A")
+  const [task] = (await phone.storage.read("all")).records.filter(
+    ({ kind }) => kind === "task",
+  )
+  await phone.storage.save([
+    { do: "change", ...task!, fields: { text: "Bring two balls" } },
+  ])
+  await phone.client.syncNow()
+
+  // This browser did not see that text, and deletes the event.
+  await page.actions.removePersonalEvent(id)
+  await page.client.syncNow()
+}
+
 describe("an edit", () => {
   it("goes to the account and to the other devices, both ways", async () => {
     const page = await openJoined("A")
@@ -327,29 +354,7 @@ describe("an edit", () => {
 
   it("that loses against a deletion is offered back, with its event", async () => {
     const page = await openJoined("A")
-    const saved = await page.actions.addPersonalEvent(EVENT)
-    const id = saved!.value
-    const owner = {
-      uid: id,
-      personalId: id,
-      title: EVENT.title,
-      start: "2026-12-16T18:00:00.000Z",
-      end: "2026-12-16T19:30:00.000Z",
-    } as Parameters<typeof page.actions.addTask>[0]
-    await page.actions.addTask(owner, "Bring a ball")
-    await page.client.syncNow()
-    const phone = await openOtherDevice("A")
-    const [task] = (await phone.storage.read("all")).records.filter(
-      ({ kind }) => kind === "task",
-    )
-    await phone.storage.save([
-      { do: "change", ...task!, fields: { text: "Bring two balls" } },
-    ])
-    await phone.client.syncNow()
-
-    // This browser did not see that text, and deletes the event.
-    await page.actions.removePersonalEvent(id)
-    await page.client.syncNow()
+    await loseText(page)
     expect(inAccount("A", "personalEvent")).toEqual([])
     expect(inAccount("A", "task")).toEqual([])
     const offers = await page.client.listOffers()
@@ -616,7 +621,11 @@ describe("a question open in two tabs", () => {
 
 describe("after our server lost the account", () => {
   /** An account that only this browser still has. */
-  const openLost = async ({ keep = true, before = false } = {}) => {
+  const openLost = async ({
+    keep = true,
+    before = false,
+    withOffer = false,
+  } = {}) => {
     world.model.backUp()
     if (before) {
       const page = await openPage()
@@ -624,6 +633,7 @@ describe("after our server lost the account", () => {
       await page.close()
     }
     const page = await openJoined("A", { keep })
+    if (withOffer) await loseText(page)
     await page.note("Réseaux", "Only here")
     await page.client.syncNow()
     expect(world.model.restore(0)).toBe(true)
@@ -733,6 +743,31 @@ describe("after our server lost the account", () => {
       "Only here",
     ])
   })
+
+  it.each(["add", "doNotAdd"] as const)(
+    "still offers the text that lost against a deletion, answer: %s",
+    async (answer) => {
+      const page = await openLost({ withOffer: true })
+      const offers = await page.client.listOffers()
+      expect(offers).toMatchObject([{ name: "Handball" }])
+      await askAgain(page)
+      await page.client.answerJoin(answer)
+      await page.client.syncNow()
+      expect(page.status()).toBe("upToDate")
+      expect(await page.client.listOffers()).toEqual(offers)
+
+      // Leaving loses it, and says so in this page and to the next student.
+      const { count } = await page.client.prepareSignOut()
+      const { aside } = await page.account.session.readRest()
+      expect([count, aside]).toEqual(answer === "add" ? [1, 0] : [1, 1])
+      await page.close()
+      const next = await signIn("B")
+      const question = next.account.session.question.get()!
+      expect(question.unsent).toBe(count + aside)
+      expect(await question.remove(question.unsent)).toEqual({ status: "done" })
+      expect(await readBrowserStorage()).not.toContain("Handball")
+    },
+  )
 
   it("counts what was set aside as lost when nothing puts it back", async () => {
     const page = await openLost({ before: true })
