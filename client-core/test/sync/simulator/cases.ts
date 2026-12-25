@@ -265,6 +265,19 @@ const keepsFirstLink = ({ accounts: [account = []], requests }: End) => {
   )
 }
 
+/** The calendar of the last link that arrived for one added again. */
+const keepsLastLink = ({ accounts: [account = []], requests }: End) => {
+  const last = requests
+    .flatMap(({ request }) => request.changes)
+    .findLast(({ link, set = {} }) => link !== undefined && !("name" in set))
+  const found = ofKind(account, "calendar").map((one) => one.calendar?.token)
+  demand(
+    found.length === 1 && found[0] === last?.link,
+    `the calendar of ${last?.link}`,
+    found,
+  )
+}
+
 const offersOf = ({ devices }: End, d: number, isClosed = false) =>
   (devices[d]?.offers ?? []).filter(({ closed }) => closed === isClosed)
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
@@ -3653,6 +3666,43 @@ const ADDED_AGAIN: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  // Seed 218002101. The account got the first link back, and the device had not heard.
+  define(
+    "again: on one device, a restore brings the calendar back before the second link",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        sync(0),
+        backUpServer,
+        { a: "restoreServer", back: 1 },
+        sync(0),
+        restoreServer,
+        addAgain(0),
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+    { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    "again: a calendar lost a second time takes the second link",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      sync(0),
+      sync(1),
+      loseCalendar,
+      type(0, "mine", calendarName),
+      sync(0),
+      addAgain(0),
+      sync(0),
+      sync(1),
+    ]),
+    { check: all(isLinked(), keepsLastLink) },
   ),
   define(
     // Seed 8752486. The new link travels with what the screen shows and with the

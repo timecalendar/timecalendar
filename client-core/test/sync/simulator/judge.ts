@@ -48,7 +48,7 @@ export const EXCEPTIONS = {
   taskAlone:
     "Edge case 46: a device whose tables were emptied joined another account, and brought a task without its event",
   secondLink:
-    "D02, 7: a calendar that the server lost was added again on two devices with two links, and the first to arrive stays",
+    "D02, 7: a calendar that the server lost was added again with a second link, and the one that the account already had stays",
   restoredCalendar:
     "D02, 12: a calendar was removed and added again since the backup, so the old one came back in its place, or a removal of the old one took both away",
   removedCalendar:
@@ -117,6 +117,8 @@ type Write = {
    */
   met: readonly { readonly write: Write; readonly at: number }[]
   excuse: Exception | null
+  /** The link came when the account had a living calendar there, which stayed (D05). */
+  isIgnored?: boolean
 }
 /** How far a device, or the account itself, was at some moment. */
 export type Heard = { readonly epoch: string; readonly position: number }
@@ -1160,8 +1162,16 @@ export class Judge {
       (write) =>
         write.account === account && sent.get(write.what) === write.value,
     )
-    for (const write of settled)
+    for (const write of settled) {
       write.isCompared ||= dump.has(write.key) || isLink(write)
+      // Read from the server after the request: a dead calendar has no link.
+      const [had, has] = [side.live, dump].map((one) => {
+        const record = one.get(write.key)
+        return record ? linkOf(record) : null
+      })
+      if (isLink(write) && has && has === had && encode(has) !== write.value)
+        write.isIgnored = true
+    }
     const accepted = new Set(
       settled.filter(
         (write) => this.#valueIn(dump, write.what) === write.value,
@@ -2312,8 +2322,7 @@ export class Judge {
       }
       if (this.#isOldValue(account, later, final)) used.push("restoredCalendar")
       else if (later.excuse) used.push(later.excuse)
-      else if (isLink(later) && later.device !== source.device)
-        used.push("secondLink")
+      else if (isLink(later) && later.isIgnored) used.push("secondLink")
       // The item came back with its values.
       else if (
         (isSameItem(later) && cameBack(source, later)) ||
@@ -2532,7 +2541,7 @@ export class Judge {
   #whyLost(last: Write, value: string): Exception | null {
     if (!last.isCompared || value === last.value) return null
     // The account had a calendar there already, so the server ignored this link.
-    if (isLink(last)) return value === NOTHING ? null : "secondLink"
+    if (isLink(last)) return last.isIgnored ? "secondLink" : null
     if (this.#isPassed(last, value)) return "restore"
     // Accepted once, it lost only to what the account took after that.
     const since = last.acceptedAt.at(-1) ?? 0

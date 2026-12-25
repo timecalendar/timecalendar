@@ -732,6 +732,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "ignoresEveryLink",
+    what: "the server ignores a link although its calendar is lost",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'present.kind !== "calendar" || isAlive || !known',
+        'present.kind !== "calendar" || true || !known',
+      ],
+    ],
+  },
+  {
     name: "farFromCreation",
     what: "an edit goes at its own place in the queue, far from its creation",
     research: [],

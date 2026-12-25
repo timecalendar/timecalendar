@@ -976,6 +976,21 @@ const TOO_WIDE: readonly BlindSpot[] = [
   ),
 ]
 
+/** The older of two links arrives last. Device 1 was first, so its calendar stays. */
+const LINKS: readonly BlindSpot[] = [
+  spot(
+    "secondLinkWins",
+    "blind spot: a living calendar gives way to the older link of another device",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      addAgain(1),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -989,5 +1004,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...CALENDARS,
   ...GIVEN_BACK,
   ...TOO_WIDE,
+  ...LINKS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)
