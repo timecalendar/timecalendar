@@ -1,3 +1,6 @@
+import { inspect } from "node:util"
+
+import { OutsideError } from "modules/account/deletion/outside/outside-error"
 import {
   AddressRefused,
   MailboxUnavailable,
@@ -54,6 +57,7 @@ describe.each([
     "552 5.2.2 the mailbox is full",
     "552-5.2.2 the inbox is out of storage space and\r\n552 5.2.2 unavailable now",
     "452 4.2.2 the inbox is out of storage space",
+    "452-4.2.2 the inbox is out of storage space and\r\n452 4.2.2 unavailable now",
     "550 5.2.1 the account is inactive",
     // Of a mailbox that somebody uses.
     "550 5.2.1 the user receives email at a rate that prevents more",
@@ -95,6 +99,11 @@ describe.each([
     ["RCPT TO", "501 5.5.4 wrong command"],
     // Without a code of RFC 3463, nothing says who was refused.
     ["RCPT TO", "550 relay not permitted"],
+    // Only the start of a reply counts: the rest can be about somebody else.
+    ["RCPT TO", "550 refused, the next server said 550 5.1.1 unknown"],
+    ["RCPT TO", "550-refused, the next server said\r\n550 5.1.1 unknown"],
+    ["RCPT TO", "451 try later, the next server said 452 4.2.2 full"],
+    ["RCPT TO", "451-try later, the next server said\r\n451 4.2.2 full"],
     ["RCPT TO", "550 blocked, see our website"],
     ["RCPT TO", "530 authentication required"],
     ["RCPT TO", "503 bad sequence of commands"],
@@ -125,6 +134,21 @@ describe.each([
       expect((await failure())?.message).toBe(
         `The mail server failed: EENVELOPE, ${said}`,
       )
+    },
+  )
+
+  it.each([
+    `550 5.1.1 <${ADDRESS}> is unknown`,
+    `552 5.2.2 <${ADDRESS}> is full`,
+    `553 <${ADDRESS}> address unknown`,
+  ])(
+    "does not carry the error of the mail server, which holds the address: %s",
+    async (reply) => {
+      outside.mailReplies.set("RCPT TO", reply)
+      const error = await failure()
+      expect(error).toBeInstanceOf(OutsideError)
+      expect(error).not.toHaveProperty("cause")
+      expect(inspect(error, { depth: null })).not.toContain(ADDRESS)
     },
   )
 

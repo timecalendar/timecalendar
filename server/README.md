@@ -290,7 +290,8 @@ The error says "the 30 days of … accounts that nobody can be written to did no
 - **"the run stopped early"**: 10 accounts failed in a row, at the login server or at the mail server. The error starts with the reason of
   the last one. Repair that first.
 
-The error can also say "… emails were not sent: The mail server failed", then the command and the numbers of the last reply:
+The error can also say "… emails were not sent: The mail server failed", then the error code (such as EENVELOPE), the command
+and the numbers of the last reply:
 
 - **"RCPT TO" with a number such as 550 or 553, at each run, while other emails leave**: the mail server refuses one address, and we cannot
   read why. The account gets no date and stays longer than 24 months, until a person acts. The oldest accounts come first, so 10 of them
