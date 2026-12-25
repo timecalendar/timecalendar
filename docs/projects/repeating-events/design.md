@@ -119,7 +119,7 @@ type Day = string // "2026-10-15", in the zone of the rule
   it had. Marks, changed dates and later series name the family, so nothing else is written.
   Where the id stays the same, as on a phone without an account, `partOf` is not added. The support command lists the deleted
   changed dates of the family with their days, and the operator names the ones that come back with the series. It keeps the ids they had.
-- **Joining an account:** first series compare with first series, by the rules for events and the same `repeat`. Then, inside two families that met, later series
+- **Joining an account:** first series compare with first series, by the rules for events and the same `repeat`. An event with a rule never meets an event without one. Then, inside two families that met, later series
   of the same day, and changed dates of the same name, by the same rules: two different notes stay two events. What names the family of the device then names the one of the account, and
   its marks are written again under it. In the counts of the joining screen a series is one event, and marks are not counted. A changed date counts only when it is all there is to add.
 - **Signed out with the data kept,** removing a date is a change, like hiding a class: it is sent when the student signs in again. Deleting a stored event, a changed date included, follows
@@ -222,6 +222,8 @@ code on newer data. An older website would leave the browsers already updated re
 - **Two devices that change the whole of one series before they sync** can leave a date to correct by hand:
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end.
   - Both cut it from the same date: both new series show, and the student deletes one.
+  - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
+    first series stops the day before. The student deletes the second series and gives the first one its end back.
 - **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier day, hour or place, even when the student only added a task to it.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it:** that date stays as a simple event.
 - **Only if 4.0.0 leaves without series, a student who brings back there the first series of a family** gets its rule under a new id, without the link to its family: its hidden dates show again,
@@ -237,3 +239,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2182f591b5b7` (without this section)
 - Design, amendment (a field never changes, what an undo on 4.0.0 gives back): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9ec9161d588a` (without this section)
+- Design, amendment (who meets whom at a joining, one open risk): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2c7fef1c114d` (without this section)

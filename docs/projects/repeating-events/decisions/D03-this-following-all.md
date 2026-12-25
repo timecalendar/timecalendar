@@ -55,7 +55,9 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
 After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name.
 
 **An event of its own that starts to repeat begins a new family:** its `partOf` is cleared in the same edit. This holds for a changed date that no longer belongs to a series and for a date kept by
-"Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts.
+"Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts. The event keeps its id and its tasks. `partOf` is cleared before `repeat` is
+written, and an undo does the opposite, so the other devices never show the first series cut short in between. When the device joins an account that still holds the changed date, both fields of
+the account stay: the date is as it was there, the new rule is not kept, and the student is told.
 
 **When two devices cut the same series** on 15 and on 22 October, the first part shows until the 14th, the second until the 21st, and the third goes on.
 
@@ -99,3 +101,5 @@ asks before it deletes, as today.
   `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence body sha256 `ef188242616b` (without this section)
 - D03, amendment (the only date that shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c02a381a167c` (without this section)
+- D03, amendment (a changed date that starts to repeat): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `7ff2a1c856b5` (without this section)

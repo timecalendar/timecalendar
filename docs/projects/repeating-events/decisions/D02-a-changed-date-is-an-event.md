@@ -31,6 +31,9 @@ unknown field is shown as a simple event. Two devices without a network must be 
 computed from the name, the first time that date is changed. The copy of the series only fills what is missing, and the change of the student is a change of its own, so two devices that change
 the title and the hour of the same practice keep both.
 
+**An event with a `partOf` always says its `repeat` too,** `null` when it does not repeat. Both are in the copy that only fills what is missing. If the account had only one of the two, a joining
+or a restore could take the other from a device, and a changed date would become a later part that ends the series.
+
 **Changing back, or undoing a change,** gives the event the values of the series again. It stays an event of its own.
 
 **A task or an exam mark on one date** does the same first: the date becomes an event of its own, and the task belongs to that event. The
@@ -69,3 +72,5 @@ on the first date of the series that still shows. Changing that date alone moves
   `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence body sha256 `bded77d5bd5d` (without this section)
 - D02, amendment (a consequence): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-order-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `ec7601d0eb32` (without this section)
+- D02, amendment (`partOf` and `repeat` are always written together): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5632b93a9e06` (without this section)
