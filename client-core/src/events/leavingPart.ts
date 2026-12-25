@@ -3,6 +3,7 @@ import type { Series } from "./families"
 import {
   canEndBefore,
   changedOf,
+  type DateOfSeries,
   dayBefore,
   findOpenDate,
   firstChangedOf,
@@ -32,9 +33,10 @@ const endBy = (repeat: Repeat, last: Day): Repeat =>
   repeat.until && repeat.until <= last ? repeat : { ...repeat, until: last }
 
 /** The next part that must leave before the open one is edited. */
-function partToLeave({ opened, all }: Found): Series<SeriesEvent> | undefined {
-  if (!opened.series) return undefined
-  const { series } = opened
+function partToLeave(
+  { series }: DateOfSeries,
+  all: readonly Series<SeriesEvent>[],
+): Series<SeriesEvent> | undefined {
   const start = startOf(series)
   if (series.starts.filter((day) => day === start).length < 2) return undefined
   return series.event.id === series.family
@@ -50,7 +52,8 @@ function partToLeave({ opened, all }: Found): Series<SeriesEvent> | undefined {
 /** In an order where every device shows the same calendar after each step. */
 function stepsOf(
   part: Series<SeriesEvent>,
-  { opened, all, content }: Found,
+  opened: DateOfSeries,
+  { all, content }: Pick<Found, "all" | "content">,
   isDeletion: boolean,
 ): LeavingStep[] {
   const { event, family, first, last } = part
@@ -142,11 +145,14 @@ export function openForEdit({
 }: SeriesEditInput): { found: Found; steps: LeavingStep[] } | null {
   const steps: LeavingStep[] = []
   let found = findOpenDate(content, open, clock)
-  for (;;) {
-    const part = found && partToLeave(found)
-    if (!found || !part) return found && { found, steps }
-    const next = stepsOf(part, found, edit.do === "delete")
+  while (found) {
+    const { opened, all, content: current } = found
+    if (!opened.series) break
+    const part = partToLeave(opened, all)
+    if (!part) break
+    const next = stepsOf(part, opened, found, edit.do === "delete")
     steps.push(...next)
-    found = findOpenDate(next.reduce(take, found.content), open, clock)
+    found = findOpenDate(next.reduce(take, current), open, clock)
   }
+  return found && { found, steps }
 }
