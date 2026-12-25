@@ -2361,7 +2361,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "keepLastCreation(plan, key, canBeCreated(here))",
+        "keepLastCreation(plan, key, isOver)",
         "keepLastCreation(plan, key)",
       ],
     ],
@@ -2373,8 +2373,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "keepLastCreation(plan, key, canBeCreated(here))",
-        'keepLastCreation(plan, key, here.kind !== "calendar")',
+        "keepLastCreation(plan, key, isOver)",
+        'keepLastCreation(plan, key, () => here.kind === "calendar")',
+      ],
+    ],
+  },
+  {
+    name: "typedLinkDropped",
+    what: "a link that the student gave is dropped because the phone cannot give it now",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "    !canBeCreated(here) && (!!calendar || at === null)\n",
+        "    !canBeCreated(here) && at !== undefined\n",
       ],
     ],
   },
@@ -2548,8 +2560,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "  if (creations.length === 0) return rows\n",
-        "  if (creations.length >= 0) return rows\n",
+        "  if (others.length === 0) return rows\n",
+        "  if (others.length >= 0) return rows\n",
       ],
     ],
   },

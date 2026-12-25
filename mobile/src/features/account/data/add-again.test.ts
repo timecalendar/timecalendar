@@ -7,6 +7,7 @@ import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calen
 import {
   addAgain,
   isAvailableAgain,
+  setVisible,
   updateName,
   upsert,
 } from "@/features/calendar-sources/data/user-calendars/repository"
@@ -100,11 +101,14 @@ async function joinNow(app: AppUnderTest): Promise<void> {
   app.joining.leave()
 }
 
-async function sync({ account }: AppUnderTest): Promise<void> {
+async function sync(
+  { account }: AppUnderTest,
+  end = "upToDate",
+): Promise<void> {
   const ran = account.client.syncNow()
   await settle()
   await ran
-  expect(account.client.getState().status).toBe("upToDate")
+  expect(account.client.getState().status).toBe(end)
 }
 
 beforeAll(async () => {
@@ -140,16 +144,21 @@ async function joinTwoPhones() {
   return { onA, onB: readDisk(database), subscriptionId: subscriptionId! }
 }
 
+/** The phone asks for its timetables, and hears which ones the server has. */
+const refresh = ({ found = [], missing = [] }: Partial<Heard>) =>
+  commitSync([], {
+    received: new Set(),
+    found: new Set(found),
+    missing: new Set(missing),
+  })
+type Heard = Record<"found" | "missing", readonly string[]>
+
 it("adds a calendar again under its subscription, with the name that waited, on both phones", async () => {
   const { onA, onB, subscriptionId } = await joinTwoPhones()
   servers.model.loseCalendars("address")
   servers.model.addCalendar("address", NEW)
   const again = await openPhone(onA)
-  await commitSync([], {
-    received: new Set(),
-    found: new Set(),
-    missing: new Set([OLD.token]),
-  })
+  await refresh({ missing: [OLD.token] })
   expect(await isAvailableAgain(subscriptionId)).toBe(false)
   await updateName(OLD.id, "Ma licence")
   expect(await addAgain(subscriptionId, toRow(NEW))).toBe("added")
@@ -206,4 +215,47 @@ it("gives the new link of a calendar that stopped to both phones", async () => {
   await sync(other)
   expect(readCalendars()).toMatchObject(expected)
   other.stop()
+})
+
+it("keeps a new link through two restores, while the server does not know it", async () => {
+  const { onA, subscriptionId } = await joinTwoPhones()
+  servers.model.loseCalendars("address")
+  servers.model.backUp()
+  servers.model.addCalendar("address", NEW)
+  servers.model.backUp()
+  const again = await openPhone(onA)
+  await refresh({ missing: [OLD.token] })
+  expect(await addAgain(subscriptionId, toRow(NEW))).toBe("added")
+  await updateName(NEW.id, "Ma licence")
+
+  // The older backup lacks the new link. The phone hears it in the middle of its sync,
+  // then the newest backup brings the link back.
+  servers.model.restore(1)
+  let isRestored = false
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const answer = await servers.serve(String(input), init)
+    if (!isRestored && String(input).endsWith("/sync")) {
+      isRestored = true
+      await refresh({ missing: [NEW.token] })
+      servers.model.restore(0)
+    }
+    return answer
+  })
+  await sync(again, "itemsRefused")
+  expect(isRestored).toBe(true)
+  const { person } = lea.identity
+  expect(servers.model.read(person)).toMatchObject([{ calendar: null }])
+  expect((await syncStorage.read([])).queue).toMatchObject([
+    { action: "create", refused: [{ reason: "calendar_not_found" }] },
+    { action: "set", fields: ["name"] },
+  ])
+
+  await refresh({ found: [NEW.token] })
+  await setVisible(NEW.id, false)
+  await sync(again)
+  expect((await syncStorage.read([])).queue).toEqual([])
+  expect(servers.model.read(person)).toMatchObject([
+    { fields: { name: "Ma licence", visible: false }, calendar: NEW },
+  ])
+  again.stop()
 })

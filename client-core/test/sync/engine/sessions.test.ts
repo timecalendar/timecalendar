@@ -433,10 +433,14 @@ describe("a refused calendar that the account has later", () => {
   // The app was updated, so it reads the whole account before it sends anything.
   const afterUpdate = async (
     calendar: NonNullable<LocalRecord["calendar"]> | null,
+    {
+      at = null,
+      isDead = false,
+    }: { at?: string | null; isDead?: boolean } = {},
   ) => {
     const fields = { name: "Typed here", visible: false }
     const hidden = { ...CALENDAR, fields, calendar }
-    const creation = { ...CALENDAR, action: "create", at: null } as const
+    const creation = { ...CALENDAR, action: "create", at } as const
     const device = await createDevice(
       joined(
         { format: 0 },
@@ -448,8 +452,15 @@ describe("a refused calendar that the account has later", () => {
       ),
     )
     device.answer(
-      page({ records: [live(there, 42)], position: 42, count: 1 }),
-      accept,
+      page({
+        records: [live({ ...there, ...(isDead && { calendar: null }) }, 42)],
+        position: 42,
+        count: 1,
+      }),
+      (request) =>
+        request.changes.length > 0
+          ? accept(request)
+          : ok(page({ position: 42 })),
     )
     await device.client.syncNow()
     return device
@@ -463,6 +474,31 @@ describe("a refused calendar that the account has later", () => {
     ])
     for (const change of device.requests[1]?.changes ?? [])
       expect(change).not.toHaveProperty("link")
+    expect((await device.read()).records).toMatchObject([
+      { calendar: { token: "again" } },
+    ])
+  })
+
+  it("keeps a link that the student gave until this phone can send it", async () => {
+    const typed = await afterUpdate(null, { isDead: true, at: typedAt })
+    expect((await typed.read()).queue).toMatchObject([
+      { action: "create", fields: ["name"], at: typedAt, refused: missing },
+      { action: "set", fields: ["visible"], at: typedAt },
+    ])
+    // Nobody typed the creation of a repair: what waits behind it leaves.
+    const repair = await afterUpdate(null, { isDead: true })
+    expect(repair.requests[1]?.changes).toMatchObject([
+      { at: null, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+  })
+
+  it("takes the living calendar of the account in place of a link it cannot give", async () => {
+    const device = await afterUpdate(null, { at: typedAt })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: typedAt, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
     expect((await device.read()).records).toMatchObject([
       { calendar: { token: "again" } },
     ])

@@ -1,6 +1,7 @@
 import {
   add,
   addAgain,
+  refresh,
   backUpServer,
   BOTH_COPIES,
   bringBack,
@@ -2424,6 +2425,31 @@ const BACK_AFTER_TWO_RESTORES = [
   ),
 ]
 
+/**
+ * The phone added a calendar again, and gives no link while the server does not have
+ * it. The second restore starts a whole comparison at that moment.
+ */
+const LINK_NOT_GIVEN_NOW = spot(
+  "typedLinkDropped",
+  "blind spot: a whole comparison while the phone cannot give a new link",
+  script([CALENDAR], 1, [
+    loseCalendar,
+    sync(0),
+    backUpServer,
+    addAgain(0),
+    backUpServer,
+    { a: "restoreServer", back: 1 },
+    step(0),
+    refresh(0),
+    restoreServer,
+    type(0, "edited", calendarName),
+    sync(0),
+    refresh(0),
+    type(0, "again", calendarName),
+    sync(0),
+  ]),
+)
+
 /** Its event is gone, and the line of that event has the earlier text only. */
 const NOTHING_IS_BACK = spot(
   "earlierTextOnly",
@@ -2648,6 +2674,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,
+  LINK_NOT_GIVEN_NOW,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
