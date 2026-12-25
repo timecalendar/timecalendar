@@ -45,6 +45,8 @@ export class SeriesRules {
   readonly #typed = new Set<string>()
   /** The changes that create a whole item, by id, with what they have to say of it. */
   readonly #whole = new Map<string, readonly string[]>()
+  /** What each change said of a series, by id. */
+  readonly #said = new Map<string, readonly string[]>()
   /** Scripts look here for what really happened in them. */
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
@@ -153,6 +155,16 @@ export class SeriesRules {
       )
       if (unknown.length > 0 && whole.length === 0)
         fail(`${who}, says ${unknown.join(", ")} of ${kind}/${record}`)
+      // After a lost answer the account has the item, and the server knows this id. It
+      // may have forgotten it too, so the change says the same as the first time.
+      const said = this.#said.get(id) ?? []
+      const unsaid = said.filter((name) => !(name in set))
+      if (unsaid.length > 0)
+        fail(`${who}, sends ${kind}/${record} again without ${unsaid.join()}`)
+      this.#said.set(
+        id,
+        Object.keys(set).filter((name) => CHECKS[`${kind}.${name}`]),
+      )
       // At once: until an update repairs it, the others would see another event. A
       // refused creation, or one whose answer was lost, brought nothing: it is asked
       // again, until the account has the item.

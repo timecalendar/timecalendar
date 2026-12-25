@@ -151,7 +151,7 @@ const restart = upgrade
 const wipe: Action = { a: "wipe", d: 0 }
 export const backUpServer: Action = { a: "backUpServer" }
 export const restoreServer = { a: "restoreServer" } satisfies Action
-const forget: Action = { a: "forget" }
+export const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
 export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
@@ -3522,6 +3522,21 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
     ]),
     { accepts: ["restoredItem"] },
+  ),
+  // What waited of the lost subject is older than what the other device typed.
+  define(
+    "random: a damaged device adds again a subject whose creation waits",
+    script([SUBJECT], 1, [
+      add(0, 0, 1),
+      wipe,
+      add(1, 0, 1),
+      sync(1),
+      { ...type(1, "earlier"), n: 1 },
+      sync(1),
+      add(0, 0, 1),
+      sync(0),
+      sync(1),
+    ]),
   ),
   define(
     "random: a mark is added again by a damaged device, then a restore takes it",

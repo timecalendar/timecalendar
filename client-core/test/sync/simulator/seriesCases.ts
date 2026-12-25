@@ -75,7 +75,7 @@ const bringClosedBack = (d: number): Action => ({
 })
 const toFirst: Action = { a: "upgrade", d: 1, first: true }
 /** Only device 1 is left with what the backup does not have. */
-const goneAfter = (...actions: readonly Action[]): readonly Action[] => [
+export const goneAfter = (...actions: readonly Action[]): readonly Action[] => [
   ...actions,
   sync(0),
   sync(1),
@@ -85,17 +85,17 @@ const goneAfter = (...actions: readonly Action[]): readonly Action[] => [
 
 // --- What is there at the end ------------------------------------------------
 
-const every =
+export const every =
   (...checks: readonly ((end: End) => void)[]) =>
   (end: End) => {
     for (const check of checks) check(end)
   }
-const itemsOf = ({ accounts: [account = []] }: End, kind: string) =>
+export const itemsOf = ({ accounts: [account = []] }: End, kind: string) =>
   account.filter((one) => one.kind === kind)
 const isSet = (value: Json | undefined) => value !== undefined && value !== null
 
 /** How many series, events in the place of a date, and marks that hide one. */
-const counts =
+export const counts =
   (allSeries: number, allChanged: number, allHidden: number) => (end: End) => {
     const events = itemsOf(end, "personalEvent")
     const found = [
@@ -110,7 +110,10 @@ const counts =
       found,
     )
   }
-const changesOf = ({ requests }: End, device: number): readonly AnyChange[] =>
+export const changesOf = (
+  { requests }: End,
+  device: number,
+): readonly AnyChange[] =>
   requests
     .filter((one) => one.device === device)
     .flatMap(({ request }) => request.changes)
@@ -1008,17 +1011,18 @@ const CREATIONS = [
         sync(1),
       ]),
     ],
+    /** The account has the series by then: the same change comes again. */
+    lost: takesBack("and the answer is lost", [
+      step(1, "loseAnswer"),
+      type(1, "typed since", shown),
+      sync(1),
+    ]),
     others: [
       takesBack(
         "and leaves the title that was refused",
         [tooLong(1), sync(1), sync(1), sync(0)],
         { check: counts(0, 0, 0) },
       ),
-      takesBack("and the answer is lost", [
-        step(1, "loseAnswer"),
-        type(1, "typed since", shown),
-        sync(1),
-      ]),
       takesBack("and the request comes twice", [step(1, "twice"), sync(1)]),
       takesBack("and a copy of the device brings it first", [
         clone(1),
@@ -1068,6 +1072,7 @@ export const SERIES_SPOTS = [
   ...CREATIONS.flatMap(({ bug, corrected }) =>
     corrected.map((one) => ({ bug, one })),
   ),
+  ...CREATIONS.map(({ lost }) => ({ bug: "ruleNotSaidTwice", one: lost })),
 ]
 
 export const SERIES_CASES: readonly Case[] = [
@@ -1075,7 +1080,11 @@ export const SERIES_CASES: readonly Case[] = [
   ...OLDER_APPS,
   ...REPAIRS,
   ...JOINING,
-  ...CREATIONS.flatMap(({ corrected, others }) => [...corrected, ...others]),
+  ...CREATIONS.flatMap(({ corrected, lost, others }) => [
+    ...corrected,
+    lost,
+    ...others,
+  ]),
   ...CREATED_THEN_GIVEN,
 ]
 

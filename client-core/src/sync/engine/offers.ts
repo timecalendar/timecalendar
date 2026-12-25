@@ -571,8 +571,9 @@ function moveUnread(
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
  * that is deleted. But the account may have accepted the item without this text:
- * then its row no longer names it, and the deletion says nothing of it. A value that
- * an older app held is such a row too, so its text may be offered once too often.
+ * then its row no longer names it, and the deletion says nothing of it. A row for one
+ * field, as of a repair or of a value that an older app held, says nothing of the
+ * others while it names its own.
  */
 function getIsLost(
   { records, queue }: Before,
@@ -587,6 +588,8 @@ function getIsLost(
         keyOf(row) === keyOf(ref) &&
         row.at === null &&
         row.accepted !== null &&
+        // A repair is about one field. While it names that one, it was taken.
+        (row.action === "create" || row.fields.length === 0) &&
         !row.fields.includes(name),
     )
   // After a restore of the server, the line of the item has it.

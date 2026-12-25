@@ -98,6 +98,16 @@ writes the list in one transaction, or nothing.
   with those of the event. A task offered back has no record any more: its offer is
   found by the `owner` in its `fields`. `QueueEdit` may also answer `offer` and
   `dropOffer`. Everything it answers is written before the event is removed.
+- **What an app writes by itself** is an edit with `isRepair`: the copy that a changed
+  date takes from its series, or a value that follows another one. It has no time, so
+  the account takes it only when nobody changed that field since. What the student
+  types in the same item is a second edit, after it: one edit for both would give the
+  copy the time of now. Read the item in the transaction that writes, and decide there
+  what follows: the repair says that the device has seen the value it replaces, and not
+  one that its own rows hide until their page comes. A field typed in the same
+  transaction stays as typed, whichever of the two comes first. The id of a deleted item
+  never comes back: while its deletion waits, `QueueEdit` refuses to make the item again
+  by itself, and the whole transaction with it. Give another id.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.
@@ -235,6 +245,9 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   does with them, the scripts, the rules of the judge and the planted bugs.
   `series.test.ts` plays 400 scripts of `--series`, and 400 of `--held`: chance alone
   almost never leaves an app alone with what it does not know.
+- `editRules.ts` follows each edit from the moment it is made, with its time and what its
+  device had seen, and says which of two an account must keep. It looks at no text, so
+  two equal ones are two edits. The model tells it the times that it stores (`readEdits`).
 - `apps.ts` holds the versions of an app that a device can have. The one from before
   repeating events has the kinds and fields of its time, copied and never edited, and
   not only an older number. A new format adds one there.

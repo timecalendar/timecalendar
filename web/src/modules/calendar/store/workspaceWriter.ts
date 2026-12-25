@@ -58,6 +58,13 @@ export type ItemChange = { table: ItemTable; key: string } & (
   | { type: "set"; before: Fields; after: Fields }
 )
 
+/** A calendar comes from its link: the device never makes one by itself. */
+type RepairedTable = Exclude<ItemTable, "calendars">
+
+/** An account never takes a deleted id of these again. */
+const hasNewIds = (table: ItemTable) =>
+  table === "personalEvents" || table === "tasks"
+
 /** What a write can do. Everything it does is saved, or nothing is. */
 export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
   /** The workspace of an account: a calendar's name is the student's own. */
@@ -82,6 +89,31 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
     key: string,
     fields: Partial<WorkspaceRows[T]>,
     created?: WorkspaceRows[T],
+  ) => Promise<void>
+  /**
+   * Adds an item that the device makes by itself, such as the copy of a series
+   * for one of its dates. One that is there gets the fields that it never had:
+   * an emptied one stays empty. Nobody typed it, so an account receives it
+   * without a time, and an undo leaves it. What the student types in it is a
+   * `set` in the same write, and the account receives the two apart. The field is
+   * then the student's, whichever comes first.
+   *
+   * Rejects for the id of an event or a task of an account whose deletion was not
+   * sent yet. It would bring the item back everywhere: give another id.
+   */
+  fill: <T extends RepairedTable>(
+    table: T,
+    row: WorkspaceRows[T],
+  ) => Promise<void>
+  /**
+   * Changes values that only follow others, such as those of a series. As for
+   * `fill`, nobody typed them, and what the student types in the same write stays.
+   * A missing item is left missing.
+   */
+  repair: <T extends RepairedTable>(
+    table: T,
+    key: string,
+    fields: Partial<WorkspaceRows[T]>,
   ) => Promise<void>
   /** Removes an item. */
   remove: (table: ItemTable, key: string) => Promise<void>
@@ -161,14 +193,55 @@ export function openDraft<Rows>(
 const heldTimetables = (held: EventCache, calendars: readonly CalendarRow[]) =>
   Object.values(mergeTimetables([], held, calendars))
 
-type Draft = ReturnType<typeof openDraft<WorkspaceRows>>
+/**
+ * Who wrote each field in a transaction. One that the student types is theirs, before
+ * or after what the device writes by itself there.
+ */
+function openRepairs({ assumed = () => [] }: Pick<TableAccess, "assumed">) {
+  const writers = new Map<string, Map<string, "student" | "device">>()
+  const idOf = (table: WorkspaceTable, key: string) =>
+    JSON.stringify([table, key])
+  const writerOf = (table: WorkspaceTable, key: string, field: string) =>
+    writers.get(idOf(table, key))?.get(field)
+  const noteAs =
+    (writer: "student" | "device") =>
+    (table: ItemTable, key: string, fields: Fields): void => {
+      const noted = Object.keys(fields).map((name) => [name, writer] as const)
+      const id = idOf(table, key)
+      writers.set(id, new Map([...(writers.get(id) ?? []), ...noted]))
+    }
+  return {
+    noteTyped: noteAs("student"),
+    noteRepair: noteAs("device"),
+    noteRemoved: (table: ItemTable, key: string) => {
+      writers.delete(idOf(table, key))
+    },
+    isTyped: (table: ItemTable, key: string, field: string) =>
+      writerOf(table, key, field) === "student",
+    isRepair: (table: WorkspaceTable, key: string, field: string) =>
+      writerOf(table, key, field) === "device",
+    /** What `row` really has, and not what a screen shows without it. */
+    withoutAssumed: (table: ItemTable, key: string, row: Fields): Fields => {
+      const names = assumed(table, key).filter(
+        (name) => writerOf(table, key, name) === undefined,
+      )
+      return Object.fromEntries(
+        Object.entries(row).filter(([name]) => !names.includes(name)),
+      )
+    },
+  }
+}
+
+type Draft = ReturnType<typeof openDraft<WorkspaceRows>> &
+  ReturnType<typeof openRepairs>
 
 const recordInto = (
-  { load, loading, rowOf, rowsOf, write }: Draft,
+  draft: Draft,
   changes: ItemChange[],
   isAccount: boolean,
   held: () => EventCache,
 ): WorkspaceTransaction => {
+  const { load, loading, rowOf, rowsOf, write, noteTyped, noteRepair } = draft
   const set = (
     table: ItemTable,
     key: string,
@@ -191,6 +264,7 @@ const recordInto = (
     const next: Fields = { ...(row ?? created), ...after }
     for (const name of changed) if (next[name] === undefined) delete next[name]
     write(table, key, next)
+    noteTyped(table, key, after)
     changes.push({ type: "set", table, key, before, after })
     if (table !== "subjects") return
     // An old tab, or an editor opened before the refresh, knows the cut title.
@@ -201,6 +275,27 @@ const recordInto = (
       )
       if (alike.length > 0) set(table, copy.key, Object.fromEntries(alike))
     }
+  }
+  /** Not among `changes`: an undo takes back only what the student did. */
+  const repair = (
+    table: ItemTable,
+    key: string,
+    fields: Fields,
+    isWanted: (value: unknown, here: unknown) => boolean,
+  ) => {
+    const row: Fields = rowOf(table, key) ?? {}
+    const here = draft.withoutAssumed(table, key, row)
+    const written = Object.fromEntries(
+      Object.entries(fields).filter(
+        ([name, value]) =>
+          value !== undefined &&
+          !draft.isTyped(table, key, name) &&
+          isWanted(value, here[name]),
+      ),
+    )
+    if (Object.keys(written).length === 0) return
+    write(table, key, { ...row, ...written })
+    noteRepair(table, key, written)
   }
   return {
     isAccount,
@@ -217,7 +312,24 @@ const recordInto = (
       const key = keyOf(table, row)
       if (rowOf(table, key)) return
       write(table, key, row)
+      noteTyped(table, key, row)
       changes.push({ type: "add", table, key, row })
+    },
+    fill: async (table, row) => {
+      await load(table)
+      const key = keyOf(table, row)
+      // Both in one transaction, the account would hear of no deletion.
+      const isRemoved = draft.writes.get(table)?.get(key) === null
+      if (isAccount && hasNewIds(table) && isRemoved)
+        throw new Error(
+          `The item ${key} was deleted: what the device makes by itself needs another id`,
+        )
+      repair(table, key, row, (_, here) => here === undefined)
+    },
+    repair: async (table, key, fields) => {
+      await load(table)
+      if (!rowOf(table, key)) return
+      repair(table, key, fields, (value, here) => !same(value, here))
     },
     set: async (table, key, fields, created) => {
       await load(table)
@@ -242,6 +354,7 @@ const recordInto = (
       const row = rowOf(table, key)
       if (!row) return
       write(table, key, null)
+      draft.noteRemoved(table, key)
       changes.push({ type: "remove", table, key, row })
     },
     keep: async (table, row) => {
@@ -286,7 +399,7 @@ export async function writeWorkspace<R>(
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
-      const draft = openDraft(tables, keyOf)
+      const draft = { ...openDraft(tables, keyOf), ...openRepairs(tables) }
       const unrecorded = recordInto(draft, [], isAccount, held)
       if (!isAccount && (await readGiven(unrecorded)))
         throw new ClosedCalendarError()
@@ -317,12 +430,7 @@ export async function writeWorkspace<R>(
         ],
         () => unrecorded.all("subjects"),
       )
-      const isEdited = (subject: string) =>
-        changes.some(
-          ({ table, key }) => table === "subjects" && key === subject,
-        )
-      for (const { key, ...subject } of copies)
-        await unrecorded.set("subjects", key, subject, { key })
+      for (const subject of copies) await unrecorded.fill("subjects", subject)
       if (!isAccount)
         await rememberEdits(unrecorded, changes, comparison !== null)
       const timetables = withTimetables
@@ -341,9 +449,7 @@ export async function writeWorkspace<R>(
         draft.write("timetables", row.token, null)
       await tables.save(draft.writes, {
         order: draft.order,
-        copies: new Set(
-          copies.map(({ key }) => key).filter((key) => !isEdited(key)),
-        ),
+        isRepair: draft.isRepair,
       })
       return {
         comparison,
@@ -372,11 +478,7 @@ export const undoWork = (
 ): WorkspaceWork<void> => {
   const newIds = new Map(
     changes
-      .filter(
-        ({ type, table }) =>
-          type === "remove" &&
-          (table === "personalEvents" || table === "tasks"),
-      )
+      .filter(({ type, table }) => type === "remove" && hasNewIds(table))
       .map(({ key }) => [key, newId()]),
   )
   return async (tx) => {

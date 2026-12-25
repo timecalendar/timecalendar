@@ -17,6 +17,7 @@ import { RESTORED_CALENDARS } from "./restoredCalendarCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SERIES_CASES } from "./seriesCases"
 import { UNKNOWN_CASES } from "./unknownCases"
+import { SERIES_REPAIR_CASES } from "./seriesRepairCases"
 
 /** Every script written by hand. */
 export const ALL_CASES = [
@@ -38,6 +39,7 @@ export const ALL_CASES = [
   ...RESTORED_VALUES,
   ...SERIES_CASES,
   ...UNKNOWN_CASES,
+  ...SERIES_REPAIR_CASES,
   ...LATE_PAGES,
   ...PARTS_OF_CREATIONS,
 ]
