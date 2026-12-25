@@ -1,6 +1,6 @@
 import * as oidc from "openid-client"
 import { getPerson } from "@timecalendar/client-core/sync"
-import type { SessionTokens } from "./sessionStore.server"
+import type { SessionTokens, SignInMethod } from "./sessionStore.server"
 import type { SessionSettings } from "./settings.server"
 import { UnavailableError } from "./unavailable"
 
@@ -18,12 +18,20 @@ export interface PendingSignIn {
 export interface SignedIn {
   person: string
   tokens: SessionTokens
+  /** What the login server says. `null`: only the asked method is known. */
+  method: SignInMethod | null
 }
+
+/** Where the login server sends the student without a page of its own. */
+export type Provider = Exclude<SignInMethod, "email">
+
+const toProvider = (claim: unknown): Provider | null =>
+  claim === "google" || claim === "apple" ? claim : null
 
 export interface LoginServer {
   begin(request: {
     lang: "fr" | "en"
-    withApple: boolean
+    provider: Provider | null
   }): Promise<{ url: string; pending: PendingSignIn }>
   /** `null` when the login server refuses the sign-in. */
   finish(search: string, pending: PendingSignIn): Promise<SignedIn | null>
@@ -84,7 +92,7 @@ export function createLoginServer(
   }
 
   return {
-    async begin({ lang, withApple }) {
+    async begin({ lang, provider }) {
       const config = await configuration()
       const pending = {
         state: oidc.randomState(),
@@ -103,7 +111,7 @@ export function createLoginServer(
         // Whoever signed in there before never signs in again by themselves.
         // Not `prompt=login`: it would travel to Google and Apple.
         max_age: "0",
-        ...(withApple && { kc_idp_hint: "apple" }),
+        ...(provider && { kc_idp_hint: provider }),
       })
       return { url: url.href, pending }
     },
@@ -125,6 +133,8 @@ export function createLoginServer(
           ? {
               person: getPerson(claims.iss, claims.sub),
               tokens: toTokens(answer),
+              // The student may choose Google or Apple on the login page.
+              method: toProvider(claims.identity_provider),
             }
           : null
       } catch (error) {

@@ -57,7 +57,7 @@ export function KeptAccountPage({
       }
     >
       <Stack spacing={2}>
-        <IdentityLineUI identity={identity} />
+        {identity && <IdentityLineUI identity={identity} />}
         <Stack ref={news} tabIndex={-1} spacing={2} sx={{ outline: "none" }}>
           <Typography>{t("keptAccount.body")}</Typography>
           {isLosing && (

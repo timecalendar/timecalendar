@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { Task } from "../../business/tasks"
 import type { TaskEditing, TaskPlace } from "../../business/useTaskEditing"
 import { type SavedEdit, workspaceActions } from "../../store/calendarStore"
@@ -26,6 +27,7 @@ export function TaskRow({
   actions,
 }: TaskRowProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   const editRef = useRef<HTMLButtonElement>(null)
   const takesFocus = useRef(false)
   const isEdited = editing.edited.some(({ id }) => id === task.id)
@@ -49,7 +51,16 @@ export function TaskRow({
       onEdit={() => editing.start(task, place)}
       onRemove={() => void remove()}
       editRef={editRef}
-      detail={detail}
+      detail={
+        account ? (
+          <>
+            {detail}
+            <account.AccountItemNotice kind="task" id={task.id} />
+          </>
+        ) : (
+          detail
+        )
+      }
       actions={actions}
       form={
         isEdited ? (

@@ -6,7 +6,12 @@ import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing, wouldLoseEdits } from "../business/accountState"
 import { momentOf } from "../business/moments"
 import { reloadPage } from "../business/reloadPage"
-import { readOffers, useClientList } from "../business/useClientList"
+import { refusedTitle } from "../business/refusedItems"
+import {
+  readOffers,
+  readRefused,
+  useClientList,
+} from "../business/useClientList"
 
 export type SyncStateLineProps = {
   /** The two others have a panel of their own. */
@@ -25,6 +30,7 @@ export function SyncStateLine({
   const { t, i18n } = useTranslation("account")
   const isUnsaved = keepsNothing(state)
   const offers = useClientList(readOffers)
+  const refused = useClientList(readRefused)
   const mustAsk = wouldLoseEdits(state) || (isUnsaved && offers.length > 0)
 
   switch (state.status) {
@@ -73,7 +79,7 @@ export function SyncStateLine({
       return (
         <Stack spacing={1} sx={{ alignItems: "flex-start" }}>
           <Typography role="status">
-            {t("state.itemsRefused", { count: state.refused })}
+            {t(refusedTitle(refused), { count: state.refused })}
           </Typography>
           <AppButton variant="text" onClick={onViewRefused}>
             {t("state.view")}

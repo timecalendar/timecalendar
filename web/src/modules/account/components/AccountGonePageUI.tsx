@@ -10,10 +10,14 @@ import { PageProblemUI } from "./PageProblemUI"
 export type AccountGonePageUIProps = {
   /** Why there is nothing of the account on this page any more. */
   because: Left["because"] | "deletedHere"
-  /** The edits that only this page had. */
+  /** The edits that went without a question. */
   lost: number
   /** Null while the data is being removed, false when that failed. */
   isCleaned: Left["isCleaned"]
+  /** Only our server does not know yet that the student left. */
+  isRemovedHere: boolean
+  /** The next visit shows the calendar of before the account. */
+  hasBefore: boolean
   isRetrying: boolean
   method: SignInMethod | null
   /** The student must still remove the website from their Apple Account. */
@@ -28,6 +32,8 @@ export function AccountGonePageUI({
   because,
   lost,
   isCleaned,
+  isRemovedHere,
+  hasBefore,
   isRetrying,
   method,
   isAppleByHand,
@@ -54,9 +60,20 @@ export function AccountGonePageUI({
       title={title()}
       action={
         isCleaned === false ? (
-          <AppButton loading={isRunning} onClick={onRetry}>
-            {t("signOut.retry")}
-          </AppButton>
+          <Stack spacing={2}>
+            <AppButton loading={isRunning} onClick={onRetry}>
+              {t("signOut.retry")}
+            </AppButton>
+            {isRemovedHere && (
+              <AppButton
+                variant="outlined"
+                disabled={isRunning}
+                onClick={onLoad}
+              >
+                {t("joining.finish")}
+              </AppButton>
+            )}
+          </Stack>
         ) : (
           <AppButton loading={isRunning} onClick={onLoad}>
             {isOther
@@ -73,7 +90,12 @@ export function AccountGonePageUI({
           <Typography>{t("signOut.sessionOver")}</Typography>
         )}
         {!isDeleted && isCleaned === false && !isRunning && (
-          <PageProblemUI>{t("signOut.notCleaned")}</PageProblemUI>
+          <PageProblemUI>
+            {t(isRemovedHere ? "signOut.unfinishedHint" : "signOut.notCleaned")}
+          </PageProblemUI>
+        )}
+        {hasBefore && isCleaned && !isOther && because !== "deleted" && (
+          <Typography>{t("signOut.before")}</Typography>
         )}
         {lost > 0 && (
           <Typography>{t("signOut.lostHere", { count: lost })}</Typography>

@@ -27,6 +27,8 @@ vi.mock(
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
 const screens = vi.hoisted(() => ({ loads: 0 }))
+const asked = vi.hoisted(() => vi.fn())
+vi.mock("./data/accountOffer", () => ({ readOffer: asked }))
 vi.mock("./screens", async (original) => {
   screens.loads += 1
   return original()
@@ -68,6 +70,8 @@ const PLACES: Readonly<Record<string, string>> = {
   "/src/modules/calendar/components/SubjectEditorSheet/SubjectEditorSheet.tsx":
     "on the item that is too long",
   "/src/modules/calendar/components/PersonalEvents/PersonalEventDetailSheetUI.tsx":
+    "on the item that is too long",
+  "/src/modules/calendar/components/Tasks/TaskRow.tsx":
     "on the item that is too long",
 }
 
@@ -173,17 +177,14 @@ describe("the calendar", () => {
     await openTestWorkspace()
   })
 
-  it("says nothing about an account while the switch is off, and loads nothing", async () => {
-    opened.mockResolvedValue(
-      makeAccount(
-        { state: STATES.accountDeleted },
-        {},
-        { question: makeQuestion() },
-      ),
-    )
+  it("says nothing about an account while the switch is off, asks nothing and loads nothing", async () => {
+    // The real one.
+    opened.mockReset()
     await openCalendar()
+    await waitFor(() => expect(opened).toHaveBeenCalledOnce())
+    await expect(opened.mock.results[0]!.value).resolves.toBeNull()
     expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
-    expect(opened).not.toHaveBeenCalled()
+    expect(asked).not.toHaveBeenCalled()
     expect(screens.loads).toBe(0)
   })
 

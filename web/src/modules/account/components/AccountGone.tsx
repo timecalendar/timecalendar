@@ -10,11 +10,16 @@ export function AccountGone() {
   // It comes a moment after a deletion from this page.
   const left = session.left.get()
   const deletion = left?.because === "otherAccount" ? null : deleting.deletion
+  const isDeleted = deletion !== null || left?.because === "deleted"
+  // Our server ended the session of a deleted account with it.
+  const isDone = isDeleted && left?.isRemovedHere
   return (
     <AccountGonePageUI
       because={deletion ? "deletedHere" : (left?.because ?? "signedOut")}
       lost={deletion ? 0 : (left?.lost ?? 0)}
-      isCleaned={left?.isCleaned ?? null}
+      isCleaned={isDone || (left?.isCleaned ?? null)}
+      isRemovedHere={left?.isRemovedHere ?? false}
+      hasBefore={left?.hasBefore ?? false}
       isRetrying={isRunning}
       method={session.identity?.method ?? null}
       isAppleByHand={deletion?.apple === "byHand"}

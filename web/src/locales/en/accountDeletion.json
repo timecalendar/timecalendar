@@ -53,6 +53,7 @@
   "result": {
     "deleted": "Account deleted.",
     "deletedDevices": "Your phones and tablets keep their data.",
+    "notRemoved": "Some data of this account may still be in this browser.",
     "apple": "If you used Apple, also remove TimeCalendar from your Apple Account: open Settings, your name, then Sign in with Apple.",
     "failed": "Deletion did not go through. Your account still exists. Try again.",
     "unknown": "We do not know whether the deletion went through. Reload this page to check.",

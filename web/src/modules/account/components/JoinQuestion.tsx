@@ -15,7 +15,7 @@ import { IdentityLineUI } from "./IdentityLineUI"
 export type JoinQuestionProps = {
   sheet: JoiningSheet
   join: Join
-  /** Nothing changes, and the student stays signed out. */
+  /** Nothing changes. */
   onCancel: () => void
 }
 
@@ -61,14 +61,16 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
           >
             {t("joining.useAccount")}
           </AppButton>
-          <AppButton
-            fullWidth
-            variant="outlined"
-            disabled={isRunning}
-            onClick={() => void run(join.cancel)}
-          >
-            {t("joining.tryAnother")}
-          </AppButton>
+          {!join.isJoinedBefore && (
+            <AppButton
+              fullWidth
+              variant="outlined"
+              disabled={isRunning}
+              onClick={() => void run(join.cancel)}
+            >
+              {t("joining.tryAnother")}
+            </AppButton>
+          )}
         </Stack>
       ) : (
         <Stack spacing={3}>
@@ -91,7 +93,11 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
           </ChoiceUI>
           <ChoiceUI
             variant="text"
-            hint={t("joining.cancelHint")}
+            hint={t(
+              join.isJoinedBefore
+                ? "joining.nothingChanges"
+                : "joining.cancelHint",
+            )}
             disabled={isRunning}
             onClick={onCancel}
           >

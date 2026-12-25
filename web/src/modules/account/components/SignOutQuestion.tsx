@@ -33,7 +33,9 @@ export function SignOutQuestion({
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
   const canView = !canSend && !!loss?.own.refused.length
-  const setAside = "setAside" in state ? state.setAside : null
+  // Nothing comes back when that is empty, or was in the memory of this page.
+  const setAside =
+    "setAside" in state && loss?.rest.hasBefore ? state.setAside : null
 
   return (
     <Stack spacing={4}>

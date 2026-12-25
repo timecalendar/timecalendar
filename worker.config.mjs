@@ -98,6 +98,8 @@ export default {
         ),
         REDIS_URL: "${cache.url}",
         REDIS_KEY_PREFIX: "${cache.prefix}",
+        // The website offers an account in local work only.
+        VITE_ACCOUNT_SIGN_IN: "on",
       },
       health: "/",
       browser: true,
