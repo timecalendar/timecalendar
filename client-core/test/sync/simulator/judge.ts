@@ -902,10 +902,15 @@ export class Judge {
    * fields wait on a device, for an answer or for a request.
    */
   forgot(waiting: readonly Waiting[]): void {
-    // One that it never had is no id that it forgets.
+    // One that it never had is no id that it forgets. The later change named the
+    // ones that it had replaced before they were sent.
+    const known = new Set<Write>()
     for (const write of [...this.#writes.values()].flat())
+      if (write.arrivedAt.length > 0)
+        for (let one: Write | null = write; one; one = one.replaced)
+          known.add(one)
+    for (const write of known)
       if (
-        write.arrivedAt.length > 0 &&
         waiting.some(
           ({ field, value, isAlone }) =>
             field === `${write.key}.${fieldOf(write)}` &&

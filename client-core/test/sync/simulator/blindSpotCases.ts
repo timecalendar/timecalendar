@@ -1184,6 +1184,31 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
     ]),
     { accepts: ["signedOut"] },
   ),
+  // The words of D02, losses 2 and 3.
+  spot(
+    "alsoServer",
+    "blind spot: a copy sends a value replaced before it was sent, within 180 days",
+    script(
+      [EVENT],
+      1,
+      [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60)],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: the answer to a creation is lost, the clock changes, and it goes again",
+    script([SUBJECT], 0, [
+      add(1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      type(1, "earlier"),
+      sync(0),
+      type(0, "later"),
+      sync(0),
+      sync(1),
+    ]),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

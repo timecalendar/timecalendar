@@ -2756,6 +2756,35 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["clock"], check: ends("personalEvent", "earlier") },
   ),
   define(
+    // Seed 12007088. The account knew "A" only because "B" had replaced it, and the
+    // copy, whose clock was changed, sends "A" once that is forgotten (D02, 2).
+    "random: a copy sends a value replaced before it was sent, after 180 days",
+    script(
+      [EVENT],
+      1,
+      [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60), forget],
+      { devices: 1 },
+    ),
+    { accepts: ["forgotten"], check: ends("personalEvent", "A") },
+  ),
+  define(
+    "random: the same, with a request of 5 minutes in place of the clock",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        clone(0),
+        type(0, "B"),
+        sync(0),
+        forget,
+        slow(1, 0, 5, note),
+      ],
+      { devices: 1 },
+    ),
+    { accepts: ["forgotten"], check: ends("personalEvent", "A") },
+  ),
+  define(
     // Seed 10020857. Device 0 has the "yes" of the first backup, not the one that
     // device 1 typed after "no". The newer backup has "no" (D02, 3).
     "random: yes, no and yes again, and two restores, the second from a newer backup",
