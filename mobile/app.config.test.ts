@@ -1,5 +1,6 @@
 import plist from "@expo/plist"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
@@ -13,6 +14,7 @@ import configure, {
 import firebaseJson from "./firebase.json"
 import releaseConfig from "./mobile-release.config.json"
 import { addPerfClient } from "./perf/with-perf-build"
+import journal from "./src/db/migrations/meta/_journal.json"
 
 type ConfigEnvironment = {
   APP_VARIANT?: string | undefined
@@ -42,6 +44,7 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
 
 afterEach(() => {
   process.env = originalEnvironment
+  jest.restoreAllMocks()
 })
 
 describe("Expo distribution configuration", () => {
@@ -294,6 +297,37 @@ describe("Expo distribution configuration", () => {
       "./firebase/GoogleService-Info.dev.plist",
     )
     expect(config.updates).toEqual({ enabled: false })
+  })
+})
+
+describe("The shape of the stored data", () => {
+  const migration = journal.entries.at(-1)!.tag
+
+  it.each(["preview", "production"])("is in the %s app", (channel) => {
+    const { extra } = resolveConfig({ OTA_CHANNEL: channel })
+    expect(extra?.storedData).toEqual({ syncFormat: SYNC_FORMAT, migration })
+  })
+
+  it.each(["development", "perf"])("is not in the %s app", (variant) => {
+    const { extra } = resolveConfig({ APP_VARIANT: variant })
+    expect(extra).not.toHaveProperty("storedData")
+  })
+
+  it.each([
+    ["has no migration", '{"entries":[]}'],
+    ["has a migration without a name", '{"entries":[{"idx":0}]}'],
+    ["is something else", "{}"],
+    ["is empty", ""],
+  ])("stops a release when the journal %s", (_, content) => {
+    jest.spyOn(fs, "readFileSync").mockReturnValueOnce(content)
+    expect(() => resolveConfig({ OTA_CHANNEL: "production" })).toThrow()
+  })
+
+  it("stops a release when the journal cannot be read", () => {
+    jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+      throw new Error("ENOENT")
+    })
+    expect(() => resolveConfig({ OTA_CHANNEL: "production" })).toThrow("ENOENT")
   })
 })
 

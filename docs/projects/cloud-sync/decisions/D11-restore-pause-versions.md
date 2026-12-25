@@ -85,11 +85,23 @@ withdrawn later can then never leave an app that forgets edits. **No public buil
 through that queue:** the paths that do not yet are in one list, and CI refuses a public build or update while it is not empty.
 The public configuration also gives the first version that may offer sign-in: the first one the stores reviewed with accounts.
 Both versions are in a small table read like the switches, so a change also applies within a minute.
-If a version had to be public before it contains the queue, `fingerprint.config.js` separates the later ones from it.
+If a version had to be public before it contains the queue, a value in `extra` of `mobile/app.config.ts` separates the later ones from it.
 `expo-secure-store` is set with `configureAndroidBackup: false`, because the app has its own backup rules.
 
 **Phone migrations only add** tables and columns. The old blocks of text are never written again and
-never deleted, so an older version still starts.
+never deleted, so an older version with the same tables still starts.
+
+**No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a
+runtime version of its own: both numbers are part of it. So no update, no rollback and no restored phone runs older code on newer
+data, and the repair is always a new update forward. A rollback returns to the bundle built into the store app of each phone, and
+a new phone restored from a backup starts with that bundle too, on the newer database: a check of the update before would not be enough.
+
+- `mobile/app.config.ts` puts both numbers in `extra.storedData`, for preview and production. It throws without them, so
+  the build, the publish and the rollback stop.
+- `mobile/runtime-version.test.ts` reads the real fingerprint of both platforms, and wants another one for another number.
+- `client-core/test/sync/format.test.ts` refuses another list of kinds or fields without another sync format.
+- One limit: a new shape inside a value that exists already, such as a setting, changes neither number. Older code must be able
+  to read it.
 
 ## Options considered
 
@@ -135,3 +147,6 @@ never deleted, so an older version still starts.
 - D11, amendment (two restores in the wrong order): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   edits applied; mandate: "auto until the end"
+- D11, amendment (no older code on newer data): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-older-version-r1, round 1), 2026-12-25, verdict A held by the runtime version;
+  mandate: "auto until the end"; evidence main at `065eaddc3`

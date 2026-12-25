@@ -9,9 +9,6 @@ import type {
 // The messages of `POST /v1/sync`, as design.md describes them and as
 // examples/sync.json shows them.
 
-/** Sent as `format`. It grows when a version knows a new field or kind. */
-export const SYNC_FORMAT = 1
-
 type ChangeHead<Kind extends string> = {
   /** A random UUID, made when the student edits. Applied once. */
   readonly id: string
