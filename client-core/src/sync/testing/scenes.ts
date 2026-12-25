@@ -203,6 +203,7 @@ export const OFFERS: readonly NamedOffer[] = [
     deletedHere: true,
     offeredAt: SINCE,
     closed: false,
+    restored: false,
   },
   {
     kind: "task",
@@ -218,6 +219,7 @@ export const OFFERS: readonly NamedOffer[] = [
     deletedHere: false,
     offeredAt: SINCE,
     closed: false,
+    restored: false,
   },
 ]
 
