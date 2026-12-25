@@ -2,7 +2,7 @@
   "name": "@timecalendar/client-core",
   "version": "0.1.0",
   "private": true,
-  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, the form of an event and the dates of one that repeats, the order and the owner of a task, limits, and the contract of the account sync.",
+  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, the form of an event and the dates of one that repeats, the order and the owner of a task, limits, what to do after a link that failed, and the contract of the account sync.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -12,6 +12,8 @@
     "./events": "./src/events/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./limits": "./src/limits/index.ts",
+    "./import-recovery": "./src/import-recovery/index.ts",
+    "./pictures/*.png": "./pictures/*.png",
     "./published-texts": "./src/published-texts/index.ts",
     "./sync": "./src/sync/contract/index.ts",
     "./sync/*": "./src/sync/*/index.ts",

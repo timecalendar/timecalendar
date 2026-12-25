@@ -5,13 +5,14 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query"
 import { useEffect } from "react"
+import type { ImportFailureReason } from "@timecalendar/client-core/import-recovery"
 import { getSchools } from "@/modules/school/data/queries/schools"
 import { openWorkspace } from "../../store/calendarStore"
 import type { CalendarRefresh } from "../../types"
 import {
-  createCalendarFn,
   findSchoolGroupsFn,
   getSchoolGroupsIcalUrlFn,
+  importCalendarFn,
   renameCalendarFn,
   refreshCalendarsFn,
 } from "../calendarServerFns"
@@ -132,17 +133,19 @@ export type CreateCalendarInput = {
   url: string
   name?: string
   schoolId?: string
+  /** Why the first link of this import failed, to know what helps. */
+  firstFailure?: ImportFailureReason
 }
 
 /** In an account the name is the student's own: others can share this calendar. */
 const createCalendar = async ({ name, ...input }: CreateCalendarInput) => {
   const { backend } = await openWorkspace()
-  return createCalendarFn({
+  return importCalendarFn({
     data: backend.account || !name ? input : { ...input, name },
   })
 }
 
-/** Creates a calendar from an iCal link; returns its token and first events. */
+/** Imports an iCal link: its token and first events, or why it gave none. */
 export function useCreateCalendarMutation() {
   return useMutation({ mutationFn: createCalendar })
 }
@@ -160,7 +163,10 @@ export function useImportSchoolGroupsMutation() {
       const { url } = await getSchoolGroupsIcalUrlFn({
         data: { schoolId, groups },
       })
-      return createCalendar({ url, name, schoolId })
+      const { created } = await createCalendar({ url, name, schoolId })
+      // The student pasted nothing, so there is nothing to explain.
+      if (!created) throw new Error()
+      return created
     },
   })
 }

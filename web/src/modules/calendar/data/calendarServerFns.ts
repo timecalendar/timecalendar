@@ -1,6 +1,8 @@
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
+import { readImportFailure } from "@timecalendar/client-core/import-recovery"
 import { createServerFn } from "@tanstack/react-start"
 import { createApiInstance, IMPORT_TIMEOUT_MS } from "@/lib/api"
+import type { CalendarImport } from "../types"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
 import {
@@ -70,15 +72,27 @@ export const refreshCalendarsFn = createServerFn({ method: "POST" })
     }),
   )
 
-export const createCalendarFn = createServerFn({ method: "POST" })
+const IMPORT_FAILED_MESSAGE =
+  "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard."
+
+/** The answer to a link that gave no calendar, which the student can often repair. */
+const importFailureOf = (error: unknown) =>
+  isRecord(error) && isRecord(error.response)
+    ? readImportFailure(error.response.data)
+    : null
+
+// Not `createCalendarFn`: a page opened before this name existed expects a token
+// from that one, and must get an error rather than a reason.
+export const importCalendarFn = createServerFn({ method: "POST" })
   .validator(validateWith(createCalendarInput, "Invalid calendar"))
-  .handler(async ({ data }) => {
-    const created = await createApiInstance(CalendarsApi)
+  .handler(async ({ data }): Promise<CalendarImport> => {
+    const answer = await createApiInstance(CalendarsApi)
       .createCalendar(
         {
           url: data.url,
           name: data.name ?? data.gradeName,
           customData: null,
+          firstFailure: data.firstFailure,
           // The backend needs a school id or a school name. An empty name means no school.
           ...(data.schoolId
             ? { schoolId: data.schoolId }
@@ -86,21 +100,20 @@ export const createCalendarFn = createServerFn({ method: "POST" })
         },
         { timeout: IMPORT_TIMEOUT_MS },
       )
-      .then(({ data: response }) => response as unknown)
+      .then(({ data: response }) => ({ created: response as unknown }))
       .catch((error: unknown) => {
-        throw toUserError(
-          error,
-          "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
-        )
+        const failure = importFailureOf(error)
+        if (failure) return { failure }
+        throw toUserError(error, IMPORT_FAILED_MESSAGE)
       })
+    if ("failure" in answer) return { created: null, failure: answer.failure }
+    const { created } = answer
     if (
       !isRecord(created) ||
       typeof created.token !== "string" ||
       !isValidCalendarToken(created.token)
     )
-      throw new Error(
-        "Impossible d'importer ce calendrier pour le moment. Réessayez plus tard.",
-      )
+      throw new Error(IMPORT_FAILED_MESSAGE)
     const { token } = created
     // The new calendar's metadata and first events, in the same round trip.
     // If only the follow-up sync fails, still return the created token so the
@@ -109,7 +122,7 @@ export const createCalendarFn = createServerFn({ method: "POST" })
       ({ calendars }) => calendars,
       () => [],
     )
-    return { token, synced }
+    return { created: { token, synced }, failure: null }
   })
 
 export const renameCalendarFn = createServerFn({ method: "POST" })

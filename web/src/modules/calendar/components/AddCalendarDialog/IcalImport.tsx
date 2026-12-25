@@ -1,10 +1,12 @@
-import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
-import { useCreateCalendarMutation } from "../../data/queries/calendars"
-import type { CreatedCalendar, FormHelpers, SchoolOption } from "../../types"
-import { importErrorMessage, type CalendarAddedHandler } from "./addCalendarTab"
+import Stack from "@mui/material/Stack"
+import { use, useRef } from "react"
+import type { FormHelpers, SchoolOption } from "../../types"
+import { LinkHelp } from "../LinkRecovery/LinkHelp"
+import { useLinkImport } from "../LinkRecovery/useLinkImport"
+import type { CalendarAddedHandler } from "./addCalendarTab"
 import { IcalForm, type IcalFormFields, type IcalFormValues } from "./IcalForm"
+import { ImportFailedContext } from "./importFailed"
 import { useImportTarget } from "./replacedCalendar"
-import { useTranslation } from "react-i18next"
 
 /** Imports a calendar from an iCal link, optionally for a picked school. */
 export function IcalImport({
@@ -14,51 +16,37 @@ export function IcalImport({
   onDone: CalendarAddedHandler
   school?: SchoolOption
 }) {
-  const { t } = useTranslation("calendar")
-  const mutation = useCreateCalendarMutation()
-  const { replaced, actions } = useImportTarget()
-  const schoolId = school?.id ?? replaced?.schoolId
-  const schoolName = school?.name ?? replaced?.schoolName
+  const { replaced } = useImportTarget()
+  const onFailed = use(ImportFailedContext)
+  const form = useRef<FormHelpers<IcalFormFields>>(null)
+  const { start, pending } = useLinkImport({
+    onDone,
+    onFailed,
+    onError: (message) => form.current?.setError("root", { message }),
+  })
 
   const submit = (
     values: IcalFormValues,
-    { setError }: FormHelpers<IcalFormFields>,
+    helpers: FormHelpers<IcalFormFields>,
   ) => {
-    const name = replaced?.name ?? (values.name || undefined)
-    const save = async (created: CreatedCalendar) => {
-      try {
-        const saved = await saveSyncedCalendar(
-          actions,
-          created.token,
-          created.synced,
-          {
-            name,
-            color: values.color,
-            schoolId,
-            schoolName,
-          },
-        )
-        if (saved) onDone(saved.calendar, saved.result, saved.undo)
-      } catch (error) {
-        setError("root", { message: importErrorMessage(error, t) })
-      }
-    }
-    mutation.mutate(
-      { url: values.url, name, ...(schoolId ? { schoolId } : {}) },
-      {
-        onSuccess: (created) => void save(created),
-        onError: (error) =>
-          setError("root", { message: importErrorMessage(error, t) }),
-      },
-    )
+    form.current = helpers
+    start({
+      ...values,
+      schoolId: school?.id,
+      schoolName: school?.name,
+      assistant: school?.assistantSlug,
+    })
   }
 
   return (
-    <IcalForm
-      autoFocus={!school}
-      linkOnly={replaced !== null}
-      pending={mutation.isPending}
-      onSubmit={submit}
-    />
+    <Stack spacing={4}>
+      <LinkHelp assistant={school?.assistantSlug} />
+      <IcalForm
+        autoFocus={!school}
+        linkOnly={replaced !== null}
+        pending={pending}
+        onSubmit={submit}
+      />
+    </Stack>
   )
 }

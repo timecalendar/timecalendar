@@ -62,6 +62,9 @@ export const WithActions: Story = {
   },
 }
 
+/** A step reached inside the sheet, with the way back. */
+export const WithBack: Story = { args: { onBack: fn() } }
+
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
 }

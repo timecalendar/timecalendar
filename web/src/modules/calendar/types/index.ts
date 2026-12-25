@@ -1,4 +1,5 @@
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
@@ -76,6 +77,11 @@ export type CalendarRefresh = {
   /** The tokens of those it no longer has. */
   missing: string[]
 }
+
+/** What a pasted link gave: a calendar, or why there is none. */
+export type CalendarImport =
+  | { created: CreatedCalendar; failure: null }
+  | { created: null; failure: ImportFailure }
 
 /** A calendar just created by the server, with its first sync. */
 export type CreatedCalendar = {

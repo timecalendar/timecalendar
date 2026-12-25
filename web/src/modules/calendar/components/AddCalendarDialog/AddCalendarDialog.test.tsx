@@ -38,15 +38,17 @@ const syncedCalendar = (
 const renderDialog = (initialTab: AddCalendarTab) => {
   const onAdded = vi.fn()
   const onClose = vi.fn()
+  const onNewEvent = vi.fn()
   renderWithProviders(
     <AddCalendarDialog
       open
       initialTab={initialTab}
       onAdded={onAdded}
       onClose={onClose}
+      onNewEvent={onNewEvent}
     />,
   )
-  return { onAdded, onClose, user: userEvent.setup() }
+  return { onAdded, onClose, onNewEvent, user: userEvent.setup() }
 }
 
 const openTestAccount = () =>
@@ -61,26 +63,19 @@ beforeEach(async () => {
 })
 
 describe("AddCalendarDialog — iCal link", () => {
-  it("rejects an invalid link without calling the API", async () => {
+  it("asks for a link before calling the API", async () => {
     const create = vi.fn()
     server.use(http.post(`${TEST_API_URL}/calendars`, create))
-    const { user, onAdded } = renderDialog("ical")
+    const { user } = renderDialog("ical")
 
-    await user.type(
-      screen.getByRole("textbox", { name: /Lien iCal/ }),
-      "pas un lien",
-    )
     await user.click(
       screen.getByRole("button", { name: "Importer le calendrier" }),
     )
 
     expect(
-      await screen.findByText(
-        "Entrez un lien commençant par https://, http:// ou webcal://",
-      ),
+      await screen.findByText("Collez d’abord votre lien."),
     ).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
-    expect(onAdded).not.toHaveBeenCalled()
   })
 
   it("imports a valid link and saves it in the workspace", async () => {

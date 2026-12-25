@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { AppButton } from "@timecalendar/design/components"
-import { normalizeIcalUrl } from "../../business/icalUrl"
 import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 import type { FormHelpers } from "../../types"
 import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
@@ -16,16 +15,8 @@ import { ColorSwatchesUI } from "./ColorSwatchesUI"
 
 const createSchema = (t: TFunction<"calendar">) =>
   z.object({
-    url: z.string().transform((value, ctx) => {
-      const url = normalizeIcalUrl(value)
-      if (url) return url
-      ctx.issues.push({
-        code: "custom",
-        message: t("addCalendar.ical.invalidUrl"),
-        input: value,
-      })
-      return z.NEVER
-    }),
+    // Any other mistake gets its own explanation from the API.
+    url: z.string().trim().min(1, t("addCalendar.ical.emptyUrl")),
     name: z
       .string()
       .trim()
@@ -63,7 +54,8 @@ export function IcalForm({
     IcalFormValues
   >({
     resolver: zodResolver(schema),
-    mode: "onTouched",
+    // The field has the focus at first: leaving it empty is not a mistake.
+    mode: "onSubmit",
     defaultValues: { url: "", name: "", color: CALENDAR_COLORS[0] },
   })
 

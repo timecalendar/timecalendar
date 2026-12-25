@@ -10,12 +10,6 @@
     },
     "importError": "Une erreur est survenue. Réessayez.",
     "nameMax": "100 caractères au maximum.",
-    "assistant": {
-      "usesTool": "Votre établissement utilise {tool}.",
-      "getLink": "Récupérez votre lien iCal.",
-      "instructions": "Exportez votre emploi du temps au format iCal avec notre assistant pas à pas, puis collez le lien obtenu ci-dessous.",
-      "open": "Ouvrir l’assistant d’export"
-    },
     "color": {
       "label": "Couleur",
       "option": "Couleur {index}"
@@ -29,7 +23,7 @@
       "submit": "{count, plural, =0 {Importer ce groupe} =1 {Importer ce groupe} other {Importer {count} groupes}}"
     },
     "ical": {
-      "invalidUrl": "Entrez un lien commençant par https://, http:// ou webcal://",
+      "emptyUrl": "Collez d’abord votre lien.",
       "urlLabel": "Lien iCal (.ics)",
       "urlPlaceholder": "https://… ou webcal://…",
       "urlHelper": "Le lien d'export iCal fourni par votre ENT.",
