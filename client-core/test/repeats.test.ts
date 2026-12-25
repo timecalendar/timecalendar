@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest"
+import examples from "../examples/repeats.json"
+import * as events from "../src/events"
+
+/** The rule of the examples, every Thursday from 15 October 2026, but for some parts. */
+const ruleOf = (parts: object): events.Repeat => {
+  const repeat = events.readRepeat(
+    { ...examples.rule, ...parts },
+    events.intlClock,
+  )
+  if (!repeat) throw new Error("A rule that is not understood")
+  return repeat
+}
+
+type Stored = Omit<events.DatedEvent, "id" | "time"> & {
+  time: { startsAt: string; endsAt: string }
+}
+
+const stored: Record<string, Stored> = examples.events
+
+const eventOf = (id: string): events.DatedEvent => {
+  const event = stored[id]
+  if (!event) throw new Error(`Unknown event ${id}`)
+  const { startsAt, endsAt } = event.time
+  return {
+    ...event,
+    id,
+    time: { startsAt: new Date(startsAt), endsAt: new Date(endsAt) },
+  }
+}
+
+const shown = ({
+  event,
+  day,
+  startsAt,
+  endsAt,
+}: events.ShownDate<events.DatedEvent>) => ({
+  event: event.id,
+  day,
+  startsAt: startsAt.toISOString(),
+  endsAt: endsAt.toISOString(),
+})
+
+type Example = { events: string[]; marks: events.DateMark[] }
+
+/** The content of an example, in both orders: a device keeps no order. */
+const contentsOf = ({ events: ids, marks }: Example) => {
+  const content = { events: ids.map(eventOf), marks }
+  return [
+    content,
+    { events: content.events.toReversed(), marks: marks.toReversed() },
+  ]
+}
+
+describe("the rule of an event that repeats", () => {
+  it.each(examples.rules)("$name: $understood", ({ value, understood }) => {
+    expect(events.readRepeat(value, events.intlClock)).toBe(
+      understood ? value : null,
+    )
+  })
+
+  it("is null for an event that has none", () => {
+    expect(events.readRepeat(null, events.intlClock)).toBeNull()
+    expect(events.readRepeat(undefined, events.intlClock)).toBeNull()
+  })
+
+  it.each(examples.summaries)("says $name", ({ parts, summary }) => {
+    expect(events.summaryOfRepeat(ruleOf(parts))).toEqual(summary)
+  })
+
+  it.each(examples.ends)("ends $name", ({ parts, times, start, until }) => {
+    expect(events.untilAfterTimes(ruleOf(parts), times, start)).toBe(until)
+  })
+})
+
+describe("an end after a number of times", () => {
+  // Alone on 15 October 2026, until 31 December 2026, and without an end.
+  const ends = {
+    "2026-10-15": [-2_912_155, 375_026],
+    "2026-12-31": [-2_912_078, 375_026],
+    never: [-2_848_891, 375_026],
+  }
+  const cases = ["day", "week", "month", "year"].flatMap((unit) =>
+    Object.entries(ends).flatMap(([until, [least = 0, most = 0]]) =>
+      [least, least + 1, least + 40, 0, most - 1, most].map((shift) => ({
+        unit,
+        until: until === "never" ? null : until,
+        shift,
+      })),
+    ),
+  )
+
+  it.each(cases)("can be saved: $unit, $until, $shift", (parts) => {
+    const repeat = ruleOf(parts)
+    const answers = [1, 2, 3, 12, 13, 100, 365].map((times) =>
+      events.untilAfterTimes(repeat, times),
+    )
+    expect(answers[0]).toBe("2026-10-15")
+    for (const until of answers)
+      if (until !== null) expect(ruleOf({ ...parts, until }).until).toBe(until)
+  })
+
+  it("is refused only when it cannot be saved", () => {
+    const parts = { unit: "day", shift: -2_912_155 + 40, until: "2026-10-15" }
+    const repeat = ruleOf(parts)
+    expect(events.untilAfterTimes(repeat, 41)).toBe("2026-11-24")
+    expect(events.untilAfterTimes(repeat, 42)).toBeNull()
+    const later = { ...repeat, until: "2026-11-25" }
+    expect(events.readRepeat(later, events.intlClock)).toBeNull()
+  })
+})
+
+describe("the dates of the events", () => {
+  it.each(examples.dates)("$name", ({ from, to, expected, ...example }) => {
+    const range = { from: new Date(from), to: new Date(to) }
+    for (const content of contentsOf(example))
+      expect(
+        events.datesBetween(content, range, events.intlClock).map(shown),
+      ).toEqual(expected)
+  })
+
+  it.each(examples.next)("$name", ({ now, expected, ...example }) => {
+    for (const content of contentsOf(example)) {
+      const found = events.nextDate(content, new Date(now), events.intlClock)
+      expect(
+        Object.fromEntries([...found].map(([id, date]) => [id, shown(date)])),
+      ).toEqual(expected)
+    }
+  })
+
+  it("gives the event as it was given, with what it holds", () => {
+    const event = { ...eventOf("basket"), title: "Basket" }
+    const range = {
+      from: new Date("2026-10-15T00:00:00.000Z"),
+      to: new Date("2026-10-16T00:00:00.000Z"),
+    }
+    const [date] = events.datesBetween(
+      { events: [event], marks: [] },
+      range,
+      events.intlClock,
+    )
+    expect(date?.event).toBe(event)
+  })
+
+  // A row of an app from before series has neither field.
+  it("shows an event without `repeat` and `partOf`", () => {
+    const event = { id: "old", time: eventOf("dentist").time }
+    const range = { from: new Date(0), to: new Date("2027-01-01") }
+    expect(
+      events
+        .datesBetween({ events: [event], marks: [] }, range, events.intlClock)
+        .map(shown),
+    ).toEqual([
+      {
+        event: "old",
+        day: null,
+        startsAt: "2026-10-20T09:00:00.000Z",
+        endsAt: "2026-10-20T10:00:00.000Z",
+      },
+    ])
+  })
+
+  it.each(["startsAt", "endsAt"])("never shows a damaged `%s`", (part) => {
+    const damage = (event: events.DatedEvent): events.DatedEvent => ({
+      ...event,
+      id: `damaged-${event.id}`,
+      time: { ...event.time, [part]: new Date(Number.NaN) },
+    })
+    const basket = eventOf("basket")
+    const content = {
+      events: [
+        basket,
+        damage(basket),
+        damage(eventOf("dentist")),
+        damage(eventOf("newerRule")),
+        // It still replaces the date of the 22nd.
+        damage(eventOf("friday23")),
+      ],
+      marks: [],
+    }
+    const now = new Date("2026-10-20T00:00:00.000Z")
+    const daysUntil = (from: Date, to: string) =>
+      events
+        .datesBetween(content, { from, to: new Date(to) }, events.intlClock)
+        .map(({ event, day }) => `${event.id} ${day}`)
+    expect(daysUntil(now, "2026-10-31")).toEqual(["basket 2026-10-29"])
+    expect(daysUntil(new Date("2030-01-01"), "2030-02-01")).toEqual([])
+    const next = events.nextDate(content, now, events.intlClock)
+    expect([...next].map(([id, date]) => [id, date.day])).toEqual([
+      ["basket", "2026-10-29"],
+    ])
+  })
+
+  it("names each date once, until the last day of the calendar", () => {
+    const { time, ...basket } = eventOf("basket")
+    const repeat = { ...examples.rule, unit: "day", shift: -2 }
+    const names = events
+      .datesBetween(
+        { events: [{ ...basket, time, repeat }], marks: [] },
+        { from: new Date("9999-12-25"), to: new Date("+010000-02-01") },
+        events.intlClock,
+      )
+      .map(({ day }) => day)
+    expect(names).toEqual([
+      "9999-12-27",
+      "9999-12-28",
+      "9999-12-29",
+      "9999-12-30",
+      "9999-12-31",
+    ])
+  })
+})
+
+describe("a changed date that a list shows apart", () => {
+  // Two devices without a connection each cut a series on the same day. Then the date of
+  // 22 October, "Basket", moved to the 23rd.
+  const titles: Record<string, string> = {
+    basket: "Basket",
+    twin: "Training",
+    friday23: "Basket",
+  }
+  const titled = (id: string, event: events.DatedEvent) => ({
+    ...event,
+    id,
+    title: titles[id],
+  })
+  const content = {
+    events: [
+      titled("basket", eventOf("basket")),
+      titled("twin", {
+        ...eventOf("basket"),
+        partOf: { event: "basket", day: "2026-10-15" },
+      }),
+      titled("friday23", eventOf("friday23")),
+    ],
+    marks: [],
+  }
+  const now = new Date("2026-10-20T00:00:00.000Z")
+  const daysOf = (found: Map<string, events.ShownDate<events.DatedEvent>>) =>
+    Object.fromEntries(
+      [...found].map(([id, { startsAt }]) => [
+        id,
+        startsAt.toISOString().slice(0, 10),
+      ]),
+    )
+
+  it("counts for every series that gives its name", () => {
+    expect(daysOf(events.nextDate(content, now, events.intlClock))).toEqual({
+      basket: "2026-10-23",
+      twin: "2026-10-23",
+      friday23: "2026-10-23",
+    })
+  })
+
+  it("counts only for the series that the list says", () => {
+    const next = events.nextDate(
+      content,
+      now,
+      events.intlClock,
+      (changed, series) => changed.title === series.title,
+    )
+    expect(daysOf(next)).toEqual({
+      basket: "2026-10-23",
+      twin: "2026-10-29",
+      friday23: "2026-10-23",
+    })
+  })
+
+  it("is left out of the last date too", () => {
+    const over = new Date("2027-06-01T00:00:00.000Z")
+    const repeat = { ...examples.rule, until: "2026-10-22" }
+    const ended = {
+      events: content.events.map((event) =>
+        event.repeat ? { ...event, repeat } : event,
+      ),
+      marks: [],
+    }
+    const next = events.nextDate(ended, over, events.intlClock, () => false)
+    expect(daysOf(next)).toEqual({
+      basket: "2026-10-15",
+      twin: "2026-10-15",
+      friday23: "2026-10-23",
+    })
+  })
+})
