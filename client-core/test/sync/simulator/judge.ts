@@ -2621,8 +2621,11 @@ export class Judge {
     from: number,
     queue: readonly QueueRow[],
   ): void {
+    // A refused value of an item that the account has holds nothing else back.
     const refused = queue.flatMap((row) =>
-      row.refused.length > 0 ? [`${row.kind}/${row.record}`] : [],
+      row.action === "create" && row.refused.length > 0
+        ? [`${row.kind}/${row.record}`]
+        : [],
     )
     this.#syncs.push({
       device,

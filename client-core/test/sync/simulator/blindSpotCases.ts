@@ -2636,6 +2636,25 @@ const NEVER_LEFT = [
   ),
 ]
 
+/** Device 1 brings a task back in its event, types there, sends it and deletes both. */
+const typedInTheirTask = (...before: readonly Action[]) =>
+  script([EVENT, TASK], 2, [
+    typeTask(0, "9"),
+    sync(0),
+    remove(1, 1),
+    sync(1),
+    sync(0),
+    { a: "closeOffer", d: 1, n: 0 },
+    { a: "restoreOffer", d: 1, n: 0, closed: true },
+    remove(0),
+    bringBack(0),
+    ...before,
+    typeTask(1, "10"),
+    sync(1),
+    sync(0),
+    remove(1),
+  ])
+
 /** Only the text that went with the event counts for nothing. */
 const AFTER_ITS_DELETION = [
   spot(
@@ -2654,21 +2673,12 @@ const AFTER_ITS_DELETION = [
   spot(
     "textNotSent",
     "blind spot: a task is deleted here with its event, after a sync that did not send its text",
-    script([EVENT, TASK], 2, [
-      typeTask(0, "9"),
-      sync(0),
-      remove(1, 1),
-      sync(1),
-      sync(0),
-      { a: "closeOffer", d: 1, n: 0 },
-      { a: "restoreOffer", d: 1, n: 0, closed: true },
-      remove(0),
-      bringBack(0),
-      typeTask(1, "10"),
-      sync(1),
-      sync(0),
-      remove(1),
-    ]),
+    typedInTheirTask(),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: the same, and the account refuses the title of the event",
+    typedInTheirTask(type(1, makeRefused(1))),
   ),
   spot(
     "textNotSent",
