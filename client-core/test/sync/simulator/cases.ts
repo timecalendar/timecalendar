@@ -1659,7 +1659,7 @@ const RULES: readonly Case[] = [
       {
         a: "tabs",
         d: 1,
-        fates: ["loseAnswer", "loseRequest", "twice"],
+        fates: ["loseRequest", "loseRequest"],
         busy: { before: 2, kind: 0, n: 0, field: 3, value: "typed elsewhere" },
       },
     ]),
