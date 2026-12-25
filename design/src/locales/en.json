@@ -11,5 +11,8 @@
   },
   "sheet": {
     "close": "Close"
+  },
+  "colorSwatches": {
+    "current": "Current color"
   }
 }

@@ -121,6 +121,7 @@ export function TimedCalendarGrid({
         firstDay={1}
         allDaySlot
         nowIndicator
+        nowIndicatorLineClass="tc-now-line"
         slotEventOverlap={false}
         hiddenDays={hiddenDays}
         slotMinTime={slotMinTime}

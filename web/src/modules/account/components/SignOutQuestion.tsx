@@ -3,7 +3,7 @@ import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@timecalendar/design/components"
+import { AppButton, SheetAnswers } from "@timecalendar/design/components"
 import { dayOf } from "../business/moments"
 import { useNews } from "../business/useNews"
 import { useSignOut } from "../business/useSignOut"
@@ -59,7 +59,13 @@ export function SignOutQuestion({
       >
         {hasRetried && t(count > 0 ? "signOut.notAllSent" : "signOut.sent")}
       </Typography>
-      <Stack spacing={2}>
+      <SheetAnswers
+        cancel={
+          <AppButton variant="text" onClick={onClose}>
+            {t("cancel")}
+          </AppButton>
+        }
+      >
         {canView && (
           <AppButton disabled={isRunning} onClick={onViewRefused}>
             {t("state.view")}
@@ -93,10 +99,7 @@ export function SignOutQuestion({
             })}
           </ChoiceUI>
         )}
-        <AppButton variant="text" onClick={onClose}>
-          {t("cancel")}
-        </AppButton>
-      </Stack>
+      </SheetAnswers>
     </Stack>
   )
 }

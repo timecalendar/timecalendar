@@ -190,6 +190,8 @@
     "markSubjectAlways": "Toujours pour cette matière",
     "notThisSession": "Pas un examen (cette séance)",
     "notAnExam": "Pas un examen",
+    "confirmMark": "Marquer",
+    "confirmNotAnExam": "Retirer",
     "resetSubject": "Réinitialiser pour toute la matière",
     "neverSubject": "Jamais un examen pour cette matière",
     "toast": {
@@ -208,8 +210,7 @@
   "sessionScope": {
     "occurrence": "Cette séance",
     "subject": "Toutes les séances",
-    "cancel": "Annuler",
-    "confirm": "OK"
+    "cancel": "Annuler"
   },
   "hiddenClasses": {
     "hide": "Masquer",
@@ -283,7 +284,6 @@
       "endDate": "Date de fin",
       "endTime": "Heure de fin",
       "color": "Couleur",
-      "currentColor": "Couleur actuelle",
       "location": "Lieu",
       "description": "Notes",
       "cancel": "Annuler",
@@ -314,6 +314,7 @@
     "title": "Tâches",
     "button": "{count, plural, =0 {Tâches} other {Tâches (#)}}",
     "count": "Tâches terminées : {done} sur {total}",
+    "addFirst": "Ajouter une tâche",
     "new": "Nouvelle tâche",
     "add": "Ajouter la tâche",
     "added": "Tâche ajoutée",

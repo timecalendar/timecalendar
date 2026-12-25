@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { AA_NON_TEXT, AA_TEXT, contrastRatio } from "./color/contrast"
+import { AA_NON_TEXT, AA_TEXT, contrastRatio, parseHex } from "./color/contrast"
+import { markOn } from "./components/ColorSwatches/markOn"
 import { EventCanvas, resolveEventAppearance } from "./color/eventAppearance"
 import { designTokens } from "./tokens"
 import type { Scheme, SchemeColors } from "./tokens/types"
@@ -123,6 +124,13 @@ const feedbackPairs = (colors: SchemeColors): Pair[] => [
   ]),
 ]
 
+it("shows a row to pick on a dark sheet", () => {
+  const { border, bg } = designTokens.color.dark
+  expect(contrastRatio(border.control, bg.raised)).toBeGreaterThanOrEqual(
+    AA_NON_TEXT,
+  )
+})
+
 describe.each(schemes)("%s scheme tokens", (scheme) => {
   const colors = designTokens.color[scheme]
   it.each([
@@ -196,3 +204,12 @@ describe.each(schemes)("%s event appearance", (scheme) => {
     ).toBe("#64748B")
   })
 })
+
+it.each(eventColors.filter(parseHex))(
+  "the check mark shows on the disc %s",
+  (color) => {
+    expect(contrastRatio(markOn(color), color)).toBeGreaterThanOrEqual(
+      AA_NON_TEXT,
+    )
+  },
+)

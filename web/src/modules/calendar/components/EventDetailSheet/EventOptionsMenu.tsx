@@ -148,6 +148,11 @@ export function EventOptionsMenu({
       <SessionScopeDialogUI
         open={prompt.open}
         title={labelFor(prompt.makeExam)}
+        confirmLabel={t(
+          prompt.makeExam
+            ? "examMenu.confirmMark"
+            : "examMenu.confirmNotAnExam",
+        )}
         onCancel={() => setPrompt((current) => ({ ...current, open: false }))}
         onConfirm={(scope) => void apply(prompt.makeExam, scope)}
       />

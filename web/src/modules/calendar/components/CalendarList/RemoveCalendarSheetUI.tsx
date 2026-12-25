@@ -1,7 +1,11 @@
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import { useAccountScreens } from "@/modules/account/data/accountContext"
 
 export type RemoveCalendarSheetUIProps = {
@@ -34,10 +38,13 @@ export function RemoveCalendarSheetUI({
       title={t("calendarList.removeSheet.title")}
       width={420}
       actions={
-        <>
-          <AppButton variant="text" onClick={onCancel}>
-            {t("calendarList.removeSheet.cancel")}
-          </AppButton>
+        <SheetAnswers
+          cancel={
+            <AppButton variant="text" onClick={onCancel}>
+              {t("calendarList.removeSheet.cancel")}
+            </AppButton>
+          }
+        >
           <AppButton
             color="error"
             startIcon={<DeleteOutlineRounded />}
@@ -45,7 +52,7 @@ export function RemoveCalendarSheetUI({
           >
             {t("calendarList.removeSheet.confirm")}
           </AppButton>
-        </>
+        </SheetAnswers>
       }
     >
       <Typography sx={{ color: "text.secondary" }}>

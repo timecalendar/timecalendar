@@ -37,6 +37,11 @@ export type SchemeColors = {
     subtle: string
     default: string
     strong: string
+    /**
+     * The line around a row to pick. The circle in the row says what it is; on
+     * dark, where a faint line disappears, the line has 3:1 too.
+     */
+    control: string
     focus: string
   }
   accent: {
