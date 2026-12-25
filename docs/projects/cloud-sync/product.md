@@ -96,7 +96,7 @@ In one rare case, written in D02, the student is not told.
   it was typed included, offers it back
   once, with one rare case written in D02. The offer lasts 30 days on that device, also after signing out with the data
   kept and after the account was deleted. Removing the data from a device ends the offer on it, and the student is told
-  before confirming. It also ends when somebody else joins an account there without adding that data.
+  before confirming. It also ends when somebody else joins an account there.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
   losses listed in [D02](decisions/D02-conflict-rules.md). When two devices then hold different values of one field,
   an older one can stay ([D02](decisions/D02-conflict-rules.md), loss 3). An item deleted since the backup can come back.

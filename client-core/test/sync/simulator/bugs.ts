@@ -1586,14 +1586,24 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "the texts still offered go when the same student joins again",
     research: [],
     patches: [
-      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, false",
+      ],
     ],
   },
   {
     name: "offersStayForOther",
-    what: "somebody who did not add the data still reads the texts offered here",
+    what: "another person's offers stay after [Ajouter]",
     research: [],
-    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, true",
+      ],
+    ],
   },
   {
     name: "lineClosedEarly",

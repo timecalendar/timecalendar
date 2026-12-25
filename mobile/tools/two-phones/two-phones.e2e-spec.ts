@@ -13,7 +13,12 @@ import type { AddressInfo } from "node:net"
 import path from "node:path"
 
 import { calendarSyncControllerCreateCalendar } from "@/api/generated/calendars/calendars"
-import { type StudentEdit, syncStorage, writeStudentEdits } from "@/db"
+import {
+  type StudentEdit,
+  syncStorage,
+  writeStudentEdits,
+  writeSyncOperations,
+} from "@/db"
 import {
   readClaims,
   readIdToken,
@@ -629,6 +634,61 @@ it("keeps on screen a text that the server refuses, until the student corrects i
     await until(
       "the last title of B",
       async () => (await eventHere())?.title === "Dentiste, 9 h",
+    )
+  })
+}, 120_000)
+
+it("brings a deleted event back whole, though the server does not know one of its fields", async () => {
+  const student = signInAs()
+  const [a, b] = [newPhone(), newPhone()]
+  const repeat = { every: "week", until: "2027-06-30" }
+  let back = ""
+
+  await a.use(async (app) => {
+    writeStudentEdits(oneOfEachKind)
+    await app.signIn(student)
+    await join(app, "add")
+    await untilStatus(app, "upToDate")
+    // As a newer server would have sent it.
+    writeSyncOperations([
+      { do: "put", kind: "personalEvent", record: EVENT, fields: { repeat } },
+    ])
+    const { [`personalEvent/${EVENT}`]: before } = await read()
+    expect(before).toMatchObject({ title: "Dentiste", repeat })
+    const { undo } = writeStudentEdits([
+      { do: "delete", kind: "personalEvent", record: EVENT },
+    ])
+    back = writeStudentEdits(undo).records[0]!.record
+    expect(back).not.toBe(EVENT)
+
+    // That field alone is refused: no reason stands on the whole item.
+    await untilStatus(app, "itemsRefused")
+    const { queue } = await syncStorage.read([])
+    expect(queue).toEqual([
+      expect.objectContaining({
+        record: back,
+        refused: [{ field: "repeat", reason: "unknown_field" }],
+      }),
+    ])
+    expect((await read())[`personalEvent/${back}`]).toEqual(before)
+  })
+
+  await b.use(async (app) => {
+    await app.signIn(signInAs(student.email))
+    await join(app)
+    const { [`personalEvent/${back}`]: event, ...others } = await read()
+    expect(event).toEqual({
+      title: "Dentiste",
+      color: "#112233",
+      time: {
+        startsAt: "2027-01-12T08:00:00Z",
+        endsAt: "2027-01-12T09:00:00Z",
+      },
+    })
+    expect(Object.keys(others)).not.toContain(`personalEvent/${EVENT}`)
+    // Its task followed it.
+    expect(Object.values(others)).toContainEqual(
+      expect.objectContaining({ owner: { personalEvent: back } }),
     )
   })
 }, 120_000)

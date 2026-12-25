@@ -1737,8 +1737,6 @@ describe("the texts still offered when the account ends or changes", () => {
     ["the same person adds", WHO.same, "add"],
     ["the same person does not add", WHO.same, "doNotAdd"],
     ["the same person sees no sheet", WHO.same, null],
-    ["another person adds", WHO.another, "add"],
-    ["somebody unknown adds", null, "add"],
     [
       "the same person adds, from another server",
       { person: PERSON, server: "https://other.test" },
@@ -1750,7 +1748,9 @@ describe("the texts still offered when the account ends or changes", () => {
     expect(await join(device, choice, account)).toEqual(OFFERS)
   })
 
-  it.each<[string, Memory, "doNotAdd" | null]>([
+  it.each<[string, Memory, "add" | "doNotAdd" | null]>([
+    ["another person adds", WHO.another, "add"],
+    ["somebody unknown adds", null, "add"],
     ["another person does not add", WHO.another, "doNotAdd"],
     ["another person sees no sheet", WHO.another, null],
     ["somebody unknown does not add", null, "doNotAdd"],
@@ -1773,7 +1773,7 @@ describe("the texts still offered when the account ends or changes", () => {
     ["another person", WHO.another],
     ["somebody unknown", null],
   ])(
-    "keeps them when %s adds an empty phone to a new account",
+    "ends them when %s starts a new account on an empty phone",
     async (_, memory) => {
       const stored = [...(memory ? joined(memory, []) : []), ...offers]
       const device = await createDevice(stored, {
@@ -1787,11 +1787,46 @@ describe("the texts still offered when the account ends or changes", () => {
       device.answer(inAccount())
       const step = await device.client.answerJoin("add")
       expect(step).toMatchObject({ step: "done" })
-      expect((await device.read()).offers).toEqual(OFFERS)
+      expect((await device.read()).offers).toEqual([])
     },
   )
 
-  it("asks again when the sheet changed, and the last answer counts", async () => {
+  it("ends them when another person adds an event of their own", async () => {
+    // The phone was emptied, so the sheet counts only what this person typed.
+    const device = await phoneOf(WHO.another, [])
+    const own = event({ title: "Mine" }, "mine")
+    await device.save([{ do: "create", ...own }])
+    device.answer(inAccount())
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet.onDevice).toMatchObject({ personalEvents: 1, tasks: 0 })
+    device.answer(inAccount())
+    await device.client.answerJoin("add")
+    const { offers: left, records } = await device.read()
+    expect(left).toEqual([])
+    expect(records.map(({ record }) => record)).toEqual(["mine"])
+  })
+
+  it("ends them on a device that holds an emptied subject only", async () => {
+    const subject = { kind: "subject", record: "subject-1", fields: {} }
+    const device = await phoneOf(WHO.another, [subject])
+    expect(await join(device, null, inAccount())).toEqual([])
+  })
+
+  it("adds a text that was brought back before the sign-in", async () => {
+    const device = await phoneOf(WHO.another, [])
+    await device.client.restoreOffer(offer(GONE))
+    device.answer(inAccount())
+    const sheet = await askStep(device.client.beginJoin(IDENTITY))
+    expect(sheet.added).toMatchObject({ personalEvents: 1 })
+    device.answer(inAccount())
+    await device.client.answerJoin("add")
+    expect((await device.read()).offers).toEqual([])
+    device.answer(accept(1))
+    await device.client.syncNow()
+    expect(sentText(device)).toMatchObject([{ record: RESTORED }])
+  })
+
+  it("asks again when the sheet changed, and ends them with the answer", async () => {
     const device = await phoneOf(WHO.another)
     device.answer(inAccount())
     await askStep(device.client.beginJoin(IDENTITY))
@@ -1831,7 +1866,7 @@ describe("the texts still offered when the account ends or changes", () => {
   )
 
   it("sends nothing of them before the student brings one back", async () => {
-    const device = await phoneOf(WHO.another)
+    const device = await phoneOf(WHO.same)
     await join(device, "add")
     device.answer(accept(2))
     await device.client.syncNow()
