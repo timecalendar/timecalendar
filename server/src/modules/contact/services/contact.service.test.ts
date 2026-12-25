@@ -110,6 +110,32 @@ describe("ContactService", () => {
       },
     )
 
+    it("neither keeps nor sends a code that opens an account", async () => {
+      await sendLink("moodlemobile://https://moodle.example?qrlogin=private")
+      expect(keep).not.toHaveBeenCalled()
+      expect(sentData()).toEqual({ calendarSite: "login code, not kept" })
+    })
+
+    it("takes the code out of the message too", async () => {
+      await buildService().sendMessage({
+        message: 'My code {"jeton":"private"} fails',
+        schoolName: "otpauth://totp/private",
+        gradeName: "L3 fido:/123",
+        calendarName: "otpauth://totp/private",
+        email: "otpauth://totp/a:a@b.fr?secret=private",
+      })
+      expect(send).toHaveBeenCalledWith({
+        message: "My code [login code, not kept]",
+        email: "[login code, not kept]",
+        name: expect.any(String),
+        data: {
+          schoolName: "[login code, not kept]",
+          gradeName: "L3 [login code, not kept]",
+          calendarName: "[login code, not kept]",
+        },
+      })
+    })
+
     it("cuts a link that is too long", async () => {
       await sendLink(`https://example.fr/${"x".repeat(5_000)}`)
       const [kept] = keep.mock.calls[0] as [string]

@@ -100,13 +100,14 @@ describe("telemetry of a student's link", () => {
       "refused",
       "refused",
       "dns_permanent",
+      undefined,
     ])
   })
 
   it("holds no host and no address in any span", () => {
     for (const { spans } of proof.results)
       expect(JSON.stringify(spans)).not.toMatch(
-        /accepted|refused\.example|missing|127\.0\.0\.1|10\.20\.30\.40/,
+        /accepted|refused\.example|missing|SECRETCODE|127\.0\.0\.1|10\.20\.30\.40/,
       )
   })
 
@@ -133,12 +134,16 @@ describe("telemetry of a student's link", () => {
     )
     expect(Object.fromEntries(outcomes)).toEqual({
       success: 2,
-      [proof.results[2].outcome]: 1,
       refused: 2,
       dns_permanent: 1,
+      // The login code, and the closed port when it does not time out.
+      ...(proof.results[2].outcome === "timeout"
+        ? { timeout: 1, unknown: 1 }
+        : { unknown: 2 }),
     })
     expect(proof.counters.calendar_link_refused_total).toEqual([
       { attributes: { reason: "private" }, value: 2 },
+      { attributes: { reason: "login_code" }, value: 1 },
     ])
   })
 

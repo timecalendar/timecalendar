@@ -75,6 +75,8 @@ describe("FetchService", () => {
         "/calendar",
         "https://",
         "ftp://example.com/a.ics",
+        "moodlemobile://https://moodle.example?qrlogin=ABC",
+        "https://school.example/?next=moodlemobile://https://moodle.example",
       ])("rejects %j before any fetcher", async (url) => {
         initService([])
         icalFetcher.fetch.mockReset().mockResolvedValue([])

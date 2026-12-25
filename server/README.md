@@ -185,6 +185,10 @@ SELECT "url", "createdAt" FROM "calendar_failure" WHERE "id" = '<link reference>
 
 A message without a reference had no link, or the link could not be saved: ask the person for it.
 
+Some students scan the code that opens their account (Hyperplanning, Moodle, a one-time password) in place of the link.
+The server refuses these codes and never keeps them. The message then says "login code, not kept" in place of the site:
+tell the person to look for the link of the calendar, and never ask for the code.
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
