@@ -26,16 +26,20 @@ const TWIN = { ...EVENT, record: "00000000-0000-4000-8000-000000000002" }
 const toDump = (...items: readonly LocalRecord[]): Dump =>
   new Map(items.map((item) => [`${item.kind}/${item.record}`, item]))
 
-/** The line ends with this join. Its item is on the screen, or is not. */
+/** The line ends with this join, or not. Its item is on the screen, or is not. */
 const endLine =
   (
     { before = toDump(), account = toDump(), after = toDump() },
     reason?: GoneBy,
+    { areKept, offers }: { areKept: boolean; offers: OfferedText[] } = {
+      areKept: true,
+      offers: [],
+    },
   ) =>
   () => {
     const joining: Joining = {
       before: { dump: before, queue: [], offers: [LINE] },
-      after: { dump: after, queue: [], offers: [] },
+      after: { dump: after, queue: [], offers },
       account,
       deleted: new Set(),
       setAside: null,
@@ -43,7 +47,7 @@ const endLine =
       isCopyOver: false,
       addressOf: (token) => token,
     }
-    return checkOffers(joining, { areKept: true, whyGone: () => reason })
+    return checkOffers(joining, { areKept, whyGone: () => reason })
   }
 
 it.each(["damaged", "setAside", "deleted"] as const)(
@@ -69,5 +73,23 @@ it("lets it go with an event of the account that took all that was typed", () =>
   expect(endLine({ before, account, after: toDump(TWIN) })).not.toThrow()
   expect(endLine({ before, account, after: account })).toThrow(
     "is no longer offered",
+  )
+})
+
+it("refuses it when the item was gone before it could meet that event", () => {
+  const twin = toDump(TWIN)
+  expect(endLine({ account: twin, after: twin })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("never lets a line go on to another student, whatever the reason", () => {
+  const kept = { areKept: false, offers: [LINE] }
+  const twin = toDump(TWIN)
+  for (const reason of ["damaged", "setAside", "deleted"] as const)
+    expect(endLine({}, reason, kept)).toThrow("still offered to somebody else")
+  // The same event of the account changes nothing.
+  expect(endLine({ account: twin, after: twin }, "damaged", kept)).toThrow(
+    "still offered to somebody else",
   )
 })

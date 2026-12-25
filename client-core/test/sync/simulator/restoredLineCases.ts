@@ -130,6 +130,40 @@ const asksFor = (...last: readonly Action[]) =>
   ])
 const CHANGED: readonly Case[] = [
   define(
+    "restored line: a task comes back from a closed line, in the event that it had",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        typeTask(0, "typed"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        closeOffer(1),
+        bringClosedBack(1),
+        sync(1),
+        sync(0),
+      ],
+      { page: 10 },
+    ),
+    {
+      check: ({ accounts: [account = []] }) => {
+        const event = account.find(({ kind }) => kind === "personalEvent")
+        const task = account.find(({ fields }) => fields.text === "typed")
+        demand(
+          JSON.stringify(task?.fields.owner) ===
+            JSON.stringify({ personalEvent: event?.record }),
+          "the task in its event",
+          account,
+        )
+      },
+    },
+  ),
+  define(
     "restored line: the student deletes the item before the answer",
     asksFor(remove(0), sync(0)),
     // The deletion takes "v1" along, which device 0 never showed.

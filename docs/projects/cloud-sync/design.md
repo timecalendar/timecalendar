@@ -429,13 +429,13 @@ work as follows.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
   would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
   is back when its own is gone.
-- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
-  it first, and that one stays: the text that lost then has a line of its own. A refusal does not end the line: the refused
-  text is sent again later, whole or one field at a time, and may lose then. So the line stays its 30 days, or until the
-  student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the line. After these
-  30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent already, the line
-  becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when the line moves
-  to another event, unless they press [Restaurer] on it.
+- A task that joins an event that is back keeps its line until this device has read what the account keeps. Another device may
+  have sent another text of it first, and that one stays: the text that lost then has a line of its own. A refusal does not
+  end the line: the refused text is sent again later, whole or one field at a time, and may lose then. So the line stays its
+  30 days, or until the student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the
+  line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
+  already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
+  the line moves to another event, unless they press [Restaurer] on it.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line

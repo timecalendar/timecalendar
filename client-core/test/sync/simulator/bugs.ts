@@ -2973,6 +2973,57 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "restoredKeptForOthers",
+    what: "a line that was brought back stays when another student joins",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "offers: areOffersKept ? offers : [],",
+        "offers: areOffersKept ? offers : offers.filter(({ restored }) => restored),",
+      ],
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "...(areOffersKept ? [] : offers).map(",
+        "...(areOffersKept ? [] : offers.filter(({ restored }) => !restored)).map(",
+      ],
+    ],
+  },
+  {
+    name: "orphanTaskForgotten",
+    what: "an event is offered back, and nothing says that its task went with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      lose(draft, { kind, record }, isLeft({ kind, record })),\n    )",
+        `      lose(draft, { kind, record }, isLeft({ kind, record })),
+    )
+    .map((lost) =>
+      events.some(
+        (one) =>
+          one.isMissed &&
+          one.ref.record === getOwnerEvent(lost.fields ?? {}),
+      )
+        ? { ...lost, fields: null, isMissed: false }
+        : lost,
+    )`,
+      ],
+    ],
+  },
+  {
+    name: "closedTaskAlone",
+    what: "a task comes back from a closed line, and leaves the event that it had",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (live) return { owner: { personalEvent: live } }",
+        "if (live && !offer.closed) return { owner: { personalEvent: live } }",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

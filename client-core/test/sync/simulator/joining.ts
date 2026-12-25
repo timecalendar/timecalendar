@@ -345,31 +345,33 @@ export function checkOffers(
   // A `restored` line is in no list: its text is on the screen, under one of two
   // ids. Only what is named in `GoneBy` may take it from there. An engine that
   // loses the item by itself must still have the line.
-  const isGone = (item: OfferedItem) => {
-    const keys = [item.record, getEarlierId(item)].map(
-      (record) => `${item.kind}/${getRestoredId({ kind: item.kind, record })}`,
+  const getKeysBack = ({ kind, record, fields }: OfferedItem) =>
+    [record, getEarlierId({ kind, record, fields })].map(
+      (id) => `${kind}/${getRestoredId({ kind, record: id })}`,
     )
-    return (
-      !keys.some((key) => before.dump.has(key)) &&
-      keys.some((key) => whyGone(key) !== undefined)
-    )
-  }
+  const wasShown = (item: OfferedItem) =>
+    getKeysBack(item).some((key) => before.dump.has(key))
+  const isGone = (item: OfferedItem) =>
+    !wasShown(item) &&
+    getKeysBack(item).some((key) => whyGone(key) !== undefined)
   // The account has the same event, and the join put the two together (D04): all
   // that the student typed must be in that one.
-  const isMerged = ({ kind, fields }: OfferedItem) =>
-    kind === "personalEvent" &&
+  const isMerged = (item: OfferedItem) =>
+    item.kind === "personalEvent" &&
+    wasShown(item) &&
     [...after.dump].some(
       ([key, one]) =>
         account.has(key) &&
-        one.kind === kind &&
-        meetingOf(one) === meetingOf({ fields }) &&
-        Object.entries(fields)
+        one.kind === item.kind &&
+        meetingOf(one) === meetingOf(item) &&
+        Object.entries(item.fields)
           .filter(isTyped)
           .every(([name, value]) => encode(one.fields[name]) === encode(value)),
     )
+  // No reason lets a line go on to another student.
   const settled = new Set(
     before.offers
-      .filter(({ restored }) => restored)
+      .filter(({ restored }) => areKept && restored)
       .flatMap((offer) => [offer, ...offer.tasks])
       .filter((item) => isGone(item) || isMerged(item))
       .map(({ kind, record }) => `${kind}/${record}`),
