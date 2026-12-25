@@ -91,13 +91,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     name: "also",
     what: "a new edit forgets the ids it replaces",
     research: ["F3T/also", "F3/also"],
-    patches: [
-      [
-        `${ENGINE}/queueEdit.ts`,
-        "{ replaced: before, removed: before.filter(isOnlyHere) }",
-        "{ replaced: [], removed: before.filter(isOnlyHere) }",
-      ],
-    ],
+    patches: [[`${ENGINE}/queueEdit.ts`, "replaced: before,", "replaced: [],"]],
   },
   {
     name: "alsoDelete",
@@ -106,8 +100,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "{ replaced: rows, removed: rows }",
-        "{ replaced: [], removed: rows }",
+        "{ replaced, removed },",
+        "{ replaced: [], removed },",
       ],
     ],
   },
@@ -553,7 +547,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: getSeen(memory.position, rows)",
+        "seen: getSeen(memory.position, replaced)",
         "seen: memory.position",
       ],
     ],

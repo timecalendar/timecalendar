@@ -1,4 +1,10 @@
-import { isKnownKind, KINDS, type QueueEdit, type QueueRow } from "../contract"
+import {
+  isKnownKind,
+  KINDS,
+  type QueueEdit,
+  type QueueRow,
+  type RecordRef,
+} from "../contract"
 import { getOffersDeletedHere } from "./offers"
 import {
   getReplaced,
@@ -6,6 +12,7 @@ import {
   isDeleting,
   isLaterThan,
   isOnlyHere,
+  isWaiting,
   keyOf,
   renew,
 } from "./rows"
@@ -132,6 +139,14 @@ const asRepair = (
   ),
 })
 
+/**
+ * A task goes to another event, or to a class. The event that it left may be deleted
+ * next, and the account would delete the task with it. So a move that waits keeps its
+ * place before that deletion when the task moves again, and says where it is by then.
+ */
+const isMove = (row: QueueRow) =>
+  row.kind === "task" && row.action === "set" && isAbout(row, "owner")
+
 /** One row for each field. */
 function setFields(
   {
@@ -162,7 +177,12 @@ function setFields(
         seen: Math.max(position, getOwnVersion(rows, field)),
         ...(isRepair && asRepair(field, { position, own, before, leftOut })),
       },
-      { replaced: before, removed: before.filter(isOnlyHere) },
+      {
+        replaced: before,
+        removed: before.filter(
+          (row) => isOnlyHere(row) && !(isMove(row) && isWaiting(row)),
+        ),
+      },
     )
   })
 }
@@ -236,6 +256,25 @@ const getSeen = (position: number, rows: readonly QueueRow[]) =>
     ...rows.filter((row) => isLaterThan(row, position)).map(({ seen }) => seen),
   )
 
+const isOf = (ref: RecordRef) => (row: QueueRow) => keyOf(row) === keyOf(ref)
+
+/**
+ * The tasks of a deleted event that the account has on another owner: it did not take
+ * their move to this event, whose deletion does not reach them there.
+ */
+const getMovedTasks = (
+  event: RecordRef,
+  { records, rows }: Pick<Context, "records" | "rows">,
+): readonly RecordRef[] =>
+  records.filter((one) => {
+    const own = rows.filter(isOf(one))
+    return (
+      keyOf(one) !== keyOf(event) &&
+      !getOwnCreation(own) &&
+      own.some((row) => isMove(row) && isOnlyHere(row))
+    )
+  })
+
 function queueRows(
   edit: Parameters<QueueEdit>[0],
   context: Context,
@@ -277,23 +316,37 @@ function queueRows(
     return rows.length > 0
       ? [{ do: "unqueue", ids: rows.map(({ id }) => id) }]
       : []
-  return replaceRows(
-    {
-      ...head,
-      id: newId(),
-      action: "delete",
-      fields: [],
-      seen: getSeen(memory.position, rows),
-    },
-    { replaced: rows, removed: rows },
-  )
+  const deleteOne = (
+    ref: RecordRef,
+    replaced: readonly QueueRow[],
+    removed: readonly QueueRow[],
+  ) =>
+    replaceRows(
+      {
+        ...head,
+        kind: ref.kind,
+        record: ref.record,
+        id: newId(),
+        action: "delete",
+        fields: [],
+        seen: getSeen(memory.position, replaced),
+      },
+      { replaced, removed },
+    )
+  return [
+    ...deleteOne(edit, rows, rows),
+    ...getMovedTasks(edit, context).flatMap((task) =>
+      deleteOne(task, rows.filter(isOf(task)), []),
+    ),
+  ]
 }
 
 /**
  * For the write function of each app. See `QueueEdit`.
  *
  * Deleting an event deletes its tasks on the server too: one edit is enough, with
- * the records, the rows and the open offers of its tasks beside its own.
+ * the records, the rows and the open offers of its tasks beside its own. A task that
+ * moved to this event gets a deletion of its own while the account knows it elsewhere.
  */
 export const queueEdit: QueueEdit = (edit, context) => [
   ...(edit.do === "delete" ? getOffersDeletedHere(edit, context) : []),

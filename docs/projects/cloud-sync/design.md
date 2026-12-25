@@ -341,6 +341,9 @@ refused change is not remembered: sent again, it is decided again.
   item, after 30 days.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
+  A task that moved to this event is still on another one for the account until the account takes that move. The device then
+  deletes it by its own id too, with its own `seen`. In the same way, a move away from an event stays in the queue, before the
+  deletion of that event, when the task moves again: otherwise the account would delete the task with the event it left.
 - A task created on a deleted event is `gone`, and receives a marker.
 - The creation of a calendar answered `merged`, the first time or repeated, is finished. It is never sent again. A field
   refused with it moves to the calendar that stays only if that one has no value for it.
