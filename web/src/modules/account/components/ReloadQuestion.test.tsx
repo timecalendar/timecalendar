@@ -66,7 +66,13 @@ describe("reloading for a new version", () => {
   it("shows no bin when nothing is left to lose", async () => {
     const account = mustUpdate("nothing")
     account.client.prepareSignOut = () =>
-      Promise.resolve({ ...waiting(), waiting: [], count: 0, offered: [] })
+      Promise.resolve({
+        ...waiting(),
+        waiting: [],
+        count: 0,
+        offered: [],
+        revision: 1,
+      })
     await openSheet()
     await press("Recharger")
     const question = await dialog("Recharger")
