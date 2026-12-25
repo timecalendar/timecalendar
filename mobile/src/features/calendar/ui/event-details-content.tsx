@@ -12,6 +12,7 @@ import {
   type EventDetailsContentProps,
   EventLabels,
   EventName,
+  EventRepeat,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -52,6 +53,7 @@ export function EventDetailsContent({
       <EventChecklist
         eventUid={event.id}
         day={event.day}
+        series={event.series}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
       />
@@ -132,6 +134,7 @@ function Hero({
       <View style={styles.heroText}>
         <EventName event={event} />
         <EventWhen event={event} locale={locale} zone={zone} />
+        <EventRepeat event={event} locale={locale} />
         <EventLabels
           isCanceled={event.canceled}
           isExam={isExam}

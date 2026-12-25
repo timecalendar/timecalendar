@@ -10,6 +10,7 @@ import {
   subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
+import { BASKET, inSeries } from "@/test-support/weekly-series"
 
 import { joinHighlighted, resultRowModel } from "./result-row-model"
 
@@ -75,6 +76,17 @@ describe("resultRowModel", () => {
       overline: undefined,
     })
     expect(model.highlights.details).toEqual([[{ start: 15, end: 20 }]])
+  })
+
+  it("says how an event repeats before its place, with nothing marked in it", () => {
+    const model = resultRowModel(
+      firstHit("gym", {
+        personalRows: [{ ...BASKET, series: inSeries() }],
+      }),
+      context,
+    )
+    expect(model.details).toEqual(["Every Thursday until Dec 17, 2026", "Gym"])
+    expect(model.highlights.details).toEqual([[], [{ start: 0, end: 3 }]])
   })
 
   it("marks exams, shows matched tags and the description excerpt", () => {

@@ -19,6 +19,7 @@ import {
   ThemedText,
 } from "@/design"
 import { eventKey } from "@/features/calendar/data"
+import { isWholeSeries } from "@/features/personal-events/data"
 import type {
   HubTask,
   LostExam,
@@ -375,7 +376,7 @@ function ExamsSection({
             key={`exam-${eventKey(exam.event.identity)}`}
             exam={exam}
             onDismiss={
-              onDismissExam === undefined
+              onDismissExam === undefined || isWholeSeries(exam.event)
                 ? undefined
                 : () => onDismissExam(exam)
             }

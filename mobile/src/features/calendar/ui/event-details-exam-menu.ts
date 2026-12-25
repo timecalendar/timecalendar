@@ -15,6 +15,7 @@ import {
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
+import { isWholeSeries } from "@/features/personal-events/data"
 
 import type { SessionScopeRequest } from "./event-details-scope"
 
@@ -108,20 +109,22 @@ export function useExamMenu({
     failed: actions.failed,
     section: {
       id: "exam",
-      actions: [
-        {
-          id: target ? "exam-mark" : "exam-dismiss",
-          label,
-          icon: target ? MARK_ICON : DISMISS_ICON,
-          onPress: () =>
-            chooseScope({
-              title: label,
-              sessions: subject === undefined ? 1 : sessions,
-              onThisSession: thisSession,
-              onAllSessions: allSessions,
-            }),
-        },
-      ],
+      actions: isWholeSeries(event)
+        ? []
+        : [
+            {
+              id: target ? "exam-mark" : "exam-dismiss",
+              label,
+              icon: target ? MARK_ICON : DISMISS_ICON,
+              onPress: () =>
+                chooseScope({
+                  title: label,
+                  sessions: subject === undefined ? 1 : sessions,
+                  onThisSession: thisSession,
+                  onAllSessions: allSessions,
+                }),
+            },
+          ],
     },
   }
 }

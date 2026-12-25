@@ -1,8 +1,10 @@
 export {
   eventAtDate,
+  type EventSeries,
   firstDates,
   nextDates,
   type PersonalEventRow,
+  readRule,
   type StoredEvents,
 } from "./dates"
 export {
@@ -11,12 +13,14 @@ export {
   usePersonalEventRowsInRange,
   usePersonalEvents,
 } from "./hooks"
+export { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
 export {
   change,
   create,
   findAll,
   getById,
   readPersonalEventRowsInRange,
+  refuseWholeSeries,
   remove,
   withMarks,
 } from "./repository"

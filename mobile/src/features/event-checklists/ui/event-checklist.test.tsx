@@ -7,7 +7,8 @@ import {
   within,
 } from "@testing-library/react-native"
 import { STATES } from "@timecalendar/client-core/sync/testing"
-import { Keyboard, Platform, StyleSheet, TextInput } from "react-native"
+import type { ComponentProps } from "react"
+import { Keyboard, Platform, StyleSheet, Text, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
@@ -22,6 +23,7 @@ import {
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
@@ -72,7 +74,7 @@ const actions = {
 
 // GestureDetector requires the root view the app layout mounts.
 function renderChecklist(
-  props: { onReorderActiveChange?: (active: boolean) => void } = {},
+  props: Partial<ComponentProps<typeof EventChecklist>> = {},
 ) {
   return render(<EventChecklist eventUid="ev-1" {...props} />, {
     wrapper: GestureHandlerRootView,
@@ -165,6 +167,34 @@ describe("EventChecklist", () => {
       ),
     ).toHaveStyle({ color: Colors.light.actionText })
     expect(screen.queryByTestId("checklist-progress")).toBeNull()
+  })
+
+  describe("of an event that repeats", () => {
+    const ADD = "Add a task to the checklist"
+
+    it("is not there on a date without tasks: a task needs a date of its own", async () => {
+      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+      expect(screen.queryByRole("header")).toBeNull()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+      expect(screen.queryByText("Before")).toBeNull()
+    })
+
+    it("shows the tasks that the event had before it repeated, and adds none", async () => {
+      mockUseChecklist.mockReturnValue([item()])
+      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+      expect(
+        screen.getByRole("header", { name: "Tasks for this event" }),
+      ).toBeOnTheScreen()
+      expect(screen.getByRole("checkbox")).toBeOnTheScreen()
+      expect(screen.getByText("Before")).toBeOnTheScreen()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+    })
+
+    it("takes a task on a date that is an event of its own", async () => {
+      await renderChecklist({ series: inSeries({ isOwn: true }) })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+    })
   })
 
   it("renders an item's content + a checkbox exposing its checked state", async () => {

@@ -23,9 +23,11 @@ import {
   eventAtDate,
   isInSeries,
   type PersonalEventRow,
+  seriesOf,
   storedEvents,
   type StoredEvents,
 } from "./dates"
+import { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
 import { type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -88,6 +90,19 @@ export async function getById(
   return row && rowToEvent(row)
 }
 
+const readSeriesOf = (uid: string) => ({
+  series: seriesOf(withMarks(selectPersonalEventRow(uid).all()), uid),
+})
+
+function refuseReadOnly(uid: string): void {
+  if (isReadOnly(readSeriesOf(uid))) throw new RepeatingEventError()
+}
+
+/** A task or an exam mark is on one date: never on the event that has them all. */
+export function refuseWholeSeries(uid: string): void {
+  if (isWholeSeries(readSeriesOf(uid))) throw new RepeatingEventError()
+}
+
 /** Adds an event. A place or notes left empty were never filled. */
 export async function create({
   uid,
@@ -127,6 +142,7 @@ export async function change(
   now: Date = new Date(),
 ): Promise<void> {
   if (time === undefined && Object.keys(fields).length === 0) return
+  refuseReadOnly(uid)
   const { records } = writeStudentEdits(
     [
       {
@@ -155,6 +171,7 @@ export async function change(
 // later sync may restore), so its tasks go with it, in the same write.
 export async function remove(uid: string): Promise<void> {
   if (uid.trim().length === 0) return
+  refuseReadOnly(uid)
   writeStudentEdits([{ do: "delete", kind: "personalEvent", record: uid }])
 }
 

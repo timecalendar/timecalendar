@@ -9,6 +9,7 @@ import {
 import { setRenderResult } from "@testing-library/react-native/dist/screen"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
+import type { ReactNode } from "react"
 import { Alert, Platform, Share, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
@@ -23,6 +24,7 @@ import { getExams, resetMarks } from "@/test-support/class-marks"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { inSeries } from "@/test-support/weekly-series"
 import {
   Colors,
   PageRhythm,
@@ -74,14 +76,17 @@ jest.mock("@/features/settings/prefs", () => ({
 jest.mock("@/features/event-checklists", () => ({
   EventChecklist: ({
     eventUid,
+    before,
     onReorderActiveChange,
   }: {
     eventUid: string
+    before?: ReactNode
     onReorderActiveChange?: (active: boolean) => void
   }) => {
     const { Text } = jest.requireActual("react-native")
     return (
       <>
+        {before}
         <Text>{`checklist:${eventUid}`}</Text>
         <Text onPress={() => onReorderActiveChange?.(true)}>
           lift checklist row
@@ -1154,6 +1159,55 @@ describe.each(["ios", "android"] as const)(
         uid: "pers-1",
         day: "2026-10-29",
       })
+    })
+
+    describe("that repeats", () => {
+      const showDate = async (series: EventDetails["series"]) => {
+        mockUseEventDetails.mockReturnValue({
+          event: eventDetails({
+            kind: "personal",
+            id: "pers-1",
+            day: "2026-10-29",
+            userCalendarId: "",
+            series,
+          }),
+          loading: false,
+        })
+        await render(<EventDetailsScreen />)
+      }
+
+      it("says how, and offers no edit, no exam and no delete", async () => {
+        await showDate(inSeries())
+        expect(
+          screen.getByText("Every Thursday until Dec 17, 2026"),
+        ).toBeOnTheScreen()
+        expect(screen.queryByText("Changed for this date")).toBeNull()
+        expect(await hasEdit()).toBe(false)
+        expect(await menuItems()).toEqual(["Share"])
+      })
+
+      it("says that a date was changed, which can still be an exam", async () => {
+        await showDate(inSeries({ isOwn: true, isChanged: true }))
+        expect(
+          screen.getByText("Every Thursday until Dec 17, 2026"),
+        ).toBeOnTheScreen()
+        expect(screen.getByText("Changed for this date")).toBeOnTheScreen()
+        expect(await hasEdit()).toBe(false)
+        expect(await menuItems()).toEqual(["Share", "Mark as exam"])
+      })
+
+      it("says when this version does not know the rule", async () => {
+        await showDate(inSeries({ rule: null }))
+        expect(
+          screen.getByText("This version does not support this repeat"),
+        ).toBeOnTheScreen()
+        expect(await hasEdit()).toBe(false)
+      })
+    })
+
+    it("says nothing of an event that shows once", async () => {
+      await render(<EventDetailsScreen />)
+      expect(screen.queryByTestId("event-details-repeat")).toBeNull()
     })
 
     it("offers Share and Delete, never hide", async () => {

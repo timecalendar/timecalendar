@@ -19,13 +19,6 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 // @/firebase observability seam (never swallowed) and surfaced to the screen as
 // a failure flag.
 
-// Nothing can write one date of an event that repeats yet. A write that names one fails,
-// and says so: it must never change or delete the other dates.
-function wholeEvent({ uid, day }: EventDate): string {
-  if (day !== undefined) throw new Error("One date cannot be written alone")
-  return uid
-}
-
 interface SaveEvent {
   create: (event: PersonalEvent) => Promise<boolean>
   change: (date: EventDate, fields: Partial<EventFields>) => Promise<boolean>
@@ -40,9 +33,7 @@ export function useSaveEvent(): SaveEvent {
   const create = (event: PersonalEvent) =>
     run("Failed to save personal event", () => createEvent(event))
   const change = (date: EventDate, fields: Partial<EventFields>) =>
-    run("Failed to save personal event", async () =>
-      changeEvent(wholeEvent(date), fields),
-    )
+    run("Failed to save personal event", () => changeEvent(date.uid, fields))
 
   return { create, change, failed }
 }
@@ -57,9 +48,7 @@ export function useDeleteEvent(): DeleteEvent {
   const { run, failed } = useRecordedAction()
 
   const remove = (date: EventDate) =>
-    run("Failed to delete personal event", async () =>
-      removeEvent(wholeEvent(date)),
-    )
+    run("Failed to delete personal event", () => removeEvent(date.uid))
 
   return { remove, failed }
 }

@@ -30,13 +30,16 @@ import {
   EventSurface,
   EventSurfaceText,
   haptics,
+  Icon,
   ThemedText,
+  useEventSurfaceAppearance,
 } from "@/design"
 import {
   type AppLocale,
   type CalendarEvent,
   displayEventTitle,
   eventKey,
+  eventStateLabel,
   formatDayHeaderParts,
   formatMonthYear,
   formatTimeRange,
@@ -46,12 +49,11 @@ import {
 import {
   type ChecklistProgress,
   ChecklistProgressIndicator,
-  checklistProgressLabel,
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
-import { Layout, Radii, Spacing, useTheme } from "@/theme"
+import { IconSize, Layout, Radii, Spacing, useTheme } from "@/theme"
 
 import {
   agendaRowAccessibilityActions,
@@ -741,7 +743,7 @@ function EventTile({
   const location = event.location ?? ""
   const title = displayEventTitle(event.title, t("calendar.event.noTitle"))
 
-  const progressLabel = checklistProgressLabel(t, progress)
+  const progressLabel = eventStateLabel(t, progress, event.series !== undefined)
   const eventLabel =
     progressLabel === undefined
       ? t("calendar.agenda.event.openLabel", {
@@ -791,7 +793,10 @@ function EventTile({
       <EventSurfaceText
         type="label"
         numberOfLines={2}
-        style={event.canceled && styles.canceledTitle}
+        style={[
+          event.canceled && styles.canceledTitle,
+          event.series && styles.besideRepeatSymbol,
+        ]}
       >
         {title}
       </EventSurfaceText>
@@ -804,6 +809,9 @@ function EventTile({
         </EventSurfaceText>
       )}
       <ChecklistProgressIndicator progress={progress} />
+      {event.series ? (
+        <RepeatSymbol eventId={eventKey(event.identity)} />
+      ) : null}
     </EventSurface>
   )
 
@@ -861,6 +869,24 @@ function EventTile({
           )}
         </View>
       )}
+    </View>
+  )
+}
+
+/** In the corner of the card of an event that repeats. The label says it aloud. */
+function RepeatSymbol({ eventId }: { eventId: string }) {
+  const appearance = useEventSurfaceAppearance()
+  if (appearance === undefined) return null
+  return (
+    <View pointerEvents="none" style={styles.repeatSymbol}>
+      <Icon
+        ios="repeat"
+        android="repeat"
+        size={IconSize.small}
+        color={appearance.secondaryForeground}
+        scaling="fixed"
+        testID={`agenda-repeat-${eventId}`}
+      />
     </View>
   )
 }
@@ -928,6 +954,12 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
 }
 
 const styles = StyleSheet.create({
+  repeatSymbol: {
+    position: "absolute",
+    end: Spacing.twoHalf,
+    top: Spacing.two + Spacing.one,
+  },
+  besideRepeatSymbol: { paddingEnd: IconSize.small + Spacing.one },
   canceledTitle: { textDecorationLine: "line-through" },
   content: {
     paddingBottom: Spacing.four,

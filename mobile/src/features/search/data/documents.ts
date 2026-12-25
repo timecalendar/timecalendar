@@ -12,7 +12,10 @@ import {
   isVisibleCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistItem } from "@/features/event-checklists/data"
-import type { PersonalEventRow } from "@/features/personal-events/data"
+import type {
+  EventSeries,
+  PersonalEventRow,
+} from "@/features/personal-events/data"
 import {
   applySubjectOverride,
   subjectDisplayTitle,
@@ -76,6 +79,8 @@ export interface SearchDocument extends EventDate {
   checklist: readonly SearchChecklistItem[]
   /** Unchecked checklist items: the "With tasks" filter. */
   openTaskCount: number
+  /** Its rule stands on the line of an event that repeats. */
+  series?: EventSeries | undefined
 }
 
 export interface HiddenEventsInput {
@@ -256,6 +261,7 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
           examOverrides,
         ),
         checklist: items,
+        ...(event.series && { series: event.series }),
         openTaskCount: items.reduce(
           (count, item) => (item.checked ? count : count + 1),
           0,

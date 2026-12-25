@@ -21,6 +21,7 @@ import {
 } from "@/components/chrome"
 import { haptics } from "@/design"
 import { type CalendarEvent, eventKey } from "@/features/calendar/data"
+import { isReadOnly } from "@/features/personal-events/data"
 
 export type HomeEventCommands = {
   open: (event: CalendarEvent) => void
@@ -97,7 +98,7 @@ export function HomeEventMenu({
       title: t("home.event.menu.open"),
       image: "info.circle" as const,
     },
-    personal
+    personal && !isReadOnly(event)
       ? {
           id: "edit",
           title: t("home.event.menu.edit"),

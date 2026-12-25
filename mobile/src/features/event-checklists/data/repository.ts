@@ -16,6 +16,7 @@ import {
   type StudentEdit,
   writeStudentEdits,
 } from "@/db"
+import { refuseWholeSeries } from "@/features/personal-events/data"
 
 import { saveTaskPositions, saveTaskPositionsAtStart } from "./first-positions"
 import { loadTasks } from "./tasks"
@@ -91,7 +92,9 @@ function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
     .get()
   // A refresh took the class away while its screen was open: the task is kept, and
   // shows with those that have no class.
-  return event ? { personalEvent: eventUid } : { classId: eventUid }
+  if (!event) return { classId: eventUid }
+  refuseWholeSeries(eventUid)
+  return { personalEvent: eventUid }
 }
 
 /** Adds a task after those of its class or event, and gives its id. */

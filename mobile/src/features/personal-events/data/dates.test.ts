@@ -5,6 +5,7 @@ import {
   dateKey,
   DENTIST,
   FIRST_FIVE_WEEKS,
+  inSeries,
   ON_FRIDAY,
   otherRule,
   replaces,
@@ -72,6 +73,7 @@ describe("the dates of a range", () => {
     }).filter(({ uid }) => uid === "basket")
     expect(thursday).toEqual({
       ...BASKET,
+      series: inSeries(),
       day: "2026-10-29",
       startsAt: "2026-10-29T17:30:00.000Z",
       endsAt: "2026-10-29T19:00:00.000Z",

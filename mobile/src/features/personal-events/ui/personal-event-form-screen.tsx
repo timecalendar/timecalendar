@@ -10,6 +10,7 @@ import {
   eventUidFromParam,
   resolveLocale,
 } from "@/features/calendar/data"
+import { isReadOnly } from "@/features/personal-events/data"
 import {
   type EventToEdit,
   useEventToEdit,
@@ -63,7 +64,8 @@ export default function PersonalEventFormScreen() {
   // The editor mounts only with what it edits (G3-M11): create mode, or the
   // resolved event. Mounted while loading — or for a deleted uid — its Save
   // would mint a NEW event (a silent duplicate) and the prefill would remount it.
-  const status = toEdit.status
+  const status =
+    toEdit.event && isReadOnly(toEdit.event) ? "read-only" : toEdit.status
   const blocked = status === "idle" || status === "found" ? undefined : status
   const editable = blocked === undefined
 
@@ -121,7 +123,7 @@ export default function PersonalEventFormScreen() {
 function PersonalEventFormStatus({
   status,
 }: {
-  status: Exclude<EventToEdit["status"], "idle" | "found">
+  status: Exclude<EventToEdit["status"], "idle" | "found"> | "read-only"
 }) {
   const { t } = useTranslation()
   const back = {
@@ -152,6 +154,18 @@ function PersonalEventFormStatus({
         title={t("personalEvents.form.notFound")}
         action={back}
         testID="personal-event-form-not-found"
+      />
+    )
+  }
+  if (status === "read-only") {
+    return (
+      <StatusView
+        kind="empty"
+        presentation="screen"
+        symbol={{ ios: "repeat", android: "repeat" }}
+        title={t("personalEvents.repeat.unknown")}
+        action={back}
+        testID="personal-event-form-read-only"
       />
     )
   }

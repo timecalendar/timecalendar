@@ -23,6 +23,7 @@ import {
   type EventDetailsContentProps,
   EventLabels,
   EventName,
+  EventRepeat,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -97,13 +98,16 @@ export function EventDetailsContentAndroid({
         </PlainRow>
       ) : null}
       {subject ? <SubjectNoteRow subject={subject} /> : null}
-      <View style={styles.beforeTasks}>
-        <Separator testID="event-details-tasks-separator" />
-      </View>
       <EventChecklist
         eventUid={event.id}
         day={event.day}
+        series={event.series}
         eventColor={event.color}
+        before={
+          <View style={styles.beforeTasks}>
+            <Separator testID="event-details-tasks-separator" />
+          </View>
+        }
         onReorderActiveChange={onChecklistReorderActiveChange}
       />
       <UpdatedLine
@@ -183,6 +187,7 @@ function TitleBlock({
             startsWithCapital
             timeType="headline"
           />
+          <EventRepeat event={event} locale={locale} />
         </View>
         <EventLabels
           isCanceled={event.canceled}
@@ -226,7 +231,7 @@ const styles = StyleSheet.create({
     height: ColorDotSize.large,
     borderRadius: Radii.small,
   },
-  when: { paddingTop: Spacing.one },
+  when: { paddingTop: Spacing.one, gap: Spacing.one },
   // As far below the last fact as the facts stand from each other.
   beforeTasks: {
     marginStart: PlainRowTextStart,

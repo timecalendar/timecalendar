@@ -1,5 +1,11 @@
+import { intlClock, readRepeat } from "@timecalendar/client-core/events"
+
 import { eventKey } from "@/features/calendar/data/event-date"
-import type { PersonalEventRow, StoredEvents } from "@/features/personal-events"
+import type {
+  EventSeries,
+  PersonalEventRow,
+  StoredEvents,
+} from "@/features/personal-events"
 
 // Basketball, every Thursday from 15 October to 17 December 2026, 18:30 to 20:00 in
 // Paris. The practice of 22 October is moved to Friday 23, and the one of 5 November is
@@ -33,6 +39,14 @@ export const BASKET: PersonalEventRow = {
   repeat: JSON.stringify(BASKET_RULE),
   partOf: null,
 }
+
+/** What the reads say of a date of the series, for a screen that gets its events ready. */
+export const inSeries = (values: Partial<EventSeries> = {}): EventSeries => ({
+  rule: readRepeat(BASKET_RULE, intlClock),
+  isOwn: false,
+  isChanged: false,
+  ...values,
+})
 
 /** The `partOf` of the event that replaces a date of the series. */
 export const replaces = (day: string): string =>
