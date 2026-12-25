@@ -93,7 +93,7 @@
     "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy. With an account, check these points:",
     "items": {
       "sameAccount": "On each device, open <app>Account and sync</app>, in the app’s settings or in the calendar menu on the website, and compare the method and the address. Another sign-in method may open another account.",
-      "waiting": "The same screen shows the changes waiting to be sent. They leave when the device is online. If it shows <app>Sync paused</app>, tap <app>Sign in again</app>.",
+      "waiting": "The same screen shows the changes waiting to be sent. They leave when the device is online. Do you see <app>Sync paused</app>? That screen tells you what to do: tap <app>Sign in again</app>, for example, or update the app.",
       "withoutClass": "A task whose class is gone is at the end of the task list, under <app>Tasks without a class</app>.",
       "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. The sign-out screen offers to put it back.",
       "deleted": "An item was deleted by mistake less than 30 days ago? Write to <contact/>: we can still bring it back in your account."
@@ -117,7 +117,7 @@
       "cannotSignIn": "<strong>If you can no longer sign in</strong>: write to <contact/> with the account’s email address.",
       "noAccount": "<strong>Without an account</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, write to us from <app>Settings → Feedback</app> before removing it: the form attaches the calendar’s identifier."
     },
-    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy."
+    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. However, our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, or on request. Your phones and tablets keep their data, browsers remove their copy."
   },
   "version4": {
     "intro": "TimeCalendar 4 is a complete rewrite of the app. You update it from the App Store or Google Play as usual.",

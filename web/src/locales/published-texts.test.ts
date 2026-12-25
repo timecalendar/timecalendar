@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import aboutEn from "./en/about.json"
+import accountDeletionEn from "./en/accountDeletion.json"
 import homeEn from "./en/home.json"
 import privacyPolicyEn from "./en/privacyPolicy.json"
 import schoolEn from "./en/school.json"
@@ -35,6 +36,7 @@ const published = new Map(
     home: homeEn,
     about: aboutEn,
     school: schoolEn,
+    accountDeletion: accountDeletionEn,
   }).flatMap(([name, catalog]) => flatten(catalog, name)),
 )
 
@@ -47,7 +49,7 @@ const plain = (text: string) =>
 
 const rows = [
   ...page.matchAll(
-    /^\| ((?:PP|SU|WE)\d+) +\| `([\w.]+)` +\| (.+?) +\| .+ \|$/gm,
+    /^\| ((?:PP|SU|AD|WE)\d+) +\| `([\w.]+)` +\| (.+?) +\| .+ \|$/gm,
   ),
 ].map(([, number = "", key = "", sentence = ""]) => ({ number, key, sentence }))
 
@@ -77,8 +79,19 @@ describe("published-texts.md", () => {
     expect(missing).toEqual([])
   })
 
+  it("has a line for every sentence of the page that deletes an account", () => {
+    // A title, a button or a label does not end with a full stop.
+    const missing = [...published].filter(
+      ([key, text]) =>
+        key.startsWith("accountDeletion.") &&
+        text.endsWith(".") &&
+        !quoted.has(key),
+    )
+    expect(missing).toEqual([])
+  })
+
   it("gives each line a number of its own", () => {
-    const numbers = [...page.matchAll(/^\| ((?:RE|PP|SU|WE|ST)\d+) /gm)].map(
+    const numbers = [...page.matchAll(/^\| ((?:RE|PP|SU|AD|WE|ST)\d+) /gm)].map(
       ([, number]) => number,
     )
     expect(numbers).toEqual([...new Set(numbers)])

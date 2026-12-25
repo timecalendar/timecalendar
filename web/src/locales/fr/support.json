@@ -93,7 +93,7 @@
     "intro": "Sans compte, vos notes, vos tâches et vos événements personnels sont enregistrés uniquement sur l’appareil où vous les avez écrits. Désinstaller l’application, ou vider les données du site dans votre navigateur, les efface. Nous n’en avons pas de copie. Avec un compte, vérifiez ces points :",
     "items": {
       "sameAccount": "Sur chaque appareil, ouvrez <app>Compte et synchronisation</app>, dans les réglages de l’application ou dans le menu du calendrier sur le site, et comparez la méthode et l’adresse. Une autre méthode de connexion peut ouvrir un autre compte.",
-      "waiting": "Le même écran indique les modifications en attente d’envoi. Elles partent quand l’appareil est connecté à Internet. S’il affiche <app>Synchronisation en pause</app>, touchez <app>Se reconnecter</app>.",
+      "waiting": "Le même écran indique les modifications en attente d’envoi. Elles partent quand l’appareil est connecté à Internet. Vous voyez <app>Synchronisation en pause</app> ? Cet écran vous dit quoi faire : toucher <app>Se reconnecter</app>, par exemple, ou mettre l’application à jour.",
       "withoutClass": "Une tâche dont le cours a disparu se trouve à la fin de la liste des tâches, dans <app>Tâches sans cours</app>.",
       "setAside": "Vous avez choisi <app>Ne pas ajouter</app> en vous connectant ? Les données de l’appareil y sont mises de côté pendant 30 jours. L’écran de déconnexion propose de les remettre.",
       "deleted": "Un élément a été supprimé par erreur depuis moins de 30 jours ? Écrivez à <contact/> : nous pouvons encore le rétablir dans votre compte."
@@ -117,7 +117,7 @@
       "cannotSignIn": "<strong>Si vous ne pouvez plus vous connecter</strong> : écrivez à <contact/> en indiquant l’adresse e-mail du compte.",
       "noAccount": "<strong>Sans compte</strong> : désinstallez l’application pour effacer ce qu’elle garde. Pour effacer aussi notre copie d’un calendrier, écrivez-nous depuis <app>Réglages → Retours et suggestions</app>, avant de le supprimer : le formulaire joint l’identifiant du calendrier."
     },
-    "effect": "Le compte et tout ce qu’il contient sont effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie."
+    "effect": "Le compte et tout ce qu’il contient sont effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. En revanche, notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, ou sur demande. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie."
   },
   "version4": {
     "intro": "TimeCalendar 4 est une réécriture complète de l’application. La mise à jour se fait depuis l’App Store ou Google Play, comme d’habitude.",
