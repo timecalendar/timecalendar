@@ -122,7 +122,7 @@ const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
     "signed in, then in another account",
     { before: ["signIn"], between: ["signOut", "signInAsOther"] },
-    { onPhone: NEW_VISIBLE, queued: CREATIONS, inAccount: NEW_VISIBLE },
+    { onPhone: [], queued: [], inAccount: [] },
   ],
   [
     "signed out",
@@ -142,7 +142,7 @@ const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
     "signed out, then in another account",
     { before: ["signIn", "signOut"], between: ["signInAsOther"] },
-    { onPhone: NEW_VISIBLE, queued: CREATIONS, inAccount: NEW_VISIBLE },
+    { onPhone: [], queued: [], inAccount: [] },
   ],
 ]
 

@@ -214,7 +214,7 @@ export function ActivityView({
           <Stack.Screen options={{ title: t("activity.title") }} />
           {filterMenu !== undefined ? (
             <>
-              <HeaderToolbar menu={filterMenu} />
+              <HeaderToolbar besideSearch menu={filterMenu} />
               <Stack.SearchBar
                 autoCapitalize="none"
                 hideWhenScrolling={false}

@@ -12,12 +12,12 @@ import {
   NativeList,
   NativeListAlert,
   NativeListChoiceRow,
-  NativeListRadioDialog,
   NativeListRow,
   type NativeListRowProps,
   NativeListSection,
   NativeListSwitchRow,
 } from "./native-list"
+import { NativeListRadioDialog } from "./native-list-radio-dialog"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
 
@@ -684,85 +684,6 @@ describe("native list chrome on android", () => {
       "#onSurfaceVariant",
     )
     expect(announce).not.toHaveBeenCalled()
-  })
-
-  it("renders a full-width Material radio dialog with 56dp selectable rows", async () => {
-    const select = jest.fn()
-    const dismiss = jest.fn()
-    const view = await render(
-      <NativeListRadioDialog
-        visible
-        title="Dialog"
-        cancelLabel="Cancel"
-        value="b"
-        options={[
-          { label: "A", value: "a" },
-          { label: "B", value: "b" },
-        ]}
-        testID="dialog"
-        onSelect={select}
-        onDismiss={dismiss}
-      />,
-    )
-    const optionA = view.getByTestId("dialog-a")
-    const optionB = view.getByTestId("dialog-b")
-    expect(optionA.props.accessibilityRole).toBe("radio")
-    expect(optionA.props.minSize).toEqual({ minHeight: 56 })
-    expect(optionA.props.accessibilityState.selected).toBe(false)
-    expect(optionB.props.accessibilityState.selected).toBe(true)
-    expect(view.getByText("A").props.typography).toBe("bodyLarge")
-    await fireEvent.press(optionA)
-    expect(select).toHaveBeenCalledWith("a")
-    await fireEvent.press(view.getByTestId("dialog-cancel"))
-    expect(dismiss).toHaveBeenCalledTimes(1)
-    expect(view.queryByTestId("dialog-confirm")).toBeNull()
-  })
-
-  it("moves the selection and commits it on confirm with a confirm label", async () => {
-    const select = jest.fn()
-    const view = await render(
-      <NativeListRadioDialog
-        visible
-        title="Dialog"
-        cancelLabel="Cancel"
-        confirmLabel="OK"
-        value="a"
-        options={[
-          { label: "A", value: "a" },
-          { label: "B", value: "b" },
-        ]}
-        testID="dialog"
-        onSelect={select}
-        onDismiss={jest.fn()}
-      />,
-    )
-    await fireEvent.press(view.getByTestId("dialog-b"))
-    expect(select).not.toHaveBeenCalled()
-    expect(view.getByTestId("dialog-b").props.accessibilityState.selected).toBe(
-      true,
-    )
-    expect(view.getByTestId("dialog-a").props.accessibilityState.selected).toBe(
-      false,
-    )
-    expect(view.getByTestId("dialog-confirm")).toHaveTextContent("OK")
-    await fireEvent.press(view.getByTestId("dialog-confirm"))
-    expect(select).toHaveBeenCalledWith("b")
-  })
-
-  it("renders nothing while the dialog is hidden", async () => {
-    const view = await render(
-      <NativeListRadioDialog
-        visible={false}
-        title="Dialog"
-        cancelLabel="Cancel"
-        value="a"
-        options={[{ label: "A", value: "a" }]}
-        testID="dialog"
-        onSelect={jest.fn()}
-        onDismiss={jest.fn()}
-      />,
-    )
-    expect(view.queryByTestId("compose-host")).toBeNull()
   })
 
   it("puts a subtitle in supporting text, the value in trailing text, and colors destructive headlines", async () => {

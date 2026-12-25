@@ -1,8 +1,6 @@
 import {
   Button as FilledButton,
   CircularProgressIndicator,
-  Icon as MaterialIcon,
-  IconButton,
   Text as MaterialText,
 } from "@expo/ui/jetpack-compose"
 import { testID } from "@expo/ui/jetpack-compose/modifiers"
@@ -10,13 +8,13 @@ import { Stack } from "expo-router"
 import { ActivityIndicator, Platform } from "react-native"
 
 import { composeSemantics } from "@/components/chrome/compose-semantics"
+import { AndroidHeaderIconButton } from "@/components/chrome/header-icon-button"
 import {
   AndroidHeaderBar,
   AndroidHeaderMenu,
   type HeaderMenu,
   renderIosHeaderMenu,
 } from "@/components/chrome/header-toolbar"
-import { materialSymbolSource } from "@/components/chrome/native-icons"
 import { useTheme } from "@/theme"
 
 // The header of a modal editor opened with sheetRoute({ android: "modal" })
@@ -140,20 +138,14 @@ export function AndroidCancel({
   cancel: SheetHeaderAction
   testID: string
 }) {
-  const theme = useTheme()
   return (
-    <IconButton
-      enabled={cancel.disabled !== true}
-      onClick={cancel.onPress}
-      colors={{ contentColor: theme.text }}
-      modifiers={[testID(id)]}
-    >
-      <MaterialIcon
-        source={materialSymbolSource("close")}
-        contentDescription={cancel.label}
-        size={24}
-      />
-    </IconButton>
+    <AndroidHeaderIconButton
+      symbol="close"
+      accessibilityLabel={cancel.label}
+      onPress={cancel.onPress}
+      disabled={cancel.disabled}
+      testID={id}
+    />
   )
 }
 
