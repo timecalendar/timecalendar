@@ -11,6 +11,7 @@ import { router } from "expo-router"
 import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
 import { AccountContent } from "@/features/account/ui/account-content"
+import { DifferencesContent } from "@/features/account/ui/joining/differences-content"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 jest.mock("expo-router", () => ({
@@ -104,3 +105,44 @@ it.each([SHEETS.notStarted, SHEETS.full])(
     expect(router.push).toHaveBeenCalledWith("/account/joining")
   },
 )
+
+describe("values that differ, after the sheet was closed", () => {
+  const difference = (record: string) =>
+    ({
+      kind: "subject",
+      record,
+      name: record,
+      field: "note",
+      onDevice: "Room 3",
+      inAccount: "Room 4",
+    }) as const
+  const end = (...records: string[]): JoinStep => ({
+    step: "done",
+    result: {
+      contents: SHEETS.full.inAccount,
+      differences: records.map(difference),
+    },
+  })
+
+  it("are said on the account screen until the page is read", async () => {
+    const { client } = await answerThenClose(
+      end("maths", "physics"),
+      STATES.upToDate,
+    )
+    expect(
+      screen.getByText(/^2 subjects had a different name, colour or note/),
+    ).toBeOnTheScreen()
+    await fireEvent.press(screen.getByRole("button", { name: "Compare" }))
+    expect(router.push).toHaveBeenCalledWith("/account/differences")
+
+    const page = await render(<DifferencesContent client={client} />)
+    expect(screen.getAllByText(/Room 3$/)).toHaveLength(2)
+    await page.unmount()
+    expect(getJoining(client).getState()).toEqual({ step: "idle" })
+  })
+
+  it("say nothing when there are none", async () => {
+    await answerThenClose(end(), STATES.upToDate)
+    expect(screen.queryByTestId("account-joining-differences")).toBeNull()
+  })
+})

@@ -36,6 +36,8 @@ export type JoiningState =
       readonly result: JoinResult
       /** Sync only resumed: there is nothing to tell. */
       readonly isSilent: boolean
+      /** The sheet was closed, and values differ: the account screen tells it. */
+      readonly isAfterClose: boolean
     }
   | {
       readonly step: "failed"
@@ -146,9 +148,11 @@ export function createJoining(
     isResuming: boolean,
   ): JoiningState {
     if (answer.step === "ask") return { ...answer, identity: person }
-    return answer.step === "done"
-      ? { ...answer, isSilent: isResuming || isEmpty(answer.result.contents) }
-      : { ...answer, isAfterClose: !isOpen }
+    if (answer.step === "failed") return { ...answer, isAfterClose: !isOpen }
+    const { contents, differences } = answer.result
+    const isSilent = isResuming || isEmpty(contents)
+    const isUnread = !isOpen && !isSilent && differences.length > 0
+    return { ...answer, isSilent, isAfterClose: isUnread }
   }
 
   async function run(
@@ -218,6 +222,8 @@ export function createJoining(
     },
     begin: (person) => {
       isOpen = true
+      if (state.step === "done" && state.isAfterClose)
+        show({ ...state, isAfterClose: false })
       if (!person) return
       if (state.step === "idle" || isStale(person) || isReplaced(person))
         startFor(person)

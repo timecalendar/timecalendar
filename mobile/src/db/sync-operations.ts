@@ -360,6 +360,8 @@ export function createSyncOperationWriter({
     else if (isKnown(kind)) {
       // The event alone. The engine names each task that goes with it: the others
       // are on their way to the event that this one became.
+      // Known limit: an account has one item for two events whose ids differ only by
+      // blanks, and both go. No version of the app ever gave such ids.
       const { table, id } = KIND_TABLES[kind]
       tx.delete(table)
         .where(

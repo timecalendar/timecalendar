@@ -2,7 +2,11 @@ import type { AccountPart } from "./account-part"
 import { accountDeletedPart } from "./parts/account-deleted"
 import { deleteAccountPart } from "./parts/delete-account"
 import { identityPart } from "./parts/identity"
-import { joiningFailedPart, joiningPart } from "./parts/joining"
+import {
+  joiningDifferencesPart,
+  joiningFailedPart,
+  joiningPart,
+} from "./parts/joining"
 import { lastSyncPart } from "./parts/last-sync"
 import { offeredTextsPart } from "./parts/offered-texts"
 import { otherDevicesPart } from "./parts/other-devices"
@@ -32,6 +36,7 @@ export const ACCOUNT_PARTS: readonly AccountPart[] = [
   signedOutPart,
   identityPart,
   joiningPart,
+  joiningDifferencesPart,
   syncStoppedPart,
   lastSyncPart,
   offeredTextsPart,
