@@ -104,12 +104,13 @@ const WORDS_AFTER =
 /**
  * What comes before an address without "https://" is a sentence. A dot, a slash,
  * a dash or a digit in the last word can be the start of the same address:
- * "ade. univ.fr".
+ * "ade. univ.fr". A dot inside a word is another address, maybe damaged.
  */
-const SENTENCE_BEFORE = /^(?![^]*\/\/)(?:[^]*\s)?[^\s./]*[^\s./\d-][\s([<]+$/
+const SENTENCE_BEFORE =
+  /^(?![^]*(?:\/\/|\.\w))(?:[^]*\s)?[^\s./]*[^\s./\d-][\s([<]+$/
 
-/** An address that `linksOf` does not see: glued to a word, or with a port. */
-const HIDDEN_ADDRESS = /\.[a-z\d]+(?::\d+)?\/\S/i
+/** An address that `linksOf` does not see: glued to a word, damaged, with a port. */
+const HIDDEN_ADDRESS = /\.[a-z]{2,}(?::\d+)?\/\S|\.ics\b|[?&][\w-]+=/i
 
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (pasted) => {

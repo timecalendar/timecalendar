@@ -31,6 +31,11 @@ describe("correctLink", () => {
     ],
     ["scheme", "htps://ade.example.fr/a.ics", "https://ade.example.fr/a.ics"],
     [
+      "text",
+      "TD1.2/TP3 : https://ade.example.fr/a.ics",
+      "https://ade.example.fr/a.ics",
+    ],
+    [
       "scheme",
       "webcals://ade.example.fr/a.ics",
       "https://ade.example.fr/a.ics",
@@ -239,6 +244,12 @@ describe("correctLink", () => {
     'voici "ade.example.fr/g1.ics" ou ade.example.fr/g2.ics',
     "ade.example.fr:8443/g1.ics ou edt.example.fr/g2.ics",
     "https:/ade.example.fr/g1.ics ou ade.example.fr/g2.ics",
+    "ade.example.fr/ g1.ics ou ade.example.fr/g2.ics",
+    "ade.example.fr /g1.ics ou ade.example.fr/g2.ics",
+    "ade.example. fr/g1.ics ou ade.example.fr/g2.ics",
+    "lien:ade.example.fr?g=g1 ou ade.example.fr/g2.ics",
+    "ade.example. fr/g1.ics ou https://ade.example.fr/g2.ics",
+    "ade.example.fr /cal.jsp?resources=g1 ou https://ade.example.fr/g2.ics",
   ])("never chooses the second of two calendars: %s", (pasted) => {
     expect(correct(pasted)).toMatch(/g1.*g2/)
   })
