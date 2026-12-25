@@ -486,7 +486,7 @@ export class World {
     )
     if (!process.isStudent) this.judge.droppedBefore(device.id, dropped)
     if (!process.isStudent && !isErased) {
-      this.judge.closedDeletions(device.id, closed, after)
+      this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
         const { memory } = await device.disk.storage.read([])

@@ -1,6 +1,7 @@
 import {
   add,
   all,
+  backUpServer,
   CALENDAR,
   type Case,
   calendarColor,
@@ -164,6 +165,26 @@ export const REMOVED_CALENDARS: readonly Case[] = [
     { accepts: ["restoredCalendar"], check: isGone },
   ),
   define(
+    // The copy has not sent its removal. The calendar that it added went into the
+    // old one, through the other phone, and it keeps what it shows.
+    "removed calendar: an earlier copy of the phone has both, and a restore brings the old one",
+    script(
+      [CALENDAR],
+      1,
+      [
+        remove(0),
+        add(0),
+        backUpServer,
+        { a: "backUp", d: 0 },
+        sync(0),
+        { a: "fromBackup", d: 0 },
+        restoreServer,
+      ],
+      { devices: 1 },
+    ),
+    { accepts: ["restoredCalendar"], check: isCalled("calendar name 1") },
+  ),
+  define(
     "removed calendar: two copies in the pages of one, and the event stays",
     script(
       [CALENDAR, EVENT],
@@ -317,5 +338,27 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       { signedIn: false },
     ),
     { accepts: ["removedCalendar"], check: isGone },
+  ),
+  define(
+    // Seed 14004244. Device 2 shows the calendar of device 1, with the same address
+    // and the same values as the one of device 0, which nobody else ever had.
+    "removed calendar: one was never sent, and device 2 signs out with another copy",
+    script(
+      [CALENDAR],
+      0,
+      [
+        restoreServer,
+        add(1),
+        sync(1),
+        sync(2),
+        remove(1),
+        sync(1),
+        add(0),
+        remove(0),
+        { a: "signOut", d: 2, mode: "remove" },
+      ],
+      { devices: 3 },
+    ),
+    { check: isGone },
   ),
 ]

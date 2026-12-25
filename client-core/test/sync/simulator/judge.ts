@@ -961,17 +961,23 @@ export class Judge {
    * The device heard that the calendar it had removed went into another one after
    * a restore: "the deletion of a merged calendar goes no further" (`design.md`).
    * The student has the other one on the screen. Nothing waits any more.
+   *
+   * Or the one that this device showed went into the calendar that it had
+   * removed: it "becomes the old one again" (D02, 12), and the student keeps it.
    */
   closedDeletions(
     device: number,
     items: ReadonlySet<string>,
-    after: Dump,
+    { before, after }: { before: Dump; after: Dump },
   ): void {
     const { deletions, unheard } = this.#pendingOf(device)
     for (const deletion of deletions) {
       const { account, key } = deletion
       const into = this.#itemOf(key)
-      const isMerged = into !== key && after.has(into)
+      const hasTakenIn = [...before.keys()].some(
+        (other) => other !== key && this.#itemOf(other) === key,
+      )
+      const isMerged = (into !== key || hasTakenIn) && after.has(into)
       if (!items.has(key) || !isMerged || !this.#restored.has(account)) continue
       this.#undo(deletion)
       deletions.delete(deletion)
@@ -1595,6 +1601,8 @@ export class Judge {
         (one) =>
           !this.#holds(live, one) &&
           !isDead(one) &&
+          // Another calendar at this address, removed before anybody had it.
+          !this.#isRemoved(account, one.key) &&
           !(this.#writes.get(one.what) ?? []).some(
             (later) => later.at > one.at && this.#holds(live, later),
           ),

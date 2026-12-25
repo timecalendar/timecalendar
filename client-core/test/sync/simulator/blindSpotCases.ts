@@ -646,6 +646,12 @@ const CALENDARS: readonly BlindSpot[] = [
     "blind spot: the calendars of the backup come back without their links",
     script([CALENDAR], 1, [restoreServer, sync(0), sync(1)]),
   ),
+  // No other calendar went into the one that was removed.
+  spot(
+    "restoreForgetsRemoval",
+    "blind spot: a calendar is removed, then a restore, and it comes back",
+    script([CALENDAR], 1, [remove(0), restoreServer], { devices: 1 }),
+  ),
 ]
 
 const GIVEN_BACK: readonly BlindSpot[] = [

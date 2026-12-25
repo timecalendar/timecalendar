@@ -744,6 +744,22 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "restoreForgetsRemoval",
+    what: "after a restore, a calendar removed and not sent yet comes back",
+    research: [],
+    patches: [
+      [
+        "comparison/calendars.ts",
+        "account: InAccount) {\n  for (const item of plan.listRecords()) {",
+        `account: InAccount) {
+  for (const key of [...plan.rows.keys()])
+    if (key.startsWith(CALENDAR) && account.live.has(key))
+      removeRows(plan, key, ({ action }) => action === "delete")
+  for (const item of plan.listRecords()) {`,
+      ],
+    ],
+  },
+  {
     name: "farFromCreation",
     what: "an edit goes at its own place in the queue, far from its creation",
     research: [],
