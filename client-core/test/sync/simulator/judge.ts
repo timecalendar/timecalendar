@@ -86,6 +86,8 @@ type Write = {
   device: number
   /** That device, and each copy made of it while it showed this value. */
   holders: ReadonlySet<number>
+  /** The devices that received it from the account, and showed it to the student. */
+  shownOn: ReadonlySet<number>
   /** What the device had received of the account when this was typed. */
   heard: Heard | null
   account: number | null
@@ -863,6 +865,7 @@ export class Judge {
           previous,
           device,
           holders: new Set([device]),
+          shownOn: new Set(),
           heard,
           account,
           isCreation: !old || isLinked,
@@ -1484,6 +1487,13 @@ export class Judge {
   #isCleared = (what: string) =>
     (this.#writes.get(what) ?? []).some(({ value }) => value === NOTHING)
 
+  /** The student of this device can read these values from now on. */
+  #show(device: number, dump: Dump): void {
+    for (const write of [...this.#writes.values()].flat())
+      if (!write.shownOn.has(device) && this.#holds(dump, write))
+        write.shownOn = new Set([...write.shownOn, device])
+  }
+
   /** Until the account has it, no download takes an own change off the screen. */
   received(
     device: number,
@@ -1495,6 +1505,7 @@ export class Judge {
   ): void {
     this.#see(after)
     if (account === null) return
+    this.#show(device, after)
     for (const [key, record] of after)
       for (const link of this.#writes.get(
         `${this.#nameOf(key, record)}.${LINK}`,
@@ -2043,6 +2054,7 @@ export class Judge {
           previous: null,
           device,
           holders: new Set([device]),
+          shownOn: new Set(),
           heard: null,
           account,
           // It goes without a time, so a clock changes nothing (D02, 5).
@@ -2228,9 +2240,12 @@ export class Judge {
     this.#copies.set(to, from)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
-    for (const write of [...this.#writes.values()].flat())
+    for (const write of [...this.#writes.values()].flat()) {
       if (write.holders.has(from) && this.#holds(dump, write))
         write.holders = new Set([...write.holders, to])
+      if (write.shownOn.has(from))
+        write.shownOn = new Set([...write.shownOn, to])
+    }
     this.#pending.set(to, copyOf(pending))
     this.#lastTyped.set(to, pending.lastTyped)
     if (pending.isDamaged) this.#damaged.add(to)
@@ -3955,8 +3970,10 @@ export class Judge {
             isOwn({ id, fields: one.fields }),
         ) ||
         // Beside the item that is back on this device, it has an open line of its
-        // own, with an id made from the text (design.md).
-        (dump.has(restored) &&
+        // own, with an id made from the text (design.md). That is all it can offer
+        // when it never showed the last text: one that did has a line with it.
+        (!last.shownOn.has(id) &&
+          dump.has(restored) &&
           offers.some(
             (one) =>
               !one.closed &&

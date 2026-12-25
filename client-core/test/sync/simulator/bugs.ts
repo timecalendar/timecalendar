@@ -2289,6 +2289,25 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "besideWithoutLast",
+    what: "a task goes with its event while a line of it is open: its last text is in no line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    tasks: joinTasks([...waiting, ...before, ...next.tasks]),",
+        `    tasks: joinTasks([
+      ...waiting,
+      ...before,
+      ...(!next.deletedHere &&
+      offers.some((one) => one.kind === "task" && !one.closed && !one.restored)
+        ? []
+        : next.tasks),
+    ]),`,
+      ],
+    ],
+  },
+  {
     name: "acceptedSpeaks",
     what: "a value that the account took counts as the newest, and the one of a calendar added again is not sent",
     research: [],
