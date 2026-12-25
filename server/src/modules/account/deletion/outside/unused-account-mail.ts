@@ -9,11 +9,29 @@ import {
 } from "modules/account/deletion/deletion-settings"
 import { OutsideError } from "modules/account/deletion/outside/outside-error"
 import { createTransport } from "nodemailer"
+import { z } from "zod"
 
 const TIMEOUT_MS = 20_000
 
-/** This address was refused, and the next one may be accepted. */
+/** Nobody can be written to at this address, now or later. */
 export class AddressRefused extends OutsideError {}
+
+/** Nodemailer changes any other address, and would write to somebody else. */
+const ADDRESS = /^[^\p{Cc}<>]+@[^\p{Cc}<>\s]+$/u
+
+/**
+ * What a mail server says of a recipient that does not exist, has moved, or is
+ * closed or full (RFC 3463). A 5xx alone is not enough: at the same command,
+ * servers also refuse the sender, our network or our right to send.
+ */
+const REFUSED_FOR_GOOD = /^55\d[ -]5\.(1\.(1|2|3|6|10)|2\.[12])(?!\d)/
+
+/** The part of an error of Nodemailer that says who was refused. */
+const ENVELOPE_ERROR = z.object({
+  code: z.literal("EENVELOPE"),
+  command: z.literal("RCPT TO"),
+  response: z.string().regex(REFUSED_FOR_GOOD),
+})
 
 const months = RETENTION_UNUSED_ACCOUNT_MONTHS
 const days = RETENTION_UNUSED_ACCOUNT_WARNING_DAYS
@@ -60,10 +78,14 @@ export class UnusedAccountMail {
     return this.settings.mail !== null
   }
 
-  /** Returns once the mail server accepted it. */
+  /**
+   * Returns once the mail server accepted it. `AddressRefused` is about this
+   * address alone: every other failure is one of ours.
+   */
   async send(address: string): Promise<void> {
     const { mail } = this.settings
     if (!mail) throw new OutsideError("The email is not configured")
+    if (!ADDRESS.test(address)) throw new AddressRefused("Not an address")
     const transport = createTransport({
       url: mail.url,
       connectionTimeout: TIMEOUT_MS,
@@ -79,12 +101,13 @@ export class UnusedAccountMail {
         text: TEXT,
         headers: { "Auto-Submitted": "auto-generated" },
       })
-      if (accepted.length === 0) throw new AddressRefused("Address refused")
+      if (accepted.length === 0)
+        throw new OutsideError("The mail server accepted no address")
     } catch (error) {
       if (error instanceof OutsideError) throw error
       // The message repeats the address.
-      if (codeOf(error) === "EENVELOPE")
-        throw new AddressRefused("The mail server refused an address")
+      if (ENVELOPE_ERROR.safeParse(error).success)
+        throw new AddressRefused("The mail server refused the address")
       throw new OutsideError(`The mail server failed: ${codeOf(error)}`)
     } finally {
       transport.close()

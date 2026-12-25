@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { addDays, addMonths, subDays, subMonths } from "date-fns"
+import { MAX_FAILURES_IN_A_ROW } from "modules/account/deletion/deletion.constants"
 import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
 import { UnusedAccountsService } from "modules/account/deletion/services/unused-accounts.service"
 import { setAccountSwitches } from "test-utils/account/account-switches"
@@ -152,6 +153,29 @@ describe("the cleaning of unused accounts", () => {
       await run(addDays(NOW, 60))
       expect(outside.mails).toHaveLength(1)
       expect(await subjects()).toEqual([id])
+    },
+  )
+
+  it.each([
+    ["the sender", "MAIL FROM", "553 5.1.8 unknown sender"],
+    // Many servers judge the sender only when they read the recipient.
+    ["the sender, later", "RCPT TO", "553 5.7.1 sender address rejected"],
+    ["every recipient for now", "RCPT TO", "451 4.7.1 try again later"],
+    ["the message", "DATA", "554 5.7.1 not today"],
+  ])(
+    "stops after 10 failures in a row when the mail server refuses %s",
+    async (_, command, reply) => {
+      for (let n = 0; n < 12; n++) await addUnused(24)
+      outside.mailReplies.set(command, reply)
+
+      await expect(run()).rejects.toThrow("10 emails were not sent")
+
+      const tries = outside.mailCommands.filter((line) =>
+        line.startsWith("MAIL FROM"),
+      )
+      expect(tries).toHaveLength(MAX_FAILURES_IN_A_ROW)
+      for (const { unusedWarningSentAt } of await test.accounts())
+        expect(unusedWarningSentAt).toBeNull()
     },
   )
 
