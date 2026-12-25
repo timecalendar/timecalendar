@@ -101,13 +101,13 @@ describe("AccountDeletionPage", () => {
       "fr",
       "Ce qui est supprimé",
       "Votre compte et tout ce qu’il contient sont effacés de nos serveurs : votre liste de calendriers, vos matières, événements, tâches et examens.",
-      "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, ou sur demande.",
+      "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, si aucun autre compte ne la garde. Pour l’effacer plus tôt, écrivez-nous avec l’adresse e-mail du compte, et attendez notre réponse avant de supprimer le compte. Ensuite, seule une application qui a encore ce calendrier nous permet de retrouver cette copie.",
     ],
     [
       "en",
       "What is deleted",
       "Your account and everything in it are erased from our servers: your list of calendars, your subjects, events, tasks and exams.",
-      "Our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, or on request.",
+      "Our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, if no other account holds it. To have it deleted sooner, write to us with the account’s email address, and wait for our answer before you delete the account. After that, only an app that still has this calendar lets us find this copy.",
     ],
   ] as const)(
     "says in %s what is erased and what stays, only where the website has a sign-in",
@@ -413,6 +413,27 @@ describe("The step about Apple", () => {
     // Its use already made the server forget it.
     await user.click(dialog().getByText("Annuler"))
     expect(cancelDeletionFn).not.toHaveBeenCalled()
+  })
+
+  it("after the answer of another Apple Account, asks Apple again or deletes without it", async () => {
+    vi.mocked(deleteAccountFn).mockResolvedValueOnce({ status: "otherPerson" })
+    const user = await open(signedIn(undefined, true))
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    expect(
+      await dialog().findByText(/Apple a répondu pour un autre compte/),
+    ).toBeInTheDocument()
+    expect(dialog().getByText("Continuer avec Apple")).toBeInTheDocument()
+
+    vi.mocked(deleteAccountFn).mockResolvedValue({
+      status: "deleted",
+      apple: "skipped",
+    })
+    await afterDoublePress()
+    await user.click(dialog().getByText("Supprimer sans cette étape"))
+    expect(await screen.findByText("Compte supprimé.")).toBeInTheDocument()
+    expect(deleteAccountFn).toHaveBeenLastCalledWith({
+      data: { person: PERSON, account: ACCOUNT, withApple: false },
+    })
   })
 
   it("forgets the confirmation of Apple when the student cancels", async () => {
