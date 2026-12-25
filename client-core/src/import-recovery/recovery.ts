@@ -60,11 +60,15 @@ const GUIDES_OF_SOFTWARE: Readonly<Record<string, readonly LinkGuide[]>> = {
   ypareo: ["ypareo"],
 }
 
-/** The guides of the school that the student picked, by its assistant. */
+/** The guides of the school that the student picked, by its assistant or its guide. */
 const GUIDES_OF_ASSISTANT: Readonly<Record<string, readonly LinkGuide[]>> = {
   ade: ADE_GUIDES,
+  "ade-share": ["ade_share"],
+  "ade-export": ["ade_export"],
   hplanning: ["hyperplanning"],
   celcat: ["celcat_mail"],
+  "celcat-mail": ["celcat_mail"],
+  "celcat-list": ["celcat_mail"],
 }
 
 /** The guides for a school, before anything failed. */

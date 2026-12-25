@@ -363,6 +363,19 @@ const celcatScreen = () =>
   line(200, 124, W, 124) +
   week(206, 128, W - 212, H - 134, ["#8fc7e8", "#f2a65a", "#8fd19e", "#e88fa2"])
 
+/** Celcat with menus: a list of groups at the top left, then the week. */
+const celcatList = () =>
+  rect(0, 0, W, H, "#fff") +
+  rect(0, 0, W, 46, "#0b6a9c") +
+  [24, 150, 276, 402].map((x) => rect(x, 17, 96, 12, "#fff", 6)).join("") +
+  rect(24, 70, 120, 12, "#9aa5b5", 6) +
+  outline(24, 92, 330, 46, 6, "#8593a6", 3) +
+  rect(42, 110, 150, 10, BAR, 5) +
+  rect(312, 95, 39, 40, BLUE, 4) +
+  `<path d="m324 110 8-8 8 8M324 120l8 8 8-8" stroke="#fff" stroke-width="3" fill="none"/>` +
+  line(0, 164, W, 164) +
+  week(24, 176, W - 48, H - 190, ["#a8d8ec", "#f6d58a", "#bfe3b4", "#f0b9c4"])
+
 /** NetYPareo: the link under the timetable. */
 const ypareo = (steps: boolean) =>
   rect(0, 0, W, H, "#fff") +
@@ -414,6 +427,7 @@ const PICTURES: Record<GuidePicture, string> = {
   "screen-ade-export": adeExport(false),
   "screen-hyperplanning": hyperplanning(false),
   "screen-celcat": celcatScreen(),
+  "screen-celcat-list": celcatList(),
   "screen-ypareo": ypareo(false),
 }
 

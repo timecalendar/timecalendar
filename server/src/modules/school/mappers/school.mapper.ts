@@ -9,6 +9,7 @@ import { SchoolProfile } from "modules/school/models/entities/school-profile.ent
 import { getSchoolAssistant } from "modules/school/models/school-assistant.model"
 import { School } from "modules/school/models/school.entity"
 import ensureNotNull from "modules/shared/utils/types/ensure-not-null"
+import { exportGuideSlugOf } from "modules/school/models/export-guide-slug"
 import { EXPORT_GUIDE_PROVIDER_SLUG_PATTERN } from "modules/export-guide/models/export-guide.model"
 
 @Injectable()
@@ -31,7 +32,7 @@ export class SchoolMapper {
       assistant: legacyAssistant,
       fallbackAssistant: getSchoolAssistant(fallbackAssistant) ?? undefined,
       exportGuide: {
-        providerSlug: assistant,
+        providerSlug: exportGuideSlugOf(assistant, school.intranetUrl),
         requireProgramme: legacyAssistant.requireCalendarName,
         requireConnect: legacyAssistant.requireIntranetAccess,
         catalogueVersion,

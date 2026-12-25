@@ -158,7 +158,14 @@ export const en: ImportRecoveryTexts = {
       "Folders on the left and a row of icons at the bottom left",
     "screen-hyperplanning": "A calendar icon above the timetable",
     "screen-celcat": "A blue banner and a list of choices on the left",
+    "screen-celcat-list": "A list of groups at the top left, above the classes",
     "screen-ypareo": "An orange banner above the timetable",
+  },
+  variants: {
+    "ade-share": "Checkboxes on the left, share icon at the top",
+    "ade-export": "Folders on the left, icons at the bottom",
+    "celcat-mail": "Search on the left, classes on the right",
+    "celcat-list": "List of groups at the top left",
   },
   chooser: {
     title: "Which screen looks like yours?",

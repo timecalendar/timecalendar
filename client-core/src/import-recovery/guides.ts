@@ -24,6 +24,7 @@ export type GuidePicture =
   | "screen-ade-export"
   | "screen-hyperplanning"
   | "screen-celcat"
+  | "screen-celcat-list"
   | "screen-ypareo"
 
 /** The colour of the numbers in the pictures: the steps have the same ones. */
@@ -85,4 +86,33 @@ export const GUIDE_SCREENS: Readonly<Record<LinkGuide, GuideScreens>> = {
     pictures: ["other"],
     linkHolds: null,
   },
+}
+
+/**
+ * The guides of the server that share a name, with the screen that tells one
+ * from the other. Students do not know which ADE or which Celcat they have.
+ */
+const GUIDE_VARIANTS = {
+  ade: [
+    { slug: "ade-share", screen: "screen-ade-share" },
+    { slug: "ade-export", screen: "screen-ade-export" },
+  ],
+  celcat: [
+    { slug: "celcat-mail", screen: "screen-celcat" },
+    { slug: "celcat-list", screen: "screen-celcat-list" },
+  ],
+} as const satisfies Record<
+  string,
+  readonly { slug: string; screen: GuidePicture }[]
+>
+
+export type GuideVariant =
+  (typeof GUIDE_VARIANTS)[keyof typeof GUIDE_VARIANTS][number]
+
+/** The guides that share the name of this one. None when the name is enough. */
+export function guideVariants(slug: string): readonly GuideVariant[] {
+  for (const [name, variants] of Object.entries(GUIDE_VARIANTS))
+    if (slug === name || variants.some((variant) => variant.slug === slug))
+      return variants
+  return []
 }

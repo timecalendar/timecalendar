@@ -7,6 +7,8 @@ export {
 export {
   GUIDE_SCREENS,
   type GuidePicture,
+  type GuideVariant,
+  guideVariants,
   LINK_GUIDES,
   type LinkGuide,
   PICTURE_MARK_COLOR,

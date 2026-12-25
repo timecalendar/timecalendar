@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
   type GuidePicture,
+  guidesOfSchool,
+  guideVariants,
   IMPORT_FAILURE_REASONS,
   IMPORT_RECOVERY_TEXTS,
   type ImportFailureReason,
@@ -217,7 +219,21 @@ describe("texts and pictures", () => {
     },
   )
 
+  it("tells the guides that share a name apart by their screen", () => {
+    expect(guideVariants("ade-export")).toBe(guideVariants("ade"))
+    expect(guideVariants("celcat")).toHaveLength(2)
+    expect(guideVariants("hplanning")).toEqual([])
+    for (const { slug } of [
+      ...guideVariants("ade"),
+      ...guideVariants("celcat"),
+    ])
+      expect(guidesOfSchool(slug)).toMatchObject({ isKnown: true })
+  })
+
   it("never tells a student the version of their software", () => {
+    for (const { variants } of [fr, en])
+      for (const words of Object.values(variants))
+        expect(words).not.toMatch(/\b(?:ADE|nouveau|ancien|new|old)\b/iu)
     for (const { guides } of [fr, en])
       for (const { screen } of Object.values(guides))
         expect(screen).not.toMatch(/\b(?:ADE|nouveau|ancien|new|old)\b/iu)

@@ -76,6 +76,27 @@ describe("SchoolMapper export-guide compatibility", () => {
     expect(withFallback.fallbackAssistant).toEqual(getSchoolAssistant("groups"))
   })
 
+  it.each([
+    ["ade", "https://edt.ecole.example/portal/#/timetable", "ade-share"],
+    ["ade", "https://edt.ecole.example/direct/myplanning.jsp", "ade-export"],
+    ["ade", "https://edt.univ-lyon1.fr/", "ade-share"],
+    ["celcat", "https://edt.univ-tlse3.fr/icalfeed/", "celcat-mail"],
+    ["ade", "https://edt.ecole.example/", "ade"],
+    ["ade", null, "ade"],
+    ["celcat", "https://edt.ecole.example/", "celcat"],
+    ["generic", "https://edt.ecole.example/direct/", "generic"],
+  ])(
+    "opens the right steps when the address of a %s school tells them (%s)",
+    (assistant, intranetUrl, guide) => {
+      const mapped = mapper.toSchoolForList(
+        { ...school(assistant), intranetUrl },
+        "v1",
+      )
+      expect(mapped.exportGuide.providerSlug).toBe(guide)
+      expect(mapped.assistant.slug).toBe(assistant)
+    },
+  )
+
   it("rejects an invalid raw slug instead of fabricating a reference", () => {
     expect(() => mapper.toSchoolForList(school("Not Valid"), "v1")).toThrow(
       "Invalid export-guide provider slug",

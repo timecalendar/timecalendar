@@ -1,4 +1,4 @@
-import type { GuidePicture, LinkGuide } from "../guides"
+import type { GuidePicture, GuideVariant, LinkGuide } from "../guides"
 import type { ImportRecovery, RecoveryWords } from "../recovery"
 import { en } from "./en"
 import { fr } from "./fr"
@@ -22,6 +22,8 @@ export type ImportRecoveryTexts = {
     }
   >
   pictures: Record<GuidePicture, string>
+  /** What tells the screen of a guide from its namesake. */
+  variants: Record<GuideVariant["slug"], string>
   chooser: { title: string; change: string }
   where: string
   openPage: string

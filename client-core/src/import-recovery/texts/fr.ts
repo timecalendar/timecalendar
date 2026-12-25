@@ -163,7 +163,15 @@ export const fr: ImportRecoveryTexts = {
     "screen-hyperplanning":
       "Une icône de calendrier au-dessus de l’emploi du temps",
     "screen-celcat": "Un bandeau bleu et une liste de choix à gauche",
+    "screen-celcat-list":
+      "Une liste de groupes en haut à gauche, au-dessus des cours",
     "screen-ypareo": "Un bandeau orange au-dessus de l’emploi du temps",
+  },
+  variants: {
+    "ade-share": "Cases à cocher à gauche, partage en haut",
+    "ade-export": "Dossiers à gauche, icônes en bas",
+    "celcat-mail": "Recherche à gauche, cours à droite",
+    "celcat-list": "Liste de groupes en haut à gauche",
   },
   chooser: {
     title: "Quel écran ressemble au vôtre ?",

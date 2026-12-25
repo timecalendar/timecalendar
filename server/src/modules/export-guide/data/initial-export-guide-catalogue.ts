@@ -2,9 +2,12 @@ import { S3_PUBLIC_BUCKET_CLIENT_URL } from "config/constants"
 import {
   EXPORT_GUIDE_PROVIDER_KIND,
   EXPORT_GUIDE_SCHEMA_VERSION,
+  EXPORT_GUIDE_VARIANT_SLUGS,
   ExportGuideCatalogueV1,
   ExportGuideLocale,
   ExportGuidePageV1,
+  ExportGuideProviderV1,
+  ExportGuideVariantSlug,
   INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS,
 } from "modules/export-guide/models/export-guide.model"
 import { ExportGuideValidationError } from "modules/export-guide/validation/export-guide-validation.error"
@@ -57,7 +60,9 @@ const image = (
   caption,
 })
 
-const frPages: Record<string, readonly ExportGuidePageV1[]> = {
+type ProviderSlug = (typeof INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS)[number]
+
+const frPages: Record<ProviderSlug, readonly ExportGuidePageV1[]> = {
   ade: [
     {
       title: "Sélectionnez vos groupes",
@@ -207,7 +212,7 @@ const frPages: Record<string, readonly ExportGuidePageV1[]> = {
   ],
 }
 
-const enPages: Record<string, readonly ExportGuidePageV1[]> = {
+const enPages: Record<ProviderSlug, readonly ExportGuidePageV1[]> = {
   ade: [
     {
       title: "Select your groups",
@@ -354,6 +359,164 @@ const enPages: Record<string, readonly ExportGuidePageV1[]> = {
   ],
 }
 
+/**
+ * The pages of the share menu of ADE are drawings: no page of a school shows
+ * this menu without an account.
+ */
+const frVariantPages: Record<
+  ExportGuideVariantSlug,
+  readonly ExportGuidePageV1[]
+> = {
+  "ade-share": [
+    {
+      title: "Affichez votre emploi du temps",
+      description:
+        "Connectez-vous au site de votre établissement, puis cochez vos groupes à gauche. Vos cours doivent s'afficher.",
+      image: image(
+        "fr/ade-share/groupes.png",
+        22760,
+        1200,
+        750,
+        "Emploi du temps ADE avec des cases à cocher à gauche",
+        "Cochez vos groupes à gauche.",
+      ),
+    },
+    {
+      title: "Ouvrez le partage",
+      description:
+        "Appuyez sur l'icône de partage en haut, puis choisissez « Agenda ». « Générer une URL » donne un autre lien, qui ne marche pas ici.",
+      image: image(
+        "fr/ade-share/partage.png",
+        33112,
+        1200,
+        495,
+        "Menu de partage d'ADE avec le choix « Agenda »",
+        "Ouvrez le partage, puis « Agenda ».",
+      ),
+    },
+    {
+      title: "Copiez le lien",
+      description:
+        "Appuyez sur « Copier le lien », puis revenez dans TimeCalendar pour le coller.",
+      image: image(
+        "fr/ade-share/lien.png",
+        36413,
+        1200,
+        585,
+        "Fenêtre d'ADE avec le bouton « Copier le lien »",
+        "Appuyez sur « Copier le lien ».",
+      ),
+    },
+  ],
+  "ade-export": frPages.ade,
+  "celcat-mail": [
+    {
+      title: "Ouvrez la page « iCalendar »",
+      description:
+        "Votre établissement a une page « iCalendar » à part, souvent nommée « CELCAT iCalendar Feed ». Indiquez-y votre adresse e-mail étudiante.",
+      image: image(
+        "fr/celcat-mail/demande.png",
+        38583,
+        1200,
+        750,
+        "Page iCalendar de Celcat avec un champ pour l'adresse e-mail",
+        "Indiquez votre adresse e-mail étudiante (1).",
+      ),
+    },
+    {
+      title: "Copiez le lien reçu par e-mail",
+      description:
+        "Ouvrez le message dans votre boîte étudiante et copiez le lien qui se termine par « .ics ». Il peut se trouver dans les indésirables.",
+      image: image(
+        "fr/celcat-mail/demande.png",
+        38583,
+        1200,
+        750,
+        "Message de Celcat avec un lien qui se termine par « .ics »",
+        "Copiez le lien du message (2).",
+      ),
+    },
+  ],
+  "celcat-list": frPages.celcat,
+}
+
+const enVariantPages: Record<
+  ExportGuideVariantSlug,
+  readonly ExportGuidePageV1[]
+> = {
+  "ade-share": [
+    {
+      title: "Display your timetable",
+      description:
+        "Sign in to your institution's site, then check your groups on the left. Your classes should show.",
+      image: image(
+        "en/ade-share/groups.png",
+        22760,
+        1200,
+        750,
+        "ADE timetable with checkboxes on the left",
+        "Check your groups on the left.",
+      ),
+    },
+    {
+      title: "Open the share menu",
+      description:
+        "Press the share icon at the top, then choose “Agenda”. “Générer une URL” gives another link, which does not work here.",
+      image: image(
+        "en/ade-share/share.png",
+        33112,
+        1200,
+        495,
+        "ADE share menu with the “Agenda” choice",
+        "Open the share menu, then “Agenda”.",
+      ),
+    },
+    {
+      title: "Copy the link",
+      description:
+        "Press “Copier le lien”, then come back to TimeCalendar to paste it.",
+      image: image(
+        "en/ade-share/link.png",
+        36413,
+        1200,
+        585,
+        "ADE window with the “Copier le lien” button",
+        "Press “Copier le lien”.",
+      ),
+    },
+  ],
+  "ade-export": enPages.ade,
+  "celcat-mail": [
+    {
+      title: "Open the “iCalendar” page",
+      description:
+        "Your institution has a separate “iCalendar” page, often named “CELCAT iCalendar Feed”. Enter your student email address there.",
+      image: image(
+        "en/celcat-mail/request.png",
+        38583,
+        1200,
+        750,
+        "Celcat iCalendar page with a field for the email address",
+        "Enter your student email address (1).",
+      ),
+    },
+    {
+      title: "Copy the link you receive by email",
+      description:
+        "Open the message in your student mailbox and copy the link that ends with “.ics”. It may be in the spam folder.",
+      image: image(
+        "en/celcat-mail/request.png",
+        38583,
+        1200,
+        750,
+        "Celcat message with a link that ends with “.ics”",
+        "Copy the link of the message (2).",
+      ),
+    },
+  ],
+  "celcat-list": enPages.celcat,
+}
+
 const labels = {
   fr: {
     ade: "ADE",
@@ -369,21 +532,43 @@ const labels = {
   },
 } as const
 
+const pagesOf = { fr: frPages, en: enPages }
+const variantPages = { fr: frVariantPages, en: enVariantPages }
+const VARIANT_NAMES = Object.keys(
+  EXPORT_GUIDE_VARIANT_SLUGS,
+) as (keyof typeof EXPORT_GUIDE_VARIANT_SLUGS)[]
+
+const provider = (
+  slug: string,
+  label: string,
+  selectable: boolean,
+  pages: readonly ExportGuidePageV1[],
+): ExportGuideProviderV1 => ({
+  slug,
+  label,
+  kind: EXPORT_GUIDE_PROVIDER_KIND,
+  selectable,
+  compatibility: {
+    minClientSchema: EXPORT_GUIDE_SCHEMA_VERSION,
+    maxClientSchema: EXPORT_GUIDE_SCHEMA_VERSION,
+  },
+  pages,
+})
+
 export const createInitialExportGuideCatalogue = (
   locale: ExportGuideLocale,
 ): ExportGuideCatalogueV1 => ({
   schemaVersion: EXPORT_GUIDE_SCHEMA_VERSION,
   catalogueVersion: INITIAL_EXPORT_GUIDE_VERSION,
   locale,
-  providers: INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS.map((slug) => ({
-    slug,
-    label: labels[locale][slug],
-    kind: EXPORT_GUIDE_PROVIDER_KIND,
-    selectable: true,
-    compatibility: {
-      minClientSchema: EXPORT_GUIDE_SCHEMA_VERSION,
-      maxClientSchema: EXPORT_GUIDE_SCHEMA_VERSION,
-    },
-    pages: (locale === "fr" ? frPages : enPages)[slug],
-  })),
+  providers: [
+    ...INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS.map((slug) =>
+      provider(slug, labels[locale][slug], true, pagesOf[locale][slug]),
+    ),
+    ...VARIANT_NAMES.flatMap((name) =>
+      EXPORT_GUIDE_VARIANT_SLUGS[name].map((slug) =>
+        provider(slug, labels[locale][name], false, variantPages[locale][slug]),
+      ),
+    ),
+  ],
 })
