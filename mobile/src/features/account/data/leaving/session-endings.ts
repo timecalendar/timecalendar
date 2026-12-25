@@ -69,6 +69,29 @@ async function end(session: SessionToEnd): Promise<"ended" | "later"> {
   return "ended"
 }
 
+/** Refresh tokens of sessions that our server still uses. Empty after a kill. */
+const held = new Set<string>()
+
+/**
+ * Remembers a session that ends soon, but not before the function returned is called: a
+ * return to the app would end it under a deletion that needs it.
+ */
+export async function holdSessionToEnd(
+  session: SessionToEnd,
+): Promise<() => void> {
+  held.add(session.refreshToken)
+  const release = () => {
+    if (held.delete(session.refreshToken)) void endSessions()
+  }
+  try {
+    await rememberSessionToEnd(session)
+  } catch (error) {
+    held.delete(session.refreshToken)
+    throw error
+  }
+  return release
+}
+
 let ending: Promise<void> | undefined
 
 /** Tells the login server. Never rejects: what fails waits for the next time. */
@@ -76,7 +99,9 @@ export function endSessions(): Promise<void> {
   ending ??= (async () => {
     // The app restarts in a moment, and does it then.
     if (isRemovingData()) return
-    const sessions = await read()
+    const sessions = (await read()).filter(
+      ({ refreshToken }) => !held.has(refreshToken),
+    )
     await Promise.all(
       sessions.map(async (session) => {
         if ((await end(session)) === "later") return

@@ -95,11 +95,12 @@ describe("a failure after the sheet was closed", () => {
   })
 })
 
-it.each([
-  [SHEETS.notStarted, "Add this phone's data to your account?"],
-  [SHEETS.full, "Joining this account is not possible yet."],
-])("names what waits when it changed after the answer", async (sheet, name) => {
-  await answerThenClose({ step: "ask", sheet })
-  await fireEvent.press(screen.getByRole("button", { name }))
-  expect(router.push).toHaveBeenCalledWith("/account/joining")
-})
+it.each([SHEETS.notStarted, SHEETS.full])(
+  "names what waits when it changed after the answer",
+  async (sheet) => {
+    await answerThenClose({ step: "ask", sheet })
+    const name = "Add this phone's data to your account?"
+    await fireEvent.press(screen.getByRole("button", { name }))
+    expect(router.push).toHaveBeenCalledWith("/account/joining")
+  },
+)

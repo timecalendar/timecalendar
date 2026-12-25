@@ -149,13 +149,16 @@ it("forgets the session of an account that was deleted, and still says so", asyn
   expect(await phoneSession.read()).toBeNull()
 })
 
-it("gives the deletion Apple's page", async () => {
-  const confirm = jest
-    .spyOn(signIn, "confirmWithApple")
-    .mockResolvedValue({ status: "refused" })
+it("gives leaving the page of Apple, and our server", async () => {
   await show()
-  expect(await server.confirmWithApple()).toEqual({ status: "refused" })
-  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(server.confirmWithApple).toBe(signIn.confirmWithApple)
+  // There is no account here. Without a server it would be "NOT_OFFERED".
+  for (const ask of [
+    server.signOutOthers(),
+    server.deleteAccount({ appleConfirmation: null }),
+  ])
+    expect(await ask).toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
+  expect(asked).toEqual([])
 })
 
 it.each([

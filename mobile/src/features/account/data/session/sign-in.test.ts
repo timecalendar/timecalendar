@@ -64,11 +64,15 @@ const pages: Page[] = []
 const base64 = (value: object) =>
   Buffer.from(JSON.stringify(value)).toString("base64url")
 
+/** `name` is what a log must never have in it. */
+const accessToken = (name: string, sub = "léa") =>
+  `${base64({})}.${base64({ iss: ISSUER, sub })}.${name}`
+
 /** What the login server gives for a code, for the page opened last. */
 const tokens = (claims: object = {}) => ({
   status: 200,
   body: {
-    access_token: "access-1",
+    access_token: accessToken("access-1"),
     refresh_token: "refresh-1",
     expires_in: 300,
     id_token: `${base64({})}.${base64({
@@ -395,25 +399,32 @@ describe("the confirmation with Apple before a deletion", () => {
     return { ...app, before }
   }
 
-  it("gives the new token, and leaves the session of the phone as it is", async () => {
-    const { session, signIn, before } = await signedIn()
-    const seen = jest.fn()
-    signIn.subscribe(seen)
+  /** Apple's page ends with a session of its own. */
+  const confirmAs = (claims: object = {}) =>
     browse(() => {
-      const { status, body } = tokens()
+      const { status, body } = tokens(claims)
       answerNext({
         status,
         body: {
           ...body,
-          access_token: "access-1b",
+          access_token: accessToken("access-1b"),
           refresh_token: "refresh-1b",
         },
       })
       return { type: "success", url: back() }
     })
+
+  const OK = { status: 200, body: "" }
+
+  it("gives the new token, and leaves the session of the phone as it is", async () => {
+    const { session, signIn, before } = await signedIn()
+    const seen = jest.fn()
+    signIn.subscribe(seen)
+    confirmAs()
     expect(await signIn.confirmWithApple()).toEqual({
       status: "confirmed",
-      token: "access-1b",
+      token: accessToken("access-1b"),
+      end: expect.any(Function),
     })
     expect(pages[1]?.query).toMatchObject({
       kc_idp_hint: "apple",
@@ -423,11 +434,85 @@ describe("the confirmation with Apple before a deletion", () => {
     expect(await session.read()).toEqual(before.session)
     // No screen takes it for a sign-in.
     expect(seen).not.toHaveBeenCalled()
-    // Our server still needs that token: its session ends at the next connection.
-    expect(revoked()).toEqual([])
-    answerNext({ status: 200, body: "" })
+  })
+
+  it("keeps the new session open until the deletion is over", async () => {
+    const { signIn } = await signedIn()
+    confirmAs()
+    const confirmation = await signIn.confirmWithApple()
+    if (confirmation.status !== "confirmed") throw new Error("Not confirmed")
+
+    // The app comes back in front while our server deletes.
     await endSessions()
+    expect(revoked()).toEqual([])
+
+    answerNext(OK)
+    confirmation.end()
+    await pass()
     expect(revoked().map(({ form }) => form["token"])).toEqual(["refresh-1b"])
+    confirmation.end()
+    await endSessions()
+    expect(revoked()).toHaveLength(1)
+  })
+
+  it("refuses another person of Apple, and ends their session at once", async () => {
+    const { session, signIn, before } = await signedIn()
+    confirmAs({ sub: "tom" })
+    const result = signIn.confirmWithApple()
+    await pass()
+    expect(await result).toEqual({ status: "otherPerson" })
+    await pass()
+    expect(revoked().map(({ form }) => form["token"])).toEqual(["refresh-1b"])
+    expect(session.getState()).toEqual(before.state)
+    expect(await session.read()).toEqual(before.session)
+  })
+
+  it("confirms nothing with a clock far off", async () => {
+    const { signIn } = await signedIn()
+    confirmAs({ iat: Date.now() / 1_000 - 86_400 })
+    expect(await signIn.confirmWithApple()).toEqual({ status: "failed" })
+    await pass()
+    expect(revoked()).toHaveLength(1)
+  })
+
+  it("asks to sign in first when the session is over", async () => {
+    const { session, signIn } = await signedIn()
+    await session.forget()
+    const before = pages.length
+    expect(await signIn.confirmWithApple()).toEqual({ status: "signInFirst" })
+    expect(pages).toHaveLength(before)
+  })
+
+  it("never gives the answer of one sheet to another one", async () => {
+    const { signIn } = await signedIn()
+    let close = (_: Close) => {}
+    browse(() => new Promise((resolve) => (close = resolve)))
+    const first = signIn.confirmWithApple()
+    await pass()
+    const second = signIn.confirmWithApple()
+    await pass()
+    expect(pages).toHaveLength(2)
+
+    answerNext(UP)
+    confirmAs()
+    close({ type: "success", url: back({ error: "access_denied" }) })
+    expect(await first).toEqual({ status: "refused" })
+    expect(await second).toMatchObject({ status: "confirmed" })
+    expect(pages).toHaveLength(3)
+  })
+
+  it("asks nothing of a student who signed in while the sheet waited", async () => {
+    const { session, signIn } = await signedIn()
+    let close = (_: Close) => {}
+    browse(() => new Promise((resolve) => (close = resolve)))
+    const first = signIn.confirmWithApple()
+    await pass()
+    const second = signIn.confirmWithApple()
+    await session.forget()
+    close({ type: "success", url: back({ error: "access_denied" }) })
+    await first
+    expect(await second).toEqual({ status: "failed" })
+    expect(pages).toHaveLength(2)
   })
 
   it.each([

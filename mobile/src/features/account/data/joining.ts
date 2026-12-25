@@ -94,10 +94,6 @@ export const isEmpty = (contents: Contents) =>
     contents.classMarks ===
     0
 
-/** Data on both sides: the app cannot put them together before T56. */
-export const isNotAvailableYet = ({ account, onDevice }: JoiningSheet) =>
-  account === "full" && !isEmpty(onDevice)
-
 export type IsResuming = (identity: SignInIdentity) => Promise<boolean>
 
 /**

@@ -71,13 +71,14 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
   const requests: Request[] = []
   /** The refresh tokens that still work, and whose they are. */
   const sessions = new Map<string, string>()
+  const deletedAccounts = new Set<string>()
   let count = 0
 
   const openSession = (subject: string): Tokens => {
     count += 1
     const refreshToken = `refresh-${subject}-${count}`
     sessions.set(refreshToken, subject)
-    const claims = { iss: ISSUER, sub: subject, jti: count }
+    const claims = { iss: ISSUER, sub: subject, jti: refreshToken }
     return {
       accessToken: `e30.${toPart(claims)}.x`,
       refreshToken,
@@ -102,12 +103,45 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     })
   }
 
+  /** A request about an account that is not the one of this student. */
+  function refuse(
+    person: string,
+    account: string,
+  ): { error: ErrorCode } | null {
+    const { answer } = model.readAccount(person)
+    if (answer.status === "closed") return { error: "ACCOUNT_DELETED" }
+    return answer.account?.id === account
+      ? null
+      : { error: "ACCOUNT_NOT_STARTED" }
+  }
+
+  function endSessions(subject: string, kept?: string): void {
+    for (const [refreshToken, of] of sessions)
+      if (of === subject && refreshToken !== kept) sessions.delete(refreshToken)
+  }
+
   function ask(
     route: string,
     person: string,
     body: unknown,
+    token: string,
   ): { answer: unknown } | { error: ErrorCode } {
     switch (route) {
+      case "DELETE /v1/account": {
+        const { account } = body as { account: string }
+        const refused = refuse(person, account)
+        if (refused) return refused
+        model.deleteAccount(person)
+        deletedAccounts.add(account)
+        endSessions(readSubject(token))
+        return { answer: { apple: "skipped" } }
+      }
+      case "POST /v1/account/sign-out-others": {
+        const refused = refuse(person, (body as { account: string }).account)
+        if (refused) return refused
+        endSessions(readSubject(token), String(readClaims(token)?.jti))
+        return { answer: { currentSessionKept: true } }
+      }
       case "GET /v1/account":
         return model.readAccount(person)
       case "POST /v1/account":
@@ -129,15 +163,17 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     if (url.startsWith(ISSUER))
       return serveLogin(url, new URLSearchParams(text))
     const { pathname } = new URL(url)
-    // Asked without a token. Nobody deletes an account in these tests.
-    if (pathname.startsWith("/v1/closed-accounts/"))
-      return toResponse(200, { closed: false })
+    // Asked without a token.
+    if (pathname.startsWith("/v1/closed-accounts/")) {
+      const closed = deletedAccounts.has(pathname.split("/").at(-1) ?? "")
+      return toResponse(200, { closed })
+    }
     const { Authorization } = init.headers as Record<string, string>
     const token = (Authorization ?? "").replace("Bearer ", "")
     const person = getPerson(ISSUER, readSubject(token))
     const route = `${init.method ?? "GET"} ${pathname}`
     const body: unknown = text === "" ? null : JSON.parse(text)
-    const served = ask(route, person, body)
+    const served = ask(route, person, body, token)
     const error = "error" in served ? served.error : null
     requests.push({ route, person, body, error })
     return "error" in served
@@ -153,6 +189,15 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     model,
     requests,
     serve,
+    /** From another device. The sessions of the student end with it. */
+    deleteAccount: ({ identity }: Student) => {
+      const { answer } = model.readAccount(identity.person)
+      if (answer.account) deletedAccounts.add(answer.account.id)
+      model.deleteAccount(identity.person)
+      for (const [refreshToken, subject] of sessions)
+        if (getPerson(ISSUER, subject) === identity.person)
+          sessions.delete(refreshToken)
+    },
     /** The login server no longer knows the session. */
     endSession: (refreshToken: string) => void sessions.delete(refreshToken),
     isOpen: (refreshToken: string) => sessions.has(refreshToken),

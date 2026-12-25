@@ -86,11 +86,6 @@ export const SCREEN_TEXTS = {
       ...FR.choices.slice(0, -1),
       "Rien ne change ici et vous serez déconnecté.",
     ],
-    "not-yet": [
-      "Rejoindre ce compte n'est pas encore possible.",
-      "Votre compte contient déjà des données, et ce téléphone aussi. Une prochaine version de l'application pourra les réunir. Rien ne change ici et vous serez déconnecté.",
-      "Fermer",
-    ],
     waiting: ["Vos données arrivent"],
     end: [
       "Vos calendriers et vos modifications sont sur cet appareil.",
@@ -147,11 +142,6 @@ export const SCREEN_TEXTS = {
       `Your account is empty. ${EN.emptyHelp}`,
       ...EN.choices.slice(0, -1),
       "Nothing changes here and you will be signed out.",
-    ],
-    "not-yet": [
-      "Joining this account is not possible yet.",
-      "Your account already has data, and so does this phone. A later version of the app will be able to put them together. Nothing changes here and you will be signed out.",
-      "Close",
     ],
     waiting: ["Your data is on its way"],
     end: [

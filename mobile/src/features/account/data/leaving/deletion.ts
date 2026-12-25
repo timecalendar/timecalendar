@@ -81,10 +81,15 @@ export function createDeletion({
     }
   }
 
-  async function deleteAccount(appleConfirmation: string | null) {
+  async function deleteAccount(
+    appleConfirmation: string | null,
+    endConfirmation?: () => void,
+  ) {
     flow.show({ step: "deleting" })
     try {
-      const answer = await server.deleteAccount({ appleConfirmation })
+      const answer = await server
+        .deleteAccount({ appleConfirmation })
+        .finally(endConfirmation)
       const isGone =
         answer.status === "ok" ||
         // A first request arrived, and its answer was lost.
@@ -115,10 +120,17 @@ export function createDeletion({
         recordUnknownError(error, "account/confirm-with-apple")
         return { status: "failed" } as const
       })
-    if (!(await isWanted())) return
-    if (confirmation.status === "confirmed")
-      await deleteAccount(confirmation.token)
-    else askAgain(confirmation.status === "refused" ? "appleRefused" : "failed")
+    const isStillWanted = await isWanted()
+    if (confirmation.status === "confirmed") {
+      if (isStillWanted)
+        await deleteAccount(confirmation.token, confirmation.end)
+      else confirmation.end()
+      return
+    }
+    if (!isStillWanted) return
+    askAgain(
+      confirmation.status === "refused" ? "appleRefused" : confirmation.status,
+    )
   }
 
   return {

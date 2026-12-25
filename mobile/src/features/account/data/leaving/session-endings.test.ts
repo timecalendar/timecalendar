@@ -5,7 +5,11 @@ import { SECURE_KEYS } from "@/storage/secure"
 import { secrets } from "@/test-support/phone-stores"
 
 import { endPhoneSession } from "./phone-session"
-import { endSessions, rememberSessionToEnd } from "./session-endings"
+import {
+  endSessions,
+  holdSessionToEnd,
+  rememberSessionToEnd,
+} from "./session-endings"
 
 jest.mock(
   "expo-secure-store",
@@ -70,4 +74,37 @@ it("keeps a session added while another one ends", async () => {
   expect(waiting()).toEqual(["b"])
   await endSessions()
   expect(waiting()).toEqual([])
+})
+
+describe("a session that our server still uses", () => {
+  it("waits until it is let go, whatever ends the others", async () => {
+    const release = await holdSessionToEnd(session("held"))
+    await rememberSessionToEnd(session("a"))
+    await endSessions()
+    expect(server.mock.calls).toEqual([[session("a")]])
+    expect(waiting()).toEqual(["held"])
+
+    release()
+    await endSessions()
+    expect(waiting()).toEqual([])
+    release()
+    await endSessions()
+    expect(server).toHaveBeenCalledTimes(2)
+  })
+
+  it("ends at the next start when the app was killed meanwhile", async () => {
+    await holdSessionToEnd(session("held"))
+    // The module of the next start: nothing in memory comes with it.
+    let nextStart = { endSessions }
+    jest.isolateModules(() => {
+      nextStart =
+        jest.requireActual<typeof import("./session-endings")>(
+          "./session-endings",
+        )
+    })
+    expect(nextStart.endSessions).not.toBe(endSessions)
+    await nextStart.endSessions()
+    expect(server).toHaveBeenCalledWith(session("held"))
+    expect(waiting()).toEqual([])
+  })
 })

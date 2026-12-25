@@ -17,7 +17,6 @@ import { JoiningDifferences } from "./differences"
 import { JoiningEnd } from "./end"
 import { FailureMessage, JoiningFailed } from "./failure"
 import { JoiningWait } from "./joining-content"
-import { JoiningNotYet } from "./not-yet"
 import { JoiningQuestion } from "./question"
 
 type Props = ComponentProps<typeof JoiningQuestion>
@@ -37,7 +36,6 @@ const meta: GalleryMeta<Props> = {
     "NothingAnywhere",
     "OtherAccount",
     "QuestionSignedIn",
-    "NotYet",
     "Waiting",
     "End",
     "EndWaiting",
@@ -91,11 +89,6 @@ export const OtherAccount: Story = {
 export const QuestionSignedIn: Story = {
   name: "gallery.account.joining.story.questionSignedIn",
   args: { ...args, sheet: SHEETS.empty, isSignedIn: true },
-}
-
-export const NotYet: Story = {
-  name: "gallery.account.joining.story.notYet",
-  render: () => <JoiningNotYet device="phone" onClose={nothing} />,
 }
 
 export const Waiting: Story = {

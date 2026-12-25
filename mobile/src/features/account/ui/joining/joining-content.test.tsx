@@ -123,15 +123,17 @@ describe("before the answer", () => {
   })
 
   it.each([SHEETS.full, SHEETS.otherAccount])(
-    "asks nothing when there is data on both sides, and closes as [Cancel]",
+    "names what each side holds when there is data on both",
     async (sheet) => {
-      const { client, view } = await open({ joinStep: { step: "ask", sheet } })
+      const { client } = await open({ joinStep: { step: "ask", sheet } })
       await settle()
-      expect(screen.queryByTestId("joining-question-title")).toBeNull()
-      await fireEvent.press(screen.getByTestId("joining-not-yet-close"))
-      await view.unmount()
-      expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
-      expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
+        /L3 Info · 4 personal events, 7 tasks/,
+      )
+      expect(screen.getByTestId("joining-question-account")).toHaveTextContent(
+        /L3 Info, Anglais B2 · 14 personal events, 22 tasks/,
+      )
+      expect(namesOf(client)).toEqual(["beginJoin"])
     },
   )
 
@@ -168,8 +170,8 @@ describe("[Resume syncing], when another device started the account again", () =
     ["question-add", SHEETS.empty, ["answerJoin", "add"]],
     ["question-do-not-add", SHEETS.empty, ["answerJoin", "doNotAdd"]],
     ["question-cancel", SHEETS.empty, ["cancelJoin"]],
-    // Data on both sides again: not possible yet.
-    ["not-yet-close", SHEETS.full, ["cancelJoin"]],
+    ["question-add", SHEETS.full, ["answerJoin", "add"]],
+    ["question-cancel", SHEETS.full, ["cancelJoin"]],
   ])("does nothing before the answer: %s", async (button, sheet, call) => {
     const client = createStandInClient({
       state: STATES.notStarted,
