@@ -164,10 +164,6 @@ class Phone:
             time.sleep(0.5)
         self.sh("input keyevent 66")
 
-    def synced(self):
-        self.account()
-        self.wait("Last sync|Synced|Updated|just now|account-identity", 60)
-
     def private_files(self, text):
         """The files of the app that hold this text, databases included."""
         self.sh("sync")
@@ -340,11 +336,11 @@ def remove_from_phone():
     """Nothing of Alice stays on a phone she leaves: files, reminders, tray, widget."""
     C = A
     C.link("timecalendar-dev://class-reminders")
-    C.tap("class-reminders-master-row")
+    C.tap("class-reminders-master-switch")
     time.sleep(5)
-    if C.find("class-reminders-every-class-row"):
-        C.tap("class-reminders-every-class-row")
-        time.sleep(5)
+    C.scroll_to("class-reminders-every-class-switch")
+    C.tap("class-reminders-every-class-switch")
+    time.sleep(5)
     C.shot("16-reminders-on")
     C.sh(f"cmd notification post -t 'other app' t56 text")
     C.sh("input keyevent 3")
@@ -400,7 +396,7 @@ def account_deleted():
     A.tap("account-delete$")
     A.wait("Delete your account")
     A.shot("18-delete-question")
-    A.tap("delete-confirm|delete-account$")
+    A.tap("delete-account$")
     A.wait("delete-finish", 60)
     A.shot("19-deleted")
     A.tap("delete-finish")

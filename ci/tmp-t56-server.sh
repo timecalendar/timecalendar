@@ -24,11 +24,12 @@ cd server
 # `test` adds the calendar of the phone tests.
 NODE_ENV=test pnpm run db:init > /tmp/db-init.log 2>&1 || { tail -50 /tmp/db-init.log; exit 1; }
 pnpm run build
-NODE_ENV=development nohup node dist/main > /tmp/server.log 2>&1 &
+NODE_PATH="$(pnpm exec node -p 'process.env.NODE_PATH ?? ""')" NODE_ENV=development nohup node dist/main > /tmp/server.log 2>&1 &
+server=$!
 cd ..
 
 wait_for() {
-  for _ in $(seq 120); do curl -fsS -o /dev/null --max-time 3 "$1" 2>/dev/null && return; sleep 1; done
+  for _ in $(seq 120); do curl -fsS -o /dev/null --max-time 3 "$1" 2>/dev/null && return; kill -0 "$server" || break; sleep 1; done
   echo "$1 does not answer" >&2; tail -50 /tmp/server.log >&2; exit 1
 }
 wait_for http://localhost:3005/health
