@@ -47,6 +47,8 @@
     "addHint": "Nothing is deleted.",
     "doNotAdd": "Do not add",
     "doNotAddHint": "This data is set aside in this browser for 30 days, then erased.",
+    "doNotAddHintUnsaved": "Nothing is kept in this browser: this data will be deleted.",
+    "doNotAddHintBefore": "It stays in this browser. You get it back after you sign out.",
     "replaces": "It replaces your data from before {date}, which is erased right away.",
     "cancelHint": "Nothing changes and you stay signed out.",
     "nothingChanges": "Nothing changes.",

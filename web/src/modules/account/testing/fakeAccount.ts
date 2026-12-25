@@ -84,6 +84,7 @@ export const makeAccount = (
       readRest: () => Promise.resolve(NO_REST),
       endRest: () => Promise.resolve(null),
       signInHref: (method, stay) => `#${method}-${stay ? "stay" : "leave"}`,
+      signInAgainHref: (method) => `#${method}-again`,
       appleHref: "#confirm-with-apple",
       choiceHref: "#choice",
       join: () => client.beginJoin(identity),

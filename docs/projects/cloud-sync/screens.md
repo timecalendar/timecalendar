@@ -154,6 +154,8 @@ device, and nothing in the account changes, before this is settled.**
 | The student was still signed in ([Reprendre la synchronisation] / [Resume syncing]) | Under [Annuler] / [Cancel]: "Rien ne change ici et vous serez déconnecté." / "Nothing changes here and you will be signed out." |
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
+| Website, the page keeps nothing (box unticked, or a browser without storage), and our server lost the account | Under [Ne pas ajouter]: "Rien n'est gardé dans ce navigateur : ces données seront effacées." / Under [Do not add]: "Nothing is kept in this browser: this data will be deleted." No question counts them after that |
+| Website, first sign-in in a browser without storage that still has the calendar of the old version | Under [Ne pas ajouter]: "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion." / Under [Do not add]: "It stays in this browser. You get it back after you sign out." |
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
@@ -227,6 +229,8 @@ The screen always shows the method and address, then one of these lines.
 
 [Se reconnecter] opens the method used last time. When the phone does not know it, the three buttons are there instead.
 Closing the sign-in page, or [Annuler] / [Cancel] while joining, shows no message: the ended session is shown again as it was.
+On the website, the box stays ticked for the same student only: whoever else signs in with it gets a session with the box
+unticked.
 
 | On the phone | FR | EN |
 | --- | --- | --- |
@@ -325,6 +329,7 @@ the network failed or because the account refused it:
 | Keep | "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez." / "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again." |
 | Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même] [Annuler]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway] [Cancel]" |
 | Remove, when nothing waits to be sent | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the refused items and the texts thrown away, by name |
+| Website, the session has ended | [Se reconnecter] / [Sign in again] replaces [Réessayer] / [Try again], or the three ways to sign in when the last one is not known |
 
 "Keep" counts only what waits or was refused. A text thrown away stays offered on the phone.
 

@@ -3,6 +3,7 @@ import Typography from "@mui/material/Typography"
 import type { JoiningSheet } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
+import { keepsNothing } from "../business/accountState"
 import { isEmptySheet } from "../business/joiningSheet"
 import { dayOf } from "../business/moments"
 import { useAction } from "../business/useAction"
@@ -23,12 +24,22 @@ export type JoinQuestionProps = {
 /** Whether the data of this browser goes into the account. */
 export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
   const { t, i18n } = useTranslation("account")
-  const { session, choosing } = useAccount()
+  const { state, session, choosing } = useAccount()
   const { isRunning, run } = useAction()
   const { replaces } = sheet
   const replaced =
     replaces &&
     t("joining.replaces", { date: dayOf(replaces.savedAt, i18n.language) })
+  const doNotAddHint = () => {
+    if (!keepsNothing(state))
+      return [t("joining.doNotAddHint"), replaced].filter(Boolean).join(" ")
+    // The first time, this data is the calendar of before: it stays in its place.
+    return t(
+      join.isJoinedBefore
+        ? "joining.doNotAddHintUnsaved"
+        : "joining.doNotAddHintBefore",
+    )
+  }
   return (
     <Stack spacing={4}>
       <Stack spacing={2}>
@@ -91,9 +102,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
           </ChoiceUI>
           <ChoiceUI
             variant="outlined"
-            hint={[t("joining.doNotAddHint"), replaced]
-              .filter(Boolean)
-              .join(" ")}
+            hint={doNotAddHint()}
             disabled={isRunning}
             onClick={() => void join.answer("doNotAdd")}
           >

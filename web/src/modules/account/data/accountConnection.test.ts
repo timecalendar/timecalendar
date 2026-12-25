@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { DeletionResult } from "@/modules/account-deletion/types/deletion"
 import { toPersonalWorkspaceEvent } from "@/modules/calendar/business/personalEvents"
 import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
+import { LEGACY_STORAGE_KEY } from "@/modules/calendar/store/legacyWorkspace"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import {
@@ -949,14 +950,38 @@ describe("after our server lost the account", () => {
     expect(await readBrowserStorage()).not.toContain("Only here")
   })
 
-  it("has nothing to put back from a page that keeps nothing", async () => {
-    const page = await openLost({ keep: false })
-    await refuse(page)
-    expect(await page.account.session.readRest()).toMatchObject({
-      hasBefore: false,
-      aside: 1,
-    })
-  })
+  it.each([false, true])(
+    "has nothing left to lose or to put back in a page that keeps nothing, database blocked: %s",
+    async (isBlocked) => {
+      if (isBlocked) {
+        localStorage.setItem(
+          LEGACY_STORAGE_KEY,
+          JSON.stringify({
+            subjects: { Algo: { rawTitle: "Algo", note: "Of before" } },
+          }),
+        )
+        vi.spyOn(indexedDB, "open").mockImplementation(() => {
+          throw new DOMException("blocked", "InvalidStateError")
+        })
+        vi.spyOn(console, "error").mockImplementation(() => {})
+      }
+      const page = await openLost({ keep: isBlocked })
+      await refuse(page)
+      expect(await page.account.session.readRest()).toMatchObject({
+        hasBefore: false,
+        aside: 0,
+      })
+      // What the student writes next still counts.
+      world.losesEdits = true
+      await page.note("Réseaux", "Again")
+      expect((await page.client.prepareSignOut()).count).toBe(1)
+      world.losesEdits = false
+      await page.client.syncNow()
+      expect(await page.signOut()).toEqual({ step: "done" })
+      expect(page.account.session.left.get()).toMatchObject({ lost: 0 })
+      expect(await readBrowserStorage()).not.toMatch(/Only here|Of before/)
+    },
+  )
 
   it("loses nothing of what was set aside and added", async () => {
     const page = await openLost()
@@ -1068,6 +1093,32 @@ describe("the end of a session", () => {
       soon,
     )
     expect(again.status()).toBe("upToDate")
+  })
+
+  it("resumes for the same student alone: the next one leaves nothing here", async () => {
+    const page = await openJoined("A")
+    server.session = null
+    await page.note("Réseaux", "Kept for later")
+    await page.client.syncNow()
+    await vi.waitFor(() => expect(page.status()).toBe("sessionEnded"), soon)
+    // Our server gives the long session to this person alone.
+    const { searchParams } = new URL(
+      page.account.session.signInAgainHref("google"),
+      window.location.origin,
+    )
+    expect(searchParams.get("stay")).toBe(personOf("A"))
+    await page.close()
+
+    signInBrowser("B", false)
+    const asked = await openPage("/app?signedIn=1")
+    const question = asked.account.session.question.get()!
+    expect(await question.remove(1)).toEqual({ status: "done" })
+    await asked.close()
+    const next = await openJoined("B", { keep: false })
+    await next.note("Réseaux", "Written by the next one")
+    const kept = await readBrowserStorage()
+    expect(kept).not.toContain("Kept for later")
+    expect(kept).not.toContain("Written by the next one")
   })
 
   it("is not a login server that is down", async () => {

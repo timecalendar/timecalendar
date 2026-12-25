@@ -47,6 +47,8 @@
     "addHint": "Rien n’est supprimé.",
     "doNotAdd": "Ne pas ajouter",
     "doNotAddHint": "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.",
+    "doNotAddHintUnsaved": "Rien n’est gardé dans ce navigateur : ces données seront effacées.",
+    "doNotAddHintBefore": "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion.",
     "replaces": "Elles y remplacent vos données d’avant le {date}, qui seront effacées tout de suite.",
     "cancelHint": "Rien ne change et vous restez déconnecté.",
     "nothingChanges": "Rien ne change.",

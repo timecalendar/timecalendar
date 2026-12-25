@@ -49,12 +49,12 @@ export const hrefToChoice = () => hrefWith("choice")
 
 export const hrefToSignIn = (
   method: SignInMethod,
-  { stay, lang }: { stay: boolean; lang: string },
+  { stay, lang }: { stay: string | null; lang: string },
 ) =>
   signInHref("signedIn", {
     lang: lang.startsWith("en") ? "en" : "fr",
     method,
-    ...(stay && { stay: "1" }),
+    ...(stay && { stay }),
   })
 
 /** `signIn` is the one that the page shows: another tab may have changed it. */
