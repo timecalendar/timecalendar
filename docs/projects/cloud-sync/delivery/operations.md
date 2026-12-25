@@ -12,7 +12,7 @@ Run `cloud-sync-ops-1`, generation 1. Backend: T3 Code delegated tasks, at most 
 | T02 | none | done | 1 | #752, repairs #803 | R8, first part: findings fixed in #803 | none |
 | T22 | T53 | done | 1 | #756, the label of the first password #760, the way back from Apple #801, the name of the provider #805 | R7: two small findings fixed in #788 | passed on a local login server with the theme |
 | T35 | none | done | 2 | #763, corrections of the advisor #766, contact messages #771 and their texts #781, #786, repairs #802 | R8, first part: sentences that were false before any account exists, fixed in #802 | none |
-| T37 | T51, T17, T36 | waits for T36 | | | what is copied: decided by the advisor on 2026-12-24. R8. Platform parts reviewed, then handed over, not merged here | none. The preprod run is done by the setup thread |
+| T37 | T51, T17, T36 | done | 1 | lyrolab/platform#542, merged by the setup thread | before the merge, by two other models, three rounds: all findings that lose or show data are fixed. What is copied: decided by the advisor on 2026-12-24 | passed on preprod on 2026-12-25, see below |
 
 #746 corrected the decision and the tickets about the token of Apple. Attempt 1 of T35 never started: its checkout timed out.
 
@@ -31,7 +31,26 @@ by the website thread. T25 was read twice, once for its sign-in security, and re
 only copy of the data (#806), and a start of the app during a sign-in could show one student's name over another student's session
 (#807). The rest is in the briefs of T55 (before the real sync) and T56 (before the real deletion), each reviewed before its merge.
 
-R8 has read T02 and T35. T36, T37 and T40 are read after their merge.
+R8 has read T02, T35, T36 and T37. What had to be fixed in T36 is in #844 and lyrolab/platform#541, and the setup thread ran the
+support commands on preprod after it: 23 runs, all as expected. T40 is read when it is built.
+
+## The first restore test
+
+On preprod, 2026-12-25: a copy made in 2 seconds, restored into an empty database in 1 second, the whole run in 1 min 18 s. All 20
+tables were the same as what the copy said. Preprod had no account, so nothing was deleted again and no account got a new epoch: those
+two steps are proved by the tests on a local database only. The first scheduled run on preprod was not seen yet.
+
+Still open, all at the setup thread:
+
+- With accounts on in preprod (T39): the restore test again, with an account deleted after the copy; an account brought back after a
+  deletion made on a real phone; the support answer "Last sync change accepted" with a real time.
+- On production, before anybody outside the team signs in: a server that contains #844, a first copy by hand with its time and size
+  written down, one restore by hand done by the owner, then the daily copy switched on. It is off today.
+- The dashboard opened once in Grafana. Its queries were run and answer; the panels of sync are empty while nobody syncs.
+
+The sign-in page of production already answers, so its alert is on, even while accounts are off there.
+
+## Login, and the order for production
 
 The login server says which provider a sign-in came from (`identity_provider`). Checked on a local login server: the claim does not
 stay from one sign-in to the next. On preprod the password case is checked, the Google case is still open at the setup thread.
@@ -39,6 +58,8 @@ stay from one sign-in to the next. On preprod the password case is checked, the 
 Order for production: the server with #744 and #792 comes before any phone build or update with #810, because the phone now refreshes
 with `POST /v1/calendars/sync`. The thread "Before version 4" has this for its release steps.
 
+Once a phone release with #810 is out, production never goes back to a server without #744 and #792.
+
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 
-Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: when a worker finishes, check its proof.
+Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: read T40 for R8 when it is built.
