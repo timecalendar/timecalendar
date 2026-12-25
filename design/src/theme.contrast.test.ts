@@ -24,6 +24,21 @@ const neutralPairs = (colors: SchemeColors): Pair[] => [
       min: AA_TEXT,
     })),
   ),
+  // Where a disabled button lies, and the grounds that it has itself.
+  ...Object.entries({
+    canvas: colors.bg.canvas,
+    surface: colors.bg.surface,
+    raised: colors.bg.raised,
+    sunken: colors.bg.sunken,
+    warning: colors.feedback.warning.bg,
+    danger: colors.feedback.danger.bg,
+    accent: colors.accent.subtle,
+  }).map(([ground, bg]) => ({
+    name: `fg.disabled on ${ground}`,
+    fg: colors.fg.disabled,
+    bg,
+    min: AA_TEXT,
+  })),
   {
     name: "fg.inverse on fg.default",
     fg: colors.fg.inverse,

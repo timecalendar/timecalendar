@@ -1,6 +1,24 @@
-import { buttonClasses } from "@mui/material/Button"
-import type { Components, Theme } from "@mui/material/styles"
-import { focusRing, iconMask, menuSurface, overlaySurface } from "./foundations"
+import { buttonClasses, type ButtonProps } from "@mui/material/Button"
+import type { Components, CssVarsTheme, Theme } from "@mui/material/styles"
+import {
+  focusRing,
+  iconBackground,
+  menuSurface,
+  overlaySurface,
+} from "./foundations"
+
+/** A button that nothing can press now, and one that is at work. */
+const OFF = `&.${buttonClasses.disabled}:not(.${buttonClasses.loading})`
+const BUSY = `&.${buttonClasses.loading}`
+
+/** The room of the wheel and of the space before the label. */
+const WHEEL = {
+  small: { width: 12, space: 4 },
+  medium: { width: 14, space: 6 },
+  large: { width: 14, space: 6 },
+}
+const BUTTON_GAP = 8
+const BUTTON_ICON = { small: 18, medium: 20, large: 22 }
 
 /** Between the edge of a menu and its rows, on the four sides. */
 const MENU_INSET = 6
@@ -46,116 +64,156 @@ export const components: Components<Theme> = {
         }
         const { danger } = palette.feedback
         const losing = { backgroundColor: danger.bg, color: danger.fg }
+        /** The same at rest and at work: MUI greys a button that loads. */
+        const always = (look: Record<string, string>) => ({
+          ...look,
+          [BUSY]: look,
+        })
         return {
           minHeight: theme.design.control.height.md,
           // For a label on two lines: one line has the height of the control.
           paddingBlock: 4,
-          paddingInline: 16,
-          gap: 8,
+          "--button-inset": "16px",
+          paddingInline: "var(--button-inset)",
+          gap: BUTTON_GAP,
           borderRadius: theme.design.radius.md,
           fontWeight: 650,
           boxShadow: "none",
           transition: `background-color ${theme.design.motion.duration.fast}ms ${theme.design.motion.easing.standard}, border-color ${theme.design.motion.duration.fast}ms ${theme.design.motion.easing.standard}`,
           "&:hover, &:active, &.Mui-focusVisible": { boxShadow: "none" },
-          // It keeps its label while it loads: the spinner alone is too faint.
-          [`&.${buttonClasses.disabled}`]: {
-            opacity: 0.5,
-            color: palette.fg.muted,
+          // Colours of its own and no opacity, so its label can be read.
+          [OFF]: {
+            color: palette.fg.disabled,
+            [`& .${buttonClasses.icon}`]: { opacity: 0.5 },
           },
           [`& .${buttonClasses.startIcon}, & .${buttonClasses.endIcon}`]: {
             margin: 0,
           },
+          // The wheel takes the place of the icon.
+          [`${BUSY} .${buttonClasses.startIcon}`]: { display: "none" },
           variants: [
             {
               props: { variant: "contained" },
               style: {
-                backgroundColor: palette.accent.default,
-                color: palette.fg.onAccent,
-                "&:hover": { backgroundColor: palette.accent.hover },
-                "&:active": { backgroundColor: palette.accent.active },
-                [`&.${buttonClasses.disabled}`]: {
+                ...always({
                   backgroundColor: palette.accent.default,
                   color: palette.fg.onAccent,
-                },
+                }),
+                "&:hover": { backgroundColor: palette.accent.hover },
+                "&:active": { backgroundColor: palette.accent.active },
+                [OFF]: { backgroundColor: palette.accent.subtle },
               },
             },
             {
               // What deletes is not what saves: the red of danger.
               props: { variant: "contained", color: "error" },
               style: {
-                backgroundColor: danger.solid,
+                ...always({
+                  backgroundColor: danger.solid,
+                  color: palette.fg.onAccent,
+                }),
                 "&:hover, &:active": {
                   backgroundColor: `color-mix(in srgb, ${danger.solid} 86%, black)`,
                 },
-                [`&.${buttonClasses.disabled}`]: {
-                  backgroundColor: danger.solid,
-                },
+                [OFF]: { backgroundColor: danger.bg },
               },
             },
             {
               props: { variant: "contained", color: "secondary" },
               style: {
-                backgroundColor: palette.fg.default,
-                color: palette.fg.inverse,
-                "&:hover, &:active": { backgroundColor: palette.fg.default },
-                [`&.${buttonClasses.disabled}`]: {
+                ...always({
                   backgroundColor: palette.fg.default,
                   color: palette.fg.inverse,
-                },
+                }),
+                "&:hover, &:active": { backgroundColor: palette.fg.default },
+                [OFF]: { backgroundColor: palette.bg.sunken },
               },
             },
             {
               props: { variant: "outlined" },
               style: {
-                backgroundColor: palette.bg.surface,
-                color: palette.fg.default,
-                border: `1px solid ${palette.border.strong}`,
+                ...always({
+                  backgroundColor: palette.bg.surface,
+                  color: palette.fg.default,
+                  border: `1px solid ${palette.border.strong}`,
+                }),
                 "&:hover": { ...quiet, borderColor: palette.border.strong },
+                [OFF]: { borderColor: palette.border.default },
               },
             },
             {
               // Next to the answer that loses nothing.
               props: { variant: "outlined", color: "error" },
               style: {
-                color: danger.fg,
+                ...always({ color: danger.fg }),
                 "&:hover": { ...losing, borderColor: danger.border },
               },
             },
             {
               props: { variant: "text" },
               style: {
-                color: palette.fg.muted,
-                paddingInline: 12,
+                ...always({ color: palette.fg.muted }),
+                "--button-inset": "12px",
                 "&:hover": quiet,
               },
             },
             {
               props: { variant: "text", color: "error" },
-              style: { color: danger.fg, "&:hover": losing },
+              style: { ...always({ color: danger.fg }), "&:hover": losing },
             },
             {
               props: { variant: "soft" },
               style: {
-                backgroundColor: palette.accent.subtle,
-                color: palette.accent.fg,
+                ...always({
+                  backgroundColor: palette.accent.subtle,
+                  color: palette.accent.fg,
+                }),
                 "&:hover": { backgroundColor: palette.accent.subtle },
               },
             },
+            // The wheel comes before the label and keeps the width of the
+            // button: its room is taken from the two sides.
+            ...(["small", "medium", "large"] as const).map((size) => ({
+              props: ({ loading, startIcon, ...props }: ButtonProps) =>
+                Boolean(loading) && !startIcon && props.size === size,
+              style: {
+                paddingInline: `calc(var(--button-inset) - ${(WHEEL[size].width + WHEEL[size].space) / 2}px)`,
+              },
+            })),
           ],
         }
       },
       sizeSmall: ({ theme }) => ({
         minHeight: theme.design.control.height.sm,
-        paddingInline: 12,
+        "--button-inset": "12px",
         borderRadius: theme.design.radius.sm + 2,
         fontSize: theme.typography.body2.fontSize,
       }),
       sizeLarge: ({ theme }) => ({
         minHeight: theme.design.control.height.lg,
-        paddingInline: 22,
+        "--button-inset": "22px",
         borderRadius: theme.design.radius.lg,
         fontSize: theme.typography.body1.fontSize,
       }),
+      loadingIndicator: ({ ownerState }) => {
+        const size = ownerState.size ?? "medium"
+        const { width, space } = WHEEL[size]
+        return {
+          position: "static",
+          flexShrink: 0,
+          justifyContent: "center",
+          color: "inherit",
+          transform: "none",
+          // MUI makes a wheel of 16 px.
+          "& > *": {
+            flexShrink: 0,
+            scale: ownerState.startIcon ? "1" : `${width / 16}`,
+          },
+          ...(ownerState.startIcon
+            ? { width: BUTTON_ICON[size] }
+            : { width, marginInlineEnd: space - BUTTON_GAP }),
+        }
+      },
     },
   },
   MuiIconButton: {
@@ -171,6 +229,19 @@ export const components: Components<Theme> = {
           color: (theme.vars ?? theme).palette.fg.muted,
           opacity: 0.35,
         },
+        variants: [
+          {
+            // What deletes in each row of a list: red only when it is meant.
+            props: { color: "error" },
+            style: {
+              "&:hover, &.Mui-focusVisible": {
+                backgroundColor: (theme.vars ?? theme).palette.feedback.danger
+                  .bg,
+                color: (theme.vars ?? theme).palette.feedback.danger.fg,
+              },
+            },
+          },
+        ],
       }),
     },
   },
@@ -326,24 +397,39 @@ export const components: Components<Theme> = {
   MuiInputBase: {
     styleOverrides: {
       input: ({ theme }) => {
-        const { fg } = (theme.vars ?? theme).palette
-        // The browser draws its own, bolder than every other icon.
-        const indicator = (icon: ReturnType<typeof iconMask>) => ({
-          ...icon,
-          width: "1.125rem",
-          height: "1.125rem",
-          padding: 0,
-          marginInlineStart: 4,
-          cursor: "pointer",
+        const { light, dark } = (theme as unknown as CssVarsTheme).colorSchemes
+        const icons = (color: string) => ({
+          "&[type='date']::-webkit-calendar-picker-indicator": {
+            background: iconBackground("date", color, "1.125rem"),
+          },
+          // The hours open a list, like a select.
+          "&[type='time']::-webkit-calendar-picker-indicator": {
+            background: iconBackground("open", color, "1.25rem"),
+          },
+        })
+        const paint = (inLight: string, inDark = inLight) => ({
+          ...icons(inLight),
+          ...theme.applyStyles("dark", icons(inDark)),
         })
         return {
-          "&[type='date']::-webkit-calendar-picker-indicator": indicator(
-            iconMask("date", fg.muted, "1.125rem"),
-          ),
-          // The hours open a list, like a select.
-          "&[type='time']::-webkit-calendar-picker-indicator": indicator(
-            iconMask("open", fg.muted, "1.25rem"),
-          ),
+          // The browser draws its own, bolder than every other icon.
+          "&[type='date'], &[type='time']": {
+            "&::-webkit-calendar-picker-indicator": {
+              width: "1.125rem",
+              height: "1.125rem",
+              padding: 0,
+              marginInlineStart: 4,
+              cursor: "pointer",
+              // The ring of the browser goes around the icon, not over it.
+              outlineOffset: 2,
+            },
+          },
+          ...paint(light!.palette.fg.muted, dark!.palette.fg.muted),
+          // The high contrast mode has its own grounds, whatever our scheme is.
+          "@media (forced-colors: active)": {
+            ...paint("black"),
+            "@media (prefers-color-scheme: dark)": paint("white"),
+          },
         }
       },
     },
@@ -365,6 +451,8 @@ export const components: Components<Theme> = {
           "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
             borderColor: palette.fg.default,
             borderWidth: "1.5px",
+            // The high contrast mode has one colour for every line.
+            "@media (forced-colors: active)": { borderWidth: 2 },
           },
           // An error keeps its red: only a thicker line says it has the focus.
           "&.Mui-focused.Mui-error .MuiOutlinedInput-notchedOutline": {

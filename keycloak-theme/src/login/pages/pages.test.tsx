@@ -48,7 +48,33 @@ describe("every page", () => {
   )
 })
 
+/** The last colour that a rule gives to an element under the pointer. */
+const colorOnHover = (element: Element) =>
+  [...document.styleSheets]
+    .flatMap(({ cssRules }) => [...cssRules])
+    .filter((rule) => rule instanceof CSSStyleRule)
+    .filter(({ selectorText }) =>
+      selectorText
+        .split(",")
+        .some(
+          (selector) =>
+            selector.includes(":hover") &&
+            element.matches(selector.replace(":hover", "")),
+        ),
+    )
+    .map(({ style }) => style.color)
+    .findLast(Boolean)
+
 describe("sign-in", () => {
+  it.each(["Google", "Apple"])(
+    "keeps the colour of the label of %s under the pointer",
+    async (name) => {
+      await renderPage("signIn")
+      const link = screen.getByRole("link", { name: `Continuer avec ${name}` })
+      expect(link).toHaveStyle({ color: colorOnHover(link) })
+    },
+  )
+
   it("offers Google, then Apple, then the email address", async () => {
     await renderPage("signIn")
     const order = [

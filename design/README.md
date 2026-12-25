@@ -38,13 +38,20 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
 
 - A button that deletes or removes data carries a bin (`DeleteOutlineRounded`
   as `startIcon`), because the brand red and the red of danger are close: the
-  bin and the verb of the label say it without the color. Leaving without
-  saving, signing out and starting again delete nothing that was kept: no bin.
+  bin and the verb of the label say it without the color. So does signing out
+  when edits would be lost (`Retirer quand même`). Leaving without saving and
+  starting again delete nothing that was kept: no bin.
+- In a list where each row can be deleted, the bin is an `IconButton` with
+  `color="error"`: quiet at rest, red under the pointer and with the keyboard
+  focus. A list never becomes a column of red icons.
 - The label says the action (`Supprimer le compte`), in the typeface of the app,
   and may take two lines. The button then grows, with 4 px above and under.
-- A disabled button keeps its own shape and fades. It never turns into a grey
-  block, and its label stays readable. When a student could wonder why, the
-  screen says it next to the button.
+- A disabled button keeps its shape on a faint tint of its own ground, with its
+  label in `fg.disabled` (4.5:1) and a paler icon. No opacity on the whole button:
+  its label would fade with it. When a student could wonder why, the screen says
+  it next to the button.
+- A button at work (`loading`) keeps its colors, its label and its width. The
+  wheel comes before the label, in the place of the icon if there is one.
 
 ### Menus
 
@@ -60,8 +67,11 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
   error goes in `helperText`.
 - The line of the focused field is in ink (`fg.default`). Red means an error, and
   only that: the line of a focused error field stays red and gets thicker.
+- In the high contrast mode of the system every line has one color: the focused
+  field has a line of 2 px, the others 1 px.
 - Dates and times keep the field of the browser (`type="date"`, `type="time"`)
-  with the icon of the theme.
+  with the icon of the theme. That icon is a background and never a mask, which
+  would cut the ring that the browser draws around it for the keyboard.
 - The search panel is no form field: a single line under it, focused or not.
 
 ### The two accents
@@ -73,6 +83,9 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
 
 In the dark theme `accent.default` is too dark for small text. A tab, a row or an
 icon that is picked always takes `accent.fg`.
+
+A text on `accent.default` is plain `fg.onAccent`. An opacity would take away the
+little contrast that it has to spare.
 
 ## Scripts
 

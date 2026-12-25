@@ -28,6 +28,8 @@ export type SchemeColors = {
     default: string
     muted: string
     subtle: string
+    /** The label of a button that nothing can press now: quiet, still 4.5:1. */
+    disabled: string
     onAccent: string
     inverse: string
   }
