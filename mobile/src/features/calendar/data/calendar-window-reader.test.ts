@@ -1,4 +1,4 @@
-import { findAll } from "@/features/calendar-sources/data"
+import { readUserCalendars } from "@/features/calendar-sources/data"
 import { readChecklistProgress } from "@/features/event-checklists"
 import { selectPersonalEventRowsInRange } from "@/features/personal-events"
 
@@ -9,7 +9,9 @@ import {
 } from "./sync/hooks"
 import { chunkRange } from "./window-chunks"
 
-jest.mock("@/features/calendar-sources/data", () => ({ findAll: jest.fn() }))
+jest.mock("@/features/calendar-sources/data", () => ({
+  readUserCalendars: jest.fn(),
+}))
 jest.mock("@/features/event-checklists", () => ({
   readChecklistProgress: jest.fn(),
 }))
@@ -21,11 +23,15 @@ jest.mock("./sync/hooks", () => ({
   selectSyncedDateOnlyRowsInRange: jest.fn(),
 }))
 
-const mockFindAll = findAll as jest.Mock
+const mockCalendars = readUserCalendars as jest.Mock
 const mockChecklist = readChecklistProgress as jest.Mock
 const mockPersonal = selectPersonalEventRowsInRange as jest.Mock
 const mockSynced = selectSyncedTimedRowsInRange as jest.Mock
 const mockDateOnly = selectSyncedDateOnlyRowsInRange as jest.Mock
+
+/** The query that a select gives, with these rows in the database. */
+const answers = (select: jest.Mock, rows: readonly object[]) =>
+  select.mockReturnValue({ all: () => rows })
 
 function dateOnlyRow(uid: string, startDay: string, endDay: string) {
   return {
@@ -34,10 +40,7 @@ function dateOnlyRow(uid: string, startDay: string, endDay: string) {
   }
 }
 
-function chunkUids(
-  read: Awaited<ReturnType<typeof readCalendarWindow>>,
-  start: number,
-) {
+function chunkUids(read: ReturnType<typeof readCalendarWindow>, start: number) {
   return read.chunks.get(start)?.events.map((event) => event.identity.uid)
 }
 
@@ -66,8 +69,8 @@ const second = chunkRange(20_752, "UTC")
 
 beforeEach(() => {
   jest.clearAllMocks()
-  mockDateOnly.mockResolvedValue([])
-  mockSynced.mockResolvedValue([
+  answers(mockDateOnly, [])
+  answers(mockSynced, [
     syncedRow(
       "in-first",
       "2026-09-28T08:00:00.000Z",
@@ -80,7 +83,7 @@ beforeEach(() => {
     ),
     syncedRow("bad", "not-a-date", "2026-10-26T09:00:00.000Z"),
   ])
-  mockPersonal.mockResolvedValue([
+  answers(mockPersonal, [
     {
       uid: "personal",
       title: "Study",
@@ -92,18 +95,18 @@ beforeEach(() => {
       description: null,
     },
   ])
-  mockFindAll.mockResolvedValue([
+  mockCalendars.mockReturnValue([
     { id: "cal-1", visible: true },
     { id: "cal-2", visible: false },
   ])
-  mockChecklist.mockResolvedValue(
+  mockChecklist.mockReturnValue(
     new Map([["personal", { completed: 1, total: 1, isComplete: true }]]),
   )
 })
 
 describe("readCalendarWindow", () => {
-  it("scans each table once over the union of the chunks and splits rows per chunk", async () => {
-    const read = await readCalendarWindow({
+  it("scans each table once over the union of the chunks and splits rows per chunk", () => {
+    const read = readCalendarWindow({
       chunks: [second, first],
       displayZone: "UTC",
     })
@@ -141,15 +144,15 @@ describe("readCalendarWindow", () => {
     expect(read.rejectedCounts["invalid-start"]).toBe(1)
   })
 
-  it("gives an overnight event crossing a chunk boundary to both chunks", async () => {
-    mockSynced.mockResolvedValue([
+  it("gives an overnight event crossing a chunk boundary to both chunks", () => {
+    answers(mockSynced, [
       syncedRow(
         "overnight",
         "2026-10-25T23:00:00.000Z",
         "2026-10-26T01:00:00.000Z",
       ),
     ])
-    const read = await readCalendarWindow({
+    const read = readCalendarWindow({
       chunks: [first, second],
       displayZone: "UTC",
     })
@@ -159,17 +162,17 @@ describe("readCalendarWindow", () => {
 
   it.each(["America/New_York", "UTC", "Asia/Tokyo"])(
     "splits date-only rows per chunk on floating civil days in %s",
-    async (zone) => {
-      mockSynced.mockResolvedValue([])
-      mockPersonal.mockResolvedValue([])
-      mockDateOnly.mockResolvedValue([
+    (zone) => {
+      answers(mockSynced, [])
+      answers(mockPersonal, [])
+      answers(mockDateOnly, [
         dateOnlyRow("first-day", "2026-09-28", "2026-09-29"),
         dateOnlyRow("last-day", "2026-10-25", "2026-10-26"),
         dateOnlyRow("across", "2026-10-24", "2026-10-28"),
         dateOnlyRow("next-chunk", "2026-10-26", "2026-10-27"),
         dateOnlyRow("before", "2026-09-27", "2026-09-28"),
       ])
-      const read = await readCalendarWindow({
+      const read = readCalendarWindow({
         chunks: [chunkRange(20_724, zone), chunkRange(20_752, zone)],
         displayZone: zone,
       })
@@ -182,7 +185,7 @@ describe("readCalendarWindow", () => {
     },
   )
 
-  it("scans each contiguous run separately, never the unrequested gap between", async () => {
+  it("scans each contiguous run separately, never the unrequested gap between", () => {
     // A jump of three months: two runs, not one scan over the months between.
     const far = chunkRange(20_836, "UTC")
     const farNext = chunkRange(20_864, "UTC")
@@ -191,9 +194,9 @@ describe("readCalendarWindow", () => {
       "2026-09-01T00:00:00.000Z",
       "2027-03-01T00:00:00.000Z",
     )
-    mockSynced.mockResolvedValue([spanning])
-    mockPersonal.mockResolvedValue([])
-    const read = await readCalendarWindow({
+    answers(mockSynced, [spanning])
+    answers(mockPersonal, [])
+    const read = readCalendarWindow({
       chunks: [farNext, first, far, second],
       displayZone: "UTC",
     })
@@ -215,7 +218,7 @@ describe("readCalendarWindow", () => {
       [{ from: first.from, to: second.to }],
       [{ from: far.from, to: farNext.to }],
     ])
-    expect(mockFindAll).toHaveBeenCalledTimes(1)
+    expect(mockCalendars).toHaveBeenCalledTimes(1)
     // The event spanning the gap comes back from both scans but is read once.
     expect(mockChecklist).toHaveBeenCalledWith(["spanning"])
     for (const chunk of [first, second, far, farNext]) {
@@ -223,8 +226,8 @@ describe("readCalendarWindow", () => {
     }
   })
 
-  it("keeps one event per trimmed uid so padded duplicates never share an id", async () => {
-    mockSynced.mockResolvedValue([
+  it("keeps one event per trimmed uid so padded duplicates never share an id", () => {
+    answers(mockSynced, [
       syncedRow("dup", "2026-09-28T08:00:00.000Z", "2026-09-28T09:00:00.000Z"),
       syncedRow(
         " dup ",
@@ -233,8 +236,8 @@ describe("readCalendarWindow", () => {
       ),
       syncedRow("   ", "2026-09-28T12:00:00.000Z", "2026-09-28T13:00:00.000Z"),
     ])
-    mockPersonal.mockResolvedValue([])
-    const read = await readCalendarWindow({
+    answers(mockPersonal, [])
+    const read = readCalendarWindow({
       chunks: [first],
       displayZone: "UTC",
     })
@@ -243,10 +246,14 @@ describe("readCalendarWindow", () => {
     expect(read.rejectedCounts["invalid-identity"]).toBe(1)
   })
 
-  it("rejects when a table read fails", async () => {
-    mockPersonal.mockRejectedValue(new Error("locked"))
-    await expect(
+  it("throws when a table read fails", () => {
+    mockPersonal.mockReturnValue({
+      all: () => {
+        throw new Error("locked")
+      },
+    })
+    expect(() =>
       readCalendarWindow({ chunks: [first], displayZone: "UTC" }),
-    ).rejects.toThrow("locked")
+    ).toThrow("locked")
   })
 })

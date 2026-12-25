@@ -36,7 +36,7 @@ export interface CalendarWindowRead {
 export type CalendarWindowReader = (request: {
   chunks: readonly ChunkRange[]
   displayZone: string
-}) => Promise<CalendarWindowRead>
+}) => CalendarWindowRead | Promise<CalendarWindowRead>
 
 export interface ChunkEntry {
   start: ChunkStart
@@ -219,15 +219,21 @@ export function createCalendarWindowStore(options: {
       }
     }
     const zone = displayZone
-    options
-      .reader({
+    const settle = (result: CalendarWindowRead) =>
+      complete(batch, starts, result)
+    const refuse = (error: unknown) => fail(batch, starts, error)
+    let result: ReturnType<CalendarWindowReader>
+    try {
+      result = options.reader({
         chunks: starts.map((start) => chunkRange(start, zone)),
         displayZone: zone,
       })
-      .then(
-        (result) => complete(batch, starts, result),
-        (error: unknown) => fail(batch, starts, error),
-      )
+    } catch (error) {
+      refuse(error)
+      return
+    }
+    if (result instanceof Promise) result.then(settle, refuse)
+    else settle(result)
   }
 
   function complete(
