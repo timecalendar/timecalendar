@@ -180,11 +180,10 @@ async function applyWrites(
         await tx.add("dateMarks", { id: record, ...write.fields })
       else await tx.set("dateMarks", record, write.fields)
     } else if (write.do === "create") {
-      const row = { id: record, ...rowFieldsOf(write.fields) }
-      await (write.by === "repair" ? tx.fill : tx.add)(
-        "personalEvents",
-        row as PersonalEventRow,
-      )
+      const fields = rowFieldsOf(write.fields)
+      const row = { id: record, ...fields } as PersonalEventRow
+      if (write.by === "repair") await tx.fill("personalEvents", row)
+      else await tx.add("personalEvents", row)
     } else
       await (write.by === "repair" ? tx.repair : tx.set)(
         "personalEvents",

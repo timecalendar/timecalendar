@@ -664,9 +664,10 @@ async function editSeries(
   const saved = await saveEdit(
     seriesEdits.editSeries(request, question, answer),
   )
-  if (!saved || saved.value.status === "changed") return saved && saved.value
-  const { undo: takeBack, ...result } = saved.value
-  return { ...result, undo: undoOnce(takeBack) }
+  if (!saved) return null
+  const result = saved.value
+  if (result.status === "changed") return result
+  return { ...result, undo: undoOnce(result.undo) }
 }
 
 /** The workspace actions; a stable object, safe in effect dependencies. */
