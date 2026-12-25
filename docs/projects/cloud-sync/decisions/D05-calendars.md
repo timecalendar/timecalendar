@@ -75,7 +75,7 @@ on request.
 | A signed-in student | The subscription ends on all their devices. The shared calendar is not touched |
 | Anyone without an account, in any app version | Gone from that device. The old route answers as before and leaves the shared calendar |
 | The daily job for calendars nobody opened for 365 days (it came with #706) | Deletes them, except those linked to an account |
-| Support, on a written request about a personal link | Deletes the calendar, after a check that the person holds it |
+| Support, on a written request about a personal link | Deletes the calendar, after a check that the person holds it and that no account holds it |
 
 Deleting an account removes its links. The calendars then follow the ordinary rules.
 

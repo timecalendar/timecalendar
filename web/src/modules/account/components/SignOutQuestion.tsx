@@ -10,6 +10,7 @@ import { useSignOut } from "../business/useSignOut"
 import { useAccount } from "../data/accountContext"
 import { ChoiceUI } from "./ChoiceUI"
 import { LossWarning } from "./LossWarning"
+import { SignInAgain } from "./SignInAgain"
 
 export type SignOutQuestionProps = {
   onClose: () => void
@@ -34,6 +35,8 @@ export function SignOutQuestion({
   const canSend = loss
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
+  // Nothing leaves this browser without a session.
+  const mustSignIn = canSend && !!loss && state.status === "sessionEnded"
   const canView = !canSend && !!loss?.own.refused.length
   const { hasBefore = false, comesBack = false } = loss?.rest ?? {}
   const setAside =
@@ -62,7 +65,8 @@ export function SignOutQuestion({
             {t("state.view")}
           </AppButton>
         )}
-        {canSend && (
+        {mustSignIn && <SignInAgain />}
+        {canSend && !mustSignIn && (
           <AppButton disabled={isRunning} onClick={actions.retry}>
             {t("signOut.retry")}
           </AppButton>

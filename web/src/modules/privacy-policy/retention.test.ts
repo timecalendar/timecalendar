@@ -22,6 +22,7 @@ const read = (path: string) => readFileSync(join(repository, path), "utf8")
 const serverConstants = read("server/src/config/constants.ts")
 const phoneConstants = read("mobile/src/db/sync-operations.ts")
 const browserConstants = read("web/src/modules/sync/session/keptAccount.ts")
+const sharedConstants = read("client-core/src/sync/engine/offers.ts")
 const pushConstants = read(
   "server/src/modules/notifier/jobs/send-push.constants.ts",
 )
@@ -182,8 +183,8 @@ const PERIODS: Period[] = [
   {
     items: ["account"],
     says: {
-      fr: "nous vous écrivons {period} avant",
-      en: "we write to you {period} before",
+      fr: "nous vous écrivons au moins {period} avant",
+      en: "we write to you at least {period} before",
     },
     amount: 30,
     unit: "day",
@@ -336,6 +337,40 @@ const periodsIn = (text: string, lang: "fr" | "en") => {
   return [...text.matchAll(pattern)].map(([found]) => found)
 }
 
+type Texts = { [key: string]: string | Texts }
+
+/** The periods of each text that says one, by key. */
+const periodsOf = (
+  texts: Texts,
+  lang: "fr" | "en",
+  prefix = "",
+): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(texts).flatMap(([key, text]) => {
+      if (typeof text !== "string")
+        return Object.entries(periodsOf(text, lang, `${prefix}${key}.`))
+      const periods = periodsIn(text, lang)
+      return periods.length > 0 ? [[`${prefix}${key}`, periods]] : []
+    }),
+  )
+
+/** The first period of an item that is written in this unit. */
+const periodOf = (item: Item, unit: Unit) => {
+  const found = PERIODS.find(
+    (period) => period.items.includes(item) && period.unit === unit,
+  )
+  if (!found) throw new Error(`No period of ${item} in ${unit}s`)
+  return found
+}
+const TIMETABLE = periodOf("identifiers", "year")
+const BACKUPS = periodOf("backups", "day")
+const SET_ASIDE = periodOf("setAside", "day")
+const DELETED_ITEM = periodOf("deletedItems", "day")
+const DELETION_PROOF = periodOf("deletionProof", "day")
+const CLOSED_ACCOUNT = periodOf("closedAccount", "day")
+const UNUSED_SIGN_IN = periodOf("unusedSignIn", "day")
+const SHORT_BROWSER_SESSION = periodOf("sessions", "hour")
+
 /** In the unit of the constant: a month has no fixed number of days. */
 const inUnitOf = (constant: string, { amount, unit }: Period) => {
   const { hours } = UNITS[unit]
@@ -464,10 +499,12 @@ describe("the retention periods of the privacy policy", () => {
     )
   })
 
-  it("are the same for data set aside in a browser", () => {
-    const [setAside] = PERIODS.filter(({ items }) => items.includes("setAside"))
-    expect(setAside?.unit).toBe("day")
-    expect(plainConstant(browserConstants, "ASIDE_DAYS")).toBe(setAside?.amount)
+  it("are the same for data set aside in a browser, and in the code both share", () => {
+    for (const days of [
+      plainConstant(browserConstants, "ASIDE_DAYS"),
+      plainConstant(sharedConstants, "DAYS_OFFERED"),
+    ])
+      expect(days).toBe(SET_ASIDE.amount)
   })
 
   it("cover every retention constant of the server", () => {
@@ -481,26 +518,60 @@ describe("the retention periods of the privacy policy", () => {
     ).toEqual(new Set(compared.map(({ constant }) => constant)))
   })
 
-  it("repeat the periods of the backups and of the timetable in the texts about deletion", () => {
-    const backups = PERIODS.find(({ items }) => items.includes("backups"))
-    const timetable = PERIODS.find(
-      ({ source }) =>
-        "constant" in source &&
-        source.constant === "RETENTION_INACTIVE_CALENDARS_DAYS",
-    )
-    for (const lang of ["fr", "en"] as const) {
-      const expected = [backups, timetable].map(
-        (period) => period && phrase(period, lang),
-      )
-      const { items } = deletionPages[lang].effect
-      for (const text of [
-        catalogs[lang].account.deletion.body,
-        supportPages[lang].deletion.effect,
-        `${items.backups} ${items.timetable}`,
+  it.each(["fr", "en"] as const)(
+    "are the same in every other %s text that says one",
+    (lang) => {
+      const phrasesOf = (periods: Period[]) =>
+        periods.map((period) => phrase(period, lang))
+      for (const { name, texts, expected } of [
+        {
+          name: "policy",
+          texts: catalogs[lang].account,
+          expected: { "deletion.body": [BACKUPS, TIMETABLE] },
+        },
+        {
+          name: "support page",
+          texts: supportPages[lang],
+          expected: {
+            "lostNotes.items.setAside": [SET_ASIDE],
+            "lostNotes.items.deleted": [DELETED_ITEM],
+            "deletion.effect": [BACKUPS, TIMETABLE],
+          },
+        },
+        {
+          name: "deletion page",
+          texts: deletionPages[lang],
+          expected: {
+            "account.none": [UNUSED_SIGN_IN],
+            "effect.items.backups": [BACKUPS],
+            "effect.items.timetable": [TIMETABLE],
+            "effect.items.proof": [DELETION_PROOF, CLOSED_ACCOUNT],
+            "action.session": [SHORT_BROWSER_SESSION],
+            "dialog.body": [BACKUPS],
+          },
+        },
       ])
-        expect(periodsIn(text, lang)).toEqual(expected)
-    }
-  })
+        expect({ name, periods: periodsOf(texts, lang) }).toEqual({
+          name,
+          periods: Object.fromEntries(
+            Object.entries<Period[]>(expected).map(([key, periods]) => [
+              key,
+              phrasesOf(periods),
+            ]),
+          ),
+        })
+    },
+  )
+
+  it.each(["data-safety.md", "with-account/data-safety.md"])(
+    "are the same in %s of the stores",
+    (file) => {
+      expect(phrase(TIMETABLE, "en")).toBe("1 year")
+      expect(read(`mobile/store/${file}`)).toContain(
+        "deleted after a year without use",
+      )
+    },
+  )
 })
 
 describe("the date that makes the texts about the account public", () => {

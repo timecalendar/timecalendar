@@ -1,9 +1,11 @@
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
+import { Account } from "modules/account/models/account.entity"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
@@ -23,11 +25,12 @@ describe("deleteCalendarOnRequest", () => {
     })
   })
 
-  const run = async (...answers: string[]) => {
+  const run = async (...answers: (string | (() => Promise<string>))[]) => {
     const screen: string[] = []
     const answer = async (question: string) => {
       screen.push(question)
-      const next = answers.shift()
+      const reply = answers.shift()
+      const next = typeof reply === "function" ? await reply() : reply
       if (next === undefined) throw new Error("One question too many")
       return next
     }
@@ -99,6 +102,66 @@ describe("deleteCalendarOnRequest", () => {
 
     expect(await exists(calendar)).toBe(true)
     expect(await exists(other)).toBe(true)
+  })
+
+  describe("when accounts hold the calendar", () => {
+    const hold = async (subject: string, deletedAt: Date | null = null) => {
+      const account = await dataSource
+        .getRepository(Account)
+        .save({ issuer: "login", subject })
+      await dataSource.getRepository(AccountCalendar).save({
+        accountId: account.id,
+        subscriptionId: "c1",
+        calendarId: calendar.id,
+        addressKey: "hash",
+        deletedAt,
+      })
+      return account
+    }
+    const links = () => dataSource.getRepository(AccountCalendar).count()
+
+    it("refuses before it asks to confirm", async () => {
+      await hold("somebody")
+
+      const { deleted, output } = await run(calendar.token)
+
+      expect(deleted).toBe(false)
+      expect(output).toContain("An account still holds this calendar.")
+      expect(await exists(calendar)).toBe(true)
+      expect(await links()).toBe(1)
+    })
+
+    it("does not count an account that removed it", async () => {
+      await hold("somebody", new Date())
+
+      expect((await run(calendar.token, "delete")).deleted).toBe(true)
+      expect(await exists(calendar)).toBe(false)
+    })
+
+    it("refuses when an account takes it before the answer", async () => {
+      const { deleted, output } = await run(calendar.token, async () => {
+        await hold("somebody")
+        return "delete"
+      })
+
+      expect(deleted).toBe(false)
+      expect(output).toContain("Nothing was deleted.")
+      expect(await exists(calendar)).toBe(true)
+      expect(await links()).toBe(1)
+    })
+
+    it("deletes it once the last account that held it is gone", async () => {
+      const asker = await hold("asker")
+      const other = await hold("other")
+      const accounts = dataSource.getRepository(Account)
+
+      await accounts.delete({ id: asker.id })
+      expect((await run(calendar.id)).deleted).toBe(false)
+
+      await accounts.delete({ id: other.id })
+      expect((await run(calendar.id, "delete")).deleted).toBe(true)
+      expect(await exists(calendar)).toBe(false)
+    })
   })
 
   it("deletes nothing when two calendars have the same token", async () => {
