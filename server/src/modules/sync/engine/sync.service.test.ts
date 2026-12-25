@@ -850,6 +850,121 @@ describe("one sync", () => {
     })
   })
 
+  describe("moves a task to an event already deleted", () => {
+    const owner = { personalEvent: "there" }
+    const move = (set: object = {}, more: object = {}) => ({
+      ...taskChange("move", "task", { owner, ...set }),
+      seen: 3,
+      ...more,
+    })
+
+    /** The task is on the first event, and the second is deleted: position 4. */
+    beforeEach(async () => {
+      await send([
+        eventChange("one", "here"),
+        eventChange("two", "there"),
+        taskChange("three", "task", {
+          owner: { personalEvent: "here" },
+          text: "Rendre la clé",
+          done: false,
+          position: "V",
+        }),
+      ])
+      await send([deletion("delete", "there", 3)], 3)
+    })
+
+    it.each([
+      ["typed", {}],
+      ["sent again after a restore, without a time", { at: null }],
+    ])("and gives the whole task back: %s", async (_name, more) => {
+      const { results } = await send([move({}, more)], 4)
+
+      expect(results).toEqual([{ id: "move", status: "gone", version: 5 }])
+      const { deletedAt, discarded } = await stored("task")
+      expect(deletedAt).not.toBeNull()
+      const text = "Rendre la clé"
+      expect(discarded).toMatchObject({ owner, text, position: "V" })
+      // A device that never heard of the move reads the text with the deletion.
+      const { records } = await send([], 4)
+      expect(records).toEqual([
+        expect.objectContaining({ record: "task", deleted: true, discarded }),
+      ])
+    })
+
+    it.each([
+      ["typed before the other one", { at: "2026-01-01T00:00:00Z" }],
+      ["without a time", { at: null }],
+    ])("and the task stays when a newer move wins: %s", async (_name, more) => {
+      const kept = { personalEvent: "here" }
+      const newer = taskChange("newer", "task", { owner: kept })
+      await send([{ ...newer, seen: 3 }], 4)
+
+      const { results } = await send([move({ done: true }, more)], 4)
+
+      // The new value of `done` is not newer than anything: it is written as before.
+      expect(results).toEqual([
+        { id: "move", status: "ok", version: 6, older: ["owner"] },
+      ])
+      const { deletedAt, fields } = await stored("task")
+      expect(deletedAt).toBeNull()
+      expect(fields).toMatchObject({ owner: kept, done: true })
+    })
+
+    it("and keeps out of the text what loses or is refused", async () => {
+      const newer = taskChange("newer", "task", { text: "Rendre les clés" })
+      await send([{ ...newer, seen: 3 }], 4)
+
+      const { results } = await send(
+        [
+          move(
+            { text: "Rendre une clé", position: "" },
+            { at: "2026-01-01T00:00:00Z" },
+          ),
+        ],
+        4,
+      )
+
+      expect(results).toEqual([{ id: "move", status: "gone", version: 6 }])
+      expect((await stored("task")).discarded).toMatchObject({
+        owner,
+        text: "Rendre les clés",
+        position: "V",
+      })
+    })
+
+    it("and the task stays when the account never had the event", async () => {
+      const unknown = { personalEvent: "unknown" }
+      const { results } = await send([move({ owner: unknown })], 4)
+
+      expect(results).toEqual([{ id: "move", status: "ok", version: 5 }])
+      const { deletedAt, fields } = await stored("task")
+      expect(deletedAt).toBeNull()
+      expect(fields).toMatchObject({ owner: unknown })
+    })
+
+    it("in a full account too, whose sizes stay right", async () => {
+      await setCounters({ liveRecords: 10_000, totalRecords: 50_000 })
+
+      const { results } = await send([move()], 4)
+
+      expect(results).toEqual([{ id: "move", status: "gone", version: 5 }])
+      const after = await manager.findOneByOrFail(Account, { id: account.id })
+      expect(after).toMatchObject({ liveRecords: 9_999, totalRecords: 50_000 })
+      const items = await manager.findBy(SyncRecord, { accountId: account.id })
+      const size = items.reduce((sum, item) => sum + storedSizeOf(item), 0)
+      expect(after.storedBytes).toBe(size)
+    })
+
+    it("and the text is gone 30 days later", async () => {
+      await send([move()], 4)
+
+      await cleanup.run(addDays(new Date(), 29))
+      expect((await stored("task")).discarded).not.toBeNull()
+      await cleanup.run(addDays(new Date(), 31))
+      expect((await stored("task")).discarded).toBeNull()
+    })
+  })
+
   it("counts a full download only when the server sees one", async () => {
     const record = jest.spyOn(metrics, "record")
     await send([eventChange("one", "event")])

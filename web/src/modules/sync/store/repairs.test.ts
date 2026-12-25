@@ -372,13 +372,18 @@ describe("a task that moved to another event before the browser sent anything", 
     expect(await settle()).toEqual([["Shoes", "party"]])
   })
 
-  it("stays when its move is undone after another tab deleted its event", async () => {
+  it("is offered back when its move is undone after another tab deleted its event", async () => {
     const { browser, settle } = await begin()
     const { changes } = await browser.write(moveTo("match"))
     await browser.client.syncNow()
     await browser.write(removeEvent("basket"))
     await browser.write(undoWork(changes))
-    expect(await settle()).toEqual([["Shoes", undefined]])
+    // The account has no task on a deleted event, and the browser keeps its text.
+    expect(await settle()).toEqual([])
+    const { offers } = await browser.storage.read("all")
+    expect(offers).toMatchObject([
+      { fields: { text: "Shoes" }, closed: false, restored: false },
+    ])
   })
 })
 

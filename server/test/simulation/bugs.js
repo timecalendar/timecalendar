@@ -1,6 +1,7 @@
 // The bugs of `client-core/test/sync/simulator/bugs.ts` that are in the server,
 // planted in the one that ships. Each text must be there exactly once.
 const APPLIER = "modules/sync/engine/change-applier.ts"
+const TASK_RULES = "modules/sync/kinds/task.rules.ts"
 const REPOSITORY = "modules/sync/repositories/sync.repository.ts"
 const WHY_REFUSED = "modules/account/access/why-refused.ts"
 
@@ -53,6 +54,27 @@ module.exports.SERVER_BUGS = {
     ],
   ],
   movedTask: [[APPLIER, '[...offeredBack, "owner"]', "offeredBack"]],
+  movedToDeleted: [
+    [
+      TASK_RULES,
+      "if (!isOnDeletedEvent(winning)) return null",
+      "if (winning) return null",
+    ],
+  ],
+  losingMove: [
+    [
+      TASK_RULES,
+      "if (!isOnDeletedEvent(winning)) return null",
+      "if (!isOnDeletedEvent(fields)) return null",
+    ],
+  ],
+  moveNotOffered: [
+    [
+      TASK_RULES,
+      'work.mark("task", record, { discarded })',
+      'work.mark("task", record)',
+    ],
+  ],
   marker: [
     [APPLIER, "!present && this.work.hasRoomForAnItem()", "false as boolean"],
   ],

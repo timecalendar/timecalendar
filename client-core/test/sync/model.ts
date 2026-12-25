@@ -440,6 +440,21 @@ class Server {
   #change(change: AnyChange, fields: Fields, present: LiveRecord): Outcome {
     const added = this.#addAgain(change, fields, present)
     if (added) return added
+    // The deletion of the event had not seen this task: all of it is offered back.
+    const winning = this.#decide(change, fields, present).winning
+    const moved =
+      "owner" in winning &&
+      this.#find("personalEvent", ownerEventOf(fields) ?? "")
+    if (moved && !isLive(moved)) {
+      const taken = Object.entries(winning).map(
+        ([name, { value }]) => [name, value] as const,
+      )
+      const discarded = { ...valuesOf(present), ...Object.fromEntries(taken) }
+      return {
+        status: "gone",
+        version: this.#mark(present.kind, present.record, discarded),
+      }
+    }
     const { version, older } = this.#write(change, fields, present)
     if (version !== null)
       return { status: "ok", version, ...(older.length > 0 && { older }) }

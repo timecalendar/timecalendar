@@ -46,6 +46,10 @@ import type { AcceptedChange, Exchange } from "./types"
 const RESTORED = id("e", 2)
 const RESTORED_TASK = id("a", 11)
 const OTHER_RESTORED_TASK = id("a", 12)
+/** For a task that moves. */
+const OTHER_TASK = id("a", 13)
+const OTHER_EVENT = id("e", 3)
+const UNKNOWN_EVENT = id("e", 4)
 const RESTORE_TIME = "1970-01-01T00:00:00Z"
 const restoredTask = (text: string, position: string) => ({
   owner: { personalEvent: RESTORED },
@@ -1687,6 +1691,173 @@ const deletions: Exchange[] = [
       ],
       position: 42,
       count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a task moved to a deleted event",
+    about:
+      "The deletion had not seen the task, so the task is deleted too. Its marker carries all of it, with this move, and every device that held it offers it back.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("task", CLASS_TASK, 30, REPORT),
+    ]),
+    request: request(40, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 40,
+        set: { owner: VITALE.owner },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "gone", version: 42 }],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          deleted: true,
+          discarded: { ...REPORT, owner: VITALE.owner },
+        },
+      ],
+      position: 42,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a move to a deleted event that says more",
+    about:
+      "The marker carries what wins and nothing else: neither a text that another device typed later, nor one that is too long. That one is not in the answer: the device still holds it.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("task", CLASS_TASK, 30, REPORT, {
+        text: field("Rendre le TP avant 11 h", 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT),
+    ]),
+    request: request(39, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, text: "Rendre le TP", done: true },
+      },
+      {
+        id: id("c", 2),
+        kind: "task",
+        record: OTHER_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, text: "a".repeat(2001) },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "gone", version: 42 },
+        { id: id("c", 2), status: "gone", version: 43 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          deleted: true,
+          discarded: {
+            ...REPORT,
+            owner: VITALE.owner,
+            text: "Rendre le TP avant 11 h",
+            done: true,
+          },
+        },
+        {
+          kind: "task",
+          record: OTHER_TASK,
+          version: 43,
+          deleted: true,
+          discarded: { ...REPORT, owner: VITALE.owner },
+        },
+      ],
+      position: 43,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "moves that delete no task",
+    about:
+      "Another device moved the task later, to an event that is there: the older move and a repair both lose, and the task stays. Only a marker says that an event is deleted, so a move to an event that the account never had is an edit like any other.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("personalEvent", OTHER_EVENT, 29, DENTIST),
+      stored("task", CLASS_TASK, 30, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT),
+    ]),
+    request: request(39, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, done: true },
+      },
+      {
+        id: id("c", 2),
+        kind: "task",
+        record: CLASS_TASK,
+        at: null,
+        seen: 39,
+        set: { owner: VITALE.owner },
+      },
+      {
+        id: id("c", 3),
+        kind: "task",
+        record: OTHER_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: { personalEvent: UNKNOWN_EVENT } },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "ok", version: 42, older: ["owner"] },
+        { id: id("c", 2), status: "older", version: 40 },
+        { id: id("c", 3), status: "ok", version: 43 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          fields: {
+            ...REPORT,
+            owner: { personalEvent: OTHER_EVENT },
+            done: true,
+          },
+        },
+        {
+          kind: "task",
+          record: OTHER_TASK,
+          version: 43,
+          fields: { ...REPORT, owner: { personalEvent: UNKNOWN_EVENT } },
+        },
+      ],
+      position: 43,
+      count: 3,
     },
   },
   {
