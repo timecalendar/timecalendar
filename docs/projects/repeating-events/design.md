@@ -39,7 +39,8 @@ flowchart LR
 - **A date has a name that never changes:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link.
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
-    `nextDate({ events, marks }, now, clock)` gives the next one, or the last. They are
+    `nextDate({ events, marks }, now, clock)` gives, for each event, its next date, or its last one. The reader can say which changed dates do not count for a series, because they have a line
+    of their own. An event outside any series has no `day`. They are
     arithmetic on days, so a range ten years after the start costs the same as the first week.
   - `planSeriesEdit(input)` receives the series, its changed dates and marks, their tasks, the open date, the edit and the choice of
     the student. It returns the ordered list of records to create, change and delete. It reads no storage and no clock.
