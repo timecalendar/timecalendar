@@ -439,6 +439,10 @@ export class World {
   readonly #erased = new Set<number>()
   /** The accounts that a student deleted: nobody signs in to them again. */
   readonly #ended = new Set<number>()
+  /** The accounts that their student deleted, by id, each with its person. */
+  readonly #deletedIds = new Map<string, string>()
+  /** Those whose deletion was done again after a restore, maybe under an older id. */
+  readonly #deletedAgain = new Set<string>()
   /** The offers that a device held when it joined an account. */
   readonly offersMet = { kept: 0, ended: 0 }
   /** The changes of an item that the account lacks. */
@@ -896,6 +900,17 @@ export class World {
 
   #ask(person: string, request: Request) {
     const served = this.server.sync(person, request)
+    // `design.md`: "only if it was the account of this login and was deleted".
+    if (
+      "error" in served &&
+      served.error === "ACCOUNT_DELETED" &&
+      this.#deletedIds.get(request.account) !== person &&
+      !this.#deletedAgain.has(person)
+    )
+      throw new Violation(
+        "ACCOUNT",
+        `${request.account} was not deleted by its student, and the server says so`,
+      )
     if (!("answer" in served)) return served
     const { epoch, results } = served.answer
     const known = this.#answered.get(epoch) ?? new Set()
@@ -1786,6 +1801,12 @@ export class World {
     Object.assign(device, { account: null, undo: null, form: null, copy: null })
   }
 
+  #deleteAccount(account: number) {
+    const id = this.#idOf(account)
+    if (id !== undefined) this.#deletedIds.set(id, String(account))
+    this.server.deleteAccount(String(account))
+  }
+
   #idOf(account: number): string | undefined {
     const read = this.server.readAccount(String(account))
     return "answer" in read ? read.answer.account?.id : undefined
@@ -1994,8 +2015,10 @@ export class World {
     const holders = await this.#listHolders()
     if (!this.server.restore(back)) return
     // The deletions are done again before the server opens (D10).
-    for (const account of this.#ended)
+    for (const account of this.#ended) {
       this.server.deleteAccount(String(account))
+      this.#deletedAgain.add(String(account))
+    }
     for (let account = 0; account < this.#script.accounts; account += 1) {
       if (this.#ended.has(account)) continue
       const own = this.devices.filter(
@@ -2326,7 +2349,7 @@ export class World {
         const { session } = device
         if (session === null) return
         device.onTheWay = async () => {
-          this.server.deleteAccount(String(session))
+          this.#deleteAccount(session)
           this.#erased.add(session)
           await this.#signOut(device, "remove")
           await this.#signIn(device, { account: action.account, choice: "add" })
@@ -2337,7 +2360,7 @@ export class World {
       case "endAccount": {
         const { session } = device
         if (session === null || this.#idOf(session) === undefined) return
-        this.server.deleteAccount(String(session))
+        this.#deleteAccount(session)
         this.#erased.add(session)
         this.#ended.add(session)
         await this.#run(device, 0, (client) => client.accountDeleted())
