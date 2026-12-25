@@ -1784,6 +1784,28 @@ const NOT_FORGOTTEN = [
   ),
 ]
 
+/** What a device gives back has no time: no other value looks later than it. */
+const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: an item that a joining brought is edited after its id is forgotten: ${bug}`,
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        type(0, "A"),
+        signIn(0),
+        step(0, "loseAnswer"),
+        { a: "forget" },
+        type(0, "B"),
+        sync(0),
+      ],
+      signedOut,
+    ),
+  ),
+)
+
 /** What a device has received is what it was sent, not what it says itself. */
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
@@ -1954,6 +1976,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...AFTER_THE_COPY,
   ...CLOCK_OF_NOBODY,
   ...NOT_FORGOTTEN,
+  ...NO_TIME_TO_COMPARE,
   ...NOT_AS_FAR_AS_IT_WAS,
   ...NOT_SLOW,
   ...GIVEN_BACK_WINS,

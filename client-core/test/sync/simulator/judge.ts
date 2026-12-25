@@ -2885,7 +2885,7 @@ export class Judge {
       heard.epoch !== itself.course?.epoch ||
       heard.position >= itself.course.position
     if (later.at <= creation.at || hasReceived) return false
-    const sent = later.carriers[0]
+    const sent = later.carriers.find(({ isRepair }) => !isRepair)
     return (
       sent !== undefined &&
       this.#latestTime(first, itself.at).time >=
@@ -2962,15 +2962,17 @@ export class Judge {
 
   /**
    * The arrivals of this value, and of those that took its place on its device
-   * before it had arrived itself. After that, its own time was compared.
+   * before it had arrived itself. After that, its own time was compared. One that
+   * the device gave back has no time, so any other value would look later.
    */
   #arrivalsOf(later: Write): readonly Arrival[] {
-    const own = later.carriers[0]?.at ?? Infinity
+    const own = later.carriers.find(({ isRepair }) => !isRepair)?.at ?? Infinity
     const isOfChain = (one: Write | null): boolean =>
       one !== null && (one === later || isOfChain(one.replaced))
     return (this.#writes.get(later.what) ?? [])
       .filter(isOfChain)
       .flatMap((write) => write.carriers.map((carrier) => ({ write, carrier })))
+      .filter(({ carrier }) => !carrier.isRepair)
       .filter(({ write, carrier }) => write === later || carrier.at <= own)
   }
 
