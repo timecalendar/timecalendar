@@ -532,6 +532,7 @@ export const undoWork = (
             id: idOf(key),
             ...(typeof row.owner === "string" && { owner: idOf(row.owner) }),
           }
+    const writtenTasks: Fields[] = []
     for (const change of [...changes].reverse()) {
       const { table } = change
       const key = idOf(change.key)
@@ -544,8 +545,7 @@ export const undoWork = (
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
         const removed = renamed(change.key, change.row)
-        if (table === "tasks" && !(await hasOwner(tx, removed)))
-          throw new UndoRefusedError()
+        if (table === "tasks") writtenTasks.push(removed)
         await tx.add(table, removed as object as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
         if (isSameRow(row, renamed(change.key, change.row)))
@@ -556,10 +556,12 @@ export const undoWork = (
             same(row[name], change.after[name]),
           ),
         )
-        if (table === "tasks" && !(await hasOwner(tx, restored)))
-          throw new UndoRefusedError()
+        if (table === "tasks") writtenTasks.push(restored)
         await tx.set(table, key, restored)
       }
     }
+    // Only now: the undo itself may have brought the event back after its task.
+    for (const task of writtenTasks)
+      if (!(await hasOwner(tx, task))) throw new UndoRefusedError()
   }
 }
