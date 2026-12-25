@@ -204,7 +204,8 @@ function putBack(tx: Transaction): void {
     .from(setAsideRows)
     .where(eq(setAsideRows.tableName, TASK_MARK))
     .get()
-  if (mark) tx.run(sql.raw(`pragma user_version = ${Number(mark.content)}`))
+  // A copy of an older version has none: its tasks may have no positions.
+  tx.run(sql.raw(`pragma user_version = ${Number(mark?.content ?? 0)}`))
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
 }
 

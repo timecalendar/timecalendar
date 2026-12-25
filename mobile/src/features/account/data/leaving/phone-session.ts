@@ -11,9 +11,19 @@ export interface PhoneSession {
    * it is not touched.
    */
   forget: () => Promise<void>
+  /** Another value after each sign-in, null with nobody. The end of a session keeps it. */
+  getSignIn: () => string | null
+  /** Whether a sign-in is being kept: who is here changes when it ends. */
+  isSaving: () => boolean
+  whenSaved: () => Promise<void>
 }
 
-const NOBODY: PhoneSession = { forget: () => Promise.resolve() }
+const NOBODY: PhoneSession = {
+  forget: () => Promise.resolve(),
+  getSignIn: () => null,
+  isSaving: () => false,
+  whenSaved: () => Promise.resolve(),
+}
 
 let session = NOBODY
 
@@ -23,6 +33,18 @@ export function setPhoneSession(value: PhoneSession): void {
 
 /** For the test that wants an ending for every token kept on the phone. */
 export const hasPhoneSession = (): boolean => session !== NOBODY
+
+export const getSignIn = (): string | null => session.getSignIn()
+
+/** Whether somebody signed in after `signIn`. */
+export function isOtherSignIn(signIn: string | null): boolean {
+  const now = getSignIn()
+  return now !== null && now !== signIn
+}
+
+export async function whenNobodySignsIn(): Promise<void> {
+  while (session.isSaving()) await session.whenSaved()
+}
 
 /**
  * Signs this phone out, offline too. The token waits in a place of its own, where no

@@ -22,6 +22,7 @@ import {
   pressBack,
   startSwipe,
 } from "@/test-support/sheet-navigation"
+import { setSignInHere } from "@/test-support/sign-in-here"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { DeleteContent } from "./delete-content"
@@ -85,6 +86,7 @@ const DONE = "Account deleted. Your data stays on this phone."
 const APPLE_STEPS = /open Settings, your name/
 
 beforeEach(() => {
+  setSignInHere("léa")
   jest.clearAllMocks()
   jest.spyOn(BackHandler, "addEventListener")
 })
@@ -133,7 +135,53 @@ it("lets the student remove the data after the deletion, with a confirmation", a
   const [title, , buttons] = alert.mock.calls[0]!
   expect(title).toBe("Remove the data from this phone?")
   buttons!.find(({ style }) => style === "destructive")!.onPress!()
+  await settle()
   expect(eraseEverything).toHaveBeenCalledTimes(1)
+})
+
+describe("somebody else signs in while the sheet is open", () => {
+  const signInTom = async (
+    client: Awaited<ReturnType<typeof open>>["client"],
+  ) => {
+    setSignInHere("tom")
+    await act(() => client.show({ state: STATES.joining }))
+    await settle()
+  }
+
+  it("closes, and deletes nothing with a tap that comes before", async () => {
+    const { client, server } = await open()
+    setSignInHere("tom")
+    await press("delete-account")
+    expect(server.deleteAccount).not.toHaveBeenCalled()
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+    await signInTom(client)
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("closes the page that offers to remove the data", async () => {
+    const { client } = await open()
+    await press("delete-account")
+    expect(screen.getByTestId("delete-remove-data")).toBeOnTheScreen()
+    expect(router.dismiss).not.toHaveBeenCalled()
+    await signInTom(client)
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks Apple for nobody any more", async () => {
+    const { client, server } = await open({ identity: IDENTITIES.apple })
+    await press("delete-account")
+    let confirm = (_: AppleConfirmation) => {}
+    server.confirmWithApple.mockReturnValueOnce(
+      new Promise((resolve) => {
+        confirm = resolve
+      }),
+    )
+    await press("delete-continue-with-apple")
+    await signInTom(client)
+    confirm({ status: "confirmed", token: "apple" })
+    await settle()
+    expect(server.deleteAccount).not.toHaveBeenCalled()
+  })
 })
 
 it("counts an account already deleted as done: the first answer was lost", async () => {

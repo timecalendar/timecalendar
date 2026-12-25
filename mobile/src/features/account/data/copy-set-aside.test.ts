@@ -316,6 +316,18 @@ describe("a copy from before the positions", () => {
     app.stop()
   })
 
+  it("made by a version without a mark, comes back in that order too", async () => {
+    await setOldTasksAside()
+    database.runSync(
+      "DELETE FROM set_aside_rows WHERE table_name = 'user_version'",
+    )
+    const app = await openApp()
+    expect(await putBackCopy(app.account.client, yes)).toBe(true)
+    expect(shownTasks()).toEqual(["c", "b", "a"])
+    expect(lost()).toEqual(["y", "x"])
+    app.stop()
+  })
+
   it("does not order again the tasks that had their positions", async () => {
     insertOldTasks()
     saveTaskPositionsAtStart()

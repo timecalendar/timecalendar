@@ -9,7 +9,8 @@ import { recordUnknownError } from "@/firebase"
 import type { AccountServer } from "./account-server"
 import { createFlow, type Flow } from "./flow"
 import { leaveData } from "./leaving"
-import { endPhoneSession } from "./phone-session"
+import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
+import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
 
 /** Each one has its sentence. The account still exists. */
@@ -33,6 +34,8 @@ export type DeletionState =
   | { readonly step: "deleting" }
   /** Apple still lists the app: the student is told how to remove it. */
   | { readonly step: "done"; readonly needsAppleSteps: boolean }
+  /** Somebody else signed in: nothing more is done, and the sheet closes. */
+  | { readonly step: "over" }
 
 export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
   readonly confirm: () => void
@@ -40,6 +43,8 @@ export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
   readonly skipApple: () => void
   readonly exits: SheetExits
   readonly isTooLate: () => boolean
+  /** Whether the sheet closes by itself: it is about a student who is not here now. */
+  readonly isOver: () => boolean
   /** The sheet is gone. */
   readonly leave: () => void
 }
@@ -64,6 +69,7 @@ export function createDeletion({
   const flow = createFlow<DeletionState>({ step: "confirm", problem: null })
   const usesApple = method === "apple"
   const waiting = createWaiting()
+  const question = openQuestion()
 
   const askAgain = (problem: DeletionProblem) =>
     flow.show({ step: usesApple ? "apple" : "confirm", problem })
@@ -84,7 +90,15 @@ export function createDeletion({
   async function deleteAccount(appleConfirmation: string | null) {
     flow.show({ step: "deleting" })
     try {
-      const answer = await server.deleteAccount({ appleConfirmation })
+      const answer = await question.ifStill(() =>
+        server.deleteAccount({ appleConfirmation }),
+      )
+      await whenNobodySignsIn()
+      // The data and the session here can be those of somebody else by now.
+      if (answer === null || question.hasNewcomer()) {
+        flow.show({ step: "over" })
+        return
+      }
       const isGone =
         answer.status === "ok" ||
         // A first request arrived, and its answer was lost.
@@ -125,7 +139,12 @@ export function createDeletion({
     getState: flow.getState,
     subscribe: flow.subscribe,
     exits: waiting,
-    isTooLate: () => flow.getState().step === "deleting",
+    isTooLate: () => ["deleting", "over"].includes(flow.getState().step),
+    isOver: () => {
+      const { step } = flow.getState()
+      if (step === "over" || step === "deleting") return step === "over"
+      return step === "done" ? question.hasNewcomer() : !question.isStill()
+    },
     confirm: () => {
       if (waiting.isStopped() || flow.getState().step !== "confirm") return
       if (usesApple) flow.show({ step: "apple", problem: null })

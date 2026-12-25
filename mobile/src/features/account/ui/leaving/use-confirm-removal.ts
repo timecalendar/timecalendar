@@ -2,7 +2,7 @@ import type { SyncClient } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { Alert } from "react-native"
 
-import { eraseEverything } from "@/features/account/data/leaving"
+import { eraseEverything, openQuestion } from "@/features/account/data/leaving"
 import { useFormatDay } from "@/features/account/ui/shared/day"
 import { useDeviceName } from "@/features/account/ui/shared/device"
 
@@ -12,6 +12,7 @@ export function useConfirmRemoval(client: SyncClient): () => void {
   const formatDay = useFormatDay()
   const device = useDeviceName()
   return () => {
+    const question = openQuestion(client)
     const state = client.getState()
     const copy = "setAside" in state ? state.setAside : null
     Alert.alert(
@@ -31,7 +32,7 @@ export function useConfirmRemoval(client: SyncClient): () => void {
         {
           text: t("account.leaving.afterDeletion.confirm"),
           style: "destructive",
-          onPress: () => void eraseEverything(),
+          onPress: () => void question.ifStill(eraseEverything),
         },
       ],
     )

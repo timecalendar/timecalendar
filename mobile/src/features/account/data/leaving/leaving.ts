@@ -7,7 +7,7 @@ import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 import { restartApp } from "@/updates/restart-app"
 
 import { erasePhone } from "./erase-phone"
-import { endPhoneSession } from "./phone-session"
+import { endPhoneSession, getSignIn, isOtherSignIn } from "./phone-session"
 
 // Leaving an account happens in several places that no transaction covers: the
 // database, the session, the widget. A word written before says how far it went, and
@@ -44,9 +44,9 @@ export async function eraseEverything(): Promise<void> {
   writeJournal("erasing")
   setDataRemoval("running")
   try {
-    await quiesceQueryRuntime()
+    // At once: a sign-in that is being kept now is undone, and none begins any more.
+    await Promise.all([quiesceQueryRuntime(), endPhoneSession()])
     rememberRegistrationToEnd()
-    await endPhoneSession()
     await erasePhone()
     // Before the restart, or it would begin again without end.
     clearJournal()
@@ -82,6 +82,7 @@ export async function removeData<Answer extends Step>(
 export async function leaveData<Answer extends Step>(
   askEngine: () => Promise<Answer>,
 ): Promise<Answer> {
+  const signIn = getSignIn()
   writeJournal("signingOut")
   let answer: Answer
   try {
@@ -90,7 +91,8 @@ export async function leaveData<Answer extends Step>(
     clearJournal()
     throw error
   }
-  if (answer.step === "done") {
+  // Whoever signed in meanwhile stays: this end is not theirs.
+  if (answer.step === "done" && !isOtherSignIn(signIn)) {
     try {
       await endPhoneSession()
     } catch (error) {

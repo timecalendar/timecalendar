@@ -41,16 +41,16 @@ const MAX_TRIES = 3
 
 /**
  * Something was written since the list was read: "ask" comes back only for an item that
- * the student was not told of.
+ * the student was not told of. Null when the question is over.
  */
 export async function leaveAsShown(
   choice: SignOutChoice,
   list: SignOutList,
-  ask: (revision: SignOutList["revision"]) => Promise<SignOutStep>,
+  ask: (revision: SignOutList["revision"]) => Promise<SignOutStep | null>,
   tries = 1,
-): Promise<SignOutStep> {
+): Promise<SignOutStep | null> {
   const answer = await ask(list.revision)
-  if (answer.step === "done" || hasUnshown(choice, answer.list, list))
+  if (answer?.step !== "ask" || hasUnshown(choice, answer.list, list))
     return answer
   if (tries === MAX_TRIES) throw new Error("The phone writes at each try")
   return leaveAsShown(choice, answer.list, ask, tries + 1)

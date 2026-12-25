@@ -61,6 +61,7 @@ export function SignOutSteps({
       )
     case "leaving":
     case "done":
+    case "over":
       return (
         <LeavingWait
           title={t("account.leaving.signingOut")}

@@ -14,7 +14,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { erasePhone } from "./erase-phone"
 import { leaveData, mustEraseAtStart, removeData } from "./leaving"
-import { endPhoneSession } from "./phone-session"
+import { endPhoneSession, isOtherSignIn } from "./phone-session"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -32,6 +32,8 @@ jest.mock("./erase-phone", () => ({
 }))
 jest.mock("./phone-session", () => ({
   endPhoneSession: jest.fn(() => Promise.resolve()),
+  getSignIn: jest.fn(() => "léa"),
+  isOtherSignIn: jest.fn(() => false),
 }))
 
 const journal = () => getString(STORAGE_KEYS.accountLeaving)
@@ -145,6 +147,14 @@ describe("keeping the data", () => {
     expect(endPhoneSession).toHaveBeenCalledTimes(1)
     expect(erasePhone).not.toHaveBeenCalled()
     expect(getDataRemoval()).toBe("none")
+    expect(journal()).toBeUndefined()
+  })
+
+  it("leaves the session of somebody who signed in meanwhile", async () => {
+    jest.mocked(isOtherSignIn).mockReturnValueOnce(true)
+    await leaveData(engineThatWrites())
+    expect(isOtherSignIn).toHaveBeenCalledWith("léa")
+    expect(endPhoneSession).not.toHaveBeenCalled()
     expect(journal()).toBeUndefined()
   })
 

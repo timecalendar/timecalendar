@@ -34,7 +34,7 @@ export function DeleteSteps({
         testID="delete-asking-apple"
       />
     )
-  if (state.step === "deleting")
+  if (state.step === "deleting" || state.step === "over")
     return (
       <LeavingWait
         title={t("account.leaving.delete.progress")}

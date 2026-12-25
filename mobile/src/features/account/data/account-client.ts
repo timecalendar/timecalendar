@@ -6,6 +6,7 @@ import {
   type SignInIdentity,
   type SyncClient,
   type SyncNetwork,
+  type SyncOperation,
   type SyncState,
   type SyncStatus,
   type SyncStorage,
@@ -56,6 +57,13 @@ const NEEDS_SESSION: readonly SyncStatus[] = [
   "notStarted",
 ]
 
+/** What only a student who leaves writes: [Keep], [Remove] or the copy set aside. */
+function isLeaving(operation: SyncOperation): boolean {
+  if (operation.do === "remember") return operation.memory.status === "kept"
+  if (operation.do === "erase") return operation.parts.includes("memory")
+  return operation.do === "putBack"
+}
+
 /**
  * The first start of this version gives positions to the tasks, and a full phone can
  * refuse it. No data of an account comes here before: the positions saved later would
@@ -94,6 +102,9 @@ export function createAccountClient(session: PhoneSession): AccountClient {
   /** The end of the work of the joining and of the student before. */
   let before: Promise<unknown> = Promise.resolve()
 
+  /** For whom the engine writes the choice to leave. */
+  let leaving: { readonly signIn: string | null } | null = null
+
   const isUnjoined = (state = session.getState()) =>
     state.status === "signedIn" && !hasJoined(state.identity)
 
@@ -129,6 +140,13 @@ export function createAccountClient(session: PhoneSession): AccountClient {
     ...syncStorage,
     apply: async (...asked) => {
       if (!session.isSaving()) {
+        // The engine decides again after a sign-in. This was not asked by that student.
+        if (
+          leaving &&
+          leaving.signIn !== session.getSignIn() &&
+          asked[0].some(isLeaving)
+        )
+          throw new Error("Somebody else has signed in")
         const result = await syncStorage.apply(...asked)
         const [operations] = asked
         // The copy can be older than the positions. Checked before any screen reads it.
@@ -214,6 +232,16 @@ export function createAccountClient(session: PhoneSession): AccountClient {
     return joined
   }
 
+  async function leave<T>(ask: () => Promise<T>): Promise<T> {
+    const own = { signIn: session.getSignIn() }
+    leaving = own
+    try {
+      return await ask()
+    } finally {
+      if (leaving === own) leaving = null
+    }
+  }
+
   const beginJoin = (identity: SignInIdentity): Promise<JoinStep> =>
     join(async (own) => {
       if (!hasJoined(identity)) return engine.beginJoin(identity)
@@ -243,6 +271,8 @@ export function createAccountClient(session: PhoneSession): AccountClient {
         isUnjoined()
           ? Promise.resolve({ state: JOINING, retryAfterMs: null })
           : engine.syncNow(),
+      signOut: (...choice) => leave(() => engine.signOut(...choice)),
+      putBack: (revision) => leave(() => engine.putBack(revision)),
       beginJoin,
       answerJoin: (choice) => join(() => engine.answerJoin(choice)),
       cancelJoin: () => {

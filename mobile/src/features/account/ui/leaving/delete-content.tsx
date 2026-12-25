@@ -1,6 +1,6 @@
 import type { SignInIdentity, SyncClient } from "@timecalendar/client-core/sync"
 import { Stack } from "expo-router"
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
 
 import { SheetHeader } from "@/components/chrome"
@@ -11,7 +11,7 @@ import {
 } from "@/features/account/data/leaving"
 
 import { DeleteSteps } from "./delete-steps"
-import { useCloseSheet } from "./use-close-sheet"
+import { useCloseSheet, useCloseWhenOver } from "./use-close-sheet"
 import { useConfirmRemoval } from "./use-confirm-removal"
 import { useSheetExits } from "./use-sheet-exits"
 
@@ -38,10 +38,9 @@ export function DeleteContent({
 
   // Opened by a link, with nobody signed in.
   const [hasNobody] = useState(identity === null)
-  const leave = useEffectEvent(close)
-  useEffect(() => {
-    if (hasNobody) leave()
-  }, [hasNobody])
+  const isOver =
+    useSyncExternalStore(client.subscribe, deletion.isOver) || hasNobody
+  useCloseWhenOver(isOver, close)
   if (hasNobody) return null
 
   const isDone = state.step === "done"

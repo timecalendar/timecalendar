@@ -10,6 +10,7 @@ import {
 import { Alert } from "react-native"
 
 import { eraseEverything } from "@/features/account/data/leaving/leaving"
+import { setSignInHere } from "@/test-support/sign-in-here"
 
 import { AccountDeletedNotice, OtherDevicesRow } from "./rows"
 
@@ -29,6 +30,7 @@ const confirm = async () => {
 }
 
 beforeEach(() => {
+  setSignInHere(null)
   jest.mocked(eraseEverything).mockClear()
   alert.mockClear()
 })
@@ -63,6 +65,17 @@ describe("signing out the other devices", () => {
     expect(
       screen.getByText("Your other devices are signed out."),
     ).toBeOnTheScreen()
+  })
+
+  it("asks nothing once somebody else has signed in", async () => {
+    const signOutOthers = await show({
+      status: "ok",
+      answer: { currentSessionKept: true },
+    })
+    setSignInHere("tom")
+    await confirm()
+    expect(signOutOthers).not.toHaveBeenCalled()
+    expect(screen.queryByText(/signed out/)).toBeNull()
   })
 
   it.each([
