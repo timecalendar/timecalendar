@@ -159,8 +159,8 @@ describe("univmontpellier3Reader", () => {
   })
 
   it("cancels the class that is lost, not the new one", () => {
-    const moved = (remark: string) =>
-      read("Marketing-CM", [remark, "TV39AI-CM"]).canceled
+    const moved = (...remarks: string[]) =>
+      read("Marketing-CM", [...remarks, "TV39AI-CM"]).canceled
     expect(moved("COURS REPORTE AU 24/11/2030")).toBe(true)
     expect(moved("RATTRAPAGE le 20/10/2030")).toBe(true)
     expect(moved("Séance du 13/10 annulée")).toBe(true)
@@ -169,11 +169,25 @@ describe("univmontpellier3Reader", () => {
     expect(moved("Séance du 13/10 de 10h00-12h00 annulée")).toBe(true)
     expect(moved("Cours du 13/10 est annulé")).toBe(true)
     expect(moved("Cours du mardi 13 octobre 2030 annulé")).toBe(true)
+    expect(moved("Cours du 13 oct. annulé")).toBe(true)
+    expect(moved("Cours du 13/10 est annulé, celui du 20/10 maintenu")).toBe(
+      true,
+    )
     // Another class, at another hour or on another day.
     expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(false)
     expect(
       moved("Séance du 13/10 de 8h à 10h annulée, celle de 10h maintenue"),
     ).toBe(false)
+    expect(
+      moved(
+        "Séance du 13/10 de 8h à 10h annulée",
+        "Séance du 20/10 de 10h à 12h annulée",
+      ),
+    ).toBe(false)
+    expect(moved("Cours du 06/10 est annulé, celui du 13/10 maintenu")).toBe(
+      false,
+    )
+    expect(moved("Cours du 13 octobre 2026 annulé")).toBe(false)
     expect(moved("Cours du 1er octobre annulé")).toBe(false)
     expect(moved("Séance du 13/10 n'est pas annulée")).toBe(false)
     expect(moved("Cours du 13/10 maintenu et TD annulé")).toBe(false)

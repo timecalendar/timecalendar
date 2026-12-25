@@ -377,31 +377,32 @@ const MONTHS =
   "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(
     " ",
   )
-const DAY_AND_MONTH = new RegExp(
-  `\\b(\\d{1,2})(?:er)? (${MONTHS.join("|")})\\b`,
-  "g",
-)
-/** "1er octobre" becomes "1/10". */
+/** "1er octobre" and "1 oct." become "1/10". */
 const withMonthsInDigits = (line: string) =>
   line.replace(
-    DAY_AND_MONTH,
-    (_, day: string, month: string) => `${day}/${MONTHS.indexOf(month) + 1}`,
+    /\b(\d{1,2})(?:er)? ([a-z]{3,9})\b\.?/g,
+    (written, day: string, word: string) => {
+      const month = MONTHS.findIndex((name) => name.startsWith(word)) + 1
+      return month > 0 ? `${day}/${month}` : written
+    },
   )
 
 const HOUR = "\\d{1,2}h\\d{0,2}"
-const DATE_AND_HOURS = `(?:[a-z]+\\.? )?\\d{1,2}[/.]\\d{1,2}(?:[/. ]\\d{2,4})?(?: (?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?)?`
+const DATE = "(?<day>\\d{1,2})[/.](?<month>\\d{1,2})(?:[/. ](?<year>\\d{2,4}))?"
+const HOURS = `(?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?`
 // "Séance du lundi 05/10 de 8h à 10h annulée", not "Séance du 05/10 n'est pas annulée".
 const MOVED = new RegExp(
-  `^(?:(?:cours|examen|seance|td|cm|tp) (?:du ${DATE_AND_HOURS} (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
+  `^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\\.? )?${DATE}(?: ${HOURS})? (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
 )
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/
 
-const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", {
+/** "2030-10-13 10:00" */
+const PARIS_TIME = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Paris",
-  hour: "2-digit",
-  minute: "2-digit",
+  dateStyle: "short",
+  timeStyle: "short",
 })
 const minutesOf = (time: string) => {
   const [hours, minutes] = time.split(/[h:]/)
@@ -410,28 +411,35 @@ const minutesOf = (time: string) => {
 
 type Times = Pick<FetcherCalendarEvent, "start" | "end">
 
-/** The same day can hold two classes: "de 8h à 10h" is not about the one at 10h. */
-const isAtTheseHours = (
-  { from, to }: { from?: string; to?: string },
+/** The class of "Séance du 13/10 de 8h à 10h", and not the one at 10h. */
+const isClassOf = (
+  { day, month, year, from, to }: Record<string, string | undefined>,
   { start, end }: Times,
 ) => {
+  const [date, time] = PARIS_TIME.format(start).split(" ")
+  const [startYear, startMonth, startDay] = date.split("-")
+  if (Number(day) !== Number(startDay)) return false
+  if (Number(month) !== Number(startMonth)) return false
+  if (year && year.slice(-2) !== startYear.slice(-2)) return false
   if (!from) return true
-  const startsAt = minutesOf(PARIS_TIME.format(start))
-  return to
-    ? startsAt >= minutesOf(from) &&
-        minutesOf(PARIS_TIME.format(end)) <= minutesOf(to)
-    : startsAt === minutesOf(from)
+  if (!to) return minutesOf(time) === minutesOf(from)
+  const [, endTime] = PARIS_TIME.format(end).split(" ")
+  return (
+    minutesOf(time) >= minutesOf(from) && minutesOf(endTime) <= minutesOf(to)
+  )
 }
 
 const readMove = (remarks: string[], times: Times) => {
   const lines = remarks.map((remark) => withMonthsInDigits(fold(remark)))
-  const isMoved = lines.some((line) => {
-    const moved = MOVED.exec(line)
-    return moved
-      ? isAtTheseHours(moved.groups ?? {}, times)
-      : CAUGHT_UP_LATER.test(line)
+  const canceled = lines.some((line) => {
+    const named = MOVED.exec(line)?.groups
+    if (named?.day) return isClassOf(named, times)
+    return (
+      (named !== undefined || CAUGHT_UP_LATER.test(line)) &&
+      isDayCalledOff(lines, times.start)
+    )
   })
-  return { canceled: isMoved && isDayCalledOff(lines, times.start) }
+  return { canceled }
 }
 
 const OFFICE_NOTE =
