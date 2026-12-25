@@ -165,15 +165,31 @@ type Asked = { readonly session: number; readonly account: string }
 /** The storage refused a write, for lack of room as a rule. */
 class WriteFailure extends Error {}
 
+/**
+ * Whose data the storage holds, and whether the account is in use. After a
+ * deletion it is nobody's, also once the message about it is closed.
+ */
+const getOwner = (memory: SyncMemory | null): string => {
+  if (!memory || memory.status === "deleted") return ""
+  const { account, person, status, stopped } = memory
+  const isEnded = stopped?.reason === "sessionEnded"
+  return JSON.stringify([account, person, status, isEnded])
+}
+
 /** The account being joined, from the sign-in to the answer of the student. */
 type Joining = {
   /** Who the student saw on the sheet. An answer about another one stops it. */
   readonly person: string
+  /** Whose data was here when the joining began, undefined until it is read. */
+  readonly owner: string | undefined
   /** The sheet on the screen, as text, null while the account is read. */
   readonly shown: string | null
   /** The copy that this sheet said [Do not add] would replace. */
   readonly replaces: SetAside | null
 }
+
+/** The account whose pages a joining downloads: another object each time. */
+type JoiningPages = { readonly account: string }
 
 /** Two sheets that ask the same question. An account just started is empty. */
 const toText = (sheet: JoiningSheet) =>
@@ -214,6 +230,8 @@ class Engine {
   /** Another number once the account or the person changed: work begun before stops. */
   #session = 0
   #joining: Joining | null = null
+  /** Kept when the joining is given up, until they are erased. */
+  #joiningPages: JoiningPages | null = null
   /** The account that is not the one of the person signed in. */
   #otherAccount: string | null = null
   #network: Session["network"] = "works"
@@ -343,14 +361,15 @@ class Engine {
   start = async (): Promise<void> => {
     this.#isCountDue = true
     const now = this.#options.platform.now()
-    await this.#write(({ offers, setAside }) => [
-      ...offers
+    await this.#write((snapshot) => [
+      ...this.#leaveForgotten(snapshot),
+      ...snapshot.offers
         .filter(({ offeredAt }) => isExpired(offeredAt, now))
         .map(
           ({ kind, record }) =>
             ({ do: "dropOffer", offer: { kind, record } }) as const,
         ),
-      ...(setAside && isExpired(setAside.savedAt, now)
+      ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
         ? [{ do: "erase", parts: ["setAside"] } as const]
         : []),
     ])
@@ -419,7 +438,11 @@ class Engine {
         continue
       }
       if (held) {
-        const failure = await this.#downloadPage(account, held)
+        const failure = await this.#downloadPage(
+          account,
+          held,
+          (now) => this.#getSyncing(now)?.account === account,
+        )
         if (failure) return this.#fail({ session, account }, failure)
         continue
       }
@@ -637,18 +660,39 @@ class Engine {
       : [{ do: "erase", parts: ["download"] }]
   }
 
-  #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
-    return this.#write(({ memory, download }) =>
-      memory?.account === account && download?.account !== account
-        ? this.#getEmptyDownload(account, { epoch, restores: memory.restores })
-        : null,
-    )
+  /**
+   * The pages of a joining that nobody ended, as when the phone stopped the app.
+   * A tab that joins now downloads them again, which it does after its question
+   * in any case.
+   */
+  #leaveForgotten(snapshot: Snapshot): readonly SyncOperation[] {
+    const { memory, download } = snapshot
+    const isInUse =
+      memory?.status === "on" && memory.account === download?.account
+    if (!download || isInUse || this.#joiningPages) return []
+    return this.#leaveDownload(snapshot)
   }
 
-  /** `held` is null for the first page of an account never met. */
+  #beginDownload({ account, epoch }: SyncMemory): Promise<boolean> {
+    const session = this.#session
+    return this.#write((snapshot) => {
+      const memory = this.#getSyncing(snapshot)
+      return session === this.#session &&
+        memory?.account === account &&
+        snapshot.download?.account !== account
+        ? this.#getEmptyDownload(account, { epoch, restores: memory.restores })
+        : null
+    })
+  }
+
+  /**
+   * `held` is null for the first page of an account never met. `isStillOurs` is
+   * asked in each try: another tab may have signed out or joined meanwhile.
+   */
   async #downloadPage(
     account: string,
     held: Download | null,
+    isStillOurs: (snapshot: Snapshot) => boolean,
   ): Promise<Failure | null> {
     const session = this.#session
     const { epoch = null, position = 0 } = held ?? {}
@@ -660,9 +704,11 @@ class Engine {
     this.#works()
     if (!page.restart && page.more && page.position <= position)
       return { status: "none", isOffline: false }
-    await this.#write(({ download }) => {
+    await this.#write((snapshot) => {
+      const { download } = snapshot
       if (session !== this.#session || !isSameDownload(download, held))
         return null
+      if (!isStillOurs(snapshot)) return null
       // Another restart of the server erases what was downloaded.
       if (page.restart) return this.#getEmptyDownload(account, page)
       return [
@@ -692,7 +738,8 @@ class Engine {
       const memory = this.#getSyncing(device)
       if (
         session !== this.#session ||
-        !memory ||
+        // Another tab joined for somebody else: these are not its pages.
+        memory?.account !== held.account ||
         !isSameDownload(device.download, held)
       )
         return
@@ -777,6 +824,28 @@ class Engine {
 
   // --- Joining an account ----------------------------------------------------
 
+  /**
+   * Leaves a joining, whichever way it was given up: what it downloaded goes
+   * too. The pages of another account, which another tab joins, stay.
+   */
+  async #writeLeaving(
+    decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
+    getRefs?: ReadRefs,
+  ): Promise<void> {
+    const pages = this.#joiningPages
+    // A page that is being written now would come after the erasing.
+    if (pages) await this.#written.catch(this.#ignoreWriteFailure)
+    await this.#write((snapshot) => {
+      const isOurs =
+        pages !== null &&
+        pages === this.#joiningPages &&
+        pages.account === snapshot.download?.account
+      const left = isOurs ? this.#leaveDownload(snapshot) : []
+      return [...left, ...(decide(snapshot) ?? [])]
+    }, getRefs)
+    if (pages === this.#joiningPages) this.#joiningPages = null
+  }
+
   #changeSession(joining: Joining | null = null): number {
     this.#session += 1
     this.#joining = joining
@@ -807,7 +876,12 @@ class Engine {
   }
 
   beginJoin = ({ person }: SignInIdentity): Promise<JoinStep> => {
-    const joining = { person, shown: null, replaces: null }
+    const joining: Joining = {
+      person,
+      owner: undefined,
+      shown: null,
+      replaces: null,
+    }
     return this.#tryJoin(this.#changeSession(joining), joining)
   }
 
@@ -831,11 +905,29 @@ class Engine {
 
   cancelJoin = async (): Promise<void> => {
     this.#changeSession()
-    // A page that is being written now would come after the erasing.
-    await this.#written.catch(this.#ignoreWriteFailure)
-    await this.#write((snapshot) =>
-      snapshot.download ? this.#leaveDownload(snapshot) : null,
-    )
+    await this.#writeLeaving(() => null)
+  }
+
+  /** Nobody else joined or left in another tab since this joining began. */
+  #isStillOurs = ({ memory }: Snapshot): boolean =>
+    this.#joining?.owner === getOwner(memory)
+
+  /**
+   * Null when the storage is still ours. When another tab joined for the same
+   * person, this joining begins again with what is here now, and has no question
+   * if the account is the same. Else it stops, and writes nothing.
+   */
+  #followOwner(
+    session: number,
+    snapshot: Snapshot,
+    choice: "add" | "doNotAdd" | null,
+  ): Promise<JoinStep> | null {
+    const { memory } = snapshot
+    if (!this.#joining || this.#isStillOurs(snapshot)) return null
+    if (memory?.status !== "on" || memory.person !== this.#joining.person)
+      return this.#failJoining(session, "otherAccount")
+    this.#joining = { ...this.#joining, owner: getOwner(memory) }
+    return this.#join(session, this.#joining, choice)
   }
 
   /** The sheet to show, null when the student already answered this one. */
@@ -856,6 +948,14 @@ class Engine {
     choice: "add" | "doNotAdd" | null = null,
   ): Promise<JoinStep> {
     const { compare, network, platform, storage } = this.#options
+    if (this.#joining?.owner === undefined) {
+      // Those of a joining that this one takes the place of.
+      if (this.#joiningPages) await this.#writeLeaving(() => null)
+      const { memory } = await storage.read([])
+      if (session !== this.#session || !this.#joining)
+        return { step: "failed", reason: "unavailable" }
+      this.#joining = { ...this.#joining, owner: getOwner(memory) }
+    }
     let answer = await network.readAccount()
     if (session !== this.#session)
       return { step: "failed", reason: "unavailable" }
@@ -865,8 +965,13 @@ class Engine {
       return this.#failJoining(session, "otherAccount")
 
     if (answer.answer.status !== "open") {
+      const device = await storage.read("all")
+      if (session !== this.#session)
+        return { step: "failed", reason: "unavailable" }
+      const next = this.#followOwner(session, device, choice)
+      if (next) return next
       const { sheet } = compare({
-        device: await storage.read("all"),
+        device,
         download: null,
         downloaded: [],
         account: answer.answer.status,
@@ -898,8 +1003,10 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
+    this.#joiningPages = { account }
     await this.#write((snapshot) => {
       const { download } = snapshot
+      if (session !== this.#session || !this.#isStillOurs(snapshot)) return null
       if (!download) return null
       return download.account === account
         ? this.#leaveDownload(snapshot)
@@ -908,11 +1015,20 @@ class Engine {
     for (;;) {
       const device = await storage.read("all")
       const downloaded = await storage.readDownload()
-      const held = device.download?.account === account ? device.download : null
-      if (session !== this.#session)
+      const held = device.download
+      if (session !== this.#session || !this.#joining)
         return { step: "failed", reason: "unavailable" }
+      const next = this.#followOwner(session, device, choice)
+      if (next) return next
+      // Pages of another account now are those of a tab that began to join later.
+      if (held && held.account !== account)
+        return this.#failJoining(session, "otherAccount")
       if (held?.count == null) {
-        const failure = await this.#downloadPage(account, held)
+        const failure = await this.#downloadPage(
+          account,
+          held,
+          this.#isStillOurs,
+        )
         if (failure) return this.#failJoining(session, this.#toReason(failure))
         continue
       }
@@ -921,6 +1037,10 @@ class Engine {
         return { step: "failed", reason: "unavailable" }
       if ("status" in calendarMatches)
         return this.#failJoining(session, this.#toReason(calendarMatches))
+      // Looked at once more before the question: the calendars took a request,
+      // and the device and its pages were two reads.
+      const { revision } = await storage.read([])
+      if (session !== this.#session || revision !== device.revision) continue
       const { comparison, operations } = meetAccount(compare, {
         device,
         download: held,
@@ -950,16 +1070,22 @@ class Engine {
       return {
         step: "done",
         result: await this.#finishJoining(
+          session,
           isRefused && isCopySaid ? [] : differences,
         ),
       }
     }
   }
 
+  /** It is written. Another joining of this client may have begun since. */
   async #finishJoining(
+    session: number,
     differences: JoinResult["differences"],
   ): Promise<JoinResult> {
-    this.#joining = null
+    if (session === this.#session) {
+      this.#joining = null
+      this.#joiningPages = null
+    }
     this.#isCountDue = true
     const snapshot = await this.#options.storage.read("all")
     this.#show(snapshot)
@@ -995,14 +1121,15 @@ class Engine {
     decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
   ): Promise<SignOutStep> {
     this.#changeSession()
-    let list: SignOutList | null = null
-    await this.#write((snapshot) => {
-      const left = getLeft(snapshot)
-      const isAsShown = snapshot.revision === revision || left.count === 0
-      list = isAsShown ? null : left
+    let isAsShown = true
+    await this.#writeLeaving((snapshot) => {
+      isAsShown =
+        snapshot.revision === revision || getLeft(snapshot).count === 0
       return isAsShown ? decide(snapshot) : null
     }, "all")
-    return list ? { step: "ask", list } : { step: "done" }
+    if (isAsShown) return { step: "done" }
+    // Read again: the pages of a joining may have gone since.
+    return { step: "ask", list: getLeft(await this.#read("all")) }
   }
 
   signOut = async (
@@ -1013,7 +1140,7 @@ class Engine {
         { do: "erase", parts: ALL_PARTS },
       ])
     this.#changeSession()
-    await this.#write((snapshot) => {
+    await this.#writeLeaving((snapshot) => {
       const { memory } = snapshot
       if (!memory) return null
       const lastError = keepErased(memory, null)
@@ -1049,7 +1176,7 @@ class Engine {
     const isAbout = this.#isAboutShown()
     this.#changeSession()
     const since = this.#now()
-    await this.#write(({ memory }) =>
+    await this.#writeLeaving(({ memory }) =>
       memory?.status === "on" &&
       memory.stopped?.reason !== "sessionEnded" &&
       isAbout(memory)
@@ -1076,7 +1203,7 @@ class Engine {
   /** `isAbout` is asked in each try: another tab may have joined meanwhile. */
   async #endAccount(isAbout: (memory: SyncMemory) => boolean): Promise<void> {
     const isDataKept = this.#options.whenDeleted === "keepData"
-    await this.#write(({ memory }) =>
+    await this.#writeLeaving(({ memory }) =>
       memory && isAbout(memory)
         ? [
             {

@@ -5,6 +5,7 @@ import type {
   LocalRecord,
   QueueRow,
 } from "../contract"
+import { isWaiting } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import {
   getEventOf,
@@ -33,8 +34,27 @@ type LiveItem = AnyRecord & { readonly fields: Fields }
 
 const isDeletion = ({ action }: QueueRow) => action === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
-const isLinkWaiting = (row: QueueRow) =>
-  isCreation(row) && row.accepted === null && row.refused.length === 0
+/** It waits, or was accepted above the end of this download. */
+const isOwnLink = (row: QueueRow) => isCreation(row) && row.refused.length === 0
+/** Each value it had was typed again since: the server takes no empty change. */
+const isLinkOnly = (row: QueueRow) =>
+  isCreation(row) && isWaiting(row) && row.fields.length === 0
+
+/**
+ * A restore may leave the creation of an earlier link beside the last one. Only
+ * the last one leaves: each value of the others is an edit of its own.
+ */
+function keepLastCreation(plan: Plan, key: string): readonly QueueRow[] {
+  const rows = plan.rowsOf(key)
+  const creations = rows.filter((row) => isCreation(row) && isWaiting(row))
+  const last = creations.pop()
+  if (!last || creations.length === 0) return rows
+  const left = creations.reduce(
+    (edits, creation) => plan.splitCreation(edits, creation),
+    rows,
+  )
+  return [last, ...left.filter((row) => row !== last)]
+}
 
 /** The fields left to a row that waits or was refused. */
 const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
@@ -52,11 +72,16 @@ function mergeItem(
   rule: Rule,
 ): boolean {
   const { kind } = here
-  plan.sendRefused(keyOf(here))
-  const rows = plan.rowsOf(keyOf(here))
+  const key = keyOf(here)
+  plan.sendRefused(key)
+  const waiting = keepLastCreation(plan, key)
+  const rows = waiting.filter((row) => !isLinkOnly(row))
+  if (waiting.length > 0) plan.rows.set(key, rows)
   const held = getHeldFields(rows)
-  // Added again here with a link that waits: the server may still take it.
-  const taking = rows.some(isLinkWaiting) ? undefined : calendar
+  // The account has a calendar already: a link that waited alone is over.
+  const isLinkAlone = rows.length < waiting.length && !calendar && here.calendar
+  // Added again here with a link: the server may still take it, or took it later.
+  const taking = isLinkAlone || rows.some(isOwnLink) ? undefined : calendar
   const known = knownFieldsOf(kind)
   const taken: Record<string, Json> = {}
   let isSomethingAdded = false
@@ -82,6 +107,9 @@ function mergeItem(
     plan.addRow(plan.makeRepair(here, "set", [name]))
     isSomethingAdded ||= isTyped(name, here.fields[name])
   }
+  // It leaves with a value that only fills, so it replaces nothing.
+  const carrier = isLinkAlone && known.find((name) => has(here.fields, name))
+  if (carrier) plan.addRow(plan.makeRepair(here, "create", [carrier]))
   // Most items are the same on both sides: nothing is copied for them.
   if (Object.keys(taken).length > 0 || taking !== undefined)
     plan.put({
@@ -140,37 +168,42 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
     if (known.length === 0) continue
     const isCalendarGone = item.calendar === null
     missing.push({ item, isSent: !isCalendarGone })
-    const rows = plan.rowsOf(key)
+    const rows = keepLastCreation(plan, key)
     // Accepted above the end of this download, which cannot hold it yet.
     if (rows.some(({ accepted }) => accepted !== null)) continue
 
     const own = known.filter((name) => has(item.fields, name))
+    // Only a newer version could say what this is.
+    if (own.length === 0) continue
     const required = requiredFieldsOf(item.kind)
     const creation = rows.find(isCreation)
     // A creation that was refused waits for the student.
     if (creation && creation.refused.length > 0) continue
     // Added again, or accepted before a restore, it names only what it wrote. The
     // rest was not typed then, so it goes without that time.
-    const isPart = required.some(
-      (name) => own.includes(name) && !creation?.fields.includes(name),
-    )
+    const isPart =
+      creation?.fields.length === 0 ||
+      required.some(
+        (name) => own.includes(name) && !creation?.fields.includes(name),
+      )
     if (!creation || isPart) {
       const held = getHeldFields(rows)
-      const names = own.filter(
+      const free = own.filter(
         (name) => !held.has(name) || required.includes(name),
       )
+      // A mark may have one value, which waits: the server takes no empty change.
+      const names = free.length > 0 ? free : own.slice(0, 1)
       const refused = isCalendarGone
         ? [{ field: null, reason: "calendar_not_found" as const }]
         : []
       // Before the edits that wait: alone, they would be `incomplete`.
       const repair = plan.makeRepair(item, "create", names, refused)
-      const edits = rows.map((row) =>
-        row === creation ? { ...row, action: "set" as const } : row,
-      )
+      const edits = creation ? plan.splitCreation(rows, creation) : rows
       plan.rows.set(key, [repair, ...edits])
       continue
     }
-    const held = getHeldFields(plan.rowsOf(key))
+    plan.rows.set(key, rows)
+    const held = getHeldFields(rows)
     for (const name of own)
       if (!held.has(name)) plan.addRow(plan.makeRepair(item, "set", [name]))
   }
