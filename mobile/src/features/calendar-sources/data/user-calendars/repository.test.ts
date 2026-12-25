@@ -1,16 +1,20 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { calendarEvents, db, userCalendars } from "@/db"
+import type { Fields } from "@timecalendar/client-core/sync"
+
+import { calendarEvents, type CalendarOnServer, db, userCalendars } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { applyToPhone, signIn } from "@/test-support/sync-memory"
 
 import {
   findAll,
   getById,
   getByToken,
+  nameToShare,
   remove,
   saveSubscriptionsAtStart,
   setOwnName,
@@ -302,5 +306,84 @@ describe("user-calendars repository", () => {
     await updateNames([{ id: "cal-1", name: "Theirs" }])
     await upsert({ ...calendar, name: "Added again" })
     expect(subscriptions()).toEqual([given])
+  })
+})
+
+describe("a calendar of an older version, which has the shared name alone", () => {
+  const receive = async (fields: Fields, server?: CalendarOnServer) => {
+    const [record] = subscriptions()
+    await applyToPhone({
+      do: "put",
+      kind: "calendar",
+      record: record!,
+      fields,
+      ...(server && { calendar: server }),
+    })
+  }
+  const share = () => nameToShare(subscriptions()[0]!)
+  beforeEach(async () => {
+    seed()
+    saveSubscriptionsAtStart()
+    await signIn()
+  })
+
+  describe.each<[string, () => Promise<void>]>([
+    ["signed in", async () => undefined],
+    ["after keeping the data", () => signIn({ status: "kept" })],
+    [
+      "when the phone forgot the account",
+      () => applyToPhone({ do: "erase", parts: ["memory"] }),
+    ],
+  ])("when the account brings the student's name, %s", (_, arrive) => {
+    beforeEach(async () => {
+      await receive({ name: "Private" })
+      await arrive()
+    })
+
+    it("shares the name that it had", async () => {
+      expect(rows()[0]).toMatchObject({ name: "Private" })
+      expect(await share()).toBe("ENSEEIHT")
+    })
+
+    it("shares it after a second rename too", async () => {
+      await setOwnName("cal-1", "Private again")
+      expect(rows()[0]).toMatchObject({ name: "Private again" })
+      expect(await share()).toBe("ENSEEIHT")
+    })
+
+    it.each<[string, () => Promise<void>]>([
+      ["a refresh", () => updateNames([{ id: "cal-1", name: "Refreshed" }])],
+      ["an import", () => upsert({ ...calendar, name: "Refreshed" })],
+    ])("keeps both names apart in %s", async (_, write) => {
+      await write()
+      expect(rows()[0]).toMatchObject({
+        name: "Private",
+        serverName: "Refreshed",
+      })
+    })
+  })
+
+  it("keeps it when the student gives a name of their own", async () => {
+    await setOwnName("cal-1", "Mine")
+    expect(rows()[0]).toMatchObject({ name: "Mine", serverName: "ENSEEIHT" })
+  })
+
+  it("takes the one of the server when it comes with the student's name", async () => {
+    const server = calendarOnServer({ ...calendar, name: "Refreshed" })
+    await receive({ name: "Private" }, server)
+    expect(rows()[0]).toMatchObject({
+      name: "Private",
+      serverName: "Refreshed",
+    })
+  })
+
+  it.each([
+    ["without a token", { token: "", serverName: null }],
+    ["with a shared name", { serverName: "Shared" }],
+  ])("leaves the shared name of one %s", async (_, facts) => {
+    db.update(userCalendars).set(facts).run()
+    await receive({ name: "Private" })
+    await setOwnName("cal-1", "Private again")
+    expect(rows()[0]).toMatchObject({ name: "Private again", ...facts })
   })
 })

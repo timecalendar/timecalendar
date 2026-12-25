@@ -93,7 +93,7 @@ type CalendarRow = typeof userCalendars.$inferSelect
 function edit(
   id: string,
   toEdit: (subscription: string) => StudentEdit,
-  toFacts?: (row: CalendarRow) => Partial<CalendarOnServer> | undefined,
+  facts?: Partial<CalendarOnServer>,
 ): void {
   db.transaction((tx) => {
     const row = tx
@@ -102,7 +102,6 @@ function edit(
       .where(eq(userCalendars.id, id))
       .get()
     if (!row) return
-    const facts = toFacts?.(row)
     const subscriptionId = row.subscriptionId ?? newId()
     if (row.subscriptionId === null || facts)
       writeDeviceData(
@@ -272,15 +271,12 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
 
 /** The student's own name. The one everybody reads on the server stays. */
 export async function setOwnName(id: string, name: string): Promise<void> {
-  edit(
-    id,
-    (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    // The shared name of an older version, kept before the own one takes its place.
-    (row) =>
-      row.serverName === null && row.token !== ""
-        ? { name: row.name }
-        : undefined,
-  )
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { name },
+  }))
 }
 
 /** The name the student gave, as the server answered it. */
@@ -288,7 +284,7 @@ export async function updateName(id: string, name: string): Promise<void> {
   edit(
     id,
     (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    () => ({ name }),
+    { name },
   )
 }
 
