@@ -155,7 +155,8 @@ export function getOutgoing(
     const values = record ? getValues(row, record) : {}
     if (row.action !== "delete" && Object.keys(values).length === 0) {
       // A class mark known by its id only has no field to begin with.
-      if (!record || row.fields.length > 0) {
+      // An edit without a value is no change, and the server refuses it.
+      if (!record || row.action === "set" || row.fields.length > 0) {
         outgoing.emptied.push(row)
         continue
       }
