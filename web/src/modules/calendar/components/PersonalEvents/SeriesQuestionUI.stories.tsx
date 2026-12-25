@@ -49,9 +49,11 @@ export const Delete: Story = {
     await expect(screen.getByRole("status")).toHaveTextContent(
       "2 tâches seront aussi supprimées.",
     )
-    await expect(
-      screen.getByRole("button", { name: "Supprimer 9 événements" }),
-    ).toBeVisible()
+    const confirm = screen.getByRole("button", {
+      name: "Supprimer 9 événements",
+    })
+    // The sheet can still be on its way in.
+    await waitFor(() => expect(confirm).toBeVisible())
     await userEvent.keyboard("{Enter}")
     await expect(args.onConfirm).toHaveBeenCalledWith("all")
   },
