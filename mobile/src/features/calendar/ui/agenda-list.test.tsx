@@ -23,7 +23,7 @@ import type {
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
-import { Spacing, StateOpacity, TypeRamp } from "@/theme"
+import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import {
   agendaKeyExtractor,
@@ -144,7 +144,9 @@ describe("AgendaList", () => {
     expect(StyleSheet.flatten(screen.getByText("Algebra").props.style)).toEqual(
       expect.objectContaining({ textDecorationLine: "line-through" }),
     )
-    expect(flatStyle("agenda-event-off").opacity).toBe(StateOpacity.muted)
+    expect(flatStyle("agenda-event-off").backgroundColor).toBe(
+      Colors.light.background,
+    )
     expect(screen.getByText(/^Cancelled, /)).toBeOnTheScreen()
     expect(
       screen.getByTestId("agenda-event-off").props.accessibilityLabel,

@@ -77,8 +77,10 @@ export type EventSurfaceProps = {
   align?: "center" | "top"
   /** Draw the leading accent stripe. Defaults to true; pass false for calm stripeless tiles. */
   stripe?: boolean
-  /** Soften finished, past and cancelled events while preserving contrast. */
+  /** Soften finished/past events while preserving contrast. */
   dimmed?: boolean
+  /** Leave the tile empty behind its text: the event does not take place. */
+  hollow?: boolean
   testID?: string | undefined
   style?: StyleProp<EventSurfaceLayoutStyle>
   children: ReactNode
@@ -109,6 +111,7 @@ export function EventSurface({
   align = "center",
   stripe = true,
   dimmed = false,
+  hollow = false,
   testID,
   style,
   children,
@@ -147,7 +150,7 @@ export function EventSurface({
               : styles.flow
             : styles.absolute,
           {
-            backgroundColor: appearance.surface,
+            backgroundColor: hollow ? theme.background : appearance.surface,
             paddingVertical: padding.vertical,
             paddingHorizontal: padding.horizontal,
             paddingStart:
@@ -219,7 +222,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     overflow: "hidden",
   },
-  dimmed: { opacity: StateOpacity.muted },
+  dimmed: { opacity: 0.72 },
   flow: {
     minHeight: MinTouchTarget,
     justifyContent: "center",

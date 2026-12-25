@@ -609,6 +609,7 @@ function CalendarTileVisual({
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
 }) {
+  const theme = useTheme()
   // Destructure scalars before the worklet so Reanimated never tries to copy
   // the full PageTileV1 object (which holds JS Date fields startsAt/endsAt).
   const { shape, startMinute, endMinute } = tile
@@ -634,7 +635,7 @@ function CalendarTileVisual({
         styles.tile,
         tileSurfaceStyle(tile),
         horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
-        tile.canceled && styles.tileCanceled,
+        tile.canceled && { backgroundColor: theme.calendarCanvas },
         pressed && styles.tilePressed,
         geometryStyle,
       ]}
@@ -834,7 +835,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   tilePressed: { opacity: StateOpacity.pressed },
-  tileCanceled: { opacity: StateOpacity.muted },
   tileText: { includeFontPadding: false },
   tileTitle: { fontWeight: 600 },
   tileTitleCanceled: { textDecorationLine: "line-through" },

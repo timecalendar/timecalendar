@@ -736,14 +736,15 @@ function AllDayLane({
                   styles.allDayPill,
                   {
                     height: rowHeight,
-                    backgroundColor: span.tile.appearance.surface,
+                    backgroundColor: span.tile.canceled
+                      ? theme.calendarChrome
+                      : span.tile.appearance.surface,
                     borderColor: span.tile.appearance.outline,
                     borderWidth: span.tile.appearance.increasedContrast ? 1 : 0,
                   },
                   // Square edges only where the event crosses a week boundary.
                   span.continuesBefore && styles.allDayContinuesBefore,
                   span.continuesAfter && styles.allDayContinuesAfter,
-                  span.tile.canceled && { opacity: StateOpacity.muted },
                   ios && pressed && { opacity: StateOpacity.pressed },
                 ]}
               >

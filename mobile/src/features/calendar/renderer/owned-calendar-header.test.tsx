@@ -9,7 +9,7 @@ import {
   type PagePresentationV1,
 } from "@/features/calendar/data"
 import i18n from "@/i18n"
-import { StateOpacity } from "@/theme"
+import { Colors } from "@/theme"
 
 import {
   ALL_DAY_MAX_ROWS,
@@ -339,7 +339,7 @@ describe("OwnedCalendarDateHeader", () => {
       )
     })
 
-    it("crosses out and mutes a cancelled all-day event", async () => {
+    it("crosses out and empties a cancelled all-day event", async () => {
       await render(
         header({
           committed: true,
@@ -356,8 +356,8 @@ describe("OwnedCalendarDateHeader", () => {
         StyleSheet.flatten(
           screen.getByTestId("owned-calendar-all-day-2026-06-16-off").props
             .style,
-        ).opacity,
-      ).toBe(StateOpacity.muted)
+        ).backgroundColor,
+      ).toBe(Colors.light.calendarChrome)
       expect(
         screen.getByRole("button", { name: /^Cancelled, Event off/ }),
       ).toBeOnTheScreen()

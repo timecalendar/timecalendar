@@ -402,8 +402,6 @@ export const ThumbnailSize = {
 export const StateOpacity = {
   pressed: 0.65,
   disabled: 0.55,
-  /** A finished or cancelled event: softened, its text still readable. */
-  muted: 0.72,
 } as const
 
 export const Elevation = {

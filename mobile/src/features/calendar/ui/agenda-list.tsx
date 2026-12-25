@@ -785,7 +785,7 @@ function EventTile({
       // as its own Yoga root, with an at-most height) it would stretch the
       // card to the whole height the host offers.
       density="list"
-      dimmed={event.canceled}
+      hollow={event.canceled}
     >
       <EventSurfaceText
         type="label"

@@ -47,7 +47,7 @@ import {
   pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
-import { Colors, resolveEventAppearance, StateOpacity } from "@/theme"
+import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
   OwnedCalendarShell,
@@ -544,7 +544,7 @@ describe("OwnedCalendarShell", () => {
     expect(onEventPress).toHaveBeenCalledWith("original-42")
   })
 
-  it("crosses out and mutes a cancelled class", async () => {
+  it("crosses out and empties a cancelled class", async () => {
     const onEventPress = jest.fn()
     const event: TimedCalendarEventV1 = {
       ...timedEvent(
@@ -564,8 +564,8 @@ describe("OwnedCalendarShell", () => {
     expect(
       StyleSheet.flatten(
         screen.getByTestId("owned-calendar-visual-off", HIDDEN).props.style,
-      ).opacity,
-    ).toBe(StateOpacity.muted)
+      ).backgroundColor,
+    ).toBe(Colors.light.calendarCanvas)
     await fireEvent.press(
       screen.getByRole("button", {
         name: "Cancelled, Maths, 10:00 – 11:00 B12",

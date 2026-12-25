@@ -25,7 +25,7 @@ export interface TimedTileV1 {
   shape: "point" | "interval"
   title: string
   location: string | undefined
-  /** The class does not take place: its tile is muted, its title crossed out. */
+  /** The class does not take place: its tile is empty, its title crossed out. */
   canceled: boolean
   appearance: EventAppearance
   startsAt: Date

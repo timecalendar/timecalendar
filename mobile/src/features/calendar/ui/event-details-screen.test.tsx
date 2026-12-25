@@ -1356,6 +1356,18 @@ describe.each(["ios", "android"] as const)(
       ).toMatchObject({ textDecorationLine: "line-through" })
     })
 
+    it("says it is cancelled in the shared text", async () => {
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
+      recurring({ title: "Algebra", canceled: true }, 1)
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("share", "Share")
+      expect(share.mock.calls[0]?.[0]).toMatchObject({
+        message: expect.stringMatching(/^Cancelled\nAlgebra\n/),
+      })
+    })
+
     it("shows no badge on a class that takes place", async () => {
       recurring({ title: "Algebra" }, 1)
       const view = await render(<EventDetailsScreen />)
