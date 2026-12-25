@@ -321,7 +321,7 @@ const SEEN: readonly Case[] = [
   ),
 ]
 
-/** The checks of `joining.ts` read the last screen: see `checkSaid`. */
+/** Where the refused values went: `joining.ts` checks it. */
 const refusedLate = (under: readonly Action[], after: readonly Action[] = []) =>
   script(
     [EVENT, SUBJECT],
@@ -362,7 +362,7 @@ const typeMine = [add(1, 1), { ...type(1, "mine"), kind: 1 }]
 
 const REFUSED: readonly Case[] = [
   define(
-    "joining: refused, a value was typed under the sheet, and an older copy stays",
+    "joining: refused, a value was typed under the sheet, so it asks again and replaces the copy",
     refusedLate(typeMine),
     { check: afterwards },
   ),
@@ -375,12 +375,12 @@ const REFUSED: readonly Case[] = [
     { check: afterwards },
   ),
   define(
-    "joining: refused, and the older copy can still be put back",
+    "joining: refused, and the value typed under the sheet can be put back",
     refusedLate(typeMine, [signOut(1), { a: "putBack", d: 1 }]),
     {
       check: ({ devices }) => {
         const found = devices[1]?.records.map(({ fields }) => fields.title)
-        demand(JSON.stringify(found) === '["older"]', "the older copy", found)
+        demand(JSON.stringify(found) === '["mine"]', "the refused data", found)
       },
     },
   ),

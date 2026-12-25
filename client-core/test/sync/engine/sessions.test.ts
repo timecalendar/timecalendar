@@ -1409,11 +1409,7 @@ describe("joining an account", () => {
       const answer = { restores: [], records: inIt, position: 3, count }
       device.answer(page(answer))
       const step = await device.client.answerJoin("doNotAdd")
-      const after = await device.read()
-      expect(after.setAside).toEqual(setAside)
-      expect(after.queue).toEqual([])
-      expect(await putBackAnyway(device)).toEqual([NOTES])
-      return { step, records: after.records }
+      return { device, step }
     }
     const subject = (customName: string | null) => ({
       kind: "subject",
@@ -1422,22 +1418,72 @@ describe("joining an account", () => {
     })
 
     it("stays when no sheet named it, and [Do not add] still adds nothing", async () => {
-      const { step, records } = await refuseLate(subject(null))
+      const { device, step } = await refuseLate(subject(null))
       expect(step).toMatchObject({ step: "done", result: { differences: [] } })
-      expect(records).toEqual([])
+      const { records, queue, setAside: copy } = await device.read()
+      expect({ records, queue, copy }).toEqual({
+        records: [],
+        queue: [],
+        copy: setAside,
+      })
+      expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
-    it("stays when no sheet named it, and the values that differ are said", async () => {
-      const { step, records } = await refuseLate(
+    it("asks again when no sheet named it and a value differs, and is then replaced", async () => {
+      const { device, step } = await refuseLate(
         subject("mine"),
         live(subject("theirs"), 3),
       )
+      const difference = { field: "title", onDevice: "mine" }
       expect(step).toMatchObject({
-        step: "done",
-        result: { differences: [{ record: "chimie", field: "title" }] },
+        step: "ask",
+        sheet: { replaces: setAside, notKept: [difference] },
       })
-      expect(JSON.stringify(step)).toMatch(/mine.*theirs/u)
-      expect(records).toEqual([subject("theirs")])
+      expect((await device.read()).setAside).toEqual(setAside)
+      const records = [live(subject("theirs"), 3)]
+      device.answer(page({ restores: [], records, position: 3, count: 1 }))
+      expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
+        step: "done",
+        result: { differences: [] },
+      })
+      const after = await device.read()
+      expect(after.records).toEqual([subject("theirs")])
+      expect(after.queue).toEqual([])
+      expect(await putBackAnyway(device)).toEqual([subject("mine")])
+    })
+
+    it("asks again when a value that no copy will hold changes under the sheet", async () => {
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+          { do: "put", ...subject("mine") },
+        ],
+        {
+          compare: realCompare,
+          network: { readAccount: readAccount(ok(OPEN)) },
+        },
+      )
+      const theirs = {
+        restores: [],
+        records: [live(subject("theirs"), 3)],
+        position: 3,
+        count: 1,
+      }
+      device.answer(page(theirs))
+      const first = await askStep(device.client.beginJoin(IDENTITY))
+      expect(first.notKept).toMatchObject([{ onDevice: "mine" }])
+      await device.save([{ do: "put", ...subject("mine 2") }])
+      device.answer(page(theirs))
+      const second = await askStep(device.client.answerJoin("add"))
+      expect(second.notKept).toMatchObject([{ onDevice: "mine 2" }])
+      device.answer(page(theirs))
+      expect(await device.client.answerJoin("add")).toMatchObject({
+        step: "done",
+        result: { differences: [{ onDevice: "mine 2" }] },
+      })
+      expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
     it("is in the state after the account was deleted, and once that is closed", async () => {

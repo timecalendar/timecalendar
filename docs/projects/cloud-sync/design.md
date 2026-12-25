@@ -424,8 +424,10 @@ work as follows.
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
 uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
 the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
-null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
-nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+null when there is none, or when the device holds nothing. `JoiningSheet.notKept` lists the values typed
+here that differ from the account when an older copy is already there. It is empty when a copy will hold them. It is never
+stored. When it changes under the sheet, the engine asks again. When only an emptied item is left under a sheet that named
+no copy, a refusal adds nothing and the older copy stays.
 `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
@@ -686,3 +688,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`

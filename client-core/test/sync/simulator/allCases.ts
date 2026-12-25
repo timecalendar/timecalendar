@@ -5,6 +5,7 @@ import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
 import { LINE_CASES } from "./lineCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
+import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
 import { REFUSED_CALENDARS } from "./refusedCalendarCases"
 import { REMOVED_CALENDARS } from "./removedCalendarCases"
@@ -18,6 +19,7 @@ export const ALL_CASES = [
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,
+  ...NOT_KEPT_CASES,
   ...OFFER_CASES,
   ...REFUSED_CALENDARS,
   ...MERGED_CALENDARS,

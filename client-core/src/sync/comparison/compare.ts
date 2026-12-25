@@ -128,7 +128,13 @@ function join({
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
-  const isAsked = !isStarted || lacked.length > 0 || completed.length > 0
+  // A second copy is never made: after [Add] these values would be nowhere.
+  const notKept = device.setAside ? plan.differences : []
+  const isAsked =
+    !isStarted ||
+    lacked.length > 0 ||
+    completed.length > 0 ||
+    notKept.length > 0
   const added = [
     ...lacked.filter(({ isSent }) => isSent).map(({ item }) => item),
     ...completed,
@@ -149,6 +155,7 @@ function join({
           inAccount: countContents(live.values()),
           added: countContents(added),
           replaces: hasOwn ? device.setAside : null,
+          notKept,
         }
       : null,
     differences: plan.differences,

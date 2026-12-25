@@ -223,7 +223,8 @@ and what to ask. It has two ways, chosen from what the device remembers:
   no question. After a restore, a device that went further than the common point
   sends back each value that differs, and every device sends what the account lacks.
 - **The data joins the account:** the account's values stay, the values that differ
-  are listed, and a sheet is needed when the device holds something the account lacks.
+  are listed, and a sheet is needed when the device holds something the account lacks,
+  or a value that no copy will keep.
 
 | Row                                        | `id`, `at`                            | `seen`                                                      |
 | ------------------------------------------ | ------------------------------------- | ----------------------------------------------------------- |

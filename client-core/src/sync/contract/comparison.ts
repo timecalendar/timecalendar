@@ -34,6 +34,12 @@ export type JoiningSheet = {
    * 12 March". Null when there is none, or when the device holds nothing.
    */
   readonly replaces: SetAside | null
+  /**
+   * Typed here, with another value in the account, and in no copy after [Add]:
+   * an older copy is already there, and a second one is never made. Empty when a
+   * copy will hold them.
+   */
+  readonly notKept: readonly FieldDifference[]
 }
 
 /** Both sides had a value. The one of the account was kept. */

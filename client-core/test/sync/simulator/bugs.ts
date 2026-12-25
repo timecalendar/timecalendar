@@ -1348,11 +1348,7 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a refusal says the differences of a joining that did not happen",
     research: [],
     patches: [
-      [
-        `${ENGINE}/client.ts`,
-        "isRefused && isCopySaid ? [] : differences",
-        "differences",
-      ],
+      [`${ENGINE}/client.ts`, "isRefused ? [] : differences", "differences"],
     ],
   },
   {
@@ -1888,11 +1884,47 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
-    name: "refusedUnsaid",
-    what: "a refusal takes a value away, and neither a copy nor the last screen has it",
+    name: "erasedUnasked",
+    what: "a value that no copy will hold opens no sheet",
     research: [],
     patches: [
-      [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
+      [`${COMPARISON}/compare.ts`, "    notKept.length > 0\n", "    false\n"],
+    ],
+  },
+  {
+    name: "erasedUnsaid",
+    what: "the sheet does not show the values that no copy will hold",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "          notKept,\n",
+        "          notKept: [],\n",
+      ],
+    ],
+  },
+  {
+    name: "erasedForNothing",
+    what: "the sheet shows values as erased although a copy will hold them",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "device.setAside ? plan.differences : []",
+        "plan.differences",
+      ],
+    ],
+  },
+  {
+    name: "erasedChanged",
+    what: "an answer counts although a value that no copy will hold changed under the sheet",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "    ...sheet,\n",
+        "    ...sheet,\n    notKept: [],\n",
+      ],
     ],
   },
   {
@@ -2401,8 +2433,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "const isAsked = !isStarted || ",
-        "const isAsked = ",
+        "    !isStarted ||\n    lacked",
+        "    lacked",
       ],
     ],
   },

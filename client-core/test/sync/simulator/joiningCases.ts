@@ -1255,8 +1255,8 @@ const isCopy =
   }
 /**
  * Phone 1 has a copy set aside, offers a text and shows nothing. So the sheet
- * names no copy. Then both phones have the same subject, under two names: there
- * is nothing left to ask about, and the refusal of the first sheet counts.
+ * names no copy. Then both phones have the same subject, under two names: a new
+ * sheet shows the name of phone 1 and the copy that the refusal replaces.
  */
 const SUBJECT_KIND = 1
 const refusedUnderSheet = (account: 0 | 1): Script => {
@@ -1480,7 +1480,7 @@ const OFFERS_OF_LINES: readonly Case[] = [
     { accepts: ["joined", "restore"], check: linesOf(1, "only in the offer") },
   ),
   define(
-    "offers: refused by somebody else, and an older copy stays: they end",
+    "offers: refused by somebody else, who replaces an older copy: they end",
     {
       ...refusedUnderSheet(1),
       actions: [
@@ -1489,7 +1489,7 @@ const OFFERS_OF_LINES: readonly Case[] = [
         putBack(1),
       ],
     },
-    { accepts: ["joined"], check: all(linesOf(1), isCopy(1, "older")) },
+    { accepts: ["joined"], check: all(linesOf(1), isCopy(1, "mine")) },
   ),
 ]
 

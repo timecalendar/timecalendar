@@ -5,7 +5,7 @@ status: approved
 traces-to: [P01, P02, P03, P05]
 ---
 
-# D04: Joining asks one question, only when it would add something
+# D04: Joining asks one question, only when it would add or erase something
 
 ## Context and evidence
 
@@ -33,14 +33,17 @@ this account only. Nothing is stored.
 
 | Situation | Result |
 | --- | --- |
-| The account exists, and the device holds nothing it lacks | Joins without a question |
+| The account exists, and the device holds nothing it lacks | Joins without a question, except in the next row |
+| Values differ, and an older copy is already set aside | The same sheet. It shows these values, because no copy will hold them |
 | The device was using this same account | Resumes without a question |
 | The device holds a calendar, or anything typed, that the account lacks | **One sheet:** [Ajouter], [Ne pas ajouter], [Annuler], with the method, the address, and names and counts on both sides |
 | The account does not exist yet, whether the device holds something or not | The same sheet. It says the account is empty and asks whether another method was used before |
 | The data comes from another account | The same sheet, with a title that says so |
 
-A field that has another value on the device is a difference, not something the account lacks. It opens no sheet, and the
-last screen says it.
+A field that has another value on the device is a difference, not something the account lacks. When the joining
+sets a copy aside, it opens no sheet and the last screen says it. When an older copy is already there, no second copy is
+made, so the sheet opens and shows these values before the answer. This is no choice between two versions: the account's
+value is kept whatever the answer.
 
 "Another account" means another person: beside the account, the device keeps the fingerprint of the login that joined
 it, because a restore can give the same student an account with another number. This copy stays on the device and is
@@ -81,9 +84,9 @@ Everything below happens in **one local transaction**. A crash leaves the device
 Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the device's data on that device,
 for 30 days**. It is saved in the same transaction, in tables that sync never reads. It is never sent to our server and
 never merged by itself. **There is one copy.** [Ajouter], and a join without a question, never replace one that is already
-there: what the device holds is then in the account or waiting to be sent, and [Comparer] shows the values that differed.
-[Ne pas ajouter] replaces it, and the sheet says so first, with its date. A copy that no sheet named stays: nothing of the
-device goes into the account, and the last screen says the values that differed. It can be part of the system backup of the
+there. The values that differ are then erased, and the sheet shows them first. [Ne pas ajouter] replaces it, and the sheet
+says so first, with its date. A copy that no sheet named stays: the device then holds nothing that the account lacks, and no
+value that differs. The copy can be part of the system backup of the
 student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
 sign-out screen offers to put it back. So does the account screen of a phone when nobody is signed in, also after a deleted
 account. There it always asks first. Putting it back happens after signing out: it replaces what the phone shows, and the
@@ -162,3 +165,6 @@ registration cannot write into the next session.
 - D04, amendment (a joining also stops when another tab gave the storage to somebody else): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`
+- D04, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`

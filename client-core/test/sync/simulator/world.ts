@@ -8,6 +8,7 @@ import {
   type ErrorCode,
   type Fields,
   getSubjectRecordId,
+  type JoiningSheet,
   type JoinStep,
   KINDS,
   type KindName,
@@ -1159,14 +1160,13 @@ export class World {
 
     let tried = await attempt((client) => client.beginJoin(identity), false)
     let asked = 0
-    /** The copy that the last sheet said would be replaced. */
-    let said: string | undefined
+    let sheet: JoiningSheet | null = null
     for (; tried.step !== "killed" && tried.step.step === "ask"; asked += 1) {
       if (isOurs)
         throw new Violation("JOIN", "a question about the own account")
       if (asked > 4) throw new Violation("END", "The joining sheet never ends")
-      said = tried.step.sheet.replaces?.savedAt
-      checkQuestion(tried.step.sheet, tried.joining, {
+      sheet = tried.step.sheet
+      checkQuestion(sheet, tried.joining, {
         isOpen: this.#idOf(account) !== undefined,
         isOther: old !== null && old !== account && !isToldOfEnd,
       })
@@ -1218,10 +1218,12 @@ export class World {
       checkQuestion(null, joining, { isOpen: true, isOther: false })
     const { before, after } = joining
     // D04: [Do not add] replaces an older copy only when the sheet said so. Then
-    // nothing was left to ask, and the last screen says the values that differ.
+    // nothing was left to ask, and no value differs.
     const { earlierCopy } = joining
     const isCopySaid =
-      !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
+      !earlierCopy ||
+      before.dump.size === 0 ||
+      sheet?.replaces?.savedAt === earlierCopy.savedAt
     const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
@@ -1229,7 +1231,7 @@ export class World {
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
     if (isRefused) return checkNotAdded(joining, result, isCopySaid)
-    checkAdded(joining, result)
+    checkAdded(joining, result, sheet)
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain)

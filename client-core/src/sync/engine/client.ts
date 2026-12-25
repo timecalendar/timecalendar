@@ -1100,7 +1100,7 @@ class Engine {
       if (question) return question
       // A refusal counts for the whole joining. The device's own account has no
       // such choice. An older copy that no sheet named stays: the account then
-      // lacks nothing worth asking about, and the last screen says what differs.
+      // lacks nothing worth asking about, and has no other value.
       const isCopySaid =
         !device.setAside ||
         device.records.length === 0 ||
@@ -1114,7 +1114,7 @@ class Engine {
         step: "done",
         result: await this.#finishJoining(
           session,
-          isRefused && isCopySaid ? [] : differences,
+          isRefused ? [] : differences,
         ),
       }
     }
