@@ -149,11 +149,6 @@ export type Action =
    * give it a name.
    */
   | { a: "addAgain"; d: number; n: number; name?: string }
-  /**
-   * The phone asks for its timetables. It gives no link to a sync while the server
-   * does not have the calendar, and gives it again after the next one.
-   */
-  | { a: "refresh"; d: number }
   /** The accounts take no new item. No script is drawn with it. */
   | { a: "fillAccounts"; isFull: boolean }
   /** 180 days pass for the memory of the changes. */
@@ -375,7 +370,6 @@ const DRAWS: {
     ],
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
-    refresh: [0, device],
     changeOwner: [0, (random) => ({ ...some(random), to: random.upTo(5) })],
     fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],

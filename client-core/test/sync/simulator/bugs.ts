@@ -2308,18 +2308,6 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
-    name: "acceptedSpeaks",
-    what: "a value that the account took counts as the newest, and the one of a calendar added again is not sent",
-    research: [],
-    patches: [
-      [
-        `${ENGINE}/rows.ts`,
-        "  accepted === null &&\n  (refused.some",
-        "  (accepted !== null || accepted === null) &&\n  (refused.some",
-      ],
-    ],
-  },
-  {
     name: "incompleteSpeaks",
     what: "a value that only waited counts as refused, and the one of a calendar added again is not sent",
     research: [],
@@ -2464,7 +2452,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "keepLastCreation(plan, key, isOver)",
+        "keepLastCreation(plan, key, canBeCreated(here))",
         "keepLastCreation(plan, key)",
       ],
     ],
@@ -2476,20 +2464,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "keepLastCreation(plan, key, isOver)",
-        'keepLastCreation(plan, key, () => here.kind === "calendar")',
-      ],
-    ],
-  },
-  {
-    name: "typedLinkDropped",
-    what: "a link that the student gave is dropped because the phone cannot give it now",
-    research: [],
-    patches: [
-      [
-        `${COMPARISON}/items.ts`,
-        "    !canBeCreated(here) && (!!calendar || at === null)\n",
-        "    !canBeCreated(here) && at !== undefined\n",
+        "keepLastCreation(plan, key, canBeCreated(here))",
+        'keepLastCreation(plan, key, here.kind !== "calendar")',
       ],
     ],
   },
@@ -2663,8 +2639,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "  if (others.length === 0) return rows\n",
-        "  if (others.length >= 0) return rows\n",
+        "  if (creations.length === 0) return rows\n",
+        "  if (creations.length >= 0) return rows\n",
       ],
     ],
   },

@@ -50,20 +50,19 @@ const canBeCreated = ({ kind, calendar }: LocalRecord) =>
 
 /**
  * A restore may leave the creation of an earlier link beside the last one. Only
- * the last one leaves: each value of the others is an edit of its own. None stays
- * when each of them is over.
+ * the last one leaves: each value of the others is an edit of its own. `isKept`
+ * is false when the account has the item and the last one cannot leave either.
  */
 function keepLastCreation(
   plan: Plan,
   key: string,
-  isOver: (creation: QueueRow) => boolean = () => false,
+  isKept = true,
 ): readonly QueueRow[] {
   const rows = plan.rowsOf(key)
   const creations = rows.filter((row) => isCreation(row) && isWaiting(row))
-  const last = creations.findLast((creation) => !isOver(creation))
-  const others = creations.filter((creation) => creation !== last)
-  if (others.length === 0) return rows
-  const left = others.reduce(
+  const last = isKept ? creations.pop() : undefined
+  if (creations.length === 0) return rows
+  const left = creations.reduce(
     (edits, creation) => plan.splitCreation(edits, creation),
     rows,
   )
@@ -103,11 +102,7 @@ function mergeItem(
   const { kind } = here
   const key = keyOf(here)
   plan.sendRefused(key)
-  // The account has the item. A calendar that the student added again, and whose link
-  // the phone cannot give now, may still leave: here it only waits for its link.
-  const isOver = ({ at }: QueueRow) =>
-    !canBeCreated(here) && (!!calendar || at === null)
-  const waiting = keepLastCreation(plan, key, isOver)
+  const waiting = keepLastCreation(plan, key, canBeCreated(here))
   const rows = waiting.filter((row) => !isLinkOnly(row))
   if (plan.rowsOf(key).length > 0) plan.rows.set(key, rows)
   const held = getHeldFields(rows)

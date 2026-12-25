@@ -1,7 +1,6 @@
 import {
   add,
   addAgain,
-  refresh,
   backUpServer,
   BOTH_COPIES,
   bringBack,
@@ -2443,12 +2442,12 @@ const BACK_AFTER_TWO_RESTORES = [
 ]
 
 /**
- * The phone added a calendar again, and gives no link while the server does not have
- * it. The second restore starts a whole comparison at that moment.
+ * The first restore takes away the link of a calendar that was added again, and the
+ * second one brings it back: a whole comparison starts while it waits.
  */
-const LINK_NOT_GIVEN_NOW = spot(
-  "typedLinkDropped",
-  "blind spot: a whole comparison while the phone cannot give a new link",
+const LINK_OF_TWO_RESTORES = spot(
+  "ownLinkDropped",
+  "blind spot: a link waits through two restores, and the second one brings it back",
   script([CALENDAR], 1, [
     loseCalendar,
     sync(0),
@@ -2457,11 +2456,9 @@ const LINK_NOT_GIVEN_NOW = spot(
     backUpServer,
     { a: "restoreServer", back: 1 },
     step(0),
-    refresh(0),
     restoreServer,
     type(0, "edited", calendarName),
     sync(0),
-    refresh(0),
     type(0, "again", calendarName),
     sync(0),
   ]),
@@ -2732,59 +2729,34 @@ const HAD_THE_LAST_TEXT = [
   ),
 ]
 
-/** A row that no longer speaks for its creation: the calendar is lost twice. */
-const LOST_TWICE = [
-  spot(
-    "acceptedSpeaks",
-    "blind spot: a name that the account took hides the older one of a calendar added again",
-    script(
-      [CALENDAR],
-      2,
-      [
-        loseCalendar,
-        sync(0),
-        sync(1),
-        onSecond(type(1, "cal1 edit", calendarName)),
-        sync(1),
-        type(0, "first", calendarName),
-        step(0),
-        clock(0, -10),
-        { ...addAgain(0), name: "second" },
-        loseCalendar,
-        refresh(0),
-        sync(0),
-      ],
-      { page: 1, isSpread: true },
-    ),
+/** A row that waited for one creation does not speak for the next one. */
+const ADDED_AGAIN_LATER = spot(
+  "incompleteSpeaks",
+  "blind spot: a name that only waited hides the newer one of a calendar added again",
+  script(
+    [CALENDAR],
+    1,
+    [
+      backUpServer,
+      add(0, 0, 1),
+      sync(0),
+      sync(1),
+      type(1, "cal0 edit", calendarName),
+      sync(1),
+      onSecond(type(0, "A", calendarName)),
+      step(0),
+      onSecond(type(1, "B", calendarName)),
+      onSecond(loseCalendar),
+      { ...addAgain(0, 1), name: "C" },
+      restoreServer,
+      sync(0),
+      addAgain(1, 1),
+      sync(1),
+      sync(0),
+    ],
+    { page: 1, isSpread: true },
   ),
-  spot(
-    "incompleteSpeaks",
-    "blind spot: a name that only waited hides the newer one of a calendar added again",
-    script(
-      [CALENDAR],
-      1,
-      [
-        backUpServer,
-        add(0, 0, 1),
-        sync(0),
-        sync(1),
-        type(1, "cal0 edit", calendarName),
-        sync(1),
-        onSecond(type(0, "A", calendarName)),
-        step(0),
-        onSecond(type(1, "B", calendarName)),
-        onSecond(loseCalendar),
-        { ...addAgain(0, 1), name: "C" },
-        restoreServer,
-        sync(0),
-        addAgain(1, 1),
-        sync(1),
-        sync(0),
-      ],
-      { page: 1, isSpread: true },
-    ),
-  ),
-]
+)
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
@@ -2825,13 +2797,13 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,
-  LINK_NOT_GIVEN_NOW,
+  LINK_OF_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
   ...AFTER_ITS_DELETION,
   ...THIRTY_DAYS,
   ...HAD_THE_LAST_TEXT,
-  ...LOST_TWICE,
+  ADDED_AGAIN_LATER,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

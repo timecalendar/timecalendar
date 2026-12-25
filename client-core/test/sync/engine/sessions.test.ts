@@ -527,13 +527,16 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
-  it("keeps a link that the student gave until this phone can send it", async () => {
+  it("sends the edits when neither side has a link: that creation is over", async () => {
     const typed = await afterUpdate(null, { isDead: true, at: typedAt })
-    expect((await typed.read()).queue).toMatchObject([
-      { action: "create", fields: ["name"], at: typedAt, refused: missing },
-      { action: "set", fields: ["visible"], at: typedAt },
+    expect(typed.requests[1]?.changes).toMatchObject([
+      { at: typedAt, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
     ])
-    // Nobody typed the creation of a repair: what waits behind it leaves.
+    for (const change of typed.requests[1]?.changes ?? [])
+      expect(change).not.toHaveProperty("link")
+    expect((await typed.read()).queue).toEqual([])
+    // The same for a creation that nobody typed.
     const repair = await afterUpdate(null, { isDead: true })
     expect(repair.requests[1]?.changes).toMatchObject([
       { at: null, set: { name: "Typed here" } },

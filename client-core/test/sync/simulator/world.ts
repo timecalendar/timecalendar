@@ -371,8 +371,6 @@ type Device = {
   copy: Dump | null
   /** Why an item is not on this device any more, until it is there again. */
   gone: Map<string, GoneBy>
-  /** The calendars that its last refresh did not find. */
-  unavailable: ReadonlySet<string>
   /** What happens to the next requests. Then `rest`. */
   fates: Fate[]
   rest: "ok" | "offline"
@@ -399,19 +397,6 @@ type Kept = Pick<
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
 }
-
-/** What a phone gives to a sync: no link of a calendar that it did not find. */
-const withoutLinks = (
-  snapshot: Snapshot,
-  unavailable: ReadonlySet<string>,
-): Snapshot => ({
-  ...snapshot,
-  records: snapshot.records.map((one) =>
-    one.calendar && unavailable.has(one.calendar.id)
-      ? { ...one, calendar: null }
-      : one,
-  ),
-})
 
 export type WorldOptions = {
   readonly trace?: (line: string) => void
@@ -641,9 +626,7 @@ export class World {
         const read = device.disk.storage.read(records)
         // Not awaited here: that would change which tab goes first.
         void read.then(({ revision }) => (process.lastRead = revision))
-        return device.unavailable.size === 0
-          ? read
-          : withoutLinks(await read, device.unavailable)
+        return read
       },
       readDownload: async () => {
         await this.#step(device, getProcess())
@@ -1367,15 +1350,6 @@ export class World {
     await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
   }
 
-  async #refresh(device: Device): Promise<void> {
-    const { records } = await device.disk.storage.read("all")
-    device.unavailable = new Set(
-      records.flatMap((one) =>
-        one.calendar && this.#isMissing(one) ? [one.calendar.id] : [],
-      ),
-    )
-  }
-
   #loseCalendar(n: number, isSeveral: boolean): void {
     const address = ADDRESSES[n % ADDRESSES.length] ?? ADDRESSES[0]
     const known = [...this.#subscriptions.values()].filter(
@@ -2078,7 +2052,6 @@ export class World {
       undo: null,
       copy: null,
       gone: new Map(from?.gone),
-      unavailable: new Set(),
       ...(from && {
         session: from.session,
         account: from.account,
@@ -2444,8 +2417,6 @@ export class World {
         )
       case "addAgain":
         return this.#addAgain(device, action.n, action.name)
-      case "refresh":
-        return this.#refresh(device)
       case "delete":
         return this.#delete(device, this.#kindOf(action.kind), action.n)
       case "undo":

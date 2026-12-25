@@ -172,7 +172,6 @@ export const forget: Action = { a: "forget" }
 export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
 export const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
-export const refresh = (d: number): Action => ({ a: "refresh", d })
 export const slow = (
   d: number,
   e: number,
