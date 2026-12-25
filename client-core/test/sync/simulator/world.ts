@@ -2016,7 +2016,8 @@ export class World {
         const canBeCleared =
           choice.kind === "subject" ||
           field === "exam" ||
-          (choice.kind === "personalEvent" && field === "description")
+          (choice.kind === "personalEvent" &&
+            ["description", "location"].includes(field))
         if (!canBeCleared || !this.#canEdit(device, choice.kind, field)) return
         return this.#edit(
           device,

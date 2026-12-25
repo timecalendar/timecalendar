@@ -1576,9 +1576,9 @@ export class Judge {
         )
         // Yes and no come again: this device cannot have the one that another
         // device typed since and never sent.
-        const known =
-          same.findLast((write) => !this.#isOnlyElsewhere(device, write)) ??
-          same.at(-1)
+        const known = same.findLast(
+          (write) => !this.#isOnlyElsewhere(device, write),
+        )
         const write: Write = known ?? {
           what,
           key,
@@ -3073,7 +3073,7 @@ export class Judge {
       const hadIt =
         holding &&
         (this.#valueIn(holding.dump, what) === value ||
-          JSON.stringify(holding.offers).includes(value))
+          stringify(holding.offers).includes(value))
       return hadIt ? (reason ?? null) : null
     })
     return reasons.includes(null) ? null : (reasons.at(-1) ?? null)

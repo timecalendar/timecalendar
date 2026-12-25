@@ -1,5 +1,6 @@
 import {
   add,
+  all,
   type Case,
   clock,
   clone,
@@ -8,6 +9,7 @@ import {
   edit,
   EVENT,
   offers,
+  offersNothing,
   remove,
   removeDuring,
   script,
@@ -325,7 +327,13 @@ export const CUT_CREATIONS: readonly Case[] = [
   define(
     "cut creation: the first phone deletes the event, and only the copy offers its text",
     cutBeforeTheEdit(remove(0), sync(0)),
-    { check: offers(2, "personalEvent", 0, "typed on the copy") },
+    {
+      // Sent whole, the text would be offered on every device.
+      check: all(
+        offers(2, "personalEvent", 0, "typed on the copy"),
+        offersNothing(0, 1),
+      ),
+    },
   ),
   define(
     "cut creation: the copy is removed, and the first phone deletes the event",

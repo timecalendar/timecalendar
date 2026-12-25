@@ -724,7 +724,8 @@ export function createModel({
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
     const account = accounts.get(person)
-    if (account?.id === asked) return { account }
+    // A deletion wins over an account that a restore brings back.
+    if (account?.id === asked && !closed.has(person)) return { account }
     // The answer is about the account named, as in the real server.
     if (closed.has(person) && closedIds.get(asked) === person)
       return { error: "ACCOUNT_DELETED" }
