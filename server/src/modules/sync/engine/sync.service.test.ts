@@ -118,15 +118,18 @@ describe("one sync", () => {
       )
 
     it("refuses a person without an account, with a deleted one, or paused", async () => {
+      const ofCarol = { ...account, id: "0d52a1f3-0000-4000-8000-00000000000c" }
       await manager.insert(ClosedAccount, {
-        id: "0d52a1f3-0000-4000-8000-00000000000c",
+        id: ofCarol.id,
         issuer: ALICE.issuer,
         subject: "carol",
       })
       await setCounters({ blockedAt: new Date() })
 
       expect(await codeOf("dave")).toBe("OTHER_ACCOUNT")
-      expect(await codeOf("carol")).toBe("ACCOUNT_DELETED")
+      // The answer is about the account named: she deleted only her own.
+      expect(await codeOf("carol")).toBe("OTHER_ACCOUNT")
+      expect(await codeOf("carol", ofCarol)).toBe("ACCOUNT_DELETED")
       expect(await codeOf("alice")).toBe("SYNC_PAUSED")
     })
 
