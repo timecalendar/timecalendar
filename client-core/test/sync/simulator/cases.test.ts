@@ -29,6 +29,7 @@ const STOP_BETWEEN_PAGES = [
   "line: the 30 days of a text that is sent begin when it leaves the screen",
   "line: the student closes the line of a text that is sent, and the text loses",
   "line: a closed line has the text of a task that joins the event, and the text loses",
+  "calendars: the answer of a merge is lost, a rename, a deletion, and a copy repeats it all",
 ]
 
 // The deletions of an event and of its tasks nearly always come in one page: that
