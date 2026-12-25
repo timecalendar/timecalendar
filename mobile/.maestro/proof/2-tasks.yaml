@@ -4,6 +4,7 @@ env:
   OPEN: "Book the room"
   BAR: "tasks-hub"
   SHOT: "2-tasks"
+  PAGE: "tasks-hub-layout-owner"
 ---
 - runFlow: parts/open-tasks.yaml
 - extendedWaitUntil:

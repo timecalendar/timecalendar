@@ -4,17 +4,29 @@ env:
   OPEN: "Book the room"
   BAR: "home-tasks"
   SHOT: "3-home"
+  PAGE: "home-tasks-list"
 ---
 - stopApp
 - launchApp
+# The first start without a link: the welcome pages lie over Home, once. Nobody imports
+# a calendar here, so Back closes them, and the app remembers it.
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-pager"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- back
 - extendedWaitUntil:
     visible:
       id: "home-top-surface"
     timeout: 60000
 - scrollUntilVisible:
     element:
-      id: "tasks-hub-swipe-[0-9a-f-]+"
+      # The row under the task: the task itself is then whole on the screen.
+      id: "home-tasks-add"
     direction: DOWN
-    centerElement: true
     timeout: 30000
+- assertVisible:
+    id: "tasks-hub-swipe-[0-9a-f-]+"
 - runFlow: parts/delete-and-undo.yaml

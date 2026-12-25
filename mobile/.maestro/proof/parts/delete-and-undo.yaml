@@ -35,8 +35,7 @@ appId: fr.samuelprak.timecalendar.dev
     label: "Leave what the second tap opened"
     when:
       notVisible:
-        id: "tasks-hub-check-.*"
-        text: "(?-i)\\Q${OPEN}\\E"
+        id: "${PAGE}"
     commands:
       - back
 - extendedWaitUntil:
@@ -44,6 +43,8 @@ appId: fr.samuelprak.timecalendar.dev
       id: "tasks-hub-check-.*"
       text: "(?-i)\\Q${OPEN}\\E"
     timeout: 30000
+- assertVisible:
+    id: "${PAGE}"
 - assertNotVisible:
     id: "${BAR}-undo-action"
 - waitForAnimationToEnd:
