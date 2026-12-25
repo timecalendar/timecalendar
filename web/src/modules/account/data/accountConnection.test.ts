@@ -1154,13 +1154,18 @@ describe("signing out", () => {
   it("leaves nothing, and ends the session", async () => {
     const page = await openJoined("A")
     await page.note("Réseaux", "Of A")
+    expect(await readBrowserStorage()).toContain("a@example.org")
     expect(await page.signOut()).toEqual({ step: "done" })
     expect(page.account.session.left.get()).toMatchObject({
       because: "signedOut",
       isCleaned: true,
     })
     expect(server.session).toBeNull()
-    expect(await readBrowserStorage()).not.toContain("Of A")
+    const stored = await readBrowserStorage()
+    expect(stored).not.toContain("Of A")
+    // Nor who it was: the address is kept only until then.
+    expect(stored).not.toContain(personOf("A"))
+    expect(stored).not.toContain("a@example.org")
     // It was sent first.
     expect(notesOf("A")).toEqual(["Of A"])
   })
