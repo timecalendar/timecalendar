@@ -1,5 +1,6 @@
 import { router } from "expo-router"
 import {
+  cloneElement,
   type ReactElement,
   type Ref,
   useEffect,
@@ -79,14 +80,27 @@ const MAX_SCROLL_RETRIES = 4
 // anyway (a scroll that never reports its target section as visible).
 export const OPENING_SCROLL_SETTLE_MS = 1000
 
-/** Scrolls to `sectionIndex` when it is a section the list still has. */
+// How long the opening scroll may be repeated. A short list stops at its end
+// with an earlier day above the focus day: that day is never the first one on
+// screen, and without a limit a much later refresh would move the list.
+export const OPENING_HOLD_MS = 5000
+// How often the opening scroll is checked against what the phone could scroll.
+const OPENING_CHECK_MS = 200
+
+/**
+ * Scrolls to `sectionIndex` when it is a section the list still has. It aims at
+ * the section's first event (item 1), not at its header (item 0): the list
+ * records every sticky header at offset 0, because it measures the header
+ * inside its sticky wrapper. For an event, the list leaves room for the sticky
+ * header, so the header still lands at the top.
+ */
 function scrollToSection(
   list: SectionList<CalendarEvent, AgendaSection> | null,
   sectionIndex: number,
   sectionCount: number,
 ) {
   if (sectionIndex < 0 || sectionIndex >= sectionCount) return
-  list?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false })
+  list?.scrollToLocation({ sectionIndex, itemIndex: 1, animated: false })
 }
 
 /**
@@ -203,12 +217,13 @@ export function AgendaList({
   const listRef = useRef<SectionList<CalendarEvent, AgendaSection>>(null)
   const scrolled = useRef(false)
   const scrollRetries = useRef(0)
-  // The section the latest scroll asked for: a failed measurement retries it,
-  // not the opening target.
-  const pendingScrollSectionRef = useRef(-1)
-  // The current section count, read by deferred scrolls (a retry frame) that
-  // may run after the sections shrank.
-  const sectionsLengthRef = useRef(0)
+  // The day the latest scroll asked for: a failed measurement retries it, not
+  // the opening target. A day and not an index, which would point to another
+  // day once days are added or removed above it.
+  const pendingScrollKeyRef = useRef<string | null>(null)
+  // The current section keys, read by deferred scrolls (a retry frame) that
+  // may run after the sections changed.
+  const sectionKeysRef = useRef<readonly string[]>([])
   const retryFrameRef = useRef<number | null>(null)
   // One automatic "load more" per window end: onEndReached can fire again for
   // the same content (a re-layout), and the window only grows when it moves.
@@ -228,9 +243,37 @@ export function AgendaList({
   const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
   // The same key for the viewability callback, which is created once.
   const openingTargetKeyRef = useRef<string | null>(null)
+  // The day the opening scroll must put at the top. A native scroll stops at
+  // the end of the rows rendered so far, and the list renders the rest later,
+  // so the scroll is repeated as the list grows until that day is the first
+  // one on screen, the user goes elsewhere, or OPENING_HOLD_MS elapses.
+  const openingHoldKeyRef = useRef<string | null>(null)
+  // The list's size as the app knows it, and how far the phone could scroll at
+  // its last scroll event: 0 until one, since a list that cannot move sends none.
+  const listSizeRef = useRef({ content: 0, view: 0 })
+  const phoneRangeRef = useRef(0)
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
+  // Ends every automatic scroll, queued ones included: the opening is over,
+  // the user took over, or asked for another day.
+  const [stopAutoScroll] = useState(() => () => {
+    openingHoldKeyRef.current = null
+    pendingScrollKeyRef.current = null
+    if (retryFrameRef.current !== null)
+      cancelAnimationFrame(retryFrameRef.current)
+    retryFrameRef.current = null
+  })
+
+  // The user scrolls, touches a day, refreshes or asks for more days: the list
+  // is theirs, and an opening scroll still to come is dropped too. An empty
+  // list the read has settled on (`waiting`) keeps it for the first days.
+  const [takeOver] = useState(() => (waiting: boolean) => {
+    stopAutoScroll()
+    if (waiting) return
+    scrolled.current = true
+    setOpeningScrollDone(true)
+  })
   // Stable for the list's lifetime: VirtualizedList reads the viewability
   // callback once, so it only records which day sections are on screen.
   const [onViewableItemsChanged] = useState(
@@ -254,6 +297,7 @@ export function AgendaList({
           openingTargetKeyRef.current = null
           setOpeningScrollDone(true)
         }
+        if (keys[0] === openingHoldKeyRef.current) stopAutoScroll()
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -285,7 +329,7 @@ export function AgendaList({
 
   const targetSectionKey = sections[targetSection]?.key
   useEffect(() => {
-    sectionsLengthRef.current = sections.length
+    sectionKeysRef.current = sections.map((section) => section.key)
   })
   useEffect(
     () => () => {
@@ -295,6 +339,16 @@ export function AgendaList({
     [],
   )
 
+  // Scrolls to the day `key` wherever its section is now, if it still has one.
+  const [scrollToDay] = useState(() => (key: string) => {
+    pendingScrollKeyRef.current = key
+    scrollToSection(
+      listRef.current,
+      sectionKeysRef.current.indexOf(key),
+      sectionKeysRef.current.length,
+    )
+  })
+
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -303,19 +357,17 @@ export function AgendaList({
   // Only once: later reads and "Show earlier days" must not yank the user back.
   // A read that settles empty does not latch: the scroll waits for sections.
   const hasSections = sections.length > 0
+  const waitingForDays = ready && !hasSections
   useEffect(() => {
     if (!ready || scrolled.current || !hasSections) return
     const frame = requestAnimationFrame(() => {
+      if (scrolled.current) return
       scrolled.current = true
       // The first section is already where the list opens.
       if (targetSection > 0 && targetSectionKey !== undefined) {
         scrollRetries.current = 0
-        pendingScrollSectionRef.current = targetSection
-        scrollToSection(
-          listRef.current,
-          targetSection,
-          sectionsLengthRef.current,
-        )
+        scrollToDay(targetSectionKey)
+        openingHoldKeyRef.current = targetSectionKey
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
         openingTargetKeyRef.current = targetSectionKey
@@ -325,7 +377,7 @@ export function AgendaList({
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, hasSections, targetSection, targetSectionKey])
+  }, [ready, hasSections, targetSection, targetSectionKey, scrollToDay])
 
   // The fallback when the target day never reports itself on screen.
   useEffect(() => {
@@ -337,14 +389,60 @@ export function AgendaList({
     return () => clearTimeout(fallback)
   }, [openingScrollDone, openingTargetKey])
 
-  const requestScroll = (sectionIndex: number) => {
+  // Android runs a scroll before the layout changes of the same batch, so the
+  // opening scroll can stop at the end of the old, shorter list, and no event
+  // tells when the new height is in place. It is repeated until the phone
+  // reports the scroll range the app knows. The opening is over after a while,
+  // wherever it landed.
+  useEffect(() => {
+    if (openingTargetKey === null) return
+    const check = setInterval(() => {
+      const key = openingHoldKeyRef.current
+      if (key === null) return clearInterval(check)
+      const { content, view } = listSizeRef.current
+      if (view === 0 || retryFrameRef.current !== null) return
+      if (phoneRangeRef.current >= Math.max(0, content - view) - 1) return
+      scrollRetries.current = 0
+      scrollToDay(key)
+    }, OPENING_CHECK_MS)
+    const end = setTimeout(() => {
+      // While the hold lasts, a queued scroll is always its own.
+      if (openingHoldKeyRef.current !== null) stopAutoScroll()
+      clearInterval(check)
+    }, OPENING_HOLD_MS)
+    return () => {
+      clearInterval(check)
+      clearTimeout(end)
+    }
+  }, [openingTargetKey, scrollToDay, stopAutoScroll])
+
+  // Scrolls to `key` on the next frame, unless the user takes over before it.
+  // Only the latest request is kept.
+  const queueScroll = (key: string) => {
+    if (retryFrameRef.current !== null)
+      cancelAnimationFrame(retryFrameRef.current)
+    retryFrameRef.current = requestAnimationFrame(() => {
+      retryFrameRef.current = null
+      scrollToDay(key)
+    })
+  }
+
+  // Repeats the opening scroll once the new size is laid out.
+  const holdOpeningScroll = () => {
+    if (openingHoldKeyRef.current === null) return
     scrollRetries.current = 0
-    pendingScrollSectionRef.current = sectionIndex
-    scrollToSection(listRef.current, sectionIndex, sections.length)
+    queueScroll(openingHoldKeyRef.current)
+  }
+
+  const requestScroll = (key: string | undefined) => {
+    stopAutoScroll()
+    if (key === undefined) return
+    scrollRetries.current = 0
+    scrollToDay(key)
   }
   useImperativeHandle(ref, () => ({
-    scrollToToday: () => requestScroll(todaySection),
-    scrollToFocus: () => requestScroll(targetSection),
+    scrollToToday: () => requestScroll(sections[todaySection]?.key),
+    scrollToFocus: () => requestScroll(targetSectionKey),
   }))
 
   const todaySectionKey = sections[todaySection]?.key
@@ -391,7 +489,17 @@ export function AgendaList({
       maintainVisibleContentPosition={
         sections.length > 0 ? { minIndexForVisible: 0 } : undefined
       }
-      refreshControl={refreshControl}
+      // A pull to refresh is the user's too. On Android the refresh container
+      // takes that gesture, so the list never reports a drag.
+      refreshControl={
+        refreshControl &&
+        cloneElement(refreshControl, {
+          onRefresh: () => {
+            takeOver(waitingForDays)
+            refreshControl.props.onRefresh?.()
+          },
+        })
+      }
       // Scrolling near the end reads the next stretch of days, as Calendar's
       // list does; the "Show more days" footer stays as the accessible trigger.
       onEndReachedThreshold={0.5}
@@ -413,30 +521,42 @@ export function AgendaList({
         onShowEarlier()
       }}
       onViewableItemsChanged={onViewableItemsChanged}
-      // A user scroll ends the opening scroll: wherever they go is theirs.
+      // Both raise how far the list can scroll: more rendered rows, or a
+      // shorter list once the tab bar takes its space.
+      onContentSizeChange={(_width, height) => {
+        listSizeRef.current.content = height
+        holdOpeningScroll()
+      }}
+      onLayout={({ nativeEvent }) => {
+        listSizeRef.current.view = nativeEvent.layout.height
+        holdOpeningScroll()
+      }}
+      onScroll={({ nativeEvent }) => {
+        const { contentSize, layoutMeasurement } = nativeEvent
+        phoneRangeRef.current = Math.max(
+          0,
+          contentSize.height - layoutMeasurement.height,
+        )
+      }}
+      // The list never moves under a finger. A touch comes before the drag, and
+      // before Android's refresh container takes the gesture.
+      onTouchStart={() => {
+        if (hasSections) takeOver(false)
+      }}
       onScrollBeginDrag={() => {
+        takeOver(waitingForDays)
         earlierArmed.current = true
-        if (openingTargetKey !== null) setOpeningScrollDone(true)
       }}
       onScrollToIndexFailed={(info) => {
-        if (scrollRetries.current >= MAX_SCROLL_RETRIES) return
+        const key = pendingScrollKeyRef.current
+        if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES) return
         scrollRetries.current += 1
         listRef.current?.getScrollResponder()?.scrollTo({
           y: info.averageItemLength * info.index,
           animated: false,
         })
-        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement,
-        // and only the latest one is kept.
-        if (retryFrameRef.current !== null)
-          cancelAnimationFrame(retryFrameRef.current)
-        retryFrameRef.current = requestAnimationFrame(() => {
-          retryFrameRef.current = null
-          scrollToSection(
-            listRef.current,
-            pendingScrollSectionRef.current,
-            sectionsLengthRef.current,
-          )
-        })
+        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
+        queueScroll(key)
       }}
       ListHeaderComponent={
         <Button
@@ -444,7 +564,10 @@ export function AgendaList({
           size="small"
           label={t("calendar.agenda.showEarlier")}
           testID="agenda-show-earlier"
-          onPress={onShowEarlier}
+          onPress={() => {
+            takeOver(waitingForDays)
+            onShowEarlier()
+          }}
         />
       }
       ListFooterComponent={
@@ -453,7 +576,10 @@ export function AgendaList({
           size="small"
           label={t("calendar.agenda.showLater")}
           testID="agenda-show-later"
-          onPress={onShowLater}
+          onPress={() => {
+            takeOver(waitingForDays)
+            onShowLater()
+          }}
         />
       }
       renderSectionHeader={({ section }) => (
