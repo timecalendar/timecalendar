@@ -1,0 +1,103 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import { renderHook } from "@testing-library/react-native"
+
+import {
+  eventKey,
+  repeatText,
+  useCalendarEventsSnapshot,
+} from "@/features/calendar/data"
+import { useSearchIndex } from "@/features/search/data"
+import i18n from "@/i18n"
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { saveEvents } from "@/test-support/task-database"
+import {
+  BASKET,
+  DENTIST,
+  ON_FRIDAY,
+  otherRule,
+} from "@/test-support/weekly-series"
+
+import { usePersonalEvents } from "./hooks"
+import { isReadOnly } from "./read-only"
+import { getById, remove } from "./repository"
+
+// A newer version, or a phone that knows another zone, wrote a rule that this one cannot
+// read: the first date shows, says so, and nothing of it is written.
+
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual<object>("@/features/settings/prefs"),
+  useDisplayZone: () => "Europe/Paris",
+}))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+const NOW = new Date("2026-10-16T08:00:00.000Z")
+const AUTUMN = {
+  from: new Date("2026-10-01T00:00:00.000Z"),
+  to: new Date("2027-01-01T00:00:00.000Z"),
+}
+
+let database: NodeExpoDatabase
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+beforeEach(() => clearAppDatabase(database))
+
+describe.each([
+  ["a unit", otherRule({ unit: "moon" })],
+  ["a zone", otherRule({ zone: "Mars/Olympus" })],
+  ["a part", otherRule({ exceptOn: "holidays" })],
+  ["a damaged text", "{"],
+])("a rule with %s that this version does not know", (_, repeat) => {
+  beforeEach(() =>
+    saveEvents({
+      rows: [{ ...BASKET, repeat }, DENTIST, ON_FRIDAY],
+      marks: [],
+    }),
+  )
+
+  it("shows its first date alone, and says why", async () => {
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(AUTUMN))
+    const events = result.current.events.filter(
+      ({ identity }) => identity.uid === BASKET.uid,
+    )
+    expect(events.map((event) => event.startsAt.toISOString())).toEqual([
+      BASKET.startsAt,
+    ])
+    expect(events[0]?.series).toEqual({
+      rule: null,
+      isOwn: false,
+      isChanged: false,
+    })
+    expect(repeatText(i18n.getFixedT("fr"), "fr", null)).toBe(
+      "Répétition non prise en charge par cette version",
+    )
+  })
+
+  it("has one line in the search and in the list", async () => {
+    const search = await renderHook(() => useSearchIndex(NOW))
+    const list = await renderHook(() => usePersonalEvents(NOW))
+    const keys = [BASKET.uid, DENTIST.uid, ON_FRIDAY.uid].sort()
+    expect(search.result.current.documents.map(eventKey).sort()).toEqual(keys)
+    expect(list.result.current.map(eventKey).sort()).toEqual(keys)
+  })
+
+  it("is not written, and neither is a date that an event replaced", async () => {
+    const before = dump(database)
+    for (const uid of [BASKET.uid, ON_FRIDAY.uid]) {
+      const event = await getById(uid)
+      expect(event && isReadOnly(event)).toBe(true)
+      await expect(remove(uid)).rejects.toThrow("does not write")
+    }
+    expect(dump(database)).toEqual(before)
+  })
+})

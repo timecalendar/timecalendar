@@ -90,9 +90,16 @@ export const hasOtherTexts = (
   (a.location ?? "") !== (b.location ?? "") ||
   (a.description ?? "") !== (b.description ?? "")
 
+/** The event whose date this one replaced. */
+const replacedIn = ({ partOf }: DatedRow): string | undefined => {
+  const event = partOf && "event" in partOf ? partOf.event : undefined
+  return typeof event === "string" ? event : undefined
+}
+
 /**
  * The events with what is said of their series. An event that shows once has nothing, and
- * neither does a changed date once its series does not give its day any more.
+ * neither does a changed date once its series does not give its day any more. A series that
+ * this version cannot read may still give it: deleted alone, it would come back elsewhere.
  */
 function withSeries(events: readonly DatedRow[]): DatedRow[] {
   const rules = new Map<string, Repeat | null>()
@@ -103,7 +110,10 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
     const { id, row, time } = event
     const date = given.get(id)
     const rule = rules.get(date ? date.event.id : id)
-    if (rule === undefined) return event
+    if (rule === undefined)
+      return rules.get(replacedIn(event) ?? "") === null
+        ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
+        : event
     const isChanged =
       date !== undefined &&
       (hasOtherTexts(row, date.event.row) ||
