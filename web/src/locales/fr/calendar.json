@@ -59,6 +59,7 @@
     "menu": {
       "rename": "Renommer",
       "color": "Couleur",
+      "id": "Identifiant du calendrier",
       "remove": "Supprimer"
     },
     "removeSheet": {
@@ -79,6 +80,16 @@
     "colorSheet": {
       "title": "Couleur de « {name} »",
       "done": "Terminé"
+    },
+    "idSheet": {
+      "title": "Identifiant de « {name} »",
+      "body": "TimeCalendar garde une copie de cet emploi du temps sur ses serveurs. Pour demander sa suppression, écrivez-nous à {email} avec cet identifiant.",
+      "copy": "Copier l’identifiant",
+      "copied": "Identifiant copié",
+      "copyFailed": "La copie n’a pas fonctionné. Sélectionnez l’identifiant pour le copier.",
+      "email": "Nous écrire",
+      "mailSubject": "Supprimer la copie de mon emploi du temps",
+      "mailBody": "Identifiant du calendrier : {id}"
     }
   },
   "missingCalendar": {
