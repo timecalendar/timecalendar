@@ -50,11 +50,13 @@ function groupByItem(differences: readonly FieldDifference[]): Item[] {
   return [...items.values()]
 }
 
-/** Both values of each field that differed, the one of the account kept. */
+/** Both values of each field that differs. `intro` says which one stays. */
 export function JoiningDifferences({
+  intro,
   differences,
   device,
 }: {
+  intro: string
   differences: readonly FieldDifference[]
   device: DeviceKind
 }) {
@@ -78,7 +80,7 @@ export function JoiningDifferences({
           contentContainerStyle={[laneStyle, pageContentInsets()]}
           ListHeaderComponent={
             <ThemedText tone="secondary" style={styles.intro}>
-              {t("account.joining.compareIntro")}
+              {intro}
             </ThemedText>
           }
           renderItem={({ item }) => (
