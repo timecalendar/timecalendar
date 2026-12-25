@@ -159,11 +159,12 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
   `COPIED_TABLES` names each table and column of an account, with the reason for each one left out. A new column fails its test.
 
 **An event that repeats** is one event for support, in several items: the series, its later parts, its changed dates and the marks of its
-removed dates. `look-up` counts the series, their changed dates and their removed dates. `deleted-items` says the place of each item: "repeats",
-"repeats from 2026-11-24", or "the date 2026-11-03", with a short name that is the same for the whole series. The day is the one of the rule
-before the student moved the whole series, if they did. `bring-back` of a series lists the other deleted items of that series with their days,
-and the operator names those that the person wants, each with its `--item`. The marks are never deleted, so a removed date stays removed.
-Everything keeps its id. A changed date whose series is gone comes back as an event of its own.
+removed dates. `look-up` counts the series, and the changed and removed dates that the account keeps, also those after the end of a
+series. `deleted-items` says the place of each item: "repeats from 2026-11-24", or "the date 2026-11-03", with a short name that is the
+same for the whole series. The day is the one that the student saw: the first day of a series or of its later part, and the day where a
+changed date was last. `bring-back` of a series lists the other deleted items of that series with their days, and the operator names those
+that the person wants, each with its `--item`. The marks are never deleted, so a removed date stays removed. Everything keeps its id. A
+changed date whose series is gone comes back as an event of its own.
 
 **What cannot come back:** an item deleted more than 30 days ago, a text that was replaced or emptied, a calendar that was merged into
 another, a task whose event the server never had, a deleted account. An event comes with the tasks that were deleted in the same request,

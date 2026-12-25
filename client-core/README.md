@@ -316,11 +316,15 @@ sent again goes where there is no value and no edit, and says that it replaces n
 **A repeating event joins as a whole** (`comparison/families.ts`, and the design in
 `docs/projects/repeating-events/design.md`):
 
-- The first series meet by the rules for events, and only with the same `repeat`. One
-  that the other side already has a part of does not meet: dates of one would hide dates
-  of the other. Then the later series and the changed dates of the same day meet.
+- What begins a family is its only series on the first day: the first one, or the one
+  that came back in its place. These meet by the rules for events, and only with the
+  same `repeat`. Its `shift` is not compared: the days that the student sees are. One
+  whose family the other side already knows does not meet: dates of one would hide
+  dates of the other. Then the later series and the changed dates of the same day meet.
 - What names the family of the device names the one of the account, and its marks are
-  written again, because their id comes from that name.
+  written again, because their id comes from that name. The offers do the same, with
+  both answers of the student: a task goes back to the event that met, and a date to
+  the family that met.
 - A series counts as one event. A changed date counts only when nothing else is added,
   and a mark never: marks alone open no question, and still go to the account.
 - An event that comes back under a new id says its family (`keepFamily`): the first
