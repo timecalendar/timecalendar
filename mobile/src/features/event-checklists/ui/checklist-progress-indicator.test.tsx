@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native"
 
 import { EventSurface } from "@/design"
 import i18n from "@/i18n"
+import { usePlatform } from "@/test-support/platform"
 import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
@@ -49,143 +50,118 @@ describe("ChecklistProgressIndicator", () => {
   const styleOf = (testID: string) =>
     StyleSheet.flatten(screen.getByTestId(testID, hidden).props.style)
 
-  it("renders partial inline progress as a ring + count pill out of the accessibility tree", async () => {
-    await render(<ChecklistProgressIndicator progress={partial} />)
+  const mark = (variant: "inline" | "compact") =>
+    screen.getByTestId(`checklist-progress-${variant}-mark`, hidden)
 
-    const indicator = screen.getByTestId("checklist-progress-inline", hidden)
-    expect(screen.queryByTestId("checklist-progress-inline")).toBeNull()
-    expect(indicator.props.accessibilityElementsHidden).toBe(true)
-    expect(indicator.props.importantForAccessibility).toBe(
-      "no-hide-descendants",
-    )
-    const label = screen.getByTestId("checklist-progress-inline-label", hidden)
-    expect(label).toHaveTextContent("1/3")
-    expect(label.props.maxFontSizeMultiplier).toBe(1.25)
-    expect(styleOf("checklist-progress-inline")).toMatchObject({
-      borderWidth: 1,
-      borderColor: Colors.light.informational,
-    })
-    expect(styleOf("checklist-progress-inline-label").color).toBe(
-      Colors.light.informational,
-    )
-    expect(styleOf("checklist-progress-inline-ring-track")).toMatchObject({
-      width: 14,
-      height: 14,
-      borderWidth: 2,
-      borderColor: Colors.light.informational,
-    })
-    expect(styleOf("checklist-progress-inline-ring-right-arc")).toMatchObject({
-      borderBottomColor: Colors.light.informational,
-      transform: [{ rotate: "165deg" }],
-    })
-  })
-
-  it.each(["light", "dark"] as const)(
-    "switches the inline pill to the completed ring with checkmark and the %s positive tone",
-    async (scheme) => {
-      mockScheme = scheme
-      await render(<ChecklistProgressIndicator progress={complete} />)
-      const check = screen.getByTestId(
-        "checklist-progress-inline-ring-check",
-        hidden,
-      )
-      expect(check.props.name).toBe("checkmark")
-      expect(check.props.tintColor).toBe(Colors[scheme].positive)
-      expect(styleOf("checklist-progress-inline-ring-complete")).toMatchObject({
-        borderColor: Colors[scheme].positive,
-      })
-      expect(styleOf("checklist-progress-inline").borderColor).toBe(
-        Colors[scheme].positive,
-      )
-      expect(styleOf("checklist-progress-inline-label").color).toBe(
-        Colors[scheme].positive,
-      )
-    },
-  )
-
-  it("renders compact progress as a border-only ring without text", async () => {
-    await render(
-      <ChecklistProgressIndicator progress={complete} variant="compact" />,
-    )
-
-    const compact = screen.getByTestId("checklist-progress-compact", hidden)
-    expect(compact.props.accessibilityElementsHidden).toBe(true)
-    expect(compact.props.importantForAccessibility).toBe("no-hide-descendants")
-    expect(styleOf("checklist-progress-compact").borderWidth).toBeUndefined()
-    expect(screen.queryByText("3/3", hidden)).toBeNull()
-    expect(styleOf("checklist-progress-ring-complete")).toMatchObject({
-      width: 14,
-      height: 14,
-      borderWidth: 2,
-      borderColor: Colors.light.positive,
-    })
-    expect(
-      screen.getByTestId("checklist-progress-ring-check", hidden).props
-        .tintColor,
-    ).toBe(Colors.light.positive)
-  })
-
-  it("keeps the compact ring fixed under Dynamic Type and caps inline text at 1.25×", async () => {
-    mockFontScale = 2.5
-    try {
+  it("hides both forms from the screen reader, which has the phrase", async () => {
+    for (const variant of ["inline", "compact"] as const) {
       await render(
-        <ChecklistProgressIndicator progress={complete} variant="compact" />,
+        <ChecklistProgressIndicator progress={partial} variant={variant} />,
       )
-      expect(styleOf("checklist-progress-ring")).toMatchObject({
-        width: 14,
-        height: 14,
+      expect(screen.queryByTestId(`checklist-progress-${variant}`)).toBeNull()
+      expect(
+        screen.getByTestId(`checklist-progress-${variant}`, hidden).props,
+      ).toMatchObject({
+        accessibilityElementsHidden: true,
+        importantForAccessibility: "no-hide-descendants",
       })
-      // Fixed-scaling checkmark stays 8pt (not 8 × 2.5) inside the 14pt ring.
-      expect(
-        screen.getByTestId("checklist-progress-ring-check", hidden).props.size,
-      ).toBe(8)
-
-      await render(<ChecklistProgressIndicator progress={partial} />)
-      expect(
-        screen.getByTestId("checklist-progress-inline-label", hidden).props
-          .maxFontSizeMultiplier,
-      ).toBe(1.25)
-    } finally {
-      mockFontScale = 1
+      await screen.unmount()
     }
   })
 
+  it.each(["light", "dark"] as const)(
+    "writes the count beside the mark, in the tone of the progress in %s",
+    async (scheme) => {
+      mockScheme = scheme
+      for (const [progress, count, color] of [
+        [partial, "1/3", Colors[scheme].informational],
+        [complete, "3/3", Colors[scheme].positive],
+      ] as const) {
+        await render(<ChecklistProgressIndicator progress={progress} />)
+        const label = screen.getByText(count, hidden)
+        expect(label).toHaveStyle({ color })
+        expect(label.props.maxFontSizeMultiplier).toBe(1.25)
+        expect(styleOf("checklist-progress-inline")).toMatchObject({
+          borderWidth: 1,
+          borderColor: color,
+        })
+        expect(mark("inline").props.tintColor).toBe(color)
+        await screen.unmount()
+      }
+    },
+  )
+
   it.each([
+    [partial, "checklist"],
+    [complete, "checklist.checked"],
+  ])("draws the symbol of the tasks on iPhone (%o)", async (progress, name) => {
+    mockFontScale = 2.5
+    for (const variant of ["inline", "compact"] as const) {
+      await render(
+        <ChecklistProgressIndicator progress={progress} variant={variant} />,
+      )
+      // It keeps its size with large text.
+      expect(mark(variant).props).toMatchObject({ name, size: 14 })
+      await screen.unmount()
+    }
+  })
+
+  const bounds = [
     [{ width: 40, height: 30 }, 12, 1.5],
     [{ width: 60, height: 20 }, 12, 1.5],
     [{ width: 60, height: 30 }, 14, 2],
-  ])(
-    "sizes the compact ring from tile bounds %o",
-    async (bounds, size, strokeWidth) => {
-      await render(
-        <ChecklistProgressIndicator
-          progress={partial}
-          variant="compact"
-          bounds={bounds}
-        />,
-      )
+  ] as const
 
-      expect(styleOf("checklist-progress-ring")).toMatchObject({
-        width: size,
-        height: size,
+  it.each(bounds)("sizes the symbol from the tile %o", async (tile, size) => {
+    await render(
+      <ChecklistProgressIndicator
+        progress={partial}
+        variant="compact"
+        bounds={tile}
+      />,
+    )
+    expect(mark("compact").props.size).toBe(size)
+  })
+
+  describe("on Android", () => {
+    usePlatform("android")
+
+    it.each(bounds)(
+      "sizes the ring from the tile %o",
+      async (tile, size, borderWidth) => {
+        await render(
+          <ChecklistProgressIndicator
+            progress={partial}
+            variant="compact"
+            bounds={tile}
+          />,
+        )
+        expect(styleOf("checklist-progress-compact-mark-track")).toMatchObject({
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth,
+          borderColor: Colors.light.informational,
+        })
+      },
+    )
+
+    it("fills the ring beside the count too", async () => {
+      await render(<ChecklistProgressIndicator progress={complete} />)
+      expect(styleOf("checklist-progress-inline-mark-complete")).toMatchObject({
+        borderColor: Colors.light.positive,
       })
-      expect(styleOf("checklist-progress-ring-track")).toMatchObject({
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: strokeWidth,
-      })
-    },
-  )
+    })
+  })
 
   describe.each(["light", "dark"] as const)(
     "inside an event surface in %s",
     (scheme) => {
-      const foreground = resolveEventAppearance({
+      const { foreground, secondaryForeground } = resolveEventAppearance({
         color: "#E91E63",
         scheme,
         increasedContrast: false,
-      }).foreground
+      })
       const onSurface = (node: ReactNode) => (
         <EventSurface
           eventColor="#E91E63"
@@ -201,78 +177,31 @@ describe("ChecklistProgressIndicator", () => {
       })
 
       it.each([partial, complete])(
-        "draws the inline pill in the surface foreground (%o)",
-        async (progress) => {
-          await render(
-            onSurface(<ChecklistProgressIndicator progress={progress} />),
-          )
-          expect(styleOf("checklist-progress-inline")).toMatchObject({
-            borderWidth: 1,
-            borderColor: foreground,
-          })
-          expect(styleOf("checklist-progress-inline-label").color).toBe(
-            foreground,
-          )
-          if (progress.isComplete) {
-            expect(
-              styleOf("checklist-progress-inline-ring-complete").borderColor,
-            ).toBe(foreground)
-            expect(
-              screen.getByTestId("checklist-progress-inline-ring-check", hidden)
-                .props.tintColor,
-            ).toBe(foreground)
-          } else {
-            expect(
-              styleOf("checklist-progress-inline-ring-track").borderColor,
-            ).toBe(foreground)
-            expect(
-              styleOf("checklist-progress-inline-ring-right-arc")
-                .borderBottomColor,
-            ).toBe(foreground)
-          }
-        },
-      )
-
-      it.each([partial, complete])(
-        "draws the compact ring in the surface foreground (%o)",
+        "draws the pill in the foreground and the symbol of a tile like its place (%o)",
         async (progress) => {
           await render(
             onSurface(
-              <ChecklistProgressIndicator
-                progress={progress}
-                variant="compact"
-              />,
+              <>
+                <ChecklistProgressIndicator progress={progress} />
+                <ChecklistProgressIndicator
+                  progress={progress}
+                  variant="compact"
+                />
+              </>,
             ),
           )
-          if (progress.isComplete) {
-            expect(
-              styleOf("checklist-progress-ring-complete").borderColor,
-            ).toBe(foreground)
-            expect(
-              screen.getByTestId("checklist-progress-ring-check", hidden).props
-                .tintColor,
-            ).toBe(foreground)
-          } else {
-            expect(styleOf("checklist-progress-ring-track").borderColor).toBe(
-              foreground,
-            )
-            expect(
-              styleOf("checklist-progress-ring-right-arc").borderBottomColor,
-            ).toBe(foreground)
-          }
+          expect(styleOf("checklist-progress-inline").borderColor).toBe(
+            foreground,
+          )
+          expect(styleOf("checklist-progress-inline-label").color).toBe(
+            foreground,
+          )
+          expect(mark("inline").props.tintColor).toBe(foreground)
+          expect(mark("compact").props.tintColor).toBe(secondaryForeground)
         },
       )
     },
   )
-
-  it("keeps the status tones outside a surface", async () => {
-    await render(
-      <ChecklistProgressIndicator progress={partial} variant="compact" />,
-    )
-    expect(styleOf("checklist-progress-ring-track").borderColor).toBe(
-      Colors.light.informational,
-    )
-  })
 
   it("builds the localized phrase only for nonzero progress", async () => {
     await i18n.changeLanguage("en")
