@@ -985,6 +985,8 @@ describe("A joining that was written, and cut before the app could know it", () 
       ends.add(`${status} ${sync} ${length}`)
       expect(readDisk(database).identity ?? "").not.toContain("person")
       next.stop()
+      // Without network, its last request can still be repeated in the next round.
+      await settle()
     }
     expect([...ends].sort()).toEqual([
       "signedIn paused 2",
