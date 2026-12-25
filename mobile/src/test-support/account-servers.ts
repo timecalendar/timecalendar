@@ -69,6 +69,8 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     }),
   )
   const requests: Request[] = []
+  /** The accounts that the public route calls deleted. */
+  const closedAccounts = new Set<string>()
   /** The refresh tokens that still work, and whose they are. */
   const sessions = new Map<string, string>()
   let count = 0
@@ -129,9 +131,11 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     if (url.startsWith(ISSUER))
       return serveLogin(url, new URLSearchParams(text))
     const { pathname } = new URL(url)
-    // Asked without a token. Nobody deletes an account in these tests.
+    // Asked without a token.
     if (pathname.startsWith("/v1/closed-accounts/"))
-      return toResponse(200, { closed: false })
+      return toResponse(200, {
+        closed: closedAccounts.has(pathname.split("/").at(-1)!),
+      })
     const { Authorization } = init.headers as Record<string, string>
     const token = (Authorization ?? "").replace("Bearer ", "")
     const person = getPerson(ISSUER, readSubject(token))
@@ -152,6 +156,7 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
   return {
     model,
     requests,
+    closedAccounts,
     serve,
     /** The login server no longer knows the session. */
     endSession: (refreshToken: string) => void sessions.delete(refreshToken),

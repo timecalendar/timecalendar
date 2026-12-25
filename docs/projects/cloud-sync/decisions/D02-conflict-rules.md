@@ -246,12 +246,12 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (values equal to the backup, in the third loss): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-restore-same-value-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824 at `41072f4e`
-- D02, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
-  task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
-  required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
 - D02, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
 - D02, amendment (the undo of a deletion after "keep"): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-undo-after-keep-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   edits applied; mandate: "auto until the end"; evidence `main` at `973889b90`, #887 at `3ba139cb1`
+- D02, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`

@@ -1949,6 +1949,61 @@ describe("whose data an erased account leaves", () => {
     })
   })
 
+  // The real server answers it until the login of a deleted account is erased.
+  // The model of the simulator never does: see `startAccount` there.
+  describe.each(["keepData", "removeData"] as const)(
+    "when a deleted account stops the joining, with `%s`",
+    (whenDeleted) => {
+      const DELETED = () =>
+        ({
+          status: "error",
+          code: "ACCOUNT_DELETED",
+          retryAfter: null,
+        }) as const
+
+      it.each([
+        ["at the start", () => Promise.resolve(DELETED()), 0],
+        [
+          "about the new account, during its download",
+          () => Promise.resolve(ok({ ...OPEN, account: again })),
+          1,
+        ],
+      ] as const)(
+        "keeps the erased account and its waiting edit: %s",
+        async (_, startAccount, downloads) => {
+          const { answer, client, read, requests } = await createDevice(
+            joined(
+              { lastError: "ACCOUNT_NOT_STARTED" },
+              [event({ title: "Not sent" })],
+              [row({})],
+            ),
+            {
+              whenDeleted,
+              network: { readAccount: readAccount(ok(NONE)), startAccount },
+            },
+          )
+          const before = await read()
+          answer(DELETED)
+
+          await askStep(client.beginJoin(IDENTITY))
+          const step = await client.answerJoin("add")
+
+          expect(step).toEqual({ step: "failed", reason: "unavailable" })
+          expect(requests.map(({ account }) => account)).toEqual(
+            Array.from({ length: downloads }, () => OTHER_ACCOUNT),
+          )
+          const { records, queue, memory, download } = await read()
+          expect(records).toEqual(before.records)
+          expect(queue).toEqual(before.queue)
+          expect(queue).toHaveLength(1)
+          expect(memory).toEqual(before.memory)
+          expect(memory?.account).toBe(ACCOUNT)
+          expect(download).toBeNull()
+        },
+      )
+    },
+  )
+
   it("keeps the person after a restore, and forgets it with the data", async () => {
     const { answer, client, read } = await createDevice(joined({}, [event()]))
     answer(restart(EPOCH_B, []))

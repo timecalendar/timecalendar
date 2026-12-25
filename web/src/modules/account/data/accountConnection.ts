@@ -363,7 +363,9 @@ async function connect(
         })
         const result = readDeletionResult(answer)
         if (result.status === "deleted") return { apple: result.apple }
-        if (result.status === "unknown") throw new Error("No clear answer")
+        // "none": our server does not find the account that this page names.
+        if (result.status === "unknown" || result.status === "none")
+          throw new Error("No clear answer")
         // The session may be over, or somebody else's.
         await account.check()
         return "notDeleted"

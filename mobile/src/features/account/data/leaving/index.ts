@@ -25,6 +25,8 @@ export {
   type PhoneSession,
   setPhoneSession,
 } from "./phone-session"
+export { type ConfirmPutBack, putBackCopy } from "./put-back"
+export { openQuestion, type Question } from "./question"
 export { useSessionEndings } from "./runtime"
 export type { SessionToEnd } from "./session-endings"
 export {

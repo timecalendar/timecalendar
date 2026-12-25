@@ -8,6 +8,7 @@ import {
   resumeJoining,
 } from "@/features/account/data/joining-session"
 import { watchDeletedAccount } from "@/features/account/data/leaving/deletion"
+import { mustEraseAtStart } from "@/features/account/data/leaving/leaving"
 import { setPhoneSession } from "@/features/account/data/leaving/phone-session"
 import { explainEnding } from "@/features/account/data/session/ending"
 import {
@@ -59,10 +60,11 @@ function followAccount({ client }: AccountClient): () => void {
   }
 }
 
-/** What AccountConnection does when it mounts, and the sync below it. */
+/** What DataRemovalGate does, then AccountConnection when it mounts, and the sync. */
 export async function openApp(): Promise<AppUnderTest> {
   const session = createPhoneSession()
   setPhoneSession(session)
+  if (mustEraseAtStart()) throw new Error("The phone must be erased first")
   const account = createAccountClient(session)
   const joining = createJoining(
     account.client,

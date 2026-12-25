@@ -118,6 +118,12 @@ function setState(
 
 // --- The copy set aside -------------------------------------------------------
 
+/**
+ * `user_version` says that the tasks of this file have their positions. It is about the
+ * rows, so it goes with them: the copy may be older than those positions.
+ */
+const TASK_MARK = "user_version"
+
 const columnsOf = (table: RecordTable) =>
   Object.values(getTableColumns(table)).map(({ name }) => name)
 
@@ -140,6 +146,14 @@ function setAside(tx: Transaction, savedAt: string): void {
       select ${getTableName(table)}, cast(rowid as text), json_object(${content})
       from ${table}`)
   }
+  const mark = tx.get<{ user_version: number }>(sql`pragma user_version`)
+  tx.insert(setAsideRows)
+    .values({
+      tableName: TASK_MARK,
+      rowKey: "",
+      content: String(mark.user_version),
+    })
+    .run()
   setState(tx, { setAsideAt: savedAt })
 }
 
@@ -161,6 +175,13 @@ function putBack(tx: Transaction): void {
       where table_name = ${getTableName(table)}
       order by cast(row_key as integer)`)
   }
+  const mark = tx
+    .select()
+    .from(setAsideRows)
+    .where(eq(setAsideRows.tableName, TASK_MARK))
+    .get()
+  // A copy of an older version has none: its tasks may have no positions.
+  tx.run(sql.raw(`pragma user_version = ${Number(mark?.content ?? 0)}`))
   erase(tx, ["queue", "memory", "download", "offers", "setAside"])
 }
 

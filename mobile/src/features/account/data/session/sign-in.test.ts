@@ -478,6 +478,21 @@ it("ends an unused session at the next connection when the server is away", asyn
   expect(revoked()).toHaveLength(2)
 })
 
+it("signs nobody in when the phone was signed out, or its copy put back, under the page", async () => {
+  const { session, signIn } = newApp()
+  browse(async () => {
+    await session.forget()
+    return { type: "success", url: back() }
+  })
+  expect(await signIn.signIn("google")).toBe("failed")
+  expect(exchanges()).toEqual([])
+  expect(session.getState().status).toBe("signedOut")
+  // The next one works.
+  answerNext(UP)
+  comeBack()
+  expect(await signIn.signIn("google")).toBe("signedIn")
+})
+
 describe("without a login server", () => {
   it("opens no page and contacts nobody offline", async () => {
     onlineManager.setOnline(false)

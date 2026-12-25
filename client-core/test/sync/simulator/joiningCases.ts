@@ -751,6 +751,27 @@ const ERASED: readonly Case[] = [
     },
   ),
   define(
+    "erased account: another phone starts it again and deletes it, and this one keeps its data and its edit",
+    apart(
+      [EVENT],
+      [
+        ...sharedThenErased,
+        type(1, "not sent"),
+        join(0, "add"),
+        sync(0),
+        { a: "endAccount", d: 0 },
+        sync(1),
+        { a: "signOut", d: 1, mode: "ended" },
+      ],
+    ),
+    {
+      check: all(shows(1, "not sent"), ({ devices }) => {
+        const queue = devices[1]?.queue
+        demand(queue?.length === 1, "the edit still waits on device 1", queue)
+      }),
+    },
+  ),
+  define(
     "erased account: a value typed twice waits, and another phone was first",
     apart(
       [EVENT],
