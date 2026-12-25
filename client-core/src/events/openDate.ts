@@ -1,12 +1,14 @@
 import { dateOn, datesOf } from "./dates"
-import { type Day, numberOfDay } from "./days"
+import { type Day, dayOfNumber, numberOfDay } from "./days"
 import {
   type DatedEvent,
   gives,
   nameOf,
   openContent,
+  readDateOf,
   type Series,
 } from "./families"
+import { REPEAT_LIMITS } from "./repeat"
 import type { SeriesContent, SeriesEvent, OpenDate } from "./seriesEdit"
 import type { ZoneClock } from "./zones"
 
@@ -35,12 +37,14 @@ export const numberOf = <E extends DatedEvent>(
   day: Day,
 ) => numberOfDay(day) + repeat.shift
 
+export type Found = { opened: Opened; all: Series<SeriesEvent>[] }
+
 /** Null when this date shows no more: it changed while the question was open. */
 export function findOpenDate(
   content: SeriesContent,
   open: OpenDate,
   clock: ZoneClock,
-): { opened: Opened; all: Series<SeriesEvent>[] } | null {
+): Found | null {
   const { series: all, alone } = openContent(content, clock)
   // Two series that start on the same day can both hold it: each device takes the same one.
   const byId = [...all].sort((a, b) => (a.event.id < b.event.id ? -1 : 1))
@@ -58,8 +62,13 @@ export function findOpenDate(
       ? { opened: { series, day, own: null }, all }
       : null
   }
-  const lone = alone.find(({ event }) => event.id === open.event)
-  return lone ? { opened: { series: null, event: lone.event }, all } : null
+  const lone = alone.find(({ event }) => event.id === open.event)?.event
+  // A series that repeats no more keeps its id, and is not the date that was open.
+  const isSameDate =
+    open.day === null || readDateOf(lone?.partOf)?.day === open.day
+  return lone && isSameDate
+    ? { opened: { series: null, event: lone }, all }
+    : null
 }
 
 const isAnyOf = (dates: Iterable<unknown>) => {
@@ -79,3 +88,30 @@ export const hasAfter = ({ series, day }: DateOfSeries): boolean =>
 /** What the series gives for this date, whatever the student changed in it. */
 export const givenBySeries = ({ series, day }: DateOfSeries) =>
   dateOn(series, numberOf(series, day))
+
+/** Two devices can each start a part on the same day. */
+export const isStartShared = <E extends DatedEvent>(
+  { starts }: Series<E>,
+  start: Day,
+) => starts.filter((day) => day === start).length > 1
+
+/** Those that would show the dates of the part that starts here, once it is gone. */
+export const previousOf = (
+  family: string,
+  start: Day,
+  all: readonly Series<SeriesEvent>[],
+) =>
+  all.filter(
+    (series) =>
+      series.family === family &&
+      !isStartShared(series, start) &&
+      series.starts.find((day) => day > startOf(series)) === start,
+  )
+
+/** The last day of a series that ends before this date. */
+export const dayBefore = (series: Series<SeriesEvent>, day: Day) =>
+  dayOfNumber(numberOf(series, day) - 1)
+
+/** Whether an end can be saved there: a rule holds none after 2199. */
+export const canEndBefore = (series: Series<SeriesEvent>, day: Day) =>
+  series.repeat.until !== null || dayBefore(series, day) <= REPEAT_LIMITS.until

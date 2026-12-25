@@ -26,7 +26,7 @@ const FIELDS = [
   "repeat",
 ] as const satisfies readonly (keyof SeriesEventFields)[]
 
-const isSame = (a: unknown, b: unknown): boolean => {
+export const isSame = (a: unknown, b: unknown): boolean => {
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
   if (typeof a !== "object" || typeof b !== "object" || !a || !b)
     return (a ?? null) === (b ?? null)
@@ -82,12 +82,16 @@ export class SeriesWrites {
     return record
   }
 
-  /** Writes only what differs. */
+  /**
+   * Writes only what differs. A null counts where nothing was ever set: a joining could
+   * otherwise take an old value from another device.
+   */
   changeEvent(event: SeriesEvent, fields: EventWrite, by: WrittenBy) {
     const before = fieldsOf(event)
     const names = FIELDS.filter(
       (name) =>
-        fields[name] !== undefined && !isSame(fields[name], before[name]),
+        fields[name] !== undefined &&
+        (event[name] === undefined || !isSame(fields[name], event[name])),
     )
     if (names.length === 0) return
     const pick = (from: EventWrite, order: typeof names): EventWrite =>

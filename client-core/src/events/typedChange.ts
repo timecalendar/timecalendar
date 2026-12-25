@@ -8,32 +8,52 @@ import {
   type Weekday,
   weekdayOf,
 } from "./days"
-import { gives, nameOf, type Series } from "./families"
-import { type DateOfSeries, givenBySeries, numberOf, startOf } from "./openDate"
+import { gives, nameOf, readDateOf, type Series } from "./families"
+import {
+  type DateOfSeries,
+  givenBySeries,
+  hasBefore,
+  numberOf,
+} from "./openDate"
 import { daysOfRule, readRepeat, type Repeat } from "./repeat"
-import type { EventTime, RuleChange, SeriesEvent } from "./seriesEdit"
+import type {
+  EventTime,
+  RuleChange,
+  SeriesEdit,
+  SeriesEvent,
+} from "./seriesEdit"
 import { openWallClock, type WallClock, type ZoneClock } from "./zones"
 
 // What the student changed, counted on the clock of the rule: a number of days, an
 // hour, a length, and parts of the rule. Only that difference goes to the other dates.
 
-type TimeChange = NonNullable<
-  { time?: { before: EventTime; after: EventTime } }["time"]
->
+type TimeChange = { before: EventTime; after: EventTime }
 
 /** The hours of a series, from the midnight before its start. */
 type Hours = Pick<Series<SeriesEvent>, "start" | "end" | "length">
 
-export type TypedChange = {
+type TypedChange = {
   /** For the open date, exactly as typed. Null when nothing changed. */
   time: EventTime | null
-  /** By how many days the other dates move, and their new hours. */
+  /** The day and the hour that the form shows when it is saved. */
+  onForm: EventTime
+  /** The day that the form gives to the series: not one that stays on the open date. */
+  day: number
+  /** By how many days the other dates move and keep their name, and their new hours. */
   days: number
   hours: Hours | null
   rule: RuleChange
   /** The day or the hour stays on the open date, because the others cannot follow. */
   isTimeLeft: boolean
+  /** Another unit, interval or days of the week, and not only another end. */
+  isRepetitionNew: boolean
   isRuleChanged: boolean
+}
+
+/** With the series that each answer leaves. Null when that answer cannot be given. */
+export type SeriesChange = TypedChange & {
+  following: Series<SeriesEvent> | null
+  all: Series<SeriesEvent> | null
 }
 
 export const isSameTime = (a: EventTime, b: EventTime) =>
@@ -43,7 +63,16 @@ export const isSameTime = (a: EventTime, b: EventTime) =>
 const lengthOf = ({ startsAt, endsAt }: EventTime) =>
   endsAt.getTime() - startsAt.getTime()
 
-export function wallTimeOf(time: EventTime, clock: WallClock) {
+export const timeOf = ({ startsAt, endsAt }: EventTime): EventTime => ({
+  startsAt,
+  endsAt,
+})
+
+/** Null when the student typed no other time. */
+export const typedTimeOf = (time?: TimeChange): EventTime | null =>
+  time && !isSameTime(time.before, time.after) ? time.after : null
+
+function wallTimeOf(time: EventTime, clock: WallClock) {
   const shown = clock.shownAt(time.startsAt.getTime())
   const day = Math.floor(shown / DAY_MS)
   return {
@@ -67,16 +96,19 @@ const moveRule = (rule: Repeat, days: number): Repeat => ({
   until: rule.until && dayOfNumber(numberOfDay(rule.until) + days),
 })
 
+/** The days of the week of a rule once it is changed. Empty when it has only its own day. */
+const weekdaysAfter = (
+  { unit, weekdays }: Repeat,
+  change: RuleChange,
+): readonly Weekday[] =>
+  (change.unit ?? unit) === "week" ? (change.weekdays ?? weekdays ?? []) : []
+
 /** The first date stays, except when the picked days leave it out. */
 export function withParts(rule: Repeat, change: RuleChange): Repeat {
-  const unit = change.unit ?? rule.unit
-  const weekdays =
-    unit === "week"
-      ? [...(change.weekdays ?? rule.weekdays ?? [])].sort((a, b) => a - b)
-      : []
+  const weekdays = [...weekdaysAfter(rule, change)].sort((a, b) => a - b)
   return {
     ...rule,
-    unit,
+    unit: change.unit ?? rule.unit,
     from: dayOfNumber(firstPicked(weekdays, numberOfDay(rule.from))),
     every: change.every ?? rule.every,
     weekdays: weekdays.length > 1 ? weekdays : null,
@@ -84,14 +116,15 @@ export function withParts(rule: Repeat, change: RuleChange): Repeat {
   }
 }
 
-export const isSameRule = (a: Repeat, b: Repeat) =>
-  a.from === b.from &&
-  a.shift === b.shift &&
-  a.every === b.every &&
-  a.unit === b.unit &&
-  a.until === b.until &&
-  a.zone === b.zone &&
-  a.weekdays?.join() === b.weekdays?.join()
+function hasNewRepetition(rule: Repeat, change: RuleChange): boolean {
+  const { unit, every, weekdays, from } = withParts(rule, change)
+  return (
+    unit !== rule.unit ||
+    every !== rule.every ||
+    weekdays?.join() !== rule.weekdays?.join() ||
+    from !== rule.from
+  )
+}
 
 /**
  * Whether every date can move by as many days and keep its name. Several days of the week
@@ -110,76 +143,82 @@ function canMove({ series, day }: DateOfSeries, days: number): boolean {
   return moved !== null && !daysOfRule(moved, after, after).next().done
 }
 
-/**
- * The form moves the start to the first picked day when the picked days leave it out.
- * The student picked days then, and moved nothing.
- */
-const isMovedByPicks = (
-  { repeat }: Series<SeriesEvent>,
-  { weekdays = [] }: RuleChange,
-  before: number,
-  after: number,
-) =>
-  before !== after &&
-  weekdays.length > 0 &&
-  !(repeat.unit === "week" && !repeat.weekdays && weekdays.length === 1) &&
-  firstPicked(weekdays, before) === after
+/** The days between the two, and the hours of the series with those that changed. */
+function differenceOf(
+  { clock, ...series }: Series<SeriesEvent>,
+  { before, after }: TimeChange,
+): { days: number; hours: Hours | null } {
+  const [old, shown] = [wallTimeOf(before, clock), wallTimeOf(after, clock)]
+  // When the clocks skip an hour of the new day, another one shows, and nobody typed it.
+  const at = (hour: number) => clock.instantOf(shown.day * DAY_MS + hour)
+  const isStartChanged =
+    shown.start !== old.start && at(old.start) !== after.startsAt.getTime()
+  const length = old.end - old.start
+  // A night moved alone to the one when the clocks change ends at another hour.
+  const isSameNight = !isStartChanged && lengthOf(before) === lengthOf(after)
+  const isLengthChanged =
+    !isSameNight &&
+    shown.end - shown.start !== length &&
+    at(shown.start + length) !== after.endsAt.getTime()
+  const days = shown.day - old.day
+  if (!isStartChanged && !isLengthChanged) return { days, hours: null }
+  const start = isStartChanged ? shown.start : series.start
+  const typed = isLengthChanged ? shown : series
+  return {
+    days,
+    hours: {
+      start,
+      end: start + typed.end - typed.start,
+      length: isLengthChanged ? lengthOf(after) : series.length,
+    },
+  }
+}
 
-export function readChange(
+function readChange(
   opened: DateOfSeries,
-  { time, rule }: { time?: TimeChange | undefined; rule: RuleChange },
+  { time: change, rule }: { time?: TimeChange | undefined; rule: RuleChange },
 ): TypedChange {
   const { series, own } = opened
-  const { clock, repeat } = series
-  const typed: TypedChange = {
-    time: null,
-    days: 0,
-    hours: null,
-    rule,
-    isTimeLeft: false,
-    isRuleChanged: false,
+  const { repeat } = series
+  const given = givenBySeries(opened)
+  const day = numberOf(series, opened.day)
+  const time = typedTimeOf(change)
+  const { days, hours } =
+    change && time ? differenceOf(series, change) : { days: 0, hours: null }
+  const isRepetitionNew = hasNewRepetition(repeat, rule)
+  const weekdays = weekdaysAfter(repeat, rule)
+  const hasOwnTime = own !== null && !isSameTime(own.time, given)
+  // A new repetition starts on any day, but for one that its days of the week leave out.
+  const isFollowed =
+    !hasOwnTime &&
+    (isRepetitionNew
+      ? days === 0 ||
+        weekdays.length === 0 ||
+        weekdays.includes(weekdayOf(day + days))
+      : canMove(opened, days))
+  const followed = isFollowed ? days : 0
+  // Days of the week keep their dates, whichever comes first.
+  const moved = isRepetitionNew && weekdays.length > 0 ? 0 : followed
+  return {
+    time,
+    onForm: time ?? timeOf(own ? own.time : given),
+    day: day + followed,
+    days: moved,
+    hours: hasOwnTime ? null : hours,
+    // Days picked as they already were change nothing, also when the day moves.
+    rule:
+      isRepetitionNew || rule.until === undefined
+        ? isRepetitionNew
+          ? rule
+          : {}
+        : { until: rule.until },
+    isTimeLeft: time !== null && !isFollowed,
+    isRepetitionNew,
+    isRuleChanged:
+      isRepetitionNew ||
+      (rule.until !== undefined &&
+        rule.until !== moveRule(repeat, moved).until),
   }
-  if (time) {
-    let { after } = time
-    const [old, shown] = [
-      wallTimeOf(time.before, clock),
-      wallTimeOf(after, clock),
-    ]
-    if (isMovedByPicks(series, rule, old.day, shown.day)) {
-      const at = (hour: number) =>
-        new Date(clock.instantOf(old.day * DAY_MS + hour))
-      after = { startsAt: at(shown.start), endsAt: at(shown.end) }
-      shown.day = old.day
-    }
-    const days = shown.day - old.day
-    const isStartChanged = shown.start !== old.start
-    // A night keeps its length in one of the two ways when it moves over a change of hour.
-    const isLengthChanged =
-      shown.end - shown.start !== old.end - old.start &&
-      lengthOf(after) !== lengthOf(time.before)
-    if (days !== 0 || isStartChanged || isLengthChanged) {
-      const hasOwnTime =
-        own !== null && !isSameTime(own.time, givenBySeries(opened))
-      const isFollowed = !hasOwnTime && canMove(opened, days)
-      const start = isStartChanged ? shown.start : series.start
-      typed.time = after
-      typed.isTimeLeft = !isFollowed
-      typed.days = isFollowed ? days : 0
-      if (!hasOwnTime && (isStartChanged || isLengthChanged))
-        typed.hours = {
-          start,
-          end:
-            start +
-            (isLengthChanged
-              ? shown.end - shown.start
-              : series.end - series.start),
-          length: isLengthChanged ? lengthOf(after) : series.length,
-        }
-    }
-  }
-  const moved = moveRule(repeat, typed.days)
-  typed.isRuleChanged = !isSameRule(withParts(moved, rule), moved)
-  return typed
 }
 
 /** Whether a date is left on screen, changed or not. */
@@ -188,35 +227,80 @@ const isShowing = (series: Series<SeriesEvent>) =>
     .done ||
   series.changed.some(({ day }) => day !== null && gives(series, day))
 
-/**
- * The series once it is changed, whole or from the date `cut` on. Null when no date
- * would be left to it: its new rule starts after its end, or after the next part, or
- * gives only dates that the student removed.
- */
-export function changeSeries(
-  { series, own }: DateOfSeries,
-  { days, hours, rule }: TypedChange,
+/** Whether the series itself shows this time, under this name when there is one. */
+export function isShownBy(
+  series: Series<SeriesEvent>,
+  time: EventTime,
+  name?: Day,
+): boolean {
+  const number = wallTimeOf(time, series.clock).day
+  const day = nameOf(series.repeat, number)
+  return (
+    (name ?? day) === day &&
+    gives(series, day) &&
+    !series.hidden.has(day) &&
+    isSameTime(dateOn(series, number), time)
+  )
+}
+
+/** The series once it is changed, from the open date on or whole. */
+function seriesAfter(
+  opened: DateOfSeries,
+  { day, days, hours, rule, isRepetitionNew }: TypedChange,
+  answer: "following" | "all",
   zoneClock: ZoneClock,
-  cut?: Day,
 ): Series<SeriesEvent> | null {
-  const start = cut ?? startOf(series)
-  const nextPart = series.starts.find((day) => day > startOf(series))
-  const from = cut ? dayOfNumber(numberOf(series, cut)) : series.repeat.from
-  const repeat = readRepeat(
-    withParts(moveRule({ ...series.repeat, from }, days), rule),
-    (zone) => openWallClock(zone, zoneClock),
+  const { series } = opened
+  const isCut = answer === "following"
+  const moved = moveRule(series.repeat, days)
+  const isFromForm = isCut || (isRepetitionNew && !hasBefore(opened))
+  const from = isFromForm ? dayOfNumber(day) : moved.from
+  const repeat = readRepeat(withParts({ ...moved, from }, rule), (zone) =>
+    openWallClock(zone, zoneClock),
   )
   if (!repeat) return null
-  if (nextPart && nameOf(repeat, numberOfDay(repeat.from)) >= nextPart)
-    return null
-  const next = {
+  const start = isCut
+    ? opened.day
+    : (readDateOf(series.event.partOf)?.day ??
+      nameOf(repeat, numberOfDay(repeat.from)))
+  return {
     ...series,
     ...hours,
     repeat,
     first: numberOfDay(start) + repeat.shift,
     last: series.last + days,
   }
-  return own || isShowing(next) ? next : null
+}
+
+/**
+ * What the student changed in a series, and what each answer leaves of it. An answer that
+ * leaves no date is not given, nor is "all" when a new repetition counted from the first
+ * date does not give the day of the form.
+ */
+export function changeSeries(
+  opened: DateOfSeries,
+  {
+    time,
+    repeat,
+  }: Pick<Extract<SeriesEdit, { do: "change" }>, "time" | "repeat">,
+  clock: ZoneClock,
+): SeriesChange {
+  const typed = readChange(opened, { time, rule: repeat ?? {} })
+  const [rest, all] = (["following", "all"] as const).map((answer) =>
+    seriesAfter(opened, typed, answer, clock),
+  )
+  const isFirst = !hasBefore(opened)
+  const isOnForm =
+    isFirst ||
+    !typed.isRepetitionNew ||
+    (rest &&
+      all &&
+      gives(all, nameOf(all.repeat, numberOfDay(rest.repeat.from))))
+  return {
+    ...typed,
+    following: !isFirst && rest && isShowing(rest) ? rest : null,
+    all: isOnForm && all && isShowing(all) ? all : null,
+  }
 }
 
 /**

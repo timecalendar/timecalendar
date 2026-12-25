@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   planSeriesEdit,
@@ -7,21 +8,23 @@ import {
   type SeriesWrite,
 } from "../src/events"
 import {
+  askedIn,
   calendarOf,
   clock,
   contentOf,
   createIds,
+  detailsOf,
   editOf,
   type Example,
   EXAMPLES,
   faultsBetween,
+  isLoss,
   lineOf,
   piecesOf,
   type Range,
   receive,
   receiveAll,
   type Step,
-  textOf,
 } from "./seriesEdits"
 
 const rangeOf = ({ from, to }: Example): Range => ({
@@ -43,7 +46,13 @@ const PLAYED: Played[] = EXAMPLES.flatMap((example) => {
   let content = contentOf(example)
   return example.steps.map((step) => {
     const input = { content, open: step.open, edit: editOf(step), clock }
-    const plan = planSeriesEdit({ ...input, answer: step.answer, ids })
+    const { answer } = step
+    const plan = planSeriesEdit({
+      ...input,
+      question: askedIn(step),
+      answer,
+      ids,
+    })
     const played = {
       example,
       step,
@@ -74,6 +83,33 @@ const orderOf = (writes: unknown[]) =>
     write.do === "change" ? Object.keys(write.fields) : [],
   )
 
+/** `JSON.parse` keeps the last of two values with the same name, and says nothing. */
+function repeatedNamesIn(json: string): string[] {
+  const open: Set<string>[] = []
+  const repeated: string[] = []
+  for (const [token, name] of json.matchAll(
+    /"((?:[^"\\]|\\.)*)"\s*:|"(?:[^"\\]|\\.)*"|[{}]/gu,
+  )) {
+    if (token === "{") open.push(new Set())
+    else if (token === "}") open.pop()
+    else if (name !== undefined) {
+      if (open.at(-1)?.has(name)) repeated.push(name)
+      open.at(-1)?.add(name)
+    }
+  }
+  return repeated
+}
+
+describe("the file of the examples", () => {
+  it("gives each name once", () => {
+    const file = new URL("../examples/repeats.json", import.meta.url)
+    expect(repeatedNamesIn(readFileSync(file, "utf8"))).toEqual([])
+    expect(
+      repeatedNamesIn('{"a": {"b": "c:"}, "b": [{"a": 1}], "a": 2}'),
+    ).toEqual(["a"])
+  })
+})
+
 describe("what an edit of a series writes", () => {
   it.each(NAMED)("%s", (_, { example, step, content, plan, question }) => {
     expect(question).toEqual(step.question)
@@ -96,8 +132,8 @@ describe("the undo of an edit", () => {
     const { example, content, plan } = played
     const range = rangeOf(example)
     const undone = receiveAll(content, [...plan.writes, ...plan.undo])
-    expect(calendarOf(undone, range).map(textOf)).toEqual(
-      calendarOf(content, range).map(textOf),
+    expect(calendarOf(undone, range).map(detailsOf)).toEqual(
+      calendarOf(content, range).map(detailsOf),
     )
   })
 })
@@ -165,7 +201,7 @@ describe("a creation that a full account refuses", () => {
             zone: zoneOf(content),
             missing: isDate || hasTwins(example) ? 1 : 0,
           },
-        ),
+        ).filter((fault) => isLoss(write, fault)),
         `without ${write.record}`,
       ).toEqual([])
     }

@@ -4,6 +4,7 @@ import {
   datesBetween,
   intlClock,
   planSeriesEdit,
+  questionOfSeriesEdit,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -16,10 +17,12 @@ import type {
   AnyChange,
   AnyRecord,
   Change,
+  Edit,
   Fields,
   LocalRecord,
+  QueueEdit,
 } from "../../src/sync/contract"
-import { getDerivedId } from "../../src/sync/engine"
+import { getDerivedId, queueEdit } from "../../src/sync/engine"
 import {
   account,
   BEFORE,
@@ -130,9 +133,10 @@ const edited = (
   answer: SeriesAnswer,
   letter = "b",
 ): SeriesWrite[] => {
+  const input = { content, open, edit, clock: intlClock }
+  const question = questionOfSeriesEdit(input)
   const ids = createIds(letter)
-  const input = { content, open, edit, answer, clock: intlClock, ids }
-  const plan = planSeriesEdit(input)
+  const plan = question && planSeriesEdit({ ...input, question, answer, ids })
   if (!plan) throw new Error("Nothing was written")
   return plan.writes
 }
@@ -288,6 +292,21 @@ describe("two devices that change a series before they sync", () => {
       ])
     })
 
+    const forFollowing = {
+      letter: "b",
+      at: AT,
+      writes: edited(both, open, { do: "delete" }, "following"),
+    }
+
+    it.each(inBothOrders(forFollowing, { ...forOne, at: MEANWHILE }))(
+      "deletes it with the following ones, whatever another device typed: $name",
+      ({ edits }) => {
+        expect(calendarOf(receiveInTurn(withTask, edits))).toEqual([
+          "10-08 18:30 Basket, Gymnase",
+        ])
+      },
+    )
+
     it.each(inBothOrders(forAll, forOne))(
       "keeps the place typed for it on another device: $name",
       ({ edits }) => {
@@ -300,6 +319,40 @@ describe("two devices that change a series before they sync", () => {
       },
     )
   })
+
+  // Two readings of the same day that nothing tells apart: both stay, and none is lost.
+  it.each(
+    inBothOrders(
+      {
+        letter: "b",
+        at: AT,
+        writes: edited(
+          content,
+          { event: EVENT, day: RULE.from },
+          { do: "change", repeat: null },
+          "following",
+        ),
+      },
+      {
+        letter: "c",
+        at: MEANWHILE,
+        writes: edited(
+          content,
+          { event: EVENT, day: RULE.from },
+          { do: "change", texts: { location: "Salle B" } },
+          "this",
+        ),
+      },
+    ),
+  )(
+    "shows the first date twice after 'Jamais' and a change of it: $name",
+    ({ edits }) => {
+      expect(calendarOf(receiveInTurn([series], edits)).toSorted()).toEqual([
+        "10-08 18:30 Basket, Gymnase",
+        "10-08 18:30 Basket, Salle B",
+      ])
+    },
+  )
 
   it("puts the place of one and the title of the other on the same date", () => {
     const change = (letter: string, at: string, texts: object) => ({
@@ -321,6 +374,92 @@ describe("two devices that change a series before they sync", () => {
         "10-22 18:30 Match, Stade",
         "10-29 18:30 Basket, Gymnase",
       ])
+  })
+})
+
+// What the README of the folder shows to the two apps.
+describe("the rows that wait after an edit", () => {
+  const editOf = (write: SeriesWrite): Edit => {
+    const { kind, record } = write
+    if (write.do === "delete") return { do: "delete", kind, record }
+    return { do: write.do, kind, record, fields: plain(write.fields) }
+  }
+  type Context = Parameters<QueueEdit>[1]
+  const queueWrite = (write: SeriesWrite, context: Context) =>
+    queueEdit(editOf(write), context).map((one) =>
+      one.do === "queue" &&
+      one.row.at === context.now &&
+      "by" in write &&
+      write.by === "repair"
+        ? { ...one, row: { ...one.row, at: null } }
+        : one,
+    )
+
+  it("have no time for a repair, and the one of the student otherwise", () => {
+    const writes = edited(
+      contentOf([item(kind, EVENT, PRACTICE)]),
+      { event: EVENT, day: OCTOBER_22.day },
+      { do: "change", texts: { location: "Stade" } },
+      "this",
+    )
+    let count = 0
+    const newId = () => id("7", (count += 1))
+    const context = { memory: memory(), records: [], offers: [], newId }
+    const rows = writes
+      .flatMap((write) => queueWrite(write, { ...context, rows: [], now: AT }))
+      .flatMap((one) => (one.do === "queue" ? [one.row] : []))
+    expect(rows.map(({ kind: of, action, at }) => [of, action, at])).toEqual([
+      [kind, "create", null],
+      [kind, "set", AT],
+      ["dateMark", "create", AT],
+    ])
+  })
+})
+
+// An event saved by an app that knew no repetition has neither `repeat` nor `partOf`. Its
+// id is the one that a changed date of the 15th would have.
+describe("an old event that starts to repeat, and a device where it is a changed date", () => {
+  const FIFTEENTH = { event: EVENT, day: "2026-10-15" }
+  const MATCH = getDerivedId("changedDate", FIFTEENTH.event, FIFTEENTH.day)
+  const { repeat: _rule, partOf: _date, ...simple } = PRACTICE
+  const match = {
+    ...simple,
+    title: "Match",
+    time: { startsAt: "2026-10-15T16:30:00Z", endsAt: "2026-10-15T18:00:00Z" },
+  }
+  const series = item(kind, EVENT, PRACTICE)
+  const both = [
+    "10-08 18:30 Basket, Gymnase",
+    "10-15 18:30 Basket, Gymnase",
+    "10-15 18:30 Match, Gymnase",
+    "10-22 18:30 Basket, Gymnase",
+    "10-22 18:30 Match, Gymnase",
+    "10-29 18:30 Basket, Gymnase",
+  ]
+
+  it("keeps every date of both on each side", async () => {
+    const [write, ...others] = edited(
+      contentOf([series, item(kind, MATCH, match)]),
+      { event: MATCH, day: null },
+      {
+        do: "change",
+        repeat: { unit: "week", until: "2026-10-22", zone: "Europe/Paris" },
+      },
+      "this",
+    )
+    if (write?.do !== "change" || others.length > 0)
+      throw new Error("One change was expected")
+    const inAccount = [
+      stored(kind, EVENT, 40, PRACTICE),
+      stored(kind, MATCH, 40, { ...match, ...plain(write.fields) }),
+    ]
+    const changedDate = { ...match, repeat: null, partOf: FIFTEENTH }
+    const { after, sent } = await compareWith(
+      { records: [series, item(kind, MATCH, changedDate)] },
+      account(50, inAccount),
+    )
+    for (const records of [after.records, sent.records])
+      expect(calendarOf(records).toSorted()).toEqual(both)
   })
 })
 

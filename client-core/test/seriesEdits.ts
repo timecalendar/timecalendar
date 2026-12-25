@@ -30,6 +30,8 @@ type StoredEdit =
 export type Step = {
   open: events.OpenDate
   edit: StoredEdit
+  /** What was asked, when the content changed since. */
+  asked?: events.SeriesQuestion
   question: events.SeriesQuestion | null
   answer: events.SeriesAnswer
   event: string | null
@@ -76,6 +78,14 @@ export const editOf = ({ edit }: Step): events.SeriesEdit => {
     }),
   }
 }
+
+/** Also when nothing should be asked: nothing may be written then. */
+export const askedIn = ({
+  asked,
+  question,
+  answer,
+}: Step): events.SeriesQuestion =>
+  asked ?? question ?? { ask: "nothing", answer, sentence: null }
 
 /** Ids that say what they are for. */
 export function createIds(): events.SeriesIds {
@@ -186,7 +196,7 @@ export type Range = { from: Date; to: Date }
 
 export type Row = {
   date: events.ShownDate<events.SeriesEvent>
-  tasks: string[]
+  tasks: events.SeriesTask[]
 }
 
 /** The event that shows the tasks of a series is the one of its first date. */
@@ -216,11 +226,12 @@ export function calendarOf(
     .datesBetween(content, range, clock)
     .map((date): Row => ({ date, tasks: [] }))
   const { series } = openContent(content, clock)
-  for (const { owner, text } of content.tasks) {
+  for (const task of content.tasks) {
+    const { owner, text } = task
     const id = "personalEvent" in owner ? owner.personalEvent : ""
     if (!refused.has(id) && !content.events.some((event) => event.id === id))
       throw new Error(`${text} belongs to an event that is gone`)
-    holderOf(id, rows, series)?.tasks.push(text)
+    holderOf(id, rows, series)?.tasks.push(task)
   }
   return rows
 }
@@ -230,7 +241,8 @@ const minute = (date: Date) => `${date.toISOString().slice(0, 16)}Z`
 /** What the student reads of a date. */
 export const textOf = ({ date, tasks }: Row): string => {
   const { title, location } = date.event
-  const held = tasks.length > 0 ? ` [${[...tasks].sort().join(", ")}]` : ""
+  const texts = tasks.map(({ text }) => text).sort()
+  const held = texts.length > 0 ? ` [${texts.join(", ")}]` : ""
   return `${minute(date.startsAt)} to ${minute(date.endsAt)}: ${title}, ${location ?? "no place"}${held}`
 }
 
@@ -238,6 +250,21 @@ export const textOf = ({ date, tasks }: Row): string => {
 export const lineOf = (row: Row): string => {
   const { event, day } = row.date
   return `${textOf(row)} (${event.id}${day ? ` ${day}` : ""})`
+}
+
+/** All that the student sees of a date, and not only what tells it from the others. */
+export const detailsOf = (row: Row): string => {
+  const { color, description, exam } = row.date.event
+  const tasks = row.tasks
+    .map(({ text, done, position }) => `${text} ${position} ${done}`)
+    .sort()
+  return JSON.stringify([
+    textOf(row),
+    color,
+    description,
+    exam ?? null,
+    ...tasks,
+  ])
 }
 
 const countOf = (values: readonly string[]) => {
@@ -274,6 +301,14 @@ function nameOf({ date }: Row): string | null {
   return partOf ? `${partOf.event} ${partOf.day}` : null
 }
 
+/**
+ * Without its mark, a date shows once more, and without its event, the tasks of a first
+ * date go to the next one: nothing of the student is lost.
+ */
+export const isLoss = (write: events.SeriesWrite, fault: string) =>
+  fault.endsWith("missing") ||
+  (write.kind !== "dateMark" && !fault.startsWith("task "))
+
 type Calendars = { before: Row[]; now: Row[]; after: Row[] }
 
 /**
@@ -305,7 +340,7 @@ export function faultsBetween(
   }
   compare("date", (rows) => rows.flatMap((one) => nameOf(one) ?? []))
   // A changed date that follows can come one message after its series.
-  const dayOf = ({ date }: Row) => wallOf(date.startsAt, zone)[0]
+  const dayOf = ({ date }: Pick<Row, "date">) => wallOf(date.startsAt, zone)[0]
   const days = new Set(
     [...before, ...after].flatMap((one) => [
       `${nameOf(one)} on ${dayOf(one)}`,
@@ -317,14 +352,50 @@ export function faultsBetween(
     const day = `${name} on ${dayOf(one)}`
     if (!days.has(day)) faults.push(`nothing shows ${day}`)
   }
-  // Tasks go with their date.
   compare(
     "task",
-    (rows) => rows.flatMap(({ tasks }) => tasks),
+    (rows) => rows.flatMap(({ tasks }) => tasks.map(({ text }) => text)),
     missing > 0 ? Number.POSITIVE_INFINITY : 0,
   )
-  // An event that repeats no more has another name, and must not show under both.
-  compare("calendar", (rows) => rows.map(() => "dates"))
+  // Tasks go with their date: its name or its day can change first, and not both.
+  const placesOf = (rows: Row[]) =>
+    rows.flatMap((one) =>
+      one.tasks.map(({ text }) => ({
+        text,
+        name: nameOf(one),
+        day: dayOf(one),
+      })),
+    )
+  const places = placesOf([...before, ...after])
+  for (const { text, name, day } of placesOf(now))
+    if (
+      !places.some(
+        (one) =>
+          one.text === text &&
+          (one.day === day || (name !== null && one.name === name)),
+      )
+    )
+      faults.push(`task ${text} shows on ${day}`)
+  // An event that repeats no more has another name, and must not show under both. The open
+  // date can take the place of another one, which goes before the others come.
+  const takenIn = (rows: Row[], others: Row[]) =>
+    rows.filter(
+      (one) =>
+        one.date.event.repeat &&
+        !others.some((other) => nameOf(other) === nameOf(one)) &&
+        others.some(
+          ({ date }) =>
+            !date.event.repeat &&
+            dayOf({ date }) === dayOf(one) &&
+            rows.some(
+              (other) =>
+                other.date.event.id === date.event.id &&
+                dayOf(other) !== dayOf(one),
+            ),
+        ),
+    ).length
+  const taken = takenIn(before, after) + takenIn(after, before)
+  compare("calendar", (rows) => rows.map(() => "dates"), missing + taken)
   const hoursOf = (rows: Row[]) =>
     rows.map(({ date }) => wallOf(date.startsAt, zone)[1])
   const known = new Set(hoursOf([...before, ...after]))
