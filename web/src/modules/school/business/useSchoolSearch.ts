@@ -14,6 +14,9 @@ export const useSchoolSearch = (schools: SchoolSummary[]) => {
           { name: "seoUrl", weight: 0.3 },
         ],
         threshold: 0.3,
+        // Finds a word up to 60 characters into a name ("Paris 13"), and still
+        // gives an early match a better score.
+        distance: 200,
         includeScore: true,
         minMatchCharLength: 2,
       }),

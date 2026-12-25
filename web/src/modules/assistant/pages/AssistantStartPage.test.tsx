@@ -10,13 +10,12 @@ import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { Route as StartRoute } from "@/app/assistants/index"
 import { PUBLIC_ENV_GLOBAL } from "@/lib/env"
 import SelectAssistant from "@/modules/assistant/components/select/SelectAssistant"
 import { useAssistantStore } from "@/modules/assistant/store/assistantStore"
-import { parseAssistantSearchString } from "@/modules/assistant/types/AssistantStartParams"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
-import AssistantStartPage from "./AssistantStartPage"
 
 const API_URL = "http://api.test"
 
@@ -57,11 +56,7 @@ const renderAssistant = (url: string) => {
       createRoute({
         getParentRoute: () => rootRoute,
         path: "/assistants",
-        component: () => (
-          <AssistantStartPage
-            params={parseAssistantSearchString(url.split("?")[1] ?? "")}
-          />
-        ),
+        component: StartRoute.options.component,
       }),
       createRoute({
         getParentRoute: () => rootRoute,

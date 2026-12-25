@@ -1,4 +1,5 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router"
+import { useState } from "react"
 import {
   parseAssistantSearchString,
   parseAssistantStartParams,
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/assistants/")({
 
 function Page() {
   const searchStr = useLocation({ select: (location) => location.searchStr })
-  const params = parseAssistantSearchString(searchStr)
+  // Read once: opening the assistant changes the location while this page still
+  // shows, and without a school it would open the generic assistant instead.
+  const [params] = useState(() => parseAssistantSearchString(searchStr))
   return <AssistantStartPage params={params} />
 }

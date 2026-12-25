@@ -136,8 +136,8 @@
   },
   "campuses": {
     "title": "{count, plural, =1 {The {university} campus} other {The {university} campuses}}",
-    "description": "{university} has {count, plural, =1 {one campus} other {several campuses across the region}}. Easily find your timetable for your campus and your classes.",
-    "descriptionInContext": "{area}, {university} has {count, plural, =1 {one campus} other {several campuses across the region}}. Easily find your timetable for your campus and your classes."
+    "description": "{university} has {count, plural, =1 {one campus} other {several campuses}}. Easily find your timetable for your campus and your classes.",
+    "descriptionInContext": "{area}, {university} has {count, plural, =1 {one campus} other {several campuses}}. Easily find your timetable for your campus and your classes."
   },
   "formations": {
     "title": "Timetables by program at {university}",
