@@ -12,10 +12,12 @@ import { leaveData } from "./leaving"
 import { endPhoneSession } from "./phone-session"
 import { createWaiting, type SheetExits } from "./waiting"
 
-/** Each one has its sentence. The account still exists, except after `noAnswer`. */
+/** Each one has its sentence. The account still exists, except after the first two. */
 export type DeletionProblem =
-  /** Our server may have deleted it, and its answer was lost. */
-  | "noAnswer"
+  /** The answer was lost, or it is about the account of somebody else. */
+  | "unsure"
+  /** A restore of our server erased the account: there is nothing to delete. */
+  | "notStarted"
   | "failed"
   /** The session has ended: trying again cannot help. */
   | "signInFirst"
@@ -48,10 +50,20 @@ export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
 
 export function toProblem(
   answer: Exclude<NetworkAnswer<unknown>, { status: "ok" }>,
-): "noAnswer" | "failed" | "signInFirst" | "otherPerson" {
-  if (answer.status === "none") return "noAnswer"
-  if (answer.code === "UNAUTHENTICATED") return "signInFirst"
-  return answer.code === "OTHER_PERSON" ? "otherPerson" : "failed"
+): Exclude<DeletionProblem, "appleRefused"> {
+  if (answer.status === "none") return "unsure"
+  switch (answer.code) {
+    case "UNAUTHENTICATED":
+      return "signInFirst"
+    case "OTHER_PERSON":
+      return "otherPerson"
+    case "OTHER_ACCOUNT":
+      return "unsure"
+    case "ACCOUNT_NOT_STARTED":
+      return "notStarted"
+    default:
+      return "failed"
+  }
 }
 
 export function createDeletion({
@@ -110,7 +122,7 @@ export function createDeletion({
       })
     } catch (error) {
       recordUnknownError(error, "account/delete")
-      askAgain("noAnswer")
+      askAgain("unsure")
     }
   }
 

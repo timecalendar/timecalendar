@@ -71,7 +71,8 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
   const requests: Request[] = []
   /** The refresh tokens that still work, and whose they are. */
   const sessions = new Map<string, string>()
-  const deletedAccounts = new Set<string>()
+  /** The deleted accounts, and whose they were. */
+  const deletedAccounts = new Map<string, string>()
   let count = 0
 
   const openSession = (subject: string): Tokens => {
@@ -117,6 +118,26 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
       : { error: "ACCOUNT_NOT_STARTED" }
   }
 
+  /**
+   * `ACCOUNT_DELETED` is only for the account that the request names, when it was the
+   * one of this student (design.md, step 2). The model says it for any other one too.
+   */
+  function nameDeleted<T extends object>(
+    served: T,
+    person: string,
+    body: unknown,
+  ): T | { error: ErrorCode } {
+    const named = (body as { account?: string } | null)?.account
+    const isDeleted = "error" in served && served.error === "ACCOUNT_DELETED"
+    if (!isDeleted || !named || deletedAccounts.get(named) === person)
+      return served
+    return {
+      error: deletedAccounts.has(named)
+        ? "OTHER_ACCOUNT"
+        : "ACCOUNT_NOT_STARTED",
+    }
+  }
+
   function endSessions(subject: string, kept?: string): void {
     for (const [refreshToken, of] of sessions)
       if (of === subject && refreshToken !== kept) sessions.delete(refreshToken)
@@ -140,7 +161,7 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
         const refused = refuse(person, account)
         if (refused) return refused
         model.deleteAccount(person)
-        deletedAccounts.add(account)
+        deletedAccounts.set(account, person)
         endSessions(readSubject(token))
         return { answer: { apple: "skipped" } }
       }
@@ -181,7 +202,7 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     const person = getPerson(ISSUER, readSubject(token))
     const route = `${init.method ?? "GET"} ${pathname}`
     const body: unknown = text === "" ? null : JSON.parse(text)
-    const served = ask(route, person, body, token)
+    const served = nameDeleted(ask(route, person, body, token), person, body)
     const error = "error" in served ? served.error : null
     requests.push({ route, person, body, error })
     return "error" in served
@@ -202,7 +223,7 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
       const { person } = student.identity
       const read = model.readAccount(person)
       if ("answer" in read && read.answer.account)
-        deletedAccounts.add(read.answer.account.id)
+        deletedAccounts.set(read.answer.account.id, person)
       model.deleteAccount(person)
       endSessionsOf(student)
     },

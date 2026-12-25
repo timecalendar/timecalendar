@@ -569,7 +569,7 @@ it("says that the account was deleted elsewhere until the student closes it, kil
   for (let at = 1, isKilled = true; isKilled; at += 1) {
     reset()
     const app = await openPhoneOfLea()
-    servers.model.deleteAccount(lea.identity.person)
+    servers.deleteAccount(lea)
     begin(at)
     await sync(app)
     isKilled = killed !== null

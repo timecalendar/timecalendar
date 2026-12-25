@@ -115,6 +115,8 @@ it("says whether the account still exists, for each problem", async () => {
     )
     expect(view.getByText(/Your account still exists/)).toBeOnTheScreen()
   }
-  await fireEvent.press(view.getByTestId("gallery-account-leaving-noAnswer"))
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-unsure"))
   expect(view.getByText(/Your account may still exist/)).toBeOnTheScreen()
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-notStarted"))
+  expect(view.getByText(/Your account no longer has/)).toBeOnTheScreen()
 })

@@ -155,6 +155,21 @@ it("counts an account already deleted as done: the first answer was lost", async
   expect(screen.getByText(DONE)).toBeOnTheScreen()
 })
 
+it.each([
+  [
+    "ACCOUNT_NOT_STARTED",
+    /^Your account no longer has the data from this phone/,
+  ],
+  ["OTHER_ACCOUNT", /Your account may still exist/],
+  ["TOO_MANY_REQUESTS", /Your account still exists/],
+] as const)("says what is true after %s", async (code, text) => {
+  const { client, server } = await open()
+  server.deleteAccount.mockResolvedValueOnce(refused(code))
+  await press("delete-account")
+  expect(screen.getByText(text)).toBeOnTheScreen()
+  expect(client.calls).toEqual([])
+})
+
 it("asks to sign in first when the session has ended", async () => {
   const { server } = await open({ state: STATES.sessionEnded })
   server.deleteAccount.mockResolvedValueOnce(refused("UNAUTHENTICATED"))

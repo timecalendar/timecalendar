@@ -114,6 +114,22 @@ async function leave({ account }: AppUnderTest, choice: SignOutChoice) {
   return signOut
 }
 
+/** The sheet of the deletion, up to its answer. Then it is closed. */
+async function deleteAccount({ account, session }: AppUnderTest) {
+  const server = {
+    ...createServerCalls(session),
+    confirmWithApple: () => Promise.resolve({ status: "failed" as const }),
+  }
+  const { client } = account
+  const deletion = createDeletion({ client, server, method: "google" })
+  deletion.confirm()
+  await settle()
+  const end = deletion.getState()
+  deletion.leave()
+  await settle()
+  return end
+}
+
 /** What [Resume syncing] does, with what the phone still knows of the student. */
 async function resume(app: AppUnderTest) {
   const session = app.session.getState()
@@ -303,17 +319,7 @@ describe("a second phone", () => {
     })
     goOnline()
     await first.use(async (app) => {
-      const server = {
-        ...createServerCalls(app.session),
-        confirmWithApple: () => Promise.resolve({ status: "failed" as const }),
-      }
-      const { client } = app.account
-      const deletion = createDeletion({ client, server, method: "google" })
-      deletion.confirm()
-      await settle()
-      expect(deletion.getState()).toMatchObject({ step: "done" })
-      deletion.leave()
-      await settle()
+      expect(await deleteAccount(app)).toMatchObject({ step: "done" })
       expect(statusOf(app)).toBe("signedOut")
       expect(titles(await readPhone())).toEqual(["Dentiste"])
     })
@@ -483,5 +489,49 @@ describe("the server was restored to a day before the account", () => {
         onDevice: { personalEvents: 1, tasks: 1 },
       })
     })
+  })
+
+  // Another device of the student started an account since the restore, and deleted it.
+  // Our server knows nothing of the one of this phone: it was erased, not deleted.
+  it("keeps the data and the waiting edits when the login was closed since", async () => {
+    servers.model.backUp()
+    const phone = await filledPhone(lea, event("dentist", "Dentiste"))
+    const { person } = lea.identity
+    const readWaiting = async () => (await syncStorage.read([])).queue
+    let waiting: Awaited<ReturnType<typeof readWaiting>> = []
+    await phone.use(async (app) => {
+      expect(await sync(app)).toBe("upToDate")
+      servers.model.restore(0)
+      servers.model.startAccount(person, { person })
+      servers.deleteAccount(lea)
+      writeStudentEdits([event("judo", "Judo", { hour: 18 })])
+      expect(await sync(app)).toBe("notStarted")
+      expect(servers.requests.at(-1)).toMatchObject({
+        route: "POST /v1/sync",
+        error: "ACCOUNT_NOT_STARTED",
+      })
+      expect(await deleteAccount(app)).toEqual({
+        step: "confirm",
+        problem: "notStarted",
+      })
+      expect(titles(await readPhone())).toEqual(["Dentiste", "Judo"])
+      waiting = await readWaiting()
+      expect(waiting).toMatchObject([{ record: "judo", action: "create" }])
+    })
+    // Its session is over since, and the public route says "not closed".
+    jest.setSystemTime(new Date("2026-12-26T09:00:00Z"))
+    const asked = jest.mocked(globalThis.fetch)
+    for (let start = 1; start <= 2; start += 1) {
+      asked.mockClear()
+      await phone.use(async (app) => {
+        await sync(app)
+        expect(statusOf(app)).toBe("sessionEnded")
+        expect(asked.mock.calls.map(([url]) => String(url))).toContainEqual(
+          expect.stringContaining("/v1/closed-accounts/"),
+        )
+        expect(titles(await readPhone())).toEqual(["Dentiste", "Judo"])
+        expect(await readWaiting()).toEqual(waiting)
+      })
+    }
   })
 })
