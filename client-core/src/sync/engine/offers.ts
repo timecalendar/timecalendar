@@ -579,7 +579,8 @@ function moveUnread(
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
  * that is deleted. But the account may have accepted the item without this text:
- * then its row no longer names it, and the deletion says nothing of it.
+ * then its row no longer names it, and the deletion says nothing of it. A value that
+ * an older app held is such a row too, so its text may be offered once too often.
  */
 function getIsLost(
   { records, queue }: Before,
