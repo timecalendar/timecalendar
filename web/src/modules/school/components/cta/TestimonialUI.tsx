@@ -31,11 +31,7 @@ export function TestimonialUI({ quote, author }: Testimonial) {
       >
         {t("cta.quote", { quote })}
       </Typography>
-      <Typography
-        component="figcaption"
-        variant="body2"
-        sx={{ mt: 3, opacity: 0.9 }}
-      >
+      <Typography component="figcaption" variant="body2" sx={{ mt: 3 }}>
         {t("cta.author", { author })}
       </Typography>
     </Box>

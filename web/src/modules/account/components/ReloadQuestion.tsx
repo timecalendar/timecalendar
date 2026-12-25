@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
 import type { SignOutList } from "@timecalendar/client-core/sync"
@@ -52,6 +53,7 @@ export function ReloadQuestion({ onClose }: { onClose: () => void }) {
         <AppButton
           color={loss?.count ? "error" : "primary"}
           variant={loss?.count ? "outlined" : "contained"}
+          startIcon={loss?.count ? <DeleteOutlineRounded /> : undefined}
           loading={isRunning}
           disabled={!loss}
           onClick={reload}

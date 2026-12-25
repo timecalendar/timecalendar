@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -60,6 +61,7 @@ export function SignOutQuestion({
         <AppButton
           color={count > 0 ? "error" : "primary"}
           variant={count > 0 ? "outlined" : "contained"}
+          startIcon={count > 0 && <DeleteOutlineRounded />}
           loading={isRunning}
           disabled={!loss}
           onClick={signOut}
