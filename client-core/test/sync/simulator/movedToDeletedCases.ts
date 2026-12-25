@@ -1,0 +1,245 @@
+import {
+  add,
+  all,
+  backUpServer,
+  bringBack,
+  type Case,
+  define,
+  demand,
+  ends,
+  EVENT,
+  holds,
+  offers,
+  offersNothing,
+  remove,
+  restoreServer,
+  script,
+  step,
+  sync,
+  TASK,
+  title,
+  type,
+} from "./cases"
+import type { Action } from "./script"
+import type { End } from "./world"
+
+// A task goes to an event that the account has already deleted (D02). It is deleted too,
+// and offered back, whichever of the two comes first. `movedTaskCases.ts` has the other
+// order.
+
+const [event, task] = [0, 1]
+/** The events, in the order of their creation. */
+const [HERE, THERE, ELSEWHERE] = [0, 1, 2]
+
+const named = (n: number, value: string): Action => ({ ...type(0, value), n })
+const write = (d: number, value: string) => type(d, value, title, task)
+const moveTo = (d: number, to: number): Action => ({
+  a: "changeOwner",
+  d,
+  n: 0,
+  to,
+})
+const removeEvent = (d: number, n: number) => remove(d, event, n)
+/** Device 1 deletes an event, and device 0 has not heard of it. */
+const deletedThere = [removeEvent(1, THERE), sync(1)]
+
+const devices = (
+  name: string,
+  actions: readonly Action[],
+  { check, ...more }: Partial<Omit<Case, "name" | "script">>,
+) =>
+  define(
+    `move to a deleted event: ${name}`,
+    script([EVENT, TASK], 0, [
+      add(0, event),
+      add(0, event),
+      add(0, event),
+      named(HERE, "Here"),
+      named(THERE, "There"),
+      named(ELSEWHERE, "Elsewhere"),
+      add(0, task, HERE),
+      write(0, "old"),
+      sync(0),
+      sync(1),
+      ...actions,
+    ]),
+    { check: check ?? null, ...more },
+  )
+
+/** The task is live, with this text, on the event of this title. */
+const isOn =
+  (name: string, text: string) =>
+  ({ accounts: [account = []] }: End): void => {
+    const on = account.find(
+      ({ kind, fields }) => kind === "personalEvent" && fields.title === name,
+    )
+    const tasks = account.filter(({ kind }) => kind === "task")
+    const found = tasks.map(({ fields }) => [fields.owner, fields.text])
+    demand(
+      JSON.stringify(found) ===
+        JSON.stringify([[{ personalEvent: on?.record }, text]]),
+      `one task, ${text}, on ${name}`,
+      found,
+    )
+  }
+
+/** Device 0 offers the event with its task, and device 1, which deleted it, the task. */
+const bothOffer = (here: string, there = here) =>
+  all(
+    offers(0, "personalEvent", 1, "There", here),
+    offers(1, "task", 0, there),
+    holds("task"),
+  )
+
+export const MOVED_TO_DELETED: readonly Case[] = [
+  devices(
+    "every device that held the task offers it",
+    [...deletedThere, moveTo(0, THERE), sync(0), sync(1)],
+    { check: bothOffer("old") },
+  ),
+  devices(
+    "the same, with the text typed before the move",
+    [
+      ...deletedThere,
+      write(0, "important"),
+      moveTo(0, THERE),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("important") },
+  ),
+  devices(
+    "the text typed after the move is offered where it was typed",
+    [
+      ...deletedThere,
+      moveTo(0, THERE),
+      write(0, "important"),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("important", "old") },
+  ),
+  devices(
+    "the text that another device typed is offered on both",
+    [
+      write(1, "important"),
+      ...deletedThere,
+      moveTo(0, THERE),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("important") },
+  ),
+  devices(
+    "the event of the task is deleted afterwards",
+    [
+      ...deletedThere,
+      moveTo(0, THERE),
+      sync(0),
+      removeEvent(0, HERE),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("old") },
+  ),
+  devices(
+    "the last of two moves leaves alone",
+    [...deletedThere, moveTo(0, THERE), moveTo(0, ELSEWHERE), sync(0), sync(1)],
+    { check: all(isOn("Elsewhere", "old"), offersNothing(0, 1)) },
+  ),
+  devices(
+    "a first move left alone, and [Restaurer] puts the task where the last one did",
+    [
+      ...deletedThere,
+      moveTo(0, THERE),
+      step(0, "loseAnswer"),
+      moveTo(0, ELSEWHERE),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      sync(1),
+    ],
+    { check: all(isOn("Elsewhere", "old"), offersNothing(0, 1)) },
+  ),
+  devices(
+    "an older move than the last one loses, and the task stays",
+    [
+      moveTo(0, THERE),
+      moveTo(1, ELSEWHERE),
+      sync(1),
+      ...deletedThere,
+      sync(0),
+      sync(1),
+    ],
+    { check: all(isOn("Elsewhere", "old"), offersNothing(0, 1)) },
+  ),
+  devices(
+    "a later move than the last one wins, and the task is offered",
+    [
+      moveTo(1, ELSEWHERE),
+      sync(1),
+      ...deletedThere,
+      moveTo(0, THERE),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("old") },
+  ),
+  // The server forgets the move, and device 0 sends it again without a time.
+  devices(
+    "a move sent again after a restore of the server",
+    [
+      backUpServer,
+      moveTo(0, THERE),
+      sync(0),
+      restoreServer,
+      ...deletedThere,
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("old") },
+  ),
+  devices(
+    "a move sent again after a restore loses to one of another device",
+    [
+      backUpServer,
+      moveTo(0, THERE),
+      sync(0),
+      restoreServer,
+      moveTo(1, ELSEWHERE),
+      ...deletedThere,
+      sync(0),
+      sync(1),
+    ],
+    { check: all(isOn("Elsewhere", "old"), offersNothing(1)) },
+  ),
+  devices(
+    "[Restaurer] gives the event back with the task",
+    [
+      ...deletedThere,
+      moveTo(0, THERE),
+      sync(0),
+      sync(1),
+      bringBack(0),
+      sync(0),
+      sync(1),
+    ],
+    { check: all(isOn("There", "old"), offersNothing(0, 1)) },
+  ),
+  devices(
+    "[Restaurer] of the task alone, then of its event",
+    [
+      ...deletedThere,
+      moveTo(0, THERE),
+      sync(0),
+      sync(1),
+      bringBack(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      sync(1),
+    ],
+    { check: all(offersNothing(0, 1), ends("task", "old", "text")) },
+  ),
+]

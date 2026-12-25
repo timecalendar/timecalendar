@@ -1,5 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
 import type { WorldOptions } from "./world"
 
@@ -420,6 +421,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
+  ...MOVED_TO_DELETED_BUGS,
   {
     name: "stateNotRead",
     what: "a tab reads the queue again, and goes on saying what it said before",

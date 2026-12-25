@@ -43,6 +43,11 @@ export interface WrittenFields {
 export interface EditTools {
   /** Puts fields on an item, with the rules of any edit. */
   write: (item: SyncItem, fields: Record<string, unknown>) => WrittenFields
+  /** The fields that `write` would take, with their values. It writes nothing. */
+  win: (
+    item: SyncItem,
+    fields: Record<string, unknown>,
+  ) => Record<string, unknown>
   /**
    * Gives `into` the fields it never had, from the item of this change as it is
    * once the change is applied. `own` is that item, null for a creation. Returns
