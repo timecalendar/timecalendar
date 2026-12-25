@@ -1,7 +1,7 @@
 ---
 kind: epic
 id: E02
-status: in-progress
+status: done
 traces-to: [P02]
 depends-on: []
 ---
@@ -28,6 +28,18 @@ QA: required, on this epic, after its tickets are merged.
 
 Run on preprod with an Android emulator and the website. On the website, at least one of the three links goes through the
 iCal tab without a school.
+
+**Result, 2026-12-25: pass.**
+
+- Links, on preprod with the website, 2026-12-24: a direct link, one with a redirect and one that begins with `webcal`, all
+  through the iCal tab without a school. Each was imported, stayed after a reload, came back in full after a refresh, and was
+  removed. A link to a private address is refused with the usual message.
+- @@STUDENT@@
+- Demonstration 2: three runs in a row pass on iOS and Android
+  ([1](https://github.com/timecalendar/timecalendar/actions/runs/51700527172),
+  [2](https://github.com/timecalendar/timecalendar/actions/runs/51715177923),
+  [3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956)). @@NIGHT@@
+- Not covered here: a real phone, and the student journey against preprod on an iPhone.
 
 ## Definition of done
 

@@ -2,7 +2,7 @@
 kind: ticket
 id: T04
 epic: E02
-status: in-progress
+status: done
 traces-to: [P02]
 depends-on: []
 size: M
@@ -47,3 +47,19 @@ which this ticket repairs.
 The last pass was on 2026-11-16. **Probable cause on Android since 2026-12-11:** the journey starts with an empty app, and
 #677 hides the add button while the import prompt shows. On the night of 2026-12-22 the import journey passed on Android,
 and iOS was cancelled. The cause on iOS, and the one on Android before that date, are unknown.
+
+## Result
+
+Merged as `5a3816068` (#724), 2026-12-25. Three runs in a row passed on both platforms on `fae40f324`, each journey at its
+first attempt: [1](https://github.com/timecalendar/timecalendar/actions/runs/51700527172),
+[2](https://github.com/timecalendar/timecalendar/actions/runs/51715177923),
+[3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956).
+
+- The tests found two faults of the app, now repaired: the Agenda did not open on today, and the import card could stay
+  invisible when the phone removes animations.
+- They were also out of date about two deliberate changes, "Up next" in front of the next event (#617) and the import card in
+  the place of the add button (#677).
+- The app could freeze at start on the emulator. #736 repairs it.
+- A typed text that arrives damaged on iPhone is repaired by the journeys. Its cause is unknown (see the residual risks of the
+  [project](../../README.md#residual-risks-and-caveats)).
+- The failed runs before the correction are linked in #724. The workflow keeps screenshots and logs for 7 days, and no video.

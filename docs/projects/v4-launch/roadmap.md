@@ -29,7 +29,7 @@ The owner does these, in this order:
    the job off.
 2. **Promote the server and the website** to a version that contains T01 and T03, with
    `platform/docs/runbooks/timecalendar-production-promotion.md`. The new sentence of the privacy policy goes live with it.
-   Production runs `56981303` since 2026-12-24, which contains #706, T01 and T03.
+   Done: production runs `541e0f71a` since 2026-12-24, which contains #706, T01, T03 and the website part of T05.
 3. **Launch v4.0** with the "v4 cutover" section of [mobile/RELEASES.md](../../../mobile/RELEASES.md), at the stage that
    [Cloud sync](../cloud-sync/roadmap.md#after-delivery) describes. 4.0.0 contains that project. One of its tickets, T05, is
    delivered here.

@@ -2,7 +2,7 @@
 kind: ticket
 id: T05
 epic: E01
-status: in-progress
+status: done
 traces-to: [P08, D12]
 depends-on: []
 size: S
@@ -47,3 +47,9 @@ QA: required. Phone and website, return after 15 minutes, with and without netwo
 ## Size and confidence drivers
 
 One rule on each side and texts.
+
+## Result
+
+Merged: the website with #729 (`33eeb5ebd`, 2026-12-23) and the phone with #730 (`40dec371c`, 2026-12-24). Checked on the
+website and on an Android emulator with real waits: nothing is sent after 14 minutes, one request after 15. An iPhone was not
+tested.

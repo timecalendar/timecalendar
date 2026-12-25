@@ -2,9 +2,9 @@
 kind: project
 id: v4-launch
 profile: tech
-status: implementable
+status: shipped
 decision: go
-autonomy: end
+autonomy: off
 ---
 
 # Before version 4
@@ -20,25 +20,24 @@ both are ready.
 - Product: `approved`, decision `go`
 - Technical design: `approved`
 - Roadmap: `approved`, 2 epics and 4 tickets. One ticket of Cloud sync, T05, is delivered with them
-- Readiness: `implementable`. There is no setup to do first
+- Readiness: `shipped`. The four tickets, and T05 of Cloud sync, are on `main` and verified
 
 ## Delivery status
 
-- Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log)
-- Phase: delivery. Plan revision: `9aeadaf5`
-- E01: T01 (#718) and T02 (#720) are merged. The integrated QA waits for the repair of the links that open a stopped
-  Android app, in progress in a pull request of its own
-- E02: T03 is merged (#719) and passes its QA on preprod. Its import step on
-  iPhone runs together with T04, which is in progress
-- Repairs outside the four tickets, needed to merge or to pass the QA, all merged: the dependency audit (#717), an
-  unstable calendar test (#721), the import of a link without a school on the website (#722, passes on preprod), the
-  Android widget that stayed on its loading icon in release builds (#723)
-- Blockers: none
-- Last verified commit of `main`: `de01c2ed`
-- T05 of Cloud sync: in progress, the website first, then the phone
-- Order of the last merges: T05 and the link repair first, then T04, so that its three runs cover the final phone app
-- Next action: review those three when they arrive, then run the integrated QA of both epics, T05 included
-- Asked to the owner: one look at the preprod metrics of T01, when they want
+- Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log). **Finished on
+  2026-12-25**
+- E01: T01 (#718) and T02 (#720) are merged. Integrated QA passed on 2026-12-24
+  ([result](epics/E01-ready-for-accounts/README.md#integrated-qa))
+- E02: T03 (#719) and T04 (#724) are merged. Integrated QA passed on 2026-12-25
+  ([result](epics/E02-safe-launch/README.md#integrated-qa))
+- T05 of Cloud sync: merged, the website with #729 and the phone with #730
+- Repairs outside the tickets, needed to merge, to pass the QA or asked by the owner, all merged: the dependency audit
+  (#717), an unstable calendar test (#721), the import of a link without a school on the website (#722), the Android
+  widget that stayed on its loading icon in release builds (#723), links lost when Android had stopped the app (#731), the
+  start of the Android app that could freeze (#736), its slow start (#843), and the Java of the iPhone journeys (#855)
+- Last verified commit of `main`: `@@MAIN@@`
+- Left to the owner, in the thread that prepares sign-in: one look at the preprod metrics of T01
+- Left for the check of the 4.0.0 candidate: an iPhone, a real Android phone, and a push to a stopped app
 
 ## What goes where
 
@@ -111,11 +110,29 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Delivery blocker, the Android app that can freeze at start: approve_with_edits by advisor (Claude Opus 5.6 xhigh, task
+  `v4-launch-1-advisor-freeze-1`, round 1), 2026-12-24; mandate: "auto until the end". The memory error sampler of Android
+  is switched off in every variant (`gwpAsanMode="never"`), in a pull request of its own (#736). The price: Android no longer
+  samples memory errors of the app for us
+- Delivery repair, the slow start of the Android app (#843): approved by human (owner), 2026-12-24, "yes fox auto until end",
+  passed on by the agent of the planning thread
+- Delivery blocker, a text typed by the iPhone journeys that arrives damaged: approve_with_edits by advisor (Claude Opus 5.6
+  xhigh, task `v4-launch-1-T04-typing-advisor-1`, round 1), 2026-12-24; mandate: "auto until the end". One helper types,
+  checks the exact text and types again at most twice. Each repair leaves a line in the log, and a text that stays wrong
+  fails the journey. The app is not changed
+- Delivery blocker, the server that gives Java to the iPhone journeys is closed after a security incident: decided by the
+  agent of the planning thread, which the owner asked to decide small repairs, 2026-12-25. The iPhone journeys use the Java of
+  GitHub's image (#855), and #843 is merged before #724
 
 ## Residual risks and caveats
 
-- T04 has low confidence. The tests have been red since 2026-11-17. The three journeys pass on Android since #724, which
-  is in review. The iPhone runs often wait for a free machine and are cancelled before they start.
+- **A text typed by the iPhone journeys arrived damaged twice.** The cause is unknown. The helper repairs the symptom, and
+  its repair was proven on Android only: the three counted runs did not need it.
+- **The iPhone journeys can still be red without a fault of the app.** The driver of Maestro stops when the keyboard of iOS
+  goes away at a bad moment (mobile-dev-inc/Maestro#3538, open). It happened once in the runs of 2026-12-24. A job can also
+  wait for a Mac until it is cancelled.
+- **Android no longer samples memory errors** of the app (#736).
+- The start times of #843 come from an emulator, not from a real phone.
 - The daily cleaning job deletes the production calendars that nobody opened for a year. It works oldest first with a
   nightly maximum. The owner has seen the count.
 - The native parts were checked in release builds on an Android emulator. On iPhone, only the generated configuration was
