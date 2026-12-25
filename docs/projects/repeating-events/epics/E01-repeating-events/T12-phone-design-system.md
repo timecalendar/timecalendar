@@ -22,7 +22,7 @@ On the phone, a tile shows the whole room, the details of a class read like thos
 - The rule of each part next to the component: when to use it.
 
 **One pull request per group of lines,** so that each can be taken back: the red and the lone action, the tiles, the details and tasks, the dialogs and fields. The letter spacing and the weight
-of the labels come last, alone, and are the first to drop.
+of the labels have a pull request alone, and are the first to drop.
 
 The tiles, Home and the tasks wait for the pull requests of Cloud sync named in the [roadmap](../../roadmap.md#what-may-be-merged-when).
 
