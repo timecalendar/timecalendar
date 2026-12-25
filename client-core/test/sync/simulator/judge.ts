@@ -2879,6 +2879,8 @@ export class Judge {
    * that the first value looks like the later one.
    */
   #isSentInTwo(first: Write, later: Write): boolean {
+    // Typed in the new item itself: no edit of it waits for a later request.
+    if (first.isCreation) return false
     const creation = first.carriers.find(({ isCreation }) => isCreation)
     // Its first arrival: with the creation, the account knew the edit at once.
     const itself = first.carriers.find(({ id }) => id !== creation?.id)

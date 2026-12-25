@@ -17,6 +17,7 @@ import {
   removeDuring,
   restoreServer,
   script,
+  slow,
   signIn,
   step,
   SUBJECT,
@@ -1805,6 +1806,15 @@ const NOT_FORGOTTEN_AGAIN = [
   ),
 ]
 
+/** Only an edit goes in two messages, not what the new item had from the start. */
+const NEVER_EDITED = [
+  spot(
+    "allFields",
+    "blind spot: a slow request brings again what the new item had",
+    script([EVENT], 1, [type(0, "A"), slow(0, 1, 10, color, "twice")]),
+  ),
+]
+
 /** What a device gives back has no time: no other value looks later than it. */
 const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
   spot(
@@ -1998,6 +2008,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...CLOCK_OF_NOBODY,
   ...NOT_FORGOTTEN,
   ...NOT_FORGOTTEN_AGAIN,
+  ...NEVER_EDITED,
   ...NO_TIME_TO_COMPARE,
   ...NOT_AS_FAR_AS_IT_WAS,
   ...NOT_SLOW,
