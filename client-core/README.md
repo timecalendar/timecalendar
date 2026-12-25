@@ -61,9 +61,16 @@ engine that both apps ship. No app uses any of it yet.
 | `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
 | `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
-| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT` alone, which the store build of the phone app reads                                      | T50       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, and the format of each app, which the store build of the phone app reads                | T50       |
 
 A change of the contract is a pull request of its own.
+
+**An app says its own format**, and not the highest one that this package knows.
+`SYNC_FORMAT` is 2 since repeating events. Both apps still say 1 (`PHONE_SYNC_FORMAT`,
+`WEBSITE_SYNC_FORMAT`): they keep the new fields and the new kind `dateMark` as they
+came, show nothing of them and say nothing of them. An app says 2 once it shows them.
+`format.test.ts` holds the names, types and required fields of each format. Those of a
+format that an app already says never change.
 
 ### A storage
 
@@ -127,6 +134,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
+  format: WEBSITE_SYNC_FORMAT, // the one of this app, never SYNC_FORMAT
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()
@@ -196,12 +204,22 @@ same as the account, and a judge looks for each text a student typed. It accepts
 decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
 finding to report, never an exception to add so that a script passes.
 
+One of the names, `oldApp`, is about a version from before repeating events, and covers
+two things. The first is in D02, loss 3. The second is a fault, not an accepted loss:
+such a version can keep a rule or a mark that the account lacks, and say at sign-out
+that everything is there. Its update goes on saying so, until the account is compared
+again: with another format number, or at the next sign-in. The engine is repaired
+before the 4.0.0 candidate ([roadmap](../docs/projects/cloud-sync/roadmap.md), "After
+delivery", step 5). The name then keeps the first only. A device that never ran such a
+version is held to the whole rule.
+
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time
 pnpm simulate --from 1             # those of the pull requests
 pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
+pnpm simulate --series             # about repeating events, with an app from before them
 pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
@@ -214,6 +232,12 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   to `bugs4.test.ts` share them, because the files run side by side.
 - `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
+- `series.ts` and the files named after it are about repeating events: what a student
+  does with them, the scripts, the rules of the judge and the planted bugs.
+  `series.test.ts` plays 400 scripts of `--series`.
+- `apps.ts` holds the versions of an app that a device can have. The one from before
+  repeating events has the kinds and fields of its time, copied and never edited, and
+  not only an older number. A new format adds one there.
 - `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
   account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
@@ -458,9 +482,12 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   is the first one. An end that would come before the start keeps the usual length.
 - **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
   device does not know, and it answers null: the event shows its first date alone, and
-  must not be changed. Ask it before opening the form of a rule. The server has to refuse
-  the same rules, except for a zone that it does not know: it accepts any name written
-  like one. The list `rules` of the examples is written for both.
+  must not be changed. Ask it before opening the form of a rule. The server refuses the
+  same rules, but for the zone: it computes no date, so it looks at how the name is
+  written and not at whether it knows it. A name begins with a capital in each of its
+  parts, holds 64 characters at most, and has only letters, digits, `_`, `+` and `-`
+  between its slashes. `readRepeat` asks the same before it asks the device. So the
+  server accepts exactly what `readRepeat(value, () => ({}))` reads.
 - **Which zones exist depends on the machine**, and new ones appear. America/Coyhaique
   came with version 2025b of the zone data (`process.versions.tz` in Node): Node 22.14
   has 2024b and refuses it. Two machines agree on which rules they understand, for the
@@ -486,7 +513,7 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
 
 | List        | What it says                                                                                               |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `rules`     | Whether a `value` of `repeat` is `understood`. Null is not in it: such an event does not repeat            |
+| `rules`     | Whether a `value` of `repeat` is `understood`, and `accepted` by the server when the two differ. No null   |
 | `summaries` | The `summary` of `rule` with these `parts`                                                                 |
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |

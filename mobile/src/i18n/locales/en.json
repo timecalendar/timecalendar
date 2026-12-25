@@ -741,6 +741,7 @@
   "account.joining.field.done": "State",
   "account.joining.field.owner": "Class or event",
   "account.joining.field.other": "Other information",
+  "account.joining.dateOfEvent": "Date of an event",
   "account.joining.value.empty": "Empty",
   "account.joining.value.shown": "Shown",
   "account.joining.value.hidden": "Hidden",

@@ -6,3 +6,10 @@ export const countItems = (differences: readonly FieldDifference[]) =>
 
 export const areSubjects = (differences: readonly FieldDifference[]) =>
   differences.every(({ kind }) => kind === "subject")
+
+/** Whether one is about an event that repeats: its rule, its place in it or a date. */
+export const isOfSeries = (differences: readonly FieldDifference[]) =>
+  differences.some(
+    ({ kind, field }) =>
+      kind === "dateMark" || field === "repeat" || field === "partOf",
+  )

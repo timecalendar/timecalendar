@@ -21,6 +21,13 @@ type TopologyProof = {
 
 const SYNTHETIC_TOKEN = "synthetic-calendar-token-never-export"
 
+/**
+ * How far the ends of two spans can be in the wrong order. OpenTelemetry counts an
+ * exact duration from a start in whole milliseconds, so each end is up to 1 ms too
+ * early, and a little more when the process pauses while it reads the start.
+ */
+const CLOCK_TOLERANCE_MS = 2
+
 const runTopologyProof = () =>
   new Promise<TopologyProof>((resolve, reject) => {
     const child = fork(
@@ -124,14 +131,14 @@ describe("calendar sync HTTP trace topology", () => {
         }
       }
     }
-    expect(
-      proof.spans
-        .filter(
-          (span) =>
-            span.spanId !== server?.spanId && descendantIds.has(span.spanId),
-        )
-        .every((span) => span.endTimeNs <= server!.endTimeNs),
-    ).toBe(true)
+    const endingAfterRequest = proof.spans
+      .filter((span) => descendantIds.has(span.spanId))
+      .map(({ name, endTimeNs }) => ({
+        name,
+        msAfterRequest: (endTimeNs - server!.endTimeNs) / 1e6,
+      }))
+      .filter(({ msAfterRequest }) => msAfterRequest > CLOCK_TOLERANCE_MS)
+    expect(endingAfterRequest).toEqual([])
     expect(proof.spans.some((span) => span.name.startsWith("middleware"))).toBe(
       false,
     )

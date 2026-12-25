@@ -17,9 +17,20 @@ type FieldName = {
   [K in keyof FieldsByKind]: keyof FieldsByKind[K]
 }[keyof FieldsByKind]
 
-/** The school's own title, the copy of a class and an order are never told. */
+/**
+ * The school's own title, the copy of a class and an order are never told. This version
+ * has no words yet for an event that repeats: its fields are told as another one.
+ */
+type FieldWithoutWords =
+  | "rawTitle"
+  | "class"
+  | "position"
+  | "repeat"
+  | "partOf"
+  | "date"
+
 const FIELD_KEYS: Readonly<
-  Record<Exclude<FieldName, "rawTitle" | "class" | "position">, ParseKeys>
+  Record<Exclude<FieldName, FieldWithoutWords>, ParseKeys>
 > = {
   name: "account.joining.field.name",
   visible: "account.joining.field.visible",
@@ -48,6 +59,8 @@ export type ValueFormat = {
   readonly zone: string
   readonly uses24HourClock: boolean | null
 }
+
+export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
 export function getFieldName(field: string, t: TFunction): string {
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS

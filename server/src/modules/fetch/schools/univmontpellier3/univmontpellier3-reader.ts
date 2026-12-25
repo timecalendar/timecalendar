@@ -373,19 +373,79 @@ const readType = (title: string, groups: string[]): EventType => {
   return others.length === 1 ? TYPES[others[0]] : EventType.CLASS
 }
 
-// "Séance du lundi 05/10 à 8h annulée", not "Séance du 05/10 n'est pas annulée".
-const MOVED =
-  /^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\.? )?\d{1,2}(?:[/.]\d{1,2}(?:[/.]\d{2,4})?| [a-z]+)(?: (?:a|de) \d{1,2}h\d{0,2})? )?)?(?:(?:reporte|annule|supprime)e?s?\b|avancee? au\b)/
+const MONTHS =
+  "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(
+    " ",
+  )
+/** "1er octobre" and "1 oct." become "1/10". */
+const withMonthsInDigits = (line: string) =>
+  line.replace(
+    /\b(\d{1,2})(?:er)? ([a-z]{3,9})\b\.?/g,
+    (written, day: string, word: string) => {
+      const month = MONTHS.findIndex((name) => name.startsWith(word)) + 1
+      return month > 0 ? `${day}/${month}` : written
+    },
+  )
+
+const HOUR = "\\d{1,2}h\\d{0,2}"
+const DATE = "(?<day>\\d{1,2})[/.](?<month>\\d{1,2})(?:[/. ](?<year>\\d{2,4}))?"
+const HOURS = `(?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?`
+// "Séance du lundi 05/10 de 8h à 10h annulée", not "Séance du 05/10 n'est pas annulée".
+const MOVED = new RegExp(
+  `^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\\.? )?${DATE}(?: ${HOURS})? (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
+)
+/** "Cours du 05/10 annulé de 8h à 10h", "annulé (8h-10h)" */
+const HOURS_AFTER = new RegExp(
+  `(?:annule|supprime)e?s?\\W+(?:(?:a|de|entre) )?(?<from>${HOUR})(?: ?(?:[a-]|et) ?(?<to>${HOUR}))?`,
+)
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/
 
-const readMove = (remarks: string[], start: Date) => {
-  const lines = remarks.map(fold)
-  const isMoved = lines.some(
-    (line) => MOVED.test(line) || CAUGHT_UP_LATER.test(line),
-  )
-  return { canceled: isMoved && isDayCalledOff(remarks, start) }
+/** "2030-10-13 10:00" */
+const PARIS_TIME = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Paris",
+  dateStyle: "short",
+  timeStyle: "short",
+})
+const minutesOf = (time: string) => {
+  const [hours, minutes] = time.split(/[h:]/)
+  return Number(hours) * 60 + Number(minutes)
+}
+
+type Times = Pick<FetcherCalendarEvent, "start" | "end">
+
+/** The class of "Séance du 13/10 de 8h à 10h", and not the one at 10h. */
+const isClassOf = (
+  { day, month, year, from, to }: Record<string, string | undefined>,
+  { start, end }: Times,
+) => {
+  const [date, time] = PARIS_TIME.format(start).split(" ")
+  const [startYear, startMonth, startDay] = date.split("-")
+  if (Number(day) !== Number(startDay)) return false
+  if (Number(month) !== Number(startMonth)) return false
+  if (year && year.slice(-2) !== startYear.slice(-2)) return false
+  if (!from) return true
+  const startsAt = minutesOf(time)
+  if (!to) return startsAt === minutesOf(from)
+  const endsAt = startsAt + (end.getTime() - start.getTime()) / 60_000
+  return startsAt >= minutesOf(from) && endsAt <= minutesOf(to)
+}
+
+const readMove = (remarks: string[], times: Times) => {
+  const lines = remarks.map((remark) => withMonthsInDigits(fold(remark)))
+  const canceled = lines.some((line) => {
+    const named = MOVED.exec(line)?.groups
+    if (named?.day) {
+      const hours = named.from ? named : HOURS_AFTER.exec(line)?.groups
+      return isClassOf({ ...named, ...hours }, times)
+    }
+    return (
+      (named !== undefined || CAUGHT_UP_LATER.test(line)) &&
+      isDayCalledOff(lines, times.start)
+    )
+  })
+  return { canceled }
 }
 
 const OFFICE_NOTE =
@@ -439,7 +499,7 @@ export const univmontpellier3Reader: SchoolReader = (event) => {
     ? readExam(titleLeft)
     : { name: titleLeft, details: [], room: "" }
   const { name, rest, group } = readTitle(exam.name, groups)
-  const { canceled } = readMove(remarks, event.start)
+  const { canceled } = readMove(remarks, event)
   const shown = wordsIn(`${groups.join(" ")} ${teachers.join(" ")}`)
   const isNew = (text: string) =>
     !wordsIn(text).every((word) => shown.includes(word))
