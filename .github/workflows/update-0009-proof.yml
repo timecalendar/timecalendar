@@ -7,7 +7,7 @@ permissions: { contents: read, actions: read }
 concurrency: { group: update-0009-proof, cancel-in-progress: false }
 env:
   # A run that already built the apps, to play the scenario again without a build.
-  APK_RUN: ""
+  APK_RUN: "51816699294"
 jobs:
   build:
     strategy:
@@ -87,7 +87,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; mkdir -p shots
           cd mobile/update-proof && OUT="$GITHUB_WORKSPACE/shots" python3 -u update_0009.py 2>&1 | tee "$GITHUB_WORKSPACE/shots/result.txt"; exit "${PIPESTATUS[0]}"
       - if: always()
-        run: cp /tmp/api.log /tmp/proxy.log /tmp/school.log .worker/backend.log shots/ || true
+        run: cp -r /tmp/snap-* /tmp/api.log /tmp/proxy.log /tmp/school.log .worker/backend.log shots/ || true
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: shots, path: shots, retention-days: 14 }

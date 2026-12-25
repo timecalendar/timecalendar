@@ -123,7 +123,7 @@ def texts_thrown_away():
     e, t = G["one"]["events"], G["one"]["tasks"]; mode("503")
     write("; ".join([typed("personalEvent", e[n], "title", "title", f"Rendez-vous {n} \u00e9crit ici \U0001F9B7") for n in range(4)] + [typed("task", t[n], "content", "text", f"T\u00e2che {n} l'autre texte") for n in range(10, 14)]))
     gone = [("task", t[n]) for n in range(518) if n % 204 < 4 or n in range(10, 14)] + [("personalEvent", e[n]) for n in range(4)]
-    student("set", ONE, json.dumps([dict(kind=k, record=r, delete=True) for k, r in gone])); mode("up"); A.start(); until("the texts", lambda: int(one("select count(*) from offered_texts") or 0) >= 8, 90, 2); sent()
+    mode("up"); student("set", ONE, json.dumps([dict(kind=k, record=r, delete=True) for k, r in gone])); A.start(); until("the texts", lambda: int(one("select count(*) from offered_texts") or 0) >= 8, 90, 2); sent()
     say(sql("select kind, record, deleted_here, closed, length(fields), length(tasks) from offered_texts")); check(one("select count(*) from offered_texts where kind = 'personalEvent'") == "4" and one("select count(*) from offered_texts where kind = 'task'") == "4", "4 events and 4 tasks offered back")
     mode("503"); home(); A.wait("home-offered-text-close", 30); A.shot("1-line"); said = []
     for _ in range(2): said.append(sentence()); press("home-offered-text-close"); time.sleep(2)
@@ -133,7 +133,7 @@ def texts_thrown_away():
     kinds = sql("select kind, closed, count(*) from offered_texts group by 1, 2").split("\n"); say(kinds); check({k.rsplit("|", 1)[0] for k in kinds} == {"personalEvent|0", "personalEvent|1", "task|0", "task|1"}, "open and closed, events and tasks")
 def waiting():
     """No network. What waits in the queue: written by hand on the screens, then more."""
-    e, t = G["one"]["events"], G["one"]["tasks"]; A.start(); time.sleep(12); event("typed offline"); edit_event(e[30], "Revision deux"); task(e[31], "task typed offline"); say(sql("select kind, action, fields, seen, replaces, refused from sync_queue"))
+    e, t = G["one"]["events"], G["one"]["tasks"]; A.start(); time.sleep(12); event("typed offline"); edit_event(e[30], "Revision deux"); task(e[6], "task typed offline"); say(sql("select kind, action, fields, seen, replaces, refused from sync_queue"))
     check([one(f"select count(*) from sync_queue where action = '{a}'") for a in ("create", "set")] == ["2", "1"], "two items made and one edited wait in the queue")
     write("; ".join([typed("task", t[n], "content", "text", f"En attente {n}") for n in range(40, 60)] + [typed("personalEvent", e[n], "location", "location", f"Salle {n}") for n in range(60, 70)] + [f"delete from checklist_items where uuid = '{t[n]}'; " + line("task", t[n], "delete", []) for n in (516, 517)]
         + [f"insert into sync_unknown (kind, record, fields, whole) values ('task', '{t[100]}', '{{\"newer\":\"kept\"}}', 0)"] + [f"insert into activity_logs select 'log-{n}', id, name, '{{\"n\":{n}}}', '{iso()}', '{iso()}' from user_calendars limit 1" for n in range(3)]))

@@ -120,6 +120,7 @@ def steps(all_steps, phones):
             failed.append(step.__name__); say("FAILED", type(e).__name__, str(e)[:1500]); mode("up")
             for p in phones: p.sh("cmd connectivity airplane-mode disable"); p.shot(f"failed-{step.__name__}")
             if not isinstance(e, (Missing, AssertionError)): traceback.print_exc()
+            break # each step needs the one before
         say(f"{time.time()-began:.0f} s")
     for p in phones: open(f"{OUT}/logcat-{p.name}.txt", "w").write(p.adb("logcat", "-d", t=60))
     print("FAILED:", failed or "nothing"); sys.exit(bool(failed))
