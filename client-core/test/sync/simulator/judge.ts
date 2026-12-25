@@ -1343,17 +1343,21 @@ export class Judge {
    */
   returned(account: number, giver: Giver | null): void {
     if (!giver) return
-    const { live } = this.#side(account)
+    const { live, restores } = this.#side(account)
+    const restoredAt = restores.at(-1)?.at ?? 0
+    // A repair wins over nothing. A value that the backup had too is no repair.
+    const isGivenBack = (write: Write) =>
+      this.#holds(live, write) && write.arrivedAt.some((at) => at > restoredAt)
     for (const write of [...this.#writes.values()].flat())
       if (
         write.account === account &&
         write.isTakenAway &&
         canGive(giver, write) &&
         !this.#holds(giver.dump, write) &&
-        // Given back already: a repair wins over nothing. It has no time, so an edit
-        // that still waits here wins over it (D02, 3, and D11).
+        // It has no time, so an edit that still waits here wins over it (D02, 3, and
+        // D11).
         (giver.waiting.has(`${write.key}.${fieldOf(write)}`) ||
-          !this.#holds(live, write)) &&
+          !isGivenBack(write)) &&
         !this.#isSilent(giver, live, write)
       ) {
         const shown = this.#valueIn(giver.dump, write.what)
@@ -1377,7 +1381,9 @@ export class Judge {
   #isPassed = ({ met }: Write, value: string) =>
     met.some(
       ({ write, at }) =>
-        write.value === value && write.arrivedAt.some((one) => one > at),
+        write.value === value &&
+        // Sent by the device that typed it, or given back by another one.
+        [...write.arrivedAt, ...write.enteredAt].some((one) => one > at),
     )
 
   /** Texts that a deletion threw away while the account did not have them. */

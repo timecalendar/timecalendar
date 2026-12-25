@@ -2575,6 +2575,28 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["restore"], check: ends("subject", "from the backup") },
   ),
   define(
+    // Seed 8432866. The backup has the value that was put back, so no device sends
+    // it, and the value in between returns (D02, 3).
+    "restore: a value put back, and a device that signs in with the one in between",
+    script([EVENT], 1, [
+      type(0, "put back"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      type(1, "in between"),
+      sync(1),
+      sync(0),
+      signOut(0),
+      type(1, "put back"),
+      sync(1),
+      restoreServer,
+      signIn(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("personalEvent", "in between") },
+  ),
+  define(
     // Seed 22538. The value given back has no time, so the edit wins over it.
     "random: an old backup with an edit to send arrives once a device has given the later one back",
     script([SUBJECT], 1, [
