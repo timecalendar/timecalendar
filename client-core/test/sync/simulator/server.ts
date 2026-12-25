@@ -171,6 +171,12 @@ const refuse = (refused: readonly Refusal[]): Applied => ({
 })
 const refuseAll = (reason: RefusalReason) => refuse([{ field: null, reason }])
 
+/** What a change can write, to undo it. */
+type Kept = {
+  readonly account: Pick<StoredAccount, "version" | "records" | "known">
+  readonly written: Map<string, number>
+}
+
 /** One request, applied to one account. */
 class Exchange {
   readonly #account: StoredAccount
@@ -178,7 +184,7 @@ class Exchange {
   readonly #request: SyncRequest<AnyChange>
   readonly #now: number
   /** What the changes of this request wrote, new or repeated. */
-  readonly #written = new Map<string, number>()
+  #written = new Map<string, number>()
 
   constructor(
     account: StoredAccount,
@@ -549,7 +555,25 @@ class Exchange {
     }
   }
 
-  answer(newEpoch: () => string, pageSize: number): SyncAnswer {
+  /** The values inside are never changed, only replaced. */
+  #keep(): Kept {
+    const { version, records, known } = this.#account
+    return {
+      account: { version, records: new Map(records), known: new Map(known) },
+      written: new Map(this.#written),
+    }
+  }
+
+  #undo({ account, written }: Kept) {
+    Object.assign(this.#account, account)
+    this.#written = written
+  }
+
+  answer(
+    newEpoch: () => string,
+    pageSize: number,
+    isSpread: boolean,
+  ): SyncAnswer {
     const account = this.#account
     const { epoch, position, changes } = this.#request
     const isSameEpoch = epoch === null || epoch === account.epoch
@@ -568,9 +592,11 @@ class Exchange {
       }
     }
     const getAbove = () =>
-      [...account.records.values()]
-        .filter(({ version }) => version > position)
-        .toSorted((a, b) => a.version - b.version)
+      byVersion(
+        [...account.records.values()].filter(
+          ({ version }) => version > position,
+        ),
+      )
     const head = {
       epoch: account.epoch,
       restart: false,
@@ -589,30 +615,39 @@ class Exchange {
       }
 
     const results: ChangeResult[] = []
-    let shown = new Map(page.map((stored) => [stored, stored]))
+    let shown: ReadonlySet<Stored> = new Set(page)
     const accompanying = new Set<string>()
     for (const change of changes) {
-      // As the real server counts: a record of the page takes no more room.
-      const isOnPage = [...shown.keys()].some(
-        ({ kind, record }) => kind === change.kind && record === change.record,
-      )
-      const isFull = isOnPage ? shown.size > pageSize : shown.size >= pageSize
-      if (results.length > 0 && isFull) break
+      // As the real server (`sync.service.ts`): a change is answered with all the
+      // records that come with it, or left for the next request.
+      const canFill = shown.size > 0 && account.records.size + 2 > pageSize
+      const before = canFill ? this.#keep() : null
       const { result, isShown } = this.#apply(change)
-      results.push(result)
-      if (isShown) {
-        accompanying.add(keyOf(change.kind, change.record))
-        if (result.status === "merged")
-          accompanying.add(keyOf(change.kind, result.into))
-      }
-      const others = [...accompanying].flatMap(
+      const needed = isShown ? [keyOf(change.kind, change.record)] : []
+      if (isShown && result.status === "merged")
+        needed.push(keyOf(change.kind, result.into))
+      const others = [...accompanying, ...needed].flatMap(
         (key) => account.records.get(key) ?? [],
       )
-      shown = new Map([...getAbove(), ...others].map((one) => [one, one]))
+      const next = byVersion([...getAbove(), ...others])
+      // The first one may leave to the next page what the device does not need yet.
+      const isTooMuch =
+        next.length > pageSize &&
+        (isSpread
+          ? results.length > 0 && shown.size >= pageSize
+          : results.length > 0 || getEnd(next, needed) > pageSize)
+      if (before && isTooMuch) {
+        this.#undo(before)
+        break
+      }
+      for (const key of needed) accompanying.add(key)
+      results.push(result)
+      shown = new Set(next)
     }
-    const records = [...shown.keys()].toSorted((a, b) => a.version - b.version)
+    const records = [...shown]
     // One deletion can fill more than a page: the rest follows.
-    const fitting = records.slice(0, pageSize)
+    const least = isSpread ? 0 : getEnd(records, [...accompanying])
+    const fitting = records.slice(0, Math.max(pageSize, least))
     const isCut = fitting.length < records.length
     const answer = {
       ...head,
@@ -631,6 +666,15 @@ class Exchange {
         }
   }
 }
+
+const byVersion = (records: readonly Stored[]) =>
+  [...new Set(records)].toSorted((a, b) => a.version - b.version)
+
+/** How many records a page holds when the last one is the last of `needed`. */
+const getEnd = (records: readonly Stored[], needed: readonly string[]) =>
+  records.findLastIndex(({ kind, record }) =>
+    needed.includes(keyOf(kind, record)),
+  ) + 1
 
 /** The server reads the last 500 ids. */
 const getReplaced = ({ replaces = [] }: AnyChange) => replaces.slice(-500)
@@ -690,9 +734,19 @@ export const exchange = (
     now,
     newEpoch,
     pageSize = Number.POSITIVE_INFINITY,
-  }: { now: number; newEpoch: () => string; pageSize?: number },
+    isSpread = false,
+  }: {
+    now: number
+    newEpoch: () => string
+    pageSize?: number
+    isSpread?: boolean
+  },
 ): SyncAnswer =>
-  new Exchange(account, calendars, request, now).answer(newEpoch, pageSize)
+  new Exchange(account, calendars, request, now).answer(
+    newEpoch,
+    pageSize,
+    isSpread,
+  )
 
 const copy = (account: StoredAccount): StoredAccount => ({
   ...account,
@@ -705,10 +759,13 @@ export function createModel({
   now,
   newId,
   pageSize,
+  isSpread,
 }: {
   now: () => number
   newId: () => string
   pageSize: number
+  /** See `Script`. */
+  isSpread?: boolean | undefined
 }): SimulatedServer {
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
@@ -754,6 +811,7 @@ export function createModel({
           now: now(),
           newEpoch: newId,
           pageSize,
+          ...(isSpread && { isSpread }),
         }),
       }
     },

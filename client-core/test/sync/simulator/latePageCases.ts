@@ -29,6 +29,8 @@ const removeData = (d: number): Action => ({ a: "signOut", mode: "remove", d })
 const VISIBLE = 1
 const COLOR = 2
 const PAGES = { devices: 2, page: 1 }
+/** On the real server the link waits for the next request instead. */
+const SPREAD = { ...PAGES, isSpread: true }
 /** On the real server too, no other calendar fits in its page. */
 const LONG_NAME = "A long name ".repeat(40)
 
@@ -206,7 +208,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         addAgain(2),
         sync(2),
       ],
-      PAGES,
+      SPREAD,
     ),
   ),
   define(
@@ -235,7 +237,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         addAgain(0),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: nothingRefused },
   ),
@@ -263,7 +265,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       acceptsOnServer: ["restore"],
@@ -294,7 +296,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       acceptsOnServer: ["restore"],
@@ -315,7 +317,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       acceptsOnServer: ["restore"],
@@ -339,7 +341,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       accepts: ["refused"],
@@ -429,7 +431,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
   ),
   define(
     "added again twice: one creation is left after a restore",
-    script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], PAGES),
+    script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], SPREAD),
     { check: both(nothingRefused, hasColor) },
   ),
   define(
@@ -447,7 +449,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(2),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: both(nothingRefused, hasColor) },
   ),

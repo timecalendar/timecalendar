@@ -217,6 +217,36 @@ const isAlreadyHere = (edit: Edit, records: readonly LocalRecord[]) => {
 
 type Course = Parameters<typeof getCommonPoint>[0]
 /** The device went further than the restore that this page belongs to. */
+/**
+ * `design.md`: an answer holds the present state of the records of every change that
+ * was `older`, `gone` or `merged`, "whatever their version". The device drops the
+ * change with the result, so it would show an old value without the record.
+ */
+function checkRecords(
+  { changes }: Request,
+  { results, records }: SyncAnswer,
+  readStored: () => ReadonlySet<string>,
+): void {
+  const shown = new Set(records.map(keyOf))
+  for (const result of results) {
+    const change = changes.find(({ id }) => id === result.id)
+    const isShown =
+      ["older", "gone", "merged"].includes(result.status) || "older" in result
+    if (!change || !isShown) continue
+    const { kind } = change
+    const needed = [keyOf(change)]
+    if (result.status === "merged")
+      needed.push(keyOf({ kind, record: result.into }))
+    for (const key of needed)
+      // After a restore, the server can know a change without its record.
+      if (!shown.has(key) && readStored().has(key))
+        throw new Violation(
+          "ANSWER",
+          `a change of ${keyOf(change)} is ${result.status}, and the answer does not hold ${key}`,
+        )
+  }
+}
+
 function isAhead(memory: Course, page: Course): boolean {
   const commonPoint = getCommonPoint(memory, page)
   return (
@@ -338,6 +368,7 @@ export type WorldOptions = {
     now: () => number
     newId: () => string
     pageSize: number
+    isSpread?: boolean | undefined
   }) => SimulatedServer
   /** An app puts its own storage here: a new and empty one at each call. */
   readonly createStorage?: () => SyncStorage
@@ -392,6 +423,7 @@ export class World {
       now: () => this.#now,
       newId: this.#newId,
       pageSize: script.page,
+      isSpread: script.isSpread,
     })
   }
 
@@ -770,6 +802,21 @@ export class World {
     }
   }
 
+  #ask(person: string, request: Request) {
+    const served = this.server.sync(person, request)
+    if ("answer" in served && !this.#script.isSpread)
+      checkRecords(
+        request,
+        served.answer,
+        () =>
+          new Set([
+            ...this.server.read(person).map(keyOf),
+            ...this.server.readDeleted(person),
+          ]),
+      )
+    return served
+  }
+
   /** With `isCut`, the message ends between a creation and an edit of its item. */
   #serve(
     person: string,
@@ -790,9 +837,9 @@ export class World {
               (one.link !== undefined || !live.has(keyOf(one))),
           ),
     )
-    if (end === -1) return this.server.sync(person, request)
+    if (end === -1) return this.#ask(person, request)
     const changes = request.changes.slice(0, end)
-    const served = this.server.sync(person, { ...request, changes })
+    const served = this.#ask(person, { ...request, changes })
     if (!("answer" in served) || served.answer.restart) return served
     return { answer: { ...served.answer, more: true, count: null } }
   }
@@ -2115,7 +2162,7 @@ export class World {
         const sent = this.#sent.at(-1 - (action.n % (this.#sent.length || 1)))
         if (!sent) return
         const { person, request, device: from, at } = sent
-        const served = this.server.sync(person, request)
+        const served = this.#ask(person, request)
         const page = "answer" in served ? served.answer : undefined
         this.#observeSync(from, request.changes, page, this.#now - at)
         return

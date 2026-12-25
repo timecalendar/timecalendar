@@ -166,6 +166,12 @@ export type Script = {
   readonly page: number
   /** A message always ends between the creation of an item and its first edit. */
   readonly isCut?: boolean
+  /**
+   * The server spreads the records of one change over two pages. `design.md` allows
+   * it for one large deletion only, and the real server never does it for another
+   * change. These scripts show that the app would lose nothing then either.
+   */
+  readonly isSpread?: boolean
   readonly actions: readonly Action[]
 }
 

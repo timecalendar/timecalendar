@@ -556,6 +556,12 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "recordsLater",
+    what: "a full page answers a change without the records that must come with it",
+    research: [],
+    patches: [[SERVER, "isSpread = false,", "isSpread = true,"]],
+  },
+  {
     name: "unreadMerge",
     what: "an edit of a merged calendar is lost when the page does not hold the one that stays",
     research: [],
