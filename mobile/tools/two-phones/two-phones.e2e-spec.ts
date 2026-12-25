@@ -45,7 +45,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
  * one account of a real server and a real login server. The session, the engine, the
  * database and the calls are those of the app. The normal run does not match this file.
  *
- * `DATABASE_URL` and `psql` are for the restore only.
+ * `DATABASE_URL` and `psql` are for a restore and for the switches.
  *
  * It needs a server with accounts switched on (`pnpm worker up`), and makes its own
  * students, with invented addresses:
@@ -1069,20 +1069,70 @@ it.each([
   120_000,
 )
 
-/** The database as it was before this student started the account. */
-const eraseAccount = (subject: string) =>
+const runSql = (statement: string) =>
   execFileSync(
     "psql",
-    [
-      DATABASE_URL,
-      "-qAt",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-c",
-      `DELETE FROM account WHERE subject = '${subject.replaceAll("'", "")}'`,
-    ],
+    [DATABASE_URL, "-qAt", "-v", "ON_ERROR_STOP=1", "-c", statement],
     { encoding: "utf8" },
   )
+
+/** The database as it was before this student started the account. */
+const eraseAccount = (subject: string) =>
+  runSql(`DELETE FROM account WHERE subject = '${subject.replaceAll("'", "")}'`)
+
+/** A switch of `server/src/modules/feature-flag`, for all the students at once. */
+const turnOff = (key: "account-sync" | "account-creation") =>
+  runSql(
+    `INSERT INTO feature_flag (key, name, enabled) VALUES ('${key}', '${key}', false)`,
+  )
+const turnOnAgain = () =>
+  runSql("DELETE FROM feature_flag WHERE key LIKE 'account-%'")
+
+it("keeps the edits while the sync is switched off, and sends them after", async () => {
+  const { email } = signInAs()
+  const phone = await phoneOf(email, () => create("Dentiste"))
+  try {
+    turnOff("account-sync")
+    await phone.use(async (app) => {
+      create("Judo")
+      await untilStatus(app, "paused")
+      expect(await titles()).toEqual(["Dentiste", "Judo"])
+      expect(await queueLength()).toBe(1)
+    })
+  } finally {
+    turnOnAgain()
+  }
+  await phone.use(async (app) => {
+    await untilStatus(app, "upToDate")
+    expect(await queueLength()).toBe(0)
+  })
+}, 120_000)
+
+it("starts no account while new ones are switched off, and says so", async () => {
+  const known = signInAs()
+  await phoneOf(known.email, () => create("Dentiste"))
+  try {
+    turnOff("account-creation")
+    await newPhone().use(async (app) => {
+      create("Judo")
+      await app.signIn(signInAs())
+      const { joining } = app
+      await until("an answer", () => joining.getState().step !== "reading")
+      if (joining.getState().step === "ask") joining.answer("add")
+      await until("the refusal", () => joining.getState().step === "failed")
+      expect(joining.getState()).toMatchObject({ reason: "newAccountsPaused" })
+      expect(await titles()).toEqual(["Judo"])
+    })
+    // An account that exists is not a new one.
+    await newPhone().use(async (app) => {
+      await app.signIn(signInAs(known.email))
+      await join(app)
+      expect(await titles()).toEqual(["Dentiste"])
+    })
+  } finally {
+    turnOnAgain()
+  }
+}, 120_000)
 
 it("loses nothing after a restore older than the account", async () => {
   const student = signInAs()
