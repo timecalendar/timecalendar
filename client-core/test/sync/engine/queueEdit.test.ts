@@ -519,7 +519,7 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
     ])
   })
 
-  // `getSendable` sends it before the deletion of an event that the task left.
+  // The request sends it before the deletion of an event that the task left.
   it("waits with its latest move only", () => {
     const refused = [{ field: "owner", reason: "invalid" as const }]
     const rows = [ofTask({ id: "refused", refused }), ofTask({ id: "move" })]

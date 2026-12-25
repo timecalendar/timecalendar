@@ -102,37 +102,6 @@ describe("one sync", () => {
     ])
   })
 
-  // The account deletes the tasks that it has on the event, with it.
-  it("sends the moves of the tasks before the deletion of an event", async () => {
-    const ofTask = (id: string, record: string, more: Partial<QueueRow> = {}) =>
-      row({ id, kind: "task", record, fields: ["owner"], ...more })
-    const rows = [
-      ofTask("text", "old", { fields: ["text"] }),
-      row({ id: "deletion", record: "gone", action: "delete", fields: [] }),
-      row({ id: "title", fields: ["title"] }),
-      ofTask("move", "old"),
-      ofTask("creation", "new", {
-        action: "create",
-        fields: ["owner", "text"],
-      }),
-      ofTask("move of the new one", "new"),
-      ofTask("other move", "other"),
-    ]
-    const tasks = ["old", "new", "other"].map((record) => task(record, record))
-    const device = await createDevice(joined({}, [event(), ...tasks], rows))
-    device.answer(page())
-    await device.client.syncNow()
-    expect(device.requests[0]?.changes.map(({ id }) => id)).toEqual([
-      "text",
-      "move",
-      "other move",
-      "deletion",
-      "title",
-      "creation",
-      "move of the new one",
-    ])
-  })
-
   // An app that undoes a deletion gives the new item all that it had received. Each
   // app relies on this for the fields of a version newer than itself.
   it("sends a field it does not know in a creation, with the value of the item", async () => {

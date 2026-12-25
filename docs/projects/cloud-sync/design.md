@@ -344,8 +344,12 @@ refused change is not remembered: sent again, it is decided again.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
   device deletes it by its own id too, with its own `seen`, also when the creation of the task waits: that creation may have
   arrived, and only its answer be lost. For a task that the account never had, this leaves a marker.
-  A task may leave an event after its deletion, for a device that is offline. So in a request, the waiting moves of tasks go
-  before the deletions of events: otherwise the account would delete the task with the event it left.
+  A task may leave an event after its deletion, for a device that is offline, or go to an event that another tab deleted. So in
+  a request, the waiting move of a task to a class, or to an event that stays, goes before the deletions of events: otherwise
+  the account would delete the task with the event it left. A move to an event whose deletion waits goes right after this
+  deletion: this task stays, without its event. When the message is full, both go in the next one, because the answer to a
+  deletion takes away the tasks that the device shows on the event. There is one exception: a move stays behind the creation
+  of its task when that waits. When two tasks cross between two deleted events, no order keeps both: one stays.
 - A task created on a deleted event is `gone`, and receives a marker.
 - The creation of a calendar answered `merged`, the first time or repeated, is finished. It is never sent again. A field
   refused with it moves to the calendar that stays only if that one has no value for it.

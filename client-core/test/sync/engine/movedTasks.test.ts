@@ -11,9 +11,9 @@ import { createMemoryStorage, IDENTITIES } from "../../../src/sync/testing"
 import { createModel } from "../simulator/server"
 import { FIELDS, iso, NOW, OFFLINE, ok, SERVER } from "./device"
 
-// Two devices and the rules of the server. A task leaves an event, and this event is
-// deleted: the account deletes the tasks that it has on it, so what it hears first
-// decides whether the task stays.
+// Two devices and the rules of the server. A task leaves an event or goes to it, and
+// this event is deleted: the account deletes the tasks that it has on it, so what it
+// hears first decides whether the task stays.
 
 const { person } = IDENTITIES.google
 const REFUSED: Json = { classId: "" }
@@ -172,6 +172,40 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     await first.loseAnswer()
     await first.save(move("new", on("B")), remove("A"), move("new", on("C")))
     expect(await readOwners("new")).toEqual([on("C"), on("C"), on("C")])
+  })
+
+  it("stays, without its event, when it goes back to one that another tab deleted", async () => {
+    for (const isAnswerLost of [false, true]) {
+      const { first, readOwners } = await createDevices(pageSize)
+      const tasks = ["task", "other"]
+      await first.save(createTask("other", "A"))
+      await first.save(...tasks.map((task) => move(task, on("B"))))
+      await first.sync()
+      await first.save(remove("A"))
+      await first.save(...tasks.map((task) => move(task, on("A"))))
+      if (isAnswerLost) await first.loseAnswer()
+      for (const task of tasks)
+        expect(await readOwners(task)).toEqual([on("A"), on("A"), on("A")])
+    }
+  })
+
+  it("stays when it went from one deleted event to another", async () => {
+    const { first, readOwners } = await createDevices(pageSize)
+    await first.save(move("task", on("C")), remove("A"), remove("B"))
+    await first.save(move("task", on("B")))
+    expect(await readOwners("task")).toEqual([on("B"), on("B"), on("B")])
+  })
+
+  // No order keeps both: one of the two events is deleted while a task is on it.
+  it("is one of the two that stays, when they cross between deleted events", async () => {
+    const { first, readOwners } = await createDevices(pageSize)
+    await first.save(createTask("other", "B"))
+    await first.sync()
+    await first.save(move("task", on("C")), move("other", on("C")))
+    await first.save(remove("A"), remove("B"))
+    await first.save(move("task", on("B")), move("other", on("A")))
+    expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
+    expect(await readOwners("other")).toEqual([on("A"), on("A"), on("A")])
   })
 
   it("is deleted with the event it is on, wherever the account has it", async () => {

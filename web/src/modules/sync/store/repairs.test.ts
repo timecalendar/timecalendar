@@ -371,6 +371,15 @@ describe("a task that moved to another event before the browser sent anything", 
     await browser.write(removeEvent("match"))
     expect(await settle()).toEqual([["Shoes", "party"]])
   })
+
+  it("stays when its move is undone after another tab deleted its event", async () => {
+    const { browser, settle } = await begin()
+    const { changes } = await browser.write(moveTo("match"))
+    await browser.client.syncNow()
+    await browser.write(removeEvent("basket"))
+    await browser.write(undoWork(changes))
+    expect(await settle()).toEqual([["Shoes", undefined]])
+  })
 })
 
 describe("a value that only follows the series", () => {
