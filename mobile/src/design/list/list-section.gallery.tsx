@@ -98,6 +98,48 @@ function SingleFixture() {
   )
 }
 
+function LoneActionFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      {(onPress) => (
+        <>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.label")}
+              onPress={onPress}
+              testID="gallery-list-section-alone"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.destructive")}
+              destructive
+              onPress={onPress}
+              testID="gallery-list-section-alone-destructive"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.disabled")}
+              disabled
+              onPress={onPress}
+              testID="gallery-list-section-alone-disabled"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.stress.title")}
+              onPress={onPress}
+              testID="gallery-list-section-alone-long"
+            />
+          </ListSection>
+        </>
+      )}
+    </Page>
+  )
+}
+
 function SeamComparisonFixture() {
   const { t } = useTranslation()
   const [count, setCount] = useState(0)
@@ -243,6 +285,7 @@ const meta: GalleryMeta<ListSectionProps> = {
   stories: [
     "Titled",
     "Single",
+    "LoneAction",
     "SeamComparison",
     "LongStrings",
     "HeaderDetail",
@@ -259,6 +302,11 @@ export const Titled: Story = {
 export const Single: Story = {
   name: "gallery.listSection.story.single",
   render: () => <SingleFixture />,
+}
+
+export const LoneAction: Story = {
+  name: "gallery.listSection.story.loneAction",
+  render: () => <LoneActionFixture />,
 }
 
 export const SeamComparison: Story = {
