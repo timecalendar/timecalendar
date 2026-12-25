@@ -8,6 +8,7 @@ import { join } from "../../sync/testing/memory"
 import { buildTaskList, type TaskList } from "../business/taskList"
 import { countTasksLeftBy } from "../business/tasks"
 import { useWorkspaceEvents } from "../business/useWorkspaceEvents"
+import { BASKET, ON_FRIDAY, storeSeries } from "../testing/weeklySeries"
 import {
   makeEventData,
   makeSynced,
@@ -18,7 +19,7 @@ import type { CalendarEventData } from "../types"
 import { useWorkspaceStore, workspaceActions } from "./calendarStore"
 import * as taskEdits from "./taskEdits"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
-import type { TaskRow } from "./workspaceRows"
+import type { PersonalEventRow, TaskRow } from "./workspaceRows"
 import { type WorkspaceWork, writeWorkspace } from "./workspaceWriter"
 
 const NOW = new Date("2026-12-14T00:00:00.000Z")
@@ -411,5 +412,31 @@ describe.each([
     expect(readPage().withoutClass).toEqual(["Un", "Deux"])
     await refresh({ a: [algo, maths] })
     expect(textsOf(classOf("algo-1"))).toEqual(["Un", "Deux"])
+  })
+})
+
+// The page still shows an event alone, or a changed date, when it asks.
+describe("a new task for an event of a series", () => {
+  const targetOf = ({ id }: PersonalEventRow) => ({
+    ...algo,
+    calendarId: "personal",
+    personalId: id,
+  })
+
+  it("is refused, as it would show on another date", async () => {
+    await open()
+    await storeSeries(backend, { rows: [BASKET] })
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    expect(await workspaceActions.addTask(targetOf(BASKET), "Balle")).toBeNull()
+    reported.mockRestore()
+    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+    expect(await savedRows()).toEqual([])
+  })
+
+  it("is saved for a changed date, which has its own", async () => {
+    await open()
+    await storeSeries(backend, { rows: [BASKET, ON_FRIDAY] })
+    await workspaceActions.addTask(targetOf(ON_FRIDAY), "Balle")
+    expect(await savedRows()).toMatchObject([{ owner: ON_FRIDAY.id }])
   })
 })

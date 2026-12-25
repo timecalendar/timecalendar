@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import type { Json } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
+import { useRepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import { dayOf, timeOf } from "../business/moments"
 import { useColorName } from "../business/useColorName"
 
@@ -17,8 +18,10 @@ export function DifferenceValueUI({
 }) {
   const { t, i18n } = useTranslation("account")
   const colorName = useColorName()
+  const repeatWords = useRepeatWords()
   if (value === null || value === "") return t("compare.none")
   if (typeof value === "boolean") return t(value ? "compare.yes" : "compare.no")
+  if (field === "repeat") return repeatWords(value)
   if (isTime(value))
     return `${dayOf(value.startsAt, i18n.language)}, ${timeOf(value.startsAt)} - ${timeOf(value.endsAt)}`
   if (typeof value === "object") return t("compare.other")

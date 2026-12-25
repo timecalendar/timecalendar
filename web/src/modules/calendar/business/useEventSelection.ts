@@ -3,16 +3,18 @@ import { useWorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import { hasTwin } from "./classMarks"
 import { eventInterval } from "./dateHelpers"
-import { eventAtDate, type TimetableEvents } from "./eventDates"
+import { datesInRange, eventAtDate, type TimetableEvents } from "./eventDates"
 
 /** What is selected, as it is now. An event of the student is known by its id and its day. */
-const latestOf = (
-  events: TimetableEvents,
-  { key, personalId, day }: WorkspaceEvent,
-) =>
-  personalId === undefined
-    ? events.once.find((event) => event.key === key)
-    : eventAtDate(events, { id: personalId, day })
+function latestOf(events: TimetableEvents, selected: WorkspaceEvent) {
+  const { key, personalId: id, day } = selected
+  if (id === undefined) return events.once.find((event) => event.key === key)
+  const latest = eventAtDate(events, { id, day })
+  if (day !== undefined || latest?.day === undefined) return latest
+  // It became a series elsewhere: the details stay on the date that was opened.
+  const there = datesInRange(events, eventInterval(selected))
+  return there.find(({ personalId }) => personalId === id) ?? latest
+}
 
 /**
  * The course shown in the detail sheet. The sheet keeps its event while it

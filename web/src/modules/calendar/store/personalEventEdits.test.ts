@@ -1,9 +1,15 @@
 import type { EventFields } from "@timecalendar/client-core/events"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { BASKET, ON_FRIDAY } from "../testing/weeklySeries"
 import { openTestWorkspace } from "../testing/workspace"
-import { useWorkspaceStore, workspaceActions } from "./calendarStore"
+import {
+  type SavedEdit,
+  useWorkspaceStore,
+  workspaceActions,
+} from "./calendarStore"
 import type { WorkspaceBackend } from "./workspaceBackend"
 import { changePersonalEvent, removePersonalEvent } from "./workspaceEdits"
+import type { PersonalEventRow } from "./workspaceRows"
 import { writeWorkspace } from "./workspaceWriter"
 
 const fields: EventFields = {
@@ -111,5 +117,115 @@ describe("the student's own events", () => {
     const removed = await workspaceActions.removePersonalEvent(id)
     expect([changed?.value, removed?.value]).toEqual([false, false])
     expect(rows()).toEqual([])
+  })
+})
+
+// The form writes one event: on a date of a series, it would write them all, or take the
+// day out of the family that needs it.
+describe("an event that repeats", () => {
+  const title = "Handball"
+  const store = (row: PersonalEventRow) =>
+    writeWorkspace(otherTab, (tx) => tx.add("personalEvents", row))
+
+  it.each<[string, PersonalEventRow, PersonalEventRow | null]>([
+    ["is refused", BASKET, null],
+    ["is refused on a changed date", ON_FRIDAY, BASKET],
+    [
+      "is refused when its rule is a newer one",
+      { ...BASKET, repeat: { unit: "moon" } },
+      null,
+    ],
+  ])("%s, and nothing is written", async (_name, row, other) => {
+    await store(row)
+    if (other) await store(other)
+    const before = rows()
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    expect(await workspaceActions.changePersonalEvent(row.id, { title })).toBe(
+      null,
+    )
+    expect(await workspaceActions.removePersonalEvent(row.id)).toBe(null)
+    expect(useWorkspaceStore.getState().failure).not.toBeNull()
+    expect(reported).toHaveBeenCalled()
+    reported.mockRestore()
+    expect(rows()).toEqual(before)
+  })
+
+  it("is an ordinary one once no series gives its day", async () => {
+    await store(ON_FRIDAY)
+    await workspaceActions.changePersonalEvent(ON_FRIDAY.id, { title })
+    expect(rows()).toMatchObject([{ title }])
+    await workspaceActions.removePersonalEvent(ON_FRIDAY.id)
+    expect(rows()).toEqual([])
+  })
+})
+
+// Another tab, or another device of the account, makes the event repeat between an edit
+// and its undo.
+describe("the undo of an edit, once the event repeats", () => {
+  const { title, time } = fields
+  const makeWeekly = (id: string) =>
+    writeWorkspace(otherTab, (tx) =>
+      tx.set("personalEvents", id, { repeat: BASKET.repeat }),
+    )
+
+  it.each<[string, (id: string) => Promise<SavedEdit<unknown> | null>]>([
+    [
+      "its title",
+      (id) => workspaceActions.changePersonalEvent(id, { title: "Handball" }),
+    ],
+    [
+      "its hours",
+      (id) =>
+        workspaceActions.changePersonalEvent(id, {
+          time: { ...time, endsAt: new Date("2026-12-14T10:00:00.000Z") },
+        }),
+    ],
+  ])("is refused for %s, and says so", async (_name, edit) => {
+    const { id } = await add()
+    const saved = await edit(id)
+    await makeWeekly(id)
+    const before = rows()
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    await saved!.undo()
+    reported.mockRestore()
+    expect(rows()).toEqual(before)
+    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+  })
+
+  it("is refused for its addition, and says so", async () => {
+    const { id, undo } = await add()
+    await makeWeekly(id)
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    await undo()
+    reported.mockRestore()
+    expect(rows()).toMatchObject([{ id, title, repeat: BASKET.repeat }])
+    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+  })
+
+  it("is refused for a changed date that a series gives again", async () => {
+    await writeWorkspace(otherTab, (tx) => tx.add("personalEvents", ON_FRIDAY))
+    const saved = await workspaceActions.changePersonalEvent(ON_FRIDAY.id, {
+      title: "Handball",
+    })
+    await writeWorkspace(otherTab, (tx) => tx.add("personalEvents", BASKET))
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    await saved!.undo()
+    reported.mockRestore()
+    expect(rows()).toContainEqual({ ...ON_FRIDAY, title: "Handball" })
+    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+  })
+
+  it("still brings back a deleted task, which writes nothing of the event", async () => {
+    const { id } = await add()
+    const row = { owner: id, done: false, position: "a0" }
+    const task = { ...row, id: "card", text: "Carte" }
+    await writeWorkspace(otherTab, (tx) => tx.add("tasks", task))
+    const removed = await workspaceActions.removeTask(task.id)
+    await makeWeekly(id)
+    const before = rows()
+    await removed!.undo()
+    const { tasks, failure } = useWorkspaceStore.getState()
+    expect([tasks, failure]).toEqual([[task], null])
+    expect(rows()).toEqual(before)
   })
 })

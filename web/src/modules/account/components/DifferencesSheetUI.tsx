@@ -16,13 +16,14 @@ const FIELDS = [
   "hidden",
   "visible",
   "time",
+  "repeat",
   "location",
   "description",
   "text",
   "done",
 ] as const
 
-/** This version has no words for the others, such as a rule that repeats. */
+/** This version has no words for the others, such as the name of a date. */
 const labelOf = (field: string) =>
   FIELDS.find((each) => each === field) ?? "other"
 

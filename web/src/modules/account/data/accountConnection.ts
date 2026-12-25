@@ -3,7 +3,7 @@ import {
   type SignInIdentity,
   type SyncClient,
   type SyncStorage,
-  WEBSITE_SYNC_FORMAT,
+  SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
@@ -69,7 +69,7 @@ const createClient = (
     },
     server: getPublicEnv("VITE_BACKEND_URL"),
     whenDeleted: "removeData",
-    format: WEBSITE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
   })
 
 const { getState, subscribe } = useAccountSession

@@ -3,7 +3,6 @@ import { type FieldsByKind, KINDS } from "@timecalendar/client-core/sync"
 import {
   PHONE_SYNC_FORMAT,
   SYNC_FORMAT,
-  WEBSITE_SYNC_FORMAT,
 } from "@timecalendar/client-core/sync/format"
 import { expect, it } from "vitest"
 
@@ -11,9 +10,8 @@ import { expect, it } from "vitest"
 // nothing else keeps an older version away from fields that it would not understand.
 //
 // The types are written here a second time, whole, so that they do not follow a change
-// in `src`. A format that an app says is never edited: phones have it for years. The next
-// one is the one before and something more. No app says format 2 yet: until one does, it
-// can be corrected.
+// in `src`. A format that an app says is never edited: phones have it for years, and the
+// website says the last one. The next one is the one before and something more.
 
 type Exam = "yes" | "no"
 
@@ -128,15 +126,11 @@ const WHAT_TO_DO = `The kinds and fields of the sync are not those of format ${S
 A field that exists never changes: not its type, its parts, its words, whether it can be
 emptied, or whether a creation needs it. Another shape is a new optional field, or a new kind.
 
-While no app says format 2, format 2 can be corrected: its list and its types here, and the
-server. An app says it from the pull request that takes its constant out of
-src/sync/format/index.ts. From then on it never changes, as format 1 today: phones have it.
-
-After that, a new field or kind goes out in this order:
+Formats 1 and 2 never change: apps say them. A new field or kind goes out in this order:
 1. The contract, with 1 more in SYNC_FORMAT and the new list and types here under the new
    number, and the server, whose sync-limits.test.ts wants the same list. Each app goes on
-   saying its own number (PHONE_SYNC_FORMAT, WEBSITE_SYNC_FORMAT). In production before the
-   rest.
+   saying its own number, like the phone with PHONE_SYNC_FORMAT: the website needs a
+   constant like it. In production before the rest.
 2. Each app gets a place for it, and only then says the new number.
 3. For the phone, a new store build: the new number is a new runtime version
    (mobile/RELEASES.md).`
@@ -154,8 +148,7 @@ it("has another number for another list of kinds and fields", () => {
 })
 
 it("lets no app say a format that does not exist", () => {
-  for (const format of [PHONE_SYNC_FORMAT, WEBSITE_SYNC_FORMAT])
-    expect(FORMATS).toHaveProperty([format])
+  expect(FORMATS).toHaveProperty([PHONE_SYNC_FORMAT])
 })
 
 it("only adds to the format before, and nothing that a creation needs", () => {

@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import type { SxProps, Theme } from "@mui/material/styles"
 import { useTranslation } from "react-i18next"
+import { RepeatSymbol } from "@timecalendar/design/components"
 import { formatTime } from "../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
@@ -76,6 +77,13 @@ const cardSx: SxProps<Theme> = [
         lineHeight: 1.35,
         overflowWrap: "anywhere",
       },
+      "& .tc-agenda-repeat": {
+        position: "absolute",
+        insetBlockStart: 10,
+        insetInlineEnd: 10,
+        fontSize: "1.125rem",
+        color: "var(--ev-fg2)",
+      },
       "& .tc-agenda-pill": {
         display: "inline-flex",
         alignItems: "center",
@@ -139,6 +147,8 @@ export function AgendaEventCardUI({
             flexWrap: "wrap",
             gap: 1.5,
             alignItems: "center",
+            // The room of the symbol.
+            ...(event.repeat && { pr: 5 }),
           }}
         >
           {ongoing && (
@@ -154,6 +164,12 @@ export function AgendaEventCardUI({
             <span className="tc-agenda-secondary">
               <TaskCountUI count={event.taskCount} />
             </span>
+          )}
+          {event.repeat && (
+            <RepeatSymbol
+              className="tc-agenda-repeat"
+              label={t("personalEvents.repeat.repeats")}
+            />
           )}
         </Box>
         <div className="tc-agenda-title">{event.title}</div>

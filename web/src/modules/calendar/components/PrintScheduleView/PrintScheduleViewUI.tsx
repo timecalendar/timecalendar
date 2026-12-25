@@ -11,6 +11,7 @@ import {
 import type { CalendarViewMode, WorkspaceEvent } from "../../types"
 import { PRINT_CSS, PRINT_ONLY_CLASS, printStyles } from "./printStyles"
 import { useTranslation } from "react-i18next"
+import { RepeatSymbol } from "@timecalendar/design/components"
 
 // The printed timetable: a plain black-on-white list of the active week (or
 // day), whatever the screen's colour scheme. It is always in the DOM, hidden on
@@ -90,6 +91,12 @@ export function PrintScheduleViewUI({
                           aria-hidden
                         />
                         <span className="tc-print-name">{event.title}</span>
+                        {event.repeat && (
+                          <RepeatSymbol
+                            className="tc-print-repeat"
+                            label={t("personalEvents.repeat.repeats")}
+                          />
+                        )}
                         <span className="tc-print-type">
                           {event.canceled
                             ? t("event.canceled")

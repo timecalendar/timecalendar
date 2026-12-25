@@ -14,12 +14,17 @@ export {
   type ColorSwatchesProps,
 } from "./ColorSwatches/ColorSwatches"
 export { DetailRow, type DetailRowProps } from "./DetailRow/DetailRow"
+export { RepeatRow, type RepeatRowProps } from "./DetailRow/RepeatRow"
 export { EmptyState, type EmptyStateProps } from "./EmptyState/EmptyState"
 export {
   EventTilePreview,
   type EventTilePreviewProps,
 } from "./EventTilePreview/EventTilePreview"
 export { PageHeader, type PageHeaderProps } from "./PageHeader/PageHeader"
+export {
+  RepeatSymbol,
+  type RepeatSymbolProps,
+} from "./RepeatSymbol/RepeatSymbol"
 export {
   ResponsiveSheet,
   type ResponsiveSheetProps,

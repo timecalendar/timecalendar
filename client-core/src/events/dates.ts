@@ -136,6 +136,25 @@ export function firstDate<E extends DatedEvent>(
 }
 
 /**
+ * What a series gives for each date that the student changed, by the id of the event that
+ * replaces it: the series and the hours that this date would have. A changed date that no
+ * rule gives any more is an ordinary event, and is not here.
+ */
+export function givenDates<E extends DatedEvent>(
+  content: DatedContent<E>,
+  clock: ZoneClock,
+): Map<string, ShownDate<E>> {
+  const { series } = openContent(content, clock)
+  const found = new Map<string, ShownDate<E>>()
+  // Two series that start on the same day can both give it: each device takes the same one.
+  for (const one of series.sort((a, b) => compareTexts(a.event.id, b.event.id)))
+    for (const { event, day } of one.changed)
+      if (day !== null && !found.has(event.id))
+        found.set(event.id, dateOn(one, numberOfDay(day) + one.repeat.shift))
+  return found
+}
+
+/**
  * The date that a link names, by the id of its event and its day. An event that shows once
  * is found whatever the day says: a link made before it left its series still opens it. A
  * date that the student changed since, or that is after a cut, is found where it is now.

@@ -9,7 +9,6 @@ import {
   firstDates,
   inOrder,
   splitEvents,
-  storedEvents,
   type TimetableEvents,
 } from "./eventDates"
 import {
@@ -53,6 +52,7 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
     classMarks,
     hiddenSubjects,
     personalEvents,
+    dateMarks,
     tasks: savedTasks,
   } = useWorkspaceStore(
     useShallow((state) => ({
@@ -63,6 +63,7 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
       classMarks: state.classMarks,
       hiddenSubjects: state.hiddenSubjects,
       personalEvents: state.personalEvents,
+      dateMarks: state.dateMarks,
       tasks: state.tasks,
     })),
   )
@@ -95,8 +96,8 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
   }, [rawEvents, hiddenSubjects, marks, restyle])
   const groupName = t("personalEvents.groupName")
   const own = useMemo(
-    () => splitEvents(storedEvents(personalEvents), groupName),
-    [personalEvents, groupName],
+    () => splitEvents({ rows: personalEvents, marks: dateMarks }, groupName),
+    [personalEvents, dateMarks, groupName],
   )
   const firstOfSeries = useMemo(() => firstDates(own.series), [own])
   const tasks = useMemo(
