@@ -6,6 +6,7 @@ export type {
 export {
   EventFallbackColor,
   resolveEventAppearance,
+  resolveEventInk,
 } from "@/theme/event-appearance"
 export type { IconTileTone } from "@/theme/icon-tiles"
 export {

@@ -52,6 +52,11 @@ export function resolveLocale(language: string): AppLocale {
   return language.startsWith("fr") ? "fr" : "en"
 }
 
+/** A label that opens a line: "lundi" reads "Lundi" there. */
+export function capitalized(text: string, locale: AppLocale): string {
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
+}
+
 /** Formats a normalized 0–23 hour start from an explicit device preference. */
 export function formatHourStartLabel(
   hour: number,

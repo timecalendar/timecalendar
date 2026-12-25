@@ -41,7 +41,7 @@ Purposes: App Functionality
 
 ## User Content → Customer Support
 
-The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link, the school and the programme. A feedback tool of a separate company keeps the message, with the address and a name made from it, and an AI analyses its text. For a failed import, the tool receives the site name and not the full link.
+The message of the optional contact form, sent with the calendar identifiers, a device description (model, operating system, app version) and, when the user reports a failed import, the calendar link, and the school and the programme if they are known. A feedback tool of a separate company keeps the message, with the address and a name made from it, and an AI analyses its text. For a failed import, the tool receives the site name and a reference where possible, and not the full link.
 
 Linked: Yes
 

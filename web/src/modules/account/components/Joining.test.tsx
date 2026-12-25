@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { FieldDifference } from "@timecalendar/client-core/sync"
 import {
@@ -8,7 +8,7 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   dialog,
@@ -30,6 +30,31 @@ const comesBack = {
 }
 const BEFORE =
   "Le calendrier qui était dans ce navigateur n’est pas supprimé. Vous le retrouverez après votre déconnexion. Cet ordinateur est à vous ? Pour ajouter ce calendrier à votre compte, déconnectez-vous, puis reconnectez-vous en cochant « Rester connecté »."
+/** The width of the screen, which a phone changes when it is turned. */
+function watchWidth(width: number) {
+  const listeners = new Set<() => void>()
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    get matches() {
+      const max = /max-width:\s*([\d.]+)px/.exec(media)
+      return max !== null && width <= Number(max[1])
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+    // The old names, which sonner still uses.
+    addListener: (listener: () => void) => listeners.add(listener),
+    removeListener: (listener: () => void) => listeners.delete(listener),
+  }))
+  return (next: number) =>
+    act(() => {
+      width = next
+      listeners.forEach((listener) => listener())
+    })
+}
+afterEach(() => vi.unstubAllGlobals())
+
 const unsaved = { keeps: "nothing" } as const
 const NOTHING_HERE = SHEETS.bothEmpty.onDevice
 
@@ -148,6 +173,46 @@ describe("signing in", () => {
     await leaveWithEscape("Compte et synchronisation")
     expect(await menuItem()).toHaveFocus()
   })
+
+  it.each([
+    ["signing in", {}, {}],
+    [
+      "a sign-in of somebody else",
+      {
+        state: STATES.joining,
+        joinStep: { step: "failed", reason: "otherAccount" },
+      },
+      { arrival: "signedIn" },
+    ],
+  ] as const)(
+    "keeps the tick when the phone is turned, and only then: %s",
+    async (_, scene, session) => {
+      const turnTo = watchWidth(390)
+      open(scene, session)
+      if (!("arrival" in session)) await openSheet()
+      const box = () => screen.findByRole("checkbox", { name: /^Rester/ })
+      await userEvent.click(await box())
+      const google = () =>
+        screen
+          .getByRole("link", { name: "Continuer avec Google" })
+          .getAttribute("href")
+      for (const width of [844, 390]) {
+        const before = await box()
+        turnTo(width)
+        // The content was built again.
+        await waitFor(() => expect(before).not.toBeInTheDocument())
+        expect(await box()).toBeChecked()
+        expect(google()).toBe("#google-stay")
+      }
+      expect(localStorage).toHaveLength(0)
+      expect(sessionStorage).toHaveLength(0)
+
+      await leaveWithEscape("Compte et synchronisation")
+      await openSheet()
+      expect(await box()).not.toBeChecked()
+      expect(google()).toBe("#google-leave")
+    },
+  )
 
   it("says that a sign-in did not finish, until the sheet is closed", async () => {
     open({}, { arrival: "signInFailed" })

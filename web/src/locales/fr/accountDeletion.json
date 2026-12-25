@@ -9,8 +9,8 @@
     "items": {
       "content": "Votre compte et tout ce qu’il contient sont effacés de nos serveurs : votre liste de calendriers, vos matières, événements, tâches et examens.",
       "backups": "Les copies de sauvegarde disparaissent en 30 jours au plus.",
-      "timetable": "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, ou sur demande.",
-      "devices": "Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
+      "timetable": "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, si aucun autre compte ne la garde. Pour l’effacer plus tôt, écrivez-nous avec l’adresse e-mail du compte, et attendez notre réponse avant de supprimer le compte. Ensuite, seule une application qui a encore ce calendrier nous permet de retrouver cette copie.",
+      "devices": "Vos téléphones et tablettes gardent leurs données. Les navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
       "proof": "Nous gardons une preuve de la suppression pendant 40 jours, et un identifiant aléatoire avec la date pendant 400 jours, pour que vos appareils sachent que le compte n’existe plus."
     }
   },
@@ -18,7 +18,7 @@
     "title": "Supprimer mon compte",
     "signIn": "Connectez-vous pour confirmer qu’il s’agit de votre compte. Vous connecter ici ne crée pas de compte.",
     "signInButton": "Se connecter et supprimer",
-    "session": "Vous serez déconnecté à la fermeture du navigateur, et après 12 heures au plus.",
+    "session": "Sur un ordinateur partagé, déconnectez-vous avant de partir. Sans cela, vous resterez connecté 12 heures au plus.",
     "signedIn": "Vous êtes connecté.",
     "signedInAs": "Vous êtes connecté avec l’adresse {address}.",
     "signedInWithApple": "Vous êtes connecté avec Apple (adresse masquée).",
@@ -27,7 +27,7 @@
     "retry": "Réessayer"
   },
   "account": {
-    "none": "Vous êtes connecté, mais vous n’avez pas de compte TimeCalendar. Il n’y a rien à supprimer.",
+    "none": "Vous êtes connecté, mais vous n’avez pas de compte TimeCalendar. Il n’y a rien à supprimer. Votre connexion, avec votre adresse e-mail, est effacée 30 jours après sa création.",
     "closed": "Ce compte a déjà été supprimé.",
     "notOffered": "La suppression n’est pas encore possible depuis cette page. Écrivez-nous, comme indiqué plus bas.",
     "unreadable": "Votre compte ne peut pas être affiché pour le moment. Réessayez plus tard."
@@ -36,7 +36,7 @@
     "title": "Supprimer votre compte ?",
     "account": "Compte : {address}",
     "accountWithApple": "Compte : Apple (adresse masquée)",
-    "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
+    "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données. Les navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
     "confirm": "Supprimer mon compte",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -55,7 +55,7 @@
     "deleted": "Compte supprimé.",
     "deletedDevices": "Vos téléphones et tablettes gardent leurs données.",
     "notRemoved": "Des données de ce compte sont peut-être encore dans ce navigateur.",
-    "apple": "Si vous avez utilisé Apple, retirez aussi TimeCalendar de votre identifiant Apple : ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+    "apple": "Si vous avez utilisé Apple, retirez aussi TimeCalendar de votre identifiant Apple : sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
     "unknown": "Nous ne savons pas si la suppression a abouti. Rechargez cette page pour le vérifier.",
     "notOffered": "La suppression n’est pas encore possible depuis cette page. Votre compte existe toujours. Écrivez-nous, comme indiqué plus bas.",
