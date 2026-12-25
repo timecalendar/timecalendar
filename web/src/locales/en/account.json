@@ -151,7 +151,7 @@
     "unfinishedHint": "Your data was removed from this browser. On a shared computer, try again before you leave.",
     "notCleaned": "Some data may still be in this browser. Try again.",
     "otherTabs": "TimeCalendar is open in other tabs. They will be emptied too, and anything they have not sent yet will be lost.",
-    "lostHere": "{count, plural, one {# change made in this tab had not been sent. It is lost.} other {# changes made in this tab had not been sent. They are lost.}}"
+    "lostHere": "{count, plural, one {# change had not been sent. It is lost.} other {# changes had not been sent. They are lost.}}"
   },
   "otherDevices": {
     "open": "Sign out my other devices",

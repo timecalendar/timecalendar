@@ -125,6 +125,36 @@ describe("signing out", () => {
     expect(names(account)).toEqual(["prepareSignOut", "signOut"])
   })
 
+  it("says that a copy set aside is lost, or put back", async () => {
+    open(
+      {
+        state: {
+          ...STATES.upToDate,
+          setAside: { savedAt: "2026-03-12T07:30:00Z" },
+        },
+        notInAccount: { waiting: [], refused: [], count: 0 },
+      },
+      { readRest: () => Promise.resolve({ ...NO_REST, aside: 2 }) },
+    )
+    const question = within(await askToSignOut())
+    await question.findByText(/^2 modifications ne sont pas/)
+    expect(
+      question.getByRole("button", {
+        name: "Remettre les données d’avant le 12 mars",
+      }),
+    ).toBeEnabled()
+    // There is nothing to send again.
+    expect(question.queryByRole("button", { name: "Réessayer" })).toBeNull()
+  })
+
+  it("asks at once when the student comes for that", async () => {
+    const account = open({ state: STATES.upToDate }, { arrival: "signOut" })
+    await dialog("Se déconnecter de ce navigateur ?")
+    expect(names(account)).toEqual(["prepareSignOut"])
+    await press("Se déconnecter")
+    await gonePage("Vous êtes déconnecté.")
+  })
+
   it("shows the items instead of trying again when only refused ones are left", async () => {
     open({
       state: STATES.itemsRefused,
@@ -363,13 +393,15 @@ describe("what a sign-out leaves", () => {
   })
 
   it.each([
-    [1, "1 modification faite dans cet onglet n’avait pas été envoyée."],
-    [2, "2 modifications faites dans cet onglet n’avaient pas été envoyées."],
-  ])("says that %i edits of this tab are lost", async (lost, text) => {
+    [1, "1 modification n’avait pas été envoyée. Elle est perdue."],
+    [2, "2 modifications n’avaient pas été envoyées. Elles sont perdues."],
+  ])("says that %i edits are lost", async (lost, text) => {
     const { leave } = open({ state: STATES.upToDate })
     await menuItem()
     leave({ lost })
     expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(text)
+    leave({ because: "deleted", lost })
+    expect(await gonePage("Compte et synchronisation")).toHaveTextContent(text)
     leave({ because: "otherAccount", lost })
     expect(await gonePage("Un autre compte est connecté")).toHaveTextContent(
       text,

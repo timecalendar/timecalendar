@@ -262,7 +262,7 @@ export async function openTab() {
         () => false,
       )
       await onErased(isErased)
-      await ending.leave(visit)
+      await ending.leave(visit, true)
     },
     /** The student comes to this page. The others can hear it here too. */
     focus: async () => {
@@ -447,8 +447,19 @@ export const tellTabs = () =>
 /** Every page is shown again after a sleep: nobody told it anything. */
 export const wakeTabs = () => window.dispatchEvent(new Event("pageshow"))
 
+const channels = new Set<BroadcastChannel>()
+/** A page leaves its channel open until it is closed, and none is closed here. */
+globalThis.BroadcastChannel = class extends BroadcastChannel {
+  constructor(name: string) {
+    super(name)
+    channels.add(this)
+  }
+}
+
 /** An empty browser, where nobody is signed in. Every page must be closed. */
 export async function emptyBrowser() {
+  for (const channel of channels) channel.close()
+  channels.clear()
   server.session = null
   server.deleted.clear()
   server.isOnline = true

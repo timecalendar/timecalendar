@@ -42,7 +42,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A personal event is a row of its own: `components/PersonalEvents/` writes it,
   with the form rules of `@timecalendar/client-core/events`, and
   `useWorkspaceEvents()` puts it among the classes, with a `personalId`. A
-  workspace that has personal events and no calendar opens on the timetable.
+  workspace that has personal events and no calendar opens on the timetable. Its
+  own `exam` mark counts before the words of its title; only the phone sets it.
 - What a student removes together, such as an event and its tasks, goes in one
   `work`, so that one undo brings all of it back. Give `tx.add` the whole item: an
   undo does not remove one that the same `work` changed afterwards.
@@ -171,6 +172,13 @@ that keeps an account never shows it to somebody else, but opens no new one.
   cancelled sign-in or an account never joined opens it again as it was. What was
   added to the account is erased with it. Everything else is erased 30 days after
   the student answered: the age is looked at when it would be put back.
+- When our server lost an account that this browser still has, the student joins
+  once more, and what is then set aside is a copy of the account itself
+  (`ownCopy`). [Put back] brings back this copy and not the older calendar. It does
+  not come back by itself: without [Put back] it counts as lost.
+- [Cancel] and a late answer change nothing once the account is joined, by another
+  tab or before our server lost it: only an account that still waits for its first
+  answer ends there (`endJoining`).
 - When the kept account is of somebody else, `useAccountSession` has a `question`:
   `cancel` signs out again, `remove(confirmed)` removes the kept account. Then the
   page is loaded again. Nothing about the question is stored. Once somebody else
@@ -185,7 +193,13 @@ that keeps an account never shows it to somebody else, but opens no new one.
   that of a later sign-in.
 - When our server says that the account was deleted, nobody is asked. The
   transaction that ends it counts its edits, and the page gives this number, also
-  after another try. An answer about an older sign-in ends nothing.
+  after another try. An answer about an older sign-in ends nothing. The page also
+  tells the others, with the number (`session/deletionNews.ts`): nothing of that is
+  stored, and a page that missed it says that the student is signed out.
+- `/account-deletion` shows no calendar, and a student can leave there too. When
+  this browser keeps their account, its sign-out leads to the question of the
+  calendar (`/app?signOut=1`), and its deletion removes the account
+  (`session/publicPage.ts`). That code is loaded only when there is an account.
 - How an account ends is written in its own database, in the transaction that
   erases it: no edit is accepted after that. A page that closes in the middle
   leaves a sign-out that the next one finishes, before it shows anything.

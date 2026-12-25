@@ -198,7 +198,7 @@ export const inAccount = (name: string, kind: string) =>
 
 let loading: Promise<unknown> = Promise.resolve()
 
-async function load(path: string) {
+async function load(path: string, whileAsked?: () => void) {
   vi.resetModules()
   vi.doMock("@/modules/account/data/accountServerFns", () => serverFns)
   window.__TIMECALENDAR_ENV__ = {
@@ -215,6 +215,17 @@ async function load(path: string) {
     import("@/modules/sync/session/accountSession"),
     import("../data/accountSource"),
   ])
+  if (whileAsked) {
+    // Our server says who is signed in before the page knows what it shows.
+    world.calls = []
+    const asked = [store.openWorkspace(), source.openAccount()]
+    await vi.waitFor(() => {
+      if (!world.calls.includes("readAccountOffer")) throw new Error("Not yet")
+    })
+    whileAsked()
+    own.resolve(session)
+    await Promise.all(asked)
+  }
   own.resolve(session)
   await store.openWorkspace()
   // Its code is loaded with the one of this page, and not of the next.
@@ -225,9 +236,12 @@ async function load(path: string) {
 export type Page = Awaited<ReturnType<typeof openPage>>
 const pages: { close: () => Promise<void> }[] = []
 
-/** A page of this browser, opened at `path`. */
-export async function openPage(path = "/app") {
-  const loaded = loading.then(() => load(path))
+/**
+ * A page of this browser, opened at `path`. `whileAsked` runs once our server
+ * said who is signed in, and before the page reads it itself.
+ */
+export async function openPage(path = "/app", whileAsked?: () => void) {
+  const loaded = loading.then(() => load(path, whileAsked))
   loading = loaded.catch(() => undefined)
   const { store, session, source, account } = await loaded
   const page = {

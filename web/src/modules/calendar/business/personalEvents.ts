@@ -20,10 +20,13 @@ export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({
   description: row.description ?? null,
 })
 
+const isExam = ({ exam, title }: PersonalEventRow) =>
+  exam === "forced" || (exam !== "dismissed" && hasExamKeyword(title))
+
 /**
  * An event of the student's own, as the timetable shows it. Like on the phone,
- * it takes nothing from the subject of the same name, and an exam word in its
- * title makes it an exam.
+ * it takes nothing from the subject of the same name, and its own mark makes it
+ * an exam or not, before an exam word in its title.
  */
 export const toPersonalWorkspaceEvent = (
   row: PersonalEventRow,
@@ -37,7 +40,7 @@ export const toPersonalWorkspaceEvent = (
   start: new Date(row.time.start).toISOString(),
   end: new Date(row.time.end).toISOString(),
   allDay: false,
-  type: hasExamKeyword(row.title) ? "exam" : "personal",
+  type: isExam(row) ? "exam" : "personal",
   color: row.color,
   location: row.location ?? null,
   description: row.description ?? null,

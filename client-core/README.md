@@ -190,6 +190,7 @@ pnpm simulate                      # two minutes of random scripts, new ones eac
 pnpm simulate --from 1             # those of the pull requests
 pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
+pnpm simulate --offers             # about offers, when an account ends or changes
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
@@ -198,6 +199,8 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   Each one names the exceptions it needs.
 - `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
   find each of them. A new rule comes with its script and its bug.
+- `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
+  brings an offer to a joining. `offers.test.ts` plays 400 of them.
 - `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through

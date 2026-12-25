@@ -27,7 +27,7 @@ export const EXCEPTIONS = {
   lostDevice:
     "D02, 4: not sent yet when the device was lost, or when its data was erased or damaged",
   joined:
-    "D02, 5 and D04: not sent when the device joined another account, or took the data of the account",
+    "D02, 5, 11 and D04: not sent, or still offered, when the device joined another account or took the data of the account",
   lateDevice:
     "D02, 6: a text of the account thrown away by a deletion more than 30 days ago",
   signedOut:
@@ -229,7 +229,7 @@ type Side = {
   reached: Set<string>
   /** The texts of the offers that a student took: every device has the item. */
   givenBack: string
-  /** The offers of the devices that are signed out at the end. */
+  /** The offers of the devices at the end, in whatever account they are now. */
   offeredOut: string
 }
 
@@ -493,7 +493,13 @@ export class Judge {
 
   gaveBack(device: number, account: number | null, offer: OfferedText): void {
     if (account !== null) this.#side(account).givenBack += JSON.stringify(offer)
+    this.stillOffers([offer])
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), offer])
+  }
+
+  /** They may be about another account: the offers follow the data (D02). */
+  stillOffers(offers: readonly OfferedText[]): void {
+    for (const side of this.#sides) side.offeredOut += JSON.stringify(offers)
   }
 
   /**
@@ -1341,13 +1347,8 @@ export class Judge {
   }
 
   /** A device that is signed out at the end still holds its own changes. */
-  stillOut(
-    device: number,
-    account: number | null,
-    { dump, offers }: Holding,
-  ): void {
+  stillOut(device: number, account: number | null, { dump }: Holding): void {
     if (account === null) return
-    this.#side(account).offeredOut += JSON.stringify(offers)
     for (const name of this.#namesOf(dump))
       this.#side(account).givenUp.add(name)
     const { writes, deletions } = this.#pendingOf(device)

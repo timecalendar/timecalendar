@@ -29,6 +29,8 @@ export type Arrival =
   /** Back from Apple, before a deletion: the student confirms it once more. */
   | "appleConfirmed"
   | "appleFailed"
+  /** From a page without the calendar: the student wants to sign out. */
+  | "signOut"
 
 /** Something that changes: the same value until it tells its listeners. */
 export type Live<T> = {
@@ -80,7 +82,7 @@ export type AccountSession = {
   /** The last write that failed did because this browser has no room left. */
   readonly isFull: () => boolean
   /** Signs this browser out (`leave`), once the client let go of its data. */
-  readonly end: () => Promise<void>
+  readonly end: (how?: { isDeleted: boolean }) => Promise<void>
   readonly signOutOthers: () => Promise<void>
   /** Rejects when nobody knows whether the account is deleted. */
   readonly deleteAccount: () => Promise<DeleteAccountAnswer | "notDeleted">

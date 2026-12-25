@@ -66,6 +66,17 @@ const createClient = (
 const { getState, subscribe } = useAccountSession
 const readSignIn = () => readSignedIn()?.signIn ?? null
 
+/** What our server said of the session, if it is still the one of this browser. */
+const sessionOf = (offer: Offer | null) =>
+  offer && offer.asked === readSignIn() ? offer.session : null
+
+/** Who is signed in now. Somebody else can sign in while our server answers. */
+async function readIdentity(offer: Offer | null) {
+  // Without an answer of our server, another question brings none either.
+  const session = sessionOf(offer) ?? sessionOf(offer && (await readOffer()))
+  return session?.status === "signedIn" ? session.identity : null
+}
+
 const left: AccountSession["left"] = {
   get: () => getState().left,
   subscribe,
@@ -93,12 +104,10 @@ const signInHref: AccountSession["signInHref"] = (method, stay) =>
   hrefToSignIn(method, { stay, lang: i18n.language })
 
 /** For a page without an account: the sign-in, or why the page is empty. */
-function connectNothing(offer: Offer | null): Account {
+function connectNothing(identity: SignInIdentity | null): Account {
   const none = () =>
     Promise.resolve({ status: "none", isOffline: false } as const)
   const { storage } = createStore(createMemoryBackend(), "device")
-  const session = offer?.session
-  const identity = session?.status === "signedIn" ? session.identity : null
   // The mark waits for the page that is loaded once the question is over.
   const problem = getState().question ? null : takeReturn()?.problem
   return {
@@ -114,7 +123,12 @@ function connectNothing(offer: Offer | null): Account {
       left,
       question: questionOf(identity),
       readRest: () =>
-        Promise.resolve({ unsent: 0, hasOtherTabs: false, hasBefore: false }),
+        Promise.resolve({
+          unsent: 0,
+          hasOtherTabs: false,
+          hasBefore: false,
+          aside: 0,
+        }),
       endRest: () => Promise.resolve(null),
       signInHref,
       appleHref: hrefToApple(""),
@@ -289,14 +303,14 @@ async function connect(
     const returned = takeReturn()
     if (returned?.from === "appleConfirmed") {
       if (returned.problem) return "appleFailed"
-      const session = (await first)?.session
+      const session = sessionOf(await first)
       return session?.status === "signedIn" && session.isAppleConfirmed
         ? "appleConfirmed"
         : null
     }
     if (returned?.problem) return arrivalOf(returned.problem)
     if (!getState().isSignedIn) return null
-    if (returned) return "signedIn"
+    if (returned) return returned.from === "signOut" ? "signOut" : "signedIn"
     const { status } = client.getState()
     return status === "signedOut" || status === "sessionEnded" ? "back" : null
   }
@@ -327,11 +341,13 @@ async function connect(
       },
       join,
       isFull,
-      end: () =>
+      end: ({ isDeleted } = { isDeleted: false }) =>
         leave(async () => {
           const { isEnded } = await endSessionFn({ data: { person } })
           if (!isEnded) throw new Error("The session may still be open")
-        }).catch((error: unknown) => reportStoreError("leave", error)),
+        }, isDeleted).catch((error: unknown) =>
+          reportStoreError("leave", error),
+        ),
       signOutOthers: async () => {
         const asked = readSignIn()
         const answer = await signOutOthers(await readAccountId())
@@ -373,5 +389,5 @@ export async function connectAccount(
   }
   if (!isLeft && !question && !(isAccountOffered() && (await offer)?.isOffered))
     return null
-  return connectNothing(question ? await offer : null)
+  return connectNothing(question ? await readIdentity(await offer) : null)
 }

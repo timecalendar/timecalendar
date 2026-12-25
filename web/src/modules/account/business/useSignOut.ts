@@ -10,14 +10,15 @@ import { type Loss, type LossAnswer, useLosing } from "./useLosing"
 type SignOutLoss = Loss & { rest: Rest }
 
 const sum = (own: SignOutList, rest: Rest): SignOutLoss => ({
-  count: own.count + rest.unsent,
+  count: own.count + rest.unsent + rest.aside,
   own,
   rest,
 })
 
 /**
  * Signing out of this browser. It loses what this page did not send, and what is
- * kept next to it: the edits of the same account, and other pages.
+ * kept next to it: the edits of the same account, other pages, and what was set
+ * aside when our server had lost the account.
  */
 export function useSignOut() {
   const { client, session } = useAccount()
@@ -26,16 +27,19 @@ export function useSignOut() {
   )
 
   const leaveWith = (leave: SyncClient["putBack"]) =>
-    confirm(async ({ own, rest }): Promise<LossAnswer<SignOutLoss>> => {
-      const now = await session.endRest(rest)
-      if (now) return { step: "ask", loss: sum(own, now) }
-      const answer: SignOutStep = await leave(own.revision)
-      if (answer.step === "done") return answer
-      return {
-        step: "ask",
-        loss: sum(answer.list, await session.readRest()),
-      }
-    }, session.end)
+    confirm(
+      async ({ own, rest }): Promise<LossAnswer<SignOutLoss>> => {
+        const now = await session.endRest(rest)
+        if (now) return { step: "ask", loss: sum(own, now) }
+        const answer: SignOutStep = await leave(own.revision)
+        if (answer.step === "done") return answer
+        return {
+          step: "ask",
+          loss: sum(answer.list, await session.readRest()),
+        }
+      },
+      () => session.end(),
+    )
 
   return {
     ...losing,

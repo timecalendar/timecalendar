@@ -1412,6 +1412,44 @@ export const NEW_BUGS: readonly Bug[] = [
       [`${ENGINE}/client.ts`, "isRefused && isCopySaid ? []", "isRefused ? []"],
     ],
   },
+  {
+    name: "offersEndWithAccount",
+    what: "the texts still offered go when the account is deleted",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'isDataKept ? ["queue", "download"] : ALL_PARTS',
+        'isDataKept ? ["queue", "download", "offers"] : ALL_PARTS',
+      ],
+    ],
+  },
+  {
+    name: "offersEndForSame",
+    what: "the texts still offered go when the same student joins again",
+    research: [],
+    patches: [
+      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
+    ],
+  },
+  {
+    name: "offersStayForOther",
+    what: "somebody who did not add the data still reads the texts offered here",
+    research: [],
+    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
+  },
+  {
+    name: "lineClosedEarly",
+    what: "a line closes when its event is back, and one of its tasks is not",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "getRestoredRefs([offer]).every((ref)",
+        "getRestoredRefs([offer]).some((ref)",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

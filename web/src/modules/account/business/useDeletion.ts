@@ -16,7 +16,7 @@ export function useDeletion(account: Account | null): DeletionState {
       setDeletion({ apple })
       // The end of the session removes what the client could not.
       await account.client.accountDeleted().catch(() => undefined)
-      await account.session.end()
+      await account.session.end({ isDeleted: true })
     },
     [account],
   )

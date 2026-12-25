@@ -269,7 +269,7 @@ describe("the student's own events, with an account", () => {
     async (when) => {
       const { id } = await add()
       if (when !== "never sent") await send()
-      // The website does not show this one: the undo must not lose it.
+      // No screen of the website sets this one: the undo must not lose it.
       const { revision } = await storage().read([])
       const [event] = (await saved()).events
       const whole = { ...event!.fields, exam: "yes" }

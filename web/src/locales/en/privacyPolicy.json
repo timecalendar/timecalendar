@@ -74,7 +74,7 @@
     },
     "signIn": {
       "title": "Your sign-in",
-      "body": "You sign in with Apple, with Google, or with an email address and a password. Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. The app also keeps your email address on your phone, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. We do not ask for your name, a photo or your date of birth. With Apple, you can hide your address."
+      "body": "You sign in with Apple, with Google, or with an email address and a password. Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. On your phone, the app also keeps your email address and your sign-in method, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. We do not ask for your name, a photo or your date of birth. With Apple, you can hide your address."
     },
     "reading": {
       "title": "Who can read this data",
@@ -82,7 +82,7 @@
     },
     "browser": {
       "title": "In a browser",
-      "body": "On the website, the account’s data is removed from the browser when you sign out. If you do not tick “Stay signed in on this computer”, it is not saved there."
+      "body": "On the website, the account’s data is removed from the browser when you sign out. If you do not tick “Stay signed in on this computer”, it is not saved there. If you tick it, the browser also keeps your email address and your sign-in method, to show which account you use, until you sign out."
     },
     "deletion": {
       "title": "Deleting your account",

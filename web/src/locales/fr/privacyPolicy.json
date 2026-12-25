@@ -74,7 +74,7 @@
     },
     "signIn": {
       "title": "Votre connexion",
-      "body": "Vous vous connectez avec Apple, avec Google, ou avec une adresse e-mail et un mot de passe. Notre service de connexion garde votre adresse e-mail, l’identifiant donné par Apple ou Google, et une empreinte de votre mot de passe si vous en avez choisi un. L’application garde aussi votre adresse e-mail sur votre téléphone, pour indiquer quel compte vous utilisez, et la sauvegarde de votre téléphone (iCloud ou Google) peut en contenir une copie. Nous ne vous demandons ni nom, ni photo, ni date de naissance. Avec Apple, vous pouvez masquer votre adresse."
+      "body": "Vous vous connectez avec Apple, avec Google, ou avec une adresse e-mail et un mot de passe. Notre service de connexion garde votre adresse e-mail, l’identifiant donné par Apple ou Google, et une empreinte de votre mot de passe si vous en avez choisi un. Sur votre téléphone, l’application garde aussi votre adresse e-mail et votre mode de connexion, pour indiquer quel compte vous utilisez, et la sauvegarde de votre téléphone (iCloud ou Google) peut en contenir une copie. Nous ne vous demandons ni nom, ni photo, ni date de naissance. Avec Apple, vous pouvez masquer votre adresse."
     },
     "reading": {
       "title": "Qui peut lire ces données",
@@ -82,7 +82,7 @@
     },
     "browser": {
       "title": "Dans un navigateur",
-      "body": "Sur le site, les données du compte sont retirées du navigateur quand vous vous déconnectez. Si vous ne cochez pas « Rester connecté sur cet ordinateur », elles n’y sont pas enregistrées."
+      "body": "Sur le site, les données du compte sont retirées du navigateur quand vous vous déconnectez. Si vous ne cochez pas « Rester connecté sur cet ordinateur », elles n’y sont pas enregistrées. Si vous la cochez, le navigateur garde aussi votre adresse e-mail et votre mode de connexion, pour indiquer quel compte vous utilisez, jusqu’à votre déconnexion."
     },
     "deletion": {
       "title": "Supprimer votre compte",

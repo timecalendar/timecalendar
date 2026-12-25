@@ -260,7 +260,7 @@ export async function findKept(
   }
   const { status } = state
   if (isThere(status)) return { kept, isJoined: status === "open", state }
-  await finish(kept, status === "erase" ? "erase" : "putBack")
+  await finish(kept, status === "gone" ? "putBack" : status)
   return null
 }
 
@@ -274,6 +274,14 @@ export const endKept = (
   ...asked: Parameters<AccountStore["end"]>
 ) => withStore(database, (store) => store.end(...asked))
 
+const removalsOf = (rows: TableWrites): TableWrites =>
+  new Map(
+    [...rows].map(([table, found]) => [
+      table,
+      new Map([...found.keys()].map((key) => [key, null])),
+    ]),
+  )
+
 /**
  * Empties the browser's own database while the account is there: `erase` opens
  * it again, and the old block goes first, or a page would import it once more.
@@ -283,13 +291,7 @@ const eraseBefore = (kept: KeptAccount, { isOpen }: { isOpen: boolean }) =>
     local.transaction(async (tables) => {
       if ((await readGiven(tables))?.database !== kept.database) return
       window.localStorage.removeItem(LEGACY_STORAGE_KEY)
-      const rows = await readRows(tables)
-      const writes: TableWrites = new Map(
-        [...rows].map(([table, found]) => [
-          table,
-          new Map([...found.keys()].map((key) => [key, null])),
-        ]),
-      )
+      const writes = removalsOf(await readRows(tables))
       if (!isOpen) writes.get("meta")!.delete(GIVEN_KEY)
       await tables.save(writes)
     }),
@@ -302,6 +304,21 @@ const putBack = (kept: KeptAccount) =>
       await tables.save(new Map([["meta", new Map([[GIVEN_KEY, null]])]]))
     }),
   )
+
+/** The copy that the account made of itself, in the place of what was before. */
+async function putCopyBack(kept: KeptAccount) {
+  const copy = await withStore(kept.database, (store) => store.readRows())
+  await withLocal((local) =>
+    local.transaction(async (tables) => {
+      if ((await readGiven(tables))?.database !== kept.database) return
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+      const writes = removalsOf(await readRows(tables))
+      for (const [table, rows] of rowsToGive(copy))
+        writes.set(table, new Map([...writes.get(table)!, ...rows]))
+      await tables.save(writes)
+    }),
+  )
+}
 
 const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
   Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
@@ -321,9 +338,9 @@ async function isForgotten(kept: KeptAccount) {
  * rejecting means that some of its data can still be here.
  */
 export async function finish(kept: KeptAccount, ending: Ending) {
-  await (ending === "erase" || (await isForgotten(kept))
-    ? eraseBefore(kept, { isOpen: true })
-    : putBack(kept))
+  if (ending === "erase" || (await isForgotten(kept)))
+    await eraseBefore(kept, { isOpen: true })
+  else await (ending === "copyBack" ? putCopyBack(kept) : putBack(kept))
   await withStore(kept.database, (store) => store.clear())
   tellPages()
 }

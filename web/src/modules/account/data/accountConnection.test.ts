@@ -1,5 +1,8 @@
 import "fake-indexeddb/auto"
+import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { toPersonalWorkspaceEvent } from "@/modules/calendar/business/personalEvents"
+import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import {
@@ -16,6 +19,7 @@ import {
   server,
   signIn,
   signInBrowser,
+  type Page,
   world,
 } from "../testing/accountBrowser"
 
@@ -262,6 +266,33 @@ describe("joining", () => {
   })
 })
 
+/** Another device writes a text in a task whose event this page deletes. */
+async function loseText(page: Page) {
+  const saved = await page.actions.addPersonalEvent(EVENT)
+  const id = saved!.value
+  const owner = {
+    uid: id,
+    personalId: id,
+    title: EVENT.title,
+    start: "2026-12-16T18:00:00.000Z",
+    end: "2026-12-16T19:30:00.000Z",
+  } as Parameters<typeof page.actions.addTask>[0]
+  await page.actions.addTask(owner, "Bring a ball")
+  await page.client.syncNow()
+  const phone = await openOtherDevice("A")
+  const [task] = (await phone.storage.read("all")).records.filter(
+    ({ kind }) => kind === "task",
+  )
+  await phone.storage.save([
+    { do: "change", ...task!, fields: { text: "Bring two balls" } },
+  ])
+  await phone.client.syncNow()
+
+  // This browser did not see that text, and deletes the event.
+  await page.actions.removePersonalEvent(id)
+  await page.client.syncNow()
+}
+
 describe("an edit", () => {
   it("goes to the account and to the other devices, both ways", async () => {
     const page = await openJoined("A")
@@ -323,29 +354,7 @@ describe("an edit", () => {
 
   it("that loses against a deletion is offered back, with its event", async () => {
     const page = await openJoined("A")
-    const saved = await page.actions.addPersonalEvent(EVENT)
-    const id = saved!.value
-    const owner = {
-      uid: id,
-      personalId: id,
-      title: EVENT.title,
-      start: "2026-12-16T18:00:00.000Z",
-      end: "2026-12-16T19:30:00.000Z",
-    } as Parameters<typeof page.actions.addTask>[0]
-    await page.actions.addTask(owner, "Bring a ball")
-    await page.client.syncNow()
-    const phone = await openOtherDevice("A")
-    const [task] = (await phone.storage.read("all")).records.filter(
-      ({ kind }) => kind === "task",
-    )
-    await phone.storage.save([
-      { do: "change", ...task!, fields: { text: "Bring two balls" } },
-    ])
-    await phone.client.syncNow()
-
-    // This browser did not see that text, and deletes the event.
-    await page.actions.removePersonalEvent(id)
-    await page.client.syncNow()
+    await loseText(page)
     expect(inAccount("A", "personalEvent")).toEqual([])
     expect(inAccount("A", "task")).toEqual([])
     const offers = await page.client.listOffers()
@@ -373,6 +382,94 @@ describe("an edit", () => {
       () => expect(second.client.getState()).toMatchObject({ waiting: 1 }),
       soon,
     )
+  })
+})
+
+describe.each([
+  { choice: "yes", title: "Handball", type: "exam" },
+  { choice: "no", title: "Partiel de handball", type: "personal" },
+])("an event marked on the phone, $choice", ({ choice, title, type }) => {
+  const shownIn = (page: Page) =>
+    page
+      .workspace()
+      .personalEvents.map((row) => toPersonalWorkspaceEvent(row, ""))
+      .map((event) => ({ title: event.title, type: event.type }))
+
+  /** The website adds the event, and the phone marks it. */
+  async function openMarked() {
+    const page = await openJoined("A")
+    const id = (await page.actions.addPersonalEvent({ ...EVENT, title }))!.value
+    await page.client.syncNow()
+    const phone = await openOtherDevice("A")
+    const change = async (fields: Record<string, string>) => {
+      const ref = { kind: "personalEvent", record: id }
+      await phone.storage.save([{ do: "change", ...ref, fields }])
+      await phone.client.syncNow()
+    }
+    await change({ exam: choice })
+    await page.client.syncNow()
+    await vi.waitFor(
+      () => expect(shownIn(page)).toEqual([{ title, type }]),
+      soon,
+    )
+    return { page, id, change }
+  }
+
+  it("keeps its mark through an edit on the website", async () => {
+    const { page, id } = await openMarked()
+    await page.actions.changePersonalEvent(id, { location: "Gymnase" })
+    await page.client.syncNow()
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, location: "Gymnase", exam: choice },
+    ])
+  })
+
+  it("comes back with its mark when a deletion is undone", async () => {
+    const { page, id } = await openMarked()
+    const removed = await page.actions.removePersonalEvent(id)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toEqual([])
+    await removed!.undo()
+    await page.client.syncNow()
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, exam: choice },
+    ])
+  })
+
+  it("comes back with its mark when its text is offered back", async () => {
+    const { page, id, change } = await openMarked()
+    // This browser did not see that text, and deletes the event.
+    await change({ description: "Salle B" })
+    await page.actions.removePersonalEvent(id)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toEqual([])
+    const [offer] = await page.client.listOffers()
+    await page.client.restoreOffer(offer!)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, description: "Salle B", exam: choice },
+    ])
+    await vi.waitFor(
+      () => expect(shownIn(page)).toEqual([{ title, type }]),
+      soon,
+    )
+  })
+
+  it("goes with its mark from this browser to an account", async () => {
+    const before = await openPage()
+    const saved = await before.actions.addPersonalEvent({ ...EVENT, title })
+    await before.close()
+    const exam = choice === "yes" ? "forced" : "dismissed"
+    const local = await new Dexie(DATABASE_NAME).open()
+    await local.table("personalEvents").update(saved!.value, { exam })
+    local.close()
+    const page = await openJoined("B")
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("B", "personalEvent")).toMatchObject([
+      { title, exam: choice },
+    ])
   })
 })
 
@@ -414,6 +511,298 @@ describe("the next student", () => {
     expect(next.account.session.arrival).toBe("signedIn")
     expect(next.account.session.identity).toEqual(identityOf("B"))
     expect(next.notes()).toEqual([])
+  })
+})
+
+describe("an answer about an earlier sign-in", () => {
+  it("does not name the student of before in the question of the next one", async () => {
+    await (await openJoined("A")).close()
+    const page = await openPage("/app", () => signInBrowser("B"))
+    expect(page.account.session.question.get()).toMatchObject({
+      identity: identityOf("B"),
+    })
+  })
+
+  it("names nobody when our server does not answer again", async () => {
+    await (await openJoined("A")).close()
+    const page = await openPage("/app", () => {
+      signInBrowser("B")
+      server.isOnline = false
+    })
+    expect(page.account.session.question.get()).toMatchObject({
+      identity: null,
+    })
+  })
+
+  it("does not confirm with Apple for the next one", async () => {
+    world.isAppleConfirmed = true
+    await (await openJoined("A")).close()
+    const page = await openPage("/app?appleConfirmed=1", () =>
+      signInBrowser("A"),
+    )
+    expect(page.state().account).not.toBeNull()
+    expect(page.account.session.arrival).toBeNull()
+  })
+})
+
+describe("a question open in two tabs", () => {
+  const openTwo = async () => {
+    const before = await openPage()
+    await before.note("Algo", "Of before")
+    await before.close()
+    const first = await signIn("A")
+    const second = await openPage()
+    for (const page of [first, second])
+      expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+    return [first, second] as const
+  }
+  /** What the button does, as in `useJoin`. */
+  const cancel = async ({ client, account }: Page) => {
+    await client.cancelJoin()
+    await account.session.end()
+  }
+
+  it.each([
+    ["add", "cancel"],
+    ["add", "doNotAdd"],
+    ["add", "add"],
+    ["doNotAdd", "cancel"],
+    ["doNotAdd", "add"],
+    ["doNotAdd", "doNotAdd"],
+  ] as const)(
+    "has one answer, the first: %s, then %s",
+    async (answer, late) => {
+      const [first, second] = await openTwo()
+      expect(await first.client.answerJoin(answer)).toMatchObject({
+        step: "done",
+      })
+      await first.note("Réseaux", "Between the two")
+      if (late === "cancel") await cancel(second)
+      else
+        expect(await second.client.answerJoin(late)).toMatchObject({
+          step: "done",
+        })
+
+      const notes = [
+        ...(answer === "add" ? ["Of before"] : []),
+        "Between the two",
+      ]
+      expect(server.session?.person).toBe("A")
+      await second.client.syncNow()
+      await first.client.syncNow()
+      for (const page of [first, second]) {
+        expect(page.account.session.left.get()).toBeNull()
+        expect(page.status()).toBe("upToDate")
+        await vi.waitFor(
+          () => expect(page.notes().toSorted()).toEqual(notes.toSorted()),
+          soon,
+        )
+      }
+      expect(new Set(notesOf("A"))).toEqual(new Set(notes))
+    },
+  )
+
+  it("is over for both when one of them cancels it", async () => {
+    const [first, second] = await openTwo()
+    await cancel(second)
+    expect(server.session).toBeNull()
+    await vi.waitFor(
+      () =>
+        expect(first.account.session.left.get()).toMatchObject({
+          because: "signedOut",
+        }),
+      soon,
+    )
+    await first.close()
+    await second.close()
+    expect((await openPage()).notes()).toEqual(["Of before"])
+  })
+})
+
+describe("after our server lost the account", () => {
+  /** An account that only this browser still has. */
+  const openLost = async ({
+    keep = true,
+    before = false,
+    withOffer = false,
+  } = {}) => {
+    world.model.backUp()
+    if (before) {
+      const page = await openPage()
+      await page.note("Algo", "Of before")
+      await page.close()
+    }
+    const page = await openJoined("A", { keep })
+    if (withOffer) await loseText(page)
+    await page.note("Réseaux", "Only here")
+    await page.client.syncNow()
+    expect(world.model.restore(0)).toBe(true)
+    await page.client.syncNow()
+    expect(page.status()).toBe("notStarted")
+    return page
+  }
+  const askAgain = async (page: Page) =>
+    expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+  /** [Resume], then [Do not add]. */
+  const refuse = async (page: Page) => {
+    await askAgain(page)
+    expect(await page.client.answerJoin("doNotAdd")).toMatchObject({
+      step: "done",
+    })
+    expect(page.notes()).toEqual([])
+    expect(page.client.getState()).toMatchObject({ setAside: {} })
+  }
+
+  it.each([true, false])(
+    "goes back to where it was when the student cancels, box ticked: %s",
+    async (keep) => {
+      const page = await openLost({ keep })
+      await askAgain(page)
+      await page.client.cancelJoin()
+      await page.account.session.end()
+      expect(page.status()).toBe("notStarted")
+      expect(page.account.session.left.get()).toBeNull()
+      expect(server.session?.person).toBe("A")
+      expect(page.notes()).toEqual(["Only here"])
+      // And the student can still change their mind.
+      await askAgain(page)
+      await page.client.answerJoin("add")
+      await vi.waitFor(() => expect(notesOf("A")).toEqual(["Only here"]), soon)
+    },
+  )
+
+  it("tells the next student what they remove, as a sign-out does", async () => {
+    const page = await openLost({ before: true })
+    const { count } = await page.client.prepareSignOut()
+    expect(count).toBe(2)
+    await page.close()
+    const next = await signIn("B")
+    const question = next.account.session.question.get()!
+    expect(question.unsent).toBe(count)
+    expect(await question.remove(0)).toEqual({ status: "ask", unsent: count })
+    expect(await readBrowserStorage()).toContain("Only here")
+  })
+
+  it("counts every item while nobody knows what the server still has", async () => {
+    const page = await openJoined("A")
+    await page.note("Algo", "Old")
+    await page.client.syncNow()
+    world.model.backUp()
+    await page.note("Réseaux", "New")
+    await page.client.syncNow()
+    expect(world.model.restore(0)).toBe(true)
+    // The page hears of the restore, and nothing after that.
+    let answers = 0
+    world.refuse = () =>
+      answers++ === 0 ? null : { status: "none", isOffline: false }
+    await page.client.syncNow()
+    const { count } = await page.client.prepareSignOut()
+    expect(count).toBe(2)
+    await page.close()
+    world.refuse = () => null
+    const next = await signIn("B")
+    expect(next.account.session.question.get()!.unsent).toBe(count)
+  })
+
+  it.each([true, false])(
+    "puts back what was set aside that day, with a calendar of before: %s",
+    async (before) => {
+      const page = await openLost({ before })
+      const all = page.notes().toSorted()
+      await refuse(page)
+      expect(await page.account.session.readRest()).toMatchObject({
+        hasBefore: true,
+        aside: all.length,
+      })
+      expect(await page.signOut("putBack")).toEqual({ step: "done" })
+      expect(page.account.session.left.get()).toMatchObject({
+        lost: 0,
+        isCleaned: true,
+        hasBefore: true,
+      })
+      await page.close()
+      const next = await openPage()
+      expect(next.notes().toSorted()).toEqual(all)
+      // It is the calendar of this browser again, to edit.
+      await next.note("Compta", "New")
+      await vi.waitFor(() => expect(next.notes()).toContain("New"), soon)
+      expect(notesOf("A")).toEqual([])
+    },
+  )
+
+  it("puts it back at the next opening when the page closed in the middle", async () => {
+    const page = await openLost({ before: true })
+    await refuse(page)
+    const { revision } = await page.client.prepareSignOut()
+    const { session } = page.account
+    expect(await session.endRest(await session.readRest())).toBeNull()
+    expect(await page.client.putBack(revision)).toEqual({ step: "done" })
+    await page.close()
+    expect((await openPage()).notes().toSorted()).toEqual([
+      "Of before",
+      "Only here",
+    ])
+  })
+
+  it.each(["add", "doNotAdd"] as const)(
+    "still offers the text that lost against a deletion, answer: %s",
+    async (answer) => {
+      const page = await openLost({ withOffer: true })
+      const offers = await page.client.listOffers()
+      expect(offers).toMatchObject([{ name: "Handball" }])
+      await askAgain(page)
+      await page.client.answerJoin(answer)
+      await page.client.syncNow()
+      expect(page.status()).toBe("upToDate")
+      expect(await page.client.listOffers()).toEqual(offers)
+
+      // Leaving loses it, and says so in this page and to the next student.
+      const { count } = await page.client.prepareSignOut()
+      const { aside } = await page.account.session.readRest()
+      expect([count, aside]).toEqual(answer === "add" ? [1, 0] : [1, 1])
+      await page.close()
+      const next = await signIn("B")
+      const question = next.account.session.question.get()!
+      expect(question.unsent).toBe(count + aside)
+      expect(await question.remove(question.unsent)).toEqual({ status: "done" })
+      expect(await readBrowserStorage()).not.toContain("Handball")
+    },
+  )
+
+  it("counts what was set aside as lost when nothing puts it back", async () => {
+    const page = await openLost({ before: true })
+    await refuse(page)
+    // For the next student too.
+    await page.close()
+    const next = await signIn("B")
+    expect(next.account.session.question.get()!.unsent).toBe(2)
+    await next.account.session.question.get()!.cancel()
+    await next.close()
+
+    const again = await openJoined("A")
+    expect((await again.account.session.readRest()).aside).toBe(2)
+    expect(await again.signOut()).toEqual({ step: "done" })
+    await again.close()
+    expect((await openPage()).notes()).toEqual([])
+    expect(await readBrowserStorage()).not.toContain("Only here")
+  })
+
+  it("has nothing to put back from a page that keeps nothing", async () => {
+    const page = await openLost({ keep: false })
+    await refuse(page)
+    expect(await page.account.session.readRest()).toMatchObject({
+      hasBefore: false,
+      aside: 1,
+    })
+  })
+
+  it("loses nothing of what was set aside and added", async () => {
+    const page = await openLost()
+    await askAgain(page)
+    await page.client.answerJoin("add")
+    await page.client.syncNow()
+    expect(await page.account.session.readRest()).toMatchObject({ aside: 0 })
+    expect(notesOf("A")).toEqual(["Only here"])
   })
 })
 
@@ -542,6 +931,22 @@ describe("signing out", () => {
     const page = await openPage()
     await page.client.syncNow()
     expect(page.client.getState()).toMatchObject({ setAside: null })
+  })
+})
+
+describe("the button of a page without the calendar", () => {
+  it("leads to the question of the sign-out, once", async () => {
+    const page = await openJoined("A")
+    await page.close()
+    const back = await openPage("/app?signOut=1")
+    expect(back.account.session.arrival).toBe("signOut")
+    expect(window.location.search).toBe("")
+    expect(back.notes()).toEqual([])
+    expect(await back.signOut()).toEqual({ step: "done" })
+    await back.close()
+    // Nobody is signed in any more.
+    const last = await openPage("/app?signOut=1")
+    expect(last.account.session.arrival).toBeNull()
   })
 })
 

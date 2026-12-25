@@ -151,7 +151,7 @@
     "unfinishedHint": "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
     "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
     "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
-    "lostHere": "{count, plural, one {# modification faite dans cet onglet n’avait pas été envoyée. Elle est perdue.} other {# modifications faites dans cet onglet n’avaient pas été envoyées. Elles sont perdues.}}"
+    "lostHere": "{count, plural, one {# modification n’avait pas été envoyée. Elle est perdue.} other {# modifications n’avaient pas été envoyées. Elles sont perdues.}}"
   },
   "otherDevices": {
     "open": "Déconnecter mes autres appareils",

@@ -20,6 +20,8 @@ import {
   wakeTabs,
 } from "../testing/tabs"
 import { readSignedIn } from "./accountMarker"
+import { DELETION_CHANNEL, type DeletionNews } from "./deletionNews"
+import { endKept, readKept } from "./keptAccount"
 
 // What leaves with a student: only what they agreed to, or what the page says.
 
@@ -477,6 +479,111 @@ describe("an account deleted from somewhere else", () => {
     server.deleted.add("A")
     expect(await inMemory.ask()).toBe("ACCOUNT_DELETED")
     expect(inMemory.state().left).toMatchObject({ lost: 3, isCleaned: true })
+    await says(kept, 2)
+  })
+
+  const says = (tab: Tab, lost: number) =>
+    vi.waitFor(() =>
+      expect(tab.state().left).toMatchObject({
+        because: "deleted",
+        lost,
+        isCleaned: true,
+      }),
+    )
+  const isUntouched = async (tab: Tab, student: string) => {
+    await pause()
+    await tab.focus()
+    expect([tab.student(), tab.state().left]).toEqual([student, null])
+  }
+
+  /** The same news, late. */
+  const tellLate = (news: DeletionNews) =>
+    new BroadcastChannel(DELETION_CHANNEL).postMessage(news)
+
+  describe.each([true, false])("in every page, box ticked: %s", (keep) => {
+    const openTwo = async () => {
+      const one = await openJoined(keep)
+      const two = await open()
+      await two.reload()
+      if (!keep) await two.join()
+      return [one, two] as const
+    }
+
+    it.each(["this page", "the other page"])(
+      "says how many edits are lost when %s sends",
+      async (sender) => {
+        const [edited, other] = await openTwo()
+        await edited.note("Algo", "Not sent")
+        server.deleted.add("A")
+        const sending = sender === "this page" ? edited : other
+        expect(await sending.ask()).toBe("ACCOUNT_DELETED")
+        await says(edited, 1)
+        // In memory, only its own page knows of an edit.
+        await says(other, keep ? 1 : 0)
+        const stored = await readBrowserStorage()
+        expect(stored).not.toContain("Not sent")
+        expect(stored).not.toContain(personOf("A"))
+      },
+    )
+
+    it("says that nothing is lost without an edit", async () => {
+      const [one, two] = await openTwo()
+      server.deleted.add("A")
+      await one.ask()
+      await says(one, 0)
+      await says(two, 0)
+    })
+
+    it("counts once what two pages hear at the same time", async () => {
+      const [one, two] = await openTwo()
+      await one.note("Algo", "Not sent")
+      const { signIn } = readSignedIn()!
+      await Promise.all(
+        [one, two].map((tab) => tab.account()!.hear("ACCOUNT_DELETED", signIn)),
+      )
+      await says(one, 1)
+      await says(two, keep ? 1 : 0)
+    })
+
+    it.each(["B", "A"])(
+      "leaves alone a page where %s signed in since",
+      async (next) => {
+        const [one, two] = await openTwo()
+        const { id } = two.account()!
+        const { signIn } = readSignedIn()!
+        server.deleted.add("A")
+        await one.ask()
+        await says(two, 0)
+        await two.signIn(next, keep)
+        await two.join()
+        await two.note("Algo", "Of the next")
+        tellLate({ signIn, database: null, lost: 0 })
+        tellLate({ signIn, database: id, lost: 2 })
+        await isUntouched(two, next)
+        expect(await two.waiting()).toEqual(["Of the next"])
+      },
+    )
+  })
+
+  it("is said by a page that was already empty when it heard why", async () => {
+    const tab = await openJoined()
+    const { id } = tab.account()!
+    const { signIn } = readSignedIn()!
+    await endKept((await readKept())!)
+    await tab.focus()
+    expect(tab.state().left).toMatchObject({ because: "signedOut", lost: 0 })
+    tellLate({ signIn, database: id, lost: 2 })
+    await says(tab, 2)
+  })
+
+  it("changes nothing in a page that another student emptied", async () => {
+    const tab = await openJoined(false)
+    const { signIn } = readSignedIn()!
+    signInBrowser("B")
+    await tab.focus()
+    tellLate({ signIn, database: null, lost: 2 })
+    await pause()
+    expect(tab.state().left).toMatchObject({ because: "otherAccount", lost: 0 })
   })
 })
 

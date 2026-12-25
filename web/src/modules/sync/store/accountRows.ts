@@ -59,14 +59,16 @@ export type StateKey =
   | "setAside"
   | "status"
   | "notAdded"
+  | "ownCopy"
 
 /**
  * How an account is in this browser. `joining` until the student said what to do
  * with the calendar of before: the screens show it and cannot edit it. Then
  * `open`. At its end, `erase` when that calendar went to the account, and
- * `putBack` when it did not: the student has it again.
+ * `putBack` when it did not: the student has it again. With `copyBack` a copy of the
+ * account itself takes its place.
  */
-export type Ending = "erase" | "putBack"
+export type Ending = "erase" | "putBack" | "copyBack"
 export type AccountStatus = "joining" | "open" | Ending
 export type AccountTable = keyof AccountRows
 
