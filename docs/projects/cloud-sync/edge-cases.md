@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**110 cases:** 13 impossible, 71 covered, 23 accepted, 1 later, 2 out.
+**111 cases:** 13 impossible, 71 covered, 24 accepted, 1 later, 2 out.
 
 ## Joining an account
 
