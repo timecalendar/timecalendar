@@ -25,9 +25,9 @@ every date, on the phone and on the website. Today they type it again every week
 ## Delivery
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
-- Phase: the plan is being published
-- Open pull requests: none
-- Next: T02, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- Phase: delivery. The plan is on `main` since #886
+- Being built: T02
+- Next: T02 merged, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 

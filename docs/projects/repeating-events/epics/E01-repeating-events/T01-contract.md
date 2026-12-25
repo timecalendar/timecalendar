@@ -25,6 +25,7 @@ An account stores a series, its changed dates and its hidden days, and gives the
 - Both apps go on saying format 1. `client-core/src/sync/format/index.ts` gains `PHONE_SYNC_FORMAT` and `WEBSITE_SYNC_FORMAT`, both 1. Each app passes its own to the engine, and
   `mobile/app.config.ts` and `mobile/runtime-version.test.ts` read the one of the phone. [T04](T04-phone-shows.md) and [T07](T07-web-shows.md) remove them. Until one app says 2, the list of
   format 2 can still be corrected.
+- The engine takes the format from the app, without a default: an app that forgets its number must not compile, or it would say 2 without a place for the new fields.
 - A write path for a value that nobody typed, in `queueEdit` and in the write functions of both apps: create or fill as a repair, with what the device had seen, and a typed change on the same record in the
   same transaction. Today the website joins the two in one creation, and the phone has no repair at creation.
 - The switch of the line "Répéter" ([design.md](../../design.md#rollout-and-rollback)): two flags, `repeat-phone` and `repeat-web`, and a version `repeat` in `client_version_limit`, read by a
@@ -40,7 +41,11 @@ An account stores a series, its changed dates and its hidden days, and gives the
 - The random scripts of the simulator write series, changed dates and marks as plain records, with one device in format 1, and all devices end identical. That device has the frozen list of fields and kinds of the day before T01, not only its number.
 - Every planted bug of the simulator is still found. The new fields and the new kind have their own scripts, planted bugs and rules in its judge, on the model and on the real server, in the same pull request as the contract.
 - The runtime version of the phone is the same before and after this ticket.
+- Each app has a test that the number it sends is its own. On the phone it is also the `syncFormat` of `storedData` in `mobile/app.config.ts`.
 - A device in format 1 that keeps a series and its marks as unknown finds no difference in a full download and queues nothing. After a restore of the server it gives them back whole.
+- A script of the simulator updates a device to this ticket, goes back to the code from before, and updates it again, with a repair that names `repeat`, `partOf` or a `dateMark` waiting in the
+  queue: all devices end identical, and nothing blocks the queue. An update over the air can be taken back within one runtime version.
+- `sync-limits.test.ts` of the server still wants exactly the fields and kinds of `client-core`.
 - Every value outside the rule of [design.md](../../design.md#data-and-contracts) is refused, and each valid one is stored as sent.
 
 ## Acceptance and verification
