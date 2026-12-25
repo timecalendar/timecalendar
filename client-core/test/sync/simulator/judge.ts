@@ -2976,10 +2976,9 @@ export class Judge {
       deleted.filter(this.#isForGood).map(({ item }) => item),
     )
     for (const name of side.known) {
-      const events = [...this.#ownersOf(name)]
       if (names.has(name) || isDeleted.has(name) || side.givenUp.has(name))
         continue
-      if (events.some((event) => isDeleted.has(event))) continue
+      if (this.#wentWithEvent(account, name, isDeleted)) continue
       if (devices.some(({ dump }) => this.#namesOf(dump).has(name))) continue
       throw new Violation(
         "GONE",
@@ -2996,6 +2995,51 @@ export class Judge {
           this.#checkField(account, what, this.#valueIn(live, what))
     }
     this.#checkOffers(account, deleted, devices)
+  }
+
+  /**
+   * The event of this task was deleted, or the task went to a deleted one. A move that
+   * lost to a newer one takes no task away (D02).
+   */
+  #wentWithEvent(
+    account: number,
+    task: string,
+    isDeleted: ReadonlySet<string>,
+  ): boolean {
+    const { dead, deaths, last } = this.#side(account)
+    const [death, fields] = [deaths.get(task), last.get(task)]
+    // The account never had it: it went before its device could send it.
+    if (!dead.has(task) || !death || !fields)
+      return [...this.#ownersOf(task)].some((event) => isDeleted.has(event))
+    const isOnDeleted = (owner: Fields[string] | undefined) => {
+      const event = eventOf({ owner: owner ?? null })
+      return event !== null && isDeleted.has(event)
+    }
+    if (isOnDeleted(fields.owner)) return true
+    const owners = this.#writes.get(`${task}.owner`) ?? []
+    const kept = owners.filter(
+      (write) =>
+        write.account === account &&
+        write.isSent &&
+        write.value === encode(fields.owner),
+    )
+    const isWinner = (move: Write) =>
+      kept.length === 0 ||
+      kept.some(
+        (write) =>
+          move.at > write.at ||
+          move.isUncertain ||
+          write.isUncertain ||
+          this.#isByDelay(move, write) ||
+          this.#whyTimedLater(move, write) !== null ||
+          this.#isAfterForgotten(move, write),
+      )
+    return owners.some(
+      (move) =>
+        move.arrivedAt.includes(death.at) &&
+        isOnDeleted(JSON.parse(move.value) as Fields[string]) &&
+        isWinner(move),
+    )
   }
 
   /**

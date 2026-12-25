@@ -7,6 +7,7 @@ import { JOINING_CASES } from "./joiningCases"
 import { LINE_CASES } from "./lineCases"
 import { LINE_END_CASES } from "./lineEndCases"
 import { MOVED_TASKS } from "./movedTaskCases"
+import { MOVED_TO_DELETED } from "./movedToDeletedCases"
 import { OFFER_CASES } from "./offerCases"
 import { runCase } from "./runCase"
 
@@ -56,7 +57,7 @@ describe.each([1, 1000])("the same scripts, in pages of %i", (page) => {
 
 // In pages of 1, the account takes an edit and a deletion in two messages.
 describe.each([1, 2, 50])("a task that changed event, in pages of %i", (page) =>
-  it.each(MOVED_TASKS)("$name", (one) =>
+  it.each([...MOVED_TASKS, ...MOVED_TO_DELETED])("$name", (one) =>
     play({ ...one, script: { ...one.script, page } }),
   ),
 )
