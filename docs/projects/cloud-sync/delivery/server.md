@@ -18,7 +18,8 @@ Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at mo
 | T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
 | T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
 | T36 | T51 | merged. The platform part (platform #540) was reviewed here and merged by the setup thread | 1 | #817 | `9c85ce3e` | R8: findings repaired in #844 by the thread "Login" |
-| T54, first half: joining and leaving, with the model | T19, T42, T16, T20, T21 | open, last check of the repairs | 1 | #824 | | Its own: rounds 1, 2 and 3 `change needed`, all repaired, the last repair read by the orchestrator |
+| T54, first half: joining and leaving, with the model | T19, T42, T16, T20, T21 | merged, 366 scripts, 117 planted bugs and 40,000 random scripts | 1 | #824 | `3b89b364` | Its own: rounds 1, 2 and 3 `change needed`, all repaired, the last repair read by the orchestrator |
+| T54, a calendar added again is no longer said to be refused | #824 | building | 1 | | | R2, last round |
 | T54, the stricter judge of the simulator | #824 | building | 1 | | | Its own, before the merge |
 | T54, second half: the real server | #824 | building | 1 | | | Its own, before the merge |
 | R2 review | the six tickets of the group | round 1 `change needed`. Round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon: `change needed` | 3 | | | |
@@ -45,7 +46,7 @@ Repairs, each merged with its own tests. Independent review: the last round of R
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
-**Next action:** merge #824, then #842 and the stricter judge, then the second half of T54. Then the last round of R2 on all
+**Next action:** merge #842, the calendar added again and the stricter judge, then the second half of T54. Then the last round of R2 on all
 repairs. The switches stay off until it is clean.
 
 ## Code only
@@ -133,6 +134,9 @@ the thread "Sign-in setup".
   - The load to prove before release: 60 requests a second for ten minutes, and 1,000 devices within five seconds.
   - The copy set aside at a join: only [Ne pas ajouter] replaces it (#840). An imported calendar sends an empty name (#828).
   - A calendar removed on one device while another adds or edits it, and a restore to a value already seen: accepted as named losses.
+  - Two texts of one deleted item, and the text of a closed line: both texts are offered, the second case is loss 10 (#824).
+  - Two devices that join one after the other: accepted, written at the end of loss 5. The student is not told. If support ever sees it, a
+    message to the student is the way to take.
 - To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
 
 ## Notes from T51 for the tickets after it
