@@ -712,4 +712,27 @@ if ! node "$closure_mutant" "$closed_wrapper_record" >/dev/null 2>&1; then
   fail 'removing the live-ancestor closure predicate did not make the closed-wrapper negative retryable'
 fi
 
+# --- Which journeys run -------------------------------------------------------
+# --accounts plays the journeys of the folder `account` in place of the others,
+# and gives the option to the server.
+fixture="$(make_fixture accounts)"
+mkdir -p "$fixture/flows/account"
+printf '%s\n' 'appId: test' '---' '- launchApp' > "$fixture/flows/account/account-journey.yaml"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$CALL_LOG"' > "$fixture/server"
+run_fixture "$fixture" pass 0 --native --accounts
+[ "$(cat "$fixture/calls")" = 'up --native --accounts
+account-journey:1
+down --native --accounts' ] || fail "--accounts ran something else: $(cat "$fixture/calls")"
+
+# A new journey costs minutes every night, on two platforms: it is added here too.
+assert_journeys() {
+  local directory="$1" expected="$2" actual
+  actual="$(cd "$SOURCE_MAESTRO_DIR/$directory" && ls ./*.yaml)"
+  [ "$actual" = "$expected" ] || fail "unexpected journeys in .maestro/$directory: $actual"
+}
+assert_journeys . './01-fresh-user-import.yaml
+./02-personal-event.yaml
+./03-calendar-visibility.yaml'
+assert_journeys account './sign-in.yaml'
+
 echo '[test_run_e2e] PASS'

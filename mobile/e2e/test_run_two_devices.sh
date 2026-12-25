@@ -41,6 +41,7 @@ if [ "$flow" = "${FAIL_FLOW:-}" ] && [ "$device" = "${FAIL_DEVICE:-$device}" ]; 
   echo "assertion failed on $device"
   exit 7
 fi
+echo "${REPAIR:-}"
 echo "end $device $flow" >> "$CALLS"
 SH
 
@@ -100,6 +101,12 @@ end phone-b read'
 [ -f "$CASE/out/01-A-write/output.log" ] && [ -f "$CASE/out/02-B-read/output.log" ] || \
   fail 'the steps do not have a folder each'
 grep -q 'PASSED: 2 step(s)' "$CASE/output" || fail 'the end of the scenario was not reported'
+
+# --- A repair inside a green step is reported ---------------------------------
+REPAIR='REOPEN: the browser' play repaired 0 <<'SH'
+on A write.yaml
+SH
+grep -q 'REOPEN: the browser' "$CASE/output" || fail 'the repair of a green step was not reported'
 
 # --- Both at the same time ----------------------------------------------------
 play both_meet 0 <<'SH'
@@ -166,6 +173,10 @@ SH
 [ ! -s "$CASE/calls" ] || fail 'one device was accepted twice'
 
 # --- The real scenarios only name flows that exist ----------------------------
+scenarios="$(cd "$SCRIPT_DIR/two-devices" && ls ./*.sh)"
+[ "$scenarios" = './shared-calendar-name.sh
+./sign-in-and-find-my-data.sh
+./sign-out-and-choose.sh' ] || fail "unexpected scenarios: $scenarios"
 for scenario in "$SCRIPT_DIR"/two-devices/*.sh; do
   bash -n "$scenario"
   for flow in $(grep -Eo '[a-z0-9-]+\.yaml' "$scenario" | sort -u); do
