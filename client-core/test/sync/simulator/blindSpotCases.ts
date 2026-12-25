@@ -1616,6 +1616,33 @@ const NOT_SLOW_ENOUGH = [0, 5].flatMap((minutes) =>
   ),
 )
 
+/**
+ * The answer has no room to say that the request was slow (D02, 2). The later text
+ * is typed an hour after the other one, so no delay explains that it goes.
+ */
+const TYPED_AN_HOUR_LATER = [0, 5].flatMap((minutes) =>
+  ["firstWins", "firstArrivalStays"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: a request arrives twice after ${minutes} minutes, an hour before the later text: ${bug}`,
+      script(
+        [EVENT],
+        1,
+        [
+          type(0, "A"),
+          wait(1),
+          add(1),
+          sync(1),
+          { ...typedMeanwhile, minutes, fate: "twice" },
+          sync(1),
+        ],
+        { page: 1 },
+      ),
+      { order: 1 },
+    ),
+  ),
+)
+
 /** Each one lacks a reason, or the 180 days (D02, 2 (a)). */
 const LOST_ANSWERS = Object.entries(LAST_STAYS).map(([name, [bug, played]]) =>
   spot(bug, `blind spot: an answer is lost: ${name}`, played),
@@ -1641,5 +1668,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...REFUSED_CREATIONS,
   ...LOST_ANSWERS,
   ...NOT_SLOW_ENOUGH,
+  ...TYPED_AN_HOUR_LATER,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

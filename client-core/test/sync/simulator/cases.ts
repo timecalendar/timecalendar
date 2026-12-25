@@ -21,8 +21,10 @@ export type Case = {
   readonly check: ((end: End) => void) | null
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
   readonly breaks: string | null
+  /** For what happens at once, when only some orders show the end. */
+  readonly order?: number | undefined
 }
-type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks">>
+type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks" | "order">>
 
 // --- The kinds of `KIND_CHOICES`, and their fields ---------------------------
 
@@ -156,7 +158,7 @@ export const slow = (
   e: number,
   minutes: number,
   field = title,
-  fate: "ok" | "loseAnswer" = "ok",
+  fate: "ok" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
 /** The student deletes an item while a request of the same device is on its way. */
 export const removeDuring = (d: number, kind = 0, n = 0): Action => ({
@@ -190,8 +192,8 @@ export const script = (
 export const define = (
   name: string,
   defined: Script,
-  { accepts = [], check = null, breaks = null }: Expected = {},
-): Case => ({ name, script: defined, accepts, check, breaks })
+  { accepts = [], check = null, breaks = null, order }: Expected = {},
+): Case => ({ name, script: defined, accepts, check, breaks, order })
 
 // --- What is there at the end ------------------------------------------------
 
@@ -1109,6 +1111,22 @@ const DISPUTED: readonly Case[] = [
       { ...removeDuring(1), minutes: 5 },
     ]),
     { accepts: ["delay"], check: offersNothing(0) },
+  ),
+  define(
+    // Found by "Repeating personal events", seed 752732. In this order the device
+    // reads the second answer, and its page has no room for the result.
+    "slow request: it arrives twice and wins, and its answer does not say so",
+    script(
+      [EVENT],
+      1,
+      [type(0, "A"), add(1), sync(1), slow(0, 1, 5, title, "twice"), sync(1)],
+      { page: 1 },
+    ),
+    {
+      accepts: ["delay"],
+      check: holds("personalEvent", { title: "A" }, {}),
+      order: 1,
+    },
   ),
   define(
     "slow request, and its answer is lost",

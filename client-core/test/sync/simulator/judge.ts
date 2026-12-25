@@ -1388,8 +1388,12 @@ export class Judge {
         carried.has(String([write.what, write.value])) &&
         this.#holds(dump, write) &&
         !this.#holds(side.live, write)
-      )
+      ) {
         write.enteredAt = [...write.enteredAt, this.#now()]
+        // The page may have no room to answer it. The server estimated its time.
+        if (device !== null && write.holders.has(device))
+          write.delay = Math.max(write.delay, delay)
+      }
     if (device !== null)
       this.#arrived(account, device, { sent, settled: answered, course, delay })
     const own = device === null ? emptyPending() : this.#pendingOf(device)
