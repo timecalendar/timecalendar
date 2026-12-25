@@ -68,8 +68,12 @@ export const writeEndedIdentity = (identity: SignInIdentity): void => {
   setString(STORAGE_KEYS.phoneSessionIdentity, JSON.stringify(stored))
 }
 
-export const eraseIdentity = (): void =>
+export function eraseIdentity(): void {
   remove(STORAGE_KEYS.phoneSessionIdentity)
+  // The storage says nothing when a full phone refuses.
+  if (getString(STORAGE_KEYS.phoneSessionIdentity) !== undefined)
+    throw new Error("The identity could not be erased")
+}
 
 /** Whether the data of this phone is the one of this student's account. */
 export const hasJoined = ({ person }: Pick<SignInIdentity, "person">) =>

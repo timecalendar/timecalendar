@@ -46,11 +46,17 @@ jest.mock(
     ).secureStoreMock,
 )
 const mockStep = jest.fn()
+/** A full phone refuses the next name. */
+let mockRefuse = false
 jest.mock("@/storage", () => {
   const storage = jest.requireActual<typeof import("@/storage")>("@/storage")
   return {
     ...storage,
     setString: (key: string, value: string) => {
+      if (mockRefuse) {
+        mockRefuse = false
+        throw new Error("The disk is full")
+      }
       storage.setString(key, value)
       mockStep()
     },
@@ -174,6 +180,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date("2026-12-24T09:00:00Z") })
   reset()
   onRequest = () => undefined
+  mockRefuse = false
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const other = await onRequest(new URL(String(input)).pathname)
     if (other) return other
@@ -820,6 +827,127 @@ describe("Somebody signs in while the phone works for the student before", () =>
     expect(titlesOf(lea)).toEqual(BOTH)
     expect(titlesOf(tom)).toEqual([])
     app.stop()
+  })
+})
+
+describe("[Cancel] while another sign-in is being kept", () => {
+  async function open(moment: "read" | "written") {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const release =
+      moment === "written" ? holdJoined() : holdAnswers("/v1/account")
+    await app.signIn(tom)
+    await settle()
+    expect(await titlesHere()).toEqual(moment === "written" ? JUDO : [])
+    const session = holdSession()
+    const { session: opened, tokens } = lea.open()
+    const saved = app.session.save(opened, lea.identity, tokens)
+    await settle()
+
+    expect(app.joining.cancel()).toBe(false)
+    app.joining.leave()
+    await settle()
+    expect(app.joining.getState().step).toBe("reading")
+    expect(app.session.getState()).toMatchObject({ identity: tom.identity })
+    return { app, release, session, saved }
+  }
+
+  it.each(["before", "after"])(
+    "says how the joining ended when the sign-in fails, %s the joining knows it",
+    async (moment) => {
+      const { app, release, session, saved } = await open("written")
+      if (moment === "after") release()
+      await settle()
+      session.refuse()
+      expect(await saved).toBe(false)
+      release()
+      await settle()
+      expect(app.joining.getState().step).toBe("done")
+      expect(await titlesHere()).toEqual(JUDO)
+      expect(app.session.getState()).toMatchObject({
+        status: "signedIn",
+        identity: { method: tom.identity.method, person: "" },
+      })
+      app.stop()
+    },
+  )
+
+  it("asks the next student about what was written", async () => {
+    const { app, release, session, saved } = await open("written")
+    session.release()
+    expect(await saved).toBe(true)
+    app.joining.begin(lea.identity)
+    release()
+    await settle()
+    expect(app.joining.getState()).toMatchObject({
+      step: "ask",
+      identity: lea.identity,
+      sheet: { isFromOtherAccount: true },
+    })
+    expect(titlesOf(lea)).toEqual([])
+    app.stop()
+  })
+
+  it("cancels once the sign-in has failed", async () => {
+    const { app, release, session, saved } = await open("read")
+    session.refuse()
+    expect(await saved).toBe(false)
+    expect(app.joining.cancel()).toBe(true)
+    release()
+    await settle()
+    expect(app.session.getState()).toEqual({ status: "signedOut" })
+    expect(await titlesHere()).toEqual([])
+    app.stop()
+  })
+})
+
+describe("A phone that refuses to write a name", () => {
+  it("sends the edit of Léa to her account, not to the one of Tom", async () => {
+    const app = await openPhoneOfLea()
+    const before = app.session.getState()
+    mockRefuse = true
+    const { session, tokens } = tom.open()
+    expect(await app.session.save(session, tom.identity, tokens)).toBe(false)
+    expect(app.session.getState()).toBe(before)
+    await sync(app)
+    expect(titlesOf(lea)).toEqual(BOTH)
+    expect(titlesOf(tom)).toEqual([])
+    expect(servers.requests.filter(({ error }) => error !== null)).toEqual([])
+
+    const next = await restart(app)
+    expect(next.session.getState()).toEqual(before)
+    await sync(next)
+    expect(next.account.client.getState().status).toBe("upToDate")
+    next.stop()
+  })
+
+  it("has joined once the data is there, now and at the next start", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const release = holdJoined()
+    await app.signIn(tom)
+    await settle()
+    mockRefuse = true
+    release()
+    await settle()
+    expect(mockRefuse).toBe(false)
+    expect(app.joining.getState().step).toBe("done")
+    const joined = {
+      status: "signedIn",
+      identity: { ...tom.identity, person: "" },
+    }
+    expect(app.session.getState()).toEqual(joined)
+    app.joining.leave()
+    await settle()
+    expect(app.session.getState()).toEqual(joined)
+    expect(readDisk(database).identity).toContain("person")
+
+    const next = await restart(app)
+    expect(next.session.getState()).toEqual(joined)
+    expect(next.joining.getState().step).toBe("idle")
+    expect(readDisk(database).identity).not.toContain("person")
+    expect(await titlesHere()).toEqual(JUDO)
+    next.stop()
   })
 })
 

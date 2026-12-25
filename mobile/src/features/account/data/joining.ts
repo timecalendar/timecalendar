@@ -62,7 +62,8 @@ export type Joining = {
   readonly answer: (choice: "add" | "doNotAdd") => void
   /**
    * [Cancel]. False when it comes too late: the student sees how it ended. The button
-   * stays on the screen while a download is written, and a touch then waits.
+   * stays on the screen while a download is written, and a touch then waits. Also false
+   * while another sign-in is being kept.
    */
   readonly cancel: () => boolean
   /** The sheet or the message closes. Before the answer, this is [Cancel]. */
@@ -102,11 +103,15 @@ export type IsResuming = (identity: SignInIdentity) => Promise<boolean>
 /**
  * `readResuming`: whether the data here is that of this student, whose session had ended.
  * Asked before the joining starts, which changes the answer.
+ *
+ * `isSigningIn`: whether the next sign-in is being kept. The end of that one decides about
+ * this joining, which may be written already: closing it changes nothing meanwhile.
  */
 export function createJoining(
   client: SyncClient,
   readResuming: IsResuming = () =>
     Promise.resolve(client.getState().status === "sessionEnded"),
+  isSigningIn: () => boolean = () => false,
 ): Joining {
   let state = IDLE
   let identity: SignInIdentity | null = null
@@ -132,6 +137,12 @@ export function createJoining(
     (state.step === "failed" || state.step === "done") &&
     person !== identity &&
     WITHOUT_ACCOUNT.includes(client.getState().status)
+
+  const isHeld = () =>
+    (state.step === "reading" ||
+      state.step === "ask" ||
+      state.step === "failed") &&
+    isSigningIn()
 
   function toState(
     answer: JoinStep,
@@ -188,6 +199,10 @@ export function createJoining(
 
   function leave(): void {
     isOpen = false
+    if (isHeld()) {
+      if (state.step === "failed") show({ ...state, isAfterClose: true })
+      return
+    }
     const { step } = state
     if (step === "idle" || step === "answering") return
     turn += 1
@@ -231,7 +246,7 @@ export function createJoining(
     },
     cancel: () => {
       if (state.step === "done") show({ ...state, isSilent: false })
-      if (!isBeforeAnswer(state)) return false
+      if (!isBeforeAnswer(state) || isHeld()) return false
       leave()
       return true
     },
@@ -248,10 +263,11 @@ const joinings = new WeakMap<SyncClient, Joining>()
 export function getJoining(
   client: SyncClient,
   readResuming?: IsResuming,
+  isSigningIn?: () => boolean,
 ): Joining {
   const present = joinings.get(client)
   if (present) return present
-  const joining = createJoining(client, readResuming)
+  const joining = createJoining(client, readResuming, isSigningIn)
   joinings.set(client, joining)
   return joining
 }

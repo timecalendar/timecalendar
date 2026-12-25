@@ -111,6 +111,24 @@ describe("[Cancel]", () => {
     expect(namesOf(client)).toEqual(["beginJoin", "answerJoin"])
   })
 
+  it("keeps a failure while another sign-in is being kept", async () => {
+    let isSigningIn = false
+    const { client } = setUp({ step: "failed", reason: "unavailable" })
+    const joining = createJoining(client, undefined, () => isSigningIn)
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    isSigningIn = true
+    joining.leave()
+    // The account screen has it, and closes it later.
+    expect(joining.getState()).toMatchObject({
+      step: "failed",
+      isAfterClose: true,
+    })
+    isSigningIn = false
+    joining.leave()
+    expect(joining.getState()).toEqual({ step: "idle" })
+  })
+
   it("reports a phone too full to forget the download", async () => {
     const { client, joining } = setUp()
     jest.spyOn(client, "cancelJoin").mockRejectedValue(new Error("full"))
