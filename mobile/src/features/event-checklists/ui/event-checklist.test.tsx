@@ -22,10 +22,26 @@ import {
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
-import { Colors } from "@/theme"
+import { Colors, TypeRamp } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventChecklist } from "./event-checklist"
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
+}))
+
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 402,
+    height: 874,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
 
 // Presentational checklist section (70% floor): renders through the real theme +
 // i18n trees. The reactive read + the write controller are mocked so the
@@ -128,6 +144,8 @@ function item(overrides: Partial<ChecklistItem> = {}): ChecklistItem {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockScheme = "light"
+  mockFontScale = 1
   mockUseChecklist.mockReturnValue([])
   mockUseChecklistActions.mockReturnValue({ ...actions, failed: false })
 })
@@ -157,6 +175,57 @@ describe("EventChecklist", () => {
     expect(noteText("u-1")).toBe("Lab coat")
     const checkbox = screen.getByRole("checkbox")
     expect(checkbox.props.accessibilityState.checked).toBe(true)
+  })
+
+  it("names each checkbox after its task, and says done in its state alone", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "done", content: " Lab coat ", isChecked: true }),
+      item({ uuid: "open", content: "Goggles", order: 2 }),
+      item({ uuid: "empty", content: " ", order: 3 }),
+    ])
+    await renderChecklist()
+    expect(
+      screen.getByRole("checkbox", { name: "Lab coat", checked: true }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("checkbox", { name: "Goggles", checked: false }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("checkbox", { name: "Task without text" }),
+    ).toBeOnTheScreen()
+
+    await fireEvent.changeText(
+      screen.getByTestId("checklist-input-empty"),
+      "Gloves",
+    )
+    expect(screen.getByRole("checkbox", { name: "Gloves" })).toBeOnTheScreen()
+  })
+
+  it("takes the touch on the whole row that adds a task", async () => {
+    await renderChecklist()
+    expect(screen.getByTestId("checklist-add")).toHaveStyle({
+      minHeight: 44,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("checklist-add-row-content").props.style,
+      ),
+    ).not.toHaveProperty("paddingVertical")
+  })
+
+  it("puts the circle over the note at the accessibility text sizes", async () => {
+    mockUseChecklist.mockReturnValue([item()])
+    const { rerender } = await renderChecklist()
+    const line = () => screen.getByTestId("checklist-line-u-1")
+    expect(line()).toHaveStyle({ flexDirection: "row" })
+    mockFontScale = 3.1
+    await rerender(<EventChecklist eventUid="ev-1" />)
+    expect(line()).not.toHaveStyle({ flexDirection: "row" })
+    expect(screen.getByTestId("checklist-add")).not.toHaveStyle({
+      flexDirection: "row",
+    })
   })
 
   it("calls add when the add control is pressed", async () => {
@@ -398,7 +467,7 @@ describe("EventChecklist", () => {
     await renderChecklist()
     const progress = screen.getByTestId("checklist-progress")
     expect(progress).toHaveTextContent("1/3")
-    expect(progress.props.accessibilityLabel).toBe("1 of 3 tasks completed")
+    expect(progress.props.accessibilityLabel).toBe("Tasks completed: 1 of 3")
   })
 
   it("plays a selection haptic when an item is toggled", async () => {
@@ -454,6 +523,28 @@ describe("EventChecklist", () => {
   })
 })
 
+describe.each(["ios", "android"] as const)(
+  "the prompt of an empty task on %s",
+  (platform) => {
+    usePlatform(platform)
+
+    it.each(["light", "dark"] as const)("can be read in %s", async (scheme) => {
+      mockScheme = scheme
+      mockUseChecklist.mockReturnValue([item({ content: "" })])
+      await renderChecklist()
+      const prompt = screen.getByPlaceholderText("New task").props
+        .placeholderTextColor as string
+      const ground =
+        platform === "android"
+          ? Colors[scheme].background
+          : (StyleSheet.flatten(
+              screen.getByTestId("checklist-row-u-1").props.style,
+            ).backgroundColor as string)
+      expect(contrastRatio(prompt, ground)).toBeGreaterThanOrEqual(4.5)
+    })
+  },
+)
+
 describe("EventChecklist on the plain page of Android", () => {
   usePlatform("android")
 
@@ -494,6 +585,25 @@ describe("EventChecklist on the plain page of Android", () => {
     expect(screen.getByRole("header", { name: "Checklist" })).toHaveStyle({
       color: Colors.light.textSecondary,
     })
+  })
+
+  it("puts the count at the edge, lighter than the heading", async () => {
+    await renderTasks([item({ isChecked: true })])
+    expect(screen.getByRole("header", { name: "Checklist" })).toHaveStyle({
+      flex: 1,
+      fontWeight: 600,
+    })
+    const progress = screen.getByLabelText("Tasks completed: 1 of 1")
+    expect(progress).toHaveTextContent("1/1")
+    expect(progress).toHaveStyle({ fontWeight: 400 })
+    expect(screen.getByText("Add task")).toHaveStyle(TypeRamp.headline.style)
+  })
+
+  it("keeps the circle beside the note at the largest text", async () => {
+    mockFontScale = 2
+    await renderTasks([item()])
+    expect(screen.getByTestId("checklist-row-u-1")).toBeOnTheScreen()
+    expect(screen.queryByTestId("checklist-line-u-1")).toBeNull()
   })
 
   it("checks a task from its circle and opens its note from the rest of the row", async () => {

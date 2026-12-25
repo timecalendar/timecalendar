@@ -81,8 +81,20 @@ export function EventDetailsContentAndroid({
       ) : null}
       {event.description ? (
         <PlainRow
+          compact
           testID="event-details-notes"
-          leading={<RowIcon glyph="notes" />}
+          leading={
+            // The heading of the text for a screen reader. It stands on the icon and not
+            // around the text, whose links are then read one by one.
+            <View
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={t("eventDetails.description")}
+              testID="event-details-notes-heading"
+            >
+              <RowIcon glyph="notes" />
+            </View>
+          }
         >
           <LinkedText text={event.description} />
         </PlainRow>
@@ -131,7 +143,7 @@ function ValueRow({
   testID: string
 }) {
   return (
-    <PlainRow testID={testID} leading={<RowIcon glyph={glyph} />}>
+    <PlainRow compact testID={testID} leading={<RowIcon glyph={glyph} />}>
       <ThemedText selectable accessibilityLabel={joinRowName([label, value])}>
         {value}
       </ThemedText>
@@ -155,6 +167,7 @@ function TitleBlock({
   return (
     <View style={styles.titleBlock}>
       <PlainRow
+        compact
         testID="event-details-hero"
         firstLine="detailTitle"
         leading={
@@ -173,6 +186,7 @@ function TitleBlock({
             locale={locale}
             zone={zone}
             startsWithCapital
+            timeType="headline"
           />
         </View>
         <EventLabels isExam={isExam} tags={event.tags} />
@@ -196,7 +210,7 @@ function SubjectNoteRow({ subject }: { subject: EffectiveSubject }) {
       android_ripple={{ color: theme.ripple, foreground: true }}
       onPress={() => router.push(subjectEditorRoute(subject.key))}
     >
-      <PlainRow leading={<RowIcon glyph="sticky_note_2" />}>
+      <PlainRow compact leading={<RowIcon glyph="sticky_note_2" />}>
         <ThemedText>{note}</ThemedText>
         <ThemedText type="callout" tone="secondary">
           {t("subjects.eventNote.title")}
@@ -207,18 +221,19 @@ function SubjectNoteRow({ subject }: { subject: EffectiveSubject }) {
 }
 
 const styles = StyleSheet.create({
-  // The title and its time are one group: the facts start further away than they stand
-  // from each other.
-  titleBlock: { paddingBottom: Spacing.two },
+  titleBlock: { paddingTop: Spacing.one },
   swatch: {
     width: ColorDotSize.large,
     height: ColorDotSize.large,
     borderRadius: Radii.small,
   },
   when: { paddingTop: Spacing.one },
+  // As far below the last fact as the facts stand from each other.
   beforeTasks: {
-    marginHorizontal: ListGeometry.rowPaddingHorizontal,
-    marginVertical: Spacing.two,
+    marginStart: PlainRowTextStart,
+    marginEnd: ListGeometry.rowPaddingHorizontal,
+    marginTop: Spacing.twoHalf,
+    marginBottom: Spacing.two,
   },
   updated: {
     paddingStart: PlainRowTextStart,

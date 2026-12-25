@@ -47,6 +47,7 @@ import {
   Spacing,
   StateOpacity,
   TypeRamp,
+  useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
 
@@ -77,6 +78,15 @@ const CHECK_SCALING =
   Platform.OS === "android"
     ? ({ scaling: "fixed" } as const)
     : ({ scaling: "text", maxFontSizeMultiplier: ChevronMaxFontScale } as const)
+
+/**
+ * At the accessibility text sizes of iPhone the circle stands over its text, so a long
+ * word has the whole card and is not cut in two. The rows of Android have a fixed column.
+ */
+function useStacksCheck(): boolean {
+  const accessibilitySize = useIsAccessibilityTextSize()
+  return Platform.OS === "ios" && accessibilitySize
+}
 
 type RowCommand = "move-up" | "move-down" | "delete"
 
@@ -220,7 +230,7 @@ function ChecklistHeading({
   const progress =
     total === 0 ? null : (
       <ThemedText
-        type={isAndroid ? "label" : "footnote"}
+        type={isAndroid ? "callout" : "footnote"}
         tone="secondary"
         accessibilityLabel={t("eventChecklist.progress.completed", {
           completed,
@@ -276,11 +286,15 @@ function ChecklistRows({ children }: { children: ReactNode }) {
 function AddItemRow({ color, onAdd }: { color: string; onAdd: () => void }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const stacked = useStacksCheck()
+  const isAndroid = Platform.OS === "android"
   const label = (
-    <ThemedText style={{ color }}>{t("eventChecklist.add")}</ThemedText>
+    <ThemedText type={isAndroid ? "headline" : "body"} style={{ color }}>
+      {t("eventChecklist.add")}
+    </ThemedText>
   )
 
-  if (Platform.OS === "android") {
+  if (isAndroid) {
     return (
       <Pressable
         accessibilityRole="button"
@@ -292,7 +306,7 @@ function AddItemRow({ color, onAdd }: { color: string; onAdd: () => void }) {
         <PlainRow
           leading={
             <Icon
-              android="add_circle"
+              android="add"
               size={CHECK_SIZE}
               color={color}
               scaling="fixed"
@@ -306,12 +320,20 @@ function AddItemRow({ color, onAdd }: { color: string; onAdd: () => void }) {
   }
 
   return (
-    <ListCell testID="checklist-add-row" leadingWidth={CHECK_SIZE}>
+    <ListCell
+      testID="checklist-add-row"
+      leadingWidth={stacked ? undefined : CHECK_SIZE}
+      padded={false}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("eventChecklist.addLabel")}
         onPress={onAdd}
-        style={({ pressed }) => [styles.addRow, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.addRow,
+          stacked ? styles.stacked : styles.beside,
+          pressed && styles.pressed,
+        ]}
         testID="checklist-add"
       >
         <Icon
@@ -322,7 +344,7 @@ function AddItemRow({ color, onAdd }: { color: string; onAdd: () => void }) {
           scaling="text"
           maxFontSizeMultiplier={ChevronMaxFontScale}
         />
-        <View style={styles.flex}>{label}</View>
+        <View style={!stacked && styles.flex}>{label}</View>
       </Pressable>
     </ListCell>
   )
@@ -385,6 +407,7 @@ function ChecklistRow({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const stacked = useStacksCheck()
   const checkTint =
     tint ?? (item.isChecked ? theme.primary : theme.textTertiary)
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
@@ -442,10 +465,10 @@ function ChecklistRow({
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: item.isChecked }}
-      accessibilityLabel={t("eventChecklist.item.checkLabel")}
+      accessibilityLabel={text.trim() || t("eventChecklist.item.emptyLabel")}
       hitSlop={(MinTouchTarget - CHECK_SIZE) / 2}
       onPress={onToggle}
-      style={styles.check}
+      style={[styles.check, stacked && styles.checkOver]}
       testID={`checklist-check-${item.uuid}`}
     >
       {isAndroid && item.isChecked ? (
@@ -483,7 +506,7 @@ function ChecklistRow({
         if (nativeEvent.key === "Backspace" && text.length === 0) deleteItem()
       }}
       placeholder={t("eventChecklist.item.placeholder")}
-      placeholderTextColor={theme.textTertiary}
+      placeholderTextColor={theme.textSecondary}
       selectionColor={theme.primary}
       // A note wraps and grows like Flutter's `maxLines: null` field (G7-#4):
       // Return inserts a line break, the row grows instead of scrolling the
@@ -494,6 +517,7 @@ function ChecklistRow({
       textAlignVertical="top"
       style={[
         styles.input,
+        !stacked && styles.flex,
         { color: item.isChecked ? theme.textSecondary : theme.text },
       ]}
       testID={`checklist-input-${item.uuid}`}
@@ -562,15 +586,18 @@ function ChecklistRow({
         ) : (
           <ListCell
             testID={`checklist-row-${item.uuid}`}
-            leadingWidth={CHECK_SIZE}
+            leadingWidth={stacked ? undefined : CHECK_SIZE}
           >
-            <View style={styles.row}>
+            <View
+              style={stacked ? styles.stacked : [styles.beside, styles.onTop]}
+              testID={`checklist-line-${item.uuid}`}
+            >
               {check}
               {note}
             </View>
             <AccountItemNotice
               item={{ kind: "task", id: item.uuid }}
-              style={styles.accountNotice}
+              style={stacked ? undefined : styles.accountNotice}
             />
           </ListCell>
         )}
@@ -636,7 +663,7 @@ const styles = StyleSheet.create({
     paddingStart: PlainRowTextStart,
     paddingEnd: ListGeometry.rowPaddingHorizontal,
   },
-  plainHeaderTitle: { flexShrink: 1 },
+  plainHeaderTitle: { flex: 1 },
   tabular: { fontVariant: ["tabular-nums"] },
   headerTitle: { flex: 1 },
   headerProgress: {
@@ -650,15 +677,20 @@ const styles = StyleSheet.create({
       android: { marginHorizontal: ListGeometry.rowPaddingHorizontal },
     }),
   },
-  row: {
+  beside: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: ListGeometry.leadingGap - Spacing.one,
   },
+  // The circle stands on the first line of its note.
+  onTop: { alignItems: "flex-start" },
+  stacked: { gap: Spacing.two },
   check: {
     minHeight: CHECK_SIZE,
     justifyContent: "center",
   },
+  // Over its note, the touch area of the circle is not as wide as the card.
+  checkOver: { alignSelf: "flex-start" },
   disc: {
     width: CHECK_DISC,
     height: CHECK_DISC,
@@ -672,7 +704,6 @@ const styles = StyleSheet.create({
     start: PlainRowTextStart - Spacing.twoHalf,
   },
   input: {
-    flex: 1,
     padding: 0,
     paddingTop: Platform.OS === "ios" ? Spacing.half : 0,
     ...TypeRamp.body.style,
@@ -681,10 +712,12 @@ const styles = StyleSheet.create({
     marginStart: CHECK_SIZE + ListGeometry.leadingGap - Spacing.one,
   },
   checkedText: { textDecorationLine: "line-through" },
+  // The padding of the row is in the control, so all of the row takes the touch.
   addRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: ListGeometry.leadingGap - Spacing.one,
+    minHeight: MinTouchTarget,
+    alignItems: "flex-start",
+    paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+    paddingVertical: ListGeometry.ios.rowPaddingVertical,
   },
   pressed: { opacity: StateOpacity.pressed },
   flex: { flex: 1 },

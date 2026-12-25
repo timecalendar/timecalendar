@@ -36,10 +36,14 @@ function PageFixture() {
       >
         <ThemedText>{t("gallery.plainRow.place")}</ThemedText>
       </PlainRow>
-      <PlainRow leading={<RowIcon glyph="group" />}>
+      <PlainRow
+        compact
+        leading={<RowIcon glyph="group" />}
+        testID="gallery-plain-row-people"
+      >
         <ThemedText>{t("gallery.plainRow.people")}</ThemedText>
       </PlainRow>
-      <PlainRow leading={<RowIcon glyph="notes" />}>
+      <PlainRow compact leading={<RowIcon glyph="notes" />}>
         <ThemedText>{t("gallery.plainRow.note")}</ThemedText>
       </PlainRow>
     </RootPage>

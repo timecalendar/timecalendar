@@ -28,6 +28,7 @@ import {
   resolveEventAppearance,
   resolveResponsiveLayout,
   Spacing,
+  TypeRamp,
 } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
@@ -828,6 +829,32 @@ describe("EventDetailsScreen on Android", () => {
         includeHiddenElements: true,
       }),
     ).toBeTruthy()
+  })
+
+  it("gives the note its heading, and leaves its links to be read alone", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ description: "Join https://example.org/room now" }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByRole("header", { name: "Description" }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("link", { name: "https://example.org/room" }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("event-details-notes").props.accessible,
+    ).toBeUndefined()
+  })
+
+  it("makes the time stronger than the day and the length", async () => {
+    await render(<EventDetailsScreen />)
+    const time = screen.getByText(/^09:00 – 10:30/)
+    expect(time).toHaveStyle(TypeRamp.headline.style)
+    expect(screen.getByText("(1\u00A0h\u00A030\u00A0min)")).toHaveStyle(
+      TypeRamp.body.style,
+    )
   })
 })
 

@@ -11,6 +11,9 @@ describe("plain row fixture", () => {
     expect(view.getByTestId("gallery-plain-row-place")).toHaveStyle({
       paddingVertical: 16,
     })
+    expect(view.getByTestId("gallery-plain-row-people")).toHaveStyle({
+      paddingVertical: 12,
+    })
     expect(view.queryByText(" ")).toBeNull()
     expect(view.getByText("Gymnasium")).toBeOnTheScreen()
   })

@@ -3,7 +3,7 @@ import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, type TextStyle, View } from "react-native"
 
-import { Badge, Icon, ThemedText } from "@/design"
+import { Badge, Icon, ThemedText, type ThemedTextType } from "@/design"
 import {
   effectiveCalendarName,
   useUserCalendars,
@@ -75,17 +75,19 @@ export function useEventAccentColor(event: EventDetails): string {
   }).accent
 }
 
-/** The day, then the time as strong as it, then its quieter length. */
+/** The day, then the time, as strong as it or stronger, then its quieter length. */
 export function EventWhen({
   event,
   locale,
   zone,
   startsWithCapital = false,
+  timeType = "body",
 }: {
   event: EventDetails
   locale: AppLocale
   zone: string
   startsWithCapital?: boolean
+  timeType?: ThemedTextType
 }) {
   const { t } = useTranslation()
   const uses24HourClock = useUses24HourClock()
@@ -101,7 +103,10 @@ export function EventWhen({
       <ThemedText>
         {startsWithCapital ? capitalized(day, locale) : day}
       </ThemedText>
-      <ThemedText tone={time ? "primary" : "secondary"}>
+      <ThemedText
+        type={time ? timeType : "body"}
+        tone={time ? "primary" : "secondary"}
+      >
         {time}
         {time && duration ? " " : null}
         {duration ? <ThemedText tone="secondary">{duration}</ThemedText> : null}

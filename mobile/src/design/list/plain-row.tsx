@@ -16,6 +16,8 @@ export type PlainRowProps = {
   leading: ReactNode
   /** The step of the first line of the text. */
   firstLine?: ThemedTextType | undefined
+  /** 48 dp in place of 56, for a fact that takes no touch. */
+  compact?: boolean | undefined
   children: ReactNode
   testID?: string | undefined
 }
@@ -32,11 +34,12 @@ export type PlainRowProps = {
 export function PlainRow({
   leading,
   firstLine = "body",
+  compact = false,
   children,
   testID,
 }: PlainRowProps) {
   return (
-    <View testID={testID} style={styles.row}>
+    <View testID={testID} style={[styles.row, compact && styles.compact]}>
       <View style={styles.leading}>
         {/* An empty line of the same text gives the column the height of the first line,
             so the icon stands on the middle of that line at every text size. */}
@@ -62,6 +65,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: ListGeometry.rowPaddingHorizontal,
     paddingVertical: Spacing.three,
   },
+  compact: { paddingVertical: Spacing.twoHalf },
   leading: { width: ICON_COLUMN, alignSelf: "flex-start" },
   onFirstLine: {
     ...StyleSheet.absoluteFill,
