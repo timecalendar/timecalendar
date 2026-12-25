@@ -6,7 +6,7 @@ import {
   placeTask,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
-import { isSameDay } from "date-fns"
+import { addDays, isSameDay, startOfDay } from "date-fns"
 import {
   asSchoolGives,
   canCopy,
@@ -19,7 +19,8 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { newId, RepeatingEventError, repeatOf } from "./workspaceEdits"
+import { findDateOn, holdDate } from "./seriesEdits"
+import { newId, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -50,16 +51,46 @@ const savePositions = async (
 }
 
 /**
+ * The event of the student that a task is for, at the date of the screen. A date that a
+ * series gives becomes one. Null when the event left that date.
+ */
+async function findEvent(
+  tx: WorkspaceTransaction,
+  { personalId: id, day, start }: TaskTarget & { personalId: string },
+): Promise<string | null> {
+  const repeat = await repeatOf(tx, id)
+  if (repeat?.isOwn) return id
+  if (repeat) {
+    const from = startOfDay(start)
+    const open =
+      day === undefined
+        ? await findDateOn(tx, id, { from, to: addDays(from, 1) })
+        : { event: id, day }
+    return open && holdDate(tx, open)
+  }
+  // The series repeats no more, and what is left of it can be on another day.
+  const row = await tx.get("personalEvents", id)
+  const isMoved = day !== undefined && row && !isSameDay(row.time.start, start)
+  return isMoved ? null : id
+}
+
+/**
  * The end of the list of a class or an event, and what makes a task belong to it. Null
- * when no copy can be made of the class, or when the event left the date on screen. Throws for a series: its tasks are on its
- * first date, and the student typed for another one. A changed date has its own.
+ * when no copy can be made of the class, or when the event left the date on screen.
  */
 async function findPlace(
   tx: WorkspaceTransaction,
   id: string,
-  target: TaskTarget,
+  shown: TaskTarget,
   held?: EventCache,
 ) {
+  const { personalId } = shown
+  const event =
+    personalId === undefined
+      ? null
+      : await findEvent(tx, { ...shown, personalId })
+  if (personalId !== undefined && !event) return null
+  const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
   const placed = placeTask(others, id, others.length)
@@ -68,19 +99,7 @@ async function findPlace(
     /** The other tasks to save, when there was no room. */
     moved: placed.filter((task) => task.id !== id),
   }
-  if (target.personalId !== undefined) {
-    const repeat = await repeatOf(tx, target.personalId)
-    if (repeat && !repeat.isOwn) throw new RepeatingEventError()
-    // The series repeats no more, and what is left of it can be on another day.
-    const row = await tx.get("personalEvents", target.personalId)
-    if (
-      target.day !== undefined &&
-      row &&
-      !isSameDay(row.time.start, target.start)
-    )
-      return null
-    return { ...place, owner: target.personalId }
-  }
+  if (event) return { ...place, owner: event }
   // The screen can be older than a refresh that moved the class.
   const now = findClassNow(asSchoolGives(target), timetable)
   const owner = canCopy(now) ? copyClass(now, timetable) : null

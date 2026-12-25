@@ -23,6 +23,7 @@ import type {
   SyncedCalendar,
 } from "../types"
 import { markClass } from "./classMarkEdits"
+import { RepeatingEventError } from "./storeErrors"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
@@ -49,11 +50,6 @@ export class CalendarChangedError extends Error {
   ) {
     super()
   }
-}
-
-/** The event is in a series: these edits would write one date for all of them. */
-export class RepeatingEventError extends Error {
-  override name = "RepeatingEventError"
 }
 
 export const newId = () =>
@@ -292,7 +288,7 @@ export const showSubject =
   (tx) =>
     tx.set("subjects", key, { hidden: null })
 
-const rowTime = ({
+export const rowTime = ({
   startsAt,
   endsAt,
 }: EventFields["time"]): PersonalEventRow["time"] => ({
@@ -337,7 +333,7 @@ export async function repeatOf(
  * Throws when the event repeats, or is a changed date that a series still gives: without
  * it, the series would show that date.
  */
-export async function refuseSeries(tx: WorkspaceTransaction, id: string) {
+async function refuseSeries(tx: WorkspaceTransaction, id: string) {
   if (await repeatOf(tx, id)) throw new RepeatingEventError()
 }
 

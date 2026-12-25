@@ -189,7 +189,9 @@ describe("the undo of an edit, once the event repeats", () => {
     await saved!.undo()
     reported.mockRestore()
     expect(rows()).toEqual(before)
-    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "undoRefused",
+    })
   })
 
   it("is refused for its addition, and says so", async () => {
@@ -199,7 +201,9 @@ describe("the undo of an edit, once the event repeats", () => {
     await undo()
     reported.mockRestore()
     expect(rows()).toMatchObject([{ id, title, repeat: BASKET.repeat }])
-    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "undoRefused",
+    })
   })
 
   it("is refused for a changed date that a series gives again", async () => {
@@ -212,7 +216,9 @@ describe("the undo of an edit, once the event repeats", () => {
     await saved!.undo()
     reported.mockRestore()
     expect(rows()).toContainEqual({ ...ON_FRIDAY, title: "Handball" })
-    expect(useWorkspaceStore.getState().failure).toEqual({ reason: "failed" })
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "undoRefused",
+    })
   })
 
   it("still brings back a deleted task, which writes nothing of the event", async () => {

@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
-import type { EventFields } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  SeriesAnswer,
+} from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import type { Task, TaskTarget } from "../business/tasks"
@@ -36,6 +39,8 @@ import {
 } from "./missingAt"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
+import * as seriesEdits from "./seriesEdits"
+import type { AskedQuestion, SeriesRequest } from "./seriesEdits"
 import * as taskEdits from "./taskEdits"
 import {
   ClosedCalendarError,
@@ -636,6 +641,31 @@ async function replaceMissingCalendar(
   }
 }
 
+/**
+ * Writes an edit of one date of a series, the following ones or all of them. Says what to
+ * ask again when the series changed since the question.
+ */
+async function editSeries(
+  request: SeriesRequest,
+  { question }: AskedQuestion,
+  answer: SeriesAnswer,
+) {
+  const saved = await saveEdit(
+    seriesEdits.editSeries(request, question, answer),
+  )
+  if (!saved || saved.value.status === "changed") return saved && saved.value
+  const { undo: takeBack, ...result } = saved.value
+  let undone: Promise<unknown> | null = null
+  const undo = async () => {
+    // Once: a second one would find what the first one changed, and be refused.
+    undone ??= saveEdit(takeBack).then((done) => {
+      if (!done) undone = null
+    })
+    await undone
+  }
+  return { ...result, undo }
+}
+
 /** The workspace actions; a stable object, safe in effect dependencies. */
 export const workspaceActions = {
   /** Adds (or shows again) a calendar; rejects when the workspace is full. */
@@ -683,6 +713,10 @@ export const workspaceActions = {
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
   removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** Its value is null when the edit cannot be written. */
+  askSeries: (request: SeriesRequest) =>
+    saveEdit(seriesEdits.askSeries(request)),
+  editSeries,
   /** Its value is false when no copy can be made of this class. */
   addTask: (target: TaskTarget, text: string) =>
     saveEdit(taskEdits.addTask(target, text, getState().eventCache)),

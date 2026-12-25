@@ -11,7 +11,7 @@ import {
 import { canComeAgain } from "../../calendar/store/missingAt"
 import type {
   TableWrites,
-  WriteHistory,
+  WrittenEdit,
 } from "../../calendar/store/workspaceBackend"
 import type {
   ItemTable,
@@ -379,20 +379,20 @@ const taskRows = async (
     ? (await readWorkspace(draft, table)).filter(({ id }) => id === key)
     : []
 
-/** Every row of `writes`, for those that come from no edit. */
-const orderOf = (writes: TableWrites) =>
-  [...writes].flatMap(([table, rows]) =>
+/** For rows that come from no edit. */
+const oneEdit = (writes: TableWrites): WrittenEdit => ({
+  writes,
+  order: [...writes].flatMap(([table, rows]) =>
     [...rows.keys()].map((key) => [table, key] as const),
-  )
+  ),
+  isRepair: () => false,
+})
 
-/** Puts `writes` in the draft, as the edits that they are. */
-export async function saveWorkspace(
+async function saveEdit(
   draft: AccountDraft,
   context: EditContext,
-  writes: TableWrites,
-  history: Partial<WriteHistory> = {},
+  { writes, order, isRepair }: WrittenEdit,
 ) {
-  const { order = orderOf(writes), isRepair = () => false } = history
   const isRemoved = (event: unknown) =>
     typeof event === "string" &&
     writes.get("personalEvents")?.get(event) === null
@@ -409,6 +409,16 @@ export async function saveWorkspace(
       if (!isRemoved(task?.owner)) await removeItem(draft, context, table, key)
     }
   }
+}
+
+/** Puts `writes` in the draft, as the edits that they are. */
+export async function saveWorkspace(
+  draft: AccountDraft,
+  context: EditContext,
+  writes: TableWrites,
+  edits: readonly WrittenEdit[] = [oneEdit(writes)],
+) {
+  for (const edit of edits) await saveEdit(draft, context, edit)
   if (!RECORD_TABLES.some((table) => draft.writes.has(table))) return
   await noteUnsendable(draft, context)
   bumpRevision(draft)

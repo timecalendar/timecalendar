@@ -1,5 +1,14 @@
-/** Why an edit was not saved. */
-export type SaveFailure = "full" | "outdated" | "failed"
+/**
+ * Why an edit was not saved. To try again only helps after "failed": the event is not
+ * the one of the screen after "eventChanged", and too much changed for an undo after
+ * "undoRefused".
+ */
+export type SaveFailure =
+  | "full"
+  | "outdated"
+  | "failed"
+  | "eventChanged"
+  | "undoRefused"
 
 /** This page's code is older than the database. */
 export class OutdatedPageError extends Error {
@@ -20,6 +29,16 @@ export class ClosedCalendarError extends Error {
  */
 export class NotJoinedError extends Error {
   override name = "NotJoinedError"
+}
+
+/** The event became one of a series: this edit would write one date for all of them. */
+export class RepeatingEventError extends Error {
+  override name = "RepeatingEventError"
+}
+
+/** What the undo would take back changed since, and all of it is left as it is. */
+export class UndoRefusedError extends Error {
+  override name = "UndoRefusedError"
 }
 
 const namesOf = (error: unknown): string[] => {
@@ -44,6 +63,8 @@ export const failureOf = (error: unknown): SaveFailure => {
     names.includes("ClosedCalendarError")
   )
     return "outdated"
+  if (names.includes("RepeatingEventError")) return "eventChanged"
+  if (names.includes("UndoRefusedError")) return "undoRefused"
   return "failed"
 }
 

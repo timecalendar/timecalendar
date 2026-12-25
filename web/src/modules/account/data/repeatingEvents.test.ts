@@ -13,6 +13,7 @@ import {
   datesInRange,
   splitEvents,
 } from "@/modules/calendar/business/eventDates"
+import type { SeriesRequest } from "@/modules/calendar/store/seriesEdits"
 import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
 import {
   ACCOUNT_TABLES_1,
@@ -31,8 +32,8 @@ import {
   world,
 } from "../testing/accountBrowser"
 
-// An event that repeats, written on another device. The website shows its dates, cannot
-// change them yet, and gives everything back when the server loses it.
+// An event that repeats, written on another device. The website shows its dates, changes
+// them, and gives everything back when the server loses it.
 
 const SERIES = "7a1f2c3d-0000-4000-8000-000000000001"
 const DAY = "2027-01-18"
@@ -265,6 +266,31 @@ it("refuses to change or to delete one date for the whole series", async () => {
   expect(await onWebsite()).toEqual(ALL)
 })
 
+it("deletes the following dates for the other devices, and brings them back", async () => {
+  const request: SeriesRequest = {
+    open: { event: SERIES, day: "2027-02-01" },
+    shownAt: new Date("2027-02-01T08:00:00Z"),
+    edit: { do: "delete" },
+  }
+  const asked = await page.actions.askSeries(request)
+  const saved = await page.actions.editSeries(
+    request,
+    asked!.value!,
+    "following",
+  )
+  if (saved?.status !== "saved") throw new Error("Not saved")
+  await page.client.syncNow()
+  expect(onScreen()).toEqual(SHOWN.slice(0, 2))
+  expect(inAccount()).toEqual({
+    ...ALL,
+    [SERIES]: { ...series, repeat: { ...RULE, until: "2027-01-31" } },
+  })
+  await saved.undo()
+  await page.client.syncNow()
+  expect(onScreen()).toEqual(SHOWN)
+  expect(inAccount()).toEqual(ALL)
+})
+
 it("gives the whole series and its marks back to a server that lost them", async () => {
   // The backup is from before the series.
   world.model.restore(0)
@@ -298,5 +324,5 @@ it("does not undo an edit on every date, once another device made the event repe
   await page.client.syncNow()
   expect(changesSince(since)).toEqual([])
   expect(inAccount()[id]).toMatchObject({ title: "Danse", repeat: RULE })
-  expect(page.workspace().failure).toEqual({ reason: "failed" })
+  expect(page.workspace().failure).toEqual({ reason: "undoRefused" })
 })

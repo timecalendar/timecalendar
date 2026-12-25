@@ -56,5 +56,6 @@ export {
   type SeriesQuestion,
   type SeriesScope,
 } from "./seriesQuestion"
+export { isSame as isSameValue } from "./seriesWrites"
 export { type RepeatSummary, summaryOfRepeat } from "./summary"
 export { intlClock, type ZoneClock } from "./zones"

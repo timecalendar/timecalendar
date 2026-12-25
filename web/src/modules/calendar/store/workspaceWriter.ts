@@ -17,6 +17,7 @@ import type {
   TableAccess,
   TableWrites,
   WorkspaceBackend,
+  WrittenEdit,
 } from "./workspaceBackend"
 import {
   canComeAgain,
@@ -24,8 +25,8 @@ import {
   saveMissing,
   type Verdicts,
 } from "./missingAt"
-import { ClosedCalendarError } from "./storeErrors"
-import { newId, refuseSeries } from "./workspaceEdits"
+import { ClosedCalendarError, UndoRefusedError } from "./storeErrors"
+import { newId, repeatOf } from "./workspaceEdits"
 import {
   type CalendarRow,
   keyOf,
@@ -123,6 +124,13 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
     row: WorkspaceRows[T],
   ) => Promise<void>
   forget: (table: SupportTable, key: string) => Promise<void>
+  /**
+   * What comes next is another edit. An item changed before and after it is then sent
+   * twice, each time in its place, for a work whose order counts for the other devices.
+   */
+  separate: () => void
+  /** The same transaction, for changes that the undo of the edit must leave. */
+  readonly withoutUndo: WorkspaceTransaction
 }
 
 export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
@@ -149,7 +157,10 @@ export function openDraft<Rows>(
 ) {
   type Name = keyof Rows & string
   const writes: TableWrites<Rows> = new Map()
-  const order: [Name, string][] = []
+  type Edit = { writes: TableWrites<Rows>; order: [Name, string][] }
+  const startEdit = (): Edit => ({ writes: new Map(), order: [] })
+  let edit = startEdit()
+  const edits = [edit]
   /** Read once per transaction: nobody else can write meanwhile. */
   const rows = new Map<Name, Map<string, object | null>>()
   const loads = new Map<Name, Promise<void>>()
@@ -167,7 +178,11 @@ export function openDraft<Rows>(
   }
   return {
     writes,
-    order,
+    edits,
+    separate: () => {
+      edit = startEdit()
+      edits.push(edit)
+    },
     load: (table: Name) => {
       const load = loads.get(table) ?? read(table)
       loads.set(table, load)
@@ -181,9 +196,11 @@ export function openDraft<Rows>(
     rowOf: <T extends Name>(table: T, key: string) =>
       (rows.get(table)?.get(key) ?? undefined) as Rows[T] | undefined,
     write: (table: Name, key: string, row: object | null) => {
-      const written = writes.get(table) ?? new Map<string, object | null>()
-      if (!written.has(key)) order.push([table, key])
-      writes.set(table, written.set(key, row))
+      if (!edit.writes.get(table)?.has(key)) edit.order.push([table, key])
+      for (const all of [writes, edit.writes]) {
+        const written = all.get(table) ?? new Map<string, object | null>()
+        all.set(table, written.set(key, row))
+      }
       rows.get(table)?.set(key, row)
     },
   }
@@ -194,11 +211,14 @@ const heldTimetables = (held: EventCache, calendars: readonly CalendarRow[]) =>
   Object.values(mergeTimetables([], held, calendars))
 
 /**
- * Who wrote each field in a transaction. One that the student types is theirs, before
+ * Who wrote each field in an edit. One that the student types is theirs, before
  * or after what the device writes by itself there.
  */
 function openRepairs({ assumed = () => [] }: Pick<TableAccess, "assumed">) {
-  const writers = new Map<string, Map<string, "student" | "device">>()
+  type Writers = Map<string, Map<string, "student" | "device">>
+  let writers: Writers = new Map()
+  /** Those of each edit, like the `edits` of the draft. */
+  const all = [writers]
   const idOf = (table: WorkspaceTable, key: string) =>
     JSON.stringify([table, key])
   const writerOf = (table: WorkspaceTable, key: string, field: string) =>
@@ -211,6 +231,10 @@ function openRepairs({ assumed = () => [] }: Pick<TableAccess, "assumed">) {
       writers.set(id, new Map([...(writers.get(id) ?? []), ...noted]))
     }
   return {
+    separateWriters: () => {
+      writers = new Map()
+      all.push(writers)
+    },
     noteTyped: noteAs("student"),
     noteRepair: noteAs("device"),
     noteRemoved: (table: ItemTable, key: string) => {
@@ -218,8 +242,9 @@ function openRepairs({ assumed = () => [] }: Pick<TableAccess, "assumed">) {
     },
     isTyped: (table: ItemTable, key: string, field: string) =>
       writerOf(table, key, field) === "student",
-    isRepair: (table: WorkspaceTable, key: string, field: string) =>
-      writerOf(table, key, field) === "device",
+    isRepairIn:
+      (edit: number) => (table: WorkspaceTable, key: string, field: string) =>
+        all[edit]?.get(idOf(table, key))?.get(field) === "device",
     /** What `row` really has, and not what a screen shows without it. */
     withoutAssumed: (table: ItemTable, key: string, row: Fields): Fields => {
       const names = assumed(table, key).filter(
@@ -261,8 +286,12 @@ const recordInto = (
       before[name] = row?.[name] === undefined ? nothing : row[name]
       after[name] = fields[name]
     }
-    const next: Fields = { ...(row ?? created), ...after }
-    for (const name of changed) if (next[name] === undefined) delete next[name]
+    // An account sends the fields in the order of the row: the last written come last.
+    const next: Fields = { ...(row ?? created) }
+    for (const name of changed) {
+      delete next[name]
+      if (after[name] !== undefined) next[name] = after[name]
+    }
     write(table, key, next)
     noteTyped(table, key, after)
     changes.push({ type: "set", table, key, before, after })
@@ -367,6 +396,13 @@ const recordInto = (
       if (load) await load
       write(table, key, null)
     },
+    separate: () => {
+      draft.separate()
+      draft.separateWriters()
+    },
+    get withoutUndo() {
+      return recordInto(draft, [], isAccount, held)
+    },
   }
 }
 
@@ -447,10 +483,11 @@ export async function writeWorkspace<R>(
       )
       for (const row of timetables.filter(canGo))
         draft.write("timetables", row.token, null)
-      await tables.save(draft.writes, {
-        order: draft.order,
-        isRepair: draft.isRepair,
-      })
+      const edits = draft.edits.map((edit, rank): WrittenEdit => ({
+        ...edit,
+        isRepair: draft.isRepairIn(rank),
+      }))
+      await tables.save(draft.writes, edits)
       return {
         comparison,
         search,
@@ -473,7 +510,7 @@ export async function writeWorkspace<R>(
  * An account never takes a deleted id again, so there an event or a task comes
  * back as a new item. Running the work twice adds it once.
  *
- * Throws when an event that it would change is in a series now, made elsewhere since:
+ * Refused when an event that it would change is in a series now, made elsewhere since:
  * the undo is of one date, and would write them all. A deleted event still comes back.
  */
 export const undoWork = (
@@ -497,8 +534,12 @@ export const undoWork = (
     for (const change of [...changes].reverse()) {
       const { table } = change
       const key = idOf(change.key)
-      if (table === "personalEvents" && change.type !== "remove")
-        await refuseSeries(tx, key)
+      if (
+        table === "personalEvents" &&
+        change.type !== "remove" &&
+        (await repeatOf(tx, key))
+      )
+        throw new UndoRefusedError()
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
         const removed: object = renamed(change.key, change.row)

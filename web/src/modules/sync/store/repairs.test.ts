@@ -1,34 +1,18 @@
 import "fake-indexeddb/auto"
-import {
-  type AnyChange,
-  type Fields,
-  type SyncNetwork,
-  SYNC_FORMAT,
-} from "@timecalendar/client-core/sync"
-import { compare } from "@timecalendar/client-core/sync/comparison"
-import {
-  createSyncClient,
-  queueEdit,
-} from "@timecalendar/client-core/sync/engine"
-import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
+import { type Fields } from "@timecalendar/client-core/sync"
 import { describe, expect, it } from "vitest"
-import { createModel } from "../../../../../client-core/test/sync/simulator/server"
-import type { WorkspaceBackend } from "../../calendar/store/workspaceBackend"
 import type { PersonalEventRow } from "../../calendar/store/workspaceRows"
 import {
   undoWork,
   type WorkspaceWork,
-  writeWorkspace,
 } from "../../calendar/store/workspaceWriter"
-import { openAccountDatabase } from "./accountDatabase"
-import { createAccountStore } from "./accountStore"
+import { openServer } from "../testing/oneServer"
 
 // What a browser writes by itself, and what the student types in the same item.
 // One date of a series is such an item: every device gives it the same id, and
 // its first copy says what the series says. The databases, the write functions
 // and the engine are the real ones, and the server is in memory.
 
-const { person } = IDENTITIES.google
 const TABLE = "personalEvents"
 const ID = "date-1"
 const at = (hour: number) => {
@@ -46,98 +30,6 @@ const inAccount = ({ start, end }: { start: string; end: string }) => ({
   startsAt: start,
   endsAt: end,
 })
-
-function read<T>(given: { answer: T } | { error: string }) {
-  if ("error" in given) throw new Error(`The server says ${given.error}`)
-  return { status: "ok", answer: given.answer } as const
-}
-
-function openServer() {
-  let now = Date.parse("2027-01-10T08:00:00Z")
-  const model = createModel({
-    now: () => now,
-    newId: () => crypto.randomUUID(),
-    pageSize: 50,
-  })
-  const sent: AnyChange[] = []
-  const network: SyncNetwork = {
-    sync: (request) => {
-      sent.push(...request.changes)
-      return Promise.resolve(read(model.sync(person, request)))
-    },
-    readAccount: () => Promise.resolve(read(model.readAccount(person))),
-    startAccount: (request) =>
-      Promise.resolve(read(model.startAccount(person, request))),
-    matchCalendars: (request) =>
-      Promise.resolve(read(model.matchCalendars(person, request))),
-  }
-  const clock = () => new Date(now).toISOString()
-
-  /** Another browser of this student, with its own database. */
-  async function openBrowser() {
-    const fail = () => {
-      throw new Error("Not expected")
-    }
-    const database = `test-${crypto.randomUUID()}`
-    const store = createAccountStore(
-      await openAccountDatabase(database, fail, fail),
-      { keeps: "device", queueEdit, now: clock },
-    )
-    await store.begin(new Map())
-    const client = createSyncClient({
-      storage: store.storage,
-      network,
-      platform: {
-        now: () => now,
-        newId: () => crypto.randomUUID(),
-        random: () => 0.5,
-      },
-      server: "https://api.example.org",
-      whenDeleted: "removeData",
-      format: SYNC_FORMAT,
-      compare,
-    })
-    await client.start()
-    let step = await client.beginJoin(IDENTITIES.google)
-    if (step.step === "ask") step = await client.answerJoin("add")
-    expect(step.step).toBe("done")
-    await client.syncNow()
-    const screen: WorkspaceBackend = {
-      ...store.workspace,
-      account: { leavesNoTrace: false, check: () => {} },
-    }
-    const readFields = async () =>
-      (await store.storage.read("all")).records.map(({ record, fields }) => ({
-        record,
-        fields,
-      }))
-    return {
-      client,
-      storage: store.storage,
-      /** A minute later than all before, and sent at the next turn only. */
-      write: (work: WorkspaceWork<void>) => {
-        now += 60_000
-        return writeWorkspace(screen, work)
-      },
-      readFields,
-    }
-  }
-  type Browser = Awaited<ReturnType<typeof openBrowser>>
-  return {
-    openBrowser,
-    sent,
-    /** What each one shows in the end, which is what the account has. */
-    settle: async (browsers: readonly Browser[]) => {
-      for (const browser of browsers) await browser.client.syncNow()
-      const shown = model
-        .read(person)
-        .map(({ record, fields }) => ({ record, fields }))
-      for (const browser of browsers)
-        expect(await browser.readFields()).toEqual(shown)
-      return shown
-    },
-  }
-}
 
 const queueIn = async ({
   storage,
