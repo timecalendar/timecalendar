@@ -367,7 +367,7 @@ describe("joining", () => {
 
   it("says that a rule differs, and shows no code", async () => {
     const [event] = DIFFERENCES
-    const rule = {
+    const rule: FieldDifference = {
       ...event!,
       kind: "personalEvent",
       name: "Badminton",
