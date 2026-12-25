@@ -174,9 +174,11 @@ describe("univmontpellier3Reader", () => {
       true,
     )
     expect(moved("Cours du 13/10 est annulé de 10h à 12h")).toBe(true)
+    expect(moved("Cours du 13/10 est annulé, de 10h à 12h")).toBe(true)
     expect(moved("Cours du 13/10 reporté à 14h")).toBe(true)
     // Another class, at another hour or on another day.
     expect(moved("Cours du 13/10 est annulé de 8h à 10h")).toBe(false)
+    expect(moved("Cours du 13/10 est annulé (8h-10h)")).toBe(false)
     expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(false)
     expect(
       moved("Séance du 13/10 de 8h à 10h annulée, celle de 10h maintenue"),

@@ -394,8 +394,10 @@ const HOURS = `(?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?`
 const MOVED = new RegExp(
   `^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\\.? )?${DATE}(?: ${HOURS})? (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
 )
-/** "Cours du 05/10 annulé de 8h à 10h" */
-const HOURS_AFTER = new RegExp(`(?:annule|supprime)e?s? ${HOURS}`)
+/** "Cours du 05/10 annulé de 8h à 10h", "annulé (8h-10h)" */
+const HOURS_AFTER = new RegExp(
+  `(?:annule|supprime)e?s?\\W+(?:(?:a|de|entre) )?(?<from>${HOUR})(?: ?(?:[a-]|et) ?(?<to>${HOUR}))?`,
+)
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/
