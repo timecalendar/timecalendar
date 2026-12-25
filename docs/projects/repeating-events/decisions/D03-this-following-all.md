@@ -1,0 +1,101 @@
+---
+kind: decision
+id: D03
+status: approved
+traces-to: [P02]
+---
+
+# D03: This event, this one and the following, or all
+
+## Context and evidence
+
+Google Calendar offers "this event", "this and following events" and "all events". Apple Calendar offers "this event only" and "all future events". The
+messages describe three moments: one practice is cancelled, the hour changes from January, the place was wrong from the start.
+
+## Choice
+
+**The question comes when the student saves or deletes,** never before, with three answers, in this order:
+
+1. Cet événement
+2. Cet événement et les suivants
+3. Tous les événements
+
+The first row that fits decides:
+
+| Situation | Answers offered |
+| --- | --- |
+| Only tasks or the exam mark changed | No question: they always belong to the date on screen |
+| The repetition was set to "Jamais" | One confirmation: "Supprimer les dates suivantes ?". The open date and the earlier ones stay. No question when no date follows |
+| The rule or its end changed | "Cet événement et les suivants" and "Tous les événements". On the first date, one confirmation: "Modifier tous les événements ?". None when it is the only date that shows |
+| The day changed, and the others cannot follow: the rule has several days a week; or it counts in months or years and the new day is in another month; or the moved rule does not give the new day, as 30 May moved to 31 May in a series that starts on 30 April | "Cet événement" only. The form says it under the date, before saving ([R1](../screens.md#r1-the-form)) |
+| The hour or the day changed, on a date that already had its own | "Cet événement" only, said in the same way |
+| The open date is the only one that shows | No question. It is saved, or deleted after the usual confirmation, as with "Tous les événements" |
+| The open date is the first one that shows | "Cet événement" and "Tous les événements" |
+| Any other date, changed or not | The three |
+
+**A date is before or after another one by its name** ([D02](D02-a-changed-date-is-an-event.md)), not by the day it was moved to.
+
+**What the student changed** is the difference between the form as it opened and as it was saved: some fields, an hour or a length, a number of days, all counted on the clock of the rule.
+Only that difference goes to the series. On a date renamed "Match", a new room for the following ones changes the room of the others, not their title.
+
+**What each answer does**
+
+- **This event:** [D02](D02-a-changed-date-is-an-event.md). Deleting hides the day, and removes the changed event with its tasks if there is one.
+- **The following ones, change:** a new series starts on the day that the rule gives for the open date, moved by the days just typed. It has the values of the series and what the student changed, the same end and `partOf` with the name of that date. The first series is not touched: it
+  shows until the day before, by the rule of reading.
+- **The following ones, delete:** the series ends the day before. The changed dates it had from then on are deleted, with their tasks,
+  and their marks are set back to visible.
+- **All, change:** only the fields that the student changed are written on the series. Past dates change too.
+- **All, delete:** the series before it in the family, if there is one, ends the day before it. Then the series and its changed dates are deleted, with their tasks.
+- **"Jamais":** the open date stays once, with its tasks. The series ends the day before it, and the open date becomes an event of its own if it is not one yet. On the first date that
+  shows, the series itself loses its rule and takes the day and the hours of that date. The part before it, if there is one, ends as for "all, delete", and the days hidden by its
+  marks are set back to visible. If that date already was an event of its own, that event stays, takes the tasks of the series, and the series is deleted. The following dates that were
+  changed stay, and so do later parts.
+
+After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name.
+
+**An event of its own that starts to repeat begins a new family:** its `partOf` is cleared in the same edit. This holds for a changed date that no longer belongs to a series and for a date kept by
+"Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts.
+
+**When two devices cut the same series** on 15 and on 22 October, the first part shows until the 14th, the second until the 21st, and the third goes on.
+
+**Changed dates follow, field by field.** When the following ones or all are changed, a changed date takes the new value of each field
+that still had the value of the series. It is written as a repair, so what the student typed for that date stays, also when it was typed on another device that had not synced. The
+start and the end are one field. The date that is open takes everything the student just typed.
+
+**When the day moves** for all or the following ones, from Thursday to Friday, `from`, `shift` and `until` move by that number of days. No name changes: a hidden date stays hidden on its new
+day, and moving the series back gives exactly what was there. In weeks, no date is gained or lost. In months, the 31st shows nothing in a month that does not have it. An end typed in the same
+save is kept as typed. Days picked in "Répéter" change the rule and not `shift`.
+
+**When the repetition changes,** the first date stays, except when the picked days leave it out ([D01](D01-one-event-with-a-rule.md)).
+**A change of the rule never deletes a changed date,** even on a day the new rule does not give or after a new end, because the student typed it. It stays
+as an event of its own, with its tasks. Only "delete" deletes it. The question says it when there are some: "Les dates que vous avez modifiées ou qui ont des tâches resteront."
+
+**Undo** gives back every record that the action touched, as one step, on the website as for a simple event. The phone
+asks before it deletes, as today.
+
+## Options considered
+
+| Option | Why not |
+| --- | --- |
+| Two answers, as Apple | "All" is the case of the wrong place typed in September. From the first date, Apple's "future events" does it, but the student has to find that date |
+| Ask when the form opens | The student does not know yet what they will change, and a question before each correction is a step for nothing |
+| "All" erases the changed dates | Google does it when the hour changes. The student loses the note of one practice without being told |
+| "All" leaves past dates alone | It is the second answer, from today's date |
+| Move the marks and the changed dates to the new series when it is cut | Two devices, or a message that stops halfway, would leave them divided |
+| End the first series when it is cut | A second record to write. If the new series is refused or late, the following dates disappear |
+| Keep one record, with a list of periods | One field for every value of every period: a title typed on the phone would replace an hour typed on the laptop |
+
+## Tradeoffs and consequences
+
+- Cutting a series gives two entries in the list of personal events. It is also what Google and Apple do.
+- The end shown is the stored one. For a part that another one follows, it is the last date it shows.
+- After a move of one day, "jusqu'au 18 décembre" reads "jusqu'au 19 décembre".
+- The rules above are one pure function with a table of examples, shared by the phone and the website. It is the largest piece of the project.
+
+## Approval
+
+- D03: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence body sha256 `ef188242616b` (without this section)
+- D03, amendment (the only date that shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c02a381a167c` (without this section)
