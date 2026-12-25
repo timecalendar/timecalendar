@@ -130,8 +130,9 @@ a new phone restored from a backup starts with that bundle too, on the newer dat
 - Two restores in the wrong order can lose a later value: D02, loss 3.
 - 4.0.0 waits until every kind of data goes through the queue.
 - The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
-  restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
-  device can replace a value written since the restore.
+  restore procedure, which checks it on a test account before the server opens. When it was forgotten, the server does
+  not know the counter of the backup, so a device can replace a value written since the restore. Once the counter has
+  caught up, what was typed between the backup and the restore can be lost too: [D02](D02-conflict-rules.md), loss 14.
 
 ## Approval
 
@@ -167,3 +168,6 @@ a new phone restored from a backup starts with that bundle too, on the newer dat
 - D11, amendment (no older code on newer data): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-older-version-r1, round 1), 2026-12-25, verdict A held by the runtime version;
   mandate: "auto until the end"; evidence main at `065eaddc3`
+- D11, amendment (a forgotten command can also lose what was typed before the restore): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`
