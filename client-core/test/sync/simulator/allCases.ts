@@ -16,6 +16,7 @@ import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SERIES_CASES } from "./seriesCases"
+import { SERIES_FAMILY_CASES } from "./seriesFamilyCases"
 import { UNKNOWN_CASES } from "./unknownCases"
 import { SERIES_REPAIR_CASES } from "./seriesRepairCases"
 
@@ -38,6 +39,7 @@ export const ALL_CASES = [
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,
   ...SERIES_CASES,
+  ...SERIES_FAMILY_CASES,
   ...UNKNOWN_CASES,
   ...SERIES_REPAIR_CASES,
   ...LATE_PAGES,

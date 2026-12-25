@@ -6,6 +6,7 @@ import {
   type Case,
   color,
   define,
+  holds,
   demand,
   edit,
   EVENT,
@@ -583,8 +584,8 @@ export const joinsChanged = (
 export const otherColor = [edit(1, color)]
 export const emptyNote = [type(1, "a note", note), type(1, "", note)]
 /** Of an event that repeats. */
-export const otherRule = [edit(1, 0)]
-export const noRule: readonly Action[] = [
+const otherRule = [edit(1, 0)]
+const noRule: readonly Action[] = [
   { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
 ]
 const otherSeriesColor = [edit(1, 2)]
@@ -607,18 +608,22 @@ const JUDGED: readonly Case[] = [
     "restored line: an emptied note, and an older copy is set aside",
     joinsChanged(emptyNote, { hasOlderCopy: true }),
   ),
+  // The one that comes back says which family it began, and the other one is a family of
+  // its own: both stay, whatever differs.
   ...[
     { name: "with another rule", changes: otherRule },
     { name: "that repeats no more", changes: noRule },
     { name: "in another color", changes: otherSeriesColor },
   ].flatMap(({ name, changes }) => [
     define(
-      `restored line: the join finds the same series ${name}`,
+      `restored line: a series comes back beside one ${name}`,
       joinsChanged(changes, { kind: SERIES }),
+      { check: holds("personalEvent", {}, {}) },
     ),
     define(
-      `restored line: the same series ${name}, and an older copy`,
+      `restored line: a series comes back beside one ${name}, and an older copy`,
       joinsChanged(changes, { kind: SERIES, hasOlderCopy: true }),
+      { check: holds("personalEvent", {}, {}) },
     ),
   ]),
   define(

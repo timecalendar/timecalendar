@@ -83,6 +83,36 @@ describe("what a device or an account holds", () => {
     holds()
   })
 
+  it("may name a family that nobody typed, when the app gives that name", () => {
+    const rules = new SeriesRules()
+    const holds = (record: string, fields: Fields) => () => {
+      rules.holds("device 0", dumpOf("personalEvent", record, fields))
+    }
+    const other = { ...rule, from: "2027-01-05" }
+    rules.typed([
+      { kind: "personalEvent", fields: { repeat: rule } },
+      { kind: "personalEvent", fields: { repeat: other } },
+    ])
+    // It came back, and names its first date.
+    const began = { event: "series", day: "2027-01-04" }
+    breaks(holds("back", { repeat: rule, partOf: began }))
+    holds("series", { repeat: rule })()
+    holds("back", { repeat: rule, partOf: began })()
+    breaks(
+      holds("back", { repeat: rule, partOf: { ...began, day: "2027-01-05" } }),
+    )
+    // The student changed a date of a series, which met the same one of the account.
+    const day = "2027-01-11"
+    rules.typed([
+      { kind: "personalEvent", fields: { partOf: { event: "series", day } } },
+    ])
+    holds("same", { repeat: rule })()
+    holds("another", { repeat: other })()
+    holds("date", { repeat: null, partOf: { event: "same", day } })()
+    breaks(holds("date", { partOf: { event: "another", day } }))
+    breaks(holds("date", { partOf: { event: "same", day: "2027-01-12" } }))
+  })
+
   it("is never half of a mark, nor a mark under another id", () => {
     const rules = new SeriesRules()
     rules.typed([{ kind: "dateMark", fields: { date, hidden: true } }])

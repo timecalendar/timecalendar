@@ -1,4 +1,4 @@
-import type { DateOf } from "../../../src/events"
+import type { DateOf, Repeat } from "../../../src/events"
 import type {
   AnyChange,
   Fields,
@@ -31,6 +31,9 @@ const CHECKS: Readonly<Record<string, (value: Json) => boolean>> = {
   "laterMark.event": (value) => isName(value),
   "laterMark.hidden": (value) => typeof value === "boolean",
 }
+/** What says the name of a date. */
+const NAMES = ["personalEvent.partOf", "dateMark.date"]
+const DAY = 24 * 60 * 60 * 1000
 const REQUIRED = ["date", "hidden"]
 const fail = (message: string): never => {
   throw new Violation("SERIES", message)
@@ -47,6 +50,10 @@ export class SeriesRules {
   readonly #whole = new Map<string, readonly string[]>()
   /** What each change said of a series, by id. */
   readonly #said = new Map<string, readonly string[]>()
+  /** Each rule that a series had, by its id. */
+  readonly #rules = new Map<string, ReadonlySet<string>>()
+  /** The name of the first date of each. */
+  readonly #began = new Set<string>()
   /** Scripts look here for what really happened in them. */
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
@@ -62,13 +69,52 @@ export class SeriesRules {
     }
   }
 
+  /** The series of a moment, for the names that nobody typed: see `#isNamed`. */
+  #learn({ kind, record, fields }: LocalRecord): void {
+    const rule = fields.repeat as Repeat | null | undefined
+    if (kind !== "personalEvent" || !rule) return
+    const text = toText(rule)
+    if (this.#rules.get(record)?.has(text)) return
+    this.#rules.set(record, new Set([...(this.#rules.get(record) ?? []), text]))
+    // The day of its first date, before the student moved it.
+    const start = Date.parse(rule.from) - rule.shift * DAY
+    const day = new Date(start).toISOString().slice(0, 10)
+    this.#began.add(toText({ event: record, day }))
+  }
+
+  /**
+   * A name that an app may write by itself. A series that came back names the family that
+   * it began. After a joining, a date that the student named has the name of the series of
+   * the account, which has the same rule as the one that it named.
+   */
+  #isNamed(field: string, value: Json): boolean {
+    if (field === "partOf" && this.#began.has(toText(value))) return true
+    const { event, day } = value as DateOf
+    const rules = this.#rules.get(event)
+    if (!rules) return false
+    return [...this.#rules].some(
+      ([other, theirs]) =>
+        [...theirs].some((rule) => rules.has(rule)) &&
+        NAMES.some((one) =>
+          this.#typed.has(`${one} ${toText({ event: other, day })}`),
+        ),
+    )
+  }
+
   /** On a device or in an account, at any moment. */
   holds(where: string, dump: Dump): void {
+    for (const item of dump.values()) this.#learn(item)
     for (const [key, { kind, record, fields }] of dump) {
       for (const [name, value] of Object.entries(fields)) {
         const isValid = CHECKS[`${kind}.${name}`]
         if (!isValid) continue
-        const isTyped = this.#typed.has(`${kind}.${name} ${toText(value)}`)
+        const isTyped =
+          this.#typed.has(`${kind}.${name} ${toText(value)}`) ||
+          // An event that names a date always says that it does not repeat.
+          (name === "repeat" && value === null && Boolean(fields.partOf)) ||
+          (NAMES.includes(`${kind}.${name}`) &&
+            value !== null &&
+            this.#isNamed(name, value))
         if (!isValid(value) || !isTyped)
           fail(`${where} has ${toText(value)} for ${key}.${name}, never typed`)
       }
