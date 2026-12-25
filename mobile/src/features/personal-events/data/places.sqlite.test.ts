@@ -42,6 +42,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
   insertOldTask,
   insertPersonalEvent,
+  screensToFollow,
 } from "@/test-support/task-database"
 import {
   BASKET,
@@ -451,16 +452,21 @@ describe("the tasks that name the series", () => {
     insertOldTask("ball", "basket", 2)
     insertOldTask("train", "friday-23")
     insertOldTask("water", "friday-23", 2)
+    const drawn: string[] = []
     const { result } = await renderHook(() => {
       const items = useChecklist("friday-23", "2026-10-22")
-      return { items, actions: useChecklistActions("friday-23", items) }
+      const order = items.map(({ uuid }) => uuid).join(" ")
+      useEffect(() => void drawn.push(order), [order])
+      return useChecklistActions("friday-23", items)
     })
-    const order = () => result.current.items.map(({ uuid }) => uuid)
-    expect(order()).toEqual(["train", "water", "shoes", "ball"])
+    expect(drawn.at(-1)).toBe("train water shoes ball")
+    drawn.length = 0
     await act(async () => {
-      await result.current.actions.reorder(["water", "train", "ball", "shoes"])
+      await result.current.reorder(["water", "train", "ball", "shoes"])
+      await screensToFollow()
     })
-    expect(order()).toEqual(["water", "train", "ball", "shoes"])
+    // Two lists are saved, and the screen changes once.
+    expect(drawn).toEqual(["water train ball shoes"])
   })
 })
 
