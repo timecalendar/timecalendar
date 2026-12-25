@@ -93,6 +93,18 @@ describe("joining", () => {
     ])
   })
 
+  // An older copy can hold values that the question did not name.
+  it("shows what was not kept after [Do not add] too", async () => {
+    const account = arriving({ step: "ask", sheet: SHEETS.full })
+    await press("Ne pas ajouter")
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Ceux de votre compte ont été gardés\.$/,
+    )
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent("Algèbre linéaire · Nom")
+    expect(account.client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
+  })
+
   it("starts again with an account that has data by now", async () => {
     const account = open({
       state: STATES.notStarted,
