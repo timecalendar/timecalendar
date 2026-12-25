@@ -35,7 +35,7 @@ export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
 export const [title, color, note] = [0, 1, 3]
 const emoji = 2
-const calendarColor = 2
+export const calendarColor = 2
 /** Of an event. */
 export const exam = 4
 const DAY = 1440
@@ -2302,7 +2302,7 @@ const FROM_RANDOM: readonly Case[] = [
       { a: "signOut", d: 0, mode: "ended" },
       signIn(1),
     ]),
-    { accepts: ["restore"] },
+    { accepts: ["notSentYet"] },
   ),
   define(
     "random: a calendar added after the backup is deleted, and another has its address",
@@ -2324,10 +2324,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    {
-      accepts: ["duplicate"],
-      check: holds("calendar", { visible: true }),
-    },
+    { check: holds("calendar", { visible: true }) },
   ),
   define(
     "random: an event is restored before the page that brings its task",
@@ -2673,7 +2670,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a refused title is corrected after another device changed the color",
@@ -2932,7 +2929,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(1),
       restoreServer,
     ]),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a subject is added again on a damaged phone, and the copy of that phone had another edit",
@@ -3215,7 +3212,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       restoreServer,
     ]),
-    { accepts: ["restoredItem"] },
+    { accepts: ["restoredCalendar"] },
   ),
   define(
     "random: a restore takes a yes, and an earlier yes is all the others show",
@@ -3857,7 +3854,7 @@ const COPIED_CALENDAR: readonly Case[] = [
     "two copies, compared with the account: both are renamed, the one that stays first",
     comparedCopies(rename("stays", "first name"), rename("again", "last name")),
     {
-      accepts: ["restoredItem"],
+      accepts: ["restoredCalendar"],
       check: holds("calendar", { name: "last name" }),
     },
   ),
@@ -3865,7 +3862,7 @@ const COPIED_CALENDAR: readonly Case[] = [
     "two copies, compared with the account: both are renamed, the one that stays last",
     comparedCopies(rename("again", "first name"), rename("stays", "last name")),
     {
-      accepts: ["restoredItem"],
+      accepts: ["restoredCalendar"],
       check: holds("calendar", { name: "last name" }),
     },
   ),

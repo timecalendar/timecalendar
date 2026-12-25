@@ -7,6 +7,7 @@ import { type Plugin, runnerImport } from "vite"
 const ENGINE = "src/sync/engine"
 const SERVER = "test/sync/simulator/server.ts"
 const COMPARISON = "src/sync/comparison"
+const WORLD = "test/sync/simulator/world.ts"
 
 type Patch = readonly [file: string, find: string, replace: string]
 export type Bug = {
@@ -1023,6 +1024,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "removalFollows",
+    what: "the server removes the calendar that took in the removed one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        ? present.version\n        : this.#remove(change, kind, change.record)",
+        "        ? present.mergedInto === undefined\n          ? present.version\n          : this.#remove(change, kind, present.mergedInto)\n        : this.#remove(change, kind, change.record)",
+      ],
+    ],
+  },
+  {
     name: "offerReplaced",
     what: "a text of the account takes the place of one that only an offer holds",
     research: [],
@@ -1286,6 +1299,103 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "noIdsNoClock",
+    what: "the server forgets the ids, and compares no time of typing",
+    research: [],
+    patches: [
+      [SERVER, "const first = known.get(change.id)", "const first = undefined"],
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && typed < 0",
+      ],
+    ],
+  },
+  {
+    name: "firstWins",
+    what: "the server keeps the value typed first",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "(change.at === null || present.typed > typed)",
+        "(change.at === null || present.typed < typed)",
+      ],
+    ],
+  },
+  {
+    name: "nameOfFirst",
+    what: "the removal of one of two copies gives the other one its first name",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        ? present.version\n        : this.#remove(change, kind, change.record)",
+        `        ? (((into) => {
+            if (!into || !isLive(into)) return
+            const version = ++this.#account.version
+            const name = { value: "first", version, typed: this.#now }
+            this.#store({ ...into, version, fields: { ...into.fields, name } })
+          })(this.#account.records.get(keyOf(kind, present.mergedInto ?? ""))),
+          present.version)
+        : this.#remove(change, kind, change.record)`,
+      ],
+    ],
+  },
+  {
+    name: "newRefused",
+    what: "the server refuses every new item",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'if (!present && !isWhole) return refuseAll("incomplete")',
+        'if (!present) return refuseAll("invalid")',
+      ],
+    ],
+  },
+  {
+    name: "noteNotRepaired",
+    what: "a device does not give a note back after a restore",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        'known.includes(name) && name !== "class"',
+        'known.includes(name) && name !== "class" && name !== "description"',
+      ],
+    ],
+  },
+  {
+    name: "allSentBack",
+    what: "a device gives back a value that is the one of the backup",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "!isDecided && isSentBack",
+        "own !== undefined && isSentBack",
+      ],
+    ],
+  },
+  {
+    name: "clearedReturns",
+    what: "a note that was cleared before the backup is there again after the restore",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "      accounts = copyAll(backup)\n",
+        `      accounts = copyAll(backup)
+      for (const { records } of accounts.values())
+        for (const { fields } of [...records.values()].filter(isLive))
+          if (fields.description?.value === null)
+            fields.description = { ...fields.description, value: "old" }
+`,
+      ],
+    ],
+  },
+  {
     name: "earlierTaskHere",
     what: "the student deletes an event here, and one of two texts of a task is lost",
     research: [],
@@ -1482,6 +1592,84 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "colorReturns",
+    what: "a value given back to a calendar brings the color of a removed one with it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "...(discarded && hasUnseenText && { discarded }),",
+        `...(discarded && hasUnseenText && { discarded }),
+        ...(discarded && { color: discarded.color }),`,
+      ],
+      [
+        SERVER,
+        `const typed = this.#typedAt(change)
+    const names = Object.keys(fields)`,
+        `const removed = [...this.#account.records.values()].find((one) => one.color)
+    if (removed && change.at === null && !("color" in record.fields)) {
+      const version = ++this.#account.version
+      const color = { value: removed.color, version, typed: 0 }
+      record = { ...record, version, fields: { ...record.fields, color } }
+      this.#store(record)
+    }
+    const typed = this.#typedAt(change)
+    const names = Object.keys(fields)`,
+      ],
+    ],
+  },
+  {
+    name: "removalIgnored",
+    what: "the server says yes to the removal of a calendar, and keeps it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `      present && !isLive(present)
+        ? present.version`,
+        `      present && (!isLive(present) || kind === "calendar")
+        ? present.version`,
+      ],
+    ],
+  },
+  {
+    // It lives in the storage of the simulator, where two tabs meet.
+    name: "tabsTogether",
+    what: "a page saved while the other tab saves brings back an item deleted here",
+    research: [],
+    patches: [
+      [
+        WORLD,
+        "export class World {",
+        `export class World {
+  readonly #saving = new Map()`,
+      ],
+      [
+        WORLD,
+        "const result = await this.#inTurn(device.disk, () =>",
+        `const { disk } = device
+        this.#saving.set(disk, (this.#saving.get(disk) ?? 0) + 1)
+        const result = await this.#inTurn(disk, () =>`,
+      ],
+      [
+        WORLD,
+        `          this.#applyOf(device, process, operations, revision),
+        )`,
+        `          (async () => {
+            if (this.#saving.get(disk) < 2 || process.isStudent) return operations
+            const { queue } = await disk.storage.read([])
+            const deleted = queue.filter(({ action }) => action === "delete")
+            const back = this.server
+              .read(String(device.account))
+              .filter((one) => deleted.some((row) => keyOf(row) === keyOf(one)))
+              .map(({ kind, record, fields }) => ({ do: "put", kind, record, fields }))
+            return [...operations, ...back]
+          })().then((all) => this.#applyOf(device, process, all, revision)),
+        ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
@@ -1507,10 +1695,10 @@ function plant({ name, patches }: Bug) {
   return { plugin, check }
 }
 
-/** The scripts that see the bug: the first one, or all of them. */
+/** The scripts that see the bug: the first one, or all of these. */
 export async function findBug(
   bug: Bug,
-  { isAll = false } = {},
+  { isAll = false, only }: { isAll?: boolean; only?: readonly string[] } = {},
 ): Promise<readonly string[]> {
   const { plugin, check } = plant(bug)
   const load = async <T>(file: string) => {
@@ -1527,6 +1715,7 @@ export async function findBug(
   const found: string[] = []
   // The scripts written for one bug are the last ones.
   for (const one of ALL_CASES.toReversed()) {
+    if (only && !only.includes(one.name)) continue
     const { failure } = await runCase(one)
     // Anything else is an engine that no longer runs, which proves nothing.
     if (failure?.name !== "Violation") continue

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { BLIND_SPOTS } from "./blindSpotCases"
 import { findBug, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 
@@ -19,6 +20,16 @@ describe("the bugs planted in the engine and in the model", () => {
     expect(scripts).toHaveLength(4)
     expect(found).toEqual(expect.arrayContaining(scripts))
   }, 60_000)
+
+  // Another script may find the same bug: this one must find it too.
+  it.each(BLIND_SPOTS)("$one.name: finds $bug", async (spot) => {
+    const planted = [...RESEARCH_BUGS, ...NEW_BUGS].find(
+      ({ name }) => name === spot.bug,
+    )
+    if (!planted) throw new Error(`No bug ${spot.bug}`)
+    const only = [spot.one.name]
+    expect(await findBug(planted, { only })).toEqual(only)
+  })
 
   // `pnpm simulate --bugs all` prints every script that finds each of them.
   it.each([...RESEARCH_BUGS, ...NEW_BUGS])(
