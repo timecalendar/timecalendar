@@ -96,6 +96,8 @@ function openSeries<E extends DatedEvent>(
   const next = starts.find((day) => day > from)
   const shown = clock.shownAt(event.time.startsAt.getTime())
   const midnight = Math.floor(shown / DAY_MS) * DAY_MS
+  const start = shown - midnight
+  const end = clock.shownAt(event.time.endsAt.getTime()) - midnight
   return {
     event,
     repeat,
@@ -106,9 +108,10 @@ function openSeries<E extends DatedEvent>(
     hidden,
     changed: [],
     clock,
-    start: shown - midnight,
-    end: clock.shownAt(event.time.endsAt.getTime()) - midnight,
-    length: lengthOf(event),
+    start,
+    end,
+    // The clock can go back during the event: from the first 02:45 to the second 02:15.
+    length: end > start ? end - start : lengthOf(event),
   }
 }
 

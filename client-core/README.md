@@ -427,14 +427,16 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
 - **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
   device does not know, and it answers null: the event shows its first date alone, and
   must not be changed. Ask it before opening the form of a rule. The server has to refuse
-  exactly the same rules: the list `rules` of the examples is written for both.
-- **Which zones exist depends on the machine**, and new ones appear: America/Coyhaique
-  is known to Node 24, and not to Node 22. Two machines agree on which rules they
-  understand, for the zones that both know. A rule in a zone that a machine does not know
-  is not understood there: it shows its first date alone until that machine is updated.
-  For a zone that both know, an hour can still differ where the law changed since one of
-  them was updated. The examples name only zones that have existed for a long time, and
-  one that never did.
+  the same rules, except for a zone that it does not know: it accepts any name written
+  like one. The list `rules` of the examples is written for both.
+- **Which zones exist depends on the machine**, and new ones appear. America/Coyhaique
+  came with version 2025b of the zone data (`process.versions.tz` in Node): Node 22.14
+  has 2024b and refuses it. Two machines agree on which rules they understand, for the
+  zones that both know. A rule in a zone that a machine does not know is not understood
+  there: it shows its first date alone until that machine is updated. For a zone that
+  both know, an hour can still differ where the law changed since one of them was
+  updated. The examples name only zones that have existed for a long time, and one that
+  never did.
 - An event whose start or end is damaged never shows. When it is a changed date, the
   series does not show that date either.
 - A series cut in two is two series, and each shows its dates until the first one of the

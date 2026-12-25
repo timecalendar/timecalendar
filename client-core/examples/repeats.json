@@ -1018,6 +1018,123 @@
       "understood": false
     },
     {
+      "name": "Every two weeks on the starting weekday in New York",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 2,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "America/New_York"
+      },
+      "understood": true
+    },
+    {
+      "name": "A Sunday start on a moved Tuesday and Sunday rule with a Friday end",
+      "value": {
+        "from": "2026-10-18",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [2, 7],
+        "until": "2026-10-23",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "A Thursday start on Thursdays and Saturdays",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [4, 6],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "Every three months with a last day after the last occurrence",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 3,
+        "unit": "month",
+        "weekdays": null,
+        "until": "2027-01-31",
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "A repeated weekday after a sorted pair",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 4, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "29 February in a century that is not a leap year",
+      "value": {
+        "from": "2100-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "The 31st of a short month",
+      "value": {
+        "from": "2026-04-31",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "An array that Intl would convert to a zone name",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": ["UTC"]
+      },
+      "understood": false
+    },
+    {
+      "name": "The first day after 2199 must still have a valid name",
+      "value": {
+        "from": "9999-12-31",
+        "shift": -1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
       "name": "nothing in it",
       "value": {},
       "understood": false
@@ -1561,6 +1678,22 @@
       },
       "partOf": null
     },
+    "sunday0245InAutumn": {
+      "time": {
+        "startsAt": "2025-10-26T00:45:00.000Z",
+        "endsAt": "2025-10-26T02:15:00.000Z"
+      },
+      "repeat": {
+        "from": "2025-10-26",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "partOf": null
+    },
     "sunday0130": {
       "time": {
         "startsAt": "2026-03-22T00:30:00.000Z",
@@ -1909,6 +2042,33 @@
         },
         {
           "event": "sunday0245",
+          "day": "2026-04-05",
+          "startsAt": "2026-04-05T00:45:00.000Z",
+          "endsAt": "2026-04-05T01:15:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "an event created in the night of 26 October 2025 keeps its length on the clock",
+      "events": ["sunday0245InAutumn"],
+      "marks": [],
+      "from": "2026-03-20T00:00:00.000Z",
+      "to": "2026-04-06T00:00:00.000Z",
+      "expected": [
+        {
+          "event": "sunday0245InAutumn",
+          "day": "2026-03-22",
+          "startsAt": "2026-03-22T01:45:00.000Z",
+          "endsAt": "2026-03-22T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245InAutumn",
+          "day": "2026-03-29",
+          "startsAt": "2026-03-29T01:45:00.000Z",
+          "endsAt": "2026-03-29T02:15:00.000Z"
+        },
+        {
+          "event": "sunday0245InAutumn",
           "day": "2026-04-05",
           "startsAt": "2026-04-05T00:45:00.000Z",
           "endsAt": "2026-04-05T01:15:00.000Z"
