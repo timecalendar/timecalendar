@@ -1,6 +1,11 @@
 import type { Dexie } from "dexie"
 import { openDatabase, tableAccess } from "../../calendar/store/localDatabase"
-import { ACCOUNT_TABLES, type AccountRows, tableOf } from "./accountRows"
+import {
+  ACCOUNT_TABLES,
+  type AccountRows,
+  type RecordRow,
+  tableOf,
+} from "./accountRows"
 
 // Like in `localDatabase.ts`, a change of the version makes every tab with older code
 // read-only, and a later version never removes a table.
@@ -33,7 +38,7 @@ const defineAccount = (db: Dexie) => {
         ({ kind }) => tableOf(kind) === "dateMark",
       )
       await save(
-        new Map([
+        new Map<"dateMark" | "otherKinds", Map<string, RecordRow | null>>([
           ["dateMark", new Map(marks.map((row) => [row.key, row]))],
           ["otherKinds", new Map(marks.map(({ key }) => [key, null]))],
         ]),
