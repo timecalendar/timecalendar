@@ -1274,6 +1274,57 @@ const AFTER_THIRD_READING: readonly BlindSpot[] = [
       { accounts: 2, signedIn: false },
     ),
   ),
+  // A backup made after the mistake holds it, and explains nothing (D02, loss 3).
+  spot(
+    "colorReturns",
+    "blind spot: an old color beats one that is brought, and a later backup has it",
+    script(
+      [CALENDAR],
+      0,
+      [
+        restoreServer,
+        add(0),
+        type(0, "#111111", calendarColor),
+        signIn(0),
+        sync(0),
+        remove(0),
+        add(0),
+        sync(0),
+        add(1),
+        type(1, "#222222", calendarColor),
+        signIn(1),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+  ),
+  spot(
+    "takenNoteReturns",
+    "blind spot: a note that a restore took beats one that is brought, and a later backup has it",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        backUpServer,
+        type(0, "taken", note),
+        sync(0),
+        restoreServer,
+        { a: "signOut", d: 0, mode: "remove" },
+        add(1),
+        type(1, "brought", note),
+        signIn(1),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

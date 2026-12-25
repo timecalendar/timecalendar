@@ -1902,13 +1902,14 @@ export class Judge {
     const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
     if (!backUp) throw new Error("A restore needs a backup")
     this.#checkRestored(account, dump, backUp)
-    side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
+    // Before this restore counts: it explains nothing that was lost by then.
     for (const write of [...this.#writes.values()].flat())
       if (write.account === account && side.live.has(write.key))
         write.hadLost ??= this.#whyLost(
           write,
           this.#valueIn(side.live, write.what),
         )
+    side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -2557,7 +2558,8 @@ export class Judge {
       )
     if (isTaken) return "restore"
     // The device had compared with an older backup, which did not have this value.
-    // A newer one has it, and "the value of the newer backup stays" (D02, 3).
+    // A newer one has it, and "the value of the newer backup stays" (D02, 3). It
+    // was made before that restore: one made later has what the account had since.
     const { restores } = this.#side(account)
     const known = restores.findLast(({ at }) => at <= broughtAt)
     const newest = restores.at(-1)
@@ -2566,6 +2568,8 @@ export class Judge {
       newest !== undefined &&
       newest.at > broughtAt &&
       newest.backUp.at > known.backUp.at &&
+      newest.backUp.at < known.at &&
+      this.#itemOf(source.key) === this.#itemOf(key) &&
       this.#holds(newest.backUp.live, source) &&
       !this.#holds(known.backUp.live, source)
     return isOfNewer ? "wrongOrder" : null
