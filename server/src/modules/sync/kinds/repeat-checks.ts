@@ -42,15 +42,17 @@ function readParts<Name extends string>(
   names: readonly Name[],
 ): Record<Name, unknown> | null {
   if (typeof value !== "object" || value === null) return null
-  return Object.keys(value).length === names.length &&
-    names.every((name) => name in value)
+  const own = Object.keys(value)
+  return own.length === names.length &&
+    names.every((name) => own.includes(name))
     ? (value as Record<Name, unknown>)
     : null
 }
 
 const isSortedWeek = (days: readonly unknown[]): boolean =>
   days.length >= 2 &&
-  days.every(
+  // `every` alone passes over a hole.
+  [...days].every(
     (day, rank) =>
       isIntegerIn(day, 1, 7) &&
       (rank === 0 || Number(day) > Number(days[rank - 1])),
@@ -69,7 +71,7 @@ function isRepeat(value: unknown): boolean {
   if (!parts) return false
   const { shift, every, unit, weekdays, zone } = parts
   const from = readDay(parts.from)
-  const until = readDay(parts.until ?? LAST_UNTIL)
+  const until = readDay(parts.until === null ? LAST_UNTIL : parts.until)
   if (from === null || until === null || !Number.isSafeInteger(shift))
     return false
   const moved = Number(shift)

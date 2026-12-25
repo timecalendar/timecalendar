@@ -15,6 +15,9 @@ const { rule, rules } = readClientCoreJson<{ rule: object; rules: Example[] }>(
 const { readRepeat } = requireClientCore<{
   readRepeat: (value: unknown, clock: () => object) => object | null
 }>("src/events/index.ts")
+const { isDateOf } = requireClientCore<{
+  isDateOf: (value: unknown) => boolean
+}>("test/sync/dateParts.ts")
 
 /** What a device reads when it knows every zone. */
 const isRead = (value: unknown) => readRepeat(value, () => ({})) !== null
@@ -52,6 +55,27 @@ describe("the rule of a series", () => {
     // As many parts as a rule, and one is another.
     const { zone, ...others } = rule as Record<string, unknown>
     expect(repeat({ ...others, place: zone })).toEqual(REFUSED)
+  })
+
+  // Never in JSON, but `readRepeat` is asked the same.
+  it("is only made of parts of its own", () => {
+    const parts: Record<string, unknown> = { ...rule, until: null }
+    const { until, ...others } = parts
+    const inherited: object = Object.assign(
+      Object.create({ until }) as object,
+      others,
+      { more: 1 },
+    )
+    const week = [1, 4]
+    week.length = 3
+    const wrong: Named<unknown> = [
+      ["an end that is undefined", { ...parts, until: undefined }],
+      ["an end that is inherited", inherited],
+      ["a hole in its week", { ...parts, weekdays: week }],
+    ]
+    expect(isTaken(parts)).toBe(true)
+    expect(byName(wrong, isTaken)).toEqual(byName(wrong, () => false))
+    expect(byName(wrong, isRead)).toEqual(byName(wrong, () => false))
   })
 
   // Every part is drawn alone among good and wrong values, so that each limit meets the
@@ -162,6 +186,7 @@ describe("the name of a date", () => {
     expect(byName(good, dateOfSeries)).toEqual(
       byName(good, (value) => ({ value })),
     )
+    expect(byName(good, isDateOf)).toEqual(byName(good, () => true))
   })
 
   const wrong: Named<unknown> = [
@@ -188,5 +213,6 @@ describe("the name of a date", () => {
 
   it("is refused in any other form", () => {
     expect(byName(wrong, dateOfSeries)).toEqual(byName(wrong, () => REFUSED))
+    expect(byName(wrong, isDateOf)).toEqual(byName(wrong, () => false))
   })
 })

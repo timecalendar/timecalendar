@@ -54,9 +54,10 @@ const isIntegerIn = (value: unknown, least: number, most: number) =>
 const isWeekdays = (value: unknown): boolean =>
   Array.isArray(value) &&
   value.length >= 2 &&
-  value.every(
+  // `every` alone passes over a hole.
+  Array.from<unknown>(value).every(
     (day, rank) =>
-      isIntegerIn(day, 1, 7) && (rank === 0 || day > value[rank - 1]),
+      isIntegerIn(day, 1, 7) && (rank === 0 || Number(day) > value[rank - 1]),
   )
 
 /**
@@ -95,7 +96,11 @@ export function readRepeat(
   const names = Object.keys(PARTS) as (keyof Repeat)[]
   if (
     Object.keys(value).length !== names.length ||
-    !names.every((name) => PARTS[name]((value as Partial<Repeat>)[name]))
+    !names.every(
+      (name) =>
+        Object.hasOwn(value, name) &&
+        PARTS[name]((value as Partial<Repeat>)[name]),
+    )
   )
     return null
   const repeat = value as Repeat
