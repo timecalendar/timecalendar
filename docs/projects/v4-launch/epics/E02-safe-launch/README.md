@@ -37,10 +37,12 @@ iCal tab without a school.
 - The new student, on an Android emulator against preprod with the app of `main` at `20d769499`: choose a school, follow its
   guide, import a link, add an event, stop the app and open it again. The two imported classes and the event are still
   there ([run](https://github.com/timecalendar/timecalendar/actions/runs/51747838195))
-- Demonstration 2: three runs in a row pass on iOS and Android
+- Demonstration 2: three runs in a row pass on iOS and Android, started by hand
   ([1](https://github.com/timecalendar/timecalendar/actions/runs/51700527172),
   [2](https://github.com/timecalendar/timecalendar/actions/runs/51715177923),
-  [3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956)). @@NIGHT@@
+  [3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956)). The first night with the correction
+  ([run](https://github.com/timecalendar/timecalendar/actions/runs/51771918265), `4a9524c77`) passes on Android. Its iPhone
+  half waited for a Mac and is not in this result
 - Not covered here: a real phone, and the student journey against preprod on an iPhone.
 
 ## Definition of done

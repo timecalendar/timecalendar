@@ -35,7 +35,7 @@ both are ready.
   (#717), an unstable calendar test (#721), the import of a link without a school on the website (#722), the Android
   widget that stayed on its loading icon in release builds (#723), links lost when Android had stopped the app (#731), the
   start of the Android app that could freeze (#736), its slow start (#843), and the Java of the iPhone journeys (#855)
-- Last verified commit of `main`: `@@MAIN@@`
+- Last verified commit of `main`: `4a9524c77`
 - Left to the owner, in the thread that prepares sign-in: one look at the preprod metrics of T01
 - Left for the check of the 4.0.0 candidate: an iPhone, a real Android phone, and a push to a stopped app
 
