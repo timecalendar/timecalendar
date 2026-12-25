@@ -873,6 +873,46 @@ describe("a deletion whose answer is lost", () => {
     expect(names(account)).toEqual(["syncNow"])
   })
 
+  it("does not take a later refusal for a proof, until the server answers", async () => {
+    const account = open(
+      { state: STATES.offline },
+      {
+        deleteAccount: vi
+          .fn<() => Promise<"notDeleted">>()
+          .mockRejectedValueOnce(new Error("answer lost"))
+          .mockResolvedValue("notDeleted"),
+      },
+    )
+    const unknown =
+      "Nous ne savons pas si votre compte a été supprimé. Réessayez."
+    const title = "Supprimer votre compte ?"
+    const tryAgain = async (text: string) => {
+      await press("Supprimer mon compte")
+      await waitFor(async () =>
+        expect(
+          within(await dialog(title)).getByRole("alert"),
+        ).toHaveTextContent(text),
+      )
+    }
+    const question = await askToDelete()
+    await tryAgain(unknown)
+    expect(names(account)).toEqual(["syncNow"])
+    await tryAgain(unknown)
+    expect(names(account)).toEqual(["syncNow", "syncNow"])
+    // Closed and opened again, it is not known either.
+    await press("Annuler")
+    await waitFor(() => expect(question).not.toBeInTheDocument())
+    await press("Supprimer mon compte")
+    await dialog(title)
+    await tryAgain(unknown)
+
+    account.client.show({ state: STATES.upToDate })
+    await tryAgain("Votre compte existe toujours.")
+    const asked = names(account).length
+    await tryAgain("Votre compte existe toujours.")
+    expect(names(account)).toHaveLength(asked)
+  })
+
   it("does not take what it knew before for an answer", async () => {
     const account = open(
       { state: STATES.upToDate },

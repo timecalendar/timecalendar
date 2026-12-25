@@ -383,6 +383,8 @@ async function connect(
           throw new Error("No clear answer")
         // The session may be over, or somebody else's.
         await account.check()
+        // It also ends with an account that was deleted: no proof of anything.
+        if (result.status === "changed") throw new Error("No clear answer")
         return "notDeleted"
       },
     },

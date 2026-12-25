@@ -1343,6 +1343,7 @@ describe("a deletion", () => {
     ["a deletion without a word on Apple", { status: "deleted" }],
     ["words of a proxy", { status: "ok" }],
     ["an account that our server does not find", { status: "none" }],
+    ["a session that is over, or somebody else's", { status: "changed" }],
   ])("is not known after %s", async (_, answer) => {
     const page = await openJoined("A")
     world.deletion = answer as DeletionResult

@@ -34,10 +34,12 @@ export function useDeleteAccount() {
 
   const erase = () =>
     void run(async () => {
+      // The try before may have deleted it: a refusal proves nothing then.
+      const isUnsure = problem === "unknown"
       setProblem(null)
       const answer = await session.deleteAccount().catch(() => null)
-      if (answer === "notDeleted") return setProblem("failed")
-      if (answer) {
+      if (answer === "notDeleted" && !isUnsure) return setProblem("failed")
+      if (answer && answer !== "notDeleted") {
         const isWithdrawn = answer.apple === "withdrawn"
         await deleting.begin(
           usesApple ? (isWithdrawn ? "withdrawn" : "byHand") : null,
