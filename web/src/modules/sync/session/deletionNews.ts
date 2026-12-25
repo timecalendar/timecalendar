@@ -13,6 +13,8 @@ export type DeletionNews = {
   database: string | null
   /** Its edits that were not sent. */
   lost: number
+  /** False once the page that says it could not remove all of it. */
+  isCleaned?: false
 }
 
 /** One for the page: it does not hear what it says itself. */

@@ -16,6 +16,8 @@ export type AccountGonePageUIProps = {
   isCleaned: Left["isCleaned"]
   /** Only our server does not know yet that the student left. */
   isRemovedHere: boolean
+  /** This browser has no room for the data that comes back. */
+  isFull: boolean
   /** The next visit shows the calendar of before the account. */
   hasBefore: boolean
   isRetrying: boolean
@@ -33,6 +35,7 @@ export function AccountGonePageUI({
   lost,
   isCleaned,
   isRemovedHere,
+  isFull,
   hasBefore,
   isRetrying,
   method,
@@ -50,6 +53,7 @@ export function AccountGonePageUI({
     if (isOther) return t("otherAccount.title")
     return t(isCleaned === false ? "signOut.unfinished" : "signOut.done")
   }
+  const hint = isRemovedHere ? "signOut.unfinishedHint" : "signOut.notCleaned"
   const deletion = () => {
     if (isRunning) return t("delete.removing")
     if (!isCleaned) return t("delete.removalFailed")
@@ -90,9 +94,7 @@ export function AccountGonePageUI({
           <Typography>{t("signOut.sessionOver")}</Typography>
         )}
         {!isDeleted && isCleaned === false && !isRunning && (
-          <PageProblemUI>
-            {t(isRemovedHere ? "signOut.unfinishedHint" : "signOut.notCleaned")}
-          </PageProblemUI>
+          <PageProblemUI>{t(isFull ? "signOut.noSpace" : hint)}</PageProblemUI>
         )}
         {hasBefore && isCleaned && !isOther && because !== "deleted" && (
           <Typography>{t("signOut.before")}</Typography>

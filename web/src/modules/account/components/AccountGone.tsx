@@ -19,6 +19,7 @@ export function AccountGone() {
       lost={deletion ? 0 : (left?.lost ?? 0)}
       isCleaned={isDone || (left?.isCleaned ?? null)}
       isRemovedHere={left?.isRemovedHere ?? false}
+      isFull={left?.isFull ?? false}
       hasBefore={left?.hasBefore ?? false}
       isRetrying={isRunning}
       method={session.identity?.method ?? null}

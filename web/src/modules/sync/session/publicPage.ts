@@ -15,15 +15,20 @@ export async function keepsAccountOf(person: string) {
  * tells the other pages. Can be called again. Rejects when some can still be here.
  */
 export async function removeDeleted(person: string, signIn: string) {
-  const found = await findKept()
-  if (found?.kept.person === person) {
+  try {
+    const found = await findKept()
+    if (found?.kept.person !== person) return
     const { kept } = found
-    const news: DeletionNews = { signIn, database: kept.database, lost: 0 }
-    // Before they find the account gone.
-    tellDeletion(news)
+    // While it did not end, the others still show it, and it is still here.
     const { ending, unsent } = (await endKept(kept))!
-    tellDeletion({ ...news, lost: unsent })
-    await finish(kept, ending)
+    const { database } = kept
+    const news: DeletionNews = { signIn, database, lost: unsent }
+    tellDeletion(news)
+    await finish(kept, ending).catch((error: unknown) => {
+      tellDeletion({ ...news, isCleaned: false })
+      throw error
+    })
+  } finally {
+    await wakePages()
   }
-  await wakePages()
 }

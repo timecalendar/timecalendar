@@ -55,6 +55,13 @@ export const expiredSessionCookies = () => [
   expiredCookie(PERSON_COOKIE),
 ]
 
+/**
+ * Only the answer to a page that loads takes the two cookies away. Any other one
+ * can come after the next sign-in of this browser, and would end that one.
+ */
+export const isPageLoad = (request: Request) =>
+  request.headers.get("sec-fetch-mode") === "navigate"
+
 /** With the cookie that the page reads, or without it. */
 const readSessionCookie = (request: Request) => {
   const id = readCookie(request, SESSION_COOKIE)

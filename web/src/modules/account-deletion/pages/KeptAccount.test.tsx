@@ -10,11 +10,11 @@ import {
   openJoined,
   openPage,
   personOf,
-  removeCookie,
   server,
   signInBrowser,
   world,
 } from "@/modules/account/testing/accountBrowser"
+import { readSignedIn } from "@/modules/sync/session/accountMarker"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
 import { renderWithProviders } from "@/test/render"
@@ -33,26 +33,26 @@ vi.mock("../data/accountDeletionServerFns", () => ({
 }))
 
 const ID = "0d521f3a-6f0e-4c1c-9d0a-3a7c1f0f8a11"
+/** Our server did its work, and its answer is on its way. */
+let answering = Promise.resolve()
 const openSignOut = vi.spyOn(thisBrowser, "openSignOut")
 
 /** The page for A, whom Apple confirmed when they come to delete. */
-async function open(name: string, isAppleConfirmed: boolean) {
+async function open(name: string, isAppleConfirmed: boolean, session?: string) {
   const { sessions, signedIn } = sessionFixtures()
   const person = personOf(name)
   const id = await sessions.start(signedIn(person), true, null)
-  const forget = () => {
-    server.session = null
-    removeCookie()
-  }
   vi.mocked(signOutFn).mockImplementation(async ({ data }) => {
     const result = await signOut(sessions, id, data.person)
-    if (result === "signedOut") forget()
+    if (result === "signedOut") server.session = null
+    await answering
     return result
   })
-  vi.mocked(deleteAccountFn).mockImplementation(() => {
+  vi.mocked(deleteAccountFn).mockImplementation(async () => {
     deleteElsewhere(name)
-    forget()
-    return Promise.resolve({ status: "deleted", apple: "withdrawn" })
+    server.session = null
+    await answering
+    return { status: "deleted", apple: "withdrawn" }
   })
   renderWithProviders(
     <AccountDeletionPage
@@ -60,7 +60,7 @@ async function open(name: string, isAppleConfirmed: boolean) {
       state={{
         status: "signedIn",
         person,
-        session: "the-session",
+        session: session ?? readSignedIn()?.signIn ?? "the-session",
         address: identityOf(name).address,
         isAppleConfirmed,
         account: { status: "open", id: ID },
@@ -70,12 +70,12 @@ async function open(name: string, isAppleConfirmed: boolean) {
   )
   return userEvent.setup()
 }
-const pressSignOut = async (name = "A") => {
-  const user = await open(name, false)
+const pressSignOut = async (name = "A", session?: string) => {
+  const user = await open(name, false, session)
   await user.click(await screen.findByRole("button", { name: "Sign out" }))
 }
-const pressDelete = async (name = "A") => {
-  const user = await open(name, true)
+const pressDelete = async (name = "A", session?: string) => {
+  const user = await open(name, true, session)
   const dialog = within(await screen.findByRole("dialog"))
   await user.click(dialog.getByText("Delete my account"))
   return user
@@ -94,6 +94,53 @@ beforeEach(async () => {
   await newWorld()
 })
 afterEach(newWorld)
+
+describe.each([
+  ["a sign-out", pressSignOut, /You are signed out/],
+  ["a deletion", pressDelete, /Account deleted/],
+] as const)("the answer to %s", (_, ask, said) => {
+  beforeEach(async () => {
+    await (await openWithNote(false)).close()
+  })
+
+  it("takes the sign-in that it was about out of this browser", async () => {
+    await ask()
+    await screen.findByText(said)
+    expect(readSignedIn()).toBeNull()
+  })
+
+  it("takes out the sign-in of now when the page is from an older one", async () => {
+    const old = readSignedIn()!.signIn
+    signInBrowser("A", false)
+    const tab = await openPage()
+    await tab.account.session.join()
+    await tab.client.syncNow()
+    expect(tab.notes()).toEqual(["Of A"])
+    await ask("A", old)
+    await screen.findByText(said)
+    expect(readSignedIn()).toBeNull()
+    // The next person looks at the calendar, without network.
+    server.isOnline = false
+    await tab.state().account?.check()
+    expect(tab.notes()).toEqual([])
+  })
+
+  it.each([
+    ["the next student", "B"],
+    ["the same student", "A"],
+  ])("leaves %s signed in when it comes late", async (_who, next) => {
+    const answer = Promise.withResolvers<void>()
+    answering = answer.promise
+    await ask()
+    await waitFor(() => expect(server.session).toBeNull())
+    signInBrowser(next)
+    const later = readSignedIn()
+    answer.resolve()
+    await screen.findByText(said)
+    expect(later?.person).toBe(personOf(next))
+    expect(readSignedIn()).toEqual(later)
+  })
+})
 
 describe("signing out", () => {
   it("goes to the question of the calendar, which removes the account", async () => {

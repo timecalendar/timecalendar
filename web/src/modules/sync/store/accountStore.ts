@@ -73,6 +73,11 @@ export type AccountState = {
    * an item in two lists counts once, as in `SignOutList`. Those of `aside` too.
    */
   unsent: number
+  /**
+   * Which edits these are, as text: another one when an item of them is edited
+   * again, and the same after a send that failed.
+   */
+  losing: string
   /** The copy set aside is of the account itself, not of the calendar of before. */
   hasOwnCopy: boolean
   /** How many items only this copy has. */
@@ -187,13 +192,23 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
   ]
 }
 
-/** How many items are not in the account, each one once. */
-async function countUnsent(draft: AccountDraft) {
+/** What is not in the account. Each item counts once. */
+async function readUnsent(draft: AccountDraft) {
   await draft.load("offers")
   const offered = draft.rowsOf("offers").map(({ offer }) => offer)
   const missing = await readMissing(draft)
   const aside = await readAside(draft)
-  return new Set([...missing, ...offered, ...aside].map(recordKey)).size
+  // Each edit makes a row with an id of its own, but not the one of a mark that no
+  // account can take: its value says whether it changed.
+  await draft.load("classMark")
+  const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
+  const edits = queueOf(draft)
+    .filter((row) => getNotInAccount([row]).count > 0)
+    .map(({ id }) => id)
+  return {
+    unsent: new Set([...missing, ...offered, ...aside].map(recordKey)).size,
+    losing: JSON.stringify([edits, marks, missing, offered, aside]),
+  }
 }
 
 function openStorage(
@@ -377,7 +392,7 @@ export function createAccountStore(
       withState(async (draft) => ({
         status: statusOf(draft),
         revision: stateOf(draft, "revision") ?? GONE.revision,
-        unsent: await countUnsent(draft),
+        ...(await readUnsent(draft)),
         hasOwnCopy: stateOf(draft, "ownCopy") !== null,
         aside: (await readAside(draft)).length,
         setAsideAt:
@@ -407,7 +422,7 @@ export function createAccountStore(
     end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)
-        const unsent = await countUnsent(draft)
+        const { unsent } = await readUnsent(draft)
         if (status === "gone") return { ending: "putBack", unsent }
         if (!isThere(status)) return { ending: status, unsent }
         const isChanged =

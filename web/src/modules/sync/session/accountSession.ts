@@ -12,7 +12,7 @@ import {
 } from "../../calendar/store/calendarStore"
 import type { KeptAccount } from "../../calendar/store/givenToAccount"
 import { LEGACY_STORAGE_KEY } from "../../calendar/store/legacyWorkspace"
-import { reportStoreError } from "../../calendar/store/storeErrors"
+import { failureOf, reportStoreError } from "../../calendar/store/storeErrors"
 import {
   createEmptyBackend,
   createMemoryBackend,
@@ -20,7 +20,12 @@ import {
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
 import { isWholeErase } from "../store/accountOperations"
-import { type AccountStore, type Ended, isThere } from "../store/accountStore"
+import {
+  type AccountState,
+  type AccountStore,
+  type Ended,
+  isThere,
+} from "../store/accountStore"
 import {
   hasAccountSignal,
   isSureOfNoSignal,
@@ -38,6 +43,7 @@ import {
   finish,
   forgetBefore,
   type FoundAccount,
+  NotFinishedError,
   openStore,
   readBefore,
   readKept,
@@ -82,6 +88,8 @@ export type Left = {
    * server does not know yet: the next page that loads tells it.
    */
   isRemovedHere?: boolean
+  /** Why `isCleaned` is false: the browser has no room for what comes back. */
+  isFull?: boolean
   /** The calendar of before the account is there, for the next visit. */
   hasBefore?: boolean
 }
@@ -96,6 +104,8 @@ export type Rest = {
   hasBefore: boolean
   /** Items that only the copy set aside has. They do not come back by themselves. */
   aside: number
+  /** Which edits this page has, at one revision. Not set when it is not known. */
+  own?: Pick<AccountState, "revision" | "losing">
   /**
    * The account kept for the student, as it was read: a sign-out ends this one,
    * with these edits, and no other. Null without one, not set when the browser
@@ -296,8 +306,17 @@ async function hearDeletion(page: Page, news: DeletionNews) {
   if (!isOfPage) return
   page.isDeleted = true
   addUnasked(page, news.lost)
-  if (isOpen(page)) return empty(page, "deleted")
-  if (page.ended) sayDeleted(page, await page.ended.lost)
+  if (isOpen(page)) await empty(page, "deleted")
+  else if (page.ended) sayDeleted(page, await page.ended.lost)
+  if (news.isCleaned !== false || !page.ended || unfinished) return
+  if (getState().left?.because !== "deleted") return
+  const { at, lost } = page.ended
+  const remove = removalOf(page, at, null, (more) => addUnasked(page, more))
+  unfinished = async () => {
+    await remove()
+    sayDeleted(page, await lost)
+  }
+  setState(({ left }) => ({ left: left && { ...left, isCleaned: false } }))
 }
 
 function seeSignIn(page: Page) {
@@ -373,9 +392,6 @@ function removalOf(
   }
 }
 
-const setCleaned = (isCleaned: Left["isCleaned"]) =>
-  setState(({ left }) => ({ left: left && { ...left, isCleaned } }))
-
 /** Whether the next visit shows the calendar of before. */
 async function readWhatIsNext() {
   const { isEmpty, isOpen } = await readBefore().catch(() => ({
@@ -389,20 +405,19 @@ async function readWhatIsNext() {
 const tidyUp = () =>
   cleanUp().catch((error: unknown) => reportStoreError("clean", error))
 
-async function goOn() {
+/** Tries, or tries again, to remove what a sign-out left in this browser. */
+export async function cleanLeft() {
+  let isFull = false
   try {
     await unfinished?.()
     unfinished = null
   } catch (error) {
     reportStoreError("remove account", error)
+    isFull = failureOf(error) === "full"
   }
   void tidyUp()
-  return unfinished === null
-}
-
-/** Tries again to remove what a sign-out left in this browser. */
-export async function cleanLeft() {
-  setCleaned(await goOn())
+  const isCleaned = unfinished === null
+  setState(({ left }) => ({ left: left && { ...left, isCleaned, isFull } }))
 }
 
 /**
@@ -432,15 +447,17 @@ async function end(
   const { at, signIn } = moment
   const { lost } = hide(page, { at, signIn })
   const isDeleted = because === "deleted"
+  let news: DeletionNews = { signIn, database: null, lost: 0 }
   const agreed = isDeleted ? null : page.agreed
   if (isDeleted) {
     page.isDeleted = true
     // Before they find the account gone.
-    tellDeletion({ signIn, database: null, lost: 0 })
+    tellDeletion(news)
   }
   const remove = removalOf(page, at, agreed, (unsent, database) => {
     addUnasked(page, unsent)
-    if (isDeleted) tellDeletion({ signIn, database, lost: unsent })
+    news = { signIn, database, lost: unsent }
+    if (isDeleted) tellDeletion(news)
   })
   unfinished = async () => {
     const results = await Promise.allSettled([
@@ -451,6 +468,8 @@ async function end(
     ])
     const own = await lost
     const [signedOut, removed] = results
+    if (isDeleted && removed.status === "rejected")
+      tellDeletion({ ...news, isCleaned: false })
     const isRemovedHere =
       signedOut.status === "fulfilled" && removed.status === "fulfilled"
     setState(({ left }) => ({
@@ -468,7 +487,7 @@ async function end(
       isCleaned: null,
     },
   })
-  setCleaned(await goOn())
+  await cleanLeft()
 }
 
 /** The engine erases the account of this page itself, once it is joined. */
@@ -478,9 +497,8 @@ const isErasedByEngine = ({ kept }: Page, theirs: FoundAccount) =>
 /** `OpenAccount.readRest`. */
 async function readRest(page: Page): Promise<Rest> {
   const { account, kept, store } = page
-  const { hasOwnCopy, aside } = await store
-    .readState()
-    .catch(() => ({ hasOwnCopy: false, aside: 0 }))
+  const own = await store.readState().catch(() => undefined)
+  const { hasOwnCopy, aside } = own ?? { hasOwnCopy: false, aside: 0 }
   // A page in memory writes nothing in this browser: its copy goes with it.
   const hasBefore = hasOwnCopy
     ? kept !== null
@@ -499,11 +517,12 @@ async function readRest(page: Page): Promise<Rest> {
         (await hasOtherPages(account.person, account.id)),
       hasBefore,
       aside,
+      own,
       ...(theirs?.state !== null && { theirs }),
     }
   } catch (error) {
     reportStoreError("read the other pages", error)
-    return { unsent: 0, hasOtherTabs: true, hasBefore, aside }
+    return { unsent: 0, hasOtherTabs: true, hasBefore, aside, own }
   }
 }
 
@@ -623,7 +642,7 @@ async function present(
         const { theirs } = now
         const isOther =
           theirs?.kept.database !== confirmed.theirs?.kept.database ||
-          theirs?.state!.revision !== confirmed.theirs?.state!.revision
+          theirs?.state!.losing !== confirmed.theirs?.state!.losing
         const isNew =
           (now.hasOtherTabs && !confirmed.hasOtherTabs) ||
           (now.unsent > 0 && isOther) ||
@@ -865,10 +884,27 @@ async function open(): Promise<WorkspaceBackend> {
   }
 }
 
+/** A sign-out that cannot end here says so: no page waits for ever for it. */
+function openUnfinished(error: NotFinishedError) {
+  reportStoreError("remove account", error)
+  unfinished = async () => {
+    await findKept()
+    await readWhatIsNext()
+  }
+  const isFull = failureOf(error) === "full"
+  const isOther = (readSignedIn()?.person ?? error.person) !== error.person
+  const because = isOther ? "otherAccount" : "signedOut"
+  const left: Left = { because, lost: 0, isCleaned: false, isFull }
+  return createEmptyBackend({ onShown: () => setState({ ...NOTHING, left }) })
+}
+
 /** For a page that opens, once. */
 export async function openShown() {
   try {
     return await open()
+  } catch (error) {
+    if (error instanceof NotFinishedError) return openUnfinished(error)
+    throw error
   } finally {
     void tidyUp()
   }

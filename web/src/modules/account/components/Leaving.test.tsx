@@ -436,6 +436,20 @@ describe("what a sign-out leaves", () => {
   })
 })
 
+it("says when this browser has no room for the data that comes back", async () => {
+  open(
+    { state: STATES.upToDate },
+    {},
+    { left: { isCleaned: false, isFull: true } },
+  )
+  const page = await gonePage("La déconnexion n’est pas terminée")
+  expect(within(page).getByRole("alert")).toHaveTextContent(
+    "Le stockage de ce navigateur est plein : les données d’avant n’ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez.",
+  )
+  await press("Réessayer")
+  await gonePage("Vous êtes déconnecté.")
+})
+
 describe("a sign-out that our server did not hear", () => {
   it("says that the data is gone, and lets the student go on", async () => {
     open(

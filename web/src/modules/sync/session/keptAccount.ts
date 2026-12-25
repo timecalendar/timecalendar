@@ -232,6 +232,17 @@ async function removeLeft(database: string) {
   return removeDatabase(database)
 }
 
+/** An account that ended is still here: the browser refused to take it out. */
+export class NotFinishedError extends Error {
+  override name = "NotFinishedError"
+  constructor(
+    readonly person: string,
+    readonly inner: unknown,
+  ) {
+    super()
+  }
+}
+
 export type FoundAccount = {
   kept: KeptAccount
   isJoined: boolean
@@ -240,8 +251,9 @@ export type FoundAccount = {
 }
 
 /**
- * The account kept here. One that ended is first removed, to the end. `isNone`
- * says that there is none when the browser opens no database at all.
+ * The account kept here. One that ended is first removed, to the end, or it
+ * rejects with `NotFinishedError`. `isNone` says that there is none when the
+ * browser opens no database at all.
  */
 export async function findKept(
   isNone = () => !hasAccountSignal(),
@@ -260,7 +272,11 @@ export async function findKept(
   }
   const { status } = state
   if (isThere(status)) return { kept, isJoined: status === "open", state }
-  await finish(kept, status === "gone" ? "putBack" : status)
+  await finish(kept, status === "gone" ? "putBack" : status).catch(
+    (error: unknown) => {
+      throw new NotFinishedError(kept.person, error)
+    },
+  )
   return null
 }
 

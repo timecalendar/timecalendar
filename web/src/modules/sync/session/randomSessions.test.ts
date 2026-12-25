@@ -425,7 +425,9 @@ function openModel(seed: number) {
       // Else another page ended this account while this one was loading, or did
       // not finish it.
       const isEnding = kept?.isUnsure || new Set(possible).size > 1
-      if (!isTooLate && !isEnding) wrong()
+      // Or its browser refused to finish the end of an account.
+      const isRefused = shown.isCleaned === false && page.hadFault
+      if (!isTooLate && !isEnding && !isRefused) wrong()
       page.sees = { kind: "empty" }
     } else if (shown.kind === "question") {
       const isRight = ({ who, kept: one }: Facts) =>
