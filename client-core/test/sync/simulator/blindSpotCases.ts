@@ -1564,6 +1564,33 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
     "blind spot: a good link is refused once, with no refused value beside it",
     addedAgainByBoth(addAgain(0), restoreServer, sync(0)),
   ),
+  ...(
+    [
+      ["calendar", CALENDAR],
+      ["event", EVENT],
+    ] as const
+  ).map(([name, kind]) =>
+    spot(
+      "refusedHoldsAll",
+      `blind spot: a new ${name} has a refused title, and the account has a newer value beside it`,
+      script([kind], 0, [
+        backUpServer,
+        add(0),
+        sync(0),
+        sync(1),
+        tooLong,
+        sync(0),
+        restoreServer,
+        sync(0),
+        sync(1),
+        edit(1, 1),
+        edit(1, 2),
+        sync(1),
+        sync(0),
+      ]),
+      { accepts: ["refused"] },
+    ),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

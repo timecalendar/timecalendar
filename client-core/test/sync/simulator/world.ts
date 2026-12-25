@@ -2241,9 +2241,10 @@ export class World {
     const refused = new Set(
       queue.flatMap(({ kind, record, action, fields, refused: reasons }) => {
         if (reasons.length === 0) return []
-        return isRefused.has(`${kind}/${record}`) && action === "create"
-          ? [`${kind}/${record}`]
-          : fields.map((field) => `${kind}/${record}.${field}`)
+        const key = `${kind}/${record}`
+        if (action !== "create") return fields.map((field) => `${key}.${field}`)
+        if (isRefused.has(key)) return [key]
+        return reasons.map(({ field }) => `${key}.${field ?? ""}`)
       }),
     )
     const mine = toDump(records)
