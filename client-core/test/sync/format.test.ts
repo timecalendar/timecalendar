@@ -25,9 +25,13 @@ const FORMATS: Readonly<
 }
 
 const WHAT_TO_DO = `The kinds and fields of the sync are not those of format ${SYNC_FORMAT}.
-Add 1 to SYNC_FORMAT (src/sync/format/index.ts), then add the new list here under the new
-number. Never correct the list of a format that is on main: phones may have it. The new
-number is a new runtime version, so it needs a new store build (mobile/RELEASES.md).`
+A new field or kind goes out in this order:
+1. The server that knows it, alone, and in production before the rest. Its test
+   sync-limits.test.ts wants the list of client-core: let the server know more there.
+2. One pull request with the field in client-core, 1 more in SYNC_FORMAT
+   (src/sync/format/index.ts), the new list here under the new number, and the migration
+   of the phone. Never correct the list of a format that is on main: phones may have it.
+3. A new store build: the new number is a new runtime version (mobile/RELEASES.md).`
 
 it("has another number for another list of kinds and fields", () => {
   const known = Object.fromEntries(
