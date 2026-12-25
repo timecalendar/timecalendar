@@ -3,6 +3,7 @@ import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { refusalOf, refusedTitle } from "../business/refusedItems"
 import { readRefused, useClientList } from "../business/useClientList"
 
@@ -12,6 +13,10 @@ export type RefusedSheetProps = { open: boolean; onClose: () => void }
 export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
   const { t } = useTranslation(["account", "calendar"])
   const items = useClientList(readRefused)
+  const calendars = useWorkspaceStore((state) => state.calendars)
+  const isMissing = ({ kind, record }: (typeof items)[number]) =>
+    kind === "calendar" &&
+    calendars.some(({ id, missingAt }) => id === record && missingAt)
   return (
     <ResponsiveSheet
       open={open}
@@ -30,7 +35,9 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
               {item.name}
             </Typography>
             <Typography>
-              {t(refusalOf(item), { limit: ACCOUNT_LIMITS.calendars })}
+              {t(refusalOf(item, isMissing(item)), {
+                limit: ACCOUNT_LIMITS.calendars,
+              })}
             </Typography>
           </li>
         ))}

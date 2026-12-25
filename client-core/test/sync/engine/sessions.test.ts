@@ -41,6 +41,7 @@ import {
   task,
   TASK,
 } from "./device"
+import { getUnsent } from "../../../src/sync/engine"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 
 // Answers that come late, two tabs, and what an account does to a device when it
@@ -326,6 +327,7 @@ describe("a refused calendar that the account has later", () => {
   const missing = [{ field: null, reason: "calendar_not_found" }] as const
   const behind = [{ field: null, reason: "incomplete" }] as const
   const wrong = [{ field: "color", reason: "invalid" }] as const
+  const tooLong = [{ field: "name", reason: "too_long" }] as const
   const rows = [
     row({
       ...CALENDAR,
@@ -380,6 +382,54 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  it("sends them to the calendar that stays, when the account has another copy", async () => {
+    const color = { ...CALENDAR, fields: ["color"], at: typedAt }
+    const device = await createDevice(
+      joined(
+        {},
+        [here],
+        [
+          ...rows.slice(0, 1),
+          row({ ...color, id: "color", refused: behind }),
+          row({ ...color, id: "name", fields: ["name"], refused: tooLong }),
+        ],
+      ),
+    )
+    const kept = { ...there, record: "kept" }
+    device.answer(
+      page({
+        records: [
+          { ...CALENDAR, version: 42, deleted: true, mergedInto: "kept" },
+          live(kept, 41),
+        ],
+        position: 42,
+        count: null,
+      }),
+      ({ changes }) =>
+        ok(
+          page({
+            results: changes.map(({ id }) => ({
+              id,
+              status: "ok",
+              version: 43,
+            })),
+            records: [
+              live({ ...kept, fields: { ...kept.fields, color: "red" } }, 43),
+            ],
+            position: 43,
+          }),
+        ),
+    )
+    await device.client.syncNow()
+    expect(device.requests).toHaveLength(2)
+    expect(device.requests[1]?.changes).toMatchObject([
+      { record: "kept", at: typedAt, set: { color: "red" } },
+    ])
+    expect((await device.read()).queue).toMatchObject([
+      { record: "kept", fields: ["name"], refused: tooLong },
+    ])
+  })
+
   it("does not hold the student who signs out", async () => {
     const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
     device.answer(heard, accept)
@@ -391,7 +441,6 @@ describe("a refused calendar that the account has later", () => {
   })
 
   it("stays refused when the account refuses the name for itself", async () => {
-    const tooLong = [{ field: "name", reason: "too_long" }] as const
     const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
     device.answer(
       heard,
@@ -492,6 +541,7 @@ describe("signing out with a text that a deletion threw away", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed: false,
+    restored: false,
     ...more,
   })
   const withOffer = (...stored: readonly SyncOperation[]) =>
@@ -981,6 +1031,20 @@ describe("leaving before the comparison that follows a restore", () => {
     })
   })
 
+  it("gives an app the same items from the parts that it stores", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    await device.client.syncNow()
+    const { waiting, refused } = await device.client.prepareSignOut()
+    expect(waiting).toHaveLength(2)
+    const { memory, queue, records, download, setAside } =
+      await device.storage.read("all")
+    expect(getUnsent({ memory, queue, records, download, setAside })).toEqual({
+      waiting,
+      refused,
+    })
+  })
+
   it("lists a deletion that waits: its item is still in the account", async () => {
     const device = await restored()
     device.answer(firstPage)
@@ -1361,11 +1425,7 @@ describe("joining an account", () => {
       const answer = { restores: [], records: inIt, position: 3, count }
       device.answer(page(answer))
       const step = await device.client.answerJoin("doNotAdd")
-      const after = await device.read()
-      expect(after.setAside).toEqual(setAside)
-      expect(after.queue).toEqual([])
-      expect(await putBackAnyway(device)).toEqual([NOTES])
-      return { step, records: after.records }
+      return { device, step }
     }
     const subject = (customName: string | null) => ({
       kind: "subject",
@@ -1374,22 +1434,72 @@ describe("joining an account", () => {
     })
 
     it("stays when no sheet named it, and [Do not add] still adds nothing", async () => {
-      const { step, records } = await refuseLate(subject(null))
+      const { device, step } = await refuseLate(subject(null))
       expect(step).toMatchObject({ step: "done", result: { differences: [] } })
-      expect(records).toEqual([])
+      const { records, queue, setAside: copy } = await device.read()
+      expect({ records, queue, copy }).toEqual({
+        records: [],
+        queue: [],
+        copy: setAside,
+      })
+      expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
-    it("stays when no sheet named it, and the values that differ are said", async () => {
-      const { step, records } = await refuseLate(
+    it("asks again when no sheet named it and a value differs, and is then replaced", async () => {
+      const { device, step } = await refuseLate(
         subject("mine"),
         live(subject("theirs"), 3),
       )
+      const difference = { field: "title", onDevice: "mine" }
       expect(step).toMatchObject({
-        step: "done",
-        result: { differences: [{ record: "chimie", field: "title" }] },
+        step: "ask",
+        sheet: { replaces: setAside, notKept: [difference] },
       })
-      expect(JSON.stringify(step)).toMatch(/mine.*theirs/u)
-      expect(records).toEqual([subject("theirs")])
+      expect((await device.read()).setAside).toEqual(setAside)
+      const records = [live(subject("theirs"), 3)]
+      device.answer(page({ restores: [], records, position: 3, count: 1 }))
+      expect(await device.client.answerJoin("doNotAdd")).toMatchObject({
+        step: "done",
+        result: { differences: [] },
+      })
+      const after = await device.read()
+      expect(after.records).toEqual([subject("theirs")])
+      expect(after.queue).toEqual([])
+      expect(await putBackAnyway(device)).toEqual([subject("mine")])
+    })
+
+    it("asks again when a value that no copy will hold changes under the sheet", async () => {
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+          { do: "put", ...subject("mine") },
+        ],
+        {
+          compare: realCompare,
+          network: { readAccount: readAccount(ok(OPEN)) },
+        },
+      )
+      const theirs = {
+        restores: [],
+        records: [live(subject("theirs"), 3)],
+        position: 3,
+        count: 1,
+      }
+      device.answer(page(theirs))
+      const first = await askStep(device.client.beginJoin(IDENTITY))
+      expect(first.notKept).toMatchObject([{ onDevice: "mine" }])
+      await device.save([{ do: "change", ...subject("mine 2") }])
+      device.answer(page(theirs))
+      const second = await askStep(device.client.answerJoin("add"))
+      expect(second.notKept).toMatchObject([{ onDevice: "mine 2" }])
+      device.answer(page(theirs))
+      expect(await device.client.answerJoin("add")).toMatchObject({
+        step: "done",
+        result: { differences: [{ onDevice: "mine 2" }] },
+      })
+      expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
     it("is in the state after the account was deleted, and once that is closed", async () => {
@@ -1606,6 +1716,7 @@ describe("the texts still offered when the account ends or changes", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed,
+    restored: false,
   })
   const OFFERS = [offer(GONE), offer(CLOSED, true)]
   const offers = OFFERS.map((one) => ({ do: "offer", offer: one }) as const)

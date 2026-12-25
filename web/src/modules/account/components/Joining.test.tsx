@@ -310,18 +310,6 @@ describe("joining", () => {
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
   })
 
-  // An older copy can hold values that the question did not name.
-  it("shows what was not kept after [Do not add] too", async () => {
-    const account = arriving({ step: "ask", sheet: SHEETS.full })
-    await press("Ne pas ajouter")
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /Ceux de votre compte ont été gardés\.$/,
-    )
-    await press("Comparer")
-    expect(await dialog("Comparer")).toHaveTextContent("Algèbre linéaire · Nom")
-    expect(account.client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
-  })
-
   it("starts again with an account that has data by now", async () => {
     const account = open({
       state: STATES.notStarted,
@@ -581,5 +569,129 @@ describe("an older copy set aside in this browser", () => {
     ).toHaveAccessibleDescription(
       "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
     )
+  })
+
+  /** Values differ, and something else is here only. */
+  const both = { ...SHEETS.replacesCopy, notKept: DIFFERENCES }
+  const onlyValues = { ...both, added: NOTHING_HERE }
+  const ERASED = "Les valeurs différentes de ce navigateur sont effacées."
+  const REPLACES =
+    "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite."
+  const TITLE = "Votre compte a d’autres valeurs"
+  const button = (name: string) => screen.getByRole("button", { name })
+
+  it("says which values no copy will hold, when something is added too", async () => {
+    arriving({ step: "ask", sheet: both })
+    const question = await dialog(/^Ajouter les données/)
+    expect(question).toHaveTextContent(
+      "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
+    )
+    expect(button("Ajouter")).toHaveAccessibleDescription(ERASED)
+    expect(button("Ne pas ajouter")).toHaveAccessibleDescription(REPLACES)
+    expect(question).not.toHaveTextContent("Rien n’est supprimé.")
+  })
+
+  it("has other words when only values differ", async () => {
+    arriving({ step: "ask", sheet: onlyValues })
+    const question = await dialog(TITLE)
+    expect(button("Continuer")).toHaveAccessibleDescription(ERASED)
+    expect(button("Mettre de côté")).toHaveAccessibleDescription(REPLACES)
+    expect(button("Annuler")).toBeVisible()
+    expect(question).not.toHaveTextContent(/ajouter/i)
+  })
+
+  it("says first that the data comes from another account", async () => {
+    const sheet = { ...onlyValues, isFromOtherAccount: true }
+    arriving({ step: "ask", sheet })
+    await dialog("Ces données viennent d’un autre compte")
+    expect(button("Continuer")).toBeVisible()
+  })
+
+  it.each([
+    [
+      "two fields of one subject",
+      [DIFFERENCES[0]!, { ...DIFFERENCES[0]!, field: "note" }],
+      "1 matière a un nom,",
+    ],
+    [
+      "a subject and an event",
+      [
+        DIFFERENCES[0]!,
+        { ...DIFFERENCES[1]!, kind: "personalEvent", field: "title" },
+      ],
+      "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+    ],
+  ] as const)("counts items, not fields: %s", async (_, notKept, text) => {
+    arriving({ step: "ask", sheet: { ...onlyValues, notKept } })
+    expect(await dialog(TITLE)).toHaveTextContent(text)
+  })
+
+  it("never offers an account as empty while values would be lost", async () => {
+    const sheet = { ...SHEETS.bothEmpty, notKept: DIFFERENCES }
+    arriving({ step: "ask", sheet })
+    expect(await dialog(TITLE)).toHaveTextContent("2 matières ont un nom")
+    expect(
+      screen.queryByRole("button", { name: "Utiliser ce compte" }),
+    ).toBeNull()
+  })
+
+  it("compares the values, then comes back to the question", async () => {
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(values).toHaveTextContent("Algèbre linéaire · Nom")
+    expect(values).toHaveTextContent("Maths")
+    await leaveWithEscape("Comparer")
+    expect(await dialog(TITLE)).toBeVisible()
+    expect(button("Comparer")).toHaveFocus()
+    expect(names(account)).toEqual(["beginJoin"])
+  })
+
+  it.each([
+    ["Continuer", "add"],
+    ["Mettre de côté", "doNotAdd"],
+  ])("answers with [%s]", async (name, choice) => {
+    const account = arriving({ step: "ask", sheet: onlyValues }, [])
+    await press(name)
+    await screen.findByText(/^Vos calendriers et vos modifications sont/)
+    expect(account.client.calls.at(-1)).toEqual(["answerJoin", choice])
+  })
+
+  it("changes nothing with [Cancel]", async () => {
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    await press("Annuler")
+    await gonePage("Vous êtes déconnecté.")
+    expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
+  })
+
+  it("asks again with the values of now when one changed", async () => {
+    const [subject] = DIFFERENCES
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    vi.spyOn(account.client, "answerJoin").mockResolvedValueOnce({
+      step: "ask",
+      sheet: {
+        ...onlyValues,
+        notKept: [{ ...subject!, onDevice: "Algèbre 2" }],
+      },
+    })
+    await press("Continuer")
+    expect(await screen.findByText(/^1 matière a un nom/)).toBeVisible()
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent("Algèbre 2")
+  })
+
+  it("sets nothing aside on a page that keeps nothing", async () => {
+    const account = open({
+      state: { ...STATES.notStarted, ...unsaved },
+      joinStep: { step: "ask", sheet: onlyValues },
+    })
+    await openSheet()
+    await press("Reprendre la synchronisation")
+    account.client.show({ state: { ...STATES.joining, ...unsaved } })
+    const question = await dialog(TITLE)
+    expect(button("Ne pas ajouter")).toHaveAccessibleDescription(
+      "Rien n’est gardé dans ce navigateur : ces données seront effacées.",
+    )
+    expect(question).not.toHaveTextContent(/de côté/)
   })
 })

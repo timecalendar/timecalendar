@@ -107,6 +107,12 @@ export type OfferedText = RecordRef & {
   readonly offeredAt: Instant
   /** The line was closed. The entry stays on the account screen. */
   readonly closed: boolean
+  /**
+   * The student brought the whole text back, and the account has not answered yet.
+   * The line is `closed` too, and is in no list and no count: its item is what
+   * waits, and counts once.
+   */
+  readonly restored: boolean
 }
 
 /** The data of before joining, set aside on this device for 30 days. */

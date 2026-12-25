@@ -212,6 +212,7 @@ describe("an event deleted with its tasks", () => {
       deletedHere: false,
       offeredAt: "2026-10-04T08:55:02.000Z",
       closed: false,
+      restored: false,
     }
     await apply(put(event), put(mine), put(others), { do: "offer", offer })
     spy.mockClear()
@@ -234,6 +235,40 @@ describe("an event deleted with its tasks", () => {
     expect(queue).toMatchObject([{ action: "delete", record: EVENT }])
     expect(offers).toMatchObject([{ record: EVENT, deletedHere: true }])
   })
+})
+
+describe("a line written by a page that did not know `restored`", () => {
+  it.each(["device", "nothing"] as const)(
+    "is not restored, in %s",
+    async (keeps) => {
+      const rows =
+        keeps === "device"
+          ? await openAccountDatabase(`test-${crypto.randomUUID()}`, fail, fail)
+          : createMemoryBackend<AccountRows>()
+      const spy = vi.fn<QueueEdit>(queueEdit)
+      const store = createAccountStore(rows, { keeps, queueEdit: spy })
+      await store.begin(new Map())
+      await join(store.storage)
+      await store.storage.apply(
+        [put(event)],
+        (await store.storage.read([])).revision,
+      )
+      const { restored: _, ...old } = offerOf(EVENT, {
+        kind: "personalEvent",
+      }).offer
+      const row = { key: JSON.stringify(["personalEvent", EVENT]), offer: old }
+      await rows.transaction(({ save }) =>
+        save(new Map([["offers", new Map([[row.key, row]])]])),
+      )
+
+      const { offers } = await store.storage.read([])
+      expect(offers).toEqual([{ ...old, restored: false }])
+      await writeWorkspace(screen(store), (tx) =>
+        tx.set("personalEvents", EVENT, { title: "Médecin" }),
+      )
+      expect(spy.mock.calls[0]?.[1].offers).toEqual(offers)
+    },
+  )
 })
 
 describe("how many items are not in the account", () => {

@@ -32,7 +32,7 @@ notification. A test sends marked text through every route and searches the outp
 
 | Data | Kept |
 | --- | --- |
-| Account and content | Until deletion, or 24 months after the last use, with an email at least 30 days before |
+| Account and content | Until deletion, or 24 months after the last use, with an email at least 30 days before if an address works. Without one, the same 24 months. A mailbox that the mail server reports as full or disabled is tried until 24 months, then has 30 days more. After an answer of the mail server that we cannot read, the account stays until a person acts |
 | Text of a deleted item | 30 days, so that a mistake can be repaired. Its id stays while the account exists |
 | Memory of accepted requests | 180 days |
 | Logs | 15 days, without content |
@@ -62,7 +62,7 @@ the same for an open account and for an id that never existed. Phones and tablet
 then sign out and **keep their data**. A browser removes its copy, as at every sign-out on the web. School calendars
 stay without any link to the account. Before the deletion, the student can ask us to delete them: support notes their
 ids with `copy-data`, and deletes them once the account is gone, except one that another account holds. Afterwards,
-only an app that still has the calendar gives its id.
+only a device that still has the calendar gives its id.
 
 **After any restore,** the deletion record is replayed before the server opens to students. It deletes the account
 again and writes its random
@@ -91,6 +91,8 @@ file. The delay is one month at most, as the law requires.
 - A phone that comes back more than 400 days after the deletion reads "session ended" instead of "deleted".
 - The warning after 23 months reads the email address from Keycloak at that moment. Our server never stores it. It
   leaves from the sender registered with Apple, or Apple's hidden addresses would refuse it.
+- The job knows only what the mail server answers at once. An email that is accepted and comes back later counts as sent.
+- A failed run of this job must reach a person before the job is switched on in production.
 - Support work grows by three written procedures: deletion for somebody who cannot sign in, copy of
   data, and incident.
 - The privacy policy, the Apple label, the Play form, the review notes and the texts in both apps change
@@ -107,3 +109,11 @@ file. The delay is one month at most, as the law requires.
   12c223ac-979c-4a2e-9f5d-60bc6d2b2533, round 1), 2026-12-25; mandate: "auto until the end"; evidence `2d326ee65`
 - T40 published texts, round 2: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r2,
   round 2), 2026-12-25; mandate: "auto until the end"; evidence `7193c1446`
+- D10, amendment (an unused account that nobody can be written to ends after the same time): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`; mandate: "auto until the end"; evidence `a859b9011`. Its rule that any 5xx at `RCPT TO`
+  starts the 30 days is replaced by the next amendment
+- D10, amendment (a full or disabled mailbox has 30 days more, and an answer of the mail server that we cannot
+  read waits for a person): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-full-mailbox-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits
+  applied; mandate: "auto until the end"; evidence `dc276e807`

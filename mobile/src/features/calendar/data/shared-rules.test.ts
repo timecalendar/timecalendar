@@ -9,6 +9,7 @@ import {
   isExamType,
   resolveExamStatus,
 } from "@timecalendar/client-core/exams"
+import { getStoredLength } from "@timecalendar/client-core/limits"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 
 import { calendarEvents, db } from "@/db"
@@ -122,6 +123,10 @@ describe("the phone follows the shared rules", () => {
 
   it.each(rules.foldedTexts)("folds $text", ({ text, folded }) => {
     expect(foldExamText(text)).toBe(folded)
+  })
+
+  it.each(rules.storedTexts)("counts $value as it is stored", (example) => {
+    expect(getStoredLength(example.value)).toBe(example.length)
   })
 
   it.each(rules.examTypes)("reads the type $type", ({ type, isExam }) => {

@@ -37,7 +37,7 @@ export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
   )
 
 /** The same on every device that offers this text, like a restored id. */
-const getEarlierId = (item: LocalRecord): string =>
+export const getEarlierId = (item: LocalRecord): string =>
   getDerivedId(
     "earlier",
     item.kind,
@@ -138,7 +138,7 @@ export function offerOver(
     const { deletedHere } = next
     const { kind, fields } = item
     const line = { kind, record, fields, tasks: [], deletedHere }
-    lines.offer({ ...line, offeredAt: now, closed: false })
+    lines.offer({ ...line, offeredAt: now, closed: false, restored: false })
   }
   const line = { ...next, tasks: joinTasks([...before, ...next.tasks]) }
   // A text that the student could not read yet is never in a closed line, and
