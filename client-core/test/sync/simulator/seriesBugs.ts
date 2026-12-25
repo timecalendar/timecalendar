@@ -215,6 +215,18 @@ import { KINDS } from "../contract"
     ],
   },
   {
+    name: "ruleLeftBehind",
+    what: "a device gives a series to an account without its rule, and does not say so",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "const own = known.filter((name) => has(item.fields, name))",
+        'const own = known.filter((name) => has(item.fields, name) && name !== "repeat")',
+      ],
+    ],
+  },
+  {
     name: "markNotAsked",
     what: "a hidden date joins an account without a question",
     research: [],

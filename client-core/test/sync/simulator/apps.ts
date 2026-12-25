@@ -41,7 +41,7 @@ export const STORING_APP: App = {
   shows: showsBefore,
 }
 
-/** `KINDS` on the last day of format 1. Never edited: students have that version. */
+/** `KINDS` on the last day of format 1. Never edited: it stands for that version. */
 const KINDS_BEFORE = {
   calendar: {
     fields: ["name", "visible", "color"],

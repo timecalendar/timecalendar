@@ -135,6 +135,10 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
       .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
   )
 const isCreation = ({ action }: QueueRow) => action === "create"
+const knowsNow =
+  ({ app, comparedWith }: Pick<Device, "app" | "comparedWith">): App["knows"] =>
+  (kind, field) =>
+    app.knows(kind, field) && comparedWith.knows(kind, field)
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
 const onlyKnown = (dump: Dump, { knows }: App): Dump =>
@@ -252,6 +256,11 @@ type Device = {
   /** Minutes of difference with the real time. */
   clock: number
   app: App
+  /**
+   * The version that last compared the whole of its data with the account. What that
+   * one did not know was never said, and no later version of the same format asks.
+   */
+  comparedWith: App
   /** A version from before the queue. */
   isWithoutQueue: boolean
   isGone: boolean
@@ -269,7 +278,15 @@ type Device = {
 
 type Kept = Pick<
   Device,
-  "id" | "session" | "account" | "joinedAt" | "clock" | "app" | "undo" | "copy"
+  | "id"
+  | "session"
+  | "account"
+  | "joinedAt"
+  | "clock"
+  | "app"
+  | "comparedWith"
+  | "undo"
+  | "copy"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -472,7 +489,7 @@ export class World {
     revision: Snapshot["revision"],
   ) {
     const before = await this.#dump(device)
-    const { offers } = await device.disk.storage.read([])
+    const { offers, download } = await device.disk.storage.read([])
     const dropped = await this.#droppedBefore(device, operations)
     const closed = await this.#closedDeletions(device, operations)
     const isEnd = operations.some(
@@ -495,7 +512,9 @@ export class World {
       this.judge.closedDeletions(device.id, closed, after)
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
-        const { memory } = await device.disk.storage.read([])
+        const { memory, download: left } = await device.disk.storage.read([])
+        if (download?.count != null && !left && memory?.status === "on")
+          device.comparedWith = device.app
         const heard = toHeard(memory)
         this.judge.received(device.id, device.account, before, after, heard)
         this.series.keeps(`device ${device.id}`, before, after)
@@ -1280,6 +1299,7 @@ export class World {
       memory.stopped?.reason !== "sessionEnded" &&
       memory.account === id
     if (!isJoined) checkUntouched(before, after)
+    else if (!isOurs) device.comparedWith = device.app
     // Joining sends nothing, and starts an account only once it is agreed.
     const mayStart = hasAnswered && device.session === account
     const now = this.#describeAccounts()
@@ -1397,7 +1417,9 @@ export class World {
     // A deletion that waits says nothing to an account that is gone.
     if (isGone) return dump.size === 0
     if (isUnread && dump.size > 0) return false
-    return this.judge.isEverythingSent(id, account, dump)
+    return this.judge.isEverythingSent(id, account, dump, {
+      knows: knowsNow(device),
+    })
   }
 
   /** The data from before joining. The device then never had an account. */
@@ -1432,6 +1454,7 @@ export class World {
         told,
         hasHeard,
         isGone,
+        knows: knowsNow(device),
       })
     Object.assign(device, { account: null, undo: null, form: null, copy: null })
   }
@@ -1501,7 +1524,7 @@ export class World {
           holding,
           others,
           "removed",
-          { told, hasHeard, isGone },
+          { told, hasHeard, isGone, knows: knowsNow(device) },
         )
       Object.assign(device, {
         account: null,
@@ -1519,6 +1542,7 @@ export class World {
 
   async #addDevice(from?: Kept): Promise<Device> {
     const isOld = this.#script.oldApp && this.devices.length === 1
+    const app = isOld ? await this.#getOldApp() : NEW_APP
     const device: Device = {
       disk: await this.#openDisk(from?.log),
       tabs: [null, null],
@@ -1526,7 +1550,8 @@ export class World {
       account: null,
       joinedAt: this.#now,
       clock: 0,
-      app: isOld ? await this.#getOldApp() : NEW_APP,
+      app,
+      comparedWith: app,
       undo: null,
       copy: null,
       ...(from && {
@@ -1535,6 +1560,7 @@ export class World {
         joinedAt: from.joinedAt,
         clock: from.clock,
         app: from.app,
+        comparedWith: from.comparedWith,
         undo: from.undo,
         copy: from.copy,
       }),

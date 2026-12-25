@@ -197,6 +197,11 @@ same as the account, and a judge looks for each text a student typed. It accepts
 decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
 finding to report, never an exception to add so that a script passes.
 
+One of the names waits for a decision, and D02 does not list it: `oldApp`. It is about
+a version from before repeating events, which has a rule or a mark, does not know it,
+and so cannot say that it is lost. No public version is like that. Every later one is
+held to the whole rule.
+
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time
 pnpm simulate --from 1             # those of the pull requests

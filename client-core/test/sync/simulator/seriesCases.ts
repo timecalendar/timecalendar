@@ -13,6 +13,7 @@ import {
   restoreServer,
   script,
   signIn,
+  signOut,
   step,
   sync,
   TASK,
@@ -302,7 +303,7 @@ const TOGETHER: readonly Case[] = [
   ),
 ]
 
-/** What the versions in use do with data that they do not know. */
+/** What the versions without a screen for all this do with it. */
 const OLDER_APPS: readonly Case[] = [
   ...[
     { app: "the version from before", to: [] },
@@ -579,6 +580,22 @@ const oneMarkMore = (...actions: readonly Action[]) =>
     { signedIn: false },
   )
 
+/**
+ * Device 1 has a series of the first account, and joins the second one. The version
+ * from before sends its events without their rule, and keeps the rule.
+ */
+const toSecond = (...more: readonly Action[]) =>
+  devices(
+    [{ a: "signOut", d: 1, mode: "ended" }, signIn(1, 1), sync(1), ...more],
+    both,
+    { ...isOld, accounts: 2 },
+  )
+const inSecond =
+  (check: (end: End) => void) =>
+  (end: End): void => {
+    check({ ...end, accounts: end.accounts.slice(1) })
+  }
+
 /** Joining does not know families yet: the ids stay as they are (T10). */
 const JOINING: readonly Case[] = [
   define(
@@ -607,6 +624,41 @@ const JOINING: readonly Case[] = [
       { signedIn: false },
     ),
     { check: counts(1, 1, 2) },
+  ),
+  define(
+    "series: the version from before joins another account, and its update brings the rule and the mark",
+    toSecond(signOut(1), signIn(1, 1), toFirst, sync(1)),
+    { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
+  ),
+  ...[
+    { when: "before its update", to: [] },
+    // The same format: this update compares nothing.
+    { when: "right after its update", to: [toFirst] },
+  ].map(({ when, to }) =>
+    define(
+      `series: the version from before joins another account, and its data is removed ${when}`,
+      toSecond(...to, { a: "signOut", d: 1, mode: "remove", online: true }),
+      // Without a word, although the second account has no rule: nothing is typed
+      // there, and the first account keeps it.
+      { check: every(counts(1, 1, 1), inSecond(counts(0, 0, 0))) },
+    ),
+  ),
+  define(
+    "series: the version from before joins an account where the date shows again, and says nothing of it",
+    devices(
+      [
+        { a: "signOut", d: 0, mode: "ended" },
+        signIn(0, 1),
+        edit(0, hidden, mark),
+        sync(0),
+        { a: "signOut", d: 1, mode: "ended" },
+        signIn(1, 1),
+        sync(1),
+      ],
+      both,
+      { ...isOld, accounts: 2 },
+    ),
+    { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 0))) },
   ),
 ]
 

@@ -415,7 +415,8 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
       const isSaid = isDifference(
         (one) => one.record === present.record && one.field === name,
       )
-      if (encode(theirs.fields[name]) !== encode(value) && !isSaid)
+      const isOther = encode(theirs.fields[name]) !== encode(value)
+      if (isOther && !isSaid && knows(item.kind, name))
         fail(`${key}.${name} had another value, and nobody says it`)
     }
     const owner = eventOf(present)

@@ -19,7 +19,7 @@ export const EXCEPTIONS = {
   restore:
     "D02, 3: after a restore of the server, devices that hold different values: the first one to sync decides",
   oldApp:
-    "D02, 3: after a restore of the server, the later value was only on a version that does not know the field, and such a version sends none of it",
+    "Not in D02, near 3: after a restore of the server or a joining, the later value was only on a version that does not know the field, and such a version sends none of it",
   wrongOrder:
     "D02, 3: restored a second time from a newer backup, after the devices synced: the value of that backup stays",
   unheard:
@@ -1526,7 +1526,8 @@ export class Judge {
    * student read before removing the data. `hasHeard`: the device could ask the
    * server first, or had compared its data with the account since the last
    * restore. Then nothing goes without a word (D02, 9). `isGone`: it was told that
-   * a restore erased the account, so no deletion waits for it any more.
+   * a restore erased the account, so no deletion waits for it any more. `knows`:
+   * its version cannot tell what it does not know.
    */
   leaves(
     device: number,
@@ -1538,6 +1539,7 @@ export class Judge {
       told: ReadonlySet<string>
       hasHeard: boolean
       isGone: boolean
+      knows: Giver["knows"]
     } | null = null,
   ): void {
     const { writes, deletions } = this.#pendingOf(device)
@@ -1547,9 +1549,18 @@ export class Judge {
     )
     const isSaid = ({ what }: Write) =>
       !said || told.has(what.slice(0, what.lastIndexOf(".")))
+    /** It names items, and no field that its version does not know. */
+    const excuseUnknown = (lost: readonly Write[]) => {
+      const isUnknown = (one: Write) => said !== null && !canSay(said, one)
+      this.#excuse(
+        lost.filter((one) => !isSaid(one) && isUnknown(one)),
+        "oldApp",
+      )
+    }
     /** What a restore took, and only this device could give back. */
     const excuseTaken = (taken: readonly Write[]) => {
       this.#excuse(taken.filter(isSaid), reason)
+      excuseUnknown(taken)
       const unsaid = taken.filter((one) => !isSaid(one) && !one.excuse)
       if (!said?.hasHeard) return this.#excuse(unsaid, "unheard")
       // Whatever the account lacks was listed, unless it has a later value, or
@@ -1629,6 +1640,7 @@ export class Judge {
     const waiting = [...writes.values()].filter(
       (write) => !isElsewhere(write) && !isOver(write),
     )
+    excuseUnknown(waiting)
     const silent = waiting.find((one) => said && !isSaid(one) && !one.excuse)
     if (silent)
       throw new Violation(
@@ -1667,8 +1679,16 @@ export class Judge {
     this.#pending.delete(device)
   }
 
-  /** Whether the account has all that this device shows, after a last sync. */
-  isEverythingSent(device: number, account: number, dump: Dump): boolean {
+  /**
+   * Whether the account has all that this device shows, after a last sync. What its
+   * version does not know is not in question: only its update can send it.
+   */
+  isEverythingSent(
+    device: number,
+    account: number,
+    dump: Dump,
+    giver: Pick<Giver, "knows">,
+  ): boolean {
     const { writes, deletions } = this.#pendingOf(device)
     const { live, dead } = this.#side(account)
     // It had lost already when another device deleted the item.
@@ -1679,7 +1699,8 @@ export class Judge {
       [...writes].every(
         ([what, write]) =>
           this.#valueIn(dump, what) === this.#valueIn(live, what) ||
-          isOver(write),
+          isOver(write) ||
+          !canSay(giver, write),
       )
     )
   }
