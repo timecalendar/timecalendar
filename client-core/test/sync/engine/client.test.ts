@@ -562,7 +562,7 @@ describe("the texts offered back", () => {
       { action: "create", at: null, seen: 0 },
     ])
     // The account may have another text of them already.
-    expect(offers).toEqual([offer({ closed: true })])
+    expect(offers).toEqual([offer({ closed: true, restored: true })])
   })
 
   /** The account has each item, with these texts of another device. */
@@ -603,23 +603,37 @@ describe("the texts offered back", () => {
   })
 
   it.each([
-    ["the event", { [restoredEvent]: { title: "Theirs" } }],
-    ["a task of it", { [restoredTask]: { text: "Theirs" } }],
+    ["the event", { [restoredEvent]: { title: "Theirs" } }, "Thrown away"],
+    ["a task of it", { [restoredTask]: { text: "Theirs" } }, "with it"],
   ])(
-    "stay readable when another device brought %s back with another text",
-    async (_, theirs) => {
+    "are offered again when another device brought %s back with another text",
+    async (_, theirs, lost) => {
       const device = await withOffer(offer())
       await device.client.restoreOffer(offer())
-      device.answer(answersWith(theirs))
+      device.setNow(NOW + 29 * DAY)
+      device.answer(answersWith(theirs), page({ position: 42 }))
       await device.client.syncNow()
       const { records, offers } = await device.read()
       expect(JSON.stringify(records)).toContain("Theirs")
-      expect(offers).toEqual([offer({ closed: true })])
-      expect(await listTexts(device)).toEqual([
-        ["Thrown away", "with it", true],
+      expect(offers).toMatchObject([
+        { tasks: [], offeredAt: iso(NOW + 29 * DAY) },
       ])
+      expect(await device.client.listOffers()).toMatchObject([
+        { name: lost, closed: false },
+      ])
+      // The next page says nothing of it.
+      await device.client.syncNow()
+      expect((await device.read()).offers).toEqual(offers)
     },
   )
+
+  it("stay in the list when a part of them cannot come back", async () => {
+    const device = await withOffer(offer())
+    await device.write({ do: "put", ...task("Theirs", restoredTask) })
+    await device.client.restoreOffer(offer())
+    expect((await device.read()).offers).toEqual([offer({ closed: true })])
+    expect(await listTexts(device)).toEqual([["Thrown away", "with it", true]])
+  })
 
   it("come back once when the student presses twice", async () => {
     const device = await withOffer(offer())
@@ -637,8 +651,8 @@ describe("the texts offered back", () => {
     const { records, queue } = await device.read()
     expect(records).toEqual([])
     expect(queue).toMatchObject([{ action: "delete", ...restored, seen: 0 }])
-    // Nothing says any more what became of the text, so it stays readable.
-    expect(await listTexts(device)).toEqual([["Thrown away", "with it", true]])
+    // The student did it, so nothing is offered again.
+    expect(await listTexts(device)).toEqual([])
 
     // An app that undoes a deletion gives the item a new id.
     const again = "30000000-0000-4000-8000-000000000003"
@@ -663,7 +677,7 @@ describe("the texts offered back", () => {
       },
     ])
     expect(queue).toMatchObject([{ action: "create", at: null, seen: 0 }])
-    expect(offers).toEqual([{ ...lonely, closed: true }])
+    expect(offers).toEqual([{ ...lonely, closed: true, restored: true }])
   })
 
   it("come back beside the item that holds another text since", async () => {
@@ -682,8 +696,8 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    // The task is sent already, and may lose: the line stays readable until then.
-    expect(offers).toEqual([offer({ closed: true })])
+    // The task is sent already, and may lose.
+    expect(offers).toEqual([offer({ closed: true, restored: true })])
   })
 
   it.each([
@@ -721,6 +735,7 @@ describe("the texts offered back", () => {
     }
     expect(await isRead()).toBe(false)
     expect(await isRead({ ...line, closed: true })).toBe(false)
+    expect(await isRead({ ...line, closed: true, restored: true })).toBe(true)
     expect(await isRead(line)).toBe(true)
   })
 
@@ -736,15 +751,16 @@ describe("the texts offered back", () => {
     expect([offers, setAside]).toEqual([[], null])
   })
 
+  const FULL = { field: null, reason: "account_full" } as const
+  const back = { closed: true, restored: true }
   it.each([
-    ["stay while their text waits for its answer", [], 1],
-    [
-      "are forgotten when their text was refused",
-      [{ field: null, reason: "account_full" } as const],
-      0,
-    ],
-  ])("%s, 31 days later", async (_, refused, left) => {
-    const line = { ...offer(), ...task("sent"), tasks: [] }
+    ["stay while their text waits for its answer", [], {}, 1],
+    ["are forgotten when their text was refused", [FULL], {}, 0],
+    ["stay once brought back, while their text waits", [], back, 1],
+    ["are forgotten once brought back and refused", [FULL], back, 0],
+    ["are forgotten when the student closed them", [], { closed: true }, 0],
+  ])("%s, 31 days later", async (_, refused, more, left) => {
+    const line = { ...offer(more), ...task("sent"), tasks: [] }
     const sent = task("sent", getRestoredId(line))
     const creation = row({
       ...sent,

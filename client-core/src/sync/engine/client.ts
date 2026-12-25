@@ -36,7 +36,6 @@ import { getContents, getName, getOwnerEvent } from "./items"
 import {
   eventRef,
   getExpiredOffers,
-  getReadable,
   getRefsToExpire,
   getRestoredRefs,
   isExpired,
@@ -68,8 +67,14 @@ const ALL_PARTS = [
   "setAside",
 ] as const
 
-/** Every record, or those that the state read so far asks for. */
-type ReadRefs = "all" | ((snapshot: Snapshot) => readonly RecordRef[])
+/**
+ * Every record, or those that the state asks for. `deep`: the records that were
+ * read may ask for more of them.
+ */
+type ReadRefs =
+  | "all"
+  | ((state: Omit<Snapshot, "records">) => readonly RecordRef[])
+  | { readonly deep: (snapshot: Snapshot) => readonly RecordRef[] }
 const NO_REFS = () => []
 
 /**
@@ -109,8 +114,10 @@ const isAccountDeleted = ({
 }: Pick<Snapshot, "memory" | "setAside">) =>
   memory ? memory.status === "deleted" : setAside !== null
 
+/** The lines that a student reads. A `restored` one has its texts on the screen. */
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
-  [...offers]
+  offers
+    .filter(({ restored }) => !restored)
     .sort(
       (a, b) =>
         Number(a.offeredAt > b.offeredAt) - Number(a.offeredAt < b.offeredAt),
@@ -120,12 +127,12 @@ const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
 /**
  * What leaving would lose: what is not in the account, and every text thrown away
  * that is still offered. A closed one too, because the engine closes some by
- * itself and the student can still bring them back. A text that was brought back
- * counts once, as its item.
+ * itself and the student can still bring them back. Not a `restored` one: its
+ * text counts once, as its item.
  */
 function getLeft(snapshot: Snapshot): SignOutList {
   const { waiting, refused } = getUnsent(snapshot)
-  const offered = nameOffers(getReadable(snapshot))
+  const offered = nameOffers(snapshot.offers)
   return {
     waiting,
     refused,
@@ -336,11 +343,19 @@ class Engine {
       this.#show(snapshot)
       return snapshot
     }
+    const isDeep = typeof getRefs !== "function"
+    const ask = isDeep ? getRefs.deep : getRefs
     let refs = first
+    let asked: Snapshot["revision"] | null = null
     for (;;) {
       const snapshot = await this.#options.storage.read(refs)
       const isRead = new Set(refs.map(keyOf))
-      const missing = getRefs(snapshot).filter((ref) => !isRead.has(keyOf(ref)))
+      // The same state asks for the same records, and the ids cost much.
+      const missing =
+        snapshot.revision === asked
+          ? []
+          : ask(snapshot).filter((ref) => !isRead.has(keyOf(ref)))
+      if (!isDeep) asked = snapshot.revision
       if (missing.length === 0) {
         this.#show(snapshot)
         return snapshot
@@ -637,7 +652,7 @@ class Engine {
           },
         ]
       },
-      (snapshot) => getRefsToAnswer(snapshot, answer),
+      { deep: (snapshot) => getRefsToAnswer(snapshot, answer) },
     )
   }
 
@@ -1306,14 +1321,12 @@ class Engine {
   }
 
   listOffers = async (): Promise<readonly NamedOffer[]> => {
-    const snapshot = await this.#read(({ offers }) =>
-      getRestoredRefs(offers.filter(({ closed }) => closed)),
-    )
-    return nameOffers(getReadable(snapshot))
+    const { offers } = await this.#read(NO_REFS)
+    return nameOffers(offers)
   }
 
   restoreOffer = async (ref: RecordRef): Promise<void> => {
-    const find = ({ offers }: Snapshot) =>
+    const find = ({ offers }: Pick<Snapshot, "offers">) =>
       offers.find((offer) => keyOf(offer) === keyOf(ref))
     await this.#write(
       (snapshot) => {

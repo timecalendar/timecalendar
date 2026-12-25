@@ -103,6 +103,13 @@ describe("two texts for one item", () => {
       expect(lines.map(({ fields }) => fields)).toEqual([whole])
   })
 
+  it("gives a line that was brought back its place in the lists again", () => {
+    const back = { ...line(other), closed: true, restored: true }
+    const lines = offerNext([back], TEXT)
+    expect(lines).toHaveLength(2)
+    expect(lines.map(({ restored }) => restored)).toEqual([false, false])
+  })
+
   it("has a line for each text when each has a note of its own", () => {
     const [first, second] = ["first", "second"].map((description) => ({
       ...TEXT,

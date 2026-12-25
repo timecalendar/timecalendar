@@ -1799,7 +1799,8 @@ export class World {
     if (process) process.isStudent = false
     const { memory, offers } = await device.disk.storage.read([])
     const isStillThere = offers.some(
-      (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
+      (one) =>
+        one.closed === isClosed && !one.restored && keyOf(one) === keyOf(offer),
     )
     const after = await this.#dump(device)
     const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
@@ -1818,8 +1819,11 @@ export class World {
         : one,
     )
     await this.#checkOffering(device, asked)
-    if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
+    // A closed line stays when only a part of it could come back.
+    if (!isStillThere || (isClosed && !isSame))
+      this.judge.gaveBack(device.id, device.account, offer, before)
     this.judge.stillOffers(ended)
+    this.judge.gaveAlong(device.account, offered, before, after)
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,

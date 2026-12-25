@@ -776,7 +776,9 @@ describe("signing out with a text that a deletion threw away", () => {
   it("counts and names a text that was brought back once, as the item that waits", async () => {
     const device = await withOffer()
     await device.client.restoreOffer(offer())
-    expect((await device.read()).offers).toEqual([offer({ closed: true })])
+    expect((await device.read()).offers).toEqual([
+      offer({ closed: true, restored: true }),
+    ])
     const list = await device.client.prepareSignOut()
     expect(list).toMatchObject({
       waiting: [{ kind: "personalEvent", record: RESTORED }],
@@ -808,8 +810,9 @@ describe("signing out with a text that a deletion threw away", () => {
     const list = await device.client.prepareSignOut()
     await expectQuestion(device, list, {
       ...OFFERED,
-      offered: [{ record: EVENT, name: "Thrown away", closed: true }],
+      offered: [{ name: "Thrown away", closed: false }],
     })
+    expect(list.offered).toHaveLength(1)
   })
 
   it("asks nothing once the text is restored and in the account", async () => {

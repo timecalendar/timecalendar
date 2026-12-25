@@ -293,6 +293,42 @@ describe("how many items are not in the account", () => {
     await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
     expect(await unsent()).toBe(1)
   })
+
+  it("has a text that was brought back once, as the item that waits", async () => {
+    const { one, apply } = await openTabs()
+    await apply(put(event))
+    await writeWorkspace(screen(one), (tx) =>
+      tx.set("personalEvents", EVENT, { title: "Médecin" }),
+    )
+    expect((await one.storage.read([])).queue).toHaveLength(1)
+    await apply(offerOf("before", { closed: true, restored: true }))
+    expect((await one.readState()).unsent).toBe(1)
+  })
+
+  it("has the item of a copy, although its text was brought back", async () => {
+    const rows = createMemoryBackend<AccountRows>()
+    const store = createAccountStore(rows, { keeps: "nothing", queueEdit })
+    await store.begin(new Map())
+    const { offer } = offerOf("mine", { closed: true, restored: true })
+    const { kind, record, fields } = offer
+    const key = JSON.stringify([kind, record])
+    await rows.transaction(({ save }) =>
+      save(
+        new Map<string, Map<string, object>>([
+          [
+            "state",
+            new Map([
+              ["status", OPEN],
+              ["ownCopy", { key: "ownCopy", value: "notAdded" }],
+            ]),
+          ],
+          ["aside", new Map([[key, { key, kind, record, fields }]])],
+          ["offers", new Map([[key, { key, offer }]])],
+        ]) as never,
+      ),
+    )
+    expect(await store.readState()).toMatchObject({ unsent: 1, aside: 1 })
+  })
 })
 
 describe.each(["device", "nothing"] as const)(

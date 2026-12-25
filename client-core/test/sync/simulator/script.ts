@@ -676,6 +676,49 @@ export function drawOffers(seed: number): Script {
   }
 }
 
+/**
+ * One event and its task lose their texts again and again, on three devices that
+ * close the lines and bring them back, also those that they closed. Chance alone
+ * almost never lets two devices bring back two texts of one item.
+ */
+export function drawLines(seed: number): Script {
+  const random = createRandom(seed)
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const devices = [0, 1, 2]
+  const count = 12 + random.upTo(14)
+  const draw = (): readonly Action[] => {
+    const d = random.pick(devices)
+    const kind = random.upTo(1)
+    const n = random.isTrue(0.7) ? 0 : random.upTo(2)
+    const isSynced = random.isTrue(0.75)
+    const act: Action = random.pick([
+      { a: "edit", d, kind, n, field: 0 },
+      { a: "edit", d, kind, n, field: 0 },
+      { a: "delete", d, kind, n },
+      { a: "closeOffer", d, n },
+      { a: "restoreOffer", d, n },
+      { a: "restoreOffer", d, n, closed: true },
+      { a: "restoreOffer", d, n, closed: true },
+    ])
+    return isSynced ? [act, sync(d)] : [act]
+  }
+  return {
+    devices: devices.length,
+    signedIn: true,
+    oldApp: false,
+    accounts: 1,
+    kinds: [1, 2],
+    shared: 0,
+    page: random.pick([1, 2, 1000]),
+    actions: [
+      { a: "add", d: 0, kind: 0, n: 0 },
+      { a: "add", d: 0, kind: 1, n: 0 },
+      ...devices.map(sync),
+      ...Array.from({ length: count }, draw).flat(),
+    ],
+  }
+}
+
 /** The shortest script found that still fails, by leaving parts out. */
 export async function shorten(
   script: Script,

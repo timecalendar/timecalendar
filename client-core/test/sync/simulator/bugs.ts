@@ -1145,7 +1145,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/client.ts`,
-        "const offered = nameOffers(getReadable(snapshot))",
+        "const offered = nameOffers(snapshot.offers)",
         "const offered = nameOffers([])",
       ],
     ],
@@ -1157,7 +1157,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/client.ts`,
-        "const offered = nameOffers(getReadable(snapshot))",
+        "const offered = nameOffers(snapshot.offers)",
         "const offered = nameOffers(snapshot.offers.filter((one) => !one.closed))",
       ],
     ],
@@ -1181,8 +1181,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...present, record: getEarlierId(present), tasks: [] })",
-        "void present",
+        "lines.offer({ ...moved, restored: false })",
+        "void moved",
       ],
     ],
   },
@@ -1217,8 +1217,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "record: getEarlierId(present), tasks: [] })",
-        "record: getEarlierId(present), tasks: [], offeredAt: now })",
+        "lines.offer({ ...moved, restored: false })",
+        "lines.offer({ ...moved, restored: false, offeredAt: now })",
       ],
     ],
   },
@@ -1707,12 +1707,12 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "a closed line of a text that is sent outlives its 30 days",
     research: [],
     patches: [
-      [`${ENGINE}/offers.ts`, ".filter(({ closed }) => !closed)", ""],
       [
         `${ENGINE}/offers.ts`,
-        "offer.closed || !getItems(offer)",
-        "!getItems(offer)",
+        "({ closed, restored }) => !closed || restored,",
+        "() => true,",
       ],
+      [`${ENGINE}/offers.ts`, "    if (offer.closed) return true\n", ""],
     ],
   },
   {
@@ -1779,8 +1779,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (!isWaitingHere()) draft.dropOffer(offer)",
-        "  draft.dropOffer(offer)",
+        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
+        "  if (missing.length === 0)",
       ],
     ],
   },
@@ -1791,8 +1791,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    if (!isWaitingHere()) endOffer(draft, offer, find)",
-        "    endOffer(draft, offer, find)",
+        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
+        "  if (isBack)",
       ],
     ],
   },
@@ -2306,11 +2306,11 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  const items = getItems(offer)\n  /** Closes",
+        "  const items = getItems(offer)\n  const missing",
         `  for (const one of draft.offers)
     if (one.closed && keyOf(one) !== keyOf(offer)) draft.dropOffer(one)
   const items = getItems(offer)
-  /** Closes`,
+  const missing`,
       ],
     ],
   },
@@ -2779,6 +2779,86 @@ export const NEW_BUGS: readonly Bug[] = [
         `${COMPARISON}/items.ts`,
         "plan.addDifference(here, name, own, value, inAccount)",
         "plan.addDifference(here, name, value, own, inAccount)",
+      ],
+    ],
+  },
+  {
+    name: "joinsClosedLine",
+    what: "a task that joins the closed line of its event is not kept there",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  else draft.offer({ ...offer, closed: true, restored: isBack })",
+        "  else if (!offer.closed)\n    draft.offer({ ...offer, closed: true, restored: isBack })",
+      ],
+    ],
+  },
+  {
+    name: "besideIsSent",
+    what: "a line ends while its text is on its way under an id of its own",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    [restoredRef, besideRef].some((getRef) => sending.has(",
+        "    [restoredRef].some((getRef) => sending.has(",
+      ],
+    ],
+  },
+  {
+    name: "lostTextKeptAside",
+    what: "a text that was brought back and lost has no line of its own",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const lost = items.filter(isLost)",
+        "const lost: LocalRecord[] = []",
+      ],
+    ],
+  },
+  {
+    name: "restoredStaysHidden",
+    what: "a task joins the line of its event, which stays in no list",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    restored: false,\n  })\n}",
+        "  })\n}",
+      ],
+    ],
+  },
+  {
+    name: "partHidden",
+    what: "a line is in no list, although a part of it could not come back",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, "restored: isBack })", "restored: true })"],
+    ],
+  },
+  {
+    name: "restoredExpires",
+    what: "the line of a text that was brought back ends while the text waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (offer.restored) return !isAwaited(getItems(offer), refs)",
+        "if (offer.restored) return true",
+      ],
+    ],
+  },
+  {
+    name: "goneWithDeletion",
+    what: "a text leaves with a deletion that waited, and nothing says so",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (!now[index] && !isDeletedHere(ref, before)) return false",
+        "if (!now[index]) return false",
       ],
     ],
   },

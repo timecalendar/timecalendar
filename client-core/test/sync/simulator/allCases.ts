@@ -1,5 +1,7 @@
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
+import { CLOSED_LINE_CASES } from "./closedLineCases"
+import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
@@ -17,6 +19,8 @@ import { RESTORED_VALUES } from "./restoredValueCases"
 export const ALL_CASES = [
   ...BLIND_SPOT_CASES,
   ...CASES,
+  ...CLOSED_LINE_CASES,
+  ...RESTORED_LINE_CASES,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,

@@ -10,6 +10,7 @@ import {
   edit,
   EVENT,
   hasTitle,
+  lines,
   offers,
   offersNothing,
   remove,
@@ -36,17 +37,17 @@ import type { End } from "./world"
 // Scripts of the review r11: when a line ends, and when it must not.
 
 /** The student opens the app again after this many days. */
-const opensAfter = (d: number, days: number): readonly Action[] => [
+export const opensAfter = (d: number, days: number): readonly Action[] => [
   wait(days * 24),
   { a: "closeMessage", d },
 ]
-const endsAccount = (d: number): readonly Action[] => [
+export const endsAccount = (d: number): readonly Action[] => [
   { a: "endAccount", d },
   { a: "closeMessage", d },
 ]
 
 /** Not even a closed one, and nothing waits for an account. */
-const hasNoLine =
+export const hasNoLine =
   (d: number, waits = 0) =>
   ({ devices }: End): void => {
     const { offers: found = [], queue = [] } = devices[d] ?? {}
@@ -55,7 +56,7 @@ const hasNoLine =
   }
 
 /** In a line of its own, or in the one of its event. */
-const hasOpenLine =
+export const hasOpenLine =
   (d: number, text: string) =>
   ({ devices }: End): void => {
     const lines = (devices[d]?.offers ?? []).filter(({ closed }) => !closed)
@@ -160,7 +161,7 @@ const ASKED: readonly Case[] = [
   define(
     "line end: the student asks for a text that is sent already, and it loses",
     joinsEvent(bringBack(0), sync(1), erase(1), sync(0)),
-    { check: all(offersNothing(0), canRead(0, "v2")) },
+    { check: offers(0, "task", 0, "v2") },
   ),
   define(
     "line end: the student asks for a text that is sent already, and it wins",
@@ -173,7 +174,7 @@ const ASKED: readonly Case[] = [
  * Each device threw another text of the event away. Device 1 brings its one back
  * first, and device 0 has not heard of it.
  */
-const bothBringBack = (...last: readonly Action[]) =>
+export const bothBringBack = (...last: readonly Action[]) =>
   script([EVENT], 2, [
     type(0, "v1"),
     sync(0),
@@ -187,25 +188,13 @@ const bothBringBack = (...last: readonly Action[]) =>
   ])
 const TWO_TEXTS: readonly Case[] = [
   define(
-    "line end: two devices bring back two texts of one event, and the second stays readable",
+    "line end: two devices bring back two texts of one event, and the second is offered again",
     bothBringBack(bringBack(0), sync(0)),
-    {
-      check: all(
-        offersNothing(0),
-        canRead(0, "typed"),
-        hasTitle("personalEvent", "v1"),
-      ),
-    },
+    { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
   ),
   define(
     "line end: the student asks for the text that lost again, and it stands beside the other",
-    bothBringBack(
-      bringBack(0),
-      sync(0),
-      { a: "restoreOffer", d: 0, n: 0, closed: true },
-      sync(0),
-      sync(1),
-    ),
+    bothBringBack(bringBack(0), sync(0), bringBack(0), sync(0), sync(1)),
     {
       check: all(
         hasNoLine(0),

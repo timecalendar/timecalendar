@@ -209,6 +209,20 @@ describe("an item that the account deleted", () => {
     ])
   })
 
+  it("adds a text to a line that was brought back, which is listed again", async () => {
+    const { after } = await compareWith(
+      {
+        records: [item("task", CLASS_TASK, { ...REPORT, text: "Typed" })],
+        queue: [row(task, "edit", ["text"])],
+        offers: [offer(task, REPORT, { closed: true, restored: true })],
+        memory: memory(),
+      },
+      account(55, [marker(task, 55)]),
+    )
+    expect(after.offers).toHaveLength(2)
+    expect(after.offers.filter(({ restored }) => restored)).toEqual([])
+  })
+
   it("is offered, although nothing was typed in it, when a task of it is", async () => {
     const { after } = await compareWith(
       {

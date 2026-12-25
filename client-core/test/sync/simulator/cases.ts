@@ -1480,7 +1480,9 @@ const RESTORED_TWICE = all(
       "three tasks",
       end.accounts,
     ),
-  offersNothing(0, 1),
+  offersNothing(0),
+  // The title of device 1 came after the other one, and lost.
+  offers(1, "personalEvent", 0, "personalEvent title"),
 )
 
 /**
