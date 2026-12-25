@@ -42,7 +42,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A personal event is a row of its own: `components/PersonalEvents/` writes it,
   with the form rules of `@timecalendar/client-core/events`, and
   `useWorkspaceEvents()` puts it among the classes, with a `personalId`. A
-  workspace that has personal events and no calendar opens on the timetable.
+  workspace that has personal events and no calendar opens on the timetable. Its
+  own `exam` mark counts before the words of its title; only the phone sets it.
 - What a student removes together, such as an event and its tasks, goes in one
   `work`, so that one undo brings all of it back. Give `tx.add` the whole item: an
   undo does not remove one that the same `work` changed afterwards.
@@ -122,8 +123,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 
 ### With an account
 
-`src/modules/sync/` keeps the data of a signed-in student. No screen opens an
-account yet: without one, a page only looks for `tc_web_account_v1` in
+`src/modules/sync/` keeps the data of a signed-in student. Without an account, a
+page only looks for `tc_web_account_v1` in
 `localStorage` and for a cookie, and loads nothing of this folder's store. With
 the switch off it reads the cookie only where the first one is there: a browser
 that keeps an account never shows it to somebody else, but opens no new one.
@@ -171,6 +172,13 @@ that keeps an account never shows it to somebody else, but opens no new one.
   cancelled sign-in or an account never joined opens it again as it was. What was
   added to the account is erased with it. Everything else is erased 30 days after
   the student answered: the age is looked at when it would be put back.
+- When our server lost an account that this browser still has, the student joins
+  once more, and what is then set aside is a copy of the account itself
+  (`ownCopy`). [Put back] brings back this copy and not the older calendar. It does
+  not come back by itself: without [Put back] it counts as lost.
+- [Cancel] and a late answer change nothing once the account is joined, by another
+  tab or before our server lost it: only an account that still waits for its first
+  answer ends there (`endJoining`).
 - When the kept account is of somebody else, `useAccountSession` has a `question`:
   `cancel` signs out again, `remove(confirmed)` removes the kept account. Then the
   page is loaded again. Nothing about the question is stored. Once somebody else
@@ -185,7 +193,13 @@ that keeps an account never shows it to somebody else, but opens no new one.
   that of a later sign-in.
 - When our server says that the account was deleted, nobody is asked. The
   transaction that ends it counts its edits, and the page gives this number, also
-  after another try. An answer about an older sign-in ends nothing.
+  after another try. An answer about an older sign-in ends nothing. The page also
+  tells the others, with the number (`session/deletionNews.ts`): nothing of that is
+  stored, and a page that missed it says that the student is signed out.
+- `/account-deletion` shows no calendar, and a student can leave there too. When
+  this browser keeps their account, its sign-out leads to the question of the
+  calendar (`/app?signOut=1`), and its deletion removes the account
+  (`session/publicPage.ts`). That code is loaded only when there is an account.
 - How an account ends is written in its own database, in the transaction that
   erases it: no edit is accepted after that. A page that closes in the middle
   leaves a sign-out that the next one finishes, before it shows anything.
@@ -219,13 +233,26 @@ that keeps an account never shows it to somebody else, but opens no new one.
 ### The screens of the account
 
 `src/modules/account/` holds every screen of the optional account, with the texts
-of `docs/projects/cloud-sync/screens.md`. Nobody sees them yet.
+of `docs/projects/cloud-sync/screens.md`. The switches are off outside local work,
+so students do not see them.
 
 - The switch is `VITE_ACCOUNT_SIGN_IN`: only `on` turns it on. Off, `AccountGate`
-  does nothing, and the code of the screens is not downloaded.
+  does nothing, and the code of the screens is not downloaded. `pnpm worker up`
+  turns it on. Our API has switches of its own (`readAccountOffer`): signing in is
+  offered only when both say so.
 - `data/accountSource.ts` is the one place that connects them: `openAccount()`
-  gives the sync client and the session, or `null`. It gives `null` today, so
-  even with the switch on nothing is shown.
+  gives the sync client and the session, or `null` when signing in is not offered
+  and nobody is signed in. An account that is no longer on this page still has a
+  session, to say why.
+- `data/accountConnection.ts` makes a new client for each account that the page
+  opens, and ends it with the account. `data/syncRunner.ts` decides when it talks
+  to our server: when the page opens, right after the data joined the account, two
+  seconds after the last edit, when the student or the network comes back, and
+  when the time given by a refusal is over.
+- The browser never sees a token. `data/accountServerFns.ts` has the calls, as
+  server functions, and `data/accountNetwork.ts` turns their answers into those of
+  the engine. When the login server is down the session stays: only our own code
+  for an ended session ends it.
 - The calendar mentions the account in a few places only, listed in
   `places.test.tsx`. They take the components from `useAccountScreens()`, which is
   `null` without an account, and never import `screens.ts`.
@@ -293,12 +320,12 @@ random id, in the cookie `__Host-tc_session`; the tokens are sealed in Redis. A
 second cookie, `__Host-tc_person`, tells the page who is signed in
 ([With an account](#with-an-account)). Set and clear both together
 (`sessionCookies`, `expiredSessionCookies`), and never log the second one.
-Nothing links to it yet: only `/account-deletion` uses it, and no page or menu
-mentions an account.
+The screens of the account and `/account-deletion` link to it.
 
 - **Start it with a link** to `/auth/sign-in?to=<path>&lang=<fr|en>`, never a
   form: `form-action 'self'` of the content policy stops a form that ends at the
   login server. `to` accepts only a path of this site. `/auth/callback` ends it.
+  `&method=google` or `&method=apple` goes straight to their page.
 - **Two lengths**, both decided by our server: 12 hours after the sign-in, or 30
   days without use with `&stay=1` ("Rester connecté sur cet ordinateur"). A
   sign-in for `/account-deletion` is always the first. `&stay=1` counts only when
@@ -325,7 +352,7 @@ mentions an account.
 - **`src/start.ts` protects the server functions** against other sites. TanStack
   Start does it by itself only while this file does not exist, so
   `createCsrfMiddleware` must stay. `src/start.test.ts` and
-  `e2e/web-session.spec.ts` fail without it. It does not cover a route with
+  `e2e/account/session.spec.ts` fail without it. It does not cover a route with
   `server.handlers`: write a change as a server function with `method: "POST"`.
 - **Redis or the login server away** is an `UnavailableError`, without a cause:
   the errors of their clients hold tokens. Never log one of those.
@@ -334,11 +361,49 @@ mentions an account.
 - In a browser, `__Host-` cookies need https or `localhost`. WebKit also refuses
   them on `http://localhost`: locally, use Chrome or Firefox.
 
-`e2e/web-session.spec.ts` signs in for real, in three browsers, with the local
-login server and Redis: `pnpm worker up` starts both, and without them the tests
-are skipped. Each worker has its own realm and its own web server, whose clock
-the tests move (`e2e/session/`). The routes of the account do not exist yet:
-`e2e/session/accountRoutes.ts` stands in for them, in these tests only.
+### Tests with the real server
+
+`e2e/account/` runs the built website in three browsers with the real NestJS
+server, Postgres, Redis and the local login server. `pnpm worker up` starts the
+last three. Then, from the repository root:
+
+```bash
+pnpm web:e2e:account                                   # builds both, runs all
+pnpm web:e2e:account --project=firefox -g "signs out"  # one browser, one test
+```
+
+- They have a config of their own (`playwright.account.config.ts`) and a CI job
+  for each browser, so the tests of `pnpm --filter @timecalendar/web e2e` stay
+  quick.
+- Each worker starts its own website and server, with its own realm, database and
+  Redis keys, and removes them. Each test has its own new student.
+- `e2e/account/bench/` holds the tools: `site` moves the clock of the website,
+  takes away Redis or the login server, and pauses something as an operator does;
+  `site.server.way` loses, holds and lists the requests to the server; `phone` is
+  another device of the student, with the engine of the apps.
+- A failed test keeps its trace, the logs of the website and of the server, and
+  the list of the requests, in `test-results/account/`.
+- `devices.spec.ts` has two phones and no page, so it runs once.
+- `joined/` has the calendar joined to an account: `joining`, `kinds`, `limits`,
+  `staying` (the box, a restart, 12 hours), `tabs`, `leaving` (the public page, a
+  cancelled question) and `ending` (pauses, sessions that end, deletions).
+
+The cases 1 to 15 of `docs/projects/cloud-sync/edge-cases.md`, about joining:
+
+| Case                               | Where                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 | `joined/joining.spec.ts`, the numbers are in the names of the tests           |
+| 7, one link read with two schools  | A rule of the server: `server/src/modules/sync/calendars/address-key.test.ts` |
+| 13, the old Flutter app            | Not on the web                                                                |
+| 14, 15                             | `joined/limits.spec.ts`                                                       |
+
+`src/modules/sync/store/simulator.test.ts` plays the scripts of the simulator of
+`client-core/` with the storage of the website, in memory and in a database. It also
+plays random ones when asked, from the seed `SIMULATOR_FROM`:
+
+```bash
+SIMULATOR_SCRIPTS=2000 pnpm --filter @timecalendar/web exec vitest run src/modules/sync/store/simulator.test.ts
+```
 
 `VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
 (see "The screens of the account").

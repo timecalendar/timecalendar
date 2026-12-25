@@ -1,13 +1,20 @@
 import type {
   DeleteAccountAnswer,
+  JoinStep,
   SignInIdentity,
   SyncClient,
 } from "@timecalendar/client-core/sync"
+import { isAccountOffered } from "@/lib/env"
+import {
+  hasAccountSignal,
+  readSignedIn,
+} from "@/modules/sync/session/accountMarker"
 import type {
   KeptAccountQuestion as KeptAccount,
   Left,
   OpenAccount,
 } from "@/modules/sync/session/accountSession"
+import { hasLocks } from "@/modules/sync/session/withLock"
 
 export type SignInMethod = SignInIdentity["method"]
 
@@ -15,10 +22,15 @@ export type SignInMethod = SignInIdentity["method"]
 export type Arrival =
   /** Back from the sign-in page: the data of this browser joins the account. */
   | "signedIn"
+  /** Signed in and not joined yet: this page was loaded again. */
+  | "back"
   | "signInFailed"
   | "signInUnavailable"
   /** Back from Apple, before a deletion: the student confirms it once more. */
   | "appleConfirmed"
+  | "appleFailed"
+  /** From a page without the calendar: the student wants to sign out. */
+  | "signOut"
 
 /** Something that changes: the same value until it tells its listeners. */
 export type Live<T> = {
@@ -28,7 +40,8 @@ export type Live<T> = {
 
 /** The question of the session, with who has just signed in. */
 export type KeptAccountQuestion = KeptAccount & {
-  readonly identity: SignInIdentity
+  /** Null when our server could not say. */
+  readonly identity: SignInIdentity | null
 }
 
 /**
@@ -64,10 +77,15 @@ export type AccountSession = {
   readonly signInHref: (method: SignInMethod, stay: boolean) => string
   /** The link that confirms with Apple before a deletion. */
   readonly appleHref: string
+  /** Joins the data of this page to the account of who is signed in. */
+  readonly join: () => Promise<JoinStep>
+  /** The last write that failed did because this browser has no room left. */
+  readonly isFull: () => boolean
   /** Signs this browser out (`leave`), once the client let go of its data. */
-  readonly end: () => Promise<void>
+  readonly end: (how?: { isDeleted: boolean }) => Promise<void>
   readonly signOutOthers: () => Promise<void>
-  readonly deleteAccount: () => Promise<DeleteAccountAnswer>
+  /** Rejects when nobody knows whether the account is deleted. */
+  readonly deleteAccount: () => Promise<DeleteAccountAnswer | "notDeleted">
 }
 
 export type Account = {
@@ -75,10 +93,44 @@ export type Account = {
   readonly session: AccountSession
 }
 
+const isKnown = () => hasAccountSignal() || readSignedIn() !== null
+
+async function open(): Promise<Account | null> {
+  if (!hasLocks() || !(isAccountOffered() || isKnown())) return null
+  const { readOffer } = await import("./accountOffer")
+  const offer = readOffer()
+  // The engine is only downloaded for who can use it.
+  if (!isKnown() && !(await offer)?.isOffered) return null
+  const { connectAccount } = await import("./accountConnection")
+  return connectAccount(offer)
+}
+
+let opening: Promise<Account | null> | null = null
+let isOpened = false
+
 /**
- * The one place that connects the screens to a real account, filled by T57. Until
- * then there is none, so nothing about an account is shown, switch on or not. T57
- * also answers null while the server does not offer to sign in and nobody is
- * signed in. The stand-in client of the stories and tests never comes here.
+ * The one place that connects the screens to a real account. Null when nobody is
+ * signed in and our server does not offer it, or when the switch is off and this
+ * browser keeps no account: nothing about an account is then shown or asked.
  */
-export const openAccount = (): Promise<Account | null> => Promise.resolve(null)
+export async function openAccount(): Promise<Account | null> {
+  // The calendar comes back on the same page: it has arrived already.
+  const isAgain = isOpened
+  opening ??= open()
+  try {
+    const account = await opening
+    isOpened = true
+    if (account && isAgain) {
+      const session = Object.create(account.session, {
+        arrival: { value: null },
+      }) as AccountSession
+      return { ...account, session }
+    }
+    // It can be offered later, and the student can go to another page meanwhile.
+    if (!account) opening = null
+    return account
+  } catch (error) {
+    opening = null
+    throw error
+  }
+}

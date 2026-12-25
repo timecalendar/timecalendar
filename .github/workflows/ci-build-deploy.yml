@@ -108,7 +108,7 @@ jobs:
         # client-core: the server tests compare it with the server.
         server="$(touches "^(server/|openapi/|client-core/|ci/certificates/|ci/(\.env\.test|generate-dummy-firebase-key\.sh|test-server-runtime\.sh)$)|$shared")"
         # constants.ts: web compares the privacy policy with its retention periods.
-        # keycloak/ and docker-compose.worker.yml: the login server of web E2E.
+        # keycloak/ and docker-compose.worker.yml: the login server of web-account-e2e.
         web="$(touches "^(web/|design/|client-core/|openapi/|server/src/config/constants\.ts$|server/keycloak/|server/docker-compose\.worker\.yml$)|$shared")"
         # The phone's file that client-core/test/tasks.test.ts reads.
         phone_rules='mobile/src/features/event-checklists/ui/reorder-math\.ts$'
@@ -287,8 +287,7 @@ jobs:
       run: pnpm --filter @timecalendar/client-core run simulate --minutes 2 --from 1
 
   # Playwright against the production build (`pree2e` builds it) and a mock
-  # backend (web/e2e/mock-backend.ts), with Redis and the local login server for
-  # the sign-in tests (web/e2e/web-session.spec.ts).
+  # backend (web/e2e/mock-backend.ts).
   web-e2e:
     name: Web E2E
     needs: scope
@@ -299,10 +298,6 @@ jobs:
 
     - name: Checkout main
       uses: actions/checkout@v7
-
-    # Keycloak needs about a minute: it starts while the browsers install.
-    - name: Start Redis and the login server
-      run: docker compose -f server/docker-compose.worker.yml --profile login up -d redis keycloak
 
     - name: Set up pnpm
       uses: pnpm/action-setup@v6
@@ -335,9 +330,6 @@ jobs:
     - name: Install Playwright browsers
       run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
 
-    - name: Wait for the login server
-      run: curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:37293/realms/timecalendar
-
     - name: Run web E2E tests
       run: pnpm --filter @timecalendar/web run e2e
 
@@ -346,6 +338,83 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: web-e2e-results
+        path: web/test-results
+        retention-days: 7
+        if-no-files-found: ignore
+
+  # The production build of the website in three browsers, with the real server,
+  # Postgres, Redis and the local login server (web/e2e/account/). One runner per
+  # browser: together they would take three times as long.
+  web-account-e2e:
+    name: Web and server E2E (${{ matrix.browser }})
+    needs: scope
+    if: needs.scope.outputs.web == 'true' || needs.scope.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # `devices` has no page, so it runs once.
+        - browser: chromium
+          projects: --project=chromium --project=devices
+        - browser: firefox
+          projects: --project=firefox
+        - browser: webkit
+          projects: --project=webkit
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    # Keycloak needs about a minute: it starts while the browsers install.
+    - name: Start Postgres, Redis and the login server
+      run: docker compose -f server/docker-compose.worker.yml --profile login up -d postgres redis keycloak
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/web... --filter @timecalendar/timecalendar
+
+    - name: Build the API client types
+      run: pnpm --filter @timecalendar/api-client run tsc
+
+    - name: Read Playwright version
+      id: playwright
+      run: echo "version=$(pnpm --filter @timecalendar/web exec playwright --version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox-webkit
+
+    # With a cache hit the browser download is skipped; the system
+    # dependencies are not cached and always install.
+    - name: Install Playwright browsers
+      run: pnpm --filter @timecalendar/web exec playwright install --with-deps chromium firefox webkit
+
+    - name: Wait for the login server
+      run: curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:37293/realms/timecalendar
+
+    # Builds the website and the server first.
+    - name: Run the tests
+      run: pnpm --filter @timecalendar/web run e2e:account ${{ matrix.projects }}
+
+    # Also of a test that passed at its second try.
+    - name: Upload Playwright traces
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: web-account-e2e-results-${{ matrix.browser }}
         path: web/test-results
         retention-days: 7
         if-no-files-found: ignore
@@ -751,6 +820,7 @@ jobs:
       - web-static
       - client-core
       - web-e2e
+      - web-account-e2e
       - web-storybook
       - test-ghcr-retention
       - test-chart

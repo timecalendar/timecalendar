@@ -38,6 +38,11 @@ type StateValues = {
   status: AccountStatus
   /** Since when the calendar of before is kept out of the account. */
   notAdded: string
+  /**
+   * Set when the copy set aside is of the account itself, that our server no
+   * longer had, and not of the calendar of before.
+   */
+  ownCopy: "added" | "notAdded"
 }
 
 export const stateOf = <K extends StateKey>(draft: AccountDraft, key: K) =>
@@ -108,7 +113,11 @@ export function followStatus(
   const status = stateOf(draft, "status")
   if (status !== "joining" && status !== "open") return
   if (operations.some((one) => one.do === "putBack"))
-    setState(draft, "status", "putBack")
+    setState(
+      draft,
+      "status",
+      stateOf(draft, "ownCopy") ? "copyBack" : "putBack",
+    )
   else if (operations.some(isWholeErase))
     setState(draft, "status", endingOf(draft))
   else if (operations.some((one) => one.do === "remember"))
@@ -117,8 +126,11 @@ export function followStatus(
   const copy = operations.find((one) => one.do === "setAside")
   const isErased = (one: SyncOperation) =>
     one.do === "erase" && one.parts.includes("records")
-  if (copy && operations.slice(operations.indexOf(copy)).some(isErased))
-    setState(draft, "notAdded", copy.savedAt)
+  if (!copy) return
+  const isAdded = !operations.slice(operations.indexOf(copy)).some(isErased)
+  if (status === "open")
+    setState(draft, "ownCopy", isAdded ? "added" : "notAdded")
+  else if (!isAdded) setState(draft, "notAdded", copy.savedAt)
 }
 
 /** Runs the operations of one list, in order. */
@@ -246,7 +258,10 @@ export function openOperations(draft: AccountDraft) {
         const aside = rowsOf("aside")
         await erase(Object.keys(TABLES_OF) as StoredPart[])
         // A page can put it back late: how old it is decides then (`finish`).
-        setState(draft, "notAdded", stateOf(draft, "notAdded") ?? copy.savedAt)
+        const since = stateOf(draft, "ownCopy")
+          ? null
+          : stateOf(draft, "notAdded")
+        setState(draft, "notAdded", since ?? copy.savedAt)
         return aside.forEach(putRow)
       }
       case "erase":

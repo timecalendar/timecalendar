@@ -10,7 +10,9 @@ const ANSWERED: readonly SyncStatus[] = ["upToDate", "waiting", "itemsRefused"]
 export function useDeleteAccount() {
   const { client, session, deleting } = useAccount()
   const { isRunning, run } = useAction()
-  const [problem, setProblem] = useState<"failed" | "unknown" | null>(null)
+  const [problem, setProblem] = useState<"failed" | "unknown" | null>(
+    session.arrival === "appleFailed" ? "failed" : null,
+  )
   const usesApple = session.identity?.method === "apple"
 
   /**
@@ -27,6 +29,7 @@ export function useDeleteAccount() {
     void run(async () => {
       setProblem(null)
       const answer = await session.deleteAccount().catch(() => null)
+      if (answer === "notDeleted") return setProblem("failed")
       if (answer) {
         const isWithdrawn = answer.apple === "withdrawn"
         await deleting.begin(

@@ -36,7 +36,12 @@ export type Attempt = {
   readonly nonce: string
   /** PKCE: only this phone can use the code. */
   readonly verifier: string
+  /** Milliseconds since 1970. */
+  readonly startedAt: number
 }
+
+/** The page of the login server is over long before. */
+const LONGEST_MS = 60 * 60 * 1_000
 
 /** 32 random bytes, in letters that need no escaping. */
 const newSecret = (): string =>
@@ -55,6 +60,7 @@ export const createAttempt = (
   state: newSecret(),
   nonce: newSecret(),
   verifier: newSecret(),
+  startedAt: Date.now(),
 })
 
 export async function getSignInPage(
@@ -91,7 +97,7 @@ export async function getSignInPage(
 export const keepAttempt = (attempt: Attempt): Promise<void> =>
   setSecret(SECURE_KEYS.signIn, JSON.stringify(attempt))
 
-/** The attempt this return answers, once: a second return finds nothing. */
+/** The attempt this return answers, once: a second return, or a late one, finds nothing. */
 export async function takeAttempt(state: string): Promise<Attempt | null> {
   const raw = await getSecret(SECURE_KEYS.signIn)
   if (raw === null) return null
@@ -104,5 +110,7 @@ export async function takeAttempt(state: string): Promise<Attempt | null> {
   // Another app may open our address with anything: the real return still works.
   if (attempt.state !== state) return null
   await removeSecret(SECURE_KEYS.signIn)
-  return attempt
+  // Also refused with a clock that was set back, and for an attempt of an older version.
+  const age = Date.now() - attempt.startedAt
+  return age >= 0 && age <= LONGEST_MS ? attempt : null
 }

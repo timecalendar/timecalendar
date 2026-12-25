@@ -1,5 +1,9 @@
 import { Dexie } from "dexie"
-import type { SyncStorage } from "@timecalendar/client-core/sync"
+import type {
+  SignInIdentity,
+  SyncStorage,
+} from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { markOutdated } from "../../calendar/store/calendarStore"
 import { copiesOf } from "../../calendar/store/cutSubjects"
 import {
@@ -29,7 +33,6 @@ import {
   WORKSPACE_TABLES,
 } from "../../calendar/store/workspaceRows"
 import { writeWorkspace } from "../../calendar/store/workspaceWriter"
-import { engine } from "../engine"
 import { openAccountDatabase } from "../store/accountDatabase"
 import { type AccountRows, type Ending, isSame } from "../store/accountRows"
 import {
@@ -59,7 +62,7 @@ export const createStore = (
   createAccountStore(rows, {
     keeps,
     onGone,
-    queueEdit: (...edit) => engine.queueEdit(...edit),
+    queueEdit,
   })
 
 export const openStore = async (database: string, onGone = () => {}) =>
@@ -94,6 +97,32 @@ async function withLocal<R>(work: (local: WorkspaceBackend) => Promise<R>) {
 
 /** Rejects when the browser cannot read it: that is not "no account". */
 export const readKept = () => withLocal((local) => local.transaction(readGiven))
+
+/** Writes down who the account is of. It goes away with the account. */
+export const rememberIdentity = (database: string, identity: SignInIdentity) =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      const given = await readGiven(tables)
+      const isTheirs =
+        given?.database === database && given.person === identity.person
+      if (!isTheirs || isSame(given.identity, identity)) return
+      const row = givenRow({ ...given, identity })
+      await tables.save(new Map([["meta", new Map([[GIVEN_KEY, row]])]]))
+    }),
+  )
+
+/** What this browser holds without an account, open or closed. */
+export const readBefore = () =>
+  withLocal((local) =>
+    local.transaction(async (tables) => {
+      const rows = await readRows(tables)
+      const isEmpty = [...rows].every(
+        ([table, found]) =>
+          table === "meta" || table === "timetables" || found.size === 0,
+      )
+      return { isEmpty, isOpen: (await readGiven(tables)) === null }
+    }),
+  )
 
 /** Tells the other pages to look again. They also do when they wake. */
 export function tellPages() {
@@ -231,7 +260,7 @@ export async function findKept(
   }
   const { status } = state
   if (isThere(status)) return { kept, isJoined: status === "open", state }
-  await finish(kept, status === "erase" ? "erase" : "putBack")
+  await finish(kept, status === "gone" ? "putBack" : status)
   return null
 }
 
@@ -245,6 +274,14 @@ export const endKept = (
   ...asked: Parameters<AccountStore["end"]>
 ) => withStore(database, (store) => store.end(...asked))
 
+const removalsOf = (rows: TableWrites): TableWrites =>
+  new Map(
+    [...rows].map(([table, found]) => [
+      table,
+      new Map([...found.keys()].map((key) => [key, null])),
+    ]),
+  )
+
 /**
  * Empties the browser's own database while the account is there: `erase` opens
  * it again, and the old block goes first, or a page would import it once more.
@@ -254,13 +291,7 @@ const eraseBefore = (kept: KeptAccount, { isOpen }: { isOpen: boolean }) =>
     local.transaction(async (tables) => {
       if ((await readGiven(tables))?.database !== kept.database) return
       window.localStorage.removeItem(LEGACY_STORAGE_KEY)
-      const rows = await readRows(tables)
-      const writes: TableWrites = new Map(
-        [...rows].map(([table, found]) => [
-          table,
-          new Map([...found.keys()].map((key) => [key, null])),
-        ]),
-      )
+      const writes = removalsOf(await readRows(tables))
       if (!isOpen) writes.get("meta")!.delete(GIVEN_KEY)
       await tables.save(writes)
     }),
@@ -273,6 +304,21 @@ const putBack = (kept: KeptAccount) =>
       await tables.save(new Map([["meta", new Map([[GIVEN_KEY, null]])]]))
     }),
   )
+
+/** The copy that the account made of itself, in the place of what was before. */
+async function putCopyBack(kept: KeptAccount) {
+  const copy = await withStore(kept.database, (store) => store.readRows())
+  await withLocal((local) =>
+    local.transaction(async (tables) => {
+      if ((await readGiven(tables))?.database !== kept.database) return
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
+      const writes = removalsOf(await readRows(tables))
+      for (const [table, rows] of rowsToGive(copy))
+        writes.set(table, new Map([...writes.get(table)!, ...rows]))
+      await tables.save(writes)
+    }),
+  )
+}
 
 const isOld = ({ since }: KeptAccount, state: AccountState | null) =>
   Date.now() - Date.parse(state?.setAsideAt ?? since) >= ASIDE_MS
@@ -292,9 +338,9 @@ async function isForgotten(kept: KeptAccount) {
  * rejecting means that some of its data can still be here.
  */
 export async function finish(kept: KeptAccount, ending: Ending) {
-  await (ending === "erase" || (await isForgotten(kept))
-    ? eraseBefore(kept, { isOpen: true })
-    : putBack(kept))
+  if (ending === "erase" || (await isForgotten(kept)))
+    await eraseBefore(kept, { isOpen: true })
+  else await (ending === "copyBack" ? putCopyBack(kept) : putBack(kept))
   await withStore(kept.database, (store) => store.clear())
   tellPages()
 }

@@ -4,6 +4,7 @@ import {
   type NetworkAnswer,
   type SyncOperation,
 } from "@timecalendar/client-core/sync"
+import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { PERSON_COOKIE, writeSignedIn } from "@/lib/session/signedIn"
 import type * as LocalDatabase from "../../calendar/store/localDatabase"
@@ -12,7 +13,6 @@ import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { ACCOUNT_STORAGE_KEY, readSignedIn } from "../session/accountMarker"
 import type * as AccountSession from "../session/accountSession"
 import { JOINED, offerOf } from "./memory"
-import { queueEdit } from "./queueEdit"
 
 const ALL = [
   "records",
@@ -54,7 +54,7 @@ export function signInBrowser(name: string, keep = true) {
 export const removeCookie = () => setCookie("", "; Max-Age=0")
 
 /** Any request of this browser: a session without its cookie ends there. */
-async function askServer<Answer>(
+export async function askServer<Answer>(
   answer: () => Answer,
   hold?: Promise<void>,
 ): Promise<Answer> {
@@ -125,14 +125,12 @@ async function loadPage(onStep: OnStep) {
   vi.doMock("../session/loadAccountSession", () => ({
     loadAccountSession: () => own.promise,
   }))
-  const [store, session, sender, { engine }] = await Promise.all([
+  const [store, session, sender] = await Promise.all([
     import("../../calendar/store/calendarStore"),
     import("../session/accountSession"),
     import("../session/sender"),
-    import("../engine"),
   ])
   own.resolve(session)
-  engine.queueEdit = queueEdit
   return { store, session, sender }
 }
 
@@ -264,7 +262,7 @@ export async function openTab() {
         () => false,
       )
       await onErased(isErased)
-      await ending.leave(visit)
+      await ending.leave(visit, true)
     },
     /** The student comes to this page. The others can hear it here too. */
     focus: async () => {
@@ -414,6 +412,9 @@ export const sleepAt = (
   return { asleep: asleep.promise, wake: resolve }
 }
 
+const later = () =>
+  Promise.resolve({ status: "none", isOffline: false } as const)
+
 /** The real engine, on the account of a page. It asks nobody anything. */
 export const engineOf = (
   tab: Tab,
@@ -422,10 +423,21 @@ export const engineOf = (
   createSyncClient({
     storage: tab.storage(),
     whenDeleted: "removeData",
-    platform: { now: Date.now, newId: () => crypto.randomUUID() },
+    platform: {
+      now: Date.now,
+      newId: () => crypto.randomUUID(),
+      random: Math.random,
+    },
     server: JOINED.server,
+    compare,
+    network: {
+      sync: later,
+      readAccount: later,
+      startAccount: later,
+      matchCalendars: later,
+    },
     ...more,
-  } as unknown as Parameters<typeof createSyncClient>[0])
+  })
 
 /** Every page hears that another one changed the account. */
 export const tellTabs = () =>
@@ -435,8 +447,19 @@ export const tellTabs = () =>
 /** Every page is shown again after a sleep: nobody told it anything. */
 export const wakeTabs = () => window.dispatchEvent(new Event("pageshow"))
 
+const channels = new Set<BroadcastChannel>()
+/** A page leaves its channel open until it is closed, and none is closed here. */
+globalThis.BroadcastChannel = class extends BroadcastChannel {
+  constructor(name: string) {
+    super(name)
+    channels.add(this)
+  }
+}
+
 /** An empty browser, where nobody is signed in. Every page must be closed. */
 export async function emptyBrowser() {
+  for (const channel of channels) channel.close()
+  channels.clear()
   server.session = null
   server.deleted.clear()
   server.isOnline = true

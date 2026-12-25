@@ -1,0 +1,74 @@
+---
+kind: project
+id: repeating-events
+profile: full
+status: shaping
+decision: go
+autonomy: end
+---
+
+# Repeating personal events
+
+## Intent
+
+A student adds their sport session, the course missing from the timetable or their internship once, and it shows on
+every date, on the phone and on the website. Today they type it again every week.
+
+## State
+
+- Product: `approved`, decision `go`
+- Technical design: `approved`, with D01 to D05
+- Roadmap: approved by the advisor in the round below. It is marked ready when the details page of Android is at least level with Google Calendar in
+  the blind comparison, and its recording exists. The Android pictures join [mockups/](mockups/) then
+- Readiness: `not-implementable` until then. T02 depends on no screen, and starts first
+
+## Delivery
+
+- Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
+- Phase: the plan is being published
+- Open pull requests: none
+- Next: T02, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+
+## Approval log
+
+- Autonomy mandate: given by human (owner), 2026-12-24, stage `roadmap`, no delivery backend, relayed by the agent of
+  another T3 Code thread: "new thread to project planning the repeating personal events feature auto until (in parallel:
+  roadmap is approved and done, and mockups are done both on web and on mobile via UI hill climb + comparison with google
+  calendar apple and all the other calendars) so we end up with a ready roadmap AND real screenshots of mobile and web
+  (remember for native it needs to feel NATIVE)"
+- Autonomy mandate: given by human (owner), 2026-12-25, stage `end`, delivery on T3 Code, chosen by the agent because no
+  backend was named: "hey can we go further and auto until the end this project"
+- Guidance by human (owner), 2026-12-24, about the mockups: Google Calendar and Apple Calendar are the minimum, and doing better than them is wanted.
+  The repeat symbol on the tiles is accepted.
+- Product: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-product-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; the text is the one of the amendment
+- Product, amendment (numbers of people, check after the release, P02 and P04): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence `product.md` body sha256 `423a0f512b8c`
+- D01: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence `decisions/D01-one-event-with-a-rule.md` body sha256 `41eeca637320`
+- D02: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `bded77d5bd5d`
+- D03: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence `decisions/D03-this-following-all.md` body sha256 `ef188242616b`
+- Design: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence `design.md` body sha256 `5e56b96e8cc6`
+- Product, amendment (merged as it is built, before 4.0.0): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-order-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `1d94f140d78d`
+- D02, amendment (a consequence): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-order-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `ec7601d0eb32`
+- D04: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-order-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D04-merged-hidden.md` body sha256 `a015dc845914`
+- Design, amendment (the switch, the order of the merges, what is needed only for an old app): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-order-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `2418999c2a6f`
+- D05: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D05-native-controls.md` body sha256 `db1be3777c94`
+- D03, amendment (the only date that shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `c02a381a167c`
+- D04, amendment (format 2 with the migration, store versions): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D04-merged-hidden.md` body sha256 `3efe43abee4f`
+- Design, amendment (format 2 with the migration, the website database, the signature of `datesBetween`): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `2182f591b5b7`
+- Product, amendment (two choices named, the order of the cuts): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `d3cd0ac476e9`
+- `screens.md`, `design-system.md`, the roadmap, the epic and the tickets: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; condition: the details page of Android and its recording, as above

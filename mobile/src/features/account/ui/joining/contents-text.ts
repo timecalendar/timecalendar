@@ -1,6 +1,8 @@
 import type { Contents } from "@timecalendar/client-core/sync"
 import type { TFunction } from "i18next"
 
+import { effectiveCalendarName } from "@/features/calendar-sources/data"
+
 /** "L3 Info, Anglais B2 · 14 personal events, 22 tasks". */
 export function getContentsText(contents: Contents, t: TFunction): string {
   const { calendars, personalEvents, tasks, subjects, classMarks } = contents
@@ -16,7 +18,10 @@ export function getContentsText(contents: Contents, t: TFunction): string {
     if (classMarks > 0)
       counts.push(t("account.joining.classMarks", { count: classMarks }))
   }
-  return [calendars.join(", "), counts.join(", ")]
+  const names = calendars.map((name) =>
+    effectiveCalendarName(name, t("userCalendars.namePlaceholder")),
+  )
+  return [names.join(", "), counts.join(", ")]
     .filter((text) => text !== "")
     .join(" · ")
 }

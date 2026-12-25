@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto"
 import type { Fields, SyncOperation } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { describe, expect, it } from "vitest"
 import {
   applyRefresh,
@@ -19,7 +20,6 @@ import {
 import { writeWorkspace } from "../../calendar/store/workspaceWriter"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { join, JOINED } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
 import { openAccountDatabase } from "./accountDatabase"
 import { createAccountStore } from "./accountStore"
 

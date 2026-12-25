@@ -4,6 +4,7 @@ import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import type { LoginSession } from "@/api/login-server"
 import { ApiError } from "@/api/mutator"
+import { getString, STORAGE_KEYS } from "@/storage"
 import { SECURE_KEYS } from "@/storage/secure"
 import {
   answerNext,
@@ -32,15 +33,42 @@ jest.mock(
     ).secureStoreMock,
 )
 
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}))
+/** Asked before each change of the disk. False: a full phone refuses it. */
+const mockAccepts = jest.fn((_change: "set" | "remove") => true)
+jest.mock("@/storage", () => {
+  const storage = jest.requireActual<typeof import("@/storage")>("@/storage")
+  return {
+    ...storage,
+    setString: (key: string, value: string) => {
+      if (!mockAccepts("set")) throw new Error("The disk is full")
+      storage.setString(key, value)
+    },
+    // MMKV answers false here, and throws nothing.
+    remove: (key: string) => {
+      if (mockAccepts("remove")) storage.remove(key)
+    },
+  }
+})
+
 const mockIssuer = jest.fn(() => "https://login.test/realms/one")
 jest.mock("./login-settings", () => ({ getIssuer: () => mockIssuer() }))
 
-const LEA = IDENTITIES.google
+/** She joined her account: this phone no longer has her fingerprint. */
+const LEA = { ...IDENTITIES.google, person: "" }
+/** The same student, just signed in. */
+const NEW_LEA = IDENTITIES.google
 const SESSION: LoginSession = {
   issuer: "https://login.test/realms/one",
   clientId: "timecalendar-mobile",
   refreshToken: "refresh-1",
 }
+/** The sign-in of Léa, and what secure storage has of it. */
+const ID = "sign-in-1"
+const KEPT = JSON.stringify({ ...SESSION, signInId: ID })
+const NEXT: LoginSession = { ...SESSION, refreshToken: "refresh-9" }
 const TOKENS = {
   accessToken: "access-1",
   refreshToken: "refresh-1",
@@ -55,15 +83,24 @@ const stored = () =>
     >
   ).refreshToken
 
+/** What the login server will be told to end. */
+const toEnd = () =>
+  (
+    JSON.parse(secureItems.get(SECURE_KEYS.sessionsToEnd) ?? "[]") as Partial<
+      typeof SESSION
+    >[]
+  ).map(({ refreshToken }) => refreshToken)
+
 /** The next start of an app where Léa signed in before. */
 function restart() {
-  secureItems.set(SECURE_KEYS.phoneSession, JSON.stringify(SESSION))
-  writeIdentity(LEA)
+  secureItems.set(SECURE_KEYS.phoneSession, KEPT)
+  writeIdentity(LEA, ID)
   return createPhoneSession()
 }
 
 beforeEach(() => {
   jest.useFakeTimers()
+  mockAccepts.mockReset().mockReturnValue(true)
   resetLoginServer()
   eraseIdentity()
   onlineManager.setOnline(true)
@@ -323,19 +360,20 @@ describe("a secure storage that cannot be read or written", () => {
 })
 
 describe("what an installation finds at its first start", () => {
-  it("erases the token that an iPhone kept after an uninstall", async () => {
+  it("ends the session that an iPhone kept after an uninstall", async () => {
     restart()
     eraseIdentity()
     const session = createPhoneSession()
     expect(session.getState()).toEqual({ status: "signedOut" })
     await session.start()
     expect(session.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(toEnd()).toEqual(["refresh-1"])
+    expect(stored()).toBeUndefined()
     expect(asked).toEqual([])
   })
 
   it("asks to sign in again on a phone where the data was copied without the token", async () => {
-    writeIdentity(LEA)
+    writeIdentity(LEA, ID)
     const session = createPhoneSession()
     await session.start()
     expect(session.getState()).toEqual({ status: "ended", identity: LEA })
@@ -348,7 +386,7 @@ describe("what an installation finds at its first start", () => {
     await session.start()
     expect(session.getState()).toEqual({ status: "signedOut" })
     expect(readIdentity()).toBeNull()
-    expect(secureItems.size).toBe(0)
+    expect(stored()).toBeUndefined()
     expect(asked).toEqual([])
   })
 
@@ -414,7 +452,7 @@ describe("a sign-in that crosses the start of the app", () => {
     expect(stored()).toBe("refresh-10")
   }
 
-  const OLD = JSON.stringify(SESSION)
+  const OLD = KEPT
   const CASES = [
     ["a phone that is signed in", OLD, true],
     ["a token without a name", OLD, false],
@@ -424,7 +462,7 @@ describe("a sign-in that crosses the start of the app", () => {
 
   function open(found: string | null, hasName: boolean) {
     if (found) secureItems.set(SECURE_KEYS.phoneSession, found)
-    if (hasName) writeIdentity(LEA)
+    if (hasName) writeIdentity(LEA, ID)
     return createPhoneSession()
   }
 
@@ -499,8 +537,11 @@ describe("signing in and out", () => {
   it("keeps the session for the next start, with its first access token", async () => {
     const session = createPhoneSession()
     await session.start()
-    expect(await session.save(SESSION, LEA, TOKENS)).toBe(true)
-    expect(session.getState()).toEqual({ status: "signedIn", identity: LEA })
+    expect(await session.save(SESSION, NEW_LEA, TOKENS)).toBe(true)
+    expect(session.getState()).toEqual({
+      status: "signedIn",
+      identity: NEW_LEA,
+    })
     expect(await session.getAccessToken()).toEqual({
       status: "token",
       token: "access-1",
@@ -509,12 +550,11 @@ describe("signing in and out", () => {
     expect(await createPhoneSession().read()).toEqual(SESSION)
   })
 
-  it("leaves no name beside a new token when it is cut in the middle", async () => {
+  it("gives the next session to nobody when it is cut in the middle", async () => {
     const session = restart()
     await session.start()
     let resume = () => {}
     secureStoreMock.setItemAsync.mockImplementationOnce((key, value) => {
-      expect(readIdentity()).toBeNull()
       secureItems.set(key, value)
       return new Promise<void>((resolve) => (resume = resolve))
     })
@@ -524,8 +564,8 @@ describe("signing in and out", () => {
     // The app was killed here. The next start:
     const next = createPhoneSession()
     await next.start()
-    expect(next.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(next.getState()).toEqual({ status: "ended", identity: LEA })
+    expect(stored()).toBeUndefined()
     resume()
     await saving
   })
@@ -542,14 +582,429 @@ describe("signing in and out", () => {
     const before = session.getState()
     expect(before.status).toBe(hadEnded ? "ended" : "signedOut")
 
-    await session.save(SESSION, IDENTITIES.google, TOKENS)
-    await session.forget()
-    session.showEndedAgain()
-    expect(session.getState()).toEqual(before)
-    expect(stored()).toBeUndefined()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    // The app may be killed before the student cancels.
     const next = createPhoneSession()
     await next.start()
+    expect(next.getState()).toEqual({
+      status: "signedIn",
+      identity: IDENTITIES.apple,
+    })
+    const undone = next.undoSignIn()
+    // At once: a kill now finds nobody who has not joined.
     expect(next.getState()).toEqual(before)
+    const killed = createPhoneSession()
+    await killed.start()
+    expect(killed.getState()).toEqual(before)
+    await undone
+    expect(stored()).toBeUndefined()
+    expect(toEnd()).toContain("refresh-9")
+  })
+
+  it("drops the fingerprint once the student has joined", async () => {
+    const session = createPhoneSession()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    session.markJoined(session.getState())
+    const joined = { ...IDENTITIES.apple, person: "" }
+    expect(session.getState()).toEqual({ status: "signedIn", identity: joined })
+    expect(getString(STORAGE_KEYS.phoneSessionIdentity)).not.toMatch(
+      IDENTITIES.apple.person,
+    )
+    const next = createPhoneSession()
+    await next.start()
+    expect(next.getState()).toEqual({ status: "signedIn", identity: joined })
+    // An account to start again is not a sign-in to undo.
+    await next.undoSignIn()
+    expect(stored()).toBe("refresh-9")
+  })
+
+  it("undoes a sign-in that joined nothing when its session is refused", async () => {
+    const session = createPhoneSession()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    answerNext(refusal("invalid_grant"))
+    await session.getAccessToken("access-1")
+    expect(session.getState()).toEqual({ status: "signedOut" })
+  })
+
+  it("does not touch a sign-in made while the one before leaves", async () => {
+    const session = restart()
+    await session.start()
+    const leaving = session.forget()
+    const saving = session.save(NEXT, IDENTITIES.apple, TOKENS)
+    await Promise.all([leaving, saving])
+    expect(session.getState()).toEqual({
+      status: "signedIn",
+      identity: IDENTITIES.apple,
+    })
+    expect(stored()).toBe("refresh-9")
+    expect(toEnd()).toEqual(["refresh-1"])
+  })
+
+  it("ends the session that another sign-in takes the place of", async () => {
+    const session = restart()
+    await session.start()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    await pass()
+    expect(toEnd()).toEqual(["refresh-1"])
+  })
+
+  it("signs out even when the token cannot be read", async () => {
+    const session = restart()
+    breakSecureStore("read")
+    await session.forget()
+    expect(session.getState()).toEqual({ status: "signedOut" })
+    expect(readIdentity()).toBeNull()
+    expect(stored()).toBeUndefined()
+  })
+
+  it("gives a call of the student before no token of the next one", async () => {
+    const session = restart()
+    let answer = (_: Error) => {}
+    const call = jest.fn(
+      () => new Promise<string>((_, reject) => (answer = reject)),
+    )
+    answerNext(refreshed("refresh-2"))
+    const first = session.withAccessToken(call)
+    await pass()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    answer(new ApiError(401, undefined))
+    expect(await first).toEqual({ status: "later" })
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  describe("while the next sign-in is being kept", () => {
+    /** Léa has a token, and the session of the next student waits to be written. */
+    async function open() {
+      const session = restart()
+      answerNext(refreshed("refresh-2"))
+      const token = await session.getAccessToken()
+      let end = (_?: Error) => {}
+      secureStoreMock.setItemAsync.mockImplementationOnce(
+        (key, value) =>
+          new Promise((resolve, reject) => {
+            end = (error) => {
+              if (error) return reject(error)
+              secureItems.set(key, value)
+              resolve()
+            }
+          }),
+      )
+      const student = session.getState()
+      const saved = session.save(NEXT, IDENTITIES.apple, TOKENS)
+      await pass()
+      return {
+        session,
+        student,
+        token,
+        saved,
+        end: (error?: Error) => end(error),
+      }
+    }
+
+    it("gives nobody a token", async () => {
+      const { session, saved, end } = await open()
+      const call = jest.fn()
+      expect(session.isSaving()).toBe(true)
+      expect(await session.getAccessToken()).toEqual({ status: "later" })
+      expect(await session.withAccessToken(call)).toEqual({ status: "later" })
+      end()
+      expect(await saved).toBe(true)
+      expect(session.isSaving()).toBe(false)
+      expect(call).not.toHaveBeenCalled()
+      expect(await session.getAccessToken()).toMatchObject({
+        token: "access-1",
+      })
+    })
+
+    it("writes nothing about a joining of the student before", async () => {
+      const session = createPhoneSession()
+      await session.save(SESSION, NEW_LEA, TOKENS)
+      const student = session.getState()
+      let end = () => {}
+      secureStoreMock.setItemAsync.mockImplementationOnce(
+        () => new Promise((resolve) => (end = resolve)),
+      )
+      const saved = session.save(NEXT, IDENTITIES.apple, TOKENS)
+      await pass()
+      session.markJoined(student)
+      expect(readIdentity()).toEqual(NEW_LEA)
+      end()
+      await saved
+      // Nor after it: that joining is not the one of this student.
+      session.markJoined(student)
+      expect(readIdentity()).toEqual(IDENTITIES.apple)
+      expect(session.getState()).toMatchObject({ identity: IDENTITIES.apple })
+    })
+
+    it("gives back all of the student before when it fails", async () => {
+      const { session, student, token, saved, end } = await open()
+      end(new Error("Secure storage: write refused"))
+      expect(await saved).toBe(false)
+      expect(session.getState()).toBe(student)
+      expect(readIdentity()).toEqual(LEA)
+      // The same token, without asking for another one.
+      expect(await session.getAccessToken()).toEqual(token)
+      expect(asked).toHaveLength(1)
+      expect(await session.read()).toEqual({
+        ...SESSION,
+        refreshToken: "refresh-2",
+      })
+    })
+
+    it("refuses another one", async () => {
+      const { session, saved, end } = await open()
+      const other = { ...SESSION, refreshToken: "refresh-8" }
+      expect(await session.save(other, NEW_LEA, TOKENS)).toBe(false)
+      end()
+      expect(await saved).toBe(true)
+      expect(stored()).toBe("refresh-9")
+      expect(readIdentity()).toEqual(IDENTITIES.apple)
+    })
+
+    it("lets the student sign out", async () => {
+      const { session, saved, end } = await open()
+      const left = session.forget()
+      end()
+      expect(await saved).toBe(false)
+      await left
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+      expect(toEnd()).toEqual(["refresh-2"])
+    })
+  })
+
+  describe("on a phone that refuses to write the next name", () => {
+    /** Secure storage takes this many sessions, then no more. */
+    const takeSessions = (count: number) => {
+      let left = count
+      const write = writeSecret
+      secureStoreMock.setItemAsync.mockImplementation((key, value) => {
+        if (key !== SECURE_KEYS.phoneSession) return write(key, value)
+        left -= 1
+        return left >= 0
+          ? write(key, value)
+          : Promise.reject(new Error("Secure storage: write refused"))
+      })
+    }
+    const writeSecret = secureStoreMock.setItemAsync.getMockImplementation()!
+    afterEach(() => {
+      secureStoreMock.setItemAsync.mockImplementation(writeSecret)
+    })
+    const THIRD = { ...SESSION, refreshToken: "refresh-8" }
+
+    /** The token of somebody else is never used for the student on the screen. */
+    async function checkNextStart() {
+      secureStoreMock.setItemAsync.mockImplementation(writeSecret)
+      mockAccepts.mockReset().mockReturnValue(true)
+      const next = createPhoneSession()
+      expect(await next.getAccessToken()).toEqual({ status: "none" })
+      expect(asked).toEqual([])
+      expect(stored()).toBeUndefined()
+      return next.getState()
+    }
+
+    it("gives back the name and the token of the student before", async () => {
+      const session = restart()
+      answerNext(refreshed("refresh-2"))
+      const token = await session.getAccessToken()
+      const student = session.getState()
+      mockAccepts.mockReturnValueOnce(false)
+      expect(await session.save(NEXT, IDENTITIES.apple, TOKENS)).toBe(false)
+      expect(session.getState()).toBe(student)
+      expect(await session.getAccessToken()).toEqual(token)
+      expect(asked).toHaveLength(1)
+      expect(readIdentity()).toEqual(LEA)
+      expect(stored()).toBe("refresh-2")
+    })
+
+    it("erases the next session when nobody was signed in", async () => {
+      const session = createPhoneSession()
+      mockAccepts.mockReturnValueOnce(false)
+      expect(await session.save(NEXT, IDENTITIES.apple, TOKENS)).toBe(false)
+      await pass()
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+      expect(toEnd()).toEqual(["refresh-9"])
+    })
+
+    it("twice in a row, and starts again", async () => {
+      const session = restart()
+      await session.start()
+      takeSessions(1)
+      mockAccepts.mockReturnValue(false)
+      expect(await session.save(NEXT, IDENTITIES.apple, TOKENS)).toBe(false)
+      expect(stored()).toBe("refresh-9")
+      expect(await session.getAccessToken()).toEqual({ status: "later" })
+      mockAccepts.mockReturnValue(true)
+      expect(await session.save(THIRD, IDENTITIES.email, TOKENS)).toBe(false)
+      expect(session.getState()).toEqual({ status: "signedIn", identity: LEA })
+      expect(await checkNextStart()).toEqual({ status: "ended", identity: LEA })
+    })
+
+    it("twice in a row, over a session that nobody had read", async () => {
+      const session = restart()
+      breakSecureStore("read")
+      await session.start()
+      takeSessions(1)
+      mockAccepts.mockReturnValue(false)
+      expect(await session.save(NEXT, IDENTITIES.apple, TOKENS)).toBe(false)
+      mockAccepts.mockReturnValue(true)
+      expect(await session.save(THIRD, IDENTITIES.email, TOKENS)).toBe(false)
+      repairSecureStore()
+      expect(await session.getAccessToken()).toEqual({ status: "none" })
+      expect(session.getState()).toEqual({ status: "ended", identity: LEA })
+      expect(await checkNextStart()).toEqual({ status: "ended", identity: LEA })
+    })
+
+    it("during a joining, which ends after it", async () => {
+      const session = createPhoneSession()
+      await session.save(SESSION, NEW_LEA, TOKENS)
+      takeSessions(1)
+      mockAccepts.mockReturnValue(false)
+      expect(await session.save(NEXT, IDENTITIES.apple, TOKENS)).toBe(false)
+      mockAccepts.mockReturnValue(true)
+      session.markJoined(session.getState())
+      expect(readIdentity()).toEqual(LEA)
+      expect(await checkNextStart()).toEqual({ status: "ended", identity: LEA })
+    })
+  })
+
+  describe("signs out on a phone that refuses to erase", () => {
+    const refuseName = () =>
+      mockAccepts.mockImplementation((change) => change !== "remove")
+
+    it("the name: nobody is signed in, now or at the next start", async () => {
+      const session = restart()
+      await session.start()
+      refuseName()
+      await session.forget()
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(await session.getAccessToken()).toEqual({ status: "none" })
+      expect(stored()).toBeUndefined()
+      expect(toEnd()).toEqual(["refresh-1"])
+
+      const next = createPhoneSession()
+      await next.start()
+      expect(next.getState()).toEqual({ status: "ended", identity: LEA })
+      expect(await next.getAccessToken()).toEqual({ status: "none" })
+      expect(asked).toEqual([])
+    })
+
+    it("the name once: it leaves after the tokens", async () => {
+      const session = restart()
+      mockAccepts.mockImplementationOnce(() => false)
+      await session.forget()
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+    })
+
+    it("the name and the tokens: says it, to be asked again", async () => {
+      const session = restart()
+      await session.start()
+      refuseName()
+      breakSecureStore("write")
+      await expect(session.forget()).rejects.toThrow("still here")
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(await session.getAccessToken()).toEqual({ status: "none" })
+
+      // The next start of the app, before the first screen.
+      repairSecureStore()
+      mockAccepts.mockReset().mockReturnValue(true)
+      const next = createPhoneSession()
+      await next.forget()
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+    })
+
+    it("a session of another login server", async () => {
+      const session = restart()
+      mockIssuer.mockReturnValue("https://login.test/realms/two")
+      refuseName()
+      expect(await session.start()).toBe(true)
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+    })
+
+    it("the name of a sign-in that is undone", async () => {
+      const session = createPhoneSession()
+      await session.save(NEXT, IDENTITIES.apple, TOKENS)
+      refuseName()
+      await session.undoSignIn()
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+      mockAccepts.mockReset().mockReturnValue(true)
+      const next = createPhoneSession()
+      await next.start()
+      expect(next.getState()).toEqual({ status: "signedOut" })
+      expect(readIdentity()).toBeNull()
+    })
+  })
+
+  describe("a sign-in that has not joined, over a session that ended", () => {
+    async function open() {
+      const first = restart()
+      answerNext(refusal("invalid_grant"))
+      await first.getAccessToken()
+      await first.save(NEXT, IDENTITIES.apple, TOKENS)
+      let end = (_?: Error) => {}
+      secureStoreMock.setItemAsync.mockImplementationOnce(
+        (key, value) =>
+          new Promise((resolve, reject) => {
+            end = (error) => {
+              if (error) return reject(error)
+              secureItems.set(key, value)
+              resolve()
+            }
+          }),
+      )
+      const student = first.getState()
+      const third = { ...SESSION, refreshToken: "refresh-3" }
+      const saved = first.save(third, IDENTITIES.email, TOKENS)
+      await pass()
+      // Closing the sheet says it now. It is not the moment.
+      await first.undoSignIn()
+      expect(first.getState()).toBe(student)
+      return { session: first, student, saved, end: (e?: Error) => end(e) }
+    }
+    const back = { status: "ended", identity: LEA }
+
+    it("is not undone during another one, and the third knows who comes back", async () => {
+      const { session, saved, end } = await open()
+      end()
+      expect(await saved).toBe(true)
+      expect(session.getState()).toMatchObject({ identity: IDENTITIES.email })
+      const next = createPhoneSession()
+      await next.start()
+      await next.undoSignIn()
+      expect(next.getState()).toEqual(back)
+      await session.undoSignIn()
+      expect(session.getState()).toEqual(back)
+    })
+
+    it("knows it too when the third cannot be kept", async () => {
+      const { session, student, saved, end } = await open()
+      end(new Error("Secure storage: write refused"))
+      expect(await saved).toBe(false)
+      expect(session.getState()).toBe(student)
+      const next = createPhoneSession()
+      await next.start()
+      expect(next.getState()).toEqual(student)
+      await next.undoSignIn()
+      expect(next.getState()).toEqual(back)
+    })
+  })
+
+  it("has joined, even when the disk refuses to say it", async () => {
+    const session = createPhoneSession()
+    await session.save(NEXT, IDENTITIES.apple, TOKENS)
+    mockAccepts.mockReturnValue(false)
+    session.markJoined(session.getState())
+    expect(session.getState()).toEqual({
+      status: "signedIn",
+      identity: { ...IDENTITIES.apple, person: "" },
+    })
+    expect(recordError).toHaveBeenCalled()
   })
 
   it("forgets everything, and drops a refresh under way", async () => {
@@ -568,7 +1023,8 @@ describe("signing in and out", () => {
     } as Response)
     expect(await token).toEqual({ status: "later" })
     expect(session.getState()).toEqual({ status: "signedOut" })
-    expect(secureItems.size).toBe(0)
+    expect(stored()).toBeUndefined()
+    expect(toEnd()).toEqual(["refresh-1"])
     expect(readIdentity()).toBeNull()
     expect(await session.getAccessToken()).toEqual({ status: "none" })
   })

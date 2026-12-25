@@ -43,9 +43,10 @@ function start() {
 }
 
 const join = () =>
-  db
-    .insert(syncState)
-    .values({ id: 1, memory: JSON.stringify({ account: ACCOUNT }) })
+  db.insert(syncState).values({
+    id: 1,
+    memory: JSON.stringify({ status: "on", account: ACCOUNT }),
+  })
 
 beforeAll(async () => void (await migrateAppDatabase()))
 

@@ -59,10 +59,10 @@ export {
   type RestartAnswer,
   type Restore,
   type SetChange,
-  SYNC_FORMAT,
   type SyncAnswer,
   type SyncRequest,
 } from "./messages"
+export { SYNC_FORMAT } from "../format"
 export {
   type Account,
   type AccountAnswer,

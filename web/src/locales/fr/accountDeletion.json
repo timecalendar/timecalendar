@@ -53,6 +53,7 @@
   "result": {
     "deleted": "Compte supprimé.",
     "deletedDevices": "Vos téléphones et tablettes gardent leurs données.",
+    "notRemoved": "Des données de ce compte sont peut-être encore dans ce navigateur.",
     "apple": "Si vous avez utilisé Apple, retirez aussi TimeCalendar de votre identifiant Apple : ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
     "unknown": "Nous ne savons pas si la suppression a abouti. Rechargez cette page pour le vérifier.",

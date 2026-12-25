@@ -4,7 +4,7 @@ import { recordUnknownError } from "@/firebase"
 import { SECURE_KEYS } from "@/storage/secure"
 import { secrets } from "@/test-support/phone-stores"
 
-import { endPhoneSession, setPhoneSession } from "./phone-session"
+import { endPhoneSession } from "./phone-session"
 import { endSessions, rememberSessionToEnd } from "./session-endings"
 
 jest.mock(
@@ -70,12 +70,4 @@ it("keeps a session added while another one ends", async () => {
   expect(waiting()).toEqual(["b"])
   await endSessions()
   expect(waiting()).toEqual([])
-})
-
-it("signs the phone out even when the token cannot be read", async () => {
-  const forget = jest.fn(() => Promise.resolve())
-  setPhoneSession({ read: () => Promise.reject(new Error("locked")), forget })
-  await endPhoneSession()
-  expect(forget).toHaveBeenCalledTimes(1)
-  expect(recordUnknownError).toHaveBeenCalledTimes(1)
 })

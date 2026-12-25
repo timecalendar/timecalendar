@@ -19,6 +19,7 @@ import {
   shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
+import { NO_REST } from "../testing/fakeAccount"
 import { openUnsentItems } from "../testing/unsentItems"
 
 const SIGN_OUT = ["title", "signOut.open"]
@@ -63,7 +64,7 @@ export const SignOutLosesOffers: Story = {
 }
 export const SignOutLosesOffersEnglishDark = inEnglishDark(SignOutLosesOffers)
 
-/** A long list scrolls in the dialog, down to its buttons. */
+/** A long list scrolls on its own: the buttons stay on the screen. */
 const SignOutLosesMany: Story = {
   ...SignOutLosesEdits,
   args: {
@@ -80,10 +81,8 @@ const SignOutLosesMany: Story = {
     await playPath(context)
     await screen.findByText(/^27 /)
     await checkLayout()
-    const content = [...document.querySelectorAll(".MuiDialogContent-root")].at(
-      -1,
-    )!
-    await expect(content.scrollHeight).toBeGreaterThan(content.clientHeight)
+    const list = screen.getByRole("region", { name: /^27 / })
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
     await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(
       window.innerHeight,
     )
@@ -128,7 +127,7 @@ export const SignOutAsksAgain: Story = {
 export const SignOutAsksAgainEnglishDark = inEnglishDark(SignOutAsksAgain)
 
 const withTabs = {
-  readRest: () => Promise.resolve({ unsent: 0, hasOtherTabs: true }),
+  readRest: () => Promise.resolve({ ...NO_REST, hasOtherTabs: true }),
 }
 
 export const SignOutWithOtherTabs: Story = {
@@ -213,6 +212,10 @@ export const SigningOutEnglishDark = inEnglishDark(SigningOut)
 export const SignOutUnfinished = gone({ isCleaned: false })
 export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
 export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
+
+/** The data is gone from the browser, but our server did not hear it. */
+export const SignOutNotHeard = gone({ isCleaned: false, isRemovedHere: true })
+export const SignOutNotHeardEnglishDark = inEnglishDark(SignOutNotHeard)
 
 /** Somebody else signed in from another tab: this one shows nothing more. */
 export const OtherAccount = gone({ because: "otherAccount" })

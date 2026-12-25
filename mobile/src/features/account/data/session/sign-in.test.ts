@@ -35,6 +35,7 @@ jest.mock("expo-crypto", () => {
   return {
     CryptoDigestAlgorithm: { SHA256: "sha256" },
     CryptoEncoding: { BASE64: "base64" },
+    randomUUID: () => crypto.randomUUID(),
     getRandomBytes: (count: number) =>
       new Uint8Array(crypto.randomBytes(count)),
     digestStringAsync: (algorithm: string, text: string) =>
@@ -173,7 +174,7 @@ describe("the page of the login server", () => {
   })
 
   it.each(["google", "apple"] as const)("opens %s directly", async (method) => {
-    comeBack()
+    comeBack({}, { identity_provider: method })
     const { session, signIn } = newApp()
     expect(await signIn.signIn(method)).toBe("signedIn")
     expect(pages[0]?.query["kc_idp_hint"]).toBe(method)
@@ -253,6 +254,19 @@ describe("the return address", () => {
     expect(exchanges()).toHaveLength(1)
   })
 
+  it.each([
+    ["an hour later", 59 * 60_000, "signedIn"],
+    ["after more than an hour", 61 * 60_000, undefined],
+    ["with a clock that went back", -60_000, undefined],
+  ])("answers its sign-in %s: %s ms, %s", async (_name, ms, result) => {
+    browse(() => new Promise(() => {}))
+    void newApp().signIn.signIn("google")
+    await pass()
+    jest.setSystemTime(Date.now() + ms)
+    answerNext(tokens())
+    expect(await (await newApp().signIn.receive(back()))?.result).toBe(result)
+  })
+
   it("finishes the sign-in after the app was killed", async () => {
     browse(() => new Promise(() => {}))
     void newApp().signIn.signIn("apple")
@@ -261,7 +275,12 @@ describe("the return address", () => {
     const { session, signIn } = newApp()
     const seen = jest.fn()
     signIn.subscribe(() => seen(signIn.getStatus()))
-    answerNext(tokens({ email: "noreply@privaterelay.appleid.com" }))
+    answerNext(
+      tokens({
+        email: "noreply@privaterelay.appleid.com",
+        identity_provider: "apple",
+      }),
+    )
     const visit = await signIn.receive(back())
     expect(visit?.isAwaited).toBe(false)
     expect(await visit?.result).toBe("signedIn")
@@ -306,6 +325,22 @@ describe("the return address", () => {
 })
 
 describe("who signed in", () => {
+  // The page of the email offers Google and Apple too, and the other way round.
+  it.each([
+    ["email", "google", "google"],
+    ["apple", undefined, "email"],
+    ["email", "apple", "apple"],
+    ["email", "a new one", "email"],
+  ] as const)(
+    "after the button %s, says what the login server says: %s",
+    async (button, provider, method) => {
+      comeBack({}, { identity_provider: provider })
+      const { session, signIn } = newApp()
+      await signIn.signIn(button)
+      expect(session.getState()).toMatchObject({ identity: { method } })
+    },
+  )
+
   it.each([
     ["another nonce", { nonce: "replayed" }],
     ["another application", { aud: "other" }],

@@ -1,3 +1,4 @@
+/** @jest-environment ./jest/node-environment.js */
 import { act, render } from "@testing-library/react-native"
 import type { SyncClient } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
@@ -7,12 +8,18 @@ import { Text } from "react-native"
 
 import { remove, STORAGE_KEYS } from "@/storage"
 import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import {
   answerNext,
   asked,
   fetchMock,
   resetLoginServer,
 } from "@/test-support/login-server"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
+import { signIn as signInToAccount } from "@/test-support/sync-memory"
 
 import { AccountConnection } from "./account-connection"
 import { useAccount } from "./account-context"
@@ -21,6 +28,11 @@ import { useAccountServer, useSessionEndings } from "./leaving"
 import { phoneSession, signIn } from "./session"
 import { eraseIdentity } from "./session/identity"
 
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
 jest.mock(
   "expo-secure-store",
   () =>
@@ -53,6 +65,7 @@ const TOKENS = {
   expiresIn: 300,
 }
 
+let database: NodeExpoDatabase
 let client: SyncClient
 let server: ReturnType<typeof useAccountServer>
 
@@ -75,10 +88,15 @@ const show = () =>
     { wrapper: createTestQueryClient().wrapper },
   )
 
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+
 beforeEach(async () => {
-  resetLoginServer()
+  clearAppDatabase(database)
   eraseIdentity()
   await phoneSession.forget()
+  resetLoginServer()
   jest.restoreAllMocks()
   jest.spyOn(globalThis, "fetch").mockImplementation(fetchMock)
   jest.mocked(router.push).mockClear()
@@ -89,8 +107,8 @@ it("follows the session of the phone", async () => {
   expect(view.getByText("signedOut undefined")).toBeOnTheScreen()
 
   await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
-  // Until T55 nothing is uploaded, and the screen does not say otherwise.
-  expect(view.getByText("paused google")).toBeOnTheScreen()
+  // The account is not joined yet, whatever this phone held before.
+  expect(view.getByText("joining google")).toBeOnTheScreen()
 
   await act(() => phoneSession.forget())
   expect(view.getByText("signedOut undefined")).toBeOnTheScreen()
@@ -123,7 +141,9 @@ it("is signed out again after [Cancel] at the question of joining", async () => 
 
 it("forgets the session of an account that was deleted, and still says so", async () => {
   const view = await show()
+  await signInToAccount()
   await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
+  await act(() => phoneSession.markJoined(phoneSession.getState()))
   await act(() => client.accountDeleted())
   expect(view.getByText("accountDeleted undefined")).toBeOnTheScreen()
   expect(await phoneSession.read()).toBeNull()

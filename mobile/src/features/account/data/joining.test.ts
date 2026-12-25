@@ -111,6 +111,24 @@ describe("[Cancel]", () => {
     expect(namesOf(client)).toEqual(["beginJoin", "answerJoin"])
   })
 
+  it("keeps a failure while another sign-in is being kept", async () => {
+    let isSigningIn = false
+    const { client } = setUp({ step: "failed", reason: "unavailable" })
+    const joining = createJoining(client, undefined, () => isSigningIn)
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    isSigningIn = true
+    joining.leave()
+    // The account screen has it, and closes it later.
+    expect(joining.getState()).toMatchObject({
+      step: "failed",
+      isAfterClose: true,
+    })
+    isSigningIn = false
+    joining.leave()
+    expect(joining.getState()).toEqual({ step: "idle" })
+  })
+
   it("reports a phone too full to forget the download", async () => {
     const { client, joining } = setUp()
     jest.spyOn(client, "cancelJoin").mockRejectedValue(new Error("full"))
@@ -157,6 +175,28 @@ describe("the end", () => {
     joining.begin(IDENTITIES.apple)
     await settle()
     expect(joining.getState()).toEqual({ ...DONE, isSilent: true })
+  })
+
+  it("is told when another student signed in after an ended session", async () => {
+    const client = createStandInClient({
+      state: STATES.sessionEnded,
+      joinStep: DONE,
+    })
+    const joining = createJoining(client, () => Promise.resolve(false))
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    expect(joining.getState()).toEqual({ ...DONE, isSilent: false })
+  })
+
+  it("is told when the phone cannot say who was here", async () => {
+    const client = createStandInClient({
+      state: STATES.sessionEnded,
+      joinStep: DONE,
+    })
+    const joining = createJoining(client, () => Promise.reject(new Error("io")))
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    expect(joining.getState()).toEqual({ ...DONE, isSilent: false })
   })
 
   it("says nothing when both sides are empty", async () => {
@@ -260,6 +300,44 @@ describe("an end that nobody closed", () => {
     joining.begin(IDENTITIES.google)
     await settle()
     expect(joining.getState().step).toBe("ask")
+  })
+})
+
+describe("somebody who signs in during the joining of the student before", () => {
+  it.each(["reading", "ask", "answering"])(
+    "has a joining of their own, begun at the step %s",
+    async (step) => {
+      const { client, joining } = setUp()
+      let answer = (_: JoinStep) => {}
+      const late = new Promise<JoinStep>((resolve) => (answer = resolve))
+      const spy = jest.spyOn(
+        client,
+        step === "answering" ? "answerJoin" : "beginJoin",
+      )
+      if (step !== "ask") spy.mockReturnValueOnce(late)
+      joining.begin(IDENTITIES.apple)
+      await settle()
+      if (step === "answering") joining.answer("add")
+      expect(joining.getState().step).toBe(step)
+
+      joining.begin(IDENTITIES.google)
+      expect(joining.getState()).toEqual({ step: "reading" })
+      answer(DONE)
+      await settle()
+      expect(joining.getState()).toEqual({
+        ...ASK,
+        identity: IDENTITIES.google,
+      })
+    },
+  )
+
+  it("is not the student who has just joined, whose sheet opens", async () => {
+    const { client, joining } = setUp()
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    joining.begin({ ...IDENTITIES.apple, person: "" })
+    expect(joining.getState()).toEqual(ASKED)
+    expect(namesOf(client)).toEqual(["beginJoin"])
   })
 })
 

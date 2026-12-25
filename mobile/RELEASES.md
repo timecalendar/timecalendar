@@ -26,10 +26,11 @@ Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastf
 6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
 7. **Production needs the phone checks of the exact commit.** A production update, build or submission stops when "CI mobile checks" failed, still runs or never ran on it. A commit that changes nothing of the phone has no run: choose the last one that has, or start the checks on a tag at this commit. The preview channel and a production rollback do not wait for them.
 8. **Every build and update records the edits of the student.** With an account, an edit and its place in the queue are saved together (`src/db/account-hooks.ts`). An edit made in a version without the queue is never sent, so no build and no update may lack it, preview included: every version of the channel then remembers the edits, also after a rollback. In production, `src/db/write-paths.json` must be empty too: each line of it is a write that avoids the queue. `scripts/check-release.js` refuses both, on the exact commit. A branch from before the queue needs `main` merged into it first.
+9. **No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a runtime version of its own: both numbers are part of it (`extra.storedData` in `app.config.ts`). So no update, no rollback and no restored phone runs older code on newer data, and the repair is always a new update forward. The runtime version does not see a new shape inside a value that exists already, a setting in MMKV for example: older code must be able to read it.
 
 ## Fingerprint runtime policy
 
-`runtimeVersion: { policy: "fingerprint" }`: an OTA bundle only reaches binaries with a matching native fingerprint. Any native change (native dependency, config plugin, permission, entitlement, SDK bump, icon, name, OS floor) needs a new store build. An update nobody receives usually means the fingerprint moved. Batch native changes. Check from `mobile/`:
+`runtimeVersion: { policy: "fingerprint" }`: an OTA bundle only reaches binaries with a matching native fingerprint. Any native change (native dependency, config plugin, permission, entitlement, SDK bump, icon, name, OS floor), a new migration and a higher sync format each need a new store build. An update nobody receives usually means the fingerprint moved. Batch native changes. Check from `mobile/`:
 
 ```bash
 OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-updates fingerprint:generate --platform ios
@@ -73,6 +74,8 @@ The client checks on launch without blocking, downloads in the background and ap
 **Production.** Dispatch **Mobile updates** with `channel=production` and either `action=publish` (`ref` on `main`, default the last successful preview publish; `rollout` 1 to 100, default 10) or `action=rollback`.
 
 Procedure: run it on `preview` on a real device first, publish at a low rollout, watch Crashlytics and adoption, widen. If crashes rise, roll back first. Never use OTA for a native change or to undo a database migration.
+
+A rollback returns each phone to the bundle built into its store app, not to the update before. It reaches only the phones with the runtime version of its `ref`: give a commit that has the runtime of the phones to repair. Without a `ref` it takes the commit of the dispatch, which can already have another one. A `publish` too reaches only the phones with the runtime version of its commit: once `main` has another one, a fix for the older phones needs a new store build.
 
 Local equivalent (CI is the normal path):
 

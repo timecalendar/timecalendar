@@ -1,5 +1,9 @@
 import { create } from "zustand"
-import type { SyncOperation, SyncStorage } from "@timecalendar/client-core/sync"
+import type {
+  SignInIdentity,
+  SyncOperation,
+  SyncStorage,
+} from "@timecalendar/client-core/sync"
 import { isAccountOffered } from "@/lib/env"
 import type { SignedIn } from "@/lib/session/signedIn"
 import {
@@ -23,6 +27,7 @@ import {
   readSignedIn,
   removeSignedIn,
 } from "./accountMarker"
+import { type DeletionNews, hearDeletions, tellDeletion } from "./deletionNews"
 import {
   cleanUp,
   copyToGive,
@@ -34,7 +39,9 @@ import {
   forgetBefore,
   type FoundAccount,
   openStore,
+  readBefore,
   readKept,
+  rememberIdentity,
   tellPages,
 } from "./keptAccount"
 import { hasOtherPages, openMemoryPage, wakePages } from "./memoryPages"
@@ -70,6 +77,13 @@ export type Left = {
    * until a sign-out of this page knows.
    */
   isCleaned: boolean | null
+  /**
+   * All of it is gone from this browser. When `isCleaned` is false, only our
+   * server does not know yet: the next page that loads tells it.
+   */
+  isRemovedHere?: boolean
+  /** The calendar of before the account is there, for the next visit. */
+  hasBefore?: boolean
 }
 
 /** What a sign-out removes from this browser, next to what this page holds. */
@@ -78,6 +92,10 @@ export type Rest = {
   unsent: number
   /** Other pages keep edits that nobody can count. True when it is not known. */
   hasOtherTabs: boolean
+  /** What was set aside can come back: the calendar of before, or the copy. */
+  hasBefore: boolean
+  /** Items that only the copy set aside has. They do not come back by themselves. */
+  aside: number
   /**
    * The account kept for the student, as it was read: a sign-out ends this one,
    * with these edits, and no other. Null without one, not set when the browser
@@ -91,9 +109,15 @@ export type OpenAccount = {
   readonly id: string
   /** `SignInIdentity.person`. */
   readonly person: string
+  /** Who that is, as this browser knew it when the page opened. */
+  readonly identity: SignInIdentity | null
+  /** Keeps it for a visit without network. Nothing is written in memory. */
+  readonly rememberIdentity: (identity: SignInIdentity) => Promise<void>
   /** For the engine. Finds nothing once this page is empty. */
   readonly storage: SyncStorage
   readonly isOpen: () => boolean
+  /** `AccountStore.watch`. */
+  readonly watch: AccountStore["watch"]
   /** Looks whether this account is still the one of this page. */
   readonly check: () => Promise<void>
   /** Never rejects: what cannot be read counts as other pages. */
@@ -104,11 +128,17 @@ export type OpenAccount = {
    */
   readonly endRest: (confirmed: Rest) => Promise<Rest | null>
   /**
+   * Without `endRest` before it, a sign-in was cancelled: nothing changes for an
+   * account that is already joined. `isDeleted`: our server deleted the account.
+   *
    * Signs this browser out: the page is empty at once, then the data goes.
    * `tellServer` makes a request to our server, any one: the session that comes
    * without its second cookie ends there. It rejects when there is no answer.
    */
-  readonly leave: (tellServer: () => Promise<void>) => Promise<void>
+  readonly leave: (
+    tellServer: () => Promise<void>,
+    isDeleted?: boolean,
+  ) => Promise<void>
   /**
    * Our server refused a request with this code. `asked` is the sign-in of the
    * browser when it was made. False when the engine must not hear of it.
@@ -172,6 +202,11 @@ type Page = {
   /** This browser opened no database for it: it can keep no account. */
   hasNoDatabase: boolean
   isShown: boolean
+  /** The last sign-in of its student that this page saw. */
+  signIn: string | null
+  isDeleted: boolean
+  /** The edits of the kept account that went without a question. */
+  unasked: number
   /** Set once its student agreed to sign out, with what that may remove. */
   agreed: (Moment & Pick<Rest, "theirs">) | null
   /** Set once it is empty. `lost` are the edits that only this page had. */
@@ -232,6 +267,42 @@ async function empty(
   if (unfinished) return
   if (!isCleaned) unfinished = () => dropSignedIn(over)
   setState({ left: { because, lost, isCleaned } })
+  if (page.isDeleted) sayDeleted(page, lost)
+  await readWhatIsNext()
+}
+
+/** `own` are the edits that only this page had. */
+const sayDeleted = ({ unasked }: Page, own: number) =>
+  setState(({ left }) => ({
+    left:
+      left && left.because !== "otherAccount"
+        ? { ...left, because: "deleted", lost: own + unasked }
+        : left,
+  }))
+
+const addUnasked = (page: Page, unsent: number) => {
+  // Several pages can count the same account.
+  page.unasked = Math.max(page.unasked, unsent)
+}
+
+/** Another page heard that an account was deleted. */
+async function hearDeletion(page: Page, news: DeletionNews) {
+  // A sign-out of this page says itself how it went.
+  if (page.agreed) return
+  if (isOpen(page)) seeSignIn(page)
+  const isOfPage =
+    news.database === page.account.id ||
+    (news.signIn !== null && news.signIn === page.signIn)
+  if (!isOfPage) return
+  page.isDeleted = true
+  addUnasked(page, news.lost)
+  if (isOpen(page)) return empty(page, "deleted")
+  if (page.ended) sayDeleted(page, await page.ended.lost)
+}
+
+function seeSignIn(page: Page) {
+  const signedIn = readSignedIn()
+  if (signedIn?.person === page.account.person) page.signIn = signedIn.signIn
 }
 
 /** Every other page looks whether its account is still the right one. */
@@ -251,13 +322,14 @@ async function findTheirs({ account, hasNoDatabase }: Page) {
 /**
  * Removes the account of a page. Each call goes on where the last one stopped.
  * Without `agreed`, a sign-in was cancelled or the account is deleted: `tell`
- * then gets the number of edits that go with it, which were in no question.
+ * then gets the number of edits that go with it, which were in no question, and
+ * the database where they were.
  */
 function removalOf(
   page: Page,
   at: string,
   agreed: Page["agreed"],
-  tell: (unsent: number) => void,
+  tell: (unsent: number, database: string) => void,
 ) {
   const { account, kept, store, hasBlock } = page
   // Its student can be back since: what is here is theirs again.
@@ -271,7 +343,7 @@ function removalOf(
   ) => {
     const ended = await endKept(one, revision, isGone)
     if (ended) removing = { kept: one, ended }
-    if (ended && !agreed) tell(ended.unsent)
+    if (ended && !agreed) tell(ended.unsent, one.database)
   }
   const endTheirs = async () => {
     if (!agreed) {
@@ -304,6 +376,16 @@ function removalOf(
 const setCleaned = (isCleaned: Left["isCleaned"]) =>
   setState(({ left }) => ({ left: left && { ...left, isCleaned } }))
 
+/** Whether the next visit shows the calendar of before. */
+async function readWhatIsNext() {
+  const { isEmpty, isOpen } = await readBefore().catch(() => ({
+    isEmpty: true,
+    isOpen: false,
+  }))
+  const hasBefore = isOpen && !isEmpty
+  setState(({ left }) => ({ left: left && { ...left, hasBefore } }))
+}
+
 const tidyUp = () =>
   cleanUp().catch((error: unknown) => reportStoreError("clean", error))
 
@@ -323,22 +405,42 @@ export async function cleanLeft() {
   setCleaned(await goOn())
 }
 
+/**
+ * Ends an account that waits for the answer of its student. False when it is
+ * joined: another page had the answer first, or our server lost what it had.
+ */
+async function endJoining({ kept, store }: Page) {
+  for (;;) {
+    const { status, revision } = await store.readState()
+    if (status === "open") return false
+    // In memory, no other page has it.
+    if (!kept || status !== "joining") return true
+    if (await endKept(kept, revision)) return true
+  }
+}
+
 /** Signs out of this page and of this browser. */
 async function end(
   page: Page,
-  because: Left["because"],
+  because: "signedOut" | "deleted",
   tellServer: () => Promise<void>,
+  moment = page.agreed ?? page.ended ?? momentOf(page.account.person),
 ) {
   const before = getState().left?.because
   // Somebody else is there: nothing of now is about the account of this page.
   if (unfinished || before === "otherAccount") return
-  const { at, signIn } =
-    page.agreed ?? page.ended ?? momentOf(page.account.person)
+  const { at, signIn } = moment
   const { lost } = hide(page, { at, signIn })
-  const agreed = because === "deleted" ? null : page.agreed
-  let unasked = 0
-  const remove = removalOf(page, at, agreed, (unsent) => {
-    unasked = unsent
+  const isDeleted = because === "deleted"
+  const agreed = isDeleted ? null : page.agreed
+  if (isDeleted) {
+    page.isDeleted = true
+    // Before they find the account gone.
+    tellDeletion({ signIn, database: null, lost: 0 })
+  }
+  const remove = removalOf(page, at, agreed, (unsent, database) => {
+    addUnasked(page, unsent)
+    if (isDeleted) tellDeletion({ signIn, database, lost: unsent })
   })
   unfinished = async () => {
     const results = await Promise.allSettled([
@@ -348,7 +450,13 @@ async function end(
       tellServer(),
     ])
     const own = await lost
-    setState(({ left }) => ({ left: left && { ...left, lost: own + unasked } }))
+    const [signedOut, removed] = results
+    const isRemovedHere =
+      signedOut.status === "fulfilled" && removed.status === "fulfilled"
+    setState(({ left }) => ({
+      left: left && { ...left, lost: own + page.unasked, isRemovedHere },
+    }))
+    await readWhatIsNext()
     const failed = results.find((one) => one.status === "rejected")
     if (failed) throw failed.reason
   }
@@ -356,11 +464,66 @@ async function end(
   setState({
     left: {
       because: before === "deleted" ? before : because,
-      lost: await lost,
+      lost: (await lost) + page.unasked,
       isCleaned: null,
     },
   })
   setCleaned(await goOn())
+}
+
+/** The engine erases the account of this page itself, once it is joined. */
+const isErasedByEngine = ({ kept }: Page, theirs: FoundAccount) =>
+  kept !== null && theirs.isJoined
+
+/** `OpenAccount.readRest`. */
+async function readRest(page: Page): Promise<Rest> {
+  const { account, kept, store } = page
+  const { hasOwnCopy, aside } = await store
+    .readState()
+    .catch(() => ({ hasOwnCopy: false, aside: 0 }))
+  // A page in memory writes nothing in this browser: its copy goes with it.
+  const hasBefore = hasOwnCopy
+    ? kept !== null
+    : await readBefore().then(
+        ({ isEmpty }) => !isEmpty,
+        () => false,
+      )
+  try {
+    const theirs = await findTheirs(page)
+    const isNext = theirs !== null && !isErasedByEngine(page, theirs)
+    return {
+      // Nothing was added yet to an account that is not joined.
+      unsent: (isNext && theirs.isJoined && theirs.state?.unsent) || 0,
+      hasOtherTabs:
+        (isNext && !theirs.state) ||
+        (await hasOtherPages(account.person, account.id)),
+      hasBefore,
+      aside,
+      ...(theirs?.state !== null && { theirs }),
+    }
+  } catch (error) {
+    reportStoreError("read the other pages", error)
+    return { unsent: 0, hasOtherTabs: true, hasBefore, aside }
+  }
+}
+
+/** `OpenAccount.leave`. */
+async function leave(
+  page: Page,
+  tellServer: () => Promise<void>,
+  isDeleted = false,
+) {
+  if (isDeleted) return end(page, "deleted", tellServer)
+  if (page.agreed || !isOpen(page)) return end(page, "signedOut", tellServer)
+  // Other pages empty this one as soon as the account ends.
+  const moment = momentOf(page.account.person)
+  const isEnded = await endJoining(page).catch(async (error: unknown) => {
+    // Nobody can read what is here, and the student must not stay signed in. Not
+    // `end`: another page may have joined the account that it would remove.
+    await empty(page, "signedOut", moment.signIn)
+    throw error
+  })
+  if (isEnded) await end(page, "signedOut", tellServer, moment)
 }
 
 type Source = {
@@ -410,6 +573,7 @@ async function present(
     if (isShort && Date.now() - openedAt >= SHORT_SESSION_MS) {
       return empty(own, "sessionOver", opening.signIn)
     }
+    seeSignIn(own)
     setState({ isSignedIn: signedIn !== null })
     try {
       if (!(await isKept())) await empty(own, "signedOut")
@@ -423,26 +587,6 @@ async function present(
     return !own?.ended
   })
 
-  /** The engine erases the account of this page itself, once it is joined. */
-  const isErasedByEngine = (theirs: FoundAccount) =>
-    kept !== null && theirs.isJoined
-  const readRest = async (): Promise<Rest> => {
-    try {
-      const theirs = await findTheirs(page)
-      const isNext = theirs !== null && !isErasedByEngine(theirs)
-      return {
-        // Nothing was added yet to an account that is not joined.
-        unsent: (isNext && theirs.isJoined && theirs.state?.unsent) || 0,
-        hasOtherTabs:
-          (isNext && !theirs.state) || (await hasOtherPages(person, id)),
-        ...(theirs?.state !== null && { theirs }),
-      }
-    } catch (error) {
-      reportStoreError("read the other pages", error)
-      return { unsent: 0, hasOtherTabs: true }
-    }
-  }
-
   const hasNoDatabase =
     !kept &&
     (await readKept().then(
@@ -453,17 +597,22 @@ async function present(
     account: {
       id,
       person,
+      identity: kept?.identity ?? null,
+      rememberIdentity: async (identity) => {
+        if (kept) await rememberIdentity(kept.database, identity)
+      },
       storage: signingOut(store.storage, () =>
         page.agreed || !isOpen(page) ? page.agreed : momentOf(person),
       ),
       isOpen: () => isOpen(page),
+      watch: store.watch,
       check,
-      readRest,
+      readRest: () => readRest(page),
       endRest: async (confirmed) => {
         const agreed = momentOf(person)
         // What came once this page was empty is in no question of its own.
         if (!isOpen(page)) agreed.signIn = null
-        const now = await readRest()
+        const now = await readRest(page)
         await check()
         // Somebody else came first, or another page signed out: what is kept
         // here now is not of this page.
@@ -478,18 +627,19 @@ async function present(
         const isNew =
           (now.hasOtherTabs && !confirmed.hasOtherTabs) ||
           (now.unsent > 0 && isOther) ||
+          now.aside > confirmed.aside ||
           (theirs === undefined && confirmed.theirs !== undefined)
         if (isNew) return now
         const isSame = () => readSignIn() === agreed.signIn
         const isEnded =
           !theirs ||
-          isErasedByEngine(theirs) ||
+          isErasedByEngine(page, theirs) ||
           (await endKept(theirs.kept, theirs.state!.revision, isSame))
-        if (!isEnded) return readRest()
+        if (!isEnded) return readRest(page)
         page.agreed = { ...agreed, theirs }
         return null
       },
-      leave: (tellServer) => end(page, "signedOut", tellServer),
+      leave: (...how) => leave(page, ...how),
       hear: async (code, asked) => {
         const isDeleted = code === "ACCOUNT_DELETED"
         const isOver = code === "UNAUTHENTICATED" || code === "OTHER_ACCOUNT"
@@ -522,6 +672,9 @@ async function present(
     hasBlock,
     hasNoDatabase,
     isShown: false,
+    signIn: opening?.person === person ? opening.signIn : null,
+    isDeleted: false,
+    unasked: 0,
     agreed: null,
     ended: null,
   }
@@ -534,6 +687,7 @@ async function present(
       page.isShown = true
       const isSignedIn = readSignedIn()?.person === person
       setState({ ...NOTHING, account: page.account, isSignedIn })
+      hearDeletions((news) => void hearDeletion(page, news))
       if (isShort) timer = setTimeout(() => void check(), SHORT_SESSION_MS)
     },
     close: () => {

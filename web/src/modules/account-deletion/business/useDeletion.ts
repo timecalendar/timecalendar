@@ -7,10 +7,13 @@ import type {
 } from "../components/DeletionDialogUI"
 import type { Outcome } from "../components/OutcomeUI"
 import {
+  type Deleted,
   useCancelDeletion,
   useDeleteAccount,
+  useRemoval,
   useSignOut,
 } from "../data/queries/accountDeletion"
+import { openSignOut } from "../data/thisBrowser"
 import type { DeletionState } from "../types/deletion"
 
 const OUTCOME_OF_NOTICE: Record<SignInNotice, Outcome> = {
@@ -58,6 +61,11 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     await router.invalidate()
   }
 
+  /** Whose deleted account can still be in this browser. */
+  const [left, setLeft] = useState<Deleted | null>(null)
+  const removal = useRemoval((isRemoved) => {
+    if (isRemoved) setLeft(null)
+  })
   const deletion = useDeleteAccount({
     onResult: (result) => {
       setIsAppleOver(true)
@@ -66,10 +74,12 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
         setProblem("otherPerson")
         return askApple()
       }
-      if (result.status === "deleted")
+      if (result.status === "deleted") {
+        if (!result.isRemovedHere) setLeft(student)
         return void finish(
           result.apple === "withdrawn" ? "deleted" : "deletedApple",
         )
+      }
       // The page itself says that there is no account.
       return void finish(result.status === "none" ? null : result.status)
     },
@@ -82,6 +92,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
   const cancellation = useCancelDeletion()
   const signingOut = useSignOut({
     onResult: (result) => {
+      if (result === "kept") return openSignOut()
       if (result === "signedOut") return void finish("signedOut")
       return void finish(
         result === "changed" ? "signOutChanged" : "signOutUnavailable",
@@ -95,6 +106,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
     setProblem(null)
     deletion.mutate({
       person: student.person,
+      session: student.session,
       account: student.account.id,
       withApple,
     })
@@ -106,6 +118,11 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
       if (student) signingOut.mutate(student.person)
     },
     isSigningOut: signingOut.isPending,
+    /** Set while some of the deleted account can still be in this browser. */
+    removal: left && {
+      isRunning: removal.isPending,
+      retry: () => removal.mutate(left),
+    },
     open: () => {
       setOutcome(null)
       setProblem(null)
