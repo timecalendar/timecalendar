@@ -184,10 +184,26 @@ describe("what an app says", () => {
         rules.mayCreate([rowOf({ ...creation, id: "again" })], [])
         breaks(says(whole, "again"))
         says(one.fields, "again")()
-        // The answer was lost.
-        breaks(says(whole, "again", ["personalEvent/another"]))
-        says(whole, "again", ["personalEvent/event"])()
+        // A copy of the device brought it first, but for the rule.
+        breaks(says(whole, "third", ["personalEvent/another"]))
+        says(whole, "third", ["personalEvent/event"])()
       }
+  })
+
+  it("is the same as the first time when the answer was lost", () => {
+    for (const fields of [series, { ...whole, partOf: date }]) {
+      const rules = new SeriesRules()
+      const inAccount = new Set(["personalEvent/event"])
+      const says = (set: Fields, id: string) => () => {
+        rules.sent(0, NEW_APP, [{ ...creation, id, set }], inAccount)
+      }
+      says(fields, "change")()
+      says(fields, "change")()
+      // The title was typed since, the rule never leaves.
+      says({ ...fields, title: "Padel" }, "change")()
+      breaks(says(whole, "change"))
+      says(whole, "another")()
+    }
   })
 
   it("is what waited when a newer app was taken back, and no more", async () => {

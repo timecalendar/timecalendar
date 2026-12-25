@@ -77,6 +77,14 @@ async function openTasks(page: Page) {
 }
 
 async function addTasks(page: Page, ...added: string[]) {
+  // The field is behind a button while there is no task.
+  const first = taskButton(page, "Ajouter une tâche")
+  await expect(first.or(newTask(page))).toBeVisible()
+  if (await first.isVisible()) {
+    await first.focus()
+    await page.keyboard.press("Enter")
+    await expect(newTask(page)).toBeFocused()
+  }
   await newTask(page).focus()
   for (const text of added) {
     await page.keyboard.type(text)

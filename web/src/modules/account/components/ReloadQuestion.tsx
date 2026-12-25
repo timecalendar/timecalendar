@@ -2,7 +2,7 @@ import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
 import type { SignOutList } from "@timecalendar/client-core/sync"
-import { AppButton } from "@timecalendar/design/components"
+import { AppButton, SheetAnswers } from "@timecalendar/design/components"
 import { reloadPage } from "../business/reloadPage"
 import { useLosing } from "../business/useLosing"
 import { useNews } from "../business/useNews"
@@ -48,7 +48,13 @@ export function ReloadQuestion({ onClose }: { onClose: () => void }) {
   return (
     <Stack spacing={4} sx={{ pt: "4px" }}>
       <LossWarning ref={news} loss={loss} />
-      <Stack spacing={2}>
+      <SheetAnswers
+        cancel={
+          <AppButton variant="text" onClick={onClose}>
+            {t("cancel")}
+          </AppButton>
+        }
+      >
         {!loss && !isRunning && (
           <AppButton onClick={retry}>{t("signOut.retry")}</AppButton>
         )}
@@ -62,10 +68,7 @@ export function ReloadQuestion({ onClose }: { onClose: () => void }) {
         >
           {t("state.reload")}
         </AppButton>
-        <AppButton variant="text" onClick={onClose}>
-          {t("cancel")}
-        </AppButton>
-      </Stack>
+      </SheetAnswers>
     </Stack>
   )
 }

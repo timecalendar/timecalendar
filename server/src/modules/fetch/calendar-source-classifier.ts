@@ -10,6 +10,9 @@ export type CalendarSourceClassification =
   | { accepted: true; url: URL }
   | { accepted: false; reason: CalendarSourceRejection }
 
+/** The words of the answer to a link we do not open. Installed apps read them. */
+export const UNSUPPORTED_CALENDAR_URL = "Unsupported calendar URL"
+
 const SUPPORTED_PROTOCOLS = ["http:", "https:", "webcal:"]
 
 // These exact host/path pairs are known timetable pages, not calendar exports.

@@ -1,14 +1,9 @@
-import {
-  isKnownKind,
-  KINDS,
-  type LocalRecord,
-  type QueueEdit,
-  type QueueRow,
-} from "../contract"
+import { isKnownKind, KINDS, type QueueEdit, type QueueRow } from "../contract"
 import { getOffersDeletedHere } from "./offers"
 import {
   getReplaced,
   hasAccount,
+  isDeleting,
   isLaterThan,
   isOnlyHere,
   keyOf,
@@ -102,19 +97,60 @@ const createAgain = (
     newId,
   )
 
+/**
+ * The account took this creation and kept another value of the field, which is on no
+ * screen here before its page comes: the creation hid it, and does not name it any more.
+ */
+const isLeftOut = (
+  { action, accepted, fields }: QueueRow,
+  field: string,
+  position: number,
+) =>
+  action === "create" && (accepted ?? 0) > position && !fields.includes(field)
+
+/**
+ * What a repair says of itself. It has no time: nobody typed it, so it never wins
+ * over an edit. When it replaces an edit that still waits, that one was typed, and
+ * gives its time. It saw no more than what may hide another value of the same field.
+ */
+const asRepair = (
+  field: string,
+  {
+    position,
+    own,
+    before,
+    leftOut,
+  }: { position: number } & Record<
+    "own" | "before" | "leftOut",
+    readonly QueueRow[]
+  >,
+): Pick<QueueRow, "at" | "seen"> => ({
+  at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
+  seen: Math.max(
+    Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
+    getOwnVersion(own, field),
+  ),
+})
+
 /** One row for each field. */
 function setFields(
-  { kind, record, fields }: Pick<LocalRecord, "kind" | "record" | "fields">,
+  {
+    kind,
+    record,
+    fields,
+    isRepair,
+  }: Extract<Parameters<QueueEdit>[0], { do: "create" | "change" }>,
   { memory, rows, now, newId }: Context,
 ): Operations {
   const position = memory?.position ?? 0
   return Object.keys(fields).flatMap((field) => {
     // A creation not accepted yet stays, because the server needs it before this
     // row. It is not replaced then, so its id is not listed.
-    const before = rows.filter(
-      (row) =>
-        isAbout(row, field) && !(row.action === "create" && isOnlyHere(row)),
+    const own = rows.filter((row) => isAbout(row, field))
+    const before = own.filter(
+      (row) => !(row.action === "create" && isOnlyHere(row)),
     )
+    const leftOut = rows.filter((row) => isLeftOut(row, field, position))
     return replaceRows(
       {
         kind,
@@ -124,6 +160,7 @@ function setFields(
         fields: [field],
         at: now,
         seen: Math.max(position, getOwnVersion(rows, field)),
+        ...(isRepair && asRepair(field, { position, own, before, leftOut })),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )
@@ -210,8 +247,15 @@ function queueRows(
   const { kind, record } = edit
   const head = { kind, record, at: now, seen: memory.position }
   if (edit.do === "create" && records.some((one) => keyOf(one) === keyOf(edit)))
-    return addAgain(edit, context)
+    return edit.isRepair
+      ? change({ ...edit, do: "change" }, context)
+      : addAgain(edit, context)
   if (edit.do === "create") {
+    // In place of the deletion, this row would bring the item back everywhere.
+    if (edit.isRepair && rows.some(isDeleting))
+      throw new Error(
+        `The ${kind} ${record} was deleted: what the device makes by itself needs another id`,
+      )
     const fields = Object.keys(edit.fields)
     // The rows of an item that was lost may hold other fields. The server throws
     // away what is replaced, and a copy of this device would keep its value.
@@ -219,7 +263,13 @@ function queueRows(
       row.fields.every((field) => fields.includes(field)),
     )
     return replaceRows(
-      { ...head, id: newId(), action: "create", fields },
+      {
+        ...head,
+        id: newId(),
+        action: "create",
+        fields,
+        ...(edit.isRepair && { at: null }),
+      },
       { replaced, removed: rows.filter(isOnlyHere) },
     )
   }

@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router"
 import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
+import { Alert, Platform, SectionList, StyleSheet, View } from "react-native"
 
 import {
   FloatingAction,
@@ -14,7 +14,9 @@ import {
   haptics,
   headerScrollProps,
   ListRow,
-  ListSection,
+  listRowPosition,
+  ListRowPositionContext,
+  ListSectionHeader,
   pageBlockStyle,
   pageContentInsets,
   RootPage,
@@ -38,7 +40,7 @@ import {
 import { useDeleteEvent } from "@/features/personal-events/form"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
-import { ColorDotSize, Layout } from "@/theme"
+import { ColorDotSize, Layout, PageRhythm } from "@/theme"
 
 import {
   matchesPersonalEventQuery,
@@ -46,6 +48,16 @@ import {
 } from "./personal-events-query"
 
 const addIcon = { ios: "plus", android: "add" } as const
+
+/** What the first image draws of the list: more than a phone shows. The title and
+ * the end of a section count too. */
+const FIRST_CELLS = 24
+
+type EventSection = {
+  key: "upcoming" | "past"
+  title: string
+  data: PersonalEvent[]
+}
 
 // The personal-events manager (Wave 3B): the events split into Upcoming and
 // Past inset-grouped sections, a native search field, and per-row Edit /
@@ -79,7 +91,19 @@ export function PersonalEventsList() {
     events.filter((event) => matchesPersonalEventQuery(event, query)),
     now,
   )
-  const noResults = hasEvents && upcoming.length === 0 && past.length === 0
+  const sections: EventSection[] = []
+  if (upcoming.length > 0)
+    sections.push({
+      key: "upcoming",
+      title: t("personalEvents.list.upcoming"),
+      data: upcoming,
+    })
+  if (past.length > 0)
+    sections.push({
+      key: "past",
+      title: t("personalEvents.list.past"),
+      data: past,
+    })
 
   const requestDelete = (event: PersonalEvent) => {
     haptics.warning()
@@ -105,16 +129,6 @@ export function PersonalEventsList() {
     )
   }
 
-  const renderRows = (rows: readonly PersonalEvent[]) =>
-    rows.map((event) => (
-      <EventRow
-        key={event.uid}
-        event={event}
-        uses24HourClock={uses24HourClock}
-        onDelete={() => requestDelete(event)}
-      />
-    ))
-
   return (
     <>
       <Stack.Screen
@@ -138,9 +152,16 @@ export function PersonalEventsList() {
       >
         {(layout) => (
           <>
-            <ScrollView
+            <SectionList<PersonalEvent, EventSection>
               {...headerScrollProps(hasEvents)}
               testID="personal-events-list"
+              sections={sections}
+              // The stored id: a day added to it could make the key of another
+              // event. The prefix is there because an old id can be any text, and
+              // the list keeps "header" and "footer" for the ends of a section.
+              keyExtractor={(event) => `event:${event.uid}`}
+              stickySectionHeadersEnabled={false}
+              initialNumToRender={FIRST_CELLS}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
@@ -149,58 +170,65 @@ export function PersonalEventsList() {
                 styles.grow,
                 Platform.OS === "android" && styles.fabClearance,
               ]}
-            >
-              {deletion.failed ? (
-                <ErrorNotice
-                  message={t("personalEvents.list.deleteFailed")}
-                  style={pageBlockStyle}
-                  testID="personal-events-delete-error"
+              ListHeaderComponent={
+                deletion.failed ? (
+                  <ErrorNotice
+                    message={t("personalEvents.list.deleteFailed")}
+                    style={pageBlockStyle}
+                    testID="personal-events-delete-error"
+                  />
+                ) : undefined
+              }
+              ListEmptyComponent={
+                hasEvents ? (
+                  <StatusView
+                    kind="empty"
+                    presentation="section"
+                    symbol={{ ios: "magnifyingglass", android: "search" }}
+                    title={t("personalEvents.list.noResults")}
+                    announcementKey="noResults"
+                    testID="personal-events-no-results"
+                  />
+                ) : (
+                  <StatusView
+                    kind="empty"
+                    presentation="section"
+                    symbol={{ ios: "calendar.badge.plus", android: "event" }}
+                    title={t("personalEvents.list.empty")}
+                    caption={t("personalEvents.list.emptyCaption")}
+                    action={{
+                      label: t("personalEvents.list.emptyAction"),
+                      onPress: openCreate,
+                      testID: "personal-events-empty-add",
+                    }}
+                    testID="personal-events-empty"
+                  />
+                )
+              }
+              renderSectionHeader={({ section }) => (
+                <ListSectionHeader
+                  title={section.title}
+                  testID={`personal-events-${section.key}-title`}
                 />
-              ) : null}
-              {!hasEvents ? (
-                <StatusView
-                  kind="empty"
-                  presentation="section"
-                  symbol={{ ios: "calendar.badge.plus", android: "event" }}
-                  title={t("personalEvents.list.empty")}
-                  caption={t("personalEvents.list.emptyCaption")}
-                  action={{
-                    label: t("personalEvents.list.emptyAction"),
-                    onPress: openCreate,
-                    testID: "personal-events-empty-add",
-                  }}
-                  testID="personal-events-empty"
-                />
-              ) : noResults ? (
-                <StatusView
-                  kind="empty"
-                  presentation="section"
-                  symbol={{ ios: "magnifyingglass", android: "search" }}
-                  title={t("personalEvents.list.noResults")}
-                  announcementKey="noResults"
-                  testID="personal-events-no-results"
-                />
-              ) : (
-                <>
-                  {upcoming.length > 0 ? (
-                    <ListSection
-                      title={t("personalEvents.list.upcoming")}
-                      testID="personal-events-upcoming"
-                    >
-                      {renderRows(upcoming)}
-                    </ListSection>
-                  ) : null}
-                  {past.length > 0 ? (
-                    <ListSection
-                      title={t("personalEvents.list.past")}
-                      testID="personal-events-past"
-                    >
-                      {renderRows(past)}
-                    </ListSection>
-                  ) : null}
-                </>
               )}
-            </ScrollView>
+              renderSectionFooter={({ section }) => (
+                <View
+                  style={styles.sectionEnd}
+                  testID={`personal-events-${section.key}-end`}
+                />
+              )}
+              renderItem={({ item, index, section }) => (
+                <ListRowPositionContext.Provider
+                  value={listRowPosition(index, section.data.length)}
+                >
+                  <EventRow
+                    event={item}
+                    uses24HourClock={uses24HourClock}
+                    onDelete={() => requestDelete(item)}
+                  />
+                </ListRowPositionContext.Provider>
+              )}
+            />
             <FloatingAction
               icon={addIcon}
               label={t("personalEvents.list.add")}
@@ -346,6 +374,8 @@ function RowContextMenu({
 
 const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
+  // The gap that ListSection leaves after its card.
+  sectionEnd: { height: PageRhythm.sectionGap },
   fabClearance: { paddingBottom: Layout.fabClearance },
   menu: { width: "100%" },
 })

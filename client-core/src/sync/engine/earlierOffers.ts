@@ -1,14 +1,18 @@
 import {
   type Fields,
   type Instant,
-  isKnownKind,
   type Json,
-  KINDS,
   type LocalRecord,
   type OfferedText,
   type RecordRef,
 } from "../contract"
-import { isSame, toNormal } from "../comparison/values"
+import {
+  getUnknownNames,
+  isSame,
+  textsOf,
+  toNormal,
+  toOrdered,
+} from "../comparison/values"
 import { getDerivedId } from "./derivedIds"
 import { keyOf } from "./rows"
 
@@ -18,20 +22,25 @@ import { keyOf } from "./rows"
 // copy. So both stay (D02): the newer one in the line of the item, the earlier
 // one in a line of its own, with an id made from its text.
 
-const getTextNames = (kind: string): readonly string[] =>
-  isKnownKind(kind) ? KINDS[kind].offeredBack : []
-
-/** The texts of an item, by name. A cleared one is like one never written. */
-export const getTexts = ({
-  kind,
-  fields,
-}: LocalRecord): readonly [string, Json][] =>
-  getTextNames(kind).flatMap((name) => {
+/**
+ * The texts of an item, by name. A cleared one is like one never written. A value
+ * that this version does not know counts too, because it cannot say that nobody would
+ * miss it. Those go last and in a fixed order: an id is made from this list.
+ */
+export function getTexts(item: LocalRecord): readonly [string, Json][] {
+  const { kind, fields } = item
+  const texts = textsOf(kind)
+  if (texts.length === 0) return []
+  const unknown = [...getUnknownNames(item)].sort()
+  return [...texts, ...unknown].flatMap((name) => {
     const value = fields[name]
-    return value === undefined || value === null || value === ""
-      ? []
-      : [[name, value] as [string, Json]]
+    const isEmpty =
+      value === undefined ||
+      value === null ||
+      (value === "" && texts.includes(name))
+    return isEmpty ? [] : [[name, value] as [string, Json]]
   })
+}
 
 /** It has a text that the other one does not show. */
 export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
@@ -46,7 +55,11 @@ export const getEarlierId = (item: LocalRecord): string =>
     item.kind,
     item.record,
     JSON.stringify(
-      getTexts(item).map(([name, value]) => [name, toNormal(name, value)]),
+      getTexts(item).map(([name, value]) => {
+        const normal = toNormal(name, value)
+        // The two parts of a time have an order of their own already.
+        return [name, name === "time" ? normal : toOrdered(normal)]
+      }),
     ),
   )
 
@@ -106,7 +119,8 @@ type NewLine = {
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
  * lines. A line that was brought back is an ordinary one again: a text that
- * joins it, or the id that it moves to, is on no screen.
+ * joins it, or the id that it moves to, is on no screen. Only a closed one that
+ * joins a line that waits for the account waits with it.
  */
 export function offerOver(
   lines: Lines,
@@ -128,11 +142,34 @@ export function offerOver(
   const isTask = new Set(next.tasks.map(keyOf))
   const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
-  for (const offer of [...joined, ...offers.filter(isShownAgain(next))])
-    lines.dropOffer(offer)
+  const again = offers.filter(isShownAgain(next))
+  // Nobody names here the tasks of a line under the id of an earlier text, nor those
+  // of one that waits for the answer of the account. What the student closed stays so.
+  const waiting = [
+    ...(present?.restored ? [present] : []),
+    ...again.filter(({ closed, restored }) => !closed || restored),
+  ].flatMap(({ tasks }) => tasks)
+  for (const offer of [...joined, ...again]) lines.dropOffer(offer)
   if (present && isOtherText(present, next.fields)) {
-    const moved = { ...present, record: getEarlierId(present), tasks: [] }
-    lines.offer({ ...moved, restored: false })
+    const record = getEarlierId(present)
+    const there = offers.find(isOf({ kind: present.kind, record }))
+    // It is one line with the one that is there. A task that nobody has read keeps it
+    // open, and what waits for the account goes on waiting.
+    const { offeredAt, tasks, closed, restored } = there ?? {
+      ...present,
+      tasks: [],
+      restored: false,
+    }
+    const isClosed = present.closed && closed
+    const moved = {
+      ...present,
+      record,
+      tasks,
+      offeredAt: getLater(present.offeredAt, offeredAt),
+      closed: isClosed,
+      restored: isClosed && restored,
+    }
+    lines.offer(moved)
   }
   for (const item of held.filter(isOf(next))) {
     const record = getEarlierId(item)
@@ -146,7 +183,10 @@ export function offerOver(
     const line = { kind, record, fields, tasks: [], deletedHere }
     lines.offer({ ...line, offeredAt: now, closed: false, restored: false })
   }
-  const line = { ...next, tasks: joinTasks([...before, ...next.tasks]) }
+  const line = {
+    ...next,
+    tasks: joinTasks([...waiting, ...before, ...next.tasks]),
+  }
   // A text that the student could not read yet is never in a closed line, and
   // has its 30 days.
   const isNew = getItems(line).some(

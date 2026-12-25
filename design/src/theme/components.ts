@@ -354,7 +354,15 @@ export const components: Components<Theme> = {
     styleOverrides: { root: { padding: "8px 24px 16px" } },
   },
   MuiDialogActions: {
-    styleOverrides: { root: { padding: "8px 24px 20px", gap: 8 } },
+    styleOverrides: {
+      root: {
+        padding: "8px 24px 20px",
+        gap: 8,
+        // The main answer goes over the other one when they do not fit.
+        flexWrap: "wrap-reverse",
+        "& > .MuiButton-root": { flexShrink: 0, maxWidth: "100%" },
+      },
+    },
   },
   // Text needs the readable accent, not the one of the ground of a button.
   MuiTabs: {

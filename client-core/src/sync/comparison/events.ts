@@ -1,6 +1,6 @@
 import type { AnyRecord, Fields, Json, LocalRecord } from "../contract"
 import type { InAccount, Plan } from "./plan"
-import { getEventOf, keyOf, textOf } from "./values"
+import { getEventOf, holdsUnknown, keyOf, textOf } from "./values"
 
 const EVENT = "personalEvent"
 
@@ -52,6 +52,8 @@ export function joinEqualEvents(plan: Plan, account: InAccount) {
   ) => {
     for (const item of plan.records.values()) {
       if (item.kind !== EVENT || newIds.has(item.record)) continue
+      // This version cannot say that what it does not know is the same (D04).
+      if (holdsUnknown(item)) continue
       const key = keyOf(item)
       if (account.live.has(key) || account.deleted.has(key)) continue
       const there = free.get(getMeetingKey(item.fields))

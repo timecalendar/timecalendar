@@ -3,6 +3,7 @@ import {
   isKnownKind,
   type Json,
   KINDS,
+  type LocalRecord,
   type RecordRef,
 } from "../contract"
 
@@ -19,6 +20,28 @@ export const requiredFieldsOf = (kind: string): readonly string[] =>
 /** Empty for a kind whose deletion offers nothing back. */
 export const textsOf = (kind: string): readonly string[] =>
   isKnownKind(kind) ? KINDS[kind].offeredBack : []
+
+/** What a newer version wrote, and this one keeps. Only its update can send it. */
+export const getUnknownNames = ({
+  kind,
+  fields,
+}: LocalRecord): readonly string[] => {
+  const known = knownFieldsOf(kind)
+  return Object.keys(fields).filter((name) => !known.includes(name))
+}
+
+/**
+ * Whether a deletion offers this field back: a text, or one that this version does not
+ * know, because it cannot say that nobody would miss it. Never for a kind without texts:
+ * a calendar, for example, would come back without its link.
+ */
+export const isOfferedField = (kind: string, name: string): boolean => {
+  const texts = textsOf(kind)
+  return (
+    texts.length > 0 &&
+    (texts.includes(name) || !knownFieldsOf(kind).includes(name))
+  )
+}
 
 /** An absent field was never set. A null one was cleared, and is there. */
 export const has = (fields: Fields | undefined, name: string) =>
@@ -59,12 +82,18 @@ export function toNormal(field: string, value: Json): Json {
       startsAt: toInstant(value["startsAt"]),
       endsAt: toInstant(value["endsAt"]),
     }
-  // The server gives the parts in another order, and an id is made from this text.
-  if (field === "repeat" && isObject(value))
-    return Object.fromEntries(
-      Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
-    )
   return value
+}
+
+/** The names of an object in a fixed order: the server gives them in another one. */
+export function toOrdered(value: Json): Json {
+  if (!isObject(value)) return value
+  if (Array.isArray(value)) return value.map(toOrdered)
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, part]) => [name, toOrdered(part)]),
+  )
 }
 
 /** The same value for a student. */
@@ -97,6 +126,18 @@ export const isTyped = (field: string, value: Json | undefined) =>
 
 export const hasTyped = (fields: Fields) =>
   Object.entries(fields).some(([name, value]) => isTyped(name, value))
+
+/**
+ * A value that this version cannot read, so nor can it say that nobody would miss it.
+ * A cleared one says nothing.
+ */
+export const isUnknownValue = (kind: string, field: string, value: Json) =>
+  value !== null && !knownFieldsOf(kind).includes(field)
+
+export const holdsUnknown = ({ kind, fields }: LocalRecord) =>
+  Object.entries(fields).some(([name, value]) =>
+    isUnknownValue(kind, name, value),
+  )
 
 export const textOf = (value: Json | undefined) =>
   typeof value === "string" ? value : ""

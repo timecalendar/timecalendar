@@ -20,6 +20,11 @@ const WIDTHS = [1024, 1280, 1440]
 const grid = (page: Page) => page.getByTestId("timed-calendar-grid")
 const tile = (page: Page) => grid(page).locator(".tc-event-tile")
 const heading = (page: Page) => page.getByRole("heading", { level: 1 })
+/** A font that comes later moves what was measured. */
+const fontsAreLoaded = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+  })
 
 /** The first event of a new student: 10:00 to 11:00, on Wednesday. */
 async function createEvent(page: Page) {
@@ -139,6 +144,7 @@ test("an event of one hour shows its time, and only whole lines", async ({
   await check()
 
   await tile(page).click()
+  await page.getByRole("button", { name: "Ajouter une tâche" }).click()
   const field = page.getByRole("textbox", { name: "Nouvelle tâche" })
   await field.fill("Lire le sujet")
   await field.press("Enter")
@@ -213,4 +219,64 @@ test("on a phone, a message leaves the button of a sheet free, and Tab reaches i
   await page.keyboard.press("Enter")
   await expect(reset).toBeVisible()
   await expect(page.getByRole("dialog", { name: "Matières" })).toBeFocused()
+})
+
+test("on a phone, a message on two lines leaves the close button of a high sheet free", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  // The longest message: the edit lasts for this visit.
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "indexedDB", {
+      get: () => {
+        throw new DOMException("denied", "SecurityError")
+      },
+    }),
+  )
+  await importCalendar(page, "many-subjects")
+  await page
+    .getByRole("button", { name: "Afficher le panneau latéral" })
+    .click()
+  await page.getByRole("button", { name: /Couleurs & matières/ }).click()
+  await page.getByRole("button", { name: /^Cours 1 / }).click()
+  await page.getByLabel("Nom affiché").fill("Algo L3")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await page.getByRole("button", { name: "Tout réinitialiser" }).click()
+
+  const undo = page.getByRole("region").getByRole("button", { name: "Annuler" })
+  await expect(undo).toBeVisible()
+  const message = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Annuler" }) })
+  const sheet = page.getByRole("dialog", { name: "Matières" })
+  const close = sheet.getByRole("button", { name: "Fermer" })
+  await fontsAreLoaded(page)
+  await expect
+    .poll(async () => {
+      const box = (await message.boundingBox())!
+      return (await close.boundingBox())!.y - (box.y + box.height)
+    })
+    .toBeGreaterThan(0)
+  // Less than the time the message stays.
+  await close.click({ timeout: 2000 })
+  await expect(sheet).toBeHidden()
+})
+
+test("a phone that is turned keeps the open form and what is typed in it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  await page.goto("/app")
+  await page.getByRole("button", { name: /Importer un lien iCal/ }).click()
+  const sheet = page.getByRole("dialog")
+  const name = sheet.getByLabel("Nom du calendrier")
+  await name.pressSequentially("L3 Info")
+
+  await page.setViewportSize({ width: 760, height: 390 })
+  // Now a dialog in the middle of the page.
+  await expect
+    .poll(async () => (await sheet.boundingBox())!.width)
+    .toBeLessThan(700)
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue("L3 Info")
 })

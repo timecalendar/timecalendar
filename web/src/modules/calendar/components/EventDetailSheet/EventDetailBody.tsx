@@ -1,9 +1,8 @@
 import EventRounded from "@mui/icons-material/EventRounded"
 import Stack from "@mui/material/Stack"
 import type { ReactNode } from "react"
-import { EventColorChip } from "@timecalendar/design/components"
+import { DetailRow, EventColorChip } from "@timecalendar/design/components"
 import type { WorkspaceEvent } from "../../types"
-import { DetailRowUI } from "./DetailRowUI"
 import { EventBadgesUI } from "./EventBadgesUI"
 import { EventInfoRowsUI } from "./EventInfoRowsUI"
 
@@ -25,12 +24,12 @@ export function EventDetailBody({
     <Stack spacing={4} sx={{ pb: 2 }}>
       <EventBadgesUI event={event} />
       <EventInfoRowsUI event={event} onEditSubject={onEditSubject} />
-      <DetailRowUI icon={<EventRounded />}>
+      <DetailRow icon={<EventRounded />}>
         <EventColorChip
           label={event.calendarName}
           color={event.calendarColor}
         />
-      </DetailRowUI>
+      </DetailRow>
       {tasks}
     </Stack>
   )

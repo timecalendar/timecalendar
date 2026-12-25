@@ -2,8 +2,6 @@ import {
   type AnyRecord,
   type Fields,
   type Instant,
-  isKnownKind,
-  KINDS,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
@@ -11,7 +9,7 @@ import {
   type RecordRef,
   type Snapshot,
 } from "../contract"
-import { isSame } from "../comparison/values"
+import { isOfferedField, isSame } from "../comparison/values"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
@@ -166,13 +164,11 @@ function lose(
     rows.filter(({ at }) => at !== null),
     local ?? {},
   )
-  const offeredBack: readonly string[] = isKnownKind(kind)
-    ? KINDS[kind].offeredBack
-    : []
+  const isMissed = (name: string) => isOfferedField(kind, name)
   // The deletion carries the whole item, so it lacks nothing by mistake.
   const isHeld =
     discarded !== undefined &&
-    offeredBack.some((name) => name in own && !(name in typed))
+    Object.keys(own).some((name) => isMissed(name) && !(name in typed))
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
@@ -183,9 +179,7 @@ function lose(
       local || discarded
         ? { ...(!isHeld && local), ...discarded, ...typed }
         : null,
-    isMissed:
-      discarded !== undefined ||
-      Object.keys(own).some((name) => offeredBack.includes(name)),
+    isMissed: discarded !== undefined || Object.keys(own).some(isMissed),
     isDeletedHere: rows.some(({ action }) => action === "delete"),
     held: local && isHeld ? { ...ref, fields: local } : null,
   }
@@ -388,11 +382,9 @@ type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
   readonly now: Instant
 }
 
-const isText = ({ kind, action, fields }: QueueRow): boolean => {
-  if (action !== "set" || !isKnownKind(kind)) return action === "create"
-  const texts: readonly string[] = KINDS[kind].offeredBack
-  return fields.some((field) => texts.includes(field))
-}
+const isText = ({ kind, action, fields }: QueueRow): boolean =>
+  action === "create" ||
+  (action === "set" && fields.some((field) => isOfferedField(kind, field)))
 
 /**
  * The items whose text this device gives the account without a date: made again,
@@ -579,8 +571,9 @@ function moveUnread(
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
  * that is deleted. But the account may have accepted the item without this text:
- * then its row no longer names it, and the deletion says nothing of it. A value that
- * an older app held is such a row too, so its text may be offered once too often.
+ * then its row no longer names it, and the deletion says nothing of it. A row for one
+ * field, as of a repair or of a value that an older app held, says nothing of the
+ * others while it names its own.
  */
 function getIsLost(
   { records, queue }: Before,
@@ -595,6 +588,8 @@ function getIsLost(
         keyOf(row) === keyOf(ref) &&
         row.at === null &&
         row.accepted !== null &&
+        // A repair is about one field. While it names that one, it was taken.
+        (row.action === "create" || row.fields.length === 0) &&
         !row.fields.includes(name),
     )
   // After a restore of the server, the line of the item has it.
@@ -668,6 +663,30 @@ export function closeRestored(
 }
 
 /**
+ * The line of texts that came back beside others takes the ids that they came back
+ * from. `getEarlierId` counts the texts that this version knows, so the next version of
+ * the app may make another id of the same item, and would no longer find it.
+ */
+function moveLine(
+  { offers }: Pick<Draft, "offers">,
+  offer: OfferedText,
+  moved: ReadonlyMap<string, string>,
+): OfferedText {
+  const move = <T extends LocalRecord>(item: T): T => ({
+    ...item,
+    record: moved.get(keyOf(item)) ?? item.record,
+  })
+  const line = { ...move(offer), tasks: offer.tasks.map(move) }
+  if (line.record === offer.record) return line
+  // The same text may be there already, with other tasks: they wait too, or they are
+  // in a list and nobody brought them back.
+  const there = offers.find((one) => keyOf(one) === keyOf(line))
+  if (there && !there.restored && there.tasks.length > 0)
+    return { ...line, record: offer.record }
+  return { ...line, tasks: joinTasks([...(there?.tasks ?? []), ...line.tasks]) }
+}
+
+/**
  * The student wants it back: under new ids, the same on every device. A task
  * needs its event. When that one is gone too, both come back. When nothing is
  * left of it, the task comes back alone, like one whose class is gone: the
@@ -715,16 +734,24 @@ export function restoreOffer(target: Target, offer: OfferedText): void {
   // Everything was brought back already, and some of it holds another text now.
   // The student asks for this one: it comes back beside the other, under one id
   // on every device.
-  for (const item of missing.length > 0 ? [] : items) {
+  const moved = new Map<string, string>()
+  for (const item of items) {
     if (!isOtherText(item, findRestored(item) ?? {})) continue
-    const { record } = besideRef(item)
+    const earlier = getEarlierId(item)
+    const { record } = restoredRef({ kind: item.kind, record: earlier })
     const beside = find({ kind: item.kind, record })
-    if (!beside) restore(item, record)
-    else if (isOtherText(item, beside)) restore(item, target.newId())
+    const isThere = beside !== undefined && !isOtherText(item, beside)
+    if (missing.length > 0 && !isThere) continue
+    if (beside && !isThere) restore(item, target.newId())
+    else {
+      if (!beside) restore(item, record)
+      moved.set(keyOf(item), earlier)
+    }
   }
   const isBack =
     missing.length === 0 || items.every((item) => isShown(item, find))
-  if (isBack && !isAwaited(items, getSending(draft.queue)))
-    draft.dropOffer(offer)
-  else draft.offer({ ...offer, closed: true, restored: isBack })
+  const line = isBack ? moveLine(draft, offer, moved) : offer
+  const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))
+  if (isEnded || line.record !== offer.record) draft.dropOffer(offer)
+  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })
 }

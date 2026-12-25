@@ -68,6 +68,10 @@ const FIRST_CELLS = 24
 
 export type TaskWithItem = Pick<HubTask, "item">
 
+/** The id of an old task can be any text. The prefix keeps it apart from the other
+ * rows of a card, and from "header" and "footer", which the list uses for itself. */
+const taskRowKey = ({ item }: TaskWithItem) => `task:${item.uuid}`
+
 export interface LedgerStreamProps {
   /** How the page scrolls. */
   scroll: Partial<SectionListProps<ReactElement, LedgerCard>>
@@ -126,7 +130,7 @@ export function LedgerStream({
 
   const renderTask = (task: HubTask, overdue: boolean) => (
     <LedgerTaskRow
-      key={task.item.uuid}
+      key={taskRowKey(task)}
       task={task}
       overdue={overdue}
       onToggle={() => onToggle(task)}
@@ -183,7 +187,7 @@ export function LedgerStream({
     ),
     data: stream.withoutClass.map((task) => (
       <LedgerTaskWithoutClassRow
-        key={task.item.uuid}
+        key={taskRowKey(task)}
         task={task}
         onToggle={() => onToggle(task)}
         onDelete={() => onDelete(task)}

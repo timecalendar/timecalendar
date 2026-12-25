@@ -111,7 +111,8 @@ async function run() {
           await service.sync({ url, customData: null, name: "Link" })
           return "success"
         } catch (error) {
-          return (error as { classification?: string }).classification
+          const { cause } = error as { cause?: { classification?: string } }
+          return cause?.classification
         } finally {
           span.end()
         }
