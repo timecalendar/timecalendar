@@ -123,20 +123,14 @@ function MainAction({
   }
   if (next !== "no_link") return null
   return (
-    <>
-      {isSecond ? null : (
-        <ThemedText type="callout" tone="secondary">
-          {noLink.addByHandBody}
-        </ThemedText>
-      )}
-      <Button
-        variant={variant}
-        size="large"
-        testID="repair-link-by-hand"
-        label={noLink.addByHand}
-        disabled={pending}
-        onPress={onAddByHand}
-      />
-    </>
+    <Button
+      variant={variant}
+      size="large"
+      testID="repair-link-by-hand"
+      label={noLink.addByHand}
+      accessibilityHint={noLink.addByHandBody}
+      disabled={pending}
+      onPress={onAddByHand}
+    />
   )
 }

@@ -15,6 +15,7 @@ import {
 import { useImportCreateFields, useImportDraft } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
 
+import { closeKeyboard } from "./close-keyboard"
 import { showImportResult } from "./show-import-result"
 
 /** Tries a link of the student. The first try and each repair use it. */
@@ -41,7 +42,9 @@ export function useLinkImport({
     }
   }, [])
 
-  const explain = (url: string, failure: ImportFailure) => {
+  const explain = async (url: string, failure: ImportFailure) => {
+    await closeKeyboard()
+    if (!activeRef.current) return
     haptics.error()
     setFailedImport((last) => nextFailedImport(last, url, failure))
     onNoCalendar?.(failure)
@@ -51,8 +54,12 @@ export function useLinkImport({
     if (inFlightRef.current) return
     // Not sent: without an answer, the code would stay in the field.
     if (isLoginCode(text)) {
+      inFlightRef.current = true
       setBrokenUrl(null)
-      return explain("", LOGIN_CODE_FAILURE)
+      void explain("", LOGIN_CODE_FAILURE).finally(() => {
+        inFlightRef.current = false
+      })
+      return
     }
     // What is not a link goes as it is: the server corrects it, or tells what
     // it is.
@@ -70,7 +77,7 @@ export function useLinkImport({
         haptics.success()
         showImportResult(outcome)
       })
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         if (!activeRef.current) return
         const failure = failureOf(error)
         if (failure) return explain(url, failure)
