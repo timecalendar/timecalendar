@@ -370,6 +370,7 @@ const DRAWS: {
     ],
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
+    changeOwner: [0, (random) => ({ ...some(random), to: random.upTo(5) })],
     fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],
   }
