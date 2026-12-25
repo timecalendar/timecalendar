@@ -171,6 +171,8 @@ device, and nothing in the account changes, before this is settled.**
 
 Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
 [Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
+On the website, a page that keeps nothing sets nothing aside: the button stays [Ne pas ajouter] /
+[Do not add], with the sentence of that page under it.
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 

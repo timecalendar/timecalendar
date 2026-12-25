@@ -9,12 +9,15 @@ const hasReason = (
 export const isTooLong = (item: RefusedItem) =>
   hasReason(item, "too_long", "record_too_large")
 
-/** The key of what to say about it. */
-export const refusalOf = (item: RefusedItem) => {
+/**
+ * The key of what to say about it. The account can lack a calendar that this
+ * browser still refreshes: it is no longer available only if it `isMissing` here.
+ */
+export const refusalOf = (item: RefusedItem, isMissing: boolean) => {
   if (isTooLong(item)) return "tooLong.hint"
   if (hasReason(item, "account_full")) return "refused.accountFull"
   if (hasReason(item, "too_many_calendars")) return "refused.tooManyCalendars"
-  if (hasReason(item, "calendar_not_found"))
+  if (hasReason(item, "calendar_not_found") && isMissing)
     return "calendar:missingCalendar.message"
   return "refused.other"
 }
