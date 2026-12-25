@@ -39,6 +39,7 @@ import {
 export function CalendarScreenHeader({
   title,
   compactTitle,
+  settledTitle,
   contextHeading,
   pageKey,
   titleTargetActive,
@@ -54,6 +55,8 @@ export function CalendarScreenHeader({
 }: {
   title: string
   compactTitle: string
+  /** The settled page's month: what a screen reader hears, with its day. */
+  settledTitle: string
   contextHeading: string
   pageKey: string
   titleTargetActive: boolean
@@ -149,6 +152,7 @@ export function CalendarScreenHeader({
           <CalendarHeaderTitle
             title={title}
             compactTitle={compactTitle}
+            settledTitle={settledTitle}
             contextHeading={contextHeading}
             pageKey={pageKey}
             active={view !== "agenda" && titleTargetActive}
@@ -191,6 +195,7 @@ export function CalendarScreenHeader({
 function CalendarHeaderTitle({
   title,
   compactTitle,
+  settledTitle,
   contextHeading,
   pageKey,
   active,
@@ -199,6 +204,7 @@ function CalendarHeaderTitle({
 }: {
   title: string
   compactTitle: string
+  settledTitle: string
   contextHeading: string
   pageKey: string
   active: boolean
@@ -212,7 +218,7 @@ function CalendarHeaderTitle({
   // at a much smaller text size than a full-width phone.
   const compactFrom = width < 400 ? 1.5 : 2.5
   const visibleTitle = fontScale >= compactFrom ? compactTitle : title
-  const label = `${title}, ${contextHeading}`
+  const label = `${settledTitle}, ${contextHeading}`
   useLayoutEffect(() => {
     const node = titleRef.current
     if (!active || node === null) return
@@ -240,7 +246,7 @@ function CalendarHeaderTitle({
       ref={titleRef}
       testID="calendar-header-title"
       accessibilityRole="header"
-      accessibilityLabel={active ? label : title}
+      accessibilityLabel={active ? label : settledTitle}
       numberOfLines={1}
       maxFontSizeMultiplier={1.75}
       style={[styles.title, { color }]}

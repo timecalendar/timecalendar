@@ -1492,7 +1492,12 @@ describe("CalendarScreen owned shell", () => {
         }
         await pager.swipe(-1)
         expect(title()).toHaveTextContent("September 2026")
-        // Nothing landed: the page itself is still the one the swipes left.
+        // Nothing landed: the page itself is still the one the swipes left,
+        // and a screen reader hears its month with its day.
+        expect(title()).toHaveProp(
+          "accessibilityLabel",
+          `August 2026, ${formatFullDay(new Date(2026, 7, 24), "en", ZONE)}`,
+        )
         expect(
           screen.getByRole("adjustable", {
             name: formatFullDay(new Date(2026, 7, 24), "en", ZONE),
@@ -1512,6 +1517,34 @@ describe("CalendarScreen owned shell", () => {
       }
     },
   )
+
+  it("names the month of a swipe that starts as the one before it lands", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-24" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+
+      // The landing and the next swipe reach React before it renders again.
+      await act(async () => {
+        const landed = springs.land()
+        pager.pan(0.6, 2)
+        await landed
+      })
+
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(new Date(2026, 7, 31), "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "September 2026",
+      )
+    } finally {
+      springs.restore()
+    }
+  })
 
   it("drops the month of an interrupted swipe with the view it was made in", async () => {
     const springs = holdPagerSprings()

@@ -152,8 +152,8 @@ export function CalendarScreen({
     showWeekends,
   })
   const selectedIndex = pageIndexOfInstant(space, selectedDate, displayZone)
-  const { passingIndex, onPassingPage } = usePassingPage(
-    `${view}:${pageKey(space, selectedIndex)}`,
+  const { passingIndex, onPassingPage, onSettledPage } = usePassingPage(
+    `${view}:${timelineMode}`,
     selectedIndex,
   )
   useEffect(() => {
@@ -203,9 +203,10 @@ export function CalendarScreen({
     agendaRef.current?.scrollToFocus()
   }, [focusRequestVersion, agendaKey])
   // The Agenda names the month of the day it opens on, not a week's Monday.
+  const settledDate = view === "agenda" ? agendaFocusDay : selectedDate
   const headerDate =
     view === "agenda"
-      ? agendaFocusDay
+      ? settledDate
       : pageAnchor(space, passingIndex, displayZone)
   const onAdd = () => workspaceNav.openPersonalEventForm()
   const onSync = () => {
@@ -254,6 +255,7 @@ export function CalendarScreen({
       <CalendarScreenHeader
         title={formatMonthYear(headerDate, locale, displayZone)}
         compactTitle={formatCompactMonthYear(headerDate, locale, displayZone)}
+        settledTitle={formatMonthYear(settledDate, locale, displayZone)}
         contextHeading={timelineHeading}
         pageKey={pageKey(space, selectedIndex)}
         titleTargetActive={titleTargetActive}
@@ -340,7 +342,10 @@ export function CalendarScreen({
               initialPixelsPerHour={pixelsPerHour}
               presentPage={presentPage}
               routeFocused={isFocused}
-              onDateCommitted={commitDate}
+              onDateCommitted={(date) => {
+                commitDate(date)
+                onSettledPage(pageIndexOfInstant(space, date, displayZone))
+              }}
               onPageWindowChange={(center) => {
                 store.ensure(space, center)
                 onPassingPage(center)

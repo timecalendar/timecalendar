@@ -47,6 +47,7 @@ const header = (
   <CalendarScreenHeader
     title="June 2026"
     compactTitle="Jun 2026"
+    settledTitle="June 2026"
     contextHeading="Week of 15 June"
     pageKey="2026-06-15"
     titleTargetActive={false}
@@ -291,6 +292,7 @@ describe("Calendar header in pane presentation", () => {
         <CalendarScreenHeader
           title="June 2026"
           compactTitle="Jun 2026"
+          settledTitle="June 2026"
           contextHeading="Week of 15 June"
           pageKey="2026-06-15"
           titleTargetActive={false}
