@@ -41,9 +41,15 @@ const fromClientData = (encoded: string): Partial<ReturnAddress> => {
   }
 }
 
+/** Where Google or Apple answers. Keycloak puts the client data last in `state`. */
+const isProviderAnswer = (pathname: string) =>
+  /\/broker\/[^/]+\/endpoint$/.test(pathname)
+
 const readReturnAddress = (pageUrl: string): ReturnAddress | undefined => {
-  const query = new URL(pageUrl).searchParams
-  const clientData = query.get("client_data")
+  const { pathname, searchParams: query } = new URL(pageUrl)
+  const clientData = isProviderAnswer(pathname)
+    ? query.get("state")?.split(".")[3]
+    : query.get("client_data")
   const { redirectUri, state } = clientData
     ? fromClientData(clientData)
     : {

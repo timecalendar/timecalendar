@@ -262,6 +262,17 @@ describe("an error", () => {
     expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
   })
 
+  // Apple answers with a form, so the address of the page says nothing.
+  it("leads to the website when only Keycloak knows the app", async () => {
+    const title = await renderPage("failedAtProvider")
+    expect(title).toHaveTextContent("La connexion n’a pas abouti.")
+    // A student who confirms a deletion has an account: no word about that.
+    expect(screen.getByText("Réessayez.")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toHaveAttribute("href", "https://timecalendar.app")
+  })
+
   it("says what to do when it does not know the app", async () => {
     await renderPage("failed")
     expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
