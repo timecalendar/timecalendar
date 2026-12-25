@@ -1,20 +1,8 @@
 import "fake-indexeddb/auto"
-import {
-  dateFormValuesOf,
-  type EventFormValues,
-  findDate,
-  type SeriesAnswer,
-  type SeriesContent,
-  type SeriesEdit,
-} from "@timecalendar/client-core/events"
+import { findDate } from "@timecalendar/client-core/events"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { calendarOf, clock } from "../../../../../client-core/test/seriesEdits"
-import {
-  askSeries,
-  editSeries,
-  seriesContentOf,
-  type SeriesRequest,
-} from "../../calendar/store/seriesEdits"
+import { clock } from "../../../../../client-core/test/seriesEdits"
+import { editSeries } from "../../calendar/store/seriesEdits"
 import {
   EventChangedError,
   UndoRefusedError,
@@ -33,26 +21,25 @@ import {
 import { BASKET } from "../../calendar/testing/weeklySeries"
 import { makeEventData } from "../../calendar/testing/workspace"
 import { openServer } from "../testing/oneServer"
-import { readRows, storeContent } from "../testing/seriesContent"
+import { storeContent } from "../testing/seriesContent"
+import {
+  ask,
+  BASKETS,
+  deletion,
+  edit,
+  FRIDAYS,
+  linesOf,
+  moveBy,
+  named,
+  read,
+  rename,
+  requestOn,
+  THURSDAYS,
+  type Write,
+} from "../testing/seriesElsewhere"
 
 // What the student does to a series while another device or tab changes it: an edit, a
 // task or an undo that would be about something else writes nothing.
-
-const BASKETS: SeriesContent = seriesContentOf({
-  personalEvents: [
-    { ...BASKET, repeat: { ...BASKET.repeat, until: "2026-11-12" } },
-  ],
-  dateMarks: [],
-  tasks: [],
-})
-const THURSDAYS = ["10-15", "10-22", "10-29", "11-05", "11-12"]
-const FRIDAYS = ["10-16", "10-23", "10-30", "11-06", "11-13"]
-const DAY_MS = 24 * 60 * 60 * 1000
-const RANGE = { from: new Date("2026-01-01"), to: new Date("2027-12-31") }
-
-type Write = <R>(
-  work: WorkspaceWork<R>,
-) => Promise<Awaited<ReturnType<typeof writeWorkspace<R>>>>
 
 /** Two tabs of a browser. */
 function openTabs() {
@@ -74,68 +61,6 @@ async function openBrowsers() {
       await server.settle([a, b])
     },
   }
-}
-
-const read = async (write: Write) => (await write(readRows)).value
-
-/** "10-15 Basket", with the texts of its tasks. */
-const linesOf = (content: SeriesContent) =>
-  calendarOf(content, RANGE).map(({ date, tasks }) =>
-    [
-      date.startsAt.toISOString().slice(5, 10),
-      date.event.title,
-      ...tasks.map(({ text }) => text),
-    ].join(" "),
-  )
-const named = (days: readonly string[], title = "Basket") =>
-  days.map((day) => `${day} ${title}`)
-
-const requestOn = async (
-  write: Write,
-  day: string,
-  editOf: (opened: EventFormValues) => SeriesEdit,
-): Promise<SeriesRequest> => {
-  const date = calendarOf(await read(write), RANGE).find(({ date: one }) =>
-    one.startsAt.toISOString().startsWith(`2026-${day}`),
-  )?.date
-  if (!date) throw new Error(`No date on ${day}`)
-  return {
-    open: { event: date.event.id, day: date.day },
-    shownAt: date.startsAt,
-    edit: editOf(dateFormValuesOf(date)),
-  }
-}
-const deletion = (): SeriesEdit => ({ do: "delete" })
-const change =
-  (changes: (opened: EventFormValues) => Partial<EventFormValues>) =>
-  (opened: EventFormValues): SeriesEdit => ({
-    do: "change",
-    form: { opened, saved: { ...opened, ...changes(opened) } },
-  })
-const rename = change(() => ({ title: "Handball" }))
-const moveByADay = change(({ startsAt, endsAt }) => ({
-  startsAt: new Date(startsAt.getTime() + DAY_MS),
-  endsAt: new Date(endsAt.getTime() + DAY_MS),
-}))
-
-async function ask(write: Write, request: SeriesRequest) {
-  const { value: asked } = await write(askSeries(request))
-  if (!asked) throw new Error("Nothing to ask")
-  return asked
-}
-
-/** Gives the undo. */
-async function edit(
-  write: Write,
-  day: string,
-  editOf: (opened: EventFormValues) => SeriesEdit,
-  answer: SeriesAnswer,
-) {
-  const request = await requestOn(write, day, editOf)
-  const asked = await ask(write, request)
-  const { value: result } = await write(editSeries(request, asked, answer))
-  if (result.status !== "saved") throw new Error("Not saved")
-  return result.undo
 }
 
 /** The date of a day, as a screen gives it. */
@@ -190,7 +115,7 @@ describe.each([
     })
 
     it("leaves no date on the day of the edit, once one got a task", async () => {
-      const undo = await edit(a, "10-15", moveByADay, "all")
+      const undo = await edit(a, "10-15", moveBy(1), "all")
       await sync()
       await b(addTask(await targetOn(b, "11-06"), "Shoes"))
       await sync()
@@ -203,7 +128,7 @@ describe.each([
     })
 
     it("is refused once a date is removed", async () => {
-      const undo = await edit(a, "10-15", moveByADay, "all")
+      const undo = await edit(a, "10-15", moveBy(1), "all")
       await sync()
       await edit(b, "10-30", deletion, "this")
       await sync()
@@ -214,7 +139,7 @@ describe.each([
     })
 
     it("still gives the days back when only the title changed since", async () => {
-      const undo = await edit(a, "10-15", moveByADay, "all")
+      const undo = await edit(a, "10-15", moveBy(1), "all")
       await sync()
       await b((tx) => tx.set("personalEvents", BASKET.id, { title: "Judo" }))
       await sync()
@@ -282,7 +207,7 @@ describe.each([
     it("is for the days that it named: another day is asked again", async () => {
       const request = await requestOn(a, "10-29", deletion)
       const asked = await ask(a, request)
-      await edit(b, "10-15", moveByADay, "all")
+      await edit(b, "10-15", moveBy(1), "all")
       await sync()
       const { value } = await a(editSeries(request, asked, "this"))
       if (value.status !== "changed") throw new Error("It was written")

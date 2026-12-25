@@ -2,6 +2,7 @@ export { type AnswerDates, datesOfAnswer } from "./answerDates"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
   datesBetween,
+  eventsOfDate,
   findDate,
   firstDate,
   givenDates,
@@ -22,6 +23,8 @@ export {
   type DatedEvent,
   type DateMark,
   familyOf,
+  firstNameOf,
+  readDateOf,
   type ShownDate,
 } from "./families"
 export {

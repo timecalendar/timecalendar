@@ -527,6 +527,9 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   series that goes on after a cut. An event that shows once is found whatever the day.
   A link without a day opens the first date of a series that still shows, a changed one
   included. `firstDate` gives that date for every event at once: use it for a list.
+- `eventsOfDate` gives the events that show the date of one name (`DateOf`), whatever its
+  day on screen. More than one is a date that two devices changed or cut apart: do not
+  choose between them for the student.
 - A changed date has its own line in `nextDate`, and counts for every series that gives
   its name. A list that shows it apart says when it does not count, for each series:
 

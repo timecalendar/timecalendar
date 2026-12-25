@@ -3,12 +3,14 @@ import {
   type DatedContent,
   type DatedEvent,
   familyOf,
+  gives,
   nameOf,
   openContent,
+  readDateOf,
   type Series,
   type ShownDate,
 } from "./families"
-import { daysOfRule } from "./repeat"
+import { type DateOf, daysOfRule } from "./repeat"
 import type { ZoneClock } from "./zones"
 
 /** An event without a length counts when it starts. */
@@ -188,6 +190,28 @@ export function findDate<E extends DatedEvent>(
   })
   // Two series can both show a day: the one that the link names comes first.
   return dates.find((date) => date.event.id === event) ?? dates.sort(byStart)[0]
+}
+
+/**
+ * The events that show the date of this name, on whatever day. More than one when two
+ * devices changed the same date, or cut its series there, without knowing of each other.
+ */
+export function eventsOfDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { event: family, day }: DateOf,
+  clock: ZoneClock,
+): E[] {
+  const { series, alone } = openContent(content, clock)
+  const own = alone.filter(({ event: { repeat, partOf } }) => {
+    const name = repeat ? null : readDateOf(partOf)
+    return name?.event === family && name.day === day
+  })
+  if (own.length > 0) return own.map(({ event }) => event)
+  return series
+    .filter(
+      (one) => one.family === family && gives(one, day) && !one.hidden.has(day),
+    )
+    .map(({ event }) => event)
 }
 
 /** Its first date that still shows, which is where the tasks of the series are. */

@@ -1,33 +1,46 @@
 import {
+  eventsOfDate,
+  firstNameOf,
+  intlClock,
+} from "@timecalendar/client-core/events"
+import {
   cleanTaskText,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
-import { format } from "date-fns"
 import { useMemo, useRef, useState } from "react"
-import { type SavedEdit, workspaceActions } from "../store/calendarStore"
+import {
+  type SavedEdit,
+  useWorkspaceStore,
+  workspaceActions,
+} from "../store/calendarStore"
 import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
-import { eventInterval } from "./dateHelpers"
 import { keyOfDate } from "./personalEvents"
+import { toDatedEvent } from "./repeats"
 import type { Task } from "./tasks"
 
 /** Where a text is typed: the page of the tasks, or the details of an event. */
 export type TaskPlace = WorkspaceEvent | "page"
-const placeKeyOf = (place: TaskPlace) => (place === "page" ? place : place.key)
+/**
+ * Where what is typed for an event is kept. A date of a series is known by its name: an
+ * undo gives it another id, and a move another day. An event that is no date of a series
+ * is known by its id.
+ */
+const textKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
+  personalId === undefined
+    ? key
+    : keyOfDate(
+        dateOf ? { id: dateOf.event, day: dateOf.day } : { id: personalId },
+      )
 
-/** Where a new text is kept: with its class, or with the day of its event. */
-const newTextKeyOf = (event: WorkspaceEvent) => {
-  const { key, personalId: id } = event
-  if (id === undefined) return key
-  const day = format(eventInterval(event).start, "yyyy-MM-dd")
-  return keyOfDate({ id, day })
-}
+const placeKeyOf = (place: TaskPlace) =>
+  place === "page" ? place : textKeyOf(place)
 
 type NewText = {
   text: string
   event: string | undefined
-  /** Typed while the event did not repeat: when it moves, the text goes with it. */
-  follows: boolean
+  /** Typed for an event that showed once: it goes with it when it starts to repeat. */
+  isOnce: boolean
 }
 
 type Draft = {
@@ -41,32 +54,71 @@ type Draft = {
 
 /** The tasks of an event can also be edited in the page. */
 const isOfEvent = ({ place, task: { owner } }: Draft, event: WorkspaceEvent) =>
-  place === event.key ||
+  place === textKeyOf(event) ||
   ("personalEvent" in owner && owner.personalEvent === event.personalId)
 
 /**
- * The text for this event, and where it is kept. A series has one for each date. An
- * event that shows once has only one field: it also shows the text of a date that is
- * gone, which is then not `isSure`. Only the student can save it on another day.
+ * The text for this event, and where it is kept. Only the one of its own name `isSure`. An
+ * event that shows once has only one field: it also shows the text of a date that is gone,
+ * and only the student can save it there.
  */
 function findNewText(
   newTexts: ReadonlyMap<string, NewText>,
   event: WorkspaceEvent,
 ) {
-  const key = newTextKeyOf(event)
+  const key = textKeyOf(event)
   const here = newTexts.get(key)
-  if (here) {
-    // From now on it is the text of this date.
-    if (event.day !== undefined) here.follows = false
-    return { key, kept: here, isSure: true }
-  }
-  if (event.personalId === undefined || event.day !== undefined) return null
-  const [other] = [...newTexts]
-    .filter(([, kept]) => kept.event === event.personalId)
-    .sort(([, a], [, b]) => Number(b.follows) - Number(a.follows))
+  if (here) return { key, kept: here, isSure: true }
+  const { personalId, day, repeat } = event
+  if (personalId === undefined) return null
+  const isFirst =
+    repeat?.rule && !repeat.isOwn && firstNameOf(repeat.rule) === day
+  const others = [...newTexts].filter(
+    ([, kept]) =>
+      kept.event === personalId &&
+      // An event that starts to repeat is the first date of its series.
+      (day === undefined || (isFirst && kept.isOnce)),
+  )
+  const [other] = others.sort(
+    ([, a], [, b]) => Number(b.isOnce) - Number(a.isOnce),
+  )
   return other
-    ? { key: other[0], kept: other[1], isSure: other[1].follows }
+    ? { key: other[0], kept: other[1], isSure: other[1].isOnce }
     : null
+}
+
+/** Two events can answer to one name: nobody knows for which one a text was typed. */
+function isNameShared({ dateOf }: WorkspaceEvent) {
+  if (!dateOf) return false
+  const { personalEvents, dateMarks: marks } = useWorkspaceStore.getState()
+  const events = personalEvents.map(toDatedEvent)
+  return eventsOfDate({ events, marks }, dateOf, intlClock).length > 1
+}
+
+/**
+ * An undo makes a deleted event again, and its tasks, under new ids. What was being typed
+ * in a task goes on in the one that takes its place. Says whether there was any.
+ */
+function resumeDrafts(
+  drafts: Map<string, Draft>,
+  event: WorkspaceEvent,
+  tasks: readonly Task[],
+): boolean {
+  if (drafts.size === 0) return false
+  const { personalEvents } = useWorkspaceStore.getState()
+  const ids = new Set(personalEvents.map(({ id }) => id))
+  let isAny = false
+  for (const [id, draft] of drafts) {
+    const { owner, text } = draft.task
+    const isGone = "personalEvent" in owner && !ids.has(owner.personalEvent)
+    if (!isGone || draft.saving || draft.place !== textKeyOf(event)) continue
+    const task = tasks.find((one) => one.text === text && !drafts.has(one.id))
+    if (!task) continue
+    drafts.delete(id)
+    drafts.set(task.id, { ...draft, task })
+    isAny = true
+  }
+  return isAny
 }
 
 /** What a list that closes has saved, and what it could not. */
@@ -83,7 +135,7 @@ export type LeftTexts = {
  */
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
-  /** By `newTextKeyOf` their event. */
+  /** By `textKeyOf` their event. */
   const newTexts = useRef(new Map<string, NewText>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
@@ -138,7 +190,7 @@ export function useTaskEditing() {
     /** What is saved without a word of the student. */
     const sureTextOf = (event: WorkspaceEvent) => {
       const found = findNew(event)
-      return found?.isSure ? found.kept.text : ""
+      return found?.isSure && !isNameShared(event) ? found.kept.text : ""
     }
 
     /** Null when it is not saved: the text goes back to its field. */
@@ -151,7 +203,7 @@ export function useTaskEditing() {
       if (saved?.value) return saved
       const since = newTexts.current.get(key)
       const text = since ? `${kept.text}\n${since.text}` : kept.text
-      newTexts.current.set(key, { ...kept, text, follows: false })
+      newTexts.current.set(key, { ...kept, text })
       return null
     }
 
@@ -178,21 +230,26 @@ export function useTaskEditing() {
         if (old) newTexts.current.delete(old.key)
         const { personalId, day } = event
         if (text !== "")
-          newTexts.current.set(newTextKeyOf(event), {
+          newTexts.current.set(textKeyOf(event), {
             text,
             event: personalId,
-            follows: day === undefined,
+            isOnce: day === undefined,
           })
       },
-      /** The open event has another id or day: what is typed for it goes with it. */
+      /** The open event has another name: what is typed for it goes with it. */
       follow: (from: WorkspaceEvent, to: WorkspaceEvent) => {
+        const [old, key] = [textKeyOf(from), textKeyOf(to)]
+        if (old === key) return
         for (const draft of drafts.current.values())
-          if (draft.place === from.key) draft.place = to.key
-        const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
+          if (draft.place === old) draft.place = key
         const kept = newTexts.current.get(old)
-        if (!kept || old === key || newTexts.current.has(key)) return
+        if (!kept || newTexts.current.has(key)) return
         newTexts.current.delete(old)
-        newTexts.current.set(key, { ...kept, event: to.personalId })
+        const isOnce = to.day === undefined
+        newTexts.current.set(key, { ...kept, event: to.personalId, isOnce })
+      },
+      resume: (event: WorkspaceEvent, tasks: readonly Task[]) => {
+        if (resumeDrafts(drafts.current, event, tasks)) publish()
       },
       newTextOf: (event: WorkspaceEvent) => findNew(event)?.kept.text ?? "",
       add,

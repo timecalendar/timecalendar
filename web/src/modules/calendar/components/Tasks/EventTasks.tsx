@@ -65,7 +65,8 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   useEffect(() => {
     if (shown.current !== event) editing.follow(shown.current, event)
     shown.current = event
-  }, [editing, event])
+    editing.resume(event, tasks)
+  }, [editing, event, tasks])
   useLeaveTasks(editing, event)
 
   const move = async (task: Task, direction: "down" | "up") => {

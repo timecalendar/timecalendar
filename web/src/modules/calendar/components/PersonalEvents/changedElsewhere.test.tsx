@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { SeriesAnswer } from "@timecalendar/client-core/events"
 import { toast } from "sonner"
 import {
   afterAll,
@@ -17,6 +18,12 @@ import {
   it,
   vi,
 } from "vitest"
+import {
+  deletion,
+  edit,
+  moveBy,
+  type Write,
+} from "../../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import { writeWorkspace } from "../../store/workspaceWriter"
@@ -54,13 +61,13 @@ const isClosed = () =>
 const newField = () => screen.findByRole("textbox", { name: "Nouvelle tâche" })
 const wait = (time: number) =>
   act(() => new Promise((resolve) => setTimeout(resolve, time)))
-const deleteSeries = () =>
-  act(() =>
-    writeWorkspace(otherTab, async (tx) => {
-      await tx.remove("personalEvents", ON_FRIDAY.id)
-      await tx.remove("personalEvents", BASKET.id)
-    }),
-  )
+/** What the other tab does. */
+const write: Write = (work) => writeWorkspace(otherTab, work)
+const elsewhere = (
+  day: string,
+  editOf: Parameters<typeof edit>[2],
+  answer: SeriesAnswer,
+) => act(() => edit(write, day, editOf, answer))
 /** "Jamais" on its first date, which keeps the id of the series. */
 const endSeries = () =>
   act(() =>
@@ -136,21 +143,58 @@ describe("the details of a date that is gone", () => {
     expect(texts()).toEqual(["Gourde"])
   })
 
-  it("keep the task that was being typed, and say that it is not saved", async () => {
+  it("keep the task that was being typed, and an undo gives it back", async () => {
     await openThe29th()
     await click("Ajouter une tâche")
     await userEvent.type(await newField(), "Chaussures")
-    await deleteSeries()
+    const undo = await elsewhere("10-29", deletion, "all")
     await isClosed()
     await screen.findByText(NOT_SAVED)
     expect(texts()).toEqual([])
 
-    // The other tab takes its deletion back.
-    await act(() => storeSeries(otherTab, { rows: [BASKET, ON_FRIDAY] }))
+    // The series and its changed date come back under new ids.
+    await act(() => write(undo))
+    await waitFor(() => expect(shownDates()).toEqual(ALL_DATES))
     await userEvent.click(tileOn("Jeudi 29 octobre"))
     expect(await newField()).toHaveValue("Chaussures")
     await userEvent.type(await newField(), "{Enter}")
     await waitFor(() => expect(texts()).toEqual(["Chaussures"]))
+  })
+
+  it("save no text on the date that takes its day", async () => {
+    await act(() => write((tx) => tx.remove("personalEvents", ON_FRIDAY.id)))
+    await openThe29th()
+    await click("Ajouter une tâche")
+    await userEvent.type(await newField(), "Chaussures")
+    await elsewhere("10-29", deletion, "this")
+    await isClosed()
+    await elsewhere("10-15", moveBy(7), "all")
+    await userEvent.click(tileOn("Jeudi 29 octobre"))
+    await screen.findByRole("dialog")
+    expect(screen.queryByRole("textbox")).toBeNull()
+    await click("sheet.close")
+    await isClosed()
+    await wait(100)
+    expect(texts()).toEqual([])
+  })
+
+  it("keep the new text of a task, and an undo gives it back", async () => {
+    await openThe29th()
+    await click("Ajouter une tâche")
+    await userEvent.type(await newField(), "Lire{Enter}")
+    await click("Modifier : Lire")
+    const field = () => screen.findByRole("textbox", { name: "Tâche" })
+    await userEvent.type(await field(), " deux pages")
+    const undo = await elsewhere("10-29", deletion, "this")
+    await isClosed()
+    await screen.findByText(NOT_SAVED)
+
+    await act(() => write(undo))
+    await waitFor(() => expect(texts()).toEqual(["Lire"]))
+    await userEvent.click(tileOn("Jeudi 29 octobre"))
+    expect(await field()).toHaveValue("Lire deux pages")
+    await userEvent.type(await field(), "{Enter}")
+    await waitFor(() => expect(texts()).toEqual(["Lire deux pages"]))
   })
 })
 
