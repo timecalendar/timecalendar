@@ -29,6 +29,7 @@ import {
   edit,
 } from "./cases"
 import { typeTask } from "./lineCases"
+import { emptyNote, joinsChanged, otherColor } from "./restoredLineCases"
 import type { Action } from "./script"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
@@ -1337,6 +1338,21 @@ const RESTORED_LINES: readonly BlindSpot[] = [
   ),
 ]
 
+/** The line may go with the join, but not without a word about what differs. */
+const JOINED_LINES: readonly BlindSpot[] = [
+  { name: "another color", changes: otherColor },
+  { name: "an emptied note", changes: emptyNote },
+].flatMap(({ name, changes }) => {
+  const one = joinsChanged(changes)
+  const older = joinsChanged(changes, { hasOlderCopy: true })
+  return [
+    spot("joinUnsaid", `blind spot: ${name}, and no screen says it`, one),
+    spot("copyForgotten", `blind spot: ${name}, and no copy has it`, one),
+    spot("joinUnsaid", `blind spot: ${name}, an older copy, no word`, older),
+    spot("erasedUnsaid", `blind spot: ${name} is erased without a word`, older),
+  ]
+})
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1353,5 +1369,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...LINKS,
   ...AFTER_SECOND_READING,
   ...RESTORED_LINES,
+  ...JOINED_LINES,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

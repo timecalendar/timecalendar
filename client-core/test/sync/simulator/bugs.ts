@@ -1374,6 +1374,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "copyForgotten",
+    what: "a joining sets nothing aside, although two values differ",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "(isFull || plan.differences.length > 0) && !device.setAside",
+        "isFull && plan.differences.length === 0 && !device.setAside",
+      ],
+    ],
+  },
+  {
     name: "differenceOfRefusal",
     what: "a refusal says the differences of a joining that did not happen",
     research: [],

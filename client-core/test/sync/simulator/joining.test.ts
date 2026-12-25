@@ -31,10 +31,11 @@ const endLine =
   (
     { before = toDump(), account = toDump(), after = toDump() },
     reason?: GoneBy,
-    { areKept, offers }: { areKept: boolean; offers: OfferedText[] } = {
-      areKept: true,
-      offers: [],
-    },
+    {
+      areKept = true,
+      isAdded = true,
+      offers = [],
+    }: { areKept?: boolean; isAdded?: boolean; offers?: OfferedText[] } = {},
   ) =>
   () => {
     const joining: Joining = {
@@ -47,7 +48,7 @@ const endLine =
       isCopyOver: false,
       addressOf: (token) => token,
     }
-    return checkOffers(joining, { areKept, whyGone: () => reason })
+    return checkOffers(joining, { areKept, isAdded, whyGone: () => reason })
   }
 
 it.each(["damaged", "setAside", "deleted"] as const)(
@@ -70,7 +71,35 @@ it("refuses it when the item is on the screen, whatever happened before", () => 
 it("lets it go with an event of the account that took all that was typed", () => {
   const before = toDump(BACK)
   const account = toDump({ ...TWIN, fields: { title: "Dentist" } })
-  expect(endLine({ before, account, after: toDump(TWIN) })).not.toThrow()
+  const after = toDump(TWIN)
+  expect(endLine({ before, account, after })).not.toThrow()
+})
+
+it("lets a value go that was on the screen: the join has rules for it", () => {
+  const before = toDump(BACK)
+  const account = toDump({ ...TWIN, fields: { title: "Dentist" } })
+  const joining = { before, account, after: account }
+  expect(endLine(joining)).not.toThrow()
+  // A return to the own account, or [Do not add]: no such rule looks there.
+  expect(endLine(joining, undefined, { isAdded: false })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("refuses it when a value was neither on the screen nor in the account", () => {
+  const before = toDump({ ...BACK, fields: { title: "Dentist" } })
+  const account = toDump({ ...TWIN, fields: { title: "Dentist" } })
+  expect(endLine({ before, account, after: account })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("refuses it when the join cannot have put the two together", () => {
+  const before = toDump(BACK)
+  const account = toDump({
+    ...TWIN,
+    fields: { title: "Dentist", description: "another" },
+  })
   expect(endLine({ before, account, after: account })).toThrow(
     "is no longer offered",
   )

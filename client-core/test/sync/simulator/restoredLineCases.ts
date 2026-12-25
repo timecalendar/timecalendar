@@ -474,7 +474,69 @@ const ACCOUNT_GONE = [
 ]
 
 /** Nothing is asked of the end: the rules alone must see what goes wrong. */
+/**
+ * The account is gone, and device 1 starts it again with the same event, changed.
+ * Device 0 brings its own event back, and the join puts the two together. When it
+ * has an older copy, this join sets nothing aside: the sheet says so.
+ */
+export const joinsChanged = (
+  changes: readonly Action[],
+  { hasOlderCopy = false } = {},
+) =>
+  script(
+    [EVENT],
+    0,
+    [
+      ...(hasOlderCopy
+        ? [
+            signIn(1),
+            sync(1),
+            add(0),
+            type(0, "set aside"),
+            signIn(0, 0, "doNotAdd"),
+            add(0),
+            sync(0),
+            sync(1),
+          ]
+        : [add(0), signIn(0), sync(0), signIn(1)]),
+      type(0, "Dentist"),
+      type(0, "a note", note),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      restoreServer,
+      { a: "undo", d: 1 },
+      type(1, "Dentist"),
+      ...changes,
+      signIn(1),
+      sync(1),
+      bringBack(0),
+      signIn(0),
+      sync(0),
+    ],
+    { signedIn: false },
+  )
+export const otherColor = [edit(1, color)]
+export const emptyNote = [type(1, "a note", note), type(1, "", note)]
+
 const JUDGED: readonly Case[] = [
+  define(
+    "restored line: the join finds the same event in another color",
+    joinsChanged(otherColor),
+  ),
+  define(
+    "restored line: the join finds the same event with an emptied note",
+    joinsChanged(emptyNote),
+  ),
+  define(
+    "restored line: another color, and an older copy is set aside",
+    joinsChanged(otherColor, { hasOlderCopy: true }),
+  ),
+  define(
+    "restored line: an emptied note, and an older copy is set aside",
+    joinsChanged(emptyNote, { hasOlderCopy: true }),
+  ),
   define(
     // Seed 4454 of the offers. The text is in what was set aside.
     "restored line: the account is gone, and the student adds nothing to the new one",

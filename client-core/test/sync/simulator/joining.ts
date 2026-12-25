@@ -325,9 +325,12 @@ export function checkOffers(
   { before, after, account }: Joining,
   {
     areKept,
+    isAdded,
     whyGone,
   }: {
     areKept: boolean
+    /** `checkAdded` looks at this join too. */
+    isAdded: boolean
     whyGone: (key: string) => GoneBy | undefined
   },
 ): number {
@@ -349,25 +352,36 @@ export function checkOffers(
     [record, getEarlierId({ kind, record, fields })].map(
       (id) => `${kind}/${getRestoredId({ kind, record: id })}`,
     )
-  const wasShown = (item: OfferedItem) =>
-    getKeysBack(item).some((key) => before.dump.has(key))
+  const getShown = (item: OfferedItem) =>
+    getKeysBack(item).flatMap((key) => before.dump.get(key) ?? [])
+  const wasShown = (item: OfferedItem) => getShown(item).length > 0
   const isGone = (item: OfferedItem) =>
     !wasShown(item) &&
     getKeysBack(item).some((key) => whyGone(key) !== undefined)
-  // The account has the same event, and the join put the two together (D04): all
-  // that the student typed must be in that one.
-  const isMerged = (item: OfferedItem) =>
-    item.kind === "personalEvent" &&
-    wasShown(item) &&
-    [...after.dump].some(
+  // The account has the same event, and the join put the two together (D04). All
+  // that the student typed is in that one, or was on the screen until this join:
+  // then the item is like any other, and the rules of the join ask for the last
+  // screen, the sheet and the copy. A value on neither side was lost before.
+  const isMerged = (item: OfferedItem) => {
+    if (item.kind !== "personalEvent") return false
+    const shown = getShown(item)
+    return [...after.dump].some(
       ([key, one]) =>
         account.has(key) &&
         one.kind === item.kind &&
         meetingOf(one) === meetingOf(item) &&
-        Object.entries(item.fields)
-          .filter(isTyped)
-          .every(([name, value]) => encode(one.fields[name]) === encode(value)),
+        shown.some((here) => {
+          const sides = isAdded && canMeet(here, one) ? [one, here] : [one]
+          return Object.entries(item.fields)
+            .filter(isTyped)
+            .every(([name, value]) =>
+              sides.some(
+                ({ fields }) => encode(fields[name]) === encode(value),
+              ),
+            )
+        }),
     )
+  }
   // No reason lets a line go on to another student.
   const settled = new Set(
     before.offers
