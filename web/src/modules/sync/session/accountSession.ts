@@ -517,7 +517,13 @@ async function leave(
   if (page.agreed || !isOpen(page)) return end(page, "signedOut", tellServer)
   // Other pages empty this one as soon as the account ends.
   const moment = momentOf(page.account.person)
-  if (await endJoining(page)) await end(page, "signedOut", tellServer, moment)
+  const isEnded = await endJoining(page).catch(async (error: unknown) => {
+    // Nobody can read what is here, and the student must not stay signed in. Not
+    // `end`: another page may have joined the account that it would remove.
+    await empty(page, "signedOut", moment.signIn)
+    throw error
+  })
+  if (isEnded) await end(page, "signedOut", tellServer, moment)
 }
 
 type Source = {
@@ -621,6 +627,7 @@ async function present(
         const isNew =
           (now.hasOtherTabs && !confirmed.hasOtherTabs) ||
           (now.unsent > 0 && isOther) ||
+          now.aside > confirmed.aside ||
           (theirs === undefined && confirmed.theirs !== undefined)
         if (isNew) return now
         const isSame = () => readSignIn() === agreed.signIn

@@ -187,6 +187,22 @@ describe("joining", () => {
     },
   )
 
+  it("does not promise a sign-out to a student who had the account here", async () => {
+    const account = open({
+      state: STATES.notStarted,
+      joinStep: {
+        step: "ask",
+        sheet: { ...SHEETS.full, account: "notStarted" },
+      },
+    })
+    await openSheet()
+    await press("Utiliser ce compte")
+    account.client.show({ state: STATES.joining })
+    expect(
+      await screen.findByRole("button", { name: "Annuler" }),
+    ).toHaveAccessibleDescription("Rien ne change.")
+  })
+
   it.each([
     ["offline", "Hors ligne. Rien n’a changé. Réessayez une fois en ligne."],
     ["noSpace", "Le stockage de ce navigateur est plein. Rien n’a changé."],

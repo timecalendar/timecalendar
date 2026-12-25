@@ -47,6 +47,7 @@
     "doNotAddHint": "This data is set aside in this browser for 30 days, then erased.",
     "replaces": "It replaces your data from before {date}, which is erased right away.",
     "cancelHint": "Nothing changes and you stay signed out.",
+    "nothingChanges": "Nothing changes.",
     "useAccount": "Use this account",
     "tryAnother": "Try another sign-in",
     "running": "Your data is on its way",

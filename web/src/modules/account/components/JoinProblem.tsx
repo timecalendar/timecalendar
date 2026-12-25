@@ -33,7 +33,7 @@ export function JoinProblem({ reason, join }: JoinProblemProps) {
         <AppButton disabled={isRunning} onClick={() => void join.begin()}>
           {t("signIn.retry")}
         </AppButton>
-        {reason === "newAccountsPaused" && (
+        {reason === "newAccountsPaused" && !join.isJoinedBefore && (
           <AppButton
             variant="outlined"
             disabled={isRunning}
