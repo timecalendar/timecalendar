@@ -1985,6 +1985,256 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "earlierCompared",
+    what: "of two edits on two copies of a calendar, a full download keeps the one of the copy that stays",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        "waiting.every((one) => timeOf(one) < timeOf(row)),",
+        "waiting.length === 0,",
+      ],
+    ],
+  },
+  {
+    name: "unheardSilent",
+    what: "a full download does not offer the text of a deletion that came with it",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "true"],
+    ],
+  },
+  {
+    name: "heardAgain",
+    what: "a full download offers the text of a deletion that this device had heard of",
+    research: [],
+    patches: [
+      [`${COMPARISON}/deletions.ts`, "version <= context.heardUpTo", "false"],
+    ],
+  },
+  {
+    name: "tasksAmong",
+    what: "the tasks of a device that joins go among those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "placeTasksLast(plan, account)\n  const missing",
+        "const missing",
+      ],
+    ],
+  },
+  {
+    name: "clearedFilled",
+    what: "a device that joins fills a field that the account has cleared",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "!has(here.fields, name) || has(inAccount, name) || held.has(name)",
+        "!has(here.fields, name) || (inAccount[name] ?? null) !== null || held.has(name)",
+      ],
+    ],
+  },
+  {
+    name: "otherQueueKept",
+    what: "what waits for one account is still there in the next one",
+    research: [],
+    patches: [
+      [`${ENGINE}/fullDownload.ts`, "queue: [],", "queue,"],
+      [`${ENGINE}/fullDownload.ts`, "queue.length > 0", "queue.length < 0"],
+      [
+        `${COMPARISON}/compare.ts`,
+        "new Plan(device, [], ",
+        "new Plan(device, [...device.queue], ",
+      ],
+    ],
+  },
+  {
+    name: "startsForOther",
+    what: "the account starts for the person of the session, not the one of the sheet",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      const account',
+        "const account",
+      ],
+    ],
+  },
+  {
+    name: "joinSentBack",
+    what: "a device that joins puts its values over those of the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isValueSentBack: false,",
+        "isValueSentBack: true,",
+      ],
+    ],
+  },
+  {
+    name: "startsUnasked",
+    what: "an account starts without a question when the device holds nothing",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "const isAsked = !isStarted || ",
+        "const isAsked = ",
+      ],
+    ],
+  },
+  {
+    name: "joinUnsaid",
+    what: "a device that joins does not say which values differed",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "isDifferenceSaid: true,",
+        "isDifferenceSaid: false,",
+      ],
+    ],
+  },
+  {
+    name: "mergeUnfollowed",
+    what: "a full download does not follow the calendars that the account merged",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "followMergedCalendars(plan, account)\n  applyDeletions",
+        "applyDeletions",
+      ],
+    ],
+  },
+  {
+    name: "equalEventsTwice",
+    what: "an event typed on both sides is there twice after joining",
+    research: [],
+    patches: [
+      [`${COMPARISON}/compare.ts`, "joinEqualEvents(plan, account)\n", "\n"],
+    ],
+  },
+  {
+    name: "equalCalendarsTwice",
+    what: "a calendar that both sides have is there twice after joining",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "joinSameCalendars(plan, account, calendarMatches)\n",
+        "\n",
+      ],
+    ],
+  },
+  {
+    name: "readsForOther",
+    what: "joining reads the account of the person who took over the session",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (answer.answer.person !== person)",
+        "return this.#failJoining(session, this.#toReason(answer))\n    if (false)",
+      ],
+    ],
+  },
+  {
+    name: "repairTimed",
+    what: "a value that a device gives back counts as typed now",
+    research: [],
+    patches: [
+      [`${COMPARISON}/plan.ts`, "at: null,", 'at: "2026-12-01T00:00:00.000Z",'],
+    ],
+  },
+  {
+    name: "sheetHidesAccount",
+    what: "the sheet says that there is nothing in the account",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "inAccount: countContents(live.values())",
+        "inAccount: countContents([])",
+      ],
+    ],
+  },
+  {
+    name: "sheetSaysEmpty",
+    what: "the sheet calls an account that never started an empty one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'account: !isStarted ? "notStarted" : isFull',
+        "account: isFull",
+      ],
+    ],
+  },
+  {
+    name: "untickedUnsaid",
+    what: "a device that joins does not say that it had hidden or unticked something",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (!isDecided && rule.isDifferenceSaid)",
+        "if (!isDecided && rule.isDifferenceSaid && own !== false)",
+      ],
+    ],
+  },
+  {
+    name: "hiddenUnsaid",
+    what: "a calendar that both sides have, hidden on the device that joins, and the last screen does not say it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/calendars.ts`,
+        "plan.addDifference({ kind: CALENDAR, record: to }",
+        "if (value !== false) plan.addDifference({ kind: CALENDAR, record: to }",
+      ],
+    ],
+  },
+  {
+    name: "ownerChanged",
+    what: "a task goes to another class when its device joins",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "fields: { ...task.fields, position }",
+        'fields: { ...task.fields, owner: { class: "another" }, position }',
+      ],
+    ],
+  },
+  {
+    name: "equalEventsOne",
+    what: "two equal events of a device that joins become one",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/events.ts`,
+        "candidates?.shift()\n      if (candidates?.length === 0) there.delete(description)",
+        "candidates?.[0]",
+      ],
+    ],
+  },
+  {
+    name: "valuesSwapped",
+    what: "the last screen gives the value of the account as the one of the device",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "plan.addDifference(here, name, own, value, inAccount)",
+        "plan.addDifference(here, name, value, own, inAccount)",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

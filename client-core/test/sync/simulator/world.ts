@@ -629,8 +629,16 @@ export class World {
       if ("error" in served) {
         const { error: code } = served
         const isErased = this.#erased.has(Number(person))
-        if (!isErased || !OF_AN_ERASED_ACCOUNT.has(code))
-          throw new Error(`The server answers ${code}`)
+        // The request names its person, and somebody else took the session.
+        const isOther =
+          typeof what === "object" &&
+          what !== null &&
+          "person" in what &&
+          what.person !== person
+        const isExpected =
+          (isErased && OF_AN_ERASED_ACCOUNT.has(code)) ||
+          (isOther && code === "OTHER_ACCOUNT")
+        if (!isExpected) throw new Error(`The server answers ${code}`)
         return { status: "error", code, retryAfter: null }
       }
       return { status: "ok", answer: served.answer }
@@ -1315,7 +1323,12 @@ export class World {
   ): Promise<void> {
     this.#trace(`  under the sheet: ${JSON.stringify(under)}`)
     if (under.a === "session") {
-      if (!this.#ended.has(under.account)) device.session = under.account
+      const take = () => {
+        if (!this.#ended.has(under.account)) device.session = under.account
+        return Promise.resolve()
+      }
+      if (under.isLate) device.onTheWay = take
+      else await take()
       return
     }
     const { session, fates } = device

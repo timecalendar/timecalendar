@@ -396,23 +396,32 @@ const CALENDARS: readonly Case[] = [
   ),
   define(
     "calendars: merged, removed, then asked for again",
-    apart(
-      [CALENDAR],
-      [
-        add(0),
-        join(0, "add"),
-        sync(0),
-        add(1),
-        join(1, "add"),
-        sync(1),
-        remove(1),
-        sync(1),
-        add(1),
-        sync(1),
-        sync(0),
-      ],
-    ),
-    { check: holds("calendar", { visible: true }) },
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      sync(0),
+      // Device 2 has the calendar of device 1, which the server then merges.
+      clone(1),
+      sync(1),
+      remove(1),
+      sync(1),
+      add(1),
+      sync(1),
+      // It meets the merge, the removal and the new calendar in one download.
+      backUpServer,
+      restoreServer,
+      sync(2),
+      sync(0),
+    ]),
+    {
+      check: ({ accounts, devices }) => {
+        for (const records of [
+          accounts[0],
+          ...devices.map((one) => one.records),
+        ])
+          demand(records?.length === 1, "one calendar everywhere", records)
+      },
+    },
   ),
   define(
     "calendars: the answer of a merge is lost, a rename, a deletion, and a copy repeats it all",

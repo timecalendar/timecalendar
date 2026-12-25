@@ -28,8 +28,11 @@ export type SignIn = {
 
 /** Under the sheet that asks to join an account. */
 export type Under =
-  /** Another tab: the session is now the one of this person. */
-  | { a: "session"; account: number }
+  /**
+   * Another tab: the session is now the one of this person. `isLate`: only once
+   * the student has answered and the account was read, before it starts.
+   */
+  | { a: "session"; account: number; isLate?: boolean }
   /** Several things, for a script written by hand. */
   | { a: "all"; actions: readonly Action[] }
   | Extract<
