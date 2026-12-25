@@ -654,6 +654,26 @@ describe("trying another sign-in", () => {
   })
 })
 
+describe("values that differed, at the end of joining", () => {
+  const exam = { onDevice: true, inAccount: false, field: "exam" }
+  it.each([
+    [
+      "names, colours and notes",
+      DIFFERENCES,
+      "2 matières avaient un nom, une couleur ou une note différents.",
+    ],
+    [
+      "an exam choice",
+      [{ ...DIFFERENCES[0]!, ...exam }],
+      "1 élément était différent. Les valeurs de votre compte ont été gardées.",
+    ],
+  ])("says what is true of %s", async (_, differences, text) => {
+    const result = { contents: SHEETS.full.inAccount, differences }
+    arriving({ step: "done", result })
+    await screen.findByText(text, { exact: false })
+  })
+})
+
 describe("an older copy set aside in this browser", () => {
   it("is erased by [Do not add], which says so first", async () => {
     arriving({ step: "ask", sheet: SHEETS.replacesCopy })
@@ -713,6 +733,11 @@ describe("an older copy set aside in this browser", () => {
         { ...DIFFERENCES[1]!, kind: "personalEvent", field: "title" },
       ],
       "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+    ],
+    [
+      "a subject whose exam choice differs",
+      [{ ...DIFFERENCES[0]!, field: "exam", onDevice: true, inAccount: false }],
+      "1 élément est différent ici. Votre compte garde ses valeurs.",
     ],
   ] as const)("counts items, not fields: %s", async (_, notKept, text) => {
     arriving({ step: "ask", sheet: { ...onlyValues, notKept } })
