@@ -96,6 +96,72 @@ describe("what a device or an account holds", () => {
   })
 })
 
+describe("what a device writes by itself", () => {
+  const [kind, record] = ["personalEvent", "event"] as const
+  const ruled = () => {
+    const rules = new SeriesRules()
+    const copy = { title: "Tennis", color: "#ff0000" }
+    rules.typed([
+      { kind, record, fields: copy, isRepair: true },
+      { kind, record, fields: { color: "#00ff00" }, isRepair: true },
+      { kind, record, fields: { title: "Padel" } },
+      // In another event, it says nothing of this one.
+      { kind, record: "another", fields: { color: "#00ff00" } },
+    ])
+    const stays = (fields: Fields, epoch = "one", account = 0) => {
+      rules.stays(account, epoch, dumpOf(kind, record, fields))
+    }
+    return stays
+  }
+
+  it("fills, and takes the place of what another device wrote so", () => {
+    const stays = ruled()
+    stays({ title: "Padel" })
+    stays({ title: "Padel", color: "#ff0000" })
+    stays({ title: "Padel", color: "#00ff00" })
+  })
+
+  it("takes the place of nothing typed, not even of a cleared value", () => {
+    for (const typed of ["Padel", null]) {
+      const stays = ruled()
+      stays({ title: "Tennis" })
+      stays({ title: typed })
+      breaks(() => stays({ title: "Tennis" }))
+    }
+  })
+
+  it("takes the place of what its device showed, even typed, and of what that had replaced", () => {
+    const rules = new SeriesRules()
+    const shows = (fields: Fields) => [...dumpOf(kind, record, fields).values()]
+    const follows = (title: string, before: string) => {
+      const one = { kind, record, fields: { title }, isRepair: true } as const
+      rules.typed([one], shows({ title: before }))
+    }
+    rules.typed([
+      { kind, record, fields: { title: "Tennis" } },
+      { kind, record, fields: { title: "Judo" } },
+    ])
+    follows("Padel", "Tennis")
+    follows("Squash", "Padel")
+    const stays = (title: string) => {
+      rules.stays(0, "one", dumpOf(kind, record, { title }))
+    }
+    stays("Tennis")
+    stays("Squash")
+    stays("Judo")
+    breaks(() => {
+      stays("Squash")
+    })
+  })
+
+  it("comes back with a restore, and is in one account only", () => {
+    const stays = ruled()
+    stays({ title: "Padel" })
+    stays({ title: "Tennis" }, "one", 1)
+    stays({ title: "Tennis" }, "two")
+  })
+})
+
 describe("what an app says", () => {
   const repairs = [
     change("personalEvent", "event", { repeat: rule }),
@@ -184,10 +250,26 @@ describe("what an app says", () => {
         rules.mayCreate([rowOf({ ...creation, id: "again" })], [])
         breaks(says(whole, "again"))
         says(one.fields, "again")()
-        // The answer was lost.
-        breaks(says(whole, "again", ["personalEvent/another"]))
-        says(whole, "again", ["personalEvent/event"])()
+        // A copy of the device brought it first, but for the rule.
+        breaks(says(whole, "third", ["personalEvent/another"]))
+        says(whole, "third", ["personalEvent/event"])()
       }
+  })
+
+  it("is the same as the first time when the answer was lost", () => {
+    for (const fields of [series, { ...whole, partOf: date }]) {
+      const rules = new SeriesRules()
+      const inAccount = new Set(["personalEvent/event"])
+      const says = (set: Fields, id: string) => () => {
+        rules.sent(0, NEW_APP, [{ ...creation, id, set }], inAccount)
+      }
+      says(fields, "change")()
+      says(fields, "change")()
+      // The title was typed since, the rule never leaves.
+      says({ ...fields, title: "Padel" }, "change")()
+      breaks(says(whole, "change"))
+      says(whole, "another")()
+    }
   })
 
   it("is what waited when a newer app was taken back, and no more", async () => {

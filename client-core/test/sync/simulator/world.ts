@@ -63,7 +63,7 @@ import {
   type SignIn,
   type Under,
 } from "./script"
-import { addOfSeries, ruleOf, SERIES_CHOICES } from "./series"
+import { addOfSeries, followSeries, ruleOf, SERIES_CHOICES } from "./series"
 import { SeriesRules } from "./seriesRules"
 import { createModel, type SimulatedServer } from "./server"
 import { toText } from "./toText"
@@ -780,6 +780,8 @@ export class World {
       const live = this.#readAccount(account)
       this.#checkSeries((rules) => {
         rules.holds(`account ${account}`, live)
+        const course = this.server.getCourse(String(account))
+        rules.stays(account, course?.epoch, live)
       })
       this.judge.served(account, live, {
         device,
@@ -815,7 +817,15 @@ export class World {
       const { memory, queue, records, revision, offers } = snapshot
       // The other tab brought this value since the tap: nothing is written.
       if (isTap && edits.every((one) => isAlreadyHere(one, records))) return
-      const operations = this.#toOperations(device, snapshot, edits)
+      // Read with the rest: the other tab may bring a title that was typed for one date.
+      const dates = device.app.shows("personalEvent", "partOf")
+        ? edits.flatMap((edit) => followSeries(edit, records))
+        : []
+      this.series.typed(dates, records)
+      const operations = this.#toOperations(device, snapshot, [
+        ...edits,
+        ...dates,
+      ])
       this.series.mayCreate(
         rowsIn(operations),
         edits.filter((one) => one.do === "create"),
@@ -826,13 +836,20 @@ export class World {
         const before = toDump(records)
         const after = edited(before, operations)
         for (const key of after.keys()) device.gone.delete(key)
-        this.judge.typed(device.id, device.account, before, after, {
-          isSignedIn: memory?.status === "on",
-          isFill,
-          heard: toHeard(memory),
-          creations: toWaiting(queue.filter(isCreation)),
-          others: others.map(({ dump }) => dump),
-        })
+        // What the app writes by itself, then what the student typed in the same tap.
+        const own = operations.filter((one) => "isRepair" in one)
+        const filled = own.length > 0 ? edited(before, own) : before
+        const type = (from: Dump, to: Dump, isRepair: boolean) => {
+          this.judge.typed(device.id, device.account, from, to, {
+            isSignedIn: memory?.status === "on",
+            isFill: isFill || isRepair,
+            heard: toHeard(memory),
+            creations: toWaiting(queue.filter(isCreation)),
+            others: others.map(({ dump }) => dump),
+          })
+        }
+        if (own.length > 0) type(before, filled, true)
+        type(filled, after, false)
         await this.#checkOffering(device, offers)
         return saved
       })
@@ -848,6 +865,7 @@ export class World {
     const now = new Date(this.#now + device.clock * MINUTE).toISOString()
     const operations: SyncOperation[] = []
     let rows: readonly QueueRow[] = queue
+    let present = records
     for (const edit of edits) {
       const isEventDeleted =
         edit.do === "delete" && edit.kind === "personalEvent"
@@ -856,7 +874,7 @@ export class World {
         (isEventDeleted &&
           one.kind === "task" &&
           ownerEventOf(one) === edit.record)
-      const concerned = records.filter(isAbout)
+      const concerned = present.filter(isAbout)
       // It left between the tap and the save: an app says so, and writes nothing.
       if (edit.do === "change" && concerned.length === 0) continue
       const about = new Set([edit, ...concerned].map(keyOf))
@@ -879,6 +897,8 @@ export class World {
         for (const { kind, record } of concerned)
           operations.push({ do: "remove", kind, record })
       else operations.push({ ...edit, do: "put" })
+      if (edit.do === "create" && concerned.length === 0)
+        present = [...present, edit]
     }
     return operations
   }

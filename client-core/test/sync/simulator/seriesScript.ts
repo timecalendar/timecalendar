@@ -14,6 +14,7 @@ const DRAWN: readonly ActionName[] = [
   "add",
   "edit",
   "clear",
+  "tooLong",
   "delete",
   "undo",
   "openForm",
@@ -42,6 +43,7 @@ const DRAWN: readonly ActionName[] = [
 ]
 const MUTABLE: ReadonlySet<ActionName> = new Set([
   "clear",
+  "tooLong",
   "delete",
   "replay",
   "signOut",

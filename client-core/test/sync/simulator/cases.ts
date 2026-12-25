@@ -151,7 +151,7 @@ const restart = upgrade
 const wipe: Action = { a: "wipe", d: 0 }
 export const backUpServer: Action = { a: "backUpServer" }
 export const restoreServer = { a: "restoreServer" } satisfies Action
-const forget: Action = { a: "forget" }
+export const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
 export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }

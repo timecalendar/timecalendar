@@ -38,12 +38,51 @@ export class SeriesRules {
   readonly #typed = new Set<string>()
   /** The changes that create a whole item, by id, with what they have to say of it. */
   readonly #whole = new Map<string, readonly string[]>()
+  /** What each change said of a series, by id. */
+  readonly #said = new Map<string, readonly string[]>()
+  /** The values that a student typed in each field of each item. */
+  readonly #byHand = new Set<string>()
+  /** Those that a device wrote by itself, with what it showed until then. */
+  readonly #byDevice = new Map<string, ReadonlySet<string>>()
+  readonly #before = new Map<
+    number,
+    { epoch: string | undefined; live: Dump }
+  >()
   /** Scripts look here for what really happened in them. */
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
-  /** Whatever a student wrote: the only values that may ever be somewhere. */
-  typed(items: readonly { kind: string; fields?: Fields }[]): void {
-    for (const { kind, fields = {} } of items) {
+  /**
+   * Whatever a student wrote: the only values that may ever be somewhere. `shown`: what
+   * the device had until then.
+   */
+  typed(
+    items: readonly {
+      kind: string
+      record?: string
+      fields?: Fields
+      isRepair?: true | undefined
+    }[],
+    shown: readonly LocalRecord[] = [],
+  ): void {
+    for (const { kind, record, fields = {}, isRepair } of items) {
+      const present = shown.find(
+        (one) => one.kind === kind && one.record === record,
+      )
+      for (const [name, value] of Object.entries(fields)) {
+        const [now, then] = [value, present?.fields[name]].map(
+          (one) => `${kind}/${record}.${name} ${toText(one ?? null)}`,
+        ) as [string, string]
+        if (!isRepair) this.#byHand.add(now)
+        else
+          this.#byDevice.set(
+            now,
+            new Set([
+              ...(this.#byDevice.get(now) ?? []),
+              ...(present?.fields[name] === undefined ? [] : [then]),
+              ...(this.#byDevice.get(then) ?? []),
+            ]),
+          )
+      }
       if (isMark({ kind })) this.met.marks += 1
       else if (fields.repeat) this.met.series += 1
       else if (fields.partOf) this.met.changedDates += 1
@@ -71,6 +110,35 @@ export class SeriesRules {
           `${where} has ${key}, whose date is ${toText(fields.date ?? null)}`,
         )
     }
+  }
+
+  /**
+   * What a device writes by itself takes the place of what it showed, and of nothing else
+   * that a student typed, whichever reaches the account first.
+   */
+  stays(account: number, epoch: string | undefined, live: Dump): void {
+    const before = this.#before.get(account)
+    this.#before.set(account, { epoch, live })
+    // A restore brings an earlier value back.
+    if (before?.epoch !== epoch) return
+    for (const [key, { fields }] of live)
+      for (const [name, value] of Object.entries(fields)) {
+        const was = before?.live.get(key)?.fields[name]
+        if (was === undefined || toText(was) === toText(value)) continue
+        const [now, then] = [value, was].map(
+          (one) => `${key}.${name} ${toText(one)}`,
+        ) as [string, string]
+        const isTyped = (text: string) =>
+          this.#byHand.has(text) || !this.#byDevice.has(text)
+        if (
+          !isTyped(now) &&
+          isTyped(then) &&
+          !this.#byDevice.get(now)?.has(then)
+        )
+          fail(
+            `account ${account} had ${toText(was)} for ${key}.${name}, and ${toText(value)} took its place, which nobody typed`,
+          )
+      }
   }
 
   /** Nobody deletes a mark, so a download or a request never takes one away. */
@@ -146,6 +214,16 @@ export class SeriesRules {
       )
       if (unknown.length > 0 && whole.length === 0)
         fail(`${who}, says ${unknown.join(", ")} of ${kind}/${record}`)
+      // After a lost answer the account has the item, and the server knows this id. It
+      // may have forgotten it too, so the change says the same as the first time.
+      const said = this.#said.get(id) ?? []
+      const unsaid = said.filter((name) => !(name in set))
+      if (unsaid.length > 0)
+        fail(`${who}, sends ${kind}/${record} again without ${unsaid.join()}`)
+      this.#said.set(
+        id,
+        Object.keys(set).filter((name) => CHECKS[`${kind}.${name}`]),
+      )
       // At once: until an update repairs it, the others would see another event. A
       // refused creation, or one whose answer was lost, brought nothing: it is asked
       // again, until the account has the item.

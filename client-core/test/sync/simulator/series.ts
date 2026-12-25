@@ -6,6 +6,7 @@ import type {
   LocalRecord,
 } from "../../../src/sync/contract"
 import { getDerivedId } from "../../../src/sync/engine"
+import { toText } from "./toText"
 
 // What a student does with an event that repeats, as plain records
 // (docs/projects/repeating-events/design.md). The apps write none of it yet.
@@ -84,6 +85,43 @@ function hide(records: readonly LocalRecord[], date: DateOf): Edit[] {
     : [{ do: "change", kind, record, fields: { hidden: true } }]
 }
 
+type Change = Extract<Edit, { do: "change" }>
+
+/** What a changed date takes from its series. `time` stands for its hour there. */
+const COPIED = ["title", "color", "time", "location", "description"]
+const copyOf = ({ fields }: LocalRecord): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([name]) => COPIED.includes(name)),
+  )
+
+/**
+ * A new title of a series is also the one of its changed dates, but for those that have
+ * another one. Nobody typed it there, so it is written as a repair.
+ */
+export function followSeries(
+  edit: Edit,
+  records: readonly LocalRecord[],
+): readonly Change[] {
+  if (edit.do !== "change") return []
+  const { kind, record } = edit
+  const series = records.find((one) => isSeries(one) && one.record === record)
+  if (!series) return []
+  const { event } = nameOf(series, "")
+  return records.filter(isChangedDate).flatMap((one): readonly Change[] => {
+    if ((one.fields.partOf as DateOf).event !== event) return []
+    const fields = Object.fromEntries(
+      Object.entries(edit.fields).filter(
+        ([name]) =>
+          COPIED.includes(name) &&
+          toText(one.fields[name] ?? null) ===
+            toText(series.fields[name] ?? null),
+      ),
+    )
+    if (Object.keys(fields).length === 0) return []
+    return [{ do: "change", kind, record: one.record, fields, isRepair: true }]
+  })
+}
+
 /** One tap: a new series, a series cut in two, a changed date or a hidden one. */
 export function addOfSeries(
   { kind, having }: { readonly kind: KindName; readonly having?: string },
@@ -126,8 +164,13 @@ export function addOfSeries(
   const isMarked = records.some(({ record }) => record === markOf(date))
   const record = isMarked ? newId() : changedDateOf(date)
   if (records.some((one) => one.record === record)) return []
+  // The student changes one field. The others only fill, so two devices that change the
+  // same date keep both.
+  const typed = n % 2 === 0 ? "title" : "time"
+  const copy = { ...copyOf(series), partOf: date }
   return [
-    { do: "create", kind, record, fields: { ...own(), partOf: date } },
+    { do: "create", kind, record, fields: copy, isRepair: true },
+    { do: "change", kind, record, fields: { [typed]: value(typed) } },
     ...hide(records, date),
   ]
 }

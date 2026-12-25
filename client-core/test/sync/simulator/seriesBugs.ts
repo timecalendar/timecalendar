@@ -214,6 +214,77 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [leftOut("repeat", "!isOlder && isAgain")],
   },
   {
+    name: "ruleNotSaidTwice",
+    what: "a creation whose answer was lost goes again without its rule, once the title is typed again",
+    research: [],
+    patches: [
+      leftOut(
+        "repeat",
+        'queue.some((one) => one.action === "set" && keyOf(one) === keyOf(row))',
+      ),
+    ],
+  },
+  {
+    name: "copyTyped",
+    what: "what a changed date copies from its series says that a student typed it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "        ...(edit.isRepair && { at: null }),\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "typedInCopy",
+    what: "what a student types in a new changed date goes with its copy of the series",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "      : []),\n    ...setFields(edit, context),",
+        "      : []),\n    ...(creation?.at === null ? [] : setFields(edit, context)),",
+      ],
+    ],
+  },
+  {
+    name: "followTyped",
+    what: "a changed date that follows its series says that a student typed the new value there",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "...(isRepair && asRepair(field, { position, own, before })),",
+        "...(isRepair && { ...asRepair(field, { position, own, before }), at: now }),",
+      ],
+    ],
+  },
+  {
+    name: "followHides",
+    what: "a changed date that follows its series says that it saw a value which was hidden there",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),",
+        "seen: Math.max(position, getOwnVersion(own, field)),",
+      ],
+    ],
+  },
+  {
+    name: "followForgets",
+    what: "a changed date that follows its series twice says nothing of the first time",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),",
+        "seen: getSeen(position, own),",
+      ],
+    ],
+  },
+  {
     name: "unknownKindDropped",
     // In a page alone it is repaired: the number of items no longer matches the one
     // of the account, so everything is downloaded again.
