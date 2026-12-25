@@ -229,6 +229,9 @@ export default function RootLayout() {
   const rootScreenOptions = {
     ...pageRoute(),
     ...buildCompactRootScreenOptions(Colors[resolvedScheme]),
+    // Each screen sets its own title. Until then the bar would show the name of the
+    // route, like "account/index".
+    title: "",
   }
   useNativeColorSchemeSync(Colors[resolvedScheme].background)
   return (

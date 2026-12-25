@@ -7,7 +7,10 @@ import { act } from "react"
 import type { ReactElement } from "react"
 import { Text } from "react-native"
 
+import { queryClient } from "@/api/query-client"
 import { SettingsScreen } from "@/features/settings/ui"
+import i18n from "@/i18n"
+import { remove, STORAGE_KEYS } from "@/storage"
 import { secureItems, secureStoreMock } from "@/test-support/login-server"
 
 // The whole app as a student starts it: the real root layout with everything it runs,
@@ -52,18 +55,32 @@ const readRoute = (file: string) =>
     path.join(__dirname, "../../app", file),
   ).default
 
+/** The titles in the native bars, as a student reads them. */
+const titles = () =>
+  screen.container
+    .queryAll(({ type }) => type === "RNSScreenStackHeaderConfig")
+    .filter(({ props }) => !props.hidden)
+    .map(({ props }) => props.title as unknown)
+
 const requests: string[] = []
+/** The server answers nothing before this is resolved. */
+let answers = Promise.resolve()
 /** Any login server: this build may use another one than the test expects. */
 const isLoginServer = (url: string) => url.includes("/realms/")
 const isAccountData = (url: string) => /account|sync/.test(url)
 
 beforeEach(() => {
   requests.length = 0
+  answers = Promise.resolve()
+  // A phone that never heard from our server.
+  queryClient.clear()
+  remove(STORAGE_KEYS.clientConfiguration)
   // The router names each route of the layout that this test leaves out.
   jest.spyOn(console, "warn").mockImplementation(() => undefined)
-  jest.spyOn(globalThis, "fetch").mockImplementation((url) => {
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const address = String(url)
     requests.push(address)
+    await answers
     const body = address.endsWith("/client-configuration")
       ? {
           sync: { enabled: true, minimumVersion: null },
@@ -72,12 +89,10 @@ beforeEach(() => {
           repeat: { offered: false, minimumVersion: null },
         }
       : []
-    return Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    )
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
   })
 })
 
@@ -114,4 +129,30 @@ it("contacts the login server after a tap on a sign-in button, never before", as
   expect(requests.filter(isLoginServer)).toHaveLength(1)
   expect(requests.filter(isAccountData)).toEqual([])
   expect([...secureItems.keys()]).toEqual(["phoneSession.signIn"])
+})
+
+it("never shows the name of a route as the title of a page", async () => {
+  let answer = () => {}
+  answers = new Promise((resolve) => (answer = resolve))
+  await renderRouter(
+    {
+      _layout: readRoute("_layout.tsx"),
+      "(tabs)/index": () => <Text>home</Text>,
+      "account/index": readRoute("account/index.tsx"),
+    },
+    { initialUrl: "/" },
+  )
+  await waitFor(() => expect(screen.getByText("home")).toBeOnTheScreen())
+
+  await act(async () => router.push("/account"))
+  // The route waits for the server, so its screen has not set a title yet.
+  expect(screen).toHavePathname("/account")
+  expect(screen.queryByTestId("account-signed-out")).toBeNull()
+  expect(titles()).toEqual([""])
+
+  await act(async () => answer())
+  await waitFor(() =>
+    expect(screen.getByTestId("account-signed-out")).toBeOnTheScreen(),
+  )
+  expect(titles()).toEqual([i18n.t("account.title")])
 })
