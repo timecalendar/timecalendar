@@ -1755,8 +1755,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "isSent: (row: QueueRow) => boolean = isOnlyHere",
-        "isSent: (row: QueueRow) => boolean = isWaiting",
+        "row.at === null && isText(row)",
+        "row.at === null && row.refused.length === 0 && isText(row)",
       ],
     ],
   },
@@ -1767,8 +1767,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "getSending(snapshot.queue, isWaiting)",
-        "getSending(snapshot.queue)",
+        "snapshot.queue.filter(({ refused }) => refused.length === 0)",
+        "snapshot.queue",
       ],
     ],
   },
@@ -2851,14 +2851,98 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
-    name: "goneWithDeletion",
-    what: "a text leaves with a deletion that waited, and nothing says so",
+    name: "creationOvertakes",
+    what: "a text brought back and typed over leaves before the deletion that was first",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        'row.action === "delete" ? undefined : creations.get(keyOf(row))',
+        "creations.get(keyOf(row))",
+      ],
+    ],
+  },
+  {
+    name: "endsBeforeLastPage",
+    what: "the line ends with the answer, and the page with another text comes later",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (!now[index] && !isDeletedHere(ref, before)) return false",
-        "if (!now[index]) return false",
+        "row.at === null && isText(row)",
+        "row.at === null && row.accepted === null && isText(row)",
+      ],
+    ],
+  },
+  {
+    name: "expiresBeforeLastPage",
+    what: "the line of an accepted text ends after 30 days, before the last page",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "snapshot.queue.filter(({ refused }) => refused.length === 0)",
+        "snapshot.queue.filter(\n      ({ refused, accepted }) => refused.length === 0 && accepted === null,\n    )",
+      ],
+    ],
+  },
+  {
+    name: "besideExpires",
+    what: "the line of a text on its way beside another one ends after 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    ...open.flatMap(getItems).map(besideRef),\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "restForgotten",
+    what: "one item of a line loses, and the line of the others goes with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "else if (left !== offer)",
+        "else if (left === offer)",
+      ],
+    ],
+  },
+  {
+    name: "deletionDropped",
+    what: "the deletion of an item that was brought back is never sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        '  if (memory.status === "kept" || !isDeletable(kind))',
+        '  if (\n    memory.status === "kept" ||\n    !isDeletable(kind) ||\n    rows.some((row) => row.action === "create" && row.at === null)\n  )',
+      ],
+    ],
+  },
+  {
+    name: "closedMarkedRestored",
+    what: "a closed line that nobody brought back goes in no list",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (!getItemRefs([offer]).every(",
+        "    if (offer.closed) {\n      draft.offer({ ...offer, restored: true })\n      continue\n    }\n    if (!getItemRefs([offer]).every(",
+      ],
+    ],
+  },
+  {
+    name: "eventLostWithTask",
+    what: "an event comes back with the line of its task, and loses without a word",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const lost = items.filter(isLost)",
+        'const lost = items.filter(\n        (item) =>\n          (item.kind === "task" || offer.tasks.length === 0) && isLost?.(item),\n      )',
       ],
     ],
   },

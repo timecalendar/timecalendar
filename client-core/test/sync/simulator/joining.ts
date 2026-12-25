@@ -330,8 +330,15 @@ export function checkOffers(
       }))
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
+  // A `restored` line is in no list: its text is read on the screen. Not when the
+  // items were set aside or damaged since, and then no list loses it here.
+  const isRead = (offer: OfferedText) =>
+    !offer.restored ||
+    list([offer]).some(({ restored }) => before.dump.has(restored))
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
+  const earlier = list(before.offers.filter(isRead)).filter(
+    ({ key }) => !before.dump.has(key),
+  )
   for (const { key, restored, text } of earlier) {
     const found = now.filter((one) => one.key === key)
     if (!areKept) {

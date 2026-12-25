@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**113 cases:** 13 impossible, 71 covered, 26 accepted, 1 later, 2 out.
+**118 cases:** 13 impossible, 74 covered, 28 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -170,6 +170,7 @@ design. Tickets refer to these numbers.
 | 114 | A task joins an event that was brought back, and the account refuses the task | Accepted | The student sees it twice for 30 days: on the screen, marked as refused, and in the line of what was thrown away. They may close the line | D02 |
 | 115 | Two devices offer two texts of one item, and each brings its own back before it hears of the other | Covered | The first text to arrive stays on every screen. The other one is offered again on its device, in an open line with 30 new days | D02 |
 | 116 | A text is brought back offline, and its item is deleted or gets another text before the next sync | Covered | The student did it, so nothing is offered again. The line goes with the next answer | D02 |
-| 117 | The account takes a text that was brought back, and this device reads a newer one from another device before it has read its own | Accepted | The first text has an open line, one too many | D02 |
+| 117 | A text that was brought back loses in a rare order: this device read a newer text before its own, the item was deleted and brought back twice, or only a part of its line came back | Accepted | The text stays on the account screen. It has an open line too many, or stays in a closed one without a new notice | D02 |
+| 118 | An item is deleted offline, then a text of it is brought back before the next sync | Covered | The deletion goes first and wins. The text is offered again as it was last typed, and [Restaurer] then makes a new item | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |

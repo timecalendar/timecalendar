@@ -108,13 +108,14 @@ describe("a task deleted after its event was brought back", () => {
       { refused: [{ field: null, reason: "account_full" }] } as const,
       ["task"],
     ],
-    ["ends when the account took its text", { accepted: 3 }, []],
+    ["waits for the page after the answer", { accepted: 3 }, ["task"]],
+    ["ends when that page came", null, []],
   ])("has a line that %s", (_, more, left) => {
     const sent = backWith("last")
     const held = {
       offers: [line({ fields: taskOf(EVENT, "last") })],
       records: [sent],
-      queue: [creationOf(sent, more)],
+      queue: more ? [creationOf(sent, more)] : [],
     }
     const draft = new Draft(held)
     const find = (ref: RecordRef) => draft.record(ref)?.fields

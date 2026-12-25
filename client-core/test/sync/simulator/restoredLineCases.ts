@@ -2,6 +2,7 @@ import {
   add,
   all,
   bringBack,
+  canRead,
   type Case,
   color,
   define,
@@ -13,6 +14,7 @@ import {
   note,
   offers,
   remove,
+  restoreServer,
   script,
   signIn,
   signOut,
@@ -31,6 +33,13 @@ import type { End } from "./world"
 // A line remembers that its text was brought back, and is in no list until the
 // account answers. Device 1 gave the account "v1" first in most of these.
 
+const closeOffer = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
+const bringClosedBack = (d: number): Action => ({
+  a: "restoreOffer",
+  d,
+  n: 0,
+  closed: true,
+})
 /** The text is on no screen of this device and in no line. The student did it. */
 const hasNoTextOf =
   (d: number, text: string) =>
@@ -178,7 +187,7 @@ const CHANGED: readonly Case[] = [
     { check: hasNoLine(0) },
   ),
   define(
-    // Seed 81 of the lines. The deletion goes with the text, and wins.
+    // The deletion was first. It wins, and the text is offered.
     "restored line: the student had just deleted the item that the text goes to",
     script(
       [TASK],
@@ -196,7 +205,7 @@ const CHANGED: readonly Case[] = [
         type(0, "typed"),
         sync(0),
         remove(0),
-        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        bringClosedBack(0),
         sync(0),
       ],
       { page: 1 },
@@ -246,7 +255,7 @@ const LATER: readonly Case[] = [
   ),
 ]
 
-/** Seed 2146 of the lines. The task joins the line of an event. */
+/** The task joins the line of an event. */
 const JOINED: readonly Case[] = [
   define("restored line: its event is deleted with another text of the task", {
     ...script(
@@ -277,10 +286,325 @@ const JOINED: readonly Case[] = [
   }),
 ]
 
+/**
+ * Device 1 gave the account "v1". Device 0 has the line of "typed" with a note,
+ * and an edit of another item to send first.
+ */
+const losesLater = (...last: readonly Action[]) =>
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      add(0, 0, 1),
+      sync(0),
+      sync(1),
+      type(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      type(0, "typed"),
+      type(0, "a note", note),
+      sync(0),
+      bringBack(1),
+      sync(1),
+      ...last,
+    ],
+    { page: 1 },
+  )
+const editOther: Action = { ...type(0, "other"), n: 0 }
+/** Answered, and the page with the text that stays has not come. */
+const isOnItsWay = [editOther, bringBack(0), step(0), step(0)]
+const PAGES: readonly Case[] = [
+  define(
+    "restored line: the account takes the note, and its own title comes a page later",
+    losesLater(editOther, bringBack(0), sync(0)),
+    { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
+  ),
+  define(
+    "restored line: the app starts again on day 30, before the last page",
+    losesLater(wait(29 * 24), ...isOnItsWay, ...opensAfter(0, 2), sync(0)),
+    { check: lines(0, "typed") },
+  ),
+  define(
+    // Device 2 typed the same words, and its line gives them the same id.
+    "restored line: a text beside another one waits for more than 30 days",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        sync(2),
+        type(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "typed"),
+        sync(0),
+        type(2, "typed"),
+        sync(2),
+        bringBack(1),
+        sync(1),
+        sync(0),
+        sync(2),
+        bringClosedBack(0),
+        bringClosedBack(2),
+        { ...type(2, "changed"), n: 1 },
+        sync(2),
+        ...opensAfter(0, 31),
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+    { check: canRead(0, "typed") },
+  ),
+  define(
+    "restored line: the task loses at once, and its event a page later",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        add(0, 0, 1),
+        sync(0),
+        sync(1),
+        type(0, "v1"),
+        typeTask(0, "v1 of the task"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "typed"),
+        type(0, "a note", note),
+        typeTask(0, "typed in the task"),
+        sync(0),
+        bringBack(1),
+        sync(1),
+        editOther,
+        bringBack(0),
+        sync(0),
+      ],
+      { page: 1 },
+    ),
+    {
+      check: lines(0, "typed", "typed in the task"),
+    },
+  ),
+]
+
+const DELETED_FIRST: readonly Case[] = [
+  define(
+    // The deletion was first, and goes first. It takes nothing typed later.
+    "restored line: a text is typed over the one that comes back after a deletion",
+    script(
+      [TASK],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        type(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "typed"),
+        sync(0),
+        bringBack(1),
+        sync(1),
+        sync(0),
+        remove(0),
+        bringClosedBack(0),
+        type(0, "brand new"),
+        sync(0),
+      ],
+      { page: 10 },
+    ),
+    { check: offers(0, "task", 0, "brand new") },
+  ),
+]
+
+/** Nothing is asked of the end: the rules alone must see what goes wrong. */
+const JUDGED: readonly Case[] = [
+  define(
+    // Seed 4454 of the offers. The text is in what was set aside.
+    "restored line: the account is gone, and the student adds nothing to the new one",
+    script(
+      [EVENT],
+      1,
+      [
+        add(0),
+        signIn(0),
+        signIn(1),
+        step(0, "twice"),
+        sync(1),
+        type(0, "a note", note),
+        remove(1),
+        sync(1),
+        sync(0),
+        restoreServer,
+        bringBack(0),
+        signIn(0, 0, "doNotAdd"),
+        { a: "restoreServer", back: 3 },
+      ],
+      { signedIn: false },
+    ),
+  ),
+  define(
+    "restored line: the item is deleted again before anything was sent",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        type(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(1),
+        bringBack(0),
+        remove(0),
+        sync(1),
+        sync(0),
+      ],
+      { page: 10 },
+    ),
+  ),
+  define(
+    // Seed 23295 of the lines. The account had the text, under its second new id.
+    "restored line: a text comes back twice, and another device rewrites it",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        type(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "v2"),
+        step(0),
+        { ...bringBack(0), n: 2 },
+        remove(0, 1),
+        sync(0),
+        sync(1),
+        bringBack(1),
+        sync(1),
+        sync(2),
+        bringBack(2),
+        bringClosedBack(2),
+        sync(2),
+        bringBack(1),
+        sync(1),
+        type(0, "a note", note),
+        sync(0),
+        typeTask(0, "rewritten"),
+        bringClosedBack(1),
+      ],
+      { devices: 3, page: 2 },
+    ),
+  ),
+  define(
+    // Seed 20492 of the lines. Device 2 has "typed later" in the line of the event.
+    "restored line: typed over, and its event is gone while the task is elsewhere",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        remove(1),
+        step(2),
+        type(2, "a note", note),
+        { ...type(0, "v1 of the event"), n: 2 },
+        sync(0),
+        sync(1),
+        { ...bringBack(2), n: 1 },
+        bringBack(1),
+        { ...bringBack(1), n: 2 },
+        typeTask(2, "typed later"),
+      ],
+      { devices: 3, page: 2 },
+    ),
+  ),
+  define(
+    "restored line: a closed line, that nobody brought back, and a sign-out",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        type(0, "only in the closed line"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        closeOffer(0),
+        sync(0),
+        { a: "signOut", d: 0, mode: "remove" },
+      ],
+      { page: 10 },
+    ),
+  ),
+  define(
+    "restored line: an event comes back with the line of its task, and loses",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(1, "v1 of the task"),
+        sync(1),
+        remove(2, 1),
+        sync(2),
+        sync(1),
+        typeTask(0, "v2 of the task"),
+        sync(0),
+        closeOffer(0),
+        type(1, "v1"),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(1),
+        type(0, "v2"),
+        sync(0),
+        closeOffer(0),
+        bringBack(1),
+        sync(1),
+        bringClosedBack(0),
+        sync(0),
+      ],
+      { devices: 3, page: 10 },
+    ),
+  ),
+]
+
 export const RESTORED_LINE_CASES: readonly Case[] = [
   ...PARTS,
   ...CHANGED,
   ...REFUSED,
   ...LATER,
   ...JOINED,
+  ...PAGES,
+  ...DELETED_FIRST,
+  ...JUDGED,
 ]

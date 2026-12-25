@@ -293,3 +293,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (a text that was brought back and lost to another one is offered again, and the line remembers that it was
   restored): approved by advisor (Claude Opus 5.6 xhigh, task advisor-restored-marker-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence #926 at `d9c6a87b3`
+- D02, no new rule (the line of a text that was brought back stays hidden, and waits for the page of its item): approved by
+  advisor (Claude Opus 5.6 xhigh, task advisor-restored-marker-r2, round 2), 2026-12-25, verdict `approve_with_edits`;
+  mandate: "auto until the end"; evidence #926 at `8f4f9c1fa`

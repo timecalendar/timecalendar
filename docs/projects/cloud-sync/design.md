@@ -400,8 +400,10 @@ work as follows.
   [Restaurer] therefore keeps the line and marks it `restored`, once all its texts are on the screen. Such a line is `closed`
   too, and is in no list and no count: its item is what waits, and counts once.
 - When the account keeps another text, the one that lost gets a line of its own, open, with 30 new days, also when the student
-  had closed the first line. The same goes for a text that leaves with a deletion of the student, which waited already when
-  they asked for it. The rest of the line goes once the account has answered about each of its items.
+  had closed the first line. A deletion always leaves before what the student did after it. So a text that is brought back
+  while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
+  an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
+  alone is not enough, because the text that stays may come on a later page.
 - A text that the student rewrote or deleted after [Restaurer] is not offered again. Another text of the same item that they
   did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
 - When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an

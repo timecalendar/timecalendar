@@ -129,7 +129,6 @@ const TASKS: readonly Case[] = [
       sync(0),
     ]),
     {
-      accepts: ["restoredItem"],
       check: all(
         holds("task", { text: "mine" }, { text: "only here" }),
         offersNothing(0, 1),

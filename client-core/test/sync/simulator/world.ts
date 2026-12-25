@@ -503,16 +503,13 @@ export class World {
       this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
+        const now = await this.#holdingOf(device)
         // Joining another account ends the lines: see `leaves`.
         if (device.account !== null)
-          this.judge.keepsAsked(
-            device.id,
-            { dump: before, offers },
-            await this.#holdingOf(device),
-          )
+          this.judge.keepsAsked(device.id, { dump: before, offers }, now)
         const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
-        this.judge.received(device.id, device.account, before, after, heard)
+        this.judge.received(device.id, device.account, before, now, heard)
       })
     }
     if (held) {
@@ -1823,7 +1820,13 @@ export class World {
     if (!isStillThere || (isClosed && !isSame))
       this.judge.gaveBack(device.id, device.account, offer, before)
     this.judge.stillOffers(ended)
-    this.judge.gaveAlong(device.account, offered, before, after)
+    this.judge.gaveAlong(
+      device.id,
+      device.account,
+      offered.filter((one) => keyOf(one) !== keyOf(offer)),
+      before,
+      after,
+    )
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,

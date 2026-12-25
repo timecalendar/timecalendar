@@ -23,7 +23,7 @@ import {
   offerOver,
 } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
-import { hasAccount, isOnlyHere, isWaiting, keyOf } from "./rows"
+import { hasAccount, isOnlyHere, keyOf } from "./rows"
 
 // A deletion wins, and the text it throws away is offered back (D02).
 
@@ -397,16 +397,16 @@ const isText = ({ kind, action, fields }: QueueRow): boolean => {
 /**
  * The items whose text this device gives the account without a date: made again,
  * or that text alone. The account may have another one there already, and the
- * first to come stays. A refusal says nothing about that: the text may be sent
- * again. So only the 30 days of a line go on after one, with `isWaiting`.
+ * first to come stays. An accepted text still counts: its row waits in the queue
+ * for the page that says which one stayed. So does a refused one, because it may
+ * be sent again.
  */
 const getSending = (
   queue: readonly QueueRow[],
-  isSent: (row: QueueRow) => boolean = isOnlyHere,
 ): ReadonlyMap<string, RecordRef> =>
   new Map(
     queue
-      .filter((row) => row.at === null && isSent(row) && isText(row))
+      .filter((row) => row.at === null && isText(row))
       .map((row) => [keyOf(row), row]),
   )
 
@@ -466,7 +466,10 @@ export function getRefsToExpire(
     ({ closed, restored }) => !closed || restored,
   )
   if (open.length === 0 || !hasAccount(snapshot.memory)) return []
-  const sending = getSending(snapshot.queue, isWaiting)
+  // The 30 days go on for a text that the account refused.
+  const sending = getSending(
+    snapshot.queue.filter(({ refused }) => refused.length === 0),
+  )
   if (sending.size === 0) return []
   return [
     ...getItemRefs(open),
@@ -575,8 +578,7 @@ function moveUnread(
  * A text that was brought back, and that this page or download replaced: the
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
- * that is deleted. Not after a deletion of this device, which still waited when
- * the student asked for the text.
+ * that is deleted.
  */
 function getIsLost(
   { records, queue }: Before,
@@ -584,22 +586,12 @@ function getIsLost(
 ): (item: LocalRecord) => boolean {
   const sent = getFieldsOf(records, getSending(queue))
   if (sent.size === 0) return () => false
-  const deletedHere = new Set(
-    queue.filter(({ action }) => action === "delete").map(keyOf),
-  )
-  const isDeletedHere = (ref: RecordRef, fields: Fields) => {
-    const event = getOwnerEvent(fields)
-    return [ref, ...(event === null ? [] : [eventRef(event)])].some((one) =>
-      deletedHere.has(keyOf(one)),
-    )
-  }
   return (item) => {
     const refs = [restoredRef(item), besideRef(item)]
     const now = refs.map(find)
     return refs.some((ref, index) => {
       const before = sent.get(keyOf(ref))
-      if (!before) return false
-      if (!now[index] && !isDeletedHere(ref, before)) return false
+      if (!before || !now[index]) return false
       return getTexts(item).some(([name, value]) => {
         const isIn = (fields: Fields | undefined) =>
           fields !== undefined && isSame(name, value, fields[name] ?? null)

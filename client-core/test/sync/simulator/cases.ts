@@ -300,7 +300,9 @@ export const offers =
 export const lines =
   (d: number, ...texts: readonly string[]) =>
   (end: End): void => {
-    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    const found = offersOf(end, d).map(
+      ({ fields }) => fields["title"] ?? fields["text"],
+    )
     demand(
       found.length === texts.length &&
         texts.every((text) => found.includes(text)),
