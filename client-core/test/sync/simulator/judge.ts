@@ -1617,10 +1617,10 @@ export class Judge {
     write.met = [...write.met, ...met]
   }
 
-  /** It still waits on its device, and the last backup has this later value. */
-  #savedAfter({ what, at, account, arrivedAt }: Write): Write | null {
+  /** The account never took it, and the last backup has this later value. */
+  #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
-    if (!last || arrivedAt.length > 0) return null
+    if (!last || isSent) return null
     const saved = (this.#writes.get(what) ?? []).findLast((one) =>
       this.#holds(last.backUp.live, one),
     )
@@ -1636,7 +1636,6 @@ export class Judge {
         // place of that value, unless its time was wrong (D02, 2 and 3).
         (saved === null ||
           write.isUncertain ||
-          write.isClockChanged ||
           this.#isByDelay(write, saved)) &&
         // Sent by the device that typed it, or given back by another one.
         [...write.arrivedAt, ...write.enteredAt].some((one) => one > at),

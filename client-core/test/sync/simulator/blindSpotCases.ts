@@ -1325,6 +1325,39 @@ const AFTER_THIRD_READING: readonly BlindSpot[] = [
       { signedIn: false },
     ),
   ),
+  // The two ways around the script above about "Z" and "A" (D02, loss 3).
+  spot(
+    "repairBeforeAll",
+    "blind spot: the same, and the answer to the older edit was lost before the restore",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      step(1, "loseAnswer"),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "repairBeforeAll",
+    "blind spot: the same, and a clock changes once everything is sent",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+      clock(1, -60),
+    ]),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
