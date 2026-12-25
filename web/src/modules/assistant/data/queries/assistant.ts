@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query"
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
-import { createApiInstance } from "@/lib/api"
+import { createApiInstance, IMPORT_TIMEOUT_MS } from "@/lib/api"
 import {
   toAssistantSchool,
   toCreateCalendarDto,
@@ -37,7 +37,9 @@ export const useCreateAssistantCalendar = ({
   useMutation({
     mutationFn: (calendar: NewAssistantCalendar) =>
       createApiInstance(CalendarsApi)
-        .createCalendar(toCreateCalendarDto(calendar))
+        .createCalendar(toCreateCalendarDto(calendar), {
+          timeout: IMPORT_TIMEOUT_MS,
+        })
         .then(({ data }) => toCreatedCalendar(data)),
     onSuccess: async (calendar) => {
       await onSuccess?.(calendar)

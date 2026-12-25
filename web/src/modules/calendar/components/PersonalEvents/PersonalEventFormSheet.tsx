@@ -9,7 +9,11 @@ import {
   withStart,
   type EventFormValues,
 } from "@timecalendar/client-core/events"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import type { FormHelpers } from "../../types"
 import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
@@ -81,14 +85,17 @@ export function PersonalEventFormSheet({
         width={480}
         title={t(`personalEvents.form.${mode}Title`)}
         actions={
-          <>
-            <AppButton variant="text" onClick={requestClose}>
-              {t("personalEvents.form.cancel")}
-            </AppButton>
+          <SheetAnswers
+            cancel={
+              <AppButton variant="text" onClick={requestClose}>
+                {t("personalEvents.form.cancel")}
+              </AppButton>
+            }
+          >
             <AppButton type="submit" form={formId} disabled={isSubmitting}>
               {t("personalEvents.form.save")}
             </AppButton>
-          </>
+          </SheetAnswers>
         }
       >
         <Stack
@@ -108,11 +115,7 @@ export function PersonalEventFormSheet({
               {t("personalEvents.form.goneHelp")}
             </Alert>
           )}
-          <PersonalEventFields
-            control={control}
-            initialColor={initial.color}
-            onChangeTime={changeTime}
-          />
+          <PersonalEventFields control={control} onChangeTime={changeTime} />
         </Stack>
       </ResponsiveSheet>
       <DiscardChangesSheetUI

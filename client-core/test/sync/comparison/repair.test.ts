@@ -795,8 +795,8 @@ describe("without a restore", () => {
     expect(find(sent.records, event)?.fields).toEqual(expected)
   })
 
-  it("keeps what a newer app wrote, and sends none of it", async () => {
-    const { after, again } = await compareWith(
+  it("keeps what a newer app wrote, and holds it back", async () => {
+    const { after, again, sent } = await compareWith(
       {
         records: [
           item("personalEvent", EVENT, { ...DENTIST, mood: "calm" }),
@@ -810,7 +810,15 @@ describe("without a restore", () => {
         stored("deck", "deck-2", 21, { cards: 8 }),
       ]),
     )
-    expect(after.queue.map(({ id }) => id)).toEqual(["newer"])
+    // The account lacks the deck, so an edit of it alone would mean nothing there.
+    expect(
+      after.queue.map(({ id, action, fields, at }) => [id, action, fields, at]),
+    ).toEqual([
+      ["new-1", "set", ["mood"], null],
+      ["new-2", "create", ["cards"], null],
+      ["newer", "set", ["cards"], MONDAY],
+    ])
+    expect(sent.results).toEqual([])
     expect(after.records).toEqual(
       expect.arrayContaining([
         item("personalEvent", EVENT, { ...DENTIST, mood: "calm", place: 4 }),

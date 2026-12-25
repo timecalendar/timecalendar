@@ -45,8 +45,9 @@ export type Joining = {
   readonly isCopyOver: boolean
   readonly addressOf: (token: string) => string
   /**
-   * An app from before sends no field that it does not know, and asks nothing about
-   * it. It keeps the value, and its update sends it.
+   * An app from before sends no field that it does not know. The value waits for its
+   * update, so it asks before it joins. It never says that two events are the same
+   * when the one of the device has such a value: a cleared field is none.
    */
   readonly knows: (kind: string, field: string) => boolean
 }
@@ -80,6 +81,11 @@ const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 /** An emptied subject or mark says nothing. The others are made by the student. */
 const saysSomething = ({ kind, fields }: LocalRecord) =>
   !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
+
+const holdsUnknown = ({ kind, fields }: LocalRecord, knows: Joining["knows"]) =>
+  Object.entries(fields).some(
+    ([name, value]) => value !== null && !knows(kind, name),
+  )
 
 const eventOf = ({ kind, fields }: LocalRecord) => {
   const owner = kind === "task" ? fields.owner : null
@@ -138,7 +144,8 @@ function meetEvents({
   before,
   account,
   deleted,
-}: Pick<Joining, "before" | "account" | "deleted">) {
+  knows,
+}: Pick<Joining, "before" | "account" | "deleted" | "knows">) {
   const met = new Map<string, LocalRecord>()
   const eventsOf = (dump: Dump, other: Dump) =>
     [...dump].filter(
@@ -146,7 +153,7 @@ function meetEvents({
     )
   const free = eventsOf(account, before.dump).map(([, item]) => item)
   const here = eventsOf(before.dump, account).filter(
-    ([key]) => !deleted.has(key),
+    ([key, item]) => !deleted.has(key) && !holdsUnknown(item, knows),
   )
   // Equal descriptions first.
   for (const matches of [hasSameDescription, () => true])
@@ -162,7 +169,7 @@ function meetEvents({
 
 /** The item of `there` that each item of the device is, or becomes. */
 function meet(
-  joining: Pick<Joining, "before" | "deleted" | "addressOf">,
+  joining: Pick<Joining, "before" | "deleted" | "addressOf" | "knows">,
   there: Dump,
 ): ReadonlyMap<string, LocalRecord> {
   const { before, addressOf } = joining
@@ -189,7 +196,7 @@ function listLacking({
   Joining,
   "before" | "account" | "deleted" | "addressOf" | "knows"
 >): string[] {
-  const met = meetEvents({ before, account, deleted })
+  const met = meetEvents({ before, account, deleted, knows })
   return [...before.dump].flatMap(([key, item]) => {
     const event = eventOf(item)
     const theirs =
@@ -201,13 +208,13 @@ function listLacking({
     const isThere = theirs !== null && item.kind === "calendar"
     if (!isThere && (deleted.has(key) || (event && deleted.has(event))))
       return []
-    const isKnown = Object.keys(item.fields).some((one) =>
-      knows(item.kind, one),
-    )
-    if (!theirs) return isKnown && saysSomething(item) ? [key] : []
+    if (!theirs)
+      return saysSomething(item) || holdsUnknown(item, knows) ? [key] : []
     return Object.entries(item.fields)
-      .filter((field) => isTyped(field) && !(field[0] in theirs.fields))
-      .filter(([name]) => knows(item.kind, name))
+      .filter(([name]) => !(name in theirs.fields))
+      .filter((field) =>
+        knows(item.kind, field[0]) ? isTyped(field) : field[1] !== null,
+      )
       .map(([name]) => `${key}.${name}`)
   })
 }
@@ -632,7 +639,7 @@ export function checkAdded(
       if (inAccount === undefined) {
         if (encode(present.fields[name]) !== encode(value))
           fail(`${key}.${name} is gone from the device`)
-        if (knows(item.kind, name) && !waiting.has(`${keyNow}.${name}`))
+        if (!waiting.has(`${keyNow}.${name}`))
           fail(`${key}.${name} will never be sent`)
         continue
       }

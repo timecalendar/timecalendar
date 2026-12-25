@@ -185,9 +185,20 @@ const sharedEvents = [
   },
 ]
 
+/** A calendar whose list of subjects is higher than a phone. */
+const MANY_SUBJECTS_URL = "https://ent.example.com/many-subjects.ics"
+const manySubjects = Array.from({ length: 16 }, (_, index) => ({
+  ...sharedEvents[0]!,
+  uid: `e2e-many-${index + 1}`,
+  title: `Cours ${index + 1}`,
+  startsAt: at(index % 4, 8 + Math.floor(index / 4)),
+  endsAt: at(index % 4, 9 + Math.floor(index / 4)),
+}))
+
 /** The classes of a calendar as the school gives them now. */
 function eventsOf(token: string) {
   const [url = ""] = [...tokensByUrl].find(([, saved]) => saved === token) ?? []
+  if (url === MANY_SUBJECTS_URL) return manySubjects
   const changes = changesByUrl.get(url) ?? {}
   const later = (date: string) =>
     new Date(Date.parse(date) + 2 * 60 * 60_000).toISOString()

@@ -31,6 +31,16 @@ export class CreateCalendarDto {
   @IsOptional()
   name?: string
 
+  /**
+   * The reason of the first failure of this import, when an earlier try failed.
+   * Only counted, to know which explanations help. Never refused: a later app
+   * can know more reasons than this server.
+   */
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  firstFailure?: string
+
   @Type(() => CalendarCustomData)
   @ValidateNested()
   @IsOptional()

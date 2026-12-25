@@ -1,14 +1,5 @@
 /** @jest-environment ./jest/node-environment.js */
-import {
-  type AnyRecord,
-  type Fields,
-  PHONE_SYNC_FORMAT,
-  type SyncClient,
-  type SyncNetwork,
-} from "@timecalendar/client-core/sync"
-import { compare } from "@timecalendar/client-core/sync/comparison"
-import { createSyncClient } from "@timecalendar/client-core/sync/engine"
-import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
+import { type Fields, getNotInAccount } from "@timecalendar/client-core/sync"
 
 import {
   clearAppDatabase,
@@ -16,10 +7,9 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { withoutKnowing } from "@/test-support/older-version"
+import { openPhone, ref, time } from "@/test-support/phone-and-server"
 
-// eslint-disable-next-line no-restricted-imports -- a file of the tests of client-core, which its package does not export
-import { createModel } from "../../../client-core/test/sync/simulator/server"
-import { type StudentEdit, syncStorage, writeStudentEdits } from "./index"
+import { type StudentEdit, syncStorage } from "./index"
 
 // The undo of a deletion, with the real engine and the model of the server. The student
 // can sign in or out between the two, and another device goes on typing. This version of
@@ -38,143 +28,6 @@ beforeAll(async () => {
 })
 beforeEach(() => clearAppDatabase(database))
 
-const MINUTE = 60 * 1000
-const FIRST = Date.parse("2027-01-10T08:00:00Z")
-const time = {
-  startsAt: "2027-01-11T08:00:00Z",
-  endsAt: "2027-01-11T10:00:00Z",
-}
-const ref = { kind: "personalEvent", record: "event-1" } as const
-
-function read<T>(given: { answer: T } | { error: string }): T {
-  if ("error" in given) throw new Error(`The server says ${given.error}`)
-  return given.answer
-}
-
-/** One phone, and two persons who each can have an account. */
-async function openPhone() {
-  let now = FIRST
-  let person = IDENTITIES.google.person
-  let whileHeld: (() => void) | undefined
-  const model = createModel({
-    now: () => now,
-    newId: () => crypto.randomUUID(),
-    pageSize: 500,
-  })
-  const network: SyncNetwork = {
-    sync: async (request) => {
-      const answer = read(model.sync(person, request))
-      const work = whileHeld
-      whileHeld = undefined
-      work?.()
-      return { status: "ok", answer }
-    },
-    readAccount: async () => ({
-      status: "ok",
-      answer: read(model.readAccount(person)),
-    }),
-    startAccount: async (request) => ({
-      status: "ok",
-      answer: read(model.startAccount(person, request)),
-    }),
-    matchCalendars: async () => ({ status: "ok", answer: { matches: [] } }),
-  }
-  const client: SyncClient = createSyncClient({
-    storage: syncStorage,
-    network,
-    platform: {
-      now: () => now,
-      newId: () => crypto.randomUUID(),
-      random: () => 0.5,
-    },
-    server: "https://api.example.org",
-    whenDeleted: "keepData",
-    format: PHONE_SYNC_FORMAT,
-    compare,
-  })
-  await client.start()
-
-  const wait = () => {
-    now += MINUTE
-  }
-  const signIn = async (
-    as = IDENTITIES.google.person,
-    choice: "add" | "doNotAdd" = "add",
-  ) => {
-    wait()
-    person = as
-    let step = await client.beginJoin({ ...IDENTITIES.google, person })
-    if (step.step === "ask") step = await client.answerJoin(choice)
-    if (step.step !== "done") throw new Error(JSON.stringify(step))
-    await client.syncNow()
-  }
-  const steps = {
-    signIn,
-    signInAsOther: () => signIn("other-person"),
-    signOut: async () => {
-      wait()
-      await client.signOut("keep")
-    },
-  }
-  return {
-    ...steps,
-    /** Signs in, and does this while the first answer of the account is held. */
-    signInWhile: async (work: () => void) => {
-      whileHeld = work
-      await signIn()
-      expect(whileHeld).toBeUndefined()
-    },
-    edit: (...edits: Parameters<typeof writeStudentEdits>[0]) => {
-      wait()
-      return writeStudentEdits(edits, { now: new Date(now) })
-    },
-    changeElsewhere: (
-      what: { set: Fields } | { delete: true },
-      item: { kind: string; record: string } = ref,
-    ) => {
-      wait()
-      const { epoch, position } = model.getCourse(person)!
-      const account = read(model.readAccount(person)).account!.id
-      const at = new Date(now).toISOString()
-      const change = {
-        ...item,
-        id: crypto.randomUUID(),
-        seen: position,
-        at,
-        ...what,
-      }
-      const request = { account, epoch, position, sentAt: at, format: 1 }
-      read(model.sync(person, { ...request, changes: [change] }))
-    },
-    /** What a list of items shows, with 1 for the id of before the deletion. */
-    describe: (
-      records: readonly Pick<AnyRecord, "kind" | "record" | "fields">[],
-    ) =>
-      records
-        .map(({ kind, record, fields = {} }) => {
-          const { title, location, text } = fields
-          return [
-            kind === "task" ? "task" : "event",
-            /^(?:event|task)-\d$/u.test(record) ? "1" : "new",
-            ...[title, location, text].filter((one) => one != null),
-          ].join(" ")
-        })
-        .sort(),
-    readAccount: () => model.read(person),
-    backUp: () => model.backUp(),
-    restore: () => expect(model.restore(0)).toBe(true),
-    /** Puts back what the phone had before it joined, now without an account. */
-    putBackCopy: async () => {
-      wait()
-      const { revision } = await syncStorage.read([])
-      let step = await client.putBack(revision)
-      if (step.step === "ask") step = await client.putBack(step.list.revision)
-      expect(step.step).toBe("done")
-      expect((await syncStorage.read([])).memory).toBeNull()
-    },
-    client,
-  }
-}
 type Phone = Awaited<ReturnType<typeof openPhone>>
 type Move = "signIn" | "signOut" | "signInAsOther"
 type Played = Record<"onPhone" | "queued" | "inAccount" | "after", string[]>
@@ -606,5 +459,178 @@ it("leaves a task of the account under its event when the deleted one comes besi
   ])
   expect(records.find(({ kind }) => kind === "task")?.fields.owner).toEqual({
     personalEvent: "event-1",
+  })
+})
+
+describe("what the phone kept of a deleted event without showing it", () => {
+  const repeat = {
+    from: "2027-01-11",
+    shift: 0,
+    every: 1,
+    unit: "week",
+    weekdays: null,
+    until: "2027-06-30",
+    zone: "Europe/Paris",
+  }
+  const partOf = { event: "event-0", day: "2027-01-11" }
+  const EVENT = { title: "Dentist", color: "#112233" }
+
+  /**
+   * The phone has what another device added. The server is restored, and lost it: it
+   * sends the event back without it, in the same words. Then what the account and the
+   * phone have, and what the phone sent since the undo.
+   */
+  async function play(
+    set: Fields,
+    { here, isUndoneAfter = true }: { here?: Fields; isUndoneAfter?: boolean },
+  ) {
+    const phone = await openPhone()
+    phone.edit({ do: "create", ...ref, fields: { ...EVENT, time } })
+    await phone.signIn()
+    phone.backUp()
+    phone.changeElsewhere({ set })
+    await phone.client.syncNow()
+    await phone.signOut()
+    phone.restore()
+    if (here) phone.changeElsewhere({ set: here })
+    let undo: StudentEdit[] = []
+    await phone.signInWhile(() => {
+      undo = phone.edit({ do: "delete", ...ref }).undo
+      if (!isUndoneAfter) phone.edit(...undo)
+    })
+    const before = phone.sent.length
+    const { records } = isUndoneAfter ? phone.edit(...undo) : { records: [] }
+    await phone.client.syncNow()
+    const { queue, records: onPhone } = await syncStorage.read("all")
+    return {
+      phone,
+      records,
+      queue,
+      sent: phone.sent.slice(before),
+      inAccount: phone.readAccount().map(({ record, fields }) => {
+        return { record, fields }
+      }),
+      onPhone: onPhone.map(({ record, fields }) => ({ record, fields })),
+    }
+  }
+
+  it.each<[string, Fields]>([
+    ["how it repeats", { repeat }],
+    ["the date that it changes", { partOf }],
+    ["both", { repeat, partOf }],
+  ])("goes to the event that is here again: %s", async (_, set) => {
+    const played = await play(set, {})
+    const back = [
+      {
+        record: "event-1",
+        fields: expect.objectContaining({ ...EVENT, ...set }),
+      },
+    ]
+    expect(played.inAccount).toEqual(back)
+    expect(played.onPhone).toEqual(back)
+    expect(played.records).toEqual([{ record: "event-1", outcome: "saved" }])
+    // Nobody typed it now.
+    expect(
+      played.sent.map(({ record, at, set: its }) => [record, at, its]),
+    ).toEqual(
+      Object.entries(set).map(([name, value]) => [
+        "event-1",
+        null,
+        { [name]: value },
+      ]),
+    )
+    expect(played.queue).toEqual([])
+  })
+
+  it.each<[string, Fields]>([
+    ["another one", { repeat: { ...repeat, every: 2 } }],
+    ["an emptied one", { repeat: null }],
+  ])("leaves the value of the account: %s", async (_, here) => {
+    const { inAccount, onPhone, sent } = await play(
+      { repeat, partOf },
+      { here },
+    )
+    const back = [
+      {
+        record: "event-1",
+        fields: expect.objectContaining({ ...here, partOf }),
+      },
+    ]
+    expect(inAccount).toEqual(back)
+    expect(onPhone).toEqual(back)
+    expect(sent.map(({ set }) => set)).toEqual([{ partOf }])
+  })
+
+  it("comes back with the event when the undo is before the download", async () => {
+    const played = await play({ repeat }, { isUndoneAfter: false })
+    expect(played.inAccount).toMatchObject([
+      { record: "event-1", fields: { repeat } },
+    ])
+    expect(played.onPhone).toEqual(played.inAccount)
+  })
+
+  it("is in the new event when the title is another one", async () => {
+    const played = await play({ repeat }, { here: { title: "Moved" } })
+    const fields = (title: string, more: Fields = {}) => ({
+      record:
+        title === "Moved" ? "event-1" : expect.not.stringMatching("event-1"),
+      fields: { ...EVENT, title, time: expect.anything(), ...more },
+    })
+    expect(
+      played.inAccount.toSorted((a, b) =>
+        String(a.fields?.title) < String(b.fields?.title) ? -1 : 1,
+      ),
+    ).toEqual([fields("Dentist", { repeat }), fields("Moved")])
+  })
+
+  it("waits for a later version when this one cannot say what it is, and counts", async () => {
+    const phone = await openPhone()
+    phone.edit({ do: "create", ...ref, fields: { ...EVENT, time } })
+    await phone.signIn()
+    const { records, revision } = await syncStorage.read([ref])
+    const invented = { ...records[0]!.fields, seats: { row: "B" } }
+    await syncStorage.apply([{ do: "put", ...ref, fields: invented }], revision)
+    await phone.signOut()
+    let undo: StudentEdit[] = []
+    await phone.signInWhile(() => {
+      undo = phone.edit({ do: "delete", ...ref }).undo
+    })
+    phone.edit(...undo)
+    await phone.client.syncNow()
+    const { queue, records: after } = await syncStorage.read("all")
+    expect(after).toMatchObject([{ record: "event-1", fields: invented }])
+    expect(queue).toMatchObject([
+      { action: "set", fields: ["seats"], at: null },
+    ])
+    expect(getNotInAccount(queue)).toMatchObject({ count: 1, waiting: [ref] })
+    expect(phone.readAccount()).toHaveLength(1)
+  })
+
+  it("goes to no other account", async () => {
+    const phone = await openPhone()
+    phone.edit({ do: "create", ...ref, fields: { ...EVENT, time } })
+    // Both accounts have the event, and one of them how it repeats.
+    await phone.signInAsOther()
+    await phone.signOut()
+    await phone.signIn()
+    phone.changeElsewhere({ set: { repeat } })
+    await phone.client.syncNow()
+    await phone.signOut()
+    const { undo } = phone.edit({ do: "delete", ...ref })
+    expect(undo).toMatchObject([{ unknown: { repeat } }])
+    await phone.signInAsOther()
+    const before = phone.sent.length
+    phone.edit(...undo)
+    await phone.client.syncNow()
+    const { queue, records } = await syncStorage.read("all")
+    for (const all of [records, phone.readAccount()])
+      expect(all).toEqual([
+        expect.objectContaining({
+          record: "event-1",
+          fields: { ...EVENT, time },
+        }),
+      ])
+    expect(phone.sent.slice(before)).toEqual([])
+    expect(queue).toEqual([])
   })
 })

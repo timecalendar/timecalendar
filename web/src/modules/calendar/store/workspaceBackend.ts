@@ -16,13 +16,18 @@ export type TableWrites<Rows = WorkspaceRows> = Map<
 export type WriteHistory<Rows = WorkspaceRows> = {
   /** Every row written, in the order of the edits. */
   order: readonly (readonly [table: TableOf<Rows>, key: string])[]
-  /** The subjects that `copyCutSubjects` made: nobody edited them now. */
-  copies: ReadonlySet<string>
+  /** Whether the device wrote this field by itself: nobody typed it now. */
+  isRepair: (table: TableOf<Rows>, key: string, field: string) => boolean
 }
 
 /** The tables inside one transaction. */
 export type TableAccess<Rows = WorkspaceRows> = {
   all: <T extends TableOf<Rows>>(table: T) => Promise<Rows[T][]>
+  /**
+   * The fields that this row of `all` shows and that nobody saved, such as the tick of
+   * a task that came without one. Ask after `all`. Only an account has some.
+   */
+  assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
   /**
    * The last thing a transaction does. Asks for every write at once: a page that
    * closes leaves all or nothing.

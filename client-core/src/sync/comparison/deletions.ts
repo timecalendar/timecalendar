@@ -11,7 +11,7 @@ import type {
 import { isKnownKind, KINDS } from "../contract"
 import { offerOver } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
-import { getEventOf, has, keyOf, textsOf } from "./values"
+import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
 const eventKey = (record: string) => keyOf({ kind: "personalEvent", record })
 
@@ -49,19 +49,30 @@ type Context = {
   readonly heardUpTo: number
 }
 
-/** False for what is emptied and never deleted, and for a waiting newer kind. */
+/**
+ * False for what is emptied and never deleted, and for a newer kind with a change that
+ * a student typed. What is only given back wins over nothing.
+ */
 const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
-  isKnownKind(kind) ? KINDS[kind].deletable : rows.length === 0
+  isKnownKind(kind)
+    ? KINDS[kind].deletable
+    : rows.every(({ at }) => at === null)
 
 /** A value that is only sent back hides nothing: nobody typed it now. */
 const getTypedFields = (rows: readonly QueueRow[]) =>
   rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
 
+/** It only gives back that something was cleared: nobody misses that, as in a page. */
+const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
+  action === "set" &&
+  at === null &&
+  fields.every((name) => (item.fields[name] ?? null) === null)
+
 /** This device gives back a text that a restore took. */
 const isSentBack = (rows: readonly QueueRow[]) =>
   rows.some(
     ({ kind, at, fields }) =>
-      at === null && textsOf(kind).some((name) => fields.includes(name)),
+      at === null && fields.some((name) => isOfferedField(kind, name)),
   )
 
 /**
@@ -122,7 +133,7 @@ export function applyDeletions(context: Context) {
   }
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
-    const rows = plan.rowsOf(key)
+    const rows = plan.rowsOf(key).filter((row) => !isClearedOnly(row, item))
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
     if (!canBeRemoved(item.kind, rows)) continue

@@ -39,6 +39,8 @@ type Translation<T extends ItemTable> = {
   toAccount: (part: Part) => { fields: Part; local?: LocalPart }
   /** What a new record needs and that the row can lack. */
   required?: (key: string) => Part
+  /** What a screen shows of a record that says nothing of it. */
+  assumed?: Partial<WorkspaceRows[T]>
 }
 
 const EXAMS = { yes: "forced", no: "dismissed" } as const
@@ -76,6 +78,8 @@ const HERE: [string, string] = ["start", "end"]
 const THERE: [string, string] = ["startsAt", "endsAt"]
 
 const byItself = (id: string) => id
+
+const NEW_TASK = { done: false, position: "" }
 
 const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
   calendars: {
@@ -183,19 +187,28 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
     recordOf: byItself,
     toRow: ({ record, fields }) =>
       ({
-        done: false,
-        position: "",
+        ...NEW_TASK,
         ...translate(fields, "owner", toOwner),
         id: record,
       }) as TaskRow,
     toAccount: ({ id: _, ...fields }) => ({
       fields: translate(fields, "owner", fromOwner),
     }),
+    assumed: NEW_TASK,
   },
 }
 
 export const translationOf = <T extends ItemTable>(table: T) =>
   TRANSLATIONS[table] as Translation<T>
+
+/** What this row of a screen shows, and that its record does not say. */
+export const assumedIn = (
+  table: ItemTable,
+  { fields }: Pick<RecordRow, "fields">,
+): readonly string[] =>
+  Object.keys(translationOf(table).assumed ?? {}).filter(
+    (name) => fields[name] === undefined,
+  )
 
 /** The fields that were really set: a missing one is not a cleared one. */
 export const setFields = (part: Part): JsonFields =>

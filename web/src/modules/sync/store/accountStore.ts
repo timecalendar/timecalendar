@@ -51,6 +51,7 @@ import {
   dropTimetables,
   type EditContext,
   noteUnsendable,
+  readAssumed,
   readWorkspace,
   rowsForScreens,
   saveWorkspace,
@@ -360,6 +361,7 @@ export function createAccountStore(
           (draft, save) =>
             work({
               all: (table) => readWorkspace(draft, table),
+              assumed: readAssumed(draft),
               save: async (writes, history) => {
                 if (statusOf(draft) === "joining") throw new NotJoinedError()
                 await saveWorkspace(draft, context, writes, history)

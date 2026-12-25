@@ -260,6 +260,34 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).toHaveBeenCalledWith("cm-far", "Préparer le TP")
   })
 
+  it.each(["header", "footer"])(
+    "removes a class that is gone, with the id %s",
+    async (uid) => {
+      const consoleError = jest.spyOn(console, "error").mockReturnValue()
+      const old = timedEvent(
+        uid,
+        "2026-12-14T14:00:00Z",
+        "2026-12-14T15:00:00Z",
+        { title: "Old id" },
+      )
+      const last = timedEvent(
+        "last",
+        "2026-12-14T15:00:00Z",
+        "2026-12-14T16:00:00Z",
+      )
+      mockUseTasksHub.mockReturnValue(hub([bdd, old, last]))
+      const view = await render(<QuickAddTaskScreen />)
+      expect(view.getByText("Old id")).toBeTruthy()
+
+      mockUseTasksHub.mockReturnValue(hub([bdd, last]))
+      await view.rerender(<QuickAddTaskScreen />)
+      expect(view.getByTestId("task-add-event-last")).toBeTruthy()
+      expect(view.queryByText("Old id")).toBeNull()
+      expect(consoleError).not.toHaveBeenCalled()
+      consoleError.mockRestore()
+    },
+  )
+
   it("titles the days in French", async () => {
     await i18n.changeLanguage("fr")
     const monday = timedEvent(

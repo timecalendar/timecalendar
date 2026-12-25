@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest"
 import type {
+  ChangeResult,
   ErrorCode,
   Fields,
   OfferedText,
+  QueueRow,
   SyncRequest,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import {
   ACCOUNT,
   createDevice,
@@ -292,6 +295,83 @@ describe("one sync", () => {
       expect(memory).toMatchObject({ position: 44 })
       expect(queue).toEqual([])
     })
+
+    // Another title stays in the account, and its page has not come: "Mine" is still
+    // on the screen. What this device fills must not replace a title it never showed.
+    it.each<[string, Partial<QueueRow>, (id: string) => ChangeResult, number]>([
+      ["an edit", {}, (id) => ({ id, status: "older", version: 50 }), 44],
+      [
+        // It hid the other title, which came with the first page.
+        "a field of a creation",
+        { action: "create", at: null, fields: Object.keys(FIELDS) },
+        (id) => ({ id, status: "ok", version: 51, older: ["title"] }),
+        41,
+      ],
+    ])(
+      "lets a repair lose between two pages, when %s was answered older",
+      async (_, sent, toResult, seen) => {
+        const waiting = row(sent)
+        const other = row({ id: "other", record: "other" })
+        const theirs = event({ title: "Theirs" })
+        const device = await createDevice(
+          joined(
+            {},
+            [event({ title: "Mine" }), event({}, "other")],
+            [other, waiting],
+          ),
+        )
+        const cut = { more: true, count: null } as const
+        const last = { records: [live(theirs, 51)], position: 51, count: 2 }
+        device.answer(
+          page({
+            results: [{ id: other.id, status: "ok", version: 43 }],
+            records: [live(theirs, 42)],
+            position: 42,
+            ...cut,
+          }),
+          page({
+            results: [toResult(waiting.id)],
+            records: [live(event({}, "other"), 43)],
+            position: 44,
+            ...cut,
+          }),
+          async () => {
+            const { records, memory } = await device.read()
+            expect(records[0]?.fields.title).toBe("Mine")
+            expect(memory).toMatchObject({ position: 44 })
+            await device.save([
+              {
+                do: "change",
+                kind: "personalEvent",
+                record: EVENT,
+                fields: { title: "Filled" },
+                isRepair: true,
+              },
+            ])
+            return ok(page(last))
+          },
+          ({ changes }) =>
+            ok(
+              page({
+                ...last,
+                results: changes.map(({ id }) => ({
+                  id,
+                  status: "older",
+                  version: 51,
+                })),
+              }),
+            ),
+        )
+        const { state } = await device.client.syncNow()
+        expect(device.requests[3]?.changes).toMatchObject([
+          { set: { title: "Filled" }, at: null, seen },
+        ])
+        const { records, queue } = await device.read()
+        expect(records[0]?.fields.title).toBe("Theirs")
+        expect(queue).toEqual([])
+        expect(state.status).toBe("upToDate")
+      },
+    )
   })
 
   it("reads no more items than it sends or receives", async () => {
@@ -371,6 +451,24 @@ describe("the number of items", () => {
     device.answer(page({ count: 2 }))
     await client.syncNow()
     expect(device.requests).toHaveLength(4)
+  })
+
+  it("is read with what the student typed meanwhile, and the state says so", async () => {
+    const device = await createDevice(joined())
+    const { read } = device.storage
+    let isTyped = false
+    vi.spyOn(device.storage, "read").mockImplementation(async (wanted) => {
+      if (wanted === "all" && !isTyped) {
+        isTyped = true
+        await device.save([setTitle("Typed during the count")])
+      }
+      return read(wanted)
+    })
+    const client = device.openTab()
+    device.answer(page())
+    const { state } = await client.syncNow()
+    expect(isTyped).toBe(true)
+    expect(state).toMatchObject({ status: "waiting", waiting: 1 })
   })
 
   it("brings back an item that the device lost", async () => {
@@ -713,8 +811,11 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    // The task is sent already, and may lose.
-    expect(offers).toEqual([offer({ closed: true, restored: true })])
+    // The task is sent already, and may lose. The event has the id that it came from.
+    const { kind, fields } = offer()
+    const record = getEarlierId({ kind, record: EVENT, fields })
+    expect(records[2]?.record).toBe(getRestoredId({ kind, record }))
+    expect(offers).toEqual([offer({ record, closed: true, restored: true })])
   })
 
   it.each([

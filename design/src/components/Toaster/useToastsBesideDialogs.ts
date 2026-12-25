@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { setMessageHeight } from "./messageHeight"
 
 const DIALOG = '[aria-modal="true"]'
 const TOASTS = "[data-sonner-toaster]"
@@ -66,6 +67,26 @@ export function useToastsBesideDialogs() {
     )
     observer.observe(section, { attributeFilter: ["aria-hidden"] })
     return () => observer.disconnect()
+  }, [])
+
+  // Sonner writes the height of the front message on its list.
+  useEffect(() => {
+    const section = ref.current
+    if (!section) return
+    const observer = new MutationObserver(() => {
+      const list = section.querySelector<HTMLElement>(TOASTS)
+      const height = list?.style.getPropertyValue("--front-toast-height")
+      setMessageHeight(parseFloat(height ?? "") || 0)
+    })
+    observer.observe(section, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["style"],
+    })
+    return () => {
+      observer.disconnect()
+      setMessageHeight(0)
+    }
   }, [])
 
   return ref

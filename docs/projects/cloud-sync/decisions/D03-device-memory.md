@@ -73,11 +73,13 @@ for one sign-in before it sends anything. The queue belongs to one account and o
 that changes server never sends it elsewhere.
 
 **Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched.
-Changes that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose
-it, so no older code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes
-away with it, and comes back with it when the deletion is undone in the same account. Before a write on an item, the
-phone first gives their place to the kept values that this version accepts, in the same transaction. If that fails, the
-write fails too. Code that reads in order to know what to write does the same before it reads.
+Changes that name them wait. When the account lacks one of them, at a joining or after a restore, the comparison queues
+a change that only fills and waits for the update. Until then the item counts as not in the account, and a sign-out
+says it. This says nothing about an edit made on this phone and not sent yet: older code could lose it, so no older
+code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes away with it, and
+comes back with it when the deletion is undone in the same account. Before a write on an item, the phone first gives
+their place to the kept values that this version accepts, in the same transaction. If that fails, the write fails too.
+Code that reads in order to know what to write does the same before it reads.
 
 **On the website** the same queue lives in IndexedDB on a trusted computer, in memory otherwise
 ([D08](D08-web-session-and-storage.md)). The code that decides is the same package, `client-core`.
@@ -116,3 +118,7 @@ write fails too. Code that reads in order to know what to write does the same be
 - D03, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
+- D03, amendment (what the account lacks and the app does not know waits for the update): approved by advisor
+  (Claude Opus 5.6 xhigh, tasks repeat-gate-oldApp-r1 and repeat-gate-oldApp-r2, rounds 1 and 2), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "hey can we go further and auto until the end this project";
+  evidence #906 at `d7b8e1381`

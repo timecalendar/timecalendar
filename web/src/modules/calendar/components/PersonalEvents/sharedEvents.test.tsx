@@ -124,7 +124,7 @@ describe("the website's form, on the examples shared with the phone", () => {
   it("offers the same colours, in the same order", () => {
     openForm(newEventFormValues(new Date(DEFAULTS.startsAt)))
     const names = screen
-      .getByRole("group", { name: "Couleur" })
+      .getByRole("radiogroup", { name: "Couleur" })
       .querySelectorAll("button")
     expect([...names].map((swatch) => swatch.ariaLabel)).toEqual([
       "Rose",
@@ -168,7 +168,7 @@ describe("the website's form, on the examples shared with the phone", () => {
       )
       type(texts)
       if (color)
-        await userEvent.click(screen.getByRole("button", { name: "Vert" }))
+        await userEvent.click(screen.getByRole("radio", { name: "Vert" }))
       for (const [label, value] of [
         ["Heure de début", startsAt],
         ["Heure de fin", endsAt],

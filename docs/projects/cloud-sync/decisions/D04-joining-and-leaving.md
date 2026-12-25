@@ -69,6 +69,9 @@ Everything below happens in **one local transaction**. A crash leaves the device
 - Personal events meet only when title, start, end and place are all equal, and their descriptions are equal or one
   is empty. Each event meets only one other event. When several could meet, those with the same description meet first.
   Everything else stays separate. Tasks are never combined: a duplicate can be deleted, a wrong fusion cannot be undone.
+- An event of the device that holds a field the app does not know is never put together with an equal one: the two
+  stay. The app cannot say that they are the same. What waits for an update is something the account lacks, so it opens
+  the sheet.
 - When both sides have a value for the same field, **the account's value is kept**. Fields the account
   has never set are filled from the device. The student is told how many values differed and can
   compare them. This is about the account as it was read at that moment. For a value that another
@@ -169,3 +172,7 @@ registration cannot write into the next session.
 - D04, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
+- D04, amendment (an event that holds an unknown field is never put together with an equal one): approved by advisor
+  (Claude Opus 5.6 xhigh, tasks repeat-gate-oldApp-r1 and repeat-gate-oldApp-r2, rounds 1 and 2), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "hey can we go further and auto until the end this project";
+  evidence #906 at `d7b8e1381`

@@ -98,6 +98,16 @@ writes the list in one transaction, or nothing.
   with those of the event. A task offered back has no record any more: its offer is
   found by the `owner` in its `fields`. `QueueEdit` may also answer `offer` and
   `dropOffer`. Everything it answers is written before the event is removed.
+- **What an app writes by itself** is an edit with `isRepair`: the copy that a changed
+  date takes from its series, or a value that follows another one. It has no time, so
+  the account takes it only when nobody changed that field since. What the student
+  types in the same item is a second edit, after it: one edit for both would give the
+  copy the time of now. Read the item in the transaction that writes, and decide there
+  what follows: the repair says that the device has seen the value it replaces, and not
+  one that its own rows hide until their page comes. A field typed in the same
+  transaction stays as typed, whichever of the two comes first. The id of a deleted item
+  never comes back: while its deletion waits, `QueueEdit` refuses to make the item again
+  by itself, and the whole transaction with it. Give another id.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.
@@ -206,13 +216,9 @@ decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case i
 finding to report, never an exception to add so that a script passes.
 
 One of the names, `oldApp`, is about a version from before repeating events, and covers
-two things. The first is in D02, loss 3. The second is a fault, not an accepted loss:
-such a version can keep a rule or a mark that the account lacks, and say at sign-out
-that everything is there. Its update goes on saying so, until the account is compared
-again: with another format number, or at the next sign-in. The engine is repaired
-before the 4.0.0 candidate ([roadmap](../docs/projects/cloud-sync/roadmap.md), "After
-delivery", step 5). The name then keeps the first only. A device that never ran such a
-version is held to the whole rule.
+one thing, in D02, loss 3: after a restore of the server, the later value was only on a
+version that does not know the field. When the backup has no value at all, such a version
+is held to the whole rule: it queues what it cannot send, and its update sends it.
 
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time
@@ -221,6 +227,7 @@ pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
 pnpm simulate --series             # about repeating events, with an app from before them
+pnpm simulate --held               # about what an app keeps for the account until its update
 pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --lines              # about texts that several devices bring back
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
@@ -236,17 +243,28 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
 - `series.ts` and the files named after it are about repeating events: what a student
   does with them, the scripts, the rules of the judge and the planted bugs.
-  `series.test.ts` plays 400 scripts of `--series`.
+  `series.test.ts` plays 400 scripts of `--series`, and 400 of `--held`: chance alone
+  almost never leaves an app alone with what it does not know.
+- `editRules.ts` follows each edit from the moment it is made, with its time and what its
+  device had seen, and says which of two an account must keep. It looks at no text, so
+  two equal ones are two edits. The model tells it the times that it stores (`readEdits`).
 - `apps.ts` holds the versions of an app that a device can have. The one from before
   repeating events has the kinds and fields of its time, copied and never edited, and
   not only an older number. A new format adds one there.
+- `invented.ts` adds a field and a kind from nowhere to the version of today, which keeps
+  them for the next format. The invented kind names only events that hold an unknown
+  field, like the marks of repeating events. A kind that names another event could lose
+  it: an app joins two equal events, and cannot change a name in a kind that it does not
+  know. No script proves that case. The next format has to say what happens then
+  ([design](../docs/projects/cloud-sync/design.md), "Compatibility").
 - `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
   account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
 - `drawLines` draws those of `--lines`: three devices type, delete and bring back one
   event and its task. `lines.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars` and 10 of `--offers`. On the real server it also plays `--series` and
-  `--lines`, 10 minutes each. It opens an issue with the seed and the script when it fails.
+  `--calendars`, 10 of `--offers` and 10 of `--held`. On the real server it also plays
+  `--series` and `--lines`, 10 minutes each. It opens an issue with the seed and the
+  script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.
@@ -529,6 +547,130 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
 - `src/events/zones.ts` is the only place that converts a time zone. It asks the
   `clock` it is given, so a test can give one of its own.
 
+### Changing an event that repeats
+
+Two functions turn what the student did into the records to write, by the rules of
+[D03](../docs/projects/repeating-events/decisions/D03-this-following-all.md). They read no
+storage and no clock. The same steps serve both apps:
+
+```ts
+import {
+  dateFormValuesOf,
+  intlClock,
+  planSeriesEdit,
+  questionOfSeriesEdit,
+  type SeriesIds,
+} from "@timecalendar/client-core/events"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
+
+const ids: SeriesIds = {
+  dateMark: ({ event, day }) => getDerivedId("dateMark", event, day),
+  changedDate: ({ event, day }) => getDerivedId("changedDate", event, day),
+  newId: () => crypto.randomUUID(), // the one of each app
+}
+
+// 1. The form opens on `shown`, a date on screen as `datesBetween` gave it. Keep what it
+// starts with until the edit is written.
+const valuesWhenOpened = dateFormValuesOf(shown)
+
+// 2. The student saves. `valuesNow` is all that the form shows then. Here, the student
+// also picked another end.
+const input = {
+  open: { event: shown.event.id, day: shown.day },
+  edit: {
+    do: "change",
+    form: { opened: valuesWhenOpened, saved: valuesNow },
+    repeat: { until: "2026-12-17" },
+  },
+  clock: intlClock,
+} as const
+const question = questionOfSeriesEdit({ ...input, content })
+if (!question) return sayThatItCannotBeSaved()
+const answer =
+  question.ask === "nothing" ? question.answer : await askTheStudent(question)
+
+// 3. In the transaction that writes, with the content as it is now.
+const plan = planSeriesEdit({
+  ...input,
+  content: contentNow,
+  question,
+  answer,
+  ids,
+})
+if (!plan) return askAgain() // from the second step, with the content as it is now
+for (const write of plan.writes) save(write)
+```
+
+- **`content` is what `datesBetween` is given**, with the `tasks` of these events. Give it
+  every event of the family, whatever the dates on screen: a part that is missing would
+  not be cut or deleted with the others.
+- **`form` is all that the form showed, and nothing to compute.** Start it with
+  `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
+  when nothing was typed. The record of a series holds the time of its first date: a form
+  that starts from it would move the open date there, so `eventFormValuesOf` refuses an
+  event that can repeat. The series gets only what differs between the two. The open date
+  gets the day and the hour of the save. `repeat` has only the parts of the rule that the
+  student changed, or null for "Jamais". The other edits are `delete`, and `own` for a
+  date that gets a task or an exam mark.
+- **`question` is a kind and not a text.** `nothing` has the answer to apply, and
+  `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
+  `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
+  screen. `hasDatesThatStay` says that some dates the student changed, or that have tasks,
+  stay after a new rule. Null: this edit cannot be written, because the date shows no more
+  or because the new rule leaves no date.
+- **Each answer says how much it is about:** `dates` is a number of dates, or null when the
+  series has no end, and `tasks` is how many tasks a deletion takes. Say these numbers, and
+  not some that the app counts by itself.
+- **The answer goes with its question.** The content can change while the question is open,
+  and "the following ones" can then delete dates or tasks that nobody spoke of.
+  `planSeriesEdit` answers null when the question would say something else now: ask again.
+  A new title or a new room from another device changes nothing in it.
+- **The day and the hour of the form always show after a change**, also when another device
+  moved the series while the form was open. When the series does not show them, the open
+  date stays there as an event of its own. The form must have moved its day to the first
+  picked one before it saves, and the plan writes what the form shows.
+- **An event of its own can become another date of its series.** When a new repetition has
+  a date on the day and at the hour of the form, the event takes the name of that date,
+  and the day that it leaves is free again.
+- **Save `writes` in their order, in one transaction.** The other devices can receive them
+  in several messages, and no date is then missing or shown twice. A task can show on
+  another date of its series until the last one comes. The order of the fields in a change
+  counts too.
+- **Two devices can each start a part of a series on the same day.** Nothing then says
+  which part a mark or a changed date is about. So the first edit of one of them starts
+  with the records that make it a series of its own. They change nothing on screen, and an
+  undo leaves them there. The first series gives its id to the family and cannot leave:
+  when it is the one that is edited, the other part leaves.
+- **A part can show no date**, when the next one starts before its first day. It stays
+  stored as it is: an edit of another part never changes or deletes it. When the part that
+  covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on
+  them.
+- **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair`
+  copies the series or follows it, and what a student typed on another device wins over
+  it. Give it to the write function of the app as an edit that the app makes by itself,
+  and never change the rows of the queue: see [A storage](#a-storage).
+- **The id of a deleted item never comes back.** A changed date has a computed id, and its
+  mark says that this id was used. The mark can be missing, because a save can arrive in
+  two parts: the plan then writes a visible one before the event is deleted.
+- **An event with a `partOf` always says its `repeat` too**, null when it does not repeat.
+  With only one of the two in the account, a joining could take the other from a device,
+  and a changed date would end its series. For the same reason, null and an absent field
+  are two values: an old event that starts to repeat gets `partOf: null`.
+- **The tasks of a series are those of its first date on screen**, the one of `firstDate`.
+  It can be a later date that the student moved. The question, the edit and the undo all
+  use it: only the date that shows a task can take it away. "The following ones" are still
+  counted by the names of the dates.
+- **Tasks go with their event.** `tasks` of a deletion names those to delete in the same
+  edit. A task that the edit would first give to that event has a `delete` of its own, before
+  that deletion: once the account deletes an event, nothing can move its tasks away.
+  `event` is where a new task goes. A series never holds a new task itself, so ask
+  for `own` first and give the task to that event.
+- `undo` gives back the calendar, and not the same records. A date that became an event of
+  its own stays one with the values of the series, and follows it again. What was deleted
+  comes back under new ids. Its writes are saved and queued like the others.
+
+### The examples
+
 `examples/repeats.json` holds one list for each function. An example has a `name`, and:
 
 | List        | What it says                                                                                               |
@@ -538,10 +680,26 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
 | `next`      | What `nextDate` gives for each event at `now`                                                              |
+| `edits`     | What `questionOfSeriesEdit` asks and `planSeriesEdit` writes, in one or more `steps`                       |
 
-`events` holds the events that `dates` and `next` name, by id. Their expected values were
-worked out by hand: never copy them from what the code answers. Edits of a series will
-have a list of their own beside these.
+`events` holds the events that `dates` and `next` name, by id, and `edited` the events
+and tasks that `edits` names. Their expected values were worked out by hand: never copy
+them from what the code answers.
+
+Each step of `edits` starts from the content that the one before it left. It has the date
+that is `open`, the `edit`, the `question` with the `answer` that the student gives, the
+`writes` in order, the `event` that then holds the open date, and the `calendar` that every
+device shows between `from` and `to`. A line of the calendar is one date: its start and its
+end, the title, the place, its tasks between brackets, then the id of its event and the day
+in its name. `writes` is null when nothing can be written. `asked` is the question that the
+student had answered, where another one must be asked now. `saved` has only the values
+of the form that differ from those of `opened`. `undo` is there where it says
+more than the test, which plays every undo. New ids are `new 1`, `new 2` and so on, and a
+computed id is written `date of basket 2026-10-22` or `mark of basket 2026-10-22`.
+
+`test/randomSeriesEdits.test.ts` draws families of series and edits from fixed seeds, and
+checks what must hold for all of them. `test/sync/seriesEditsQueue.test.ts` plays each
+step of `edits` and its undo through the real queue of a device and a test server.
 
 `test/repeatsAndRrule.test.ts` draws 2,000 rules from a seed and compares their days with
 those of the `rrule` package, which the apps do not have. `pnpm run speed:dates`

@@ -22,7 +22,8 @@ export function UndoNoticeUI({ message, onUndo }: UndoNoticeUIProps) {
         const { palette } = theme.vars ?? theme
         return {
           position: "sticky",
-          bottom: 0,
+          // Over the answers of the sheet, which stay in view under it.
+          bottom: "var(--sheet-foot, 0px)",
           zIndex: 1,
           display: "flex",
           alignItems: "center",
