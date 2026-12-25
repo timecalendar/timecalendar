@@ -163,7 +163,13 @@ describe("univmontpellier3Reader", () => {
     expect(moved("RATTRAPAGE le 20/10/2030")).toBe(true)
     expect(moved("Séance du 13/10 annulée")).toBe(true)
     expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(true)
+    expect(moved("Séance du 13/10 de 8h à 10h annulée")).toBe(true)
+    expect(moved("Séance du 13/10 de 8h-10h annulée")).toBe(true)
+    expect(moved("Cours du 13/10 est annulé")).toBe(true)
+    expect(moved("Cours du mardi 13 octobre 2026 annulé")).toBe(true)
+    expect(moved("Cours du 1er octobre annulé")).toBe(true)
     expect(moved("Séance du 13/10 n'est pas annulée")).toBe(false)
+    expect(moved("Cours du 13/10 maintenu et TD annulé")).toBe(false)
     expect(moved("Séance du 20/10/2030 annulée")).toBe(false)
     // The new class, on the day of the remark.
     expect(moved("REPORTE AU 13/10/2030")).toBe(false)
