@@ -9,6 +9,7 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { i18n } from "@/lib/i18n"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   dialog,
@@ -53,7 +54,10 @@ function watchWidth(width: number) {
       listeners.forEach((listener) => listener())
     })
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await act(() => i18n.changeLanguage("fr"))
+})
 
 const unsaved = { keeps: "nothing" } as const
 const NOTHING_HERE = SHEETS.bothEmpty.onDevice
@@ -413,6 +417,34 @@ describe("joining", () => {
       /^Badminton · Autre informationDifférent$/,
     )
   })
+
+  it.each([
+    {
+      language: "fr",
+      said: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+      compare: "Comparer",
+      rule: "Badminton · Autre informationDifférent",
+      date: "Date d’un événement · MasquéDans ce navigateurOuiDans votre compteNon",
+    },
+    {
+      language: "en",
+      said: "2 items are different here. Your account keeps its values.",
+      compare: "Compare",
+      rule: "Badminton · Other informationDifferent",
+      date: "Date of an event · HiddenIn this browserYesIn your accountNo",
+    },
+  ])(
+    "has the same words before the answer ($language)",
+    async ({ language, said, compare, rule, date }) => {
+      await act(() => i18n.changeLanguage(language))
+      const notKept = [RULE, PART, { ...HIDDEN, name: null }]
+      arriving({ step: "ask", sheet: { ...SHEETS.full, notKept } })
+      expect(await screen.findByText(said)).toBeVisible()
+      await press(compare)
+      const lines = within(await dialog(compare)).getAllByRole("listitem")
+      expect(lines.map((line) => line.textContent)).toEqual([rule, date])
+    },
+  )
 
   it.each([
     [{ classMarks: 2 }, "2 événements marqués ou masqués"],
