@@ -17,6 +17,12 @@ export type Case = {
   readonly script: Script
   /** The exceptions of D02 that the judge uses. All of them, and no other. */
   readonly accepts: readonly Exception[]
+  /**
+   * The same on the real server, when it differs there: a change waits when the
+   * page is full, where the model takes one. The phone asks once more, so the
+   * restore of the script comes before that change is accepted.
+   */
+  readonly acceptsOnServer?: readonly Exception[] | undefined
   /** What must be true at the end, beyond the rules of the judge. */
   readonly check: ((end: End) => void) | null
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
@@ -24,7 +30,7 @@ export type Case = {
   /** For what happens at once, when only some orders show the end. */
   readonly order?: number | undefined
 }
-type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks" | "order">>
+type Expected = Partial<Omit<Case, "name" | "script">>
 
 // --- The kinds of `KIND_CHOICES`, and their fields ---------------------------
 
@@ -196,8 +202,8 @@ export const script = (
 export const define = (
   name: string,
   defined: Script,
-  { accepts = [], check = null, breaks = null, order }: Expected = {},
-): Case => ({ name, script: defined, accepts, check, breaks, order })
+  { accepts = [], check = null, breaks = null, ...rest }: Expected = {},
+): Case => ({ name, script: defined, accepts, check, breaks, ...rest })
 
 // --- What is there at the end ------------------------------------------------
 

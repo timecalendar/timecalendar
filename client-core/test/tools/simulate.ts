@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { findBug, NEW_BUGS, RESEARCH_BUGS } from "../sync/simulator/bugs"
-import { EXCEPTIONS, type Exception } from "../sync/simulator/judge"
+import { EXCEPTIONS, type Exception, Violation } from "../sync/simulator/judge"
 import {
   type ActionName,
   describeScript,
@@ -135,14 +135,33 @@ async function replayCase(name: string) {
  * Such a script may miss its own end there and break no rule: it has to reach it
  * with one of these sizes, and a broken rule is a failure with each of them.
  */
-const SIZES_OF_ONE = [1, 0, 0.4]
+const SIZES_OF_ONE = [1, 0, 0.4, 0.5, 2]
+
+/** Also when it needs other exceptions than those it is written for. */
+async function runWritten(
+  one: Case,
+  options: WorldOptions,
+): ReturnType<typeof runCase> {
+  const { failure, used } = await runCase(one, options)
+  const accepts =
+    (server.createServer ? one.acceptsOnServer : undefined) ?? one.accepts
+  const [found, expected] = [used, accepts.toSorted()].map((names) =>
+    names.join(", "),
+  )
+  if (failure || found === expected) return { failure, used }
+  const wrong = new Violation(
+    "CASE",
+    `it accepts ${expected || "nothing"}, and it needed ${found || "nothing"}`,
+  )
+  return { failure: wrong, used }
+}
 
 async function runCaseAtEachCut(one: Case, options: WorldOptions = server) {
   const isOnServer = Boolean(server.createServer) && one.script.page === 1
-  let outcome = await runCase(one, options)
+  let outcome = await runWritten(one, options)
   for (const page of isOnServer ? SIZES_OF_ONE.slice(1) : []) {
     if (!outcome.failure || ruleOf(outcome.failure) !== "CASE") break
-    outcome = await runCase(
+    outcome = await runWritten(
       { ...one, script: { ...one.script, page } },
       options,
     )

@@ -265,7 +265,10 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       PAGES,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: an empty creation is over when the backup has the calendar",
@@ -293,7 +296,10 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       PAGES,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: the value that goes with the link replaces nothing",
@@ -311,7 +317,10 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       PAGES,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: a name that is too long holds back neither link nor colour",
@@ -332,7 +341,11 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       ],
       PAGES,
     ),
-    { accepts: ["refused"], check: onlyNameRefused },
+    {
+      accepts: ["refused"],
+      acceptsOnServer: ["refused", "restore"],
+      check: onlyNameRefused,
+    },
   ),
   define(
     "a refused name holds back no colour once another device gave the calendar",
