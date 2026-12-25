@@ -126,15 +126,17 @@ function toDeletion(
     .flatMap((one): readonly SyncOperation[] => {
       switch (one.do) {
         case "unqueue":
-          return rows
-            .filter(({ id }) => one.ids.includes(id))
-            .map((row) => ({ do: "queue", row }))
+          return rows.flatMap((row): SyncOperation[] =>
+            one.ids.includes(row.id) ? [{ do: "queue", row }] : [],
+          )
         case "offer":
           return [{ do: "dropOffer", offer: one.offer }]
-        case "dropOffer":
-          return offers
-            .filter(isIn([one.offer]))
-            .map((offer) => ({ do: "offer", offer }))
+        case "dropOffer": {
+          const isTaken = isIn([one.offer])
+          return offers.flatMap((offer): SyncOperation[] =>
+            isTaken(offer) ? [{ do: "offer", offer }] : [],
+          )
+        }
         default:
           return []
       }
