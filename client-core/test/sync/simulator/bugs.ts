@@ -1438,6 +1438,18 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
   },
+  {
+    name: "lineClosedEarly",
+    what: "a line closes when its event is back, and one of its tasks is not",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "getRestoredRefs([offer]).every((ref)",
+        "getRestoredRefs([offer]).some((ref)",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

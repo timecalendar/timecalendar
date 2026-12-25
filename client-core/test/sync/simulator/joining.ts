@@ -226,12 +226,21 @@ export function checkOffers(
     if (!found.some((one) => one.text === text))
       fail(`${key} is no longer offered`)
   }
-  const closed = (offers: readonly OfferedText[]) =>
-    new Map(offers.map((one) => [`${one.kind}/${one.record}`, one.closed]))
-  const isClosed = closed(after.offers)
-  for (const [key, was] of closed(before.offers))
-    if (areKept && isClosed.has(key) && isClosed.get(key) !== was)
-      fail(`the line of ${key} is no longer as the student left it`)
+  // Another device brought all of it back: the line closes by itself (D02).
+  const isBack = (offer: OfferedText) =>
+    [offer, ...offer.tasks].every(({ kind, record }) =>
+      account.has(`${kind}/${getRestoredId({ kind, record })}`),
+    )
+  for (const was of before.offers) {
+    const line = after.offers.find(
+      ({ kind, record }) => kind === was.kind && record === was.record,
+    )
+    if (!areKept || !line || line.closed === was.closed) continue
+    if (!line.closed || !isBack(was))
+      fail(
+        `the line of ${was.kind}/${was.record} is no longer as the student left it`,
+      )
+  }
   return earlier.length
 }
 

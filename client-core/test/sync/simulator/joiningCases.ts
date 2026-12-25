@@ -1203,6 +1203,67 @@ const OFFERS_OF_LINES: readonly Case[] = [
   ),
 ]
 
+/** Another device brought the event back, and this one joins after that. */
+const OFFERS_BROUGHT_BACK: readonly Case[] = [
+  define(
+    "offers: the event is back with another text, so its line closes and keeps the text",
+    apart(
+      [EVENT],
+      [
+        add(1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        type(1, "first"),
+        sync(1),
+        type(1, "second"),
+        remove(0),
+        sync(0),
+        sync(1),
+        restoreServer,
+        join(1, "add"),
+        bringBack(1),
+        sync(1),
+        join(0, "add"),
+      ],
+    ),
+    {
+      check: all(
+        ends("personalEvent", "second"),
+        linesOf(0, "closed: first"),
+        linesOf(1),
+      ),
+    },
+  ),
+  define(
+    "offers: the event is back without one of its tasks, so its line stays open",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        type(1, "not sent"),
+        add(0, 1),
+        { ...type(0, "only here"), kind: 1 },
+        remove(2),
+        sync(2),
+        sync(1),
+        sync(0),
+        leaveWith(0, "keep"),
+        bringBack(1),
+        sync(1),
+        signIn(0),
+      ],
+      { devices: 3 },
+    ),
+    {
+      check: all(
+        ends("personalEvent", "not sent"),
+        offers(0, "personalEvent", 1, "only here"),
+      ),
+    },
+  ),
+]
+
 /** The scripts about several accounts and several restores. */
 export const JOINING_CASES: readonly Case[] = [
   ...RESTORES,
@@ -1212,4 +1273,5 @@ export const JOINING_CASES: readonly Case[] = [
   ...ERASED,
   ...OFFERS,
   ...OFFERS_OF_LINES,
+  ...OFFERS_BROUGHT_BACK,
 ]
