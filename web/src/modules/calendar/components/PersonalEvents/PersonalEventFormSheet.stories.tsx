@@ -39,7 +39,7 @@ export const New: Story = {
   play: async ({ args }) => {
     await waitFor(() => expect(screen.getByLabelText("Titre")).toHaveFocus())
     await userEvent.keyboard("Dentiste")
-    await userEvent.click(screen.getByRole("button", { name: "Violet" }))
+    await userEvent.click(screen.getByRole("radio", { name: "Violet" }))
     await userEvent.click(await saveButton("Enregistrer"))
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(
@@ -96,8 +96,8 @@ export const Edit: Story = {
   },
   play: async () => {
     await expect(
-      screen.getByRole("button", { name: "Couleur actuelle" }),
-    ).toHaveAttribute("aria-pressed", "true")
+      screen.getByRole("radio", { name: "Couleur actuelle" }),
+    ).toBeChecked()
   },
 }
 

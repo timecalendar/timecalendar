@@ -1,8 +1,10 @@
+import AddRounded from "@mui/icons-material/AddRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { visuallyHidden } from "@mui/utils"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
+import { AppButton } from "@timecalendar/design/components"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
@@ -37,6 +39,15 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const count = taskCountOf(tasks)
   const canAdd = event.personalId !== undefined || canCopy(asSchoolGives(event))
 
+  // Without a task there is one quiet button, which opens the field. A text that
+  // was kept opens it too, and it then stays, also when the text is erased.
+  const [newField, setNewField] = useState<"closed" | "kept" | "asked">(
+    "closed",
+  )
+  if (newField === "closed" && editing.newTextOf(event) !== "")
+    setNewField("kept")
+  const isEmpty = canAdd && newField === "closed" && tasks.length === 0
+
   const { offerUndo, undoNotice } = useTaskUndo(sectionRef)
   useLeaveTasks(editing, event)
 
@@ -52,9 +63,19 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
       ref={sectionRef}
       aria-labelledby={titleId}
       tabIndex={-1}
-      sx={{ outline: "none" }}
+      // What there is to do, apart from the facts. The button has space of its own.
+      sx={{
+        outline: "none",
+        borderTop: "1px solid",
+        borderColor: "border.strong",
+        ...(isEmpty ? { pt: 1.5, mb: -1.5 } : { pt: 4 }),
+      }}
     >
-      <Stack direction="row" spacing={2} sx={{ alignItems: "baseline" }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={isEmpty ? visuallyHidden : { alignItems: "baseline" }}
+      >
         <Typography id={titleId} component="h3" variant="subtitle2">
           {t("tasks.title")}
         </Typography>
@@ -93,9 +114,25 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
         {/* The same words again are new ones. */}
         <span key={said.rank}>{said.text}</span>
       </Box>
-      <Box sx={{ mt: 2 }}>
-        {canAdd ? (
+      <Box sx={{ mt: isEmpty ? 0 : 2 }}>
+        {isEmpty ? (
+          <AppButton
+            variant="text"
+            startIcon={<AddRounded />}
+            onClick={() => setNewField("asked")}
+            // Its sign and its text are in the columns of the lines above.
+            sx={{
+              ml: -3,
+              gap: 3,
+              fontWeight: 500,
+              "& .MuiButton-startIcon > *:first-of-type": { fontSize: 20 },
+            }}
+          >
+            {t("tasks.addFirst")}
+          </AppButton>
+        ) : canAdd ? (
           <TaskTextForm
+            autoFocus={newField === "asked" && tasks.length === 0}
             label={t("tasks.new")}
             submitLabel={t("tasks.add")}
             keptText={() => editing.newTextOf(event)}

@@ -25,7 +25,7 @@ The stories live next to the components and render in the app's Storybook
 
 The theme gives each part its look: a screen picks the part and passes no color
 of its own. `theme.contrast.test.ts` measures every pair of colors below, 4.5:1
-for text and 3:1 for shapes. Stories: `Components/AppButton` and
+for text and 3:1 for shapes. Stories: `Components/*` and
 `Foundations/MUI components`, each state in both themes.
 
 ### Buttons
@@ -78,6 +78,50 @@ for text and 3:1 for shapes. Stories: `Components/AppButton` and
   with the icon of the theme. That icon is a background and never a mask, which
   would cut the ring that the browser draws around it for the keyboard.
 - The search panel is no form field: a single line under it, focused or not.
+
+### Sheets and questions
+
+- `ResponsiveSheet` for every question and every form over the calendar: a dialog
+  on a large screen, a sheet from the bottom on a phone. The focus goes in, stays
+  in, and returns to what opened it. Escape closes it.
+- `subtitle` holds the facts under the title (the date of a class). `quietTitle` is
+  for a sheet whose content already starts with its own large name.
+- The title and the answers stay in view and only the content scrolls. When the
+  keyboard of a phone opens, the sheet stands on top of it.
+- `SheetAnswers` holds the answers, in the `actions` of the sheet: the way out
+  first, as `text`, then the answer. The answer is a verb that says what happens
+  (`Masquer`, `Supprimer le compte`), never `OK`. Two answers that do not fit on a
+  line stand one above the other, with the main one on top.
+
+### One choice among several
+
+| Part               | When                                                          | Otherwise                                  |
+| ------------------ | ------------------------------------------------------------- | ------------------------------------------ |
+| `SegmentedControl` | Two to four short words, and the effect shows at once         | `ChoiceRows` when a label needs a sentence |
+| `ChoiceRows`       | The question of a sheet: one line per answer, then a verb     | `Menu` for a setting that a button opens   |
+| `ColorSwatches`    | The color of a calendar, a subject or an event, and only that | No screen draws discs of its own           |
+
+- What is picked is in ink: a line, a ring or a raised ground, with a dot or a
+  check mark. The accent stays for the main button, so a choice never competes
+  with the answer.
+- Each part is one stop of the Tab key, and the arrows move inside it. In
+  `ChoiceRows` and `ColorSwatches`, a screen reader hears one choice among several
+  and the arrows pick. In `SegmentedControl` they move, and Space or Enter picks.
+- Every color has a name (`label`), which is what a screen reader says. The check
+  mark is white, or in ink on a color too light for white (under 3:1).
+- `SegmentedControl` has two shapes: `bar` in a toolbar, `field` over the whole
+  width of a form.
+- The line around a row is `border.control`: quiet in the light theme, where the
+  circle of the row says that it can be picked, and 3:1 in the dark theme.
+
+### Rows of facts
+
+- `DetailRow` for a fact with its icon (when, where, who). The icons stand in one
+  column, and the texts start on one line. The icon is hidden from a screen
+  reader: the text must say the fact alone.
+- Only what a student looks for first is bold: the date and the time.
+- A list without content shows one button with the verb (`Ajouter une tâche`), and
+  no empty field. Its heading stays for screen readers.
 
 ### The two accents
 

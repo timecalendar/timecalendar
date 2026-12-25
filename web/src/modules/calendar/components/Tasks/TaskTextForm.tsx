@@ -38,6 +38,7 @@ export type TaskTextFormProps = {
    * then, while a new task waits for Enter.
    */
   onGiveUp?: (withKeyboard: boolean) => void
+  autoFocus?: boolean
 }
 
 /** The text of a task, new or not. Enter saves, Shift + Enter starts a line. */
@@ -48,6 +49,7 @@ export function TaskTextForm({
   onType,
   onSave,
   onGiveUp,
+  autoFocus = onGiveUp !== undefined,
 }: TaskTextFormProps) {
   const { t } = useTranslation("calendar")
   const schema = useMemo(() => createSchema(t), [t])
@@ -115,7 +117,7 @@ export function TaskTextForm({
               onType(event.target.value)
             }}
             onKeyDown={onKeyDown}
-            autoFocus={onGiveUp !== undefined}
+            autoFocus={autoFocus}
             fullWidth
             multiline
             maxRows={8}

@@ -138,6 +138,7 @@ test("an event of one hour shows its time, and only whole lines", async ({
   await check()
 
   await tile(page).click()
+  await page.getByRole("button", { name: "Ajouter une tâche" }).click()
   const field = page.getByRole("textbox", { name: "Nouvelle tâche" })
   await field.fill("Lire le sujet")
   await field.press("Enter")

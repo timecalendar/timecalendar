@@ -12,6 +12,7 @@ import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import type { MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
+import { DetailRow } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
 import {
   eventInterval,
@@ -21,7 +22,6 @@ import {
 } from "../../business/dateHelpers"
 import type { WorkspaceEvent } from "../../types"
 import { LinkifiedTextUI } from "../LinkifiedTextUI"
-import { DetailRowUI } from "./DetailRowUI"
 
 const longTextSx = { whiteSpace: "pre-line", overflowWrap: "anywhere" }
 
@@ -55,29 +55,41 @@ export function EventInfoRowsUI({
   const multiDay = start.toDateString() !== lastDay.toDateString()
   return (
     <>
-      <DetailRowUI icon={<AccessTimeRounded />}>
+      <DetailRow icon={<AccessTimeRounded />}>
         <Typography sx={{ fontWeight: 600 }}>
           {multiDay
             ? `${formatLongDate(start)} – ${formatLongDate(lastDay)}`
             : formatLongDate(start)}
         </Typography>
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          {event.allDay
-            ? t("details.allDay")
-            : `${formatTimeRange(start, end)} (${formatDuration(start, end)})`}
+        <Typography sx={{ fontWeight: 600 }}>
+          {event.allDay ? (
+            t("details.allDay")
+          ) : (
+            <>
+              {formatTimeRange(start, end)}{" "}
+              <Typography
+                component="span"
+                variant="body2"
+                sx={{ color: "text.secondary" }}
+              >
+                ({formatDuration(start, end)})
+              </Typography>
+            </>
+          )}
         </Typography>
-      </DetailRowUI>
+      </DetailRow>
 
       {event.location && (
-        <DetailRowUI icon={<PlaceOutlined />}>
+        <DetailRow icon={<PlaceOutlined />}>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+            <Typography sx={{ overflowWrap: "anywhere" }}>
               {event.location}
             </Typography>
             <Tooltip title={copy.tooltip}>
               <IconButton
                 size="small"
                 aria-label={copy.label}
+                sx={{ width: 36, height: 36, my: -1.5 }}
                 onClick={() =>
                   void copyText(place, {
                     success: copy.done,
@@ -85,21 +97,21 @@ export function EventInfoRowsUI({
                   })
                 }
               >
-                <ContentCopyRounded sx={{ fontSize: 16 }} />
+                <ContentCopyRounded sx={{ fontSize: 18 }} />
               </IconButton>
             </Tooltip>
           </Stack>
-        </DetailRowUI>
+        </DetailRow>
       )}
 
       {event.teachers.length > 0 && (
-        <DetailRowUI icon={<PersonOutlineRounded />}>
+        <DetailRow icon={<PersonOutlineRounded />}>
           <Typography>{event.teachers.join(", ")}</Typography>
-        </DetailRowUI>
+        </DetailRow>
       )}
 
       {event.subjectNote?.trim() && (
-        <DetailRowUI icon={<StickyNote2Outlined />}>
+        <DetailRow icon={<StickyNote2Outlined />}>
           <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
             <Box
               data-testid="event-subject-note"
@@ -140,15 +152,15 @@ export function EventInfoRowsUI({
               </Tooltip>
             )}
           </Stack>
-        </DetailRowUI>
+        </DetailRow>
       )}
 
       {event.description && (
-        <DetailRowUI icon={<NotesRounded />}>
+        <DetailRow icon={<NotesRounded />}>
           <Typography variant="body2" component="div" sx={longTextSx}>
             <LinkifiedTextUI text={event.description} />
           </Typography>
-        </DetailRowUI>
+        </DetailRow>
       )}
     </>
   )

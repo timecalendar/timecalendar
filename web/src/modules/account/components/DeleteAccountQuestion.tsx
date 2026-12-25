@@ -4,7 +4,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@timecalendar/design/components"
+import { AppButton, SheetAnswers } from "@timecalendar/design/components"
 import type { DeleteAccount } from "../business/useDeleteAccount"
 import { useAccount } from "../data/accountContext"
 
@@ -44,7 +44,13 @@ export function DeleteAccountQuestion({
         )}
       </Stack>
       {problem && <Alert severity="error">{t(`delete.${problem}`)}</Alert>}
-      <Stack spacing={2}>
+      <SheetAnswers
+        cancel={
+          <AppButton variant="text" disabled={isRunning} onClick={onClose}>
+            {t("cancel")}
+          </AppButton>
+        }
+      >
         {step === "apple" && (
           <AppButton href={session.appleHref} disabled={isRunning}>
             {t("signIn.with.apple")}
@@ -69,10 +75,7 @@ export function DeleteAccountQuestion({
             {t(step === "apple" ? "delete.withoutApple" : "delete.open")}
           </AppButton>
         )}
-        <AppButton variant="text" disabled={isRunning} onClick={onClose}>
-          {t("cancel")}
-        </AppButton>
-      </Stack>
+      </SheetAnswers>
     </Stack>
   )
 }

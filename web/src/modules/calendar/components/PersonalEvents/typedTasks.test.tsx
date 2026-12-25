@@ -71,6 +71,13 @@ const texts = () =>
 const button = (name: string) => screen.findByRole("button", { name })
 const click = async (name: string) => userEvent.click(await button(name))
 const field = (name: string) => screen.findByRole("textbox", { name })
+/** Behind a button while there is no task. */
+const newField = async () => {
+  await screen.findByRole("region", { name: "Tâches" })
+  const first = screen.queryByRole("button", { name: "Ajouter une tâche" })
+  if (first) await userEvent.click(first)
+  return field("Nouvelle tâche")
+}
 /** The next writes wait for the function that it returns. */
 const holdWrites = () => {
   const transaction = backend.transaction.bind(backend)
@@ -123,7 +130,7 @@ beforeEach(async () => {
   const { value: id } = (await workspaceActions.addPersonalEvent(dentist))!
   renderWithProviders(<Page />)
   await click("open Dentiste")
-  await userEvent.type(await field("Nouvelle tâche"), "Lire{Enter}")
+  await userEvent.type(await newField(), "Lire{Enter}")
   await button("Modifier : Lire")
   expect(state().tasks[0]!.owner).toBe(id)
 })
@@ -185,7 +192,7 @@ describe("the removal of an event", () => {
   }
 
   it("takes a new task that is being typed, and undo brings it back once", async () => {
-    await userEvent.type(await field("Nouvelle tâche"), "Écrire")
+    await userEvent.type(await newField(), "Écrire")
     await click("Supprimer")
     await isGone()
     await undoRemoval()
@@ -204,10 +211,10 @@ describe("the removal of an event", () => {
     const release = holdWrites()
     await editLire("premier{Enter}")
     await userEvent.type(await field("Tâche"), " et second")
-    await userEvent.type(await field("Nouvelle tâche"), "Écrire")
+    await userEvent.type(await newField(), "Écrire")
     await click("Supprimer")
     // Nothing more can be typed in what is on its way out.
-    expect((await field("Nouvelle tâche")).closest("[inert]")).not.toBeNull()
+    expect((await newField()).closest("[inert]")).not.toBeNull()
     await release()
     await isGone()
     await undoRemoval()
@@ -216,14 +223,12 @@ describe("the removal of an event", () => {
 
   it("waits when a text cannot be saved, which stays in its field", async () => {
     const accept = refuseWrites()
-    await userEvent.type(await field("Nouvelle tâche"), "Écrire")
+    await userEvent.type(await newField(), "Écrire")
     await click("Supprimer")
     await waitFor(() => expect(state().failure).not.toBeNull())
     accept()
-    await waitFor(async () =>
-      expect(await field("Nouvelle tâche")).toHaveValue("Écrire"),
-    )
-    expect((await field("Nouvelle tâche")).closest("[inert]")).toBeNull()
+    await waitFor(async () => expect(await newField()).toHaveValue("Écrire"))
+    expect((await newField()).closest("[inert]")).toBeNull()
     expect(state().personalEvents).toHaveLength(1)
     expect(texts()).toEqual(["Lire"])
     await click("Supprimer")
@@ -231,11 +236,11 @@ describe("the removal of an event", () => {
   })
 
   it("waits for a text that is too long, and says so", async () => {
-    await userEvent.click(await field("Nouvelle tâche"))
+    await userEvent.click(await newField())
     await userEvent.paste("é".repeat(2001))
     await click("Supprimer")
     await screen.findByText(/^Une tâche est trop longue/)
     expect(state().personalEvents).toHaveLength(1)
-    expect(await field("Nouvelle tâche")).toHaveValue("é".repeat(2001))
+    expect(await newField()).toHaveValue("é".repeat(2001))
   })
 })

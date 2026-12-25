@@ -3,7 +3,11 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import { isSignedIn } from "../business/accountState"
 import { useAccount } from "../data/accountContext"
 
@@ -46,7 +50,13 @@ export function AccountRemoveCalendarSheet({
           {taskCount > 0 &&
             ` ${t("removeCalendar.tasks", { count: taskCount })}`}
         </Typography>
-        <Stack spacing={2}>
+        <SheetAnswers
+          cancel={
+            <AppButton variant="text" onClick={onCancel}>
+              {t("cancel")}
+            </AppButton>
+          }
+        >
           {onHide && (
             <AppButton onClick={onHide}>{t("removeCalendar.hide")}</AppButton>
           )}
@@ -58,10 +68,7 @@ export function AccountRemoveCalendarSheet({
           >
             {t("removeCalendar.confirm")}
           </AppButton>
-          <AppButton variant="text" onClick={onCancel}>
-            {t("cancel")}
-          </AppButton>
-        </Stack>
+        </SheetAnswers>
       </Stack>
     </ResponsiveSheet>
   )

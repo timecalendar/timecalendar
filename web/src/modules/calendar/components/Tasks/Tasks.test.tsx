@@ -66,7 +66,13 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 const click = async (name: string | RegExp) =>
   userEvent.click(await button(name))
 const field = (name = "Tâche") => screen.findByRole("textbox", { name })
-const newField = () => field("Nouvelle tâche")
+/** Behind a button while there is no task. */
+const newField = async () => {
+  await screen.findByRole("region", { name: "Tâches" })
+  const first = screen.queryByRole("button", { name: "Ajouter une tâche" })
+  if (first) await userEvent.click(first)
+  return field("Nouvelle tâche")
+}
 const textsOf = (list: string) =>
   within(screen.getByRole("list", { name: list }))
     .getAllByRole("button", { name: /^Modifier/ })

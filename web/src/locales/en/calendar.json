@@ -179,6 +179,8 @@
     "markSubjectAlways": "Always for this subject",
     "notThisSession": "Not an exam (this session)",
     "notAnExam": "Not an exam",
+    "confirmMark": "Mark",
+    "confirmNotAnExam": "Remove",
     "resetSubject": "Reset for the whole subject",
     "neverSubject": "Never an exam for this subject",
     "toast": {
@@ -197,8 +199,7 @@
   "sessionScope": {
     "occurrence": "This session",
     "subject": "All sessions",
-    "cancel": "Cancel",
-    "confirm": "OK"
+    "cancel": "Cancel"
   },
   "hiddenClasses": {
     "hide": "Hide",
@@ -303,6 +304,7 @@
     "title": "Tasks",
     "button": "{count, plural, =0 {Tasks} other {Tasks (#)}}",
     "count": "Tasks done: {done} of {total}",
+    "addFirst": "Add a task",
     "new": "New task",
     "add": "Add the task",
     "added": "Task added",
