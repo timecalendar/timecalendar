@@ -50,7 +50,7 @@ beforeEach(() => {
 })
 
 describe("readChecklistProgress", () => {
-  it("counts the tasks of the events asked for, and gives none without a task", async () => {
+  it("counts the tasks of the events asked for, and gives none without a task", () => {
     insertOldTask("a", " C-1 ")
     insertOldTask("b", "C-1", 2)
     insertOldTask("c", "pers-1")
@@ -58,18 +58,18 @@ describe("readChecklistProgress", () => {
     setTaskDone("a", true)
     setTaskDone("c", true)
     expect([
-      ...(await readChecklistProgress([" C-1 ", "C-1", "pers-1", "C-3", ""])),
+      ...readChecklistProgress([" C-1 ", "C-1", "pers-1", "C-3", ""]),
     ]).toEqual([
       ["C-1", { completed: 1, total: 2, isComplete: false }],
       ["pers-1", { completed: 1, total: 1, isComplete: true }],
     ])
   })
 
-  it("answers for more events than one statement can name", async () => {
+  it("answers for more events than one statement can name", () => {
     insertOldTask("a", "C-1")
     const uids = Array.from({ length: 5000 }, (_, index) => `x-${index}`)
-    expect((await readChecklistProgress([...uids, "C-1"])).size).toBe(1)
-    expect((await readChecklistProgress([])).size).toBe(0)
+    expect(readChecklistProgress([...uids, "C-1"]).size).toBe(1)
+    expect(readChecklistProgress([]).size).toBe(0)
   })
 })
 

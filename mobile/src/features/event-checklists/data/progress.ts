@@ -30,9 +30,9 @@ function progressOf(
 }
 
 /** One set-oriented checklist read, for a store that owns its own refresh. */
-export async function readChecklistProgress(
+export function readChecklistProgress(
   eventUids: readonly string[],
-): Promise<ChecklistProgressMap> {
+): ChecklistProgressMap {
   return progressOf(readTasks().byEvent, eventUids)
 }
 

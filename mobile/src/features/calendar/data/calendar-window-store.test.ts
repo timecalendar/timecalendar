@@ -343,6 +343,50 @@ describe("CalendarWindowStore", () => {
     expect(page(CENTER).error).toBe(error)
   })
 
+  it("shows a change at once when the reader answers at once, and keeps the rows when it throws", () => {
+    let answer = (): readonly CalendarEvent[] => [
+      event("before", "2026-10-01T08:00:00.000Z"),
+    ]
+    let onChange = () => {}
+    const store = createCalendarWindowStore({
+      reader: ({ chunks }) => ({
+        chunks: new Map(
+          chunks.map(({ start }) => [
+            start,
+            { events: answer(), checklist: new Map() },
+          ]),
+        ),
+        visibleCalendarIds: new Set(["cal-1"]),
+        rejectedCounts: NO_REJECTIONS,
+      }),
+      subscribeToChanges: (listener) => {
+        onChange = listener
+        return () => {}
+      },
+      displayZone: "Europe/Paris",
+      firstWeekday: 1,
+    })
+    const shown = () =>
+      selectPageEvents(store.getSnapshot(), WEEKS, CENTER, NO_FILTER)
+    store.connect()
+    store.ensure(WEEKS, CENTER)
+    const emitted = jest.fn()
+    store.subscribe(emitted)
+
+    answer = () => [event("after", "2026-10-01T08:00:00.000Z")]
+    onChange()
+    expect(shown().events.map(({ id }) => id)).toEqual(["after"])
+    expect(emitted).toHaveBeenCalledTimes(1)
+
+    const error = new Error("locked")
+    answer = () => {
+      throw error
+    }
+    onChange()
+    expect(shown()).toMatchObject({ status: "ready", error })
+    expect(shown().events.map(({ id }) => id)).toEqual(["after"])
+  })
+
   it("never overwrites visible calendars with an older read", async () => {
     const { store, reads } = setup()
     store.ensure(WEEKS, CENTER)

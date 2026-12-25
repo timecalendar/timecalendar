@@ -24,9 +24,11 @@ import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 // The screens name a calendar by the id of the server's calendar. An edit names it
 // by its subscription, which stays the same when the server replaces the calendar.
 
+export const readUserCalendars = (): UserCalendar[] =>
+  db.select().from(userCalendars).all().map(rowToCalendar)
+
 export async function findAll(): Promise<UserCalendar[]> {
-  const rows = await db.select().from(userCalendars)
-  return rows.map(rowToCalendar)
+  return readUserCalendars()
 }
 
 export async function getById(id: string): Promise<UserCalendar | undefined> {
