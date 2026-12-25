@@ -20,12 +20,15 @@ import {
 import { StateOpacity, useTheme } from "@/theme"
 
 import { PagerSlot, type PagerSlotSource } from "./owned-calendar-pager-slot"
+import { cappedLineHeight } from "./tile-text"
 
 const DAY_NUMBER_RATIO = 20 / 32
 const DAY_NUMBER_LINE_RATIO = 24 / 20
 /** All-day rows a column shows before the last one becomes a "+N" pill. */
 export const ALL_DAY_MAX_ROWS = 2
+const WEEKDAY_MAX_FONT_SCALE = 1.2
 const ALL_DAY_FONT_SIZE = 11
+const ALL_DAY_LINE_HEIGHT = ALL_DAY_FONT_SIZE + 3
 const ALL_DAY_MAX_FONT_SCALE = 1.25
 const ALL_DAY_ROW_GAP = 2
 const ALL_DAY_LANE_PADDING = 4
@@ -239,17 +242,17 @@ function allDayLaneHeight(rows: number, rowHeight: number) {
 function allDayRowHeight(fontScale: number) {
   return (
     Math.ceil(
-      (ALL_DAY_FONT_SIZE + 3) * Math.min(fontScale, ALL_DAY_MAX_FONT_SCALE),
+      ALL_DAY_LINE_HEIGHT * Math.min(fontScale, ALL_DAY_MAX_FONT_SCALE),
     ) + 4
   )
 }
 
 /**
- * The weekday strip's constant height. The weekday label caps at 1.2×
- * (maxFontSizeMultiplier), so the strip never grows past what its text can use.
+ * The weekday strip's constant height. The weekday label stops growing at
+ * `WEEKDAY_MAX_FONT_SCALE`, so the strip never grows past what its text can use.
  */
 export function calendarDateHeaderHeight(fontScale: number): number {
-  return Math.max(56, 40 + 13 * Math.min(fontScale, 1.2))
+  return Math.max(56, 40 + 13 * Math.min(fontScale, WEEKDAY_MAX_FONT_SCALE))
 }
 
 /**
@@ -318,7 +321,6 @@ export function OwnedCalendarDateHeader({
   pages,
   slotSource,
   heading,
-  controlSymbol,
   previousPageLabel,
   nextPageLabel,
   onAccessiblePageRequest,
@@ -332,7 +334,6 @@ export function OwnedCalendarDateHeader({
   pages: readonly HeaderPage[]
   slotSource: PagerSlotSource
   heading: string
-  controlSymbol: string
   previousPageLabel: string
   nextPageLabel: string
   onAccessiblePageRequest: (direction: -1 | 1) => void
@@ -358,6 +359,8 @@ export function OwnedCalendarDateHeader({
         },
       ]}
     >
+      {/* Nothing to see here: a swipe moves the days, and this is how a screen
+          reader does it. */}
       <View
         testID="owned-calendar-page-control"
         accessible
@@ -376,15 +379,7 @@ export function OwnedCalendarDateHeader({
           styles.dateHeaderGutter,
           { borderColor: theme.calendarGridLine },
         ]}
-      >
-        <ThemedText
-          accessible={false}
-          maxFontSizeMultiplier={1}
-          style={styles.pageControlIcon}
-        >
-          {controlSymbol}
-        </ThemedText>
-      </View>
+      />
       <View
         testID="owned-calendar-date-header-viewport"
         style={styles.dateHeaderViewport}
@@ -410,6 +405,7 @@ export function OwnedCalendarDateHeader({
                 todayLabel={todayLabel}
                 registerHeading={registerHeading}
                 datesHeight={datesHeight}
+                fontScale={fontScale}
               />
             </PagerSlot>
           ))}
@@ -531,6 +527,7 @@ function HeaderSlot({
   todayLabel,
   registerHeading,
   datesHeight,
+  fontScale,
 }: {
   presentation: PagePresentationV1
   width: number
@@ -542,6 +539,7 @@ function HeaderSlot({
     node: ComponentRef<typeof View>,
   ) => () => void
   datesHeight: number
+  fontScale: number
 }) {
   const theme = useTheme()
   const weekdayFontSize = Math.min(
@@ -584,13 +582,17 @@ function HeaderSlot({
               <ThemedText
                 accessible={false}
                 numberOfLines={1}
-                maxFontSizeMultiplier={1.2}
+                maxFontSizeMultiplier={WEEKDAY_MAX_FONT_SCALE}
                 style={[
                   styles.weekdayLabel,
                   {
                     color: isToday ? theme.actionText : theme.calendarWeekday,
                     fontSize: weekdayFontSize,
-                    lineHeight: weekdayFontSize + 2,
+                    lineHeight: cappedLineHeight(
+                      weekdayFontSize + 2,
+                      fontScale,
+                      WEEKDAY_MAX_FONT_SCALE,
+                    ),
                   },
                 ]}
               >
@@ -620,8 +622,12 @@ function HeaderSlot({
                       // the badge, and the numeral shrinks with it.
                       fontSize: Math.round(badgeSize * DAY_NUMBER_RATIO),
                       // 24pt in the full badge: never taller than a shrunk one.
-                      lineHeight: Math.round(
-                        badgeSize * DAY_NUMBER_RATIO * DAY_NUMBER_LINE_RATIO,
+                      lineHeight: cappedLineHeight(
+                        Math.round(
+                          badgeSize * DAY_NUMBER_RATIO * DAY_NUMBER_LINE_RATIO,
+                        ),
+                        fontScale,
+                        1,
                       ),
                     },
                   ]}
@@ -656,6 +662,14 @@ function AllDayLane({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
+  const { fontScale } = useWindowDimensions()
+  const textLineStyle = {
+    lineHeight: cappedLineHeight(
+      ALL_DAY_LINE_HEIGHT,
+      fontScale,
+      ALL_DAY_MAX_FONT_SCALE,
+    ),
+  }
   const { spans, overflows } = layoutAllDayLane(columns)
   const columnCount = Math.max(columns.length, 1)
   const ios = Platform.OS === "ios"
@@ -776,6 +790,7 @@ function AllDayLane({
                   maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
                   style={[
                     styles.allDayText,
+                    textLineStyle,
                     span.tile.canceled && styles.allDayTextCanceled,
                     { color: span.tile.appearance.foreground },
                   ]}
@@ -825,7 +840,11 @@ function AllDayLane({
                 accessible={false}
                 numberOfLines={1}
                 maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
-                style={[styles.allDayText, { color: theme.text }]}
+                style={[
+                  styles.allDayText,
+                  textLineStyle,
+                  { color: theme.text },
+                ]}
               >
                 {t("calendar.allDay.more", { count: overflow })}
               </ThemedText>
@@ -863,7 +882,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pageControlIcon: { fontSize: 17, fontWeight: "600" },
   dateHeaderViewport: { flex: 1, overflow: "hidden" },
   dateHeaderStrip: {
     position: "absolute",
@@ -949,7 +967,6 @@ const styles = StyleSheet.create({
   allDayText: {
     flexShrink: 1,
     fontSize: ALL_DAY_FONT_SIZE,
-    lineHeight: ALL_DAY_FONT_SIZE + 3,
     fontWeight: 600,
     includeFontPadding: false,
   },

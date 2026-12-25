@@ -47,6 +47,7 @@ import {
   pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
+import { usePlatform } from "@/test-support/platform"
 import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
@@ -634,7 +635,8 @@ describe("OwnedCalendarShell", () => {
     ).toMatchObject({ width: 3 })
 
     const titleText = screen.getByText(title, HIDDEN)
-    const locationText = screen.getByText(location, HIDDEN)
+    // Its first word is wider than the tile: the system ends it, and nothing follows.
+    const locationText = screen.getByText("Amphithéâtre", HIDDEN)
     const expectedAppearance = resolveEventAppearance({
       color: "#112233",
       scheme: "light",
@@ -671,7 +673,7 @@ describe("OwnedCalendarShell", () => {
       accessible: false,
       numberOfLines: 1,
       ellipsizeMode: "tail",
-      maxFontSizeMultiplier: 1.25,
+      maxFontSizeMultiplier: 1,
     })
     expect(StyleSheet.flatten(locationText.props.style)).toMatchObject({
       fontSize: 11,
@@ -706,7 +708,55 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByText("B12", HIDDEN)).toBeNull()
   })
 
-  it("tucks the circular checklist ring into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
+  it("gives the place of a tall tile up to three lines of whole words", async () => {
+    const placeOf = async (end: string, fontScale = 1) => {
+      mockFontScale = fontScale
+      await renderPlaced(
+        shell({
+          presentPage: presenter({
+            showWeekends: false,
+            events: [
+              {
+                ...timedEvent(
+                  "maths",
+                  "2026-06-15T10:00:00Z",
+                  `2026-06-15T${end}:00Z`,
+                  "Maths",
+                ),
+                location: "Bâtiment Paul-Langevin, amphithéâtre A",
+              },
+            ],
+          }),
+        }),
+      )
+      const place = screen.getByText(/^Bâtiment/, HIDDEN)
+      const { numberOfLines, children, maxFontSizeMultiplier } = place.props
+      const title = screen.getByText("Maths", HIDDEN).props.numberOfLines
+      await screen.unmount()
+      return { title, numberOfLines, children, maxFontSizeMultiplier }
+    }
+    expect(await placeOf("12:00")).toMatchObject({
+      title: 5,
+      numberOfLines: 3,
+      children: "Bâtiment\nPaul-\nLangevin…",
+    })
+    expect(await placeOf("11:30")).toMatchObject({
+      title: 4,
+      numberOfLines: 2,
+      children: "Bâtiment\nPaul-…",
+    })
+    expect(await placeOf("11:00")).toMatchObject({
+      title: 3,
+      numberOfLines: 1,
+      children: "Bâtiment…",
+    })
+    const largest = await placeOf("12:00", 3.1)
+    expect(largest.children).toBe("Bâtiment\nPaul-\nLangevin,")
+    expect(largest.maxFontSizeMultiplier).toBeGreaterThanOrEqual(1)
+    expect(largest.maxFontSizeMultiplier).toBeLessThan(1.25)
+  })
+
+  it("tucks the mark of the tasks into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
     const medium = timedEvent(
       "medium-checklist",
       "2026-06-15T10:00:00.000Z",
@@ -1519,7 +1569,7 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByRole("button", { name: /Today/ })).toBeNull()
   })
 
-  it("bounds the header to its capped labels at the largest text scale, with the date badge and gutter icon", async () => {
+  it("bounds the header to its capped labels at the largest text scale, with the date badge and an empty gutter", async () => {
     mockFontScale = 5
     await renderPlaced(shell())
 
@@ -1532,15 +1582,64 @@ describe("OwnedCalendarShell", () => {
     ).toBe(56)
     const control = screen.getByTestId("owned-calendar-page-control")
     expect(StyleSheet.flatten(control.props.style).minHeight).toBe(56)
-    expect(within(control).getByText("‹ ›")).toHaveProp(
-      "maxFontSizeMultiplier",
-      1,
-    )
+    expect(control).toBeEmptyElement()
     const date = within(screen.getByTestId("owned-calendar-date-2026-06-15"))
     expect(date.getByText("15")).toHaveProp("maxFontSizeMultiplier", 1)
     expect(
       StyleSheet.flatten(date.getByText("15").parent?.props.style).width,
     ).toBeLessThanOrEqual(32)
+  })
+
+  it("lets a screen reader move the days from the gutter, where nothing is drawn", async () => {
+    await renderPlaced(shell())
+    const control = screen.getByRole("adjustable", { name: props.heading })
+    expect(control).toBeEmptyElement()
+    expect(
+      control.props.accessibilityActions.map(
+        (action: { name: string }) => action.name,
+      ),
+    ).toEqual(["decrement", "increment"])
+    await fireEvent(control, "accessibilityAction", {
+      nativeEvent: { actionName: "increment" },
+    })
+    await flushUiThread()
+    expect(committedDates()).toEqual(["2026-06-22"])
+  })
+
+  describe("on Android at the largest text", () => {
+    usePlatform("android")
+
+    // What the phone draws: Android multiplies the line height by its text size.
+    const drawnLine = (node: ReturnType<typeof screen.getByText>) =>
+      (StyleSheet.flatten(node.props.style) as { lineHeight: number })
+        .lineHeight * mockFontScale
+
+    it("keeps the lines as tight as the letters, and the circle of today whole", async () => {
+      mockFontScale = 2
+      await renderPlaced(
+        shell({
+          presentPage: presenter({
+            events: [
+              timedEvent(
+                "maths",
+                "2026-06-15T08:00:00Z",
+                "2026-06-15T10:00:00Z",
+                "Maths",
+              ),
+            ],
+          }),
+        }),
+      )
+      expect(drawnLine(screen.getByText("Maths", HIDDEN))).toBeCloseTo(16.25)
+      expect(drawnLine(screen.getByText("B12", HIDDEN))).toBeCloseTo(16.25)
+      expect(drawnLine(screen.getByText("08:00", HIDDEN))).toBeCloseTo(15.6)
+      const today = within(screen.getByTestId("owned-calendar-date-2026-06-17"))
+      const weekday = drawnLine(today.getByText("W"))
+      expect(weekday).toBeLessThanOrEqual(13 * 1.2)
+      expect(drawnLine(today.getByText("17"))).toBeLessThanOrEqual(24)
+      // The label, the circle and the padding of the cell, in a strip of 56.
+      expect(weekday + 32 + 2 * 4).toBeLessThanOrEqual(56)
+    })
   })
 
   it("uses editorial dark date tokens and the filled Today treatment in dark mode", async () => {

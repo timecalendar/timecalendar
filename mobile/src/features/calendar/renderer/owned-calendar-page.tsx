@@ -34,6 +34,7 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
+import { cappedLineHeight, wrapTilePlace } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -44,6 +45,9 @@ const TILE_PADDING_VERTICAL = Spacing.half
 /** Tile text grows with Dynamic Type, capped so a 30-minute class keeps a line. */
 const TILE_MAX_FONT_SCALE = 1.25
 const TILE_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
+/** The text lines a tile needs before its place gets two lines, then three. */
+const TWO_LINE_PLACE_ROOM = 5
+const THREE_LINE_PLACE_ROOM = 7
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -146,8 +150,6 @@ export const CalendarPage = memo(function CalendarPage({
   const { fontScale } = useWindowDimensions()
   const { pageKey } = presentation
   const columnWidth = width / Math.max(presentation.columns.length, 1)
-  const textLineHeight =
-    TILE_LINE_HEIGHT * Math.min(fontScale, TILE_MAX_FONT_SCALE)
   useEffect(() => {
     pagingLog.mount(pageKey)
   }, [pageKey])
@@ -190,7 +192,7 @@ export const CalendarPage = memo(function CalendarPage({
             tiles={column.tiles}
             committed={committed}
             columnWidth={columnWidth}
-            textLineHeight={textLineHeight}
+            fontScale={fontScale}
             pixelsPerHour={pixelsPerHour}
             settledPixelsPerHour={settledPixelsPerHour}
             handlers={handlers}
@@ -236,7 +238,7 @@ function TileColumn({
   tiles,
   committed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -247,7 +249,7 @@ function TileColumn({
   tiles: readonly PageTileV1[]
   committed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
@@ -281,7 +283,7 @@ function TileColumn({
           dateKey={dateKey}
           committed={committed}
           columnWidth={columnWidth}
-          textLineHeight={textLineHeight}
+          fontScale={fontScale}
           pixelsPerHour={pixelsPerHour}
           settledPixelsPerHour={settledPixelsPerHour}
           handlers={handlers}
@@ -366,6 +368,11 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
   )
 }
 
+function placeRoom(lines: number) {
+  if (lines >= THREE_LINE_PLACE_ROOM) return 3
+  return lines >= TWO_LINE_PLACE_ROOM ? 2 : 1
+}
+
 /** How many text lines fit in the settled tile at the capped Dynamic Type size. */
 function tileLineCount(
   tile: PageTileV1,
@@ -385,17 +392,19 @@ function TileContent({
   tile,
   settledPixelsPerHour,
   columnWidth,
-  textLineHeight,
+  fontScale,
 }: {
   tile: PageTileV1
   settledPixelsPerHour: number
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
 }) {
   if (tile.shape !== "interval") return null
   // A sliver narrower than a glyph shows its colour only.
   const width = tileWidth(tile, columnWidth)
   if (width < MIN_TILE_WIDTH) return null
+  const textScale = Math.min(fontScale, TILE_MAX_FONT_SCALE)
+  const textLineHeight = TILE_LINE_HEIGHT * textScale
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
   const allLines = tileLineCount(tile, settledHeight, textLineHeight)
@@ -427,12 +436,24 @@ function TileContent({
         ),
       )
     : allLines
-  const showsLocation = !narrow && tile.location !== undefined && lines >= 2
+  const place =
+    !narrow && tile.location !== undefined && lines >= 2
+      ? wrapTilePlace({
+          place: tile.location,
+          width:
+            width -
+            2 * TILE_PADDING_HORIZONTAL -
+            TILE_STRIPE_WIDTH -
+            2 * tileBorderWidth(tile),
+          scale: textScale,
+          room: placeRoom(lines),
+        })
+      : undefined
   const titleLines = narrow
     ? Math.min(lines, 2)
-    : showsLocation
-      ? lines - 1
-      : lines
+    : lines - (place?.lines.length ?? 0)
+  // React Native takes no limit under 1.
+  const placeMaxFontScale = Math.max(1, place?.scale ?? 1)
   const titleStyle = { color: tile.appearance.foreground }
   const secondaryTextStyle = { color: tile.appearance.secondaryForeground }
   return (
@@ -448,20 +469,37 @@ function TileContent({
           styles.tileTitle,
           tile.canceled && styles.tileTitleCanceled,
           titleStyle,
+          {
+            lineHeight: cappedLineHeight(
+              TILE_LINE_HEIGHT,
+              fontScale,
+              TILE_MAX_FONT_SCALE,
+            ),
+          },
         ]}
       >
         {tile.title}
       </ThemedText>
-      {showsLocation && (
+      {place !== undefined && (
         <ThemedText
           accessible={false}
           type="captionSmall"
-          numberOfLines={1}
+          numberOfLines={place.lines.length}
           ellipsizeMode="tail"
-          maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-          style={[styles.tileText, secondaryTextStyle]}
+          maxFontSizeMultiplier={placeMaxFontScale}
+          style={[
+            styles.tileText,
+            secondaryTextStyle,
+            {
+              lineHeight: cappedLineHeight(
+                TILE_LINE_HEIGHT,
+                fontScale,
+                placeMaxFontScale,
+              ),
+            },
+          ]}
         >
-          {tile.location}
+          {place.lines.join("\n")}
         </ThemedText>
       )}
       {showsChecklist && (
@@ -491,7 +529,7 @@ function CalendarTile({
   dateKey,
   committed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -502,7 +540,7 @@ function CalendarTile({
   dateKey: string
   committed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
@@ -529,7 +567,7 @@ function CalendarTile({
         live={committed}
         pressed={committed && pressed}
         columnWidth={columnWidth}
-        textLineHeight={textLineHeight}
+        fontScale={fontScale}
         pixelsPerHour={pixelsPerHour}
         settledPixelsPerHour={settledPixelsPerHour}
       />
@@ -597,7 +635,7 @@ function CalendarTileVisual({
   live,
   pressed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
 }: {
@@ -605,7 +643,7 @@ function CalendarTileVisual({
   live: boolean
   pressed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
 }) {
@@ -660,7 +698,7 @@ function CalendarTileVisual({
         tile={tile}
         settledPixelsPerHour={settledPixelsPerHour}
         columnWidth={columnWidth}
-        textLineHeight={textLineHeight}
+        fontScale={fontScale}
       />
     </Animated.View>
   )

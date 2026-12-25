@@ -377,7 +377,6 @@ export function OwnedCalendarShell({
         pages={pages}
         slotSource={slotSource}
         heading={heading}
-        controlSymbol={t("calendar.pageControlSymbol")}
         previousPageLabel={t(
           mode === "day"
             ? "calendar.previousDayLabel"
