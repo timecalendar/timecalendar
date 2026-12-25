@@ -754,66 +754,109 @@ describe("OwnedCalendarShell", () => {
 
   describe("the place of a tile", () => {
     const place = "Bâtiment Paul-Langevin, amphithéâtre A"
-    const spoken = (end: string) => `Maths, 10:00 – ${end} ${place}`
 
-    async function renderPlace(end: string, showWeekends = false) {
+    async function renderPlace(
+      end: string,
+      {
+        title = "Maths",
+        location = place,
+        showWeekends = false,
+      }: { title?: string; location?: string; showWeekends?: boolean } = {},
+    ) {
       const event = timedEvent(
         "maths",
         "2026-06-15T10:00:00Z",
         `2026-06-15T${end}:00Z`,
-        "Maths",
+        title,
       )
       await renderPlaced(
         shell({
           presentPage: presenter({
             showWeekends,
-            events: [{ ...event, location: place }],
+            events: [{ ...event, location }],
           }),
           onEventPress: jest.fn(),
         }),
       )
-      const title = screen.getByText("Maths", HIDDEN)
-      const drawn = screen.getByText(/^Bâtiment/, HIDDEN)
-      return { title, drawn, box: drawn.parent }
+      return {
+        title: screen.getByText(title, HIDDEN),
+        drawn: screen.getByText(location, {
+          ...HIDDEN,
+          normalizer: (text) => text.replaceAll("\u200B", ""),
+        }),
+      }
     }
 
     it.each([
-      ["12:00", 8, 3],
-      ["11:30", 6, 2],
+      ["12:00", 5, 3],
+      ["11:30", 4, 2],
     ])(
       "goes whole to the system until %s, which breaks its lines",
-      async (end, lines, placeLines) => {
-        const { title, drawn, box } = await renderPlace(end)
+      async (end, titleLines, placeLines) => {
+        const { title, drawn } = await renderPlace(end)
+        expect(title).toHaveProp("numberOfLines", titleLines)
         expect(drawn).toHaveProp("numberOfLines", placeLines)
         expect(drawn).toHaveProp("textBreakStrategy", "simple")
         expect(drawn).toHaveProp("android_hyphenationFrequency", "none")
         expect(drawn.props.children).toBe(
           "Bâtiment Paul-\u200BLangevin, amphithéâtre A",
         )
-        // The title may use every line that the place leaves, in a box of fixed height.
-        expect(title).toHaveProp("numberOfLines", lines - 1)
-        expect(title).toHaveStyle({ flexShrink: 1, overflow: "hidden" })
-        expect(StyleSheet.flatten(drawn.props.style).flexShrink).toBeUndefined()
-        const { height } = StyleSheet.flatten(box?.props.style)
-        expect(height).toBeGreaterThanOrEqual(lines * 13)
-        expect(height).toBeLessThan((lines + 1) * 13)
         expect(
-          screen.getByRole("button", { name: spoken(end) }),
+          screen.getByRole("button", {
+            name: `Maths, 10:00 – ${end} ${place}`,
+          }),
         ).toBeOnTheScreen()
       },
     )
 
+    const LONG = "Introduction à la programmation orientée objet"
+    // The letters are counted, not measured: `W` is twice as wide as the count says, and
+    // `i` half as wide. The two limits must fill the tile and no more, or the system cuts
+    // the title at the end of a line without "…".
     it.each([
-      ["in a tile of one hour", "11:00", false, 1],
-      ["in the narrow columns of seven days", "12:00", true, 1],
-      ["in five columns at the largest text", "12:00", false, 3.1],
-    ])("keeps one line %s", async (_case, end, showWeekends, fontScale) => {
-      mockFontScale = fontScale
-      const { title, drawn } = await renderPlace(end, showWeekends)
-      expect(drawn).toHaveProp("numberOfLines", 1)
-      expect(drawn.props.children).toBe(place)
-      expect(title).not.toHaveStyle({ flexShrink: 1 })
-    })
+      ["a short room keeps two lines", LONG, "Salle B105", 4, 2],
+      ["so does one that is just too wide on iPhone", LONG, "Labo C210", 4, 2],
+      ["a room of one line leaves the others", LONG, "B 12", 5, 1],
+      ["a short title leaves its lines", "TD", "B 12", 4, 2],
+      ["a place wider than counted", LONG, "WWW WWWW", 5, 1],
+      ["a place narrower than counted", LONG, "illi illi illi", 4, 2],
+      ["a title wider than counted", "WWWWWWWWW WWWWWWWWW", "B 12", 4, 2],
+      [
+        "a title narrower than counted",
+        "illi ".repeat(12).trim(),
+        "B 12",
+        5,
+        1,
+      ],
+    ])(
+      "shares the six lines of a tile with the title: %s",
+      async (_case, title, location, titleLines, placeLines) => {
+        const texts = await renderPlace("11:30", { title, location })
+        expect(titleLines + placeLines).toBe(6)
+        for (const [text, lines] of [
+          [texts.title, titleLines],
+          [texts.drawn, placeLines],
+        ] as const) {
+          expect(text).toHaveProp("numberOfLines", lines)
+          expect(text).toHaveProp("ellipsizeMode", "tail")
+        }
+      },
+    )
+
+    it.each([
+      ["in a tile of one hour", "11:00", false, 1, 3],
+      ["in the narrow columns of seven days", "12:00", true, 1, 7],
+      ["in five columns at the largest text", "12:00", false, 3.1, 6],
+    ])(
+      "keeps one line %s",
+      async (_case, end, showWeekends, fontScale, titleLines) => {
+        mockFontScale = fontScale
+        const { title, drawn } = await renderPlace(end, { showWeekends })
+        expect(title).toHaveProp("numberOfLines", titleLines)
+        expect(drawn).toHaveProp("numberOfLines", 1)
+        expect(drawn.props.children).toBe(place)
+      },
+    )
   })
 
   it("tucks the mark of the tasks into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {

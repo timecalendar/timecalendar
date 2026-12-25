@@ -29,3 +29,35 @@ export function drawnPlace(place: string): string {
     .replace(/\s*\n\s*/g, "\n")
     .replace(/([^\d\s-]-)(?=[^\d\s-])/g, "$1\u200B")
 }
+
+/** The width of a letter in a tile, as a part of the size of the text: rather too wide. */
+const LETTER_WIDTH = 0.58
+
+/**
+ * About how many lines a text takes in `width` points, from its number of letters. It only
+ * shares the lines of a tile between the title and the place: each has a limit of its own,
+ * so a wrong count moves a line from one to the other and never hides that a text is cut.
+ */
+export function roughLineCount(
+  text: string,
+  width: number,
+  fontSize: number,
+): number {
+  const room = Math.max(1, Math.floor(width / (fontSize * LETTER_WIDTH)))
+  let lines = 0
+  for (const paragraph of text.split("\n")) {
+    let left = 0
+    for (const { length } of paragraph.split(/[\s\u200B]+/)) {
+      if (length === 0) continue
+      if (length < left) {
+        left -= length + 1
+      } else {
+        // A word wider than the line goes on below.
+        const taken = Math.ceil(length / room)
+        lines += taken
+        left = taken * room - length
+      }
+    }
+  }
+  return lines
+}

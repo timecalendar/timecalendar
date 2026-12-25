@@ -36,7 +36,7 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
-import { drawnPlace, cappedLineHeight } from "./tile-text"
+import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -47,6 +47,7 @@ const TILE_PADDING_VERTICAL = Spacing.half
 /** Tile text grows with Dynamic Type, capped so a 30-minute class keeps a line. */
 const TILE_MAX_FONT_SCALE = 1.25
 const TILE_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
+const TILE_FONT_SIZE = Number(TypeRamp.captionSmall.style.fontSize)
 /** The text lines a tile needs before its place gets two lines, then three. */
 const TWO_LINE_PLACE_ROOM = 5
 const THREE_LINE_PLACE_ROOM = 7
@@ -375,38 +376,49 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
   )
 }
 
-/** How many lines the place may take in a tile of `lines` text lines, after its title. */
-function placeRoom(
+/**
+ * The lines of the place in a tile of `lines` text lines; the title has the others. Both
+ * limits together are the height of the tile, so the system ends a text that is cut with
+ * "…", even when the rough counts are wrong. The place has the lines it needs, and those
+ * that a short title leaves.
+ */
+function placeLineCount(
   tile: PageTileV1,
+  place: string,
   width: number,
   lines: number,
   textScale: number,
 ) {
-  if (tile.location === undefined || lines < 2) return 0
+  if (lines < TWO_LINE_PLACE_ROOM) return 1
   const textWidth =
     width -
     2 * TILE_PADDING_HORIZONTAL -
     TILE_STRIPE_WIDTH -
     2 * tileBorderWidth(tile)
   if (textWidth < WRAPPED_PLACE_MIN_WIDTH * textScale) return 1
-  if (lines >= THREE_LINE_PLACE_ROOM) return 3
-  return lines >= TWO_LINE_PLACE_ROOM ? 2 : 1
+  const fontSize = TILE_FONT_SIZE * textScale
+  return Math.min(
+    lines >= THREE_LINE_PLACE_ROOM ? 3 : 2,
+    Math.max(
+      1,
+      roughLineCount(place, textWidth, fontSize),
+      lines - roughLineCount(tile.title, textWidth, fontSize),
+    ),
+  )
 }
 
-/**
- * The title of a tile, then its place in at most `placeLines` lines. The system breaks the
- * lines: the place takes those it needs, and the title shrinks to the rest. The box has a
- * fixed height for that, and nothing is measured in React.
- */
+/** The title of a tile, then its place when `width` and `lines` leave room for it. */
 function TileTexts({
   tile,
+  width,
   lines,
-  placeLines,
+  showsPlace,
   fontScale,
 }: {
   tile: PageTileV1
+  width: number
   lines: number
-  placeLines: number
+  showsPlace: boolean
   fontScale: number
 }) {
   const lineHeight = cappedLineHeight(
@@ -414,55 +426,53 @@ function TileTexts({
     fontScale,
     TILE_MAX_FONT_SCALE,
   )
-  const title = (
-    <ThemedText
-      accessible={false}
-      type="captionSmall"
-      numberOfLines={placeLines > 0 ? lines - 1 : lines}
-      ellipsizeMode="tail"
-      maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-      style={[
-        styles.tileText,
-        styles.tileTitle,
-        tile.canceled && styles.tileTitleCanceled,
-        placeLines > 1 && styles.tileTitleShrinks,
-        { color: tile.appearance.foreground, lineHeight },
-      ]}
-    >
-      {tile.title}
-    </ThemedText>
-  )
-  if (placeLines === 0 || tile.location === undefined) return title
-  const wraps = placeLines > 1
+  const place = showsPlace && tile.location ? drawnPlace(tile.location) : ""
+  const placeLines =
+    place === ""
+      ? 0
+      : placeLineCount(
+          tile,
+          place,
+          width,
+          lines,
+          Math.min(fontScale, TILE_MAX_FONT_SCALE),
+        )
   return (
-    <View style={wraps && { height: linesHeight(lines, fontScale) }}>
-      {title}
+    <>
       <ThemedText
         accessible={false}
         type="captionSmall"
-        numberOfLines={placeLines}
+        numberOfLines={lines - placeLines}
         ellipsizeMode="tail"
-        android_hyphenationFrequency="none"
-        textBreakStrategy="simple"
         maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
         style={[
           styles.tileText,
-          { color: tile.appearance.secondaryForeground, lineHeight },
+          styles.tileTitle,
+          tile.canceled && styles.tileTitleCanceled,
+          { color: tile.appearance.foreground, lineHeight },
         ]}
       >
-        {wraps ? drawnPlace(tile.location) : tile.location}
+        {tile.title}
       </ThemedText>
-    </View>
+      {placeLines > 0 && (
+        <ThemedText
+          accessible={false}
+          type="captionSmall"
+          numberOfLines={placeLines}
+          ellipsizeMode="tail"
+          android_hyphenationFrequency="none"
+          textBreakStrategy="simple"
+          maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
+          style={[
+            styles.tileText,
+            { color: tile.appearance.secondaryForeground, lineHeight },
+          ]}
+        >
+          {placeLines > 1 ? place : tile.location}
+        </ThemedText>
+      )}
+    </>
   )
-}
-
-/**
- * The height that `lines` lines take on the screen: Android draws each on whole pixels.
- * The last point keeps the rounding of a layout from costing a line.
- */
-function linesHeight(lines: number, fontScale: number) {
-  const lineHeight = TILE_LINE_HEIGHT * Math.min(fontScale, TILE_MAX_FONT_SCALE)
-  return (lines * Math.ceil(lineHeight * PIXEL_RATIO)) / PIXEL_RATIO + 1
 }
 
 /** How many text lines fit in the settled tile at the capped Dynamic Type size. */
@@ -532,8 +542,9 @@ function TileContent({
     <>
       <TileTexts
         tile={tile}
+        width={width}
         lines={narrow ? Math.min(lines, 2) : lines}
-        placeLines={narrow ? 0 : placeRoom(tile, width, lines, textScale)}
+        showsPlace={!narrow && lines >= 2}
         fontScale={fontScale}
       />
       {showsChecklist && (
@@ -909,7 +920,5 @@ const styles = StyleSheet.create({
   tilePressed: { opacity: StateOpacity.pressed },
   tileText: { includeFontPadding: false },
   tileTitle: { fontWeight: 600 },
-  // Android draws a text over its own box when it does not hide what goes past it.
-  tileTitleShrinks: { flexShrink: 1, overflow: "hidden" },
   tileTitleCanceled: { textDecorationLine: "line-through" },
 })

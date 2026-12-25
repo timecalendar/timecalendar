@@ -1,6 +1,6 @@
 import { usePlatform } from "@/test-support/platform"
 
-import { drawnPlace, cappedLineHeight } from "./tile-text"
+import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
 
 describe("drawnPlace", () => {
   it("lets a name go on after its hyphen, and keeps the number of a room whole", () => {
@@ -18,6 +18,25 @@ describe("drawnPlace", () => {
   it("leaves out the empty lines, which would take the room of the title", () => {
     expect(drawnPlace("B3\n\nB4")).toBe("B3\nB4")
     expect(drawnPlace("\r\nB3 \r\n \r\n B4\n")).toBe("B3\nB4")
+  })
+})
+
+describe("roughLineCount", () => {
+  // Nine letters to a line.
+  const count = (text: string) => roughLineCount(text, 58, 11)
+
+  it("counts the lines word by word, and the lines of the text itself", () => {
+    expect(count("")).toBe(0)
+    expect(count("Labo C210")).toBe(1)
+    expect(count("Salle B105")).toBe(2)
+    expect(count("B 1\nB 2")).toBe(2)
+    expect(count("Paul-\u200BLangevin,")).toBe(2)
+  })
+
+  it("lets a word wider than the line go on below", () => {
+    expect(count("Amphithéâtre A")).toBe(2)
+    expect(count("Amphithéâtre Descartes")).toBe(3)
+    expect(roughLineCount("AB", 1, 11)).toBe(2)
   })
 })
 
