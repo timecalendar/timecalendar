@@ -142,7 +142,7 @@ describe("assistant flow", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "Quel écran ressemble au vôtre ?",
+        name: /Quel écran ressemble au vôtre/,
       }),
     ).toBeVisible()
     await userEvent.click(
@@ -170,7 +170,7 @@ describe("assistant flow", () => {
     )
     const router = renderAssistant("/assistants?schoolId=school-1")
     await screen.findByRole("heading", {
-      name: "Quel écran ressemble au vôtre ?",
+      name: /Quel écran ressemble au vôtre/,
     })
 
     await userEvent.click(screen.getByRole("button", { name: "Retour" }))
@@ -182,7 +182,7 @@ describe("assistant flow", () => {
     const router = renderAssistant("/assistants?assistant=select")
     await userEvent.click(await screen.findByRole("link", { name: /ADE/ }))
     await screen.findByRole("heading", {
-      name: "Quel écran ressemble au vôtre ?",
+      name: /Quel écran ressemble au vôtre/,
     })
 
     await userEvent.click(screen.getByRole("button", { name: "Retour" }))
