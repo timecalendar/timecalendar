@@ -2,7 +2,13 @@ import { render, renderHook } from "@testing-library/react-native"
 import { Text } from "react-native"
 
 import { GlassSurface } from "@/components/chrome"
-import { buildNavTheme, Colors, useTheme } from "@/theme"
+import { usePlatform } from "@/test-support/platform"
+import {
+  buildNavTheme,
+  Colors,
+  useDestructiveTextColor,
+  useTheme,
+} from "@/theme"
 import {
   composite,
   contrastFloorRatio,
@@ -125,6 +131,48 @@ describe.each(
     expect(pairRatio(pair)).toBeGreaterThanOrEqual(
       contrastFloorRatio[pair.floor],
     )
+  })
+})
+
+describe.each([
+  ["ios", "light", "#D70015"],
+  ["ios", "dark", "#FF6961"],
+  ["android", "light", "#B3261E"],
+  ["android", "dark", "#FFB4AB"],
+] as const)("useDestructiveTextColor on %s, %s", (os, scheme, expected) => {
+  usePlatform(os)
+
+  it("is the red of iPhone, or the one Android already had", async () => {
+    mockUseColorScheme.mockReturnValue(scheme)
+    const { result } = await renderHook(() => useDestructiveTextColor())
+    expect(result.current).toBe(expected)
+  })
+})
+
+// The grounds that UIKit gives a grouped list under Increase Contrast. The app
+// draws neither: they are those of the native lists.
+it.each([
+  ["light", "#EBEBF0"],
+  ["light", "#FFFFFF"],
+  ["dark", "#000000"],
+  ["dark", "#242426"],
+] as const)(
+  "the red of an action holds under Increase Contrast, %s %s",
+  (scheme, ground) => {
+    expect(
+      contrastRatio(Colors[scheme].destructiveAction, ground),
+    ).toBeGreaterThanOrEqual(contrastFloorRatio.body)
+  },
+)
+
+it("leaves the red of errors and of states as it was", () => {
+  expect(Colors.light).toMatchObject({
+    destructive: "#B3261E",
+    error: "#B3261E",
+  })
+  expect(Colors.dark).toMatchObject({
+    destructive: "#FFB4AB",
+    error: "#FFB4AB",
   })
 })
 

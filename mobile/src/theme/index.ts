@@ -1,4 +1,5 @@
 export { readableClassAccent, readableClassTint } from "@/theme/class-tint"
+export { useDestructiveTextColor } from "@/theme/destructive-text"
 export type {
   EventAppearance,
   EventAppearanceScheme,

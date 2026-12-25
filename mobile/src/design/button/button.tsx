@@ -19,6 +19,7 @@ import {
   Spacing,
   StateOpacity,
   type ThemeColor,
+  useDestructiveTextColor,
   useTheme,
 } from "@/theme"
 
@@ -94,7 +95,8 @@ export type ButtonProps = {
 type VariantSpec = {
   fill?: ThemeColor
   outline?: true
-  label: ThemeColor
+  /** Absent: the color of an action that deletes, which differs per system. */
+  label?: ThemeColor
 }
 
 const variants: Record<ButtonVariant, VariantSpec> = {
@@ -102,7 +104,7 @@ const variants: Record<ButtonVariant, VariantSpec> = {
   tonal: { fill: "backgroundElement", label: "text" },
   outlined: { outline: true, label: "actionText" },
   text: { label: "actionText" },
-  destructive: { fill: "backgroundElement", label: "destructive" },
+  destructive: { fill: "backgroundElement" },
 }
 
 const sizes = {
@@ -153,7 +155,9 @@ export function Button({
   const blocked = disabled || busy
   const spec = variants[variant]
   const metrics = sizes[size]
-  const labelColor = brand?.text ?? theme[spec.label]
+  const destructiveColor = useDestructiveTextColor()
+  const labelColor =
+    brand?.text ?? (spec.label ? theme[spec.label] : destructiveColor)
   const ios = Platform.OS === "ios"
 
   const glyph =
@@ -229,9 +233,8 @@ export function Button({
       {iconPosition === "leading" ? glyph : null}
       <ThemedText
         type={metrics.type}
-        themeColor={spec.label}
         numberOfLines={16}
-        style={brand ? [styles.label, { color: brand.text }] : styles.label}
+        style={[styles.label, { color: labelColor }]}
       >
         {label}
       </ThemedText>

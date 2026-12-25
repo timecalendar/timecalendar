@@ -412,6 +412,7 @@
   "gallery.listSection.title": "Section de liste",
   "gallery.listSection.story.titled": "Avec titre",
   "gallery.listSection.story.single": "Ligne unique",
+  "gallery.listSection.story.loneAction": "Action seule dans sa carte",
   "gallery.listSection.story.seamComparison": "Comparaison avec la liste native",
   "gallery.listSection.story.longStrings": "Textes longs",
   "gallery.listSection.header": "Calendriers",

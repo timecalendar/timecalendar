@@ -84,13 +84,25 @@ const lastPressable = () => {
 
 const tokens: [
   ButtonVariant,
-  { fill?: ThemeColor; border?: ThemeColor; label: ThemeColor },
+  {
+    fill?: ThemeColor
+    border?: ThemeColor
+    label: ThemeColor
+    iosLabel?: ThemeColor
+  },
 ][] = [
   ["filled", { fill: "primaryStrong", label: "onPrimary" }],
   ["tonal", { fill: "backgroundElement", label: "text" }],
   ["outlined", { border: "outline", label: "actionText" }],
   ["text", { label: "actionText" }],
-  ["destructive", { fill: "backgroundElement", label: "destructive" }],
+  [
+    "destructive",
+    {
+      fill: "backgroundElement",
+      label: "destructive",
+      iosLabel: "destructiveAction",
+    },
+  ],
 ]
 
 describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
@@ -101,6 +113,8 @@ describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
 
     it.each(tokens)("pairs the %s tokens", async (variant, expected) => {
       const colors = Colors[scheme]
+      const labelColor =
+        colors[(os === "ios" && expected.iosLabel) || expected.label]
       const view = await render(
         <Button
           variant={variant}
@@ -123,18 +137,18 @@ describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
         expect(style).not.toHaveProperty("borderWidth")
       }
       expect(view.getByText("Save")).toHaveStyle({
-        color: colors[expected.label],
+        color: labelColor,
       })
       if (os === "ios") {
         expect(mockSymbolView).toHaveBeenCalledWith(
-          expect.objectContaining({ tintColor: colors[expected.label] }),
+          expect.objectContaining({ tintColor: labelColor }),
         )
       } else {
         expect(
           view.getByText(String.fromCodePoint(0xe145), {
             includeHiddenElements: true,
           }),
-        ).toHaveStyle({ color: colors[expected.label] })
+        ).toHaveStyle({ color: labelColor })
       }
     })
   })
