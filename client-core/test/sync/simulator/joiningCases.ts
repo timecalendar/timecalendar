@@ -574,6 +574,21 @@ const JOINING: readonly Case[] = [
     },
   ),
   define(
+    "joining: cancelled as the phone app does, which ends its session first",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        add(1),
+        type(1, "own"),
+        join(1, "cancel", { isSessionFirst: true }),
+      ],
+    ),
+    { check: ends("personalEvent", "personalEvent title 1") },
+  ),
+  define(
     "joining: cancelled under the sheet, then not added, then put back",
     apart(
       [EVENT],

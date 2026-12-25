@@ -1,4 +1,5 @@
 import { type Plugin, runnerImport } from "vite"
+import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
 // code that ships. The research had three designs, so several of them are the same
@@ -16,7 +17,13 @@ export type Bug = {
   /** Its names in the research, or none for a rule that is newer than it. */
   readonly research: readonly string[]
   readonly patches: readonly Patch[]
+  /** Two tabs at once show it in some orders only: this many are tried. */
+  readonly orders?: number
 }
+
+/** The usual order, when a bug does not depend on it. */
+export const getOrders = ({ orders }: Bug): readonly WorldOptions["order"][] =>
+  orders ? Array.from({ length: orders }, (_, n) => n + 1) : [undefined]
 
 const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
 const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
@@ -1921,8 +1928,21 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "pagesForgotten",
+    what: "a joining that ends with its session leaves the pages of the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "    const since = this.#now()\n",
+        "    const since = this.#now()\n    this.#joiningPages = null\n",
+      ],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
+    orders: 30,
     what: "a page saved while the other tab saves brings back an item deleted here",
     research: [],
     patches: [
@@ -1999,15 +2019,16 @@ export async function findBug(
   const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
   check()
-  const found: string[] = []
-  // The scripts written for one bug are the last ones.
-  for (const one of ALL_CASES.toReversed()) {
-    if (only && !only.includes(one.name)) continue
-    const { failure } = await runCase(one)
-    // Anything else is an engine that no longer runs, which proves nothing.
-    if (failure?.name !== "Violation") continue
-    found.push(one.name)
-    if (!isAll) break
-  }
-  return found
+  const found = new Set<string>()
+  for (const order of getOrders(bug))
+    // The scripts written for one bug are the last ones.
+    for (const one of ALL_CASES.toReversed()) {
+      if (found.has(one.name) || only?.includes(one.name) === false) continue
+      const { failure } = await runCase(one, { order })
+      // Anything else is an engine that no longer runs, which proves nothing.
+      if (failure?.name !== "Violation") continue
+      found.add(one.name)
+      if (!isAll) return [...found]
+    }
+  return [...found]
 }

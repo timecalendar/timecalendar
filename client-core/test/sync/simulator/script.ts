@@ -19,6 +19,8 @@ export type SignIn = {
   d: number
   account: number
   choice: "add" | "doNotAdd" | "cancel"
+  /** The phone app ends its session first, then cancels. */
+  isSessionFirst?: true
   /** What happens while the sheet is on the screen. */
   under?: Under
   fates?: readonly Fate[]

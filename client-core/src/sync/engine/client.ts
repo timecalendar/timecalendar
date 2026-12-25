@@ -180,13 +180,14 @@ type Joining = {
   readonly person: string
   /** Whose data was here when the joining began, undefined until it is read. */
   readonly owner: string | undefined
-  /** The account of this person, null until it is known. */
-  readonly account: string | null
   /** The sheet on the screen, as text, null while the account is read. */
   readonly shown: string | null
   /** The copy that this sheet said [Do not add] would replace. */
   readonly replaces: SetAside | null
 }
+
+/** The pages that a joining downloads, and whose data was here meanwhile. */
+type JoiningPages = Pick<Joining, "owner"> & { readonly account: string }
 
 /** Two sheets that ask the same question. An account just started is empty. */
 const toText = (sheet: JoiningSheet) =>
@@ -227,6 +228,8 @@ class Engine {
   /** Another number once the account or the person changed: work begun before stops. */
   #session = 0
   #joining: Joining | null = null
+  /** Kept when the joining is given up, until they are erased. */
+  #joiningPages: JoiningPages | null = null
   /** The account that is not the one of the person signed in. */
   #otherAccount: string | null = null
   #network: Session["network"] = "works"
@@ -804,6 +807,29 @@ class Engine {
 
   // --- Joining an account ----------------------------------------------------
 
+  /**
+   * Leaves a joining, whichever way it was given up: what it downloaded goes
+   * too. The pages of another tab stay.
+   */
+  async #writeLeaving(
+    decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
+    getRefs?: ReadRefs,
+  ): Promise<void> {
+    const pages = this.#joiningPages
+    // A page that is being written now would come after the erasing.
+    if (pages) await this.#written.catch(this.#ignoreWriteFailure)
+    await this.#write((snapshot) => {
+      const isOurs =
+        pages !== null &&
+        pages === this.#joiningPages &&
+        pages.account === snapshot.download?.account &&
+        pages.owner === getOwner(snapshot.memory)
+      const left = isOurs ? this.#leaveDownload(snapshot) : []
+      return [...left, ...(decide(snapshot) ?? [])]
+    }, getRefs)
+    if (pages === this.#joiningPages) this.#joiningPages = null
+  }
+
   #changeSession(joining: Joining | null = null): number {
     this.#session += 1
     this.#joining = joining
@@ -837,7 +863,6 @@ class Engine {
     const joining: Joining = {
       person,
       owner: undefined,
-      account: null,
       shown: null,
       replaces: null,
     }
@@ -862,18 +887,9 @@ class Engine {
     }
   }
 
-  /** The pages of another account are those of another tab: they stay. */
   cancelJoin = async (): Promise<void> => {
-    const joining = this.#joining
     this.#changeSession()
-    // A page that is being written now would come after the erasing.
-    await this.#written.catch(this.#ignoreWriteFailure)
-    await this.#write((snapshot) =>
-      joining?.owner === getOwner(snapshot.memory) &&
-      snapshot.download?.account === joining.account
-        ? this.#leaveDownload(snapshot)
-        : null,
-    )
+    await this.#writeLeaving(() => null)
   }
 
   /** Nobody else joined or left in another tab since this joining began. */
@@ -917,6 +933,8 @@ class Engine {
   ): Promise<JoinStep> {
     const { compare, network, platform, storage } = this.#options
     if (this.#joining?.owner === undefined) {
+      // Those of a joining that this one takes the place of.
+      if (this.#joiningPages) await this.#writeLeaving(() => null)
       const { memory } = await storage.read([])
       if (session !== this.#session || !this.#joining)
         return { step: "failed", reason: "unavailable" }
@@ -969,7 +987,7 @@ class Engine {
     choice: "add" | "doNotAdd" | null,
   ): Promise<JoinStep> {
     const { compare, platform, server, storage } = this.#options
-    if (this.#joining) this.#joining = { ...this.#joining, account }
+    this.#joiningPages = { owner: this.#joining?.owner, account }
     await this.#write((snapshot) => {
       const { download } = snapshot
       if (session !== this.#session || !this.#isStillOurs(snapshot)) return null
@@ -1004,7 +1022,8 @@ class Engine {
       if ("status" in calendarMatches)
         return this.#failJoining(session, this.#toReason(calendarMatches))
       // Asked once more before the question: the calendars took a request.
-      if (!this.#isStillOurs(await storage.read([]))) continue
+      const isStillOurs = this.#isStillOurs(await storage.read([]))
+      if (session !== this.#session || !isStillOurs) continue
       const { comparison, operations } = meetAccount(compare, {
         device,
         download: held,
@@ -1044,6 +1063,7 @@ class Engine {
     differences: JoinResult["differences"],
   ): Promise<JoinResult> {
     this.#joining = null
+    this.#joiningPages = null
     this.#isCountDue = true
     const snapshot = await this.#options.storage.read("all")
     this.#show(snapshot)
@@ -1079,14 +1099,15 @@ class Engine {
     decide: (snapshot: Snapshot) => readonly SyncOperation[] | null,
   ): Promise<SignOutStep> {
     this.#changeSession()
-    let list: SignOutList | null = null
-    await this.#write((snapshot) => {
-      const left = getLeft(snapshot)
-      const isAsShown = snapshot.revision === revision || left.count === 0
-      list = isAsShown ? null : left
+    let isAsShown = true
+    await this.#writeLeaving((snapshot) => {
+      isAsShown =
+        snapshot.revision === revision || getLeft(snapshot).count === 0
       return isAsShown ? decide(snapshot) : null
     }, "all")
-    return list ? { step: "ask", list } : { step: "done" }
+    if (isAsShown) return { step: "done" }
+    // Read again: the pages of a joining may have gone since.
+    return { step: "ask", list: getLeft(await this.#read("all")) }
   }
 
   signOut = async (
@@ -1097,7 +1118,7 @@ class Engine {
         { do: "erase", parts: ALL_PARTS },
       ])
     this.#changeSession()
-    await this.#write((snapshot) => {
+    await this.#writeLeaving((snapshot) => {
       const { memory } = snapshot
       if (!memory) return null
       const lastError = keepErased(memory, null)
@@ -1133,7 +1154,7 @@ class Engine {
     const isAbout = this.#isAboutShown()
     this.#changeSession()
     const since = this.#now()
-    await this.#write(({ memory }) =>
+    await this.#writeLeaving(({ memory }) =>
       memory?.status === "on" &&
       memory.stopped?.reason !== "sessionEnded" &&
       isAbout(memory)
@@ -1160,7 +1181,7 @@ class Engine {
   /** `isAbout` is asked in each try: another tab may have joined meanwhile. */
   async #endAccount(isAbout: (memory: SyncMemory) => boolean): Promise<void> {
     const isDataKept = this.#options.whenDeleted === "keepData"
-    await this.#write(({ memory }) =>
+    await this.#writeLeaving(({ memory }) =>
       memory && isAbout(memory)
         ? [
             {

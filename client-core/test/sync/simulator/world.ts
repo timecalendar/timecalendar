@@ -35,6 +35,7 @@ import {
   checkAdded,
   checkCopyKept,
   checkEnded,
+  checkNoPages,
   checkNotAdded,
   checkOffers,
   checkQuestion,
@@ -55,6 +56,7 @@ import {
   type Action,
   type Busy,
   createRandom,
+  type Random,
   type Fate,
   type Script,
   type SignIn,
@@ -274,6 +276,8 @@ type Kept = Pick<
 
 export type WorldOptions = {
   readonly trace?: (line: string) => void
+  /** Draws another order for what happens at once, as in two tabs. */
+  readonly order?: number | undefined
   /** T54 connects the real server here. */
   readonly createServer?: (options: {
     now: () => number
@@ -292,7 +296,7 @@ export class World {
   readonly devices: Device[] = []
   readonly #script: Script
   readonly #trace: (line: string) => void
-  readonly #random = createRandom(7)
+  readonly #random: Random
   readonly #addresses = new Map<string, string>()
   /** The address of each subscription, also when its calendar is lost. */
   readonly #subscriptions = new Map<string, string>()
@@ -316,6 +320,7 @@ export class World {
 
   constructor(script: Script, options: WorldOptions = {}) {
     this.#script = script
+    this.#random = createRandom(options.order ?? 7)
     this.#trace = options.trace ?? (() => {})
     this.judge = new Judge(
       () => this.#now,
@@ -1098,7 +1103,13 @@ export class World {
    */
   async #signIn(
     device: Device,
-    { account, choice, under, fates = [] }: Omit<SignIn, "a" | "d">,
+    {
+      account,
+      choice,
+      under,
+      isSessionFirst,
+      fates = [],
+    }: Omit<SignIn, "a" | "d">,
   ): Promise<void> {
     if (device.isWithoutQueue || account >= this.#script.accounts) return
     if (this.#ended.has(account)) return
@@ -1144,7 +1155,10 @@ export class World {
       if (asked === 0 && under) await this.#actUnder(device, was, under)
       if (choice === "cancel") {
         const before = await this.#read(device)
-        await this.#run(device, 0, (client) => client.cancelJoin())
+        await this.#run(device, 0, async (client) => {
+          const ended = isSessionFirst && client.sessionEnded()
+          await Promise.all([ended, client.cancelJoin()])
+        })
         checkUntouched(before, await this.#read(device))
         break
       }
@@ -1152,6 +1166,8 @@ export class World {
     }
     device.fates = []
     if (!tried.isJoined) {
+      if (tried.step !== "killed")
+        checkNoPages(await device.disk.storage.readDownload())
       if (was !== null)
         await this.#run(device, 0, (client) => client.sessionEnded())
       device.session = null

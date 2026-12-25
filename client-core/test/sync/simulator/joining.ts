@@ -218,6 +218,12 @@ export function checkUntouched(before: Holding, after: Holding): void {
     fail("it did not end, and the device changed")
 }
 
+/** Nobody agreed to have the data of this account here. A killed app keeps it. */
+export function checkNoPages(downloaded: readonly unknown[]): void {
+  if (downloaded.length > 0)
+    fail("it did not end, and pages of the account stay on the device")
+}
+
 /** The account was deleted: the device keeps what it shows, and what it offers. */
 export function checkEnded(before: Holding, after: Holding): void {
   const offersOf = ({ offers }: Holding) => JSON.stringify(offers)

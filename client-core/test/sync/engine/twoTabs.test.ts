@@ -6,8 +6,10 @@ import type {
   NetworkAnswer,
   PageAnswer,
   Snapshot,
+  SyncClient,
   SyncMemory,
   SyncOperation,
+  SyncStorage,
 } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
 import { createMemoryStorage } from "../../../src/sync/testing"
@@ -22,6 +24,7 @@ import {
   ok,
   OFFLINE,
   page,
+  row,
   SERVER,
 } from "./device"
 
@@ -57,6 +60,7 @@ type Tab = {
   /** The first pages, before the one with all the items. */
   readonly pages?: readonly (() => Promise<Reply> | Reply)[]
   readonly beforeMatch?: () => Promise<unknown>
+  readonly isOffline?: () => boolean
 }
 
 const pageOf = (
@@ -96,12 +100,24 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
   let ids = 0
   const newId = () =>
     `50000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`
-  const storage = createMemoryStorage({
+  const memoryStorage = createMemoryStorage({
     keeps: "device",
     queueEdit,
     newId,
     now: () => iso(NOW),
   })
+  let beforeHold: (() => Promise<void>) | undefined
+  const storage: SyncStorage = {
+    ...memoryStorage,
+    apply: async (operations, revision) => {
+      if (operations.some((one) => one.do === "hold")) await beforeHold?.()
+      return memoryStorage.apply(operations, revision)
+    },
+  }
+  /** The next pages are not written before this lets them. */
+  const holdPages = (wait: () => Promise<void>) => {
+    beforeHold = wait
+  }
   const read = (): Promise<Snapshot> => storage.read("all")
   const write = async (...operations: readonly SyncOperation[]) =>
     storage.apply(operations, (await read()).revision)
@@ -111,7 +127,13 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
 
   const openTab = (
     name: string,
-    { status = "open", items = [], pages = [], beforeMatch }: Tab = {},
+    {
+      status = "open",
+      items = [],
+      pages = [],
+      beforeMatch,
+      isOffline,
+    }: Tab = {},
   ) => {
     const left = [...pages]
     const person = personOf(name)
@@ -134,6 +156,7 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
           return (await left.shift()?.()) ?? pageOf(name, items)
         },
         readAccount: () => {
+          if (isOffline?.()) return Promise.resolve(OFFLINE)
           const isOpen = status === "open" || started.includes(name)
           return Promise.resolve(ok(isOpen ? open : none))
         },
@@ -158,7 +181,7 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
       download: download?.account ?? null,
     }
   }
-  return { openTab, read, write, holds, started, requests }
+  return { openTab, read, write, holds, holdPages, started, requests }
 }
 
 const STOPPED = { step: "failed", reason: "otherAccount" }
@@ -439,5 +462,195 @@ describe("a full download that comes after another tab left the account", () => 
     })
     await tab.syncNow()
     expect((await browser.read()).download?.position ?? 0).toBe(0)
+  })
+})
+
+describe("a joining that is given up", () => {
+  type Way = readonly [string, (tab: SyncClient) => Promise<unknown>]
+  const ALONE: readonly Way[] = [
+    ["cancelled", (tab) => tab.cancelJoin()],
+    ["left by the end of its session", (tab) => tab.sessionEnded()],
+    [
+      // As the phone app does.
+      "left by the end of its session, then cancelled",
+      (tab) => Promise.all([tab.sessionEnded(), tab.cancelJoin()]),
+    ],
+    ["left by a deletion", (tab) => tab.accountDeleted()],
+    ["left for another student", (tab) => tab.beginJoin(identityOf("b"))],
+  ]
+  const WAYS: readonly Way[] = [
+    ...ALONE,
+    ["left by signing out", (tab) => tab.signOut("keep")],
+  ]
+  const STARTS: readonly (readonly [string, readonly SyncOperation[]])[] = [
+    ["nothing", []],
+    ["what was typed without an account", [{ do: "put", ...OLD }]],
+    ["what somebody else kept", keptBy("c", OLD)],
+    [
+      "the account of somebody else",
+      [
+        { do: "remember", memory: memoryOf("c") },
+        { do: "put", ...OLD },
+      ],
+    ],
+  ]
+  const CASES = WAYS.flatMap(([way, leave]) =>
+    STARTS.map(([start, stored]) => ({ way, start, leave, stored })),
+  )
+
+  async function openLea(stored: readonly SyncOperation[], more: Tab = {}) {
+    const browser = await openBrowser(...stored)
+    let isOffline = false
+    const tab = browser.openTab("a", {
+      items: [secretOf("a")],
+      isOffline: () => isOffline,
+      ...more,
+    })
+    /** Then no other joining can be what erases the pages. */
+    const goOffline = () => {
+      isOffline = true
+    }
+    const before = await browser.read()
+    const checkLeft = async () => {
+      const { download, records, memory } = await browser.read()
+      expect(download).toBeNull()
+      // A deleted account takes the data of its student with it.
+      expect(records).toEqual(
+        memory?.status === "deleted" ? [] : before.records,
+      )
+    }
+    return { browser, tab, goOffline, checkLeft }
+  }
+
+  it.each(CASES)(
+    "keeps no page while a request is out: $way, over $start",
+    async ({ leave, stored }) => {
+      const door = createDoor()
+      const { browser, tab, goOffline, checkLeft } = await openLea(stored, {
+        pages: [
+          () => pageOf("a", [secretOf("a")], { more: true, count: null }),
+          async () => {
+            await door.pass()
+            return pageOf("a", [secretOf("a")], { position: 2 })
+          },
+        ],
+      })
+      const joining = tab.beginJoin(identityOf("a"))
+      await door.arrived
+      expect(await browser.holds()).toMatchObject({ download: accountOf("a") })
+      goOffline()
+      const left = leave(tab)
+      door.open()
+      await Promise.all([left, joining])
+      await checkLeft()
+    },
+  )
+
+  it.each(CASES)(
+    "keeps no page that is being written: $way, over $start",
+    async ({ leave, stored }) => {
+      const { browser, tab, goOffline, checkLeft } = await openLea(stored)
+      const door = createDoor()
+      browser.holdPages(door.pass)
+      const joining = tab.beginJoin(identityOf("a"))
+      await door.arrived
+      goOffline()
+      const left = leave(tab)
+      door.open()
+      await Promise.all([left, joining])
+      await checkLeft()
+    },
+  )
+
+  it.each(CASES.filter(({ start }) => start !== "nothing"))(
+    "keeps no page once the sheet is there: $way, over $start",
+    async ({ leave, stored }) => {
+      const { tab, goOffline, checkLeft } = await openLea(stored)
+      expect(await tab.beginJoin(identityOf("a"))).toMatchObject({
+        step: "ask",
+      })
+      goOffline()
+      await leave(tab)
+      await checkLeft()
+    },
+  )
+
+  it.each(ALONE.filter(([way]) => way !== "left by a deletion"))(
+    "keeps the pages that another tab downloaded since: %s",
+    async (_, leave) => {
+      const { browser, tab, goOffline } = await openLea(keptBy("c", OLD))
+      await tab.beginJoin(identityOf("a"))
+      const other = browser.openTab("b", { items: [secretOf("b")] })
+      await other.beginJoin(identityOf("b"))
+      goOffline()
+      await leave(tab)
+      expect(await browser.holds()).toMatchObject({ download: accountOf("b") })
+    },
+  )
+
+  it("keeps no page when a sign-out asks again, with a list that is good", async () => {
+    const { browser, tab } = await openLea([])
+    const unsent = row({ record: "ev-old", action: "create" })
+    await browser.write(...keptBy("c", OLD), { do: "queue", row: unsent })
+    await tab.beginJoin(identityOf("a"))
+    const step = await tab.signOut("remove", -1)
+    if (step.step !== "ask") throw new Error("It did not ask")
+    expect(await browser.read()).toMatchObject({
+      download: null,
+      records: [OLD],
+      revision: step.list.revision,
+    })
+    expect(await tab.signOut("remove", step.list.revision)).toEqual({
+      step: "done",
+    })
+  })
+
+  it("erases its pages once, and not those of another tab for this student", async () => {
+    const { browser, tab } = await openLea(keptBy("c", OLD))
+    await tab.beginJoin(identityOf("a"))
+    await tab.cancelJoin()
+    const other = browser.openTab("a", { items: [secretOf("a")] })
+    await other.beginJoin(identityOf("a"))
+    await tab.sessionEnded()
+    await tab.cancelJoin()
+    expect(await browser.holds()).toMatchObject({ download: accountOf("a") })
+  })
+})
+
+describe("the pages of an app that was killed while it joined", () => {
+  const PAGES: SyncOperation = {
+    do: "hold",
+    download: {
+      account: accountOf("a"),
+      epoch: epochOf("a"),
+      position: 1,
+      restores: [],
+      count: null,
+    },
+    records: [live(event({ title: "Old page" }, "ev-page"), 1)],
+  }
+
+  it.each(["a", "b"])("are replaced when `%s` joins next", async (name) => {
+    const browser = await openBrowser(PAGES)
+    const tab = browser.openTab(name, { items: [secretOf(name)] })
+    await tab.start()
+    expect(await tab.beginJoin(identityOf(name))).toMatchObject({
+      step: "done",
+    })
+    expect(await browser.holds()).toMatchObject({
+      person: personOf(name),
+      titles: [`Secret of ${name}`],
+      download: null,
+    })
+  })
+
+  it("are never shown nor sent when nobody joins", async () => {
+    const browser = await openBrowser(PAGES)
+    const tab = browser.openTab("a")
+    await tab.start()
+    await tab.syncNow()
+    expect(tab.getState().status).toBe("signedOut")
+    expect(await browser.holds()).toMatchObject({ person: null, titles: [] })
+    expect(browser.requests).toEqual([])
   })
 })
