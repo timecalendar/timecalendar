@@ -846,14 +846,28 @@ export class Judge {
     )
   }
 
-  /** `before`: what the device showed when the student asked. */
+  /** `before`: what the device showed when the student asked. `after`: its lines now. */
   gaveBack(
     device: number,
     account: number | null,
     offer: OfferedText,
     before: Dump,
+    after: readonly OfferedText[],
   ): void {
     this.stillOffers([offer])
+    // The version of the device says which ids its line has now.
+    const line = after.find(
+      (one) =>
+        one.restored &&
+        one.kind === offer.kind &&
+        toText(one.fields) === toText(offer.fields),
+    )
+    if (line)
+      this.#taken.set(device, [
+        ...(this.#taken.get(device) ?? []),
+        line,
+        ...line.tasks,
+      ])
     const { writes } = this.#pendingOf(device)
     // Another device brought it back, and this one read it in the account: from
     // then on it is a text like any other. Also when that was the second time,

@@ -6,6 +6,7 @@ import type {
   SyncRequest,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import {
   ACCOUNT,
   createDevice,
@@ -696,8 +697,11 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    // The task is sent already, and may lose.
-    expect(offers).toEqual([offer({ closed: true, restored: true })])
+    // The task is sent already, and may lose. The event has the id that it came from.
+    const { kind, fields } = offer()
+    const record = getEarlierId({ kind, record: EVENT, fields })
+    expect(records[2]?.record).toBe(getRestoredId({ kind, record }))
+    expect(offers).toEqual([offer({ record, closed: true, restored: true })])
   })
 
   it.each([

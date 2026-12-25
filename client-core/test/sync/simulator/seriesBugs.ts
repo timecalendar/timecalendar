@@ -295,6 +295,30 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "idOfVersion",
+    what: "the line of a text that came back beside another one is not found after an update",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "moved.set(keyOf(item), earlier)",
+        "void earlier",
+      ],
+    ],
+  },
+  {
+    name: "clearedOffered",
+    what: "an event is offered back because a cleared rule waited for an update",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        ".filter((row) => !isClearedOnly(row, item))",
+        "",
+      ],
+    ],
+  },
+  {
     name: "missingRuleNotSentBack",
     what: "after a restore, an event that is there stays without its rule",
     research: [],

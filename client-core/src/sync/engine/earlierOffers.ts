@@ -141,10 +141,17 @@ export function offerOver(
   const isTask = new Set(next.tasks.map(keyOf))
   const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
-  for (const offer of [...joined, ...offers.filter(isShownAgain(next))])
-    lines.dropOffer(offer)
+  const again = offers.filter(isShownAgain(next))
+  // Nobody names here the tasks of a line under the id of an earlier text, nor those
+  // of one that waits for the answer of the account.
+  const waiting = [...(present?.restored ? [present] : []), ...again].flatMap(
+    ({ tasks }) => tasks,
+  )
+  for (const offer of [...joined, ...again]) lines.dropOffer(offer)
   if (present && isOtherText(present, next.fields)) {
-    const moved = { ...present, record: getEarlierId(present), tasks: [] }
+    const record = getEarlierId(present)
+    const there = offers.find(isOf({ kind: present.kind, record }))
+    const moved = { ...present, record, tasks: there?.tasks ?? [] }
     lines.offer({ ...moved, restored: false })
   }
   for (const item of held.filter(isOf(next))) {
@@ -159,7 +166,10 @@ export function offerOver(
     const line = { kind, record, fields, tasks: [], deletedHere }
     lines.offer({ ...line, offeredAt: now, closed: false, restored: false })
   }
-  const line = { ...next, tasks: joinTasks([...before, ...next.tasks]) }
+  const line = {
+    ...next,
+    tasks: joinTasks([...waiting, ...before, ...next.tasks]),
+  }
   // A text that the student could not read yet is never in a closed line, and
   // has its 30 days.
   const isNew = getItems(line).some(

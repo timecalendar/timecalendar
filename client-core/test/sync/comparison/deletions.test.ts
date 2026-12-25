@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { OfferedText } from "../../../src/sync/contract"
+import type { Fields, OfferedText } from "../../../src/sync/contract"
 import {
   ACCOUNT,
   CALENDAR,
@@ -146,6 +146,28 @@ describe("an item that the account deleted", () => {
     const values = after.offers.map(({ fields }) => fields["later"])
     expect(values).toEqual(["here", "there"])
   })
+
+  it.each(["later", "description"])(
+    "offers nothing for %s, which was only cleared and waits",
+    async (name) => {
+      const offerFor = async (discarded?: Fields) => {
+        const cleared = { ...DENTIST, [name]: null }
+        const { after } = await compareWith(
+          {
+            records: [item("personalEvent", EVENT, cleared)],
+            queue: [row(event, "held", [name], { at: null })],
+            memory: memory(),
+          },
+          account(55, [marker(event, 55, discarded)]),
+        )
+        expect(after.queue).toEqual([])
+        expect(after.records).toEqual([])
+        return after.offers.map(({ fields }) => fields["title"])
+      }
+      expect(await offerFor()).toEqual([])
+      expect(await offerFor({ ...DENTIST, title: "Kiné" })).toEqual(["Kiné"])
+    },
+  )
 
   it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
     const texts = [

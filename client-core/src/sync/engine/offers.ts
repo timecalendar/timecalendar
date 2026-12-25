@@ -660,6 +660,30 @@ export function closeRestored(
 }
 
 /**
+ * The line of texts that came back beside others takes the ids that they came back
+ * from. `getEarlierId` counts the texts that this version knows, so the next version of
+ * the app may make another id of the same item, and would no longer find it.
+ */
+function moveLine(
+  { offers }: Pick<Draft, "offers">,
+  offer: OfferedText,
+  moved: ReadonlyMap<string, string>,
+): OfferedText {
+  const move = <T extends LocalRecord>(item: T): T => ({
+    ...item,
+    record: moved.get(keyOf(item)) ?? item.record,
+  })
+  const line = { ...move(offer), tasks: offer.tasks.map(move) }
+  if (line.record === offer.record) return line
+  // The same text may be there already, with other tasks: they wait too, or they are
+  // in a list and nobody brought them back.
+  const there = offers.find((one) => keyOf(one) === keyOf(line))
+  if (there && !there.restored && there.tasks.length > 0)
+    return { ...line, record: offer.record }
+  return { ...line, tasks: joinTasks([...(there?.tasks ?? []), ...line.tasks]) }
+}
+
+/**
  * The student wants it back: under new ids, the same on every device. A task
  * needs its event. When that one is gone too, both come back. When nothing is
  * left of it, the task comes back alone, like one whose class is gone: the
@@ -707,16 +731,24 @@ export function restoreOffer(target: Target, offer: OfferedText): void {
   // Everything was brought back already, and some of it holds another text now.
   // The student asks for this one: it comes back beside the other, under one id
   // on every device.
-  for (const item of missing.length > 0 ? [] : items) {
+  const moved = new Map<string, string>()
+  for (const item of items) {
     if (!isOtherText(item, findRestored(item) ?? {})) continue
-    const { record } = besideRef(item)
+    const earlier = getEarlierId(item)
+    const { record } = restoredRef({ kind: item.kind, record: earlier })
     const beside = find({ kind: item.kind, record })
-    if (!beside) restore(item, record)
-    else if (isOtherText(item, beside)) restore(item, target.newId())
+    const isThere = beside !== undefined && !isOtherText(item, beside)
+    if (missing.length > 0 && !isThere) continue
+    if (beside && !isThere) restore(item, target.newId())
+    else {
+      if (!beside) restore(item, record)
+      moved.set(keyOf(item), earlier)
+    }
   }
   const isBack =
     missing.length === 0 || items.every((item) => isShown(item, find))
-  if (isBack && !isAwaited(items, getSending(draft.queue)))
-    draft.dropOffer(offer)
-  else draft.offer({ ...offer, closed: true, restored: isBack })
+  const line = isBack ? moveLine(draft, offer, moved) : offer
+  const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))
+  if (isEnded || line.record !== offer.record) draft.dropOffer(offer)
+  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })
 }

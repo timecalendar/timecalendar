@@ -62,6 +62,12 @@ const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
 const getTypedFields = (rows: readonly QueueRow[]) =>
   rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
 
+/** It only gives back that something was cleared: nobody misses that, as in a page. */
+const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
+  action === "set" &&
+  at === null &&
+  fields.every((name) => (item.fields[name] ?? null) === null)
+
 /** This device gives back a text that a restore took. */
 const isSentBack = (rows: readonly QueueRow[]) =>
   rows.some(
@@ -127,7 +133,7 @@ export function applyDeletions(context: Context) {
   }
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
-    const rows = plan.rowsOf(key)
+    const rows = plan.rowsOf(key).filter((row) => !isClearedOnly(row, item))
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
     if (!canBeRemoved(item.kind, rows)) continue

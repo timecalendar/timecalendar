@@ -30,6 +30,16 @@ export const getOrders = ({ orders }: Bug): readonly WorldOptions["order"][] =>
 const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
 const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
 
+/**
+ * The line of a text that came back beside another one does not take its id, so only
+ * `besideRef` finds it. With the id, `restoredRef` finds it too.
+ */
+const LINE_KEEPS_ITS_ID: Patch = [
+  `${ENGINE}/offers.ts`,
+  "moved.set(keyOf(item), earlier)",
+  "void earlier",
+]
+
 export const RESEARCH_BUGS: readonly Bug[] = [
   {
     name: "zero",
@@ -1398,8 +1408,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "[...joined, ...offers.filter(isShownAgain(next))]",
-        "[...joined]",
+        "for (const offer of [...joined, ...again])",
+        "for (const offer of joined)",
       ],
     ],
   },
@@ -1410,8 +1420,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "{ ...present, record: getEarlierId(present), tasks: [] }",
-        "{ ...present, record: crypto.randomUUID(), tasks: [] }",
+        "const record = getEarlierId(present)",
+        "const record = crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
@@ -1940,8 +1950,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
-        "  if (missing.length === 0)",
+        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = missing.length === 0",
       ],
     ],
   },
@@ -1952,8 +1962,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
-        "  if (isBack)",
+        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = isBack",
       ],
     ],
   },
@@ -2950,8 +2960,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  else draft.offer({ ...offer, closed: true, restored: isBack })",
-        "  else if (!offer.closed)\n    draft.offer({ ...offer, closed: true, restored: isBack })",
+        "  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })",
+        "  if (!isEnded && !offer.closed)\n    draft.offer({ ...line, closed: true, restored: isBack })",
       ],
     ],
   },
@@ -2965,6 +2975,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         "    [restoredRef, besideRef].some((getRef) => sending.has(",
         "    [restoredRef].some((getRef) => sending.has(",
       ],
+      LINE_KEEPS_ITS_ID,
     ],
   },
   {
@@ -3084,6 +3095,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         "    ...open.flatMap(getItems).map(besideRef),\n",
         "",
       ],
+      LINE_KEEPS_ITS_ID,
     ],
   },
   {

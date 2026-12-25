@@ -1959,7 +1959,7 @@ export class World {
     await this.#checkOffering(device, asked)
     // A closed line stays when only a part of it could come back.
     if (!isStillThere || (isClosed && !isSame))
-      this.judge.gaveBack(device.id, device.account, offer, before)
+      this.judge.gaveBack(device.id, device.account, offer, before, offers)
     this.judge.stillOffers(ended)
     this.judge.gaveAlong(
       device.id,

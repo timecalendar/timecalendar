@@ -13,11 +13,17 @@ import {
 } from "../../../src/sync/engine/derivedIds"
 import { applyPage, getRefsToAnswer } from "../../../src/sync/engine/answer"
 import { Draft } from "../../../src/sync/engine/draft"
-import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import {
+  getEarlierId,
+  getTexts,
+  offerOver,
+} from "../../../src/sync/engine/earlierOffers"
 import {
   applyDeletions,
   closeRestored,
+  getExpiredOffers,
   getRestoredRefs,
+  restoreOffer,
 } from "../../../src/sync/engine/offers"
 
 const EVENT = "event"
@@ -298,5 +304,226 @@ describe("a value that this version does not know", () => {
     )
     expect(id).not.toBe(idOf({ title, later: { a: 1 }, more: 4 }))
     expect(idOf({ title, later: null })).toBe(idOf({ title }))
+    // Nobody can say that an empty one says nothing. An empty known text does.
+    expect(getTexts({ ...event, fields: { title, later: "" } })).toEqual([
+      ["title", title],
+      ["later", ""],
+    ])
+    expect(getTexts({ ...event, fields: { title, location: "" } })).toEqual([
+      ["title", title],
+    ])
+  })
+})
+
+describe("the line of a text that came back beside another one", () => {
+  const ref = { kind: "personalEvent", record: EVENT }
+  const eventOf = (title: string, record = EVENT): LocalRecord => ({
+    kind: "personalEvent",
+    record,
+    fields: { title },
+  })
+  const taskWith = (text: string, record = "task") => ({
+    kind: "task",
+    record,
+    fields: taskOf(EVENT, text),
+  })
+  const asked = eventOf("asked")
+  const line = { kind: "personalEvent", record: getEarlierId(asked) }
+  const beside = getRestoredId(line)
+  const isBack = {
+    records: [eventOf("other", restoredEvent), backWith("text")],
+    queue: [creationOf(backWith("text"))],
+  }
+  const offerOf = (
+    fields: Fields,
+    more: Partial<OfferedText> = {},
+  ): OfferedText => ({
+    ...ref,
+    fields,
+    tasks: [taskWith("text")],
+    deletedHere: false,
+    offeredAt: NOW,
+    closed: true,
+    restored: false,
+    ...more,
+  })
+
+  /** The student brings it back, and its task is on the screen already. */
+  function bringBack(
+    offer = offerOf(asked.fields),
+    { records, queue }: Pick<Snapshot, "records" | "queue"> = isBack,
+  ) {
+    const draft = new Draft({ records, queue, offers: [offer] })
+    let next = 0
+    const newId = () => `new ${(next += 1)}`
+    restoreOffer({ draft, newId }, offer)
+    return draft
+  }
+  const toSnapshot = ({ records, queue, offers }: Draft) => ({
+    records,
+    queue,
+    offers,
+  })
+  const find = (draft: Draft) => (one: RecordRef) => draft.record(one)?.fields
+  const toLines = ({ offers }: Draft) =>
+    offers.map(({ record, fields, tasks, restored }) => ({
+      record,
+      title: fields.title ?? fields.text,
+      tasks: tasks.map((task) => task.fields.text),
+      restored,
+    }))
+  /** A page says this to a device that holds what is in `before`. */
+  function read(
+    before: Draft,
+    change: (draft: Draft) => void,
+    deleted: Parameters<typeof applyDeletions>[0]["deleted"] = [],
+  ): Draft {
+    const held = toSnapshot(before)
+    const draft = new Draft(held)
+    change(draft)
+    const now = NOW
+    const newId = () => "new"
+    applyDeletions({ draft, deleted, find: find(draft), now, newId })
+    closeRestored(draft, find(draft), { ...held, now })
+    return draft
+  }
+
+  it("has the id that the text came back from, and its task keeps its own", () => {
+    const draft = bringBack()
+    expect(draft.record({ ...line, record: beside })?.fields).toEqual(
+      asked.fields,
+    )
+    expect(draft.offers).toEqual([
+      offerOf(asked.fields, { ...line, restored: true }),
+    ])
+  })
+
+  it("moves a task alone, when the event has its text", () => {
+    const draft = bringBack(offerOf(asked.fields), {
+      records: [eventOf("asked", restoredEvent), backWith("other")],
+      queue: [],
+    })
+    const record = getEarlierId(taskWith("text"))
+    expect(draft.offers).toMatchObject([
+      { ...ref, tasks: [taskWith("text", record)], restored: true },
+    ])
+  })
+
+  it("has that id too when only its task was still missing", () => {
+    const sent = { ...asked, record: beside }
+    const draft = bringBack(offerOf(asked.fields), {
+      records: [eventOf("other", restoredEvent), sent],
+      queue: [creationOf(sent)],
+    })
+    expect(draft.offers).toEqual([
+      offerOf(asked.fields, { ...line, restored: true }),
+    ])
+  })
+
+  it("stays readable, under its own id, when the event is still missing", () => {
+    const draft = bringBack(offerOf(asked.fields), {
+      records: [eventOf("other", restoredEvent)],
+      queue: [],
+    })
+    expect(draft.offers).toEqual([offerOf(asked.fields)])
+  })
+
+  it("waits for both answers, also after 30 days", () => {
+    const draft = bringBack()
+    const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
+    const memory = { status: "on" } as Snapshot["memory"]
+    const getExpired = (queue: readonly QueueRow[]) =>
+      getExpiredOffers({ ...toSnapshot(draft), queue, memory }, later)
+    const [forTask, forEvent] = draft.queue
+    expect(getExpired([...draft.queue])).toEqual([])
+    for (const row of [forTask, forEvent])
+      expect(getExpired(row ? [row] : [])).toEqual([])
+    expect(getExpired([])).toHaveLength(1)
+    expect(read(draft, () => {}).offers).toHaveLength(1)
+    expect(read(draft, (one) => one.unqueue(one.queue)).offers).toEqual([])
+  })
+
+  it("offers the text again when it loses, and once when it comes back", () => {
+    const lost = read(bringBack(), (draft) => {
+      const at = draft.queue.filter(({ record }) => record === beside)
+      draft.unqueue(at)
+      draft.put(eventOf("theirs", beside))
+    })
+    const again = lost.offers.find(({ restored }) => !restored)
+    expect(toLines(lost)).toEqual([
+      { ...at(again?.record ?? "", "asked", []), restored: false },
+      // The task still waits.
+      { ...at(line.record, "theirs", ["text"]), restored: true },
+    ])
+    if (!again) throw new Error("It is in no line")
+    const draft = new Draft(toSnapshot(lost))
+    restoreOffer({ draft, newId: () => "new" }, again)
+    const shown = draft.records.filter(({ fields }) => fields.title === "asked")
+    expect(shown.map(({ record }) => record)).toEqual([getRestoredId(again)])
+    const answered = read(draft, (one) => one.unqueue(one.queue))
+    expect(answered.offers).toEqual([])
+  })
+  const at = (record: string, title: string, tasks: readonly string[]) => ({
+    record,
+    title,
+    tasks,
+  })
+
+  it("is one line with the item, deleted again with the same text", () => {
+    const deleted = [{ ...ref, discarded: asked.fields }]
+    const after = read(bringBack(), () => {}, deleted)
+    // It has the task too, and both are on their way.
+    expect(toLines(after)).toEqual([
+      { ...at(EVENT, "asked", ["text"]), restored: false },
+    ])
+    expect(read(after, (draft) => draft.unqueue(draft.queue)).offers).toEqual(
+      [],
+    )
+  })
+
+  it("stays hidden when the item is deleted again with another text", () => {
+    const deleted = [{ ...ref, discarded: { title: "third" } }]
+    const after = read(bringBack(), () => {}, deleted)
+    expect(toLines(after)).toEqual([
+      { ...at(line.record, "asked", ["text"]), restored: true },
+      // The item is back with another text, so this one has an id of its own.
+      { ...at(getEarlierId(eventOf("third")), "third", []), restored: false },
+    ])
+  })
+
+  it.each([
+    { restored: true, tasks: [["another", "text"]] },
+    { restored: false, tasks: [["another"], ["text"]] },
+  ])(
+    "never hides or drops the tasks of a line that is there, restored: $restored",
+    ({ restored, tasks }) => {
+      const another = { ...taskWith("another"), record: "another" }
+      const there = offerOf(asked.fields, {
+        ...line,
+        restored,
+        tasks: [another],
+      })
+      const offer = offerOf(asked.fields)
+      const draft = new Draft({ ...isBack, offers: [there, offer] })
+      restoreOffer({ draft, newId: () => "new" }, offer)
+      expect(toLines(draft).map((one) => one.tasks)).toEqual(tasks)
+      expect(toLines(draft)[0]?.restored).toBe(restored)
+    },
+  )
+
+  it("keeps its tasks when a line of the same text moves to its id", () => {
+    const hidden = offerOf(asked.fields, { ...line, restored: true })
+    const present = offerOf(asked.fields, { tasks: [] })
+    const next = { ...present, fields: { title: "third" }, closed: false }
+    const draft = new Draft({
+      records: [],
+      queue: [],
+      offers: [hidden, present],
+    })
+    offerOver(draft, { offers: draft.offers, next, now: NOW })
+    expect(toLines(draft)).toEqual([
+      { ...at(line.record, "asked", ["text"]), restored: false },
+      { ...at(EVENT, "third", []), restored: false },
+    ])
   })
 })
