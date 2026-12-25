@@ -91,9 +91,11 @@ for text and 3:1 for shapes. Stories: `Components/*` and
   it less than a field, for example with large text on a turned phone. What a screen
   keeps at the foot of the content stands at `bottom: var(--sheet-foot)`, over the
   answers.
-- Nothing follows the keyboard of a phone. It covers the lower part of the sheet,
-  the browser moves the page to the field, and a swipe shows the rest. No browser
-  says when it has finished that move, so a sheet that corrects its place jumps.
+- The sheet does not follow the keyboard of a phone. It covers the lower part of the
+  sheet, the browser moves the page to the field, and a swipe shows the rest. No
+  browser says when it has finished that move, so a sheet that corrects its place
+  jumps. While the keyboard is open, only the answers stop staying in view: Safari
+  skips a field that they cover.
 - A sheet leaves room for a message as long as the message is there, so its close
   button stays free. On a very small screen the form keeps the room.
 - Turning the phone keeps the content of an open sheet, with what is typed in it.

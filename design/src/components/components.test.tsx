@@ -272,6 +272,7 @@ describe("SheetAnswers", () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 /** jsdom has no media queries. */
@@ -334,5 +335,78 @@ describe("ResponsiveSheet on a phone", () => {
       </ResponsiveSheet>,
     )
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Algèbre")
+  })
+})
+
+describe("The title and the answers of a ResponsiveSheet", () => {
+  /** A phone of 714 px, with a long form in the sheet. */
+  const openSheet = (
+    viewport: (EventTarget & Partial<VisualViewport>) | null,
+  ) => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn()
+        disconnect = vi.fn()
+      },
+    )
+    vi.stubGlobal("visualViewport", viewport)
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+      function (this: Element) {
+        if (this === document.documentElement) return 714
+        if (this.matches("[role=dialog]")) return 642
+        return this.querySelector("input") ? 900 : 68
+      },
+    )
+    renderWithTheme(
+      <ResponsiveSheet
+        open
+        onClose={vi.fn()}
+        title="Matière"
+        actions={<AppButton>Enregistrer</AppButton>}
+      >
+        <input aria-label="Nom" />
+      </ResponsiveSheet>,
+    )
+    const [head, , foot] = screen.getByRole("dialog").children
+    return () => [head, foot].map((part) => getComputedStyle(part!).position)
+  }
+  const phoneViewport = () =>
+    Object.assign(new EventTarget(), { height: 714, scale: 1 })
+  const resize = (
+    viewport: ReturnType<typeof phoneViewport>,
+    change: { height: number; scale?: number },
+  ) =>
+    act(() => {
+      Object.assign(viewport, change)
+      viewport.dispatchEvent(new Event("resize"))
+    })
+
+  it("keeps only the title in view while a keyboard is open", () => {
+    const viewport = phoneViewport()
+    const places = openSheet(viewport)
+    const field = screen.getByRole("textbox")
+    field.focus()
+    expect(places()).toEqual(["sticky", "sticky"])
+    resize(viewport, { height: 384 })
+    expect(places()).toEqual(["sticky", "static"])
+    // Android closes the keyboard, and the field keeps the focus.
+    resize(viewport, { height: 714 })
+    expect(field).toHaveFocus()
+    expect(places()).toEqual(["sticky", "sticky"])
+  })
+
+  it.each([
+    { what: "a page that is zoomed in", height: 357, scale: 2 },
+    { what: "the bars of a browser", height: 610, scale: 1 },
+  ])("does not take $what for a keyboard", ({ height, scale }) => {
+    const viewport = phoneViewport()
+    const places = openSheet(viewport)
+    resize(viewport, { height, scale })
+    expect(places()).toEqual(["sticky", "sticky"])
+  })
+
+  it("keeps both where the browser says nothing of its viewport", () => {
+    expect(openSheet(null)()).toEqual(["sticky", "sticky"])
   })
 })

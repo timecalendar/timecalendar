@@ -180,7 +180,7 @@ export const ResponsiveSheet = ({
       </DialogContent>
       <Box
         sx={[
-          keptInView(head > 0),
+          keptInView(foot > 0),
           phone && { paddingBottom: "env(safe-area-inset-bottom, 0px)" },
         ]}
       >

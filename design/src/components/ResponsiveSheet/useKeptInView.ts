@@ -9,7 +9,26 @@ const NOTHING = { head: 0, foot: 0 }
 const remInPixels = () =>
   parseFloat(getComputedStyle(document.documentElement).fontSize)
 
-/** The head and the foot, unless they leave the body less than a field. */
+/**
+ * What a keyboard on the screen takes at least, in pixels. The bars of a browser
+ * take about 100 and the bar of a hardware keyboard about 60. The smallest
+ * keyboard seen, on a turned phone, takes 237.
+ */
+const SMALLEST_KEYBOARD = 150
+
+const isKeyboardOpen = () => {
+  const { visualViewport } = window
+  if (!visualViewport) return false
+  // A page that is zoomed in shows less of itself, without a keyboard.
+  const shown = visualViewport.height * visualViewport.scale
+  return document.documentElement.clientHeight - shown > SMALLEST_KEYBOARD
+}
+
+/**
+ * The head and the foot, unless they leave the body less than a field. The foot
+ * is behind an open keyboard: there it would only cover a field, which Safari
+ * then skips when the student goes to the next one.
+ */
 const measure = ({ clientHeight, children }: HTMLElement) => {
   // Always these three: without answers, the foot is there and empty.
   const [head = 0, body = 0, foot = 0] = Array.from(
@@ -19,7 +38,8 @@ const measure = ({ clientHeight, children }: HTMLElement) => {
   const needed = Math.min(body, SMALLEST_BODY * remInPixels())
   // A pixel for heights that are not whole.
   const isTooLow = clientHeight - head - foot < needed - 1
-  return isTooLow ? NOTHING : { head, foot }
+  if (isTooLow) return NOTHING
+  return { head, foot: isKeyboardOpen() ? 0 : foot }
 }
 
 /**
@@ -41,7 +61,12 @@ export const useKeptInView = (sheet: HTMLElement | null) => {
     update()
     const observer = new ResizeObserver(update)
     for (const element of [sheet, ...sheet.children]) observer.observe(element)
-    return () => observer.disconnect()
+    const { visualViewport } = window
+    visualViewport?.addEventListener("resize", update)
+    return () => {
+      observer.disconnect()
+      visualViewport?.removeEventListener("resize", update)
+    }
   }, [sheet])
 
   return kept

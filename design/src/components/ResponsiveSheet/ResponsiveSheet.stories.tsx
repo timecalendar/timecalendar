@@ -187,6 +187,58 @@ export const LongOnPhoneInDark: Story = {
   globals: { scheme: "dark", viewport: { value: "phone" } },
 }
 
+/** The answers leave a field they cover to the keyboard, and nothing else moves. */
+export const KeyboardOnPhone: Story = {
+  args: long,
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => () => {
+    Reflect.deleteProperty(window.visualViewport!, "height")
+  },
+  play: async () => {
+    const sheet = await screen.findByRole("dialog")
+    const note = screen.getByRole("textbox", { name: "Note" })
+    const foot = sheet.lastElementChild!
+    const position = () => getComputedStyle(foot).position
+    await waitFor(() => expect(position()).toBe("sticky"))
+    await waitFor(() =>
+      expect(Math.round(boxOf(sheet).bottom)).toBe(window.innerHeight),
+    )
+    const covered = () => {
+      const { left, top, width, height } = boxOf(note)
+      const [x, y] = [left + width / 2, top + height / 2]
+      return document.elementFromPoint(x, y) !== note
+    }
+    sheet.scrollTop += boxOf(note).top - boxOf(foot).top - 4
+    note.focus({ preventScroll: true })
+    await expect(covered()).toBe(true)
+    const places = () => [
+      sheet.scrollTop,
+      sheet.scrollHeight,
+      ...[sheet, sheet.firstElementChild!, note].flatMap((element) => [
+        boxOf(element).top,
+        boxOf(element).height,
+      ]),
+    ]
+    const before = places()
+    const setShownHeight = (height: number) => {
+      Object.defineProperty(window.visualViewport!, "height", {
+        configurable: true,
+        value: height,
+      })
+      window.visualViewport!.dispatchEvent(new Event("resize"))
+    }
+
+    setShownHeight(window.innerHeight - 330)
+    await waitFor(() => expect(position()).toBe("static"))
+    await expect(covered()).toBe(false)
+    await expect(places()).toEqual(before)
+
+    setShownHeight(window.innerHeight)
+    await waitFor(() => expect(position()).toBe("sticky"))
+    await expect(places()).toEqual(before)
+  },
+}
+
 /** Text at 200 % on a turned phone: the title and the answers scroll too. */
 export const LargeTextOnTurnedPhone: Story = {
   args: {
