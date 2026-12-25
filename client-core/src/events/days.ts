@@ -14,8 +14,17 @@ export function numberOfDay(day: Day): number {
   return Date.UTC(year, month - 1, date) / DAY_MS
 }
 
-export const dayOfNumber = (number: number): Day =>
-  new Date(number * DAY_MS).toISOString().slice(0, 10)
+const texts = new Map<number, Day>()
+
+/** Kept, because writing a date is slow, and a calendar shows the same days often. */
+export function dayOfNumber(number: number): Day {
+  let day = texts.get(number)
+  if (day === undefined) {
+    day = new Date(number * DAY_MS).toISOString().slice(0, 10)
+    texts.set(number, day)
+  }
+  return day
+}
 
 /** Refuses 30 February, that `Date` reads as 2 March. */
 export const isDay = (value: unknown): value is Day =>

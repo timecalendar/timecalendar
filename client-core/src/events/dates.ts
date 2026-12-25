@@ -69,30 +69,32 @@ export function datesBetween<E extends DatedEvent>(
   clock: ZoneClock,
 ): ShownDate<E>[] {
   const { series, alone } = openContent(content, clock)
-  return [
-    ...alone,
-    ...series.flatMap((one) => [
-      ...datesOf(one, firstDayAt(one, from), lastDayAt(one, to)),
-    ]),
-  ]
+  const dates = [...alone]
+  for (const one of series)
+    for (const date of datesOf(one, firstDayAt(one, from), lastDayAt(one, to)))
+      dates.push(date)
+  return dates
     .filter((date) => date.startsAt < to && !isOver(date, from))
     .sort(byStart)
 }
 
 /**
  * Where each event stands in a list that shows it once: by its id, its next date, the one
- * going on included, or its last one when all are over. A changed date counts for its
- * series, and has its own line too. An event is missing when no date is left to it.
+ * going on included, or its last one when all are over. An event is missing when no date
+ * is left to it. A changed date has its own line, and counts for its series too, unless
+ * `counts` says no: the search shows it apart from a series that has another title.
  */
 export function nextDate<E extends DatedEvent>(
   content: DatedContent<E>,
   now: Date,
   clock: ZoneClock,
+  counts: (changed: E, series: E) => boolean = () => true,
 ): Map<string, ShownDate<E>> {
   const { series, alone } = openContent(content, clock)
   const found = new Map(alone.map((date) => [date.event.id, date]))
   for (const one of series) {
-    const date = nextOf(one, now) ?? lastOf(one)
+    const changed = one.changed.filter(({ event }) => counts(event, one.event))
+    const date = nextOf(one, changed, now) ?? lastOf(one, changed)
     if (date) found.set(one.event.id, date)
   }
   return found
@@ -100,9 +102,10 @@ export function nextDate<E extends DatedEvent>(
 
 function nextOf<E extends DatedEvent>(
   series: Series<E>,
+  changed: readonly ShownDate<E>[],
   now: Date,
 ): ShownDate<E> | undefined {
-  const next = series.changed.filter((date) => !isOver(date, now))
+  const next = changed.filter((date) => !isOver(date, now))
   const days = datesOf(
     series,
     firstDayAt(series, now),
@@ -118,6 +121,7 @@ function nextOf<E extends DatedEvent>(
 
 function lastOf<E extends DatedEvent>(
   series: Series<E>,
+  changed: readonly ShownDate<E>[],
 ): ShownDate<E> | undefined {
   const [last] = datesOf(
     series,
@@ -125,5 +129,5 @@ function lastOf<E extends DatedEvent>(
     Number.POSITIVE_INFINITY,
     "backwards",
   )
-  return [...series.changed, ...(last ? [last] : [])].sort(byStart).at(-1)
+  return [...changed, ...(last ? [last] : [])].sort(byStart).at(-1)
 }

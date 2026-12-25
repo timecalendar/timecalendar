@@ -407,15 +407,29 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
   not the day on screen once the series was moved: read that one in `startsAt`. It is
   null for an event that belongs to no series.
 - `nextDate` gives the next date, the one going on included, or the last one when all
-  are over. A changed date counts for its series and has its own line too. For a list
-  without that line, give a hidden mark of its date in its place. An event has no line
-  when the student removed all its dates.
+  are over. An event has no line when the student removed all its dates.
+- A changed date has its own line in `nextDate`, and counts for every series that gives
+  its name. A list that shows it apart says when it does not count, for each series:
+
+  ```ts
+  // The search shows a date apart from a series that has another title.
+  nextDate(
+    { events, marks },
+    now,
+    intlClock,
+    (changed, series) => changed.title === series.title,
+  )
+  ```
+
 - The hours follow the clock of the zone in the rule, not the one of the device. An
   hour that this clock skips is moved forward by the jump, and one that it shows twice
   is the first one. An end that would come before the start keeps the usual length.
 - **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
   device does not know, and it answers null: the event shows its first date alone, and
-  must not be changed. Ask it before opening the form of a rule.
+  must not be changed. Ask it before opening the form of a rule. The server has to refuse
+  exactly the same rules: the list `rules` of the examples is written for both.
+- An event whose start or end is damaged never shows. When it is a changed date, the
+  series does not show that date either.
 - A series cut in two is two series, and each shows its dates until the first one of the
   next. Two that start on the same date both show, so nothing the student typed is
   hidden.
@@ -430,7 +444,7 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
 
 | List        | What it says                                                                                               |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `rules`     | Whether a rule is `understood`: `rule` with these `parts` changed, and the part `without` taken out        |
+| `rules`     | Whether a `value` of `repeat` is `understood`. Null is not in it: such an event does not repeat            |
 | `summaries` | The `summary` of `rule` with these `parts`                                                                 |
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |

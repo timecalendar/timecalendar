@@ -43,7 +43,7 @@ export const REPEAT_LIMITS = {
 
 const UNITS: readonly unknown[] = ["day", "week", "month", "year"]
 
-/** The days whose year has four digits. A rule without an end stops at the last one. */
+/** The days whose year has four digits. */
 const FIRST_DAY = numberOfDay("1000-01-01")
 const LAST_DAY = numberOfDay("9999-12-31")
 
@@ -89,12 +89,14 @@ export function readRepeat(
     return null
   const repeat = value as Repeat
   const from = numberOfDay(repeat.from)
+  const until = numberOfDay(repeat.until ?? REPEAT_LIMITS.until)
   const isWhole =
     (repeat.unit === "week" || repeat.weekdays === null) &&
-    // The first day is always one of its days, and its name is a day too.
+    // The first day is always one of its days.
     daysOfRule(repeat, from, from).next().done === false &&
+    // Its dates have names that are days too, each its own.
     from - repeat.shift >= FIRST_DAY &&
-    from - repeat.shift <= LAST_DAY
+    Math.max(from, until) - repeat.shift <= LAST_DAY
   return isWhole && clock(repeat.zone) ? repeat : null
 }
 
@@ -132,6 +134,10 @@ function turnsOf({ from, every, unit, weekdays }: Repeat): {
   }
 }
 
+/** Without an end, a rule goes on while its days and their names have four digits. */
+const lastDayOf = ({ until, shift }: Repeat) =>
+  until ? numberOfDay(until) : LAST_DAY + Math.min(shift, 0)
+
 /**
  * The days of a rule between two days, both included, in order or from the last one.
  * It starts at the first one asked and never counts from the beginning.
@@ -143,10 +149,7 @@ export function* daysOfRule(
   order: "forwards" | "backwards" = "forwards",
 ): Generator<number, void> {
   const start = Math.max(first, numberOfDay(repeat.from))
-  const end = Math.min(
-    last,
-    repeat.until ? numberOfDay(repeat.until) : LAST_DAY,
-  )
+  const end = Math.min(last, lastDayOf(repeat))
   if (!(start <= end)) return
   const { turnOf, daysOf } = turnsOf(repeat)
   const [low, high] = [turnOf(start), turnOf(end)]

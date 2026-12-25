@@ -60,7 +60,7 @@ type Part<E> = { event: E; repeat: Repeat; clock: WallClock; from: Day }
 
 type Family<E> = {
   parts: Part<E>[]
-  /** The name of the first date of each part, also of one whose rule is unknown. */
+  /** The name of the first date of each part, in order, also when its rule is unknown. */
   starts: Day[]
   hidden: Set<Day>
   changes: { event: E; day: Day }[]
@@ -93,7 +93,7 @@ function openSeries<E extends DatedEvent>(
   { event, repeat, clock, from }: Part<E>,
   { starts, hidden }: Family<E>,
 ): Series<E> {
-  const [next] = starts.filter((day) => day > from).sort()
+  const next = starts.find((day) => day > from)
   const shown = clock.shownAt(event.time.startsAt.getTime())
   const midnight = Math.floor(shown / DAY_MS) * DAY_MS
   return {
@@ -155,11 +155,10 @@ export function openContent<E extends DatedEvent>(
 
   for (const event of events) {
     const partOf = readDateOf(event.partOf)
+    // It has no hour to show, and still holds its place in its family.
+    const isDamaged = Number.isNaN(lengthOf(event))
     if (event.repeat) {
-      // A damaged time has no hour to repeat.
-      const repeat = Number.isNaN(lengthOf(event))
-        ? null
-        : readRepeat(event.repeat, clockOf)
+      const repeat = isDamaged ? null : readRepeat(event.repeat, clockOf)
       const clock = repeat && clockOf(repeat.zone)
       const from =
         partOf?.day ?? (repeat && nameOf(repeat, numberOfDay(repeat.from)))
@@ -167,18 +166,19 @@ export function openContent<E extends DatedEvent>(
       if (from) family.starts.push(from)
       if (repeat && clock && from)
         family.parts.push({ event, repeat, clock, from })
-      else alone.push(itself(event, null))
+      else if (!isDamaged) alone.push(itself(event, null))
     } else if (partOf) {
       const family = familyOf(partOf.event)
-      family.changes.push({ event, day: partOf.day })
       family.hidden.add(partOf.day)
-    } else alone.push(itself(event, null))
+      if (!isDamaged) family.changes.push({ event, day: partOf.day })
+    } else if (!isDamaged) alone.push(itself(event, null))
   }
   for (const { date, hidden } of marks)
     if (hidden) families.get(date.event)?.hidden.add(date.day)
 
   const series: Series<E>[] = []
   for (const family of families.values()) {
+    family.starts.sort()
     const own = family.parts.map((part) => openSeries(part, family))
     for (const { event, day } of family.changes) {
       const owners = own.filter((one) => gives(one, day))
