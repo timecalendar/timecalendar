@@ -3,6 +3,7 @@ import type { CalendarOnServer } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import { db, syncStorage, userCalendars } from "@/db"
+import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 import {
   addAgain,
   isAvailableAgain,
@@ -31,8 +32,8 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { eraseIdentity } from "./session/identity"
 
-// The server no longer has a calendar of an account. The student imports its link again
-// on one phone, with a new name that had not left yet: it stays one calendar everywhere.
+// The server no longer has a calendar of an account, or its school refuses its link. The
+// student imports a link again on one phone: it stays one calendar everywhere.
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -124,7 +125,8 @@ beforeEach(() => {
 })
 afterEach(() => jest.useRealTimers())
 
-it("adds a calendar again under its subscription, with the name that waited, on both phones", async () => {
+/** Two phones of the account, with the old calendar. */
+async function joinTwoPhones() {
   const a = await openPhone(null)
   await upsert(toRow(OLD))
   await joinNow(a)
@@ -135,8 +137,11 @@ it("adds a calendar again under its subscription, with the name that waited, on 
   await joinNow(b)
   expect(readCalendars()).toMatchObject([{ id: OLD.id, subscriptionId }])
   b.stop()
-  const onB = readDisk(database)
+  return { onA, onB: readDisk(database), subscriptionId: subscriptionId! }
+}
 
+it("adds a calendar again under its subscription, with the name that waited, on both phones", async () => {
+  const { onA, onB, subscriptionId } = await joinTwoPhones()
   servers.model.loseCalendars("address")
   servers.model.addCalendar("address", NEW)
   const again = await openPhone(onA)
@@ -145,9 +150,9 @@ it("adds a calendar again under its subscription, with the name that waited, on 
     found: new Set(),
     missing: new Set([OLD.token]),
   })
-  expect(await isAvailableAgain(subscriptionId!)).toBe(false)
+  expect(await isAvailableAgain(subscriptionId)).toBe(false)
   await updateName(OLD.id, "Ma licence")
-  expect(await addAgain(subscriptionId!, toRow(NEW))).toBe("added")
+  expect(await addAgain(subscriptionId, toRow(NEW))).toBe("added")
   await sync(again)
 
   // The alerts are asked for each id of this table.
@@ -166,6 +171,35 @@ it("adds a calendar again under its subscription, with the name that waited, on 
   expect(servers.model.read(lea.identity.person)).toMatchObject([
     { record: subscriptionId, fields: { name: "Ma licence" }, calendar: NEW },
   ])
+  again.stop()
+
+  const other = await openPhone(onB)
+  await sync(other)
+  expect(readCalendars()).toMatchObject(expected)
+  other.stop()
+})
+
+it("gives the new link of a calendar that stopped to both phones", async () => {
+  const { onA, onB, subscriptionId } = await joinTwoPhones()
+  servers.model.addCalendar("new address", NEW)
+  const again = await openPhone(onA)
+  saveRefreshProblems(
+    new Map([
+      [
+        OLD.id,
+        { state: "link_dead", since: AT, isEmpty: false, needsNewLink: true },
+      ],
+    ]),
+  )
+  servers.model.stopCalendars("address")
+  expect(await addAgain(subscriptionId, toRow(NEW))).toBe("added")
+  await sync(again)
+
+  const expected = [
+    { id: NEW.id, token: NEW.token, subscriptionId, name: "Licence" },
+  ]
+  expect(readCalendars()).toMatchObject(expected)
+  expect((await syncStorage.read([])).queue).toEqual([])
   again.stop()
 
   const other = await openPhone(onB)
