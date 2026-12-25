@@ -139,6 +139,9 @@ const redactRelayFailure = (error: unknown): unknown => {
 
 const identityTransform = [(data: unknown) => data]
 
+const isCalendarOrEmpty = (text: string) =>
+  !text.trim() || /BEGIN:VCALENDAR/i.test(text.slice(0, 4_096))
+
 const defaultOptions: IcalFetcherOptions = {
   withRetries: false,
 }
@@ -219,7 +222,9 @@ export class IcalFetcher implements Fetcher {
               classifyCalendarFailure({
                 error,
                 parserResult:
-                  error instanceof NoCalendarEventsError
+                  // A web page has no class either, and it is no calendar.
+                  error instanceof NoCalendarEventsError &&
+                  isCalendarOrEmpty(rep.data)
                     ? "no_events"
                     : "invalid_ical",
                 url,

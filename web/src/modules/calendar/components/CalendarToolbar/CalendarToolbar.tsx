@@ -3,7 +3,9 @@ import TodayRounded from "@mui/icons-material/TodayRounded"
 import Badge from "@mui/material/Badge"
 import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"
+import { useTheme } from "@mui/material/styles"
 import Tooltip from "@mui/material/Tooltip"
+import useMediaQuery from "@mui/material/useMediaQuery"
 import { Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { BrandMark } from "@timecalendar/design/components"
@@ -43,6 +45,10 @@ export type CalendarToolbarProps = {
 export function CalendarToolbar(props: CalendarToolbarProps) {
   const { t } = useTranslation(["calendar", "common"])
   const { hasTimetable, mobile, sidebarOpen, sync } = props
+  // The dates need the room of the name beside them.
+  const isNarrow = useMediaQuery(useTheme().breakpoints.down("lg"), {
+    noSsr: true,
+  })
   const warnsOfPanel = !sidebarOpen && props.hasMissingCalendar === true
   return (
     <Box
@@ -98,7 +104,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
           mr: { xs: 1, md: 3 },
         }}
       >
-        <BrandMark size="sm" glyphOnly={mobile} />
+        <BrandMark size="sm" glyphOnly={mobile || (hasTimetable && isNarrow)} />
       </Box>
 
       {hasTimetable ? (

@@ -1,6 +1,9 @@
 import { Injectable } from "@nestjs/common"
 import meter from "config/observability/meter"
-import { UpstreamDomain } from "config/observability/upstream-domain"
+import {
+  UpstreamDomain,
+  WatchedUpstreamHost,
+} from "config/observability/upstream-domain"
 import {
   CalendarFetchOutcome,
   CalendarFetchFinalDisposition,
@@ -9,6 +12,7 @@ import {
 export type CalendarSyncMetricAttributes = {
   school: string
   domain: UpstreamDomain
+  host: WatchedUpstreamHost
   status: "success" | "error"
   error_type?: string
   action: "create" | "update"
@@ -32,6 +36,7 @@ export class CalendarSyncMetricsService {
     // All labels are bounded to keep VictoriaMetrics cardinality finite:
     //   school     - school code slug (enum-like)
     //   domain     - reviewed provider domain | "custom" | "invalid"
+    //   host       - exact host of a short reviewed list | "other"
     //   status     - "success" | "error"
     //   error_type - the exception's name/class (bounded; never the raw message)
     //   action     - "create" | "update"

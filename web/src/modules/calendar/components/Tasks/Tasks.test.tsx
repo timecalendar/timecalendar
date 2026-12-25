@@ -1,8 +1,15 @@
-import { act, configure, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Toaster } from "@timecalendar/design/components"
 import { toast } from "sonner"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { PageVisitContext } from "@/lib/pageVisit"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
@@ -71,6 +78,20 @@ const open = (pageOpen = false) =>
       <Toaster />
     </>,
   )
+/** What the live texts of the page say from now on. */
+const listen = () => {
+  const heard: string[] = []
+  const observer = new MutationObserver((changes) => {
+    for (const { target, addedNodes } of changes) {
+      const live =
+        target instanceof Element && target.closest("[role=status],[aria-live]")
+      if (live && addedNodes.length > 0) heard.push(live.textContent)
+    }
+  })
+  observer.observe(document.body, { subtree: true, childList: true })
+  onTestFinished(() => observer.disconnect())
+  return heard
+}
 const openAlgo = async () => {
   open()
   await click("Algo TD 14")
@@ -108,6 +129,48 @@ describe("the tasks of a class", () => {
     )
     expect(screen.getByText("Tâches terminées : 1 sur 2")).toBeInTheDocument()
   })
+
+  it("say once that a task is added", async () => {
+    await openAlgo()
+    const heard = listen()
+    await userEvent.type(await newField(), "Lire{Enter}")
+    await waitFor(() => expect(heard).toEqual(["Tâche ajoutée"]))
+    await userEvent.type(await newField(), "Lire{Enter}")
+    await waitFor(() =>
+      expect(heard).toEqual(["Tâche ajoutée", "Tâche ajoutée"]),
+    )
+  })
+
+  it.each([false, true])(
+    "say once that a task is ticked or not, in the page of all tasks: %s",
+    async (pageOpen) => {
+      await add(algo, "Lire")
+      if (pageOpen) open(true)
+      else await openAlgo()
+      const heard = listen()
+      const box = await screen.findByRole("checkbox", { name: "Lire" })
+      // The box itself says its state. It must not go back until the page has
+      // the saved task, which comes after the save.
+      const { setTaskDone } = workspaceActions
+      const save = vi
+        .spyOn(workspaceActions, "setTaskDone")
+        .mockResolvedValue({ value: undefined, undo: () => Promise.resolve() })
+      for (const done of [true, false]) {
+        fireEvent.click(box)
+        expect(box).toHaveProperty("checked", done)
+        await act(() => Promise.resolve())
+        expect(box).toHaveProperty("checked", done)
+        await act(() => setTaskDone(idOf("Lire"), done))
+        expect(saved()[0]?.done).toBe(done)
+        expect(box).toHaveProperty("checked", done)
+      }
+      save.mockResolvedValue(null)
+      fireEvent.click(box)
+      await waitFor(() => expect(box).not.toBeChecked())
+      expect(heard).toEqual([])
+      save.mockRestore()
+    },
+  )
 
   it("move with their button, which keeps the focus and says the place", async () => {
     await add(algo, "Un", "Deux", "Trois")

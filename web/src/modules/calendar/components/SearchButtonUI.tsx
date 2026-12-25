@@ -6,6 +6,9 @@ import Tooltip from "@mui/material/Tooltip"
 import { useTranslation } from "react-i18next"
 import { formatShortcutKey, MOD_KEY } from "../business/useKeyboardShortcuts"
 
+/** From this width, the pill leaves the dates of the toolbar their room. */
+const WIDE = "@media (min-width: 1400px)"
+
 /**
  * Opens the course search: an icon on phones and narrow toolbars, a field-like
  * pill with its ⌘K hint on wide screens.
@@ -34,7 +37,9 @@ export function SearchButtonUI({
   if (compact) return icon
   return (
     <>
-      <Box sx={{ display: { xs: "inline-flex", lg: "none" } }}>{icon}</Box>
+      <Box sx={{ display: "inline-flex", [WIDE]: { display: "none" } }}>
+        {icon}
+      </Box>
       <ButtonBase
         onClick={onClick}
         aria-label={t("search.label")}
@@ -43,7 +48,8 @@ export function SearchButtonUI({
         sx={(theme) => {
           const { palette } = theme.vars ?? theme
           return {
-            display: { xs: "none", lg: "inline-flex" },
+            display: "none",
+            [WIDE]: { display: "inline-flex" },
             alignItems: "center",
             gap: 2,
             height: 36,
