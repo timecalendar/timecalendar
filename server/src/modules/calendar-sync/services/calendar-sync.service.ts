@@ -1,5 +1,8 @@
 import { Injectable } from "@nestjs/common"
-import { classifyUpstreamDomain } from "config/observability/upstream-domain"
+import {
+  classifyUpstreamDomain,
+  watchedUpstreamHost,
+} from "config/observability/upstream-domain"
 import { SpanStatusCode, trace } from "@opentelemetry/api"
 import { addMinutes } from "date-fns"
 import { DetectCalendarChangeService } from "modules/calendar-log/services/detect-calendar-change.service"
@@ -19,6 +22,7 @@ import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
 import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetchService } from "modules/fetch/services/fetch.service"
@@ -38,6 +42,14 @@ import {
 import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
+
+type FetchedEvents =
+  | { ok: true; events: CalendarEvent[] }
+  | {
+      ok: false
+      error: unknown
+      classification: CalendarFetchClassification
+    }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
   /**
@@ -62,6 +74,7 @@ export class CalendarSyncService {
     private readonly calendarFailureRepository: CalendarFailureRepository,
     private readonly calendarSyncMetricsService: CalendarSyncMetricsService,
     private readonly detectCalendarChangeService: DetectCalendarChangeService,
+    private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
   async createCalendar(body: CreateCalendarDto): Promise<CreateCalendarRepDto> {
@@ -139,9 +152,7 @@ export class CalendarSyncService {
             return await this.calendarRepository.findOne(id)
           }
 
-          let fetchedEvents: Awaited<
-            ReturnType<CalendarSyncService["fetchEvents"]>
-          >
+          let fetchedEvents: FetchedEvents
           try {
             this.calendarSyncMetricsService.upstreamStarted()
             try {
@@ -192,6 +203,7 @@ export class CalendarSyncService {
           this.calendarSyncMetricsService.add({
             school: boundedSchool,
             domain: upstreamDomain,
+            host: watchedUpstreamHost(url),
             status: isError ? "error" : "success",
             error_type: !fetchedEvents.ok
               ? toErrorType(fetchedEvents.error)
@@ -237,7 +249,7 @@ export class CalendarSyncService {
                   () =>
                     this.saveCalendar(
                       calendar,
-                      fetchedEvents.ok ? fetchedEvents.events : undefined,
+                      fetchedEvents,
                       minSyncIntervalMinutes,
                       context.signal,
                       returnFullEntity,
@@ -279,7 +291,7 @@ export class CalendarSyncService {
 
   private async saveCalendar(
     calendar: CalendarForSync,
-    events: CalendarEvent[] | undefined,
+    fetched: FetchedEvents,
     minSyncIntervalMinutes: number,
     signal?: AbortSignal,
     returnFullEntity = true,
@@ -295,7 +307,8 @@ export class CalendarSyncService {
       calendarId = savedCalendar.id
     }
 
-    if (events) {
+    if (fetched.ok) {
+      const { events } = fetched
       // There is no asynchronous boundary between this gate and transaction
       // entry. Once invoked, the content and CalendarLog transaction settles.
       throwIfCalendarSyncAborted(signal)
@@ -333,15 +346,23 @@ export class CalendarSyncService {
           minSyncIntervalMinutes,
           { succeeded: true },
         ),
+        this.calendarRefreshService.recordSuccess(calendarId!, calendar.url),
       ])
     } else {
       // Also written when the fetch failed: a university that is down must not be
       // retried on every client request.
-      await this.calendarRepository.recordSyncAttempt(
-        calendarId!,
-        minSyncIntervalMinutes,
-        { succeeded: false },
-      )
+      await Promise.all([
+        this.calendarRepository.recordSyncAttempt(
+          calendarId!,
+          minSyncIntervalMinutes,
+          { succeeded: false },
+        ),
+        this.calendarRefreshService.recordFailure(
+          calendarId!,
+          calendar.url,
+          fetched.classification,
+        ),
+      ])
     }
 
     if (!returnFullEntity) {
@@ -354,14 +375,7 @@ export class CalendarSyncService {
     source: CalendarSource,
     code: string | null,
     context: CalendarSyncContext,
-  ): Promise<
-    | {
-        ok: false
-        error: unknown
-        classification: CalendarFetchClassification
-      }
-    | { ok: true; events: CalendarEvent[] }
-  > {
+  ): Promise<FetchedEvents> {
     try {
       const fetchedEvents = await this.fetchService.fetchEvents(
         source,

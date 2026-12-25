@@ -1,4 +1,4 @@
-import { classifyUpstreamDomain } from "./upstream-domain"
+import { classifyUpstreamDomain, watchedUpstreamHost } from "./upstream-domain"
 
 describe("classifyUpstreamDomain", () => {
   it.each([
@@ -24,5 +24,16 @@ describe("classifyUpstreamDomain", () => {
     ["http://[::ffff:127.0.0.1]/feed", "invalid"],
   ])("classifies %s as %s", (input, expected) => {
     expect(classifyUpstreamDomain(input)).toBe(expected)
+  })
+})
+
+describe("watchedUpstreamHost", () => {
+  it.each([
+    ["https://ADE.univ-tours.fr/jsp/feed", "ade.univ-tours.fr"],
+    ["https://other.univ-tours.fr/feed", "other"],
+    ["https://ade.univ-tours.fr.example.test/feed", "other"],
+    ["not a host", "other"],
+  ])("names %s %s", (input, expected) => {
+    expect(watchedUpstreamHost(input)).toBe(expected)
   })
 })
