@@ -22,7 +22,7 @@ import {
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
-import { Colors, TypeRamp } from "@/theme"
+import { Colors, MinTouchTarget, TypeRamp } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventChecklist } from "./event-checklist"
@@ -587,6 +587,29 @@ describe("EventChecklist on the plain page of Android", () => {
     })
   })
 
+  it("gives the circle one full touch area, done or not", async () => {
+    await renderTasks([
+      item({ uuid: "done", isChecked: true }),
+      item({ uuid: "open", order: 2 }),
+    ])
+    // Jest loads the 44 pt of iPhone here, the app the 48 dp of Android.
+    for (const uuid of ["done", "open"]) {
+      const circle = screen.getByTestId(`checklist-check-${uuid}`)
+      const { minWidth, minHeight } = StyleSheet.flatten(
+        circle.props.style,
+      ) as { minWidth: number; minHeight: number }
+      const slop = circle.props.hitSlop as number
+      expect([minWidth + 2 * slop, minHeight + 2 * slop]).toEqual([
+        MinTouchTarget,
+        MinTouchTarget,
+      ])
+      expect(circle).toHaveStyle({
+        alignItems: "center",
+        justifyContent: "center",
+      })
+    }
+  })
+
   it("puts the count at the edge, lighter than the heading", async () => {
     await renderTasks([item({ isChecked: true })])
     expect(screen.getByRole("header", { name: "Checklist" })).toHaveStyle({
@@ -915,6 +938,40 @@ describe("the text of a row on Android", () => {
     mockUseChecklist.mockReturnValue([item()])
     await renderChecklist()
     expect(cover("u-1")).toBeNull()
+  })
+
+  // The note and the circle answer their own touches; the row gets the others.
+  it("has a lone row that opens the note around its text too", async () => {
+    const input = TextInput.prototype as unknown as {
+      focus: jest.Mock
+      setSelection?: jest.Mock
+    }
+    const setSelection = jest.fn()
+    input.setSelection = setSelection
+    mockUseChecklist.mockReturnValue([item({ content: "Goggles" })])
+    await renderChecklist()
+    input.focus.mockClear()
+    const row = () =>
+      screen.getByTestId("checklist-row-u-1", { includeHiddenElements: true })
+    expect(row().props).toMatchObject({
+      accessible: false,
+      importantForAccessibility: "no",
+      focusable: false,
+    })
+
+    await fireEvent.press(row())
+    expect(setSelection).toHaveBeenCalledWith(7, 7)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+
+    // Beside the text of the note being edited, the cursor stays where it is.
+    await fireEvent(screen.getByTestId("checklist-input-u-1"), "focus")
+    await fireEvent.press(row())
+    expect(setSelection).toHaveBeenCalledTimes(1)
+
+    await fireEvent.press(screen.getByTestId("checklist-check-u-1"))
+    expect(actions.setChecked).toHaveBeenCalledWith("u-1", true)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+    delete input.setSelection
   })
 
   it("stays the only thing a screen reader finds on the text", async () => {
