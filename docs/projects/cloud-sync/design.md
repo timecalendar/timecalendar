@@ -402,7 +402,8 @@ work as follows.
   device restored stays.
 - So a text that is brought back may lose too: another device brought back another text of the item first. With an account,
   [Restaurer] therefore keeps the line and marks it `restored`, once all its texts are on the screen. Such a line is `closed`
-  too, and is in no list and no count: its item is what waits, and counts once.
+  too, and is in no list and no count: its item is what waits, and counts once. When a text comes back beside another
+  one, its line takes the id that the text came back from, so a later version of the app still finds it.
 - When the account keeps another text, the one that lost gets a line of its own, open, with 30 new days, also when the student
   had closed the first line. A deletion always leaves before what the student did after it. So a text that is brought back
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in

@@ -511,6 +511,27 @@ describe("the line of a text that came back beside another one", () => {
     },
   )
 
+  it("waits under its own id, when a line that is shown has the other one", () => {
+    const another = { ...taskWith("another"), record: "another" }
+    const there = offerOf(asked.fields, { ...line, tasks: [another] })
+    const offer = offerOf(asked.fields)
+    const draft = new Draft({ ...isBack, offers: [there, offer] })
+    restoreOffer({ draft, newId: () => "new" }, offer)
+    const hidden = { ...at(EVENT, "asked", ["text"]), restored: true }
+    expect(toLines(draft)).toContainEqual(hidden)
+    // The account answers about the task only, then about the event.
+    const half = read(draft, (one) =>
+      one.unqueue(one.queue.filter(({ kind }) => kind === "task")),
+    )
+    expect(toLines(half)).toContainEqual(hidden)
+    const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
+    const memory = { status: "on" } as Snapshot["memory"]
+    const expired = getExpiredOffers({ ...toSnapshot(half), memory }, later)
+    expect(expired.map(({ record }) => record)).not.toContain(EVENT)
+    const after = read(half, (one) => one.unqueue(one.queue))
+    expect(after.offers.map(({ record }) => record)).toEqual([line.record])
+  })
+
   it("keeps its tasks when a line of the same text moves to its id", () => {
     const hidden = offerOf(asked.fields, { ...line, restored: true })
     const present = offerOf(asked.fields, { tasks: [] })
