@@ -19,6 +19,7 @@ import {
   Spacing,
   StateOpacity,
   type ThemeColor,
+  useDestructiveTextColor,
   useTheme,
 } from "@/theme"
 
@@ -75,6 +76,12 @@ export type ButtonLayoutStyle = Pick<
 
 export type ButtonProps = {
   variant: ButtonVariant
+  /**
+   * The action deletes or loses something, in a button that is not the main one of
+   * its page. On iPhone the label takes the red of such an action, and the variant
+   * keeps its shape. Android keeps the label of the variant.
+   */
+  losesData?: boolean | undefined
   size?: ButtonSize
   shape?: ButtonShape
   label: string
@@ -94,7 +101,8 @@ export type ButtonProps = {
 type VariantSpec = {
   fill?: ThemeColor
   outline?: true
-  label: ThemeColor
+  /** Absent: the color of an action that deletes, which differs per system. */
+  label?: ThemeColor
 }
 
 const variants: Record<ButtonVariant, VariantSpec> = {
@@ -102,7 +110,7 @@ const variants: Record<ButtonVariant, VariantSpec> = {
   tonal: { fill: "backgroundElement", label: "text" },
   outlined: { outline: true, label: "actionText" },
   text: { label: "actionText" },
-  destructive: { fill: "backgroundElement", label: "destructive" },
+  destructive: { fill: "backgroundElement" },
 }
 
 const sizes = {
@@ -132,8 +140,26 @@ const sizes = {
   },
 } as const satisfies Record<ButtonSize, object>
 
+function useLabelColor({
+  variant,
+  losesData,
+  brand,
+}: {
+  variant: ButtonVariant
+  losesData: boolean
+  brand: ButtonBrand | undefined
+}): string {
+  const theme = useTheme()
+  const destructiveColor = useDestructiveTextColor()
+  if (brand) return brand.text
+  const { label } = variants[variant]
+  if (!label || (losesData && Platform.OS === "ios")) return destructiveColor
+  return theme[label]
+}
+
 export function Button({
   variant,
+  losesData = false,
   size = "medium",
   shape = "rounded",
   label,
@@ -153,7 +179,7 @@ export function Button({
   const blocked = disabled || busy
   const spec = variants[variant]
   const metrics = sizes[size]
-  const labelColor = brand?.text ?? theme[spec.label]
+  const labelColor = useLabelColor({ variant, losesData, brand })
   const ios = Platform.OS === "ios"
 
   const glyph =
@@ -229,9 +255,8 @@ export function Button({
       {iconPosition === "leading" ? glyph : null}
       <ThemedText
         type={metrics.type}
-        themeColor={spec.label}
         numberOfLines={16}
-        style={brand ? [styles.label, { color: brand.text }] : styles.label}
+        style={[styles.label, { color: labelColor }]}
       >
         {label}
       </ThemedText>

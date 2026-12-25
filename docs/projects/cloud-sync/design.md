@@ -400,6 +400,19 @@ work as follows.
   dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
+- So a text that is brought back may lose too: another device brought back another text of the item first. With an account,
+  [Restaurer] therefore keeps the line and marks it `restored`, once all its texts are on the screen. Such a line is `closed`
+  too, and is in no list and no count: its item is what waits, and counts once.
+- When the account keeps another text, the one that lost gets a line of its own, open, with 30 new days, also when the student
+  had closed the first line. A deletion always leaves before what the student did after it. So a text that is brought back
+  while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
+  an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
+  alone is not enough, because the text that stays may come on a later page.
+- A text that the student rewrote or deleted after [Restaurer] is not offered again. Another text of the same item that they
+  did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
+- When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an
+  account nobody answers, and [Restaurer] ends the line at once.
+- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
@@ -420,16 +433,20 @@ work as follows.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
   would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
   is back when its own is gone.
-- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
-  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
-  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
-- A line that was brought back may stay until the account answers, marked `restored`. Such a line is `closed` too, and is in no
-  list and no count: its item is what waits, and counts once. Nothing writes the mark yet.
+- A task that joins an event that is back keeps its line until this device has read what the account keeps. Another device may
+  have sent another text of it first, and that one stays: the text that lost then has a line of its own. A refusal does not
+  end the line: the refused text is sent again later, whole or one field at a time, and may lose then. So the line stays its
+  30 days, or until the student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the
+  line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
+  already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
+  the line moves to another event, unless they press [Restaurer] on it.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
-  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
-  account like any other item.
+  without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line
+  starts its 30 days then. A closed line does not wait, and neither does a line whose text was changed since. A device that
+  signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
+  [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
+  next account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
   only the offers that stay. An offer opens no sheet and changes no count.
@@ -445,7 +462,7 @@ no copy, a refusal adds nothing and the older copy stays.
 `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
-too: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists
+too, but not a `restored` one: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists
 counts once. "Keep" erases no offer, so its warning leaves them out. In three cases the account may lack what was sent
 before, so every item of the device is listed too: a restore erased the account, a restore was seen and its comparison is
 not done, or the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing } from "../business/accountState"
-import { areSubjects, countItems, isOfSeries } from "../business/differences"
+import { countItems, haveNamedFields } from "../business/differences"
 import { holdsNothing } from "../business/joiningSheet"
 import { useAccount, useAccountSheet } from "../data/accountContext"
 import { CalendarOfBefore } from "./CalendarOfBefore"
@@ -30,12 +30,9 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
       ? "doneUnsaved"
       : "done"
   const count = countItems(differences)
-  // The two others speak of a name, a colour or a note.
-  const what = isOfSeries(differences)
-    ? "joining.differentValues"
-    : areSubjects(differences)
-      ? "joining.differentSubjects"
-      : "joining.differentItems"
+  const what = haveNamedFields(differences)
+    ? "joining.differentSubjects"
+    : "joining.differentItems"
   return (
     <Stack spacing={4}>
       <Stack spacing={1} sx={{ alignItems: "flex-start" }}>

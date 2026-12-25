@@ -22,7 +22,10 @@ const getTextNames = (kind: string): readonly string[] =>
   isKnownKind(kind) ? KINDS[kind].offeredBack : []
 
 /** The texts of an item, by name. A cleared one is like one never written. */
-const getTexts = ({ kind, fields }: LocalRecord): readonly [string, Json][] =>
+export const getTexts = ({
+  kind,
+  fields,
+}: LocalRecord): readonly [string, Json][] =>
   getTextNames(kind).flatMap((name) => {
     const value = fields[name]
     return value === undefined || value === null || value === ""
@@ -102,7 +105,8 @@ type NewLine = {
 /**
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
- * lines.
+ * lines. A line that was brought back is an ordinary one again: a text that
+ * joins it, or the id that it moves to, is on no screen.
  */
 export function offerOver(
   lines: Lines,
@@ -126,8 +130,10 @@ export function offerOver(
 
   for (const offer of [...joined, ...offers.filter(isShownAgain(next))])
     lines.dropOffer(offer)
-  if (present && isOtherText(present, next.fields))
-    lines.offer({ ...present, record: getEarlierId(present), tasks: [] })
+  if (present && isOtherText(present, next.fields)) {
+    const moved = { ...present, record: getEarlierId(present), tasks: [] }
+    lines.offer({ ...moved, restored: false })
+  }
   for (const item of held.filter(isOf(next))) {
     const record = getEarlierId(item)
     const isThere = [
@@ -158,5 +164,6 @@ export function offerOver(
         : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
       closed: !isNew && olds.every(({ closed }) => closed),
     }),
+    restored: false,
   })
 }

@@ -221,6 +221,7 @@ pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
 pnpm simulate --series             # about repeating events, with an app from before them
 pnpm simulate --calendars          # about calendars that are added again, and restores
+pnpm simulate --lines              # about texts that several devices bring back
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
@@ -240,6 +241,8 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   not only an older number. A new format adds one there.
 - `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
   account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
+- `drawLines` draws those of `--lines`: three devices type, delete and bring back one
+  event and its task. `lines.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
   `--calendars`, and opens an issue with the
   seed and the script when it fails.

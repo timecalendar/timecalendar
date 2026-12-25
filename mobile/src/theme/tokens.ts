@@ -23,6 +23,7 @@ export const Colors = {
     informational: "#0B57D0",
     informationalSoft: "#0B57D01C",
     destructive: "#B3261E",
+    destructiveAction: "#D70015",
     destructiveSoft: "#B3261E1C",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
@@ -65,6 +66,7 @@ export const Colors = {
     informational: "#A8C7FA",
     informationalSoft: "#A8C7FA26",
     destructive: "#FFB4AB",
+    destructiveAction: "#FF6961",
     destructiveSoft: "#FFB4AB26",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
@@ -207,6 +209,15 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - destructive dark #FFB4AB on background #000 → 12.37:1 (body AAA)
  *   - destructive light #B3261E on backgroundElement #F0F0F3 → 5.75:1 (body ✅)
  *   - destructive dark #FFB4AB on backgroundElement #212225 → 9.37:1 (body AAA)
+ *   - `destructiveAction` is the label of an action that deletes, on iPhone. Read it
+ *     through `useDestructiveTextColor()`. It is the red that the system itself
+ *     draws under Increase Contrast, so it has no second value for that setting:
+ *       destructiveAction light #D70015 on background / surfaceGrouped #fff → 5.38:1 (body ✅)
+ *       destructiveAction light #D70015 on backgroundGrouped #F2F2F7 → 4.82:1 (body ✅)
+ *       destructiveAction light #D70015 on backgroundElement #F0F0F3 → 4.73:1 (body ✅)
+ *       destructiveAction dark #FF6961 on background / backgroundGrouped #000 → 7.44:1 (body AAA)
+ *       destructiveAction dark #FF6961 on surfaceGrouped #1C1C1E → 6.03:1 (body ✅)
+ *       destructiveAction dark #FF6961 on backgroundElement #212225 → 5.64:1 (body ✅)
  *   - Solid destructive fill (swipe actions) mirrors `primaryStrong`/`onPrimary`:
  *     `onDestructive` (#fff) on `destructiveStrong` (#D32F2F) → 4.98:1 (body ✅, both schemes);
  *     `destructiveStrong` on `background` → 4.98:1 light / 4.22:1 dark (UI ✅);
