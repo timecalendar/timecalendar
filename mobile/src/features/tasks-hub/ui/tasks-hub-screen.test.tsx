@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
-import { Alert, StyleSheet, type ViewStyle } from "react-native"
+import { Alert, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
 import * as classMarks from "@/features/class-marks/data"
@@ -511,7 +511,7 @@ describe("TasksHubScreen", () => {
     const view = await renderHub(hub([todayTask, ...rows]))
     const corners = (id: string) => {
       const style = StyleSheet.flatten(
-        view.getByTestId(`tasks-hub-task-${id}`).props.style as ViewStyle,
+        view.getByTestId(`tasks-hub-task-${id}`).props.style,
       )
       return [style.borderTopLeftRadius, style.borderBottomLeftRadius].map(
         (radius) => radius !== 0,
