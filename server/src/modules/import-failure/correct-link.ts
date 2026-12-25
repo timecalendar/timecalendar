@@ -83,22 +83,49 @@ const linksOf = (text: string) => {
     .map(({ index }) => index)
     .sort((a, b) => a - b)
     // An address in a parameter (url=https://...) or after a "#" is not one more.
-    .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
+    .filter(
+      (at) =>
+        at === 0 ||
+        !/[?&][\w-]+=$|(?:^|\s)[^\s#]*#\S*$/.test(text.slice(0, at)),
+    )
   return starts
     .map((at, i) => text.slice(at, starts[i + 1]).replace(/[\s.,;()[\]]+$/, ""))
     .filter((link) => link.length > 12)
 }
 
+/**
+ * Words after a file or a token that is whole: "https://... merci". Never after a
+ * group, since the words can be the rest of its name. A digit, a sign or a second
+ * file in what follows can be the rest of a link cut by a space.
+ */
+const WORDS_AFTER =
+  /(\S\.ics|_cal\.jsp\?data=(?:[\da-f]{32}){2,},1)[.,;!)]*\s(?=[^]*\p{L}{2})(?![^]*(?:[\p{N}=&/?%_]|\.\p{L}|\.\s*ics))[^]*$/iu
+
+/**
+ * What comes before an address without "https://" is a sentence. A dot, a slash,
+ * a dash or a digit in the last word can be the start of the same address:
+ * "ade. univ.fr". A dot inside a word is another address, maybe damaged.
+ */
+const SENTENCE_BEFORE =
+  /^(?![^]*(?:\/\/|\.\w))(?:[^]*\s)?[^\s./]*[^\s./\d-][\s([<]+$/
+
+/** An address that `linksOf` does not see: glued to a word, damaged, with a port. */
+const HIDDEN_ADDRESS = /\.[a-z]{2,}(?::\d+)?\/\S|\.ics\b|[?&][\w-]+=/i
+
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (pasted) => {
   if (/^begin:vcal/i.test(pasted)) return pasted
   // The mail of some schools writes each link inside one of its own.
-  const text = pasted.replace(
-    /https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;\S*/gi,
-    "$1",
-  )
+  const text = pasted
+    .replace(
+      /https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;\S*/gi,
+      "$1",
+    )
+    .replace(WORDS_AFTER, "$1")
   const all = linksOf(text)
   if (!all.length) return text
+  const before = text.slice(0, text.indexOf(all[0]))
+  if (HIDDEN_ADDRESS.test(before)) return pasted
   const links = all.filter((link) => !isHomePage(link))
   const kept = links.length ? links : all
   const clean = kept.map((link) => link.replace(/\s/g, ""))
@@ -108,15 +135,18 @@ const takeOutOfText: Rule = (pasted) => {
     (/_cal\.jsp\?data=[\da-f]+$/i.test(link) && `${link},1` === full) ||
     (isCutLink(link) && full.startsWith(link))
   if (!clean.every(isCopy)) return pasted
-  return all.length > 1 || text.search(START) > 0
-    ? kept[clean.indexOf(full)]
-    : text
+  const at = text.search(START)
+  const isInText = at < 0 ? SENTENCE_BEFORE.test(before) : at > 0
+  return all.length > 1 || isInText ? kept[clean.indexOf(full)] : text
 }
 
 /** "https" missing, written twice or misspelled. */
 const repairScheme: Rule = (link) => {
   const fixed = link
-    .replace(/^https?[:;]?\/{0,3}\s*(?=https?:\/\/)/i, "")
+    .replace(
+      /^(?:https?|webcals?)[:;]?\/{0,3}\s*(?=(?:https?|webcals?):\/\/)/i,
+      "",
+    )
     .replace(/^webcals:\/\//i, "https://")
     .replace(
       /^h{1,2}t{1,3}p{1,2}s?\s*[:;.]?\s*\/{1,3}\s*(?=[\w-]+\.)/i,
@@ -421,7 +451,11 @@ export const correctLink = (
   if (pasted.length > LINK_MAX_LENGTH || isLoginCode(pasted))
     return { link: pasted, rules: [], page: null }
   const rules: string[] = []
-  let link = pasted
+  // Thousands of spaces in a row would keep the patterns busy for seconds.
+  const text = pasted.replace(/\s{2,}/g, (run) =>
+    run.includes("\n") ? "\n" : " ",
+  )
+  let link = text
   let page: string | null = null
   for (const [name, rule] of Object.entries(RULES)) {
     if (name === "host" && siteExists) continue
@@ -435,5 +469,5 @@ export const correctLink = (
     if (name === "text" && linksOf(link).length > 1)
       return { link: pasted, rules: [], page: null }
   }
-  return { link, rules, page }
+  return { link: link === text ? pasted : link, rules, page }
 }
