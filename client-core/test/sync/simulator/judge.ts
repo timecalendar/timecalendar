@@ -2581,7 +2581,12 @@ export class Judge {
         this.#merged.delete(key)
     for (const write of [...this.#writes.values()].flat()) {
       // Given back without a time, it has no wrong one any more.
-      if (write.isTakenAway && !waiting.has(write) && !isSentAgain(write))
+      if (
+        write.account === account &&
+        write.isTakenAway &&
+        !waiting.has(write) &&
+        !isSentAgain(write)
+      )
         write.isUncertain = false
       if (
         write.isClockChanged &&

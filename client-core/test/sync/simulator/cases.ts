@@ -2224,6 +2224,26 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["clock"], check: ends("subject", "early") },
   ),
   define(
+    // Seed 543001677 of the series. The second account has nothing to give back.
+    "random: a clock changes before an edit goes again after a restore, with two accounts",
+    script(
+      [EVENT],
+      1,
+      [
+        edit(0, color),
+        { a: "kill", d: 0, after: 7 },
+        sync(0),
+        edit(1, color),
+        clock(0, -300),
+        restoreServer,
+        sync(1),
+        sync(0),
+      ],
+      { accounts: 2 },
+    ),
+    { accepts: ["clock"] },
+  ),
+  define(
     "random: a value given back after a restore meets an older edit made signed out",
     script([SUBJECT], 1, [
       backUpServer,
