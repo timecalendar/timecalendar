@@ -44,7 +44,7 @@ import {
 import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
-import { typeTask } from "./lineCases"
+import { deletedUnsent, typeTask } from "./lineCases"
 import { againThenBack } from "./refusedCalendarCases"
 import {
   emptyNote,
@@ -2463,6 +2463,23 @@ const NEVER_LEFT = [
   ),
 ]
 
+/** Only the text that went with the event counts for nothing. */
+const AFTER_ITS_DELETION = [
+  spot(
+    "lastArrivalWins",
+    "blind spot: a task is deleted here with its event, comes back from another device, and is typed again",
+    deletedUnsent(
+      sync(0),
+      sync(1),
+      typeTask(0, "a"),
+      wait(1),
+      typeTask(1, "11"),
+      sync(1),
+      sync(0),
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2501,5 +2518,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
+  ...AFTER_ITS_DELETION,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

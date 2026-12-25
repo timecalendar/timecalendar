@@ -3215,6 +3215,7 @@ export class Judge {
     for (const later of writes) {
       if (later.at <= source.at || later.value === final) continue
       if (later.account !== account || later.isOfGoneEvent) continue
+      if (this.#isDeletedUnsent(later)) continue
       if (later.isFill) {
         const why = this.#whyOvertaken(source, later, cameBack)
         if (why instanceof Violation) return why
@@ -3254,6 +3255,20 @@ export class Judge {
         )
     }
     return used
+  }
+
+  /**
+   * The same student deleted this text with its event before it ever left the
+   * device, and the task is back from another one (`isBackElsewhere`). What is
+   * typed in that task after the deletion counts as always.
+   */
+  #isDeletedUnsent(write: Write): boolean {
+    return (
+      write.carriers.length === 0 &&
+      this.#deletions.some(
+        ({ goneWith, own }) => goneWith !== null && own.includes(write),
+      )
+    )
   }
 
   /**
