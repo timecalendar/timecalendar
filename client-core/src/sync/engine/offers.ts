@@ -578,7 +578,8 @@ function moveUnread(
  * A text that was brought back, and that this page or download replaced: the
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
- * that is deleted.
+ * that is deleted. But when the account had left the text out, no row names it any
+ * more, and the deletion says nothing of it: only this device had it.
  */
 function getIsLost(
   { records, queue }: Before,
@@ -586,16 +587,19 @@ function getIsLost(
 ): (item: LocalRecord) => boolean {
   const sent = getFieldsOf(records, getSending(queue))
   if (sent.size === 0) return () => false
+  const isLeftOut = (ref: RecordRef, name: string) =>
+    !queue.some((row) => keyOf(row) === keyOf(ref) && row.fields.includes(name))
   return (item) => {
     const refs = [restoredRef(item), besideRef(item)]
     const now = refs.map(find)
     return refs.some((ref, index) => {
       const before = sent.get(keyOf(ref))
-      if (!before || !now[index]) return false
+      if (!before) return false
       return getTexts(item).some(([name, value]) => {
         const isIn = (fields: Fields | undefined) =>
           fields !== undefined && isSame(name, value, fields[name] ?? null)
-        return isIn(before) && !now.some(isIn)
+        if (!isIn(before) || now.some(isIn)) return false
+        return now[index] !== undefined || isLeftOut(ref, name)
       })
     })
   }

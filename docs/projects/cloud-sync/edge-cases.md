@@ -59,7 +59,7 @@ design. Tickets refer to these numbers.
 | 31 | Different fields of one item | Impossible | Both changes stay | D02 |
 | 32 | The same field | Accepted | The change made last stays, on every device, without a message | D02 |
 | 33 | Start time on one, end time on the other | Impossible | They are one field, so an event never ends before it starts | D02 |
-| 34 | A deletion here, an edit there | Covered | The deletion wins. The text is offered back, once, on each device that held the item | D02 |
+| 34 | A deletion here, an edit there | Covered | The deletion wins. The text is offered back, once, on each device that held the item. When the deletion comes between two pages of an answer, a text that its student had seen may be offered too | D02 |
 | 35 | A task added to an event deleted elsewhere | Covered | The same offer. Deleting an event deletes its tasks | D02 |
 | 36 | A task ticked while another device reorders the list | Impossible | Different fields | D02 |
 | 37 | Two tasks placed at the same spot, then a third between them | Covered | Same order everywhere. The run of equal positions is spread when needed | D02 |

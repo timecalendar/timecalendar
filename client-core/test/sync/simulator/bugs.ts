@@ -556,6 +556,30 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "leftOutForgotten",
+    what: "a text that the account left out goes with an item that another device deletes",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "return now[index] !== undefined || isLeftOut(ref, name)",
+        "return now[index] !== undefined",
+      ],
+    ],
+  },
+  {
+    name: "seenTextLeftOut",
+    what: "a text that another device saw and deleted is offered as if nobody had it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "return now[index] !== undefined || isLeftOut(ref, name)",
+        "return true",
+      ],
+    ],
+  },
+  {
     name: "deletionSawAccepted",
     what: "a deletion says that it saw what an accepted change hides before its page came",
     research: [],

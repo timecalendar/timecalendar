@@ -4,6 +4,7 @@ import {
   type Case,
   define,
   EVENT,
+  lines,
   note,
   offers,
   remove,
@@ -14,6 +15,7 @@ import {
   sync,
   type,
 } from "./cases"
+import { hasNoLine } from "./lineEndCases"
 import type { Action } from "./script"
 
 // The account answers a change with one page, and what it did with it comes with a
@@ -45,7 +47,76 @@ const isBetweenPages = (...typed: readonly Action[]): readonly Action[] => [
   step(0),
 ]
 
+const TYPED_ON_1 = {
+  a: "edit",
+  d: 1,
+  kind: 0,
+  n: 1,
+  field: 0,
+  value: "typed on device 1",
+} as const
+/** Device 1 brought it back first, and deletes it without having seen "v2". */
+const isDeletedThere = (...between: readonly Action[]) =>
+  script(
+    [EVENT],
+    0,
+    [
+      ...isBetweenPages(TYPED_ON_1),
+      ...between,
+      remove(1, 0, 1),
+      sync(1),
+      ...(between.some(({ a }) => a === "signOut") ? [signIn(0)] : []),
+      sync(0),
+    ],
+    PAGES,
+  )
+
 export const BETWEEN_PAGES: readonly Case[] = [
+  define(
+    "between two pages: another device deletes the item, and never saw this text",
+    isDeletedThere(),
+    { check: lines(0, "typed on device 1", "v2") },
+  ),
+  define(
+    "between two pages: another device reads the item, and deletes it",
+    isDeletedThere(sync(1)),
+    { check: lines(0, "v2") },
+  ),
+  define(
+    "between two pages: the student is away while another device deletes the item",
+    isDeletedThere(signOut(0), sync(1)),
+    { check: lines(0, "v2") },
+  ),
+  define(
+    // The account took "v2". Device 1 read it, and deleted it.
+    "between two pages: another device saw this text, and deletes it",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        add(0, 0, 1),
+        sync(0),
+        sync(1),
+        type(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "v2"),
+        sync(0),
+        { ...TYPED_ON_1, n: 0 },
+        sync(1),
+        bringBack(0),
+        step(0),
+        sync(1),
+        remove(1, 0, 1),
+        sync(1),
+        sync(0),
+      ],
+      PAGES,
+    ),
+    { check: hasNoLine(0) },
+  ),
   define(
     "between two pages: a sign-out that removes says what is not in the account",
     script(
@@ -71,19 +142,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
     script(
       [EVENT],
       0,
-      [
-        ...isBetweenPages({
-          a: "edit",
-          d: 1,
-          kind: 0,
-          n: 1,
-          field: 0,
-          value: "typed on device 1",
-        }),
-        remove(0, 0, 1),
-        sync(0),
-        sync(1),
-      ],
+      [...isBetweenPages(TYPED_ON_1), remove(0, 0, 1), sync(0), sync(1)],
       PAGES,
     ),
   ),

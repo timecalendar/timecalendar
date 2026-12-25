@@ -339,6 +339,8 @@ export function checkOffers(
       .flatMap((offer) => [offer, ...offer.tasks])
       .map(({ kind, record, fields }) => ({
         key: `${kind}/${record}`,
+        // A text that the account left out has a line of its own.
+        moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
         // Another device may have brought it back.
         restored: `${kind}/${getRestoredId({ kind, record })}`,
         text: encode(fields),
@@ -394,8 +396,8 @@ export function checkOffers(
   const earlier = list(before.offers).filter(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
-  for (const { key, restored, text } of earlier) {
-    const found = now.filter((one) => one.key === key)
+  for (const { key, moved, restored, text } of earlier) {
+    const found = now.filter((one) => one.key === key || one.key === moved)
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
       continue

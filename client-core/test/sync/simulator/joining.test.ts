@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { LocalRecord, OfferedText } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { checkOffers, type GoneBy, type Joining } from "./joining"
 import type { Dump } from "./judge"
 
@@ -108,6 +109,15 @@ it("refuses it when the join cannot have put the two together", () => {
 it("refuses it when the item was gone before it could meet that event", () => {
   const twin = toDump(TWIN)
   expect(endLine({ account: twin, after: twin })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("finds a line that moved, when it has the same text", () => {
+  const moved = { ...LINE, record: getEarlierId(LINE) }
+  expect(endLine({}, undefined, { offers: [moved] })).not.toThrow()
+  const another = { ...moved, fields: { title: "Dentist" } }
+  expect(endLine({}, undefined, { offers: [another] })).toThrow(
     "is no longer offered",
   )
 })
