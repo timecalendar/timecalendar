@@ -80,6 +80,13 @@ const NOT_TYPED = new Set(["rawTitle", "class", "position", "date", "partOf"])
 
 export const isTypedField = (field: string) => !NOT_TYPED.has(field)
 
+/**
+ * Nobody reads `partOf`, but the calendar shows other dates without it. So the student
+ * is told when the one of this device is not kept.
+ */
+export const isSaidField = (field: string) =>
+  isTypedField(field) || field === "partOf"
+
 /** Something a student would miss: a cleared or unticked field is not. */
 export const isTyped = (field: string, value: Json | undefined) =>
   isTypedField(field) &&

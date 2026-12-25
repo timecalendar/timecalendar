@@ -132,5 +132,6 @@ export function getValueText(
         : getOwnerText(value, format)
     return text ?? other
   }
-  return typeof value === "string" ? value : other
+  // The code of another event says nothing to a student.
+  return typeof value === "string" && field !== "partOf" ? value : other
 }

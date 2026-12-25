@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Fields } from "../../../src/sync/contract"
 import { getDerivedId } from "../../../src/sync/engine"
-import {
-  ACCOUNT,
-  DENTIST,
-  EPOCH,
-  EVENT,
-  field,
-  id,
-  stored,
-} from "../examples/data"
+import { ACCOUNT, DENTIST, EPOCH, EVENT, field, stored } from "../examples/data"
 import {
   account,
   BEFORE,
@@ -164,24 +156,66 @@ describe("a series in a full download", () => {
 })
 
 describe("a series when a device joins", () => {
-  it("says that the rule differs, and nothing about a name", async () => {
-    const elsewhere = { ...DATE, event: id("e", 9) }
+  const rule = { ...RULE, every: 2 }
+  /** All that a series can lose there, each with the title that the student reads. */
+  const DIFFERENCES = [
+    { ...series, field: "repeat", onDevice: RULE, inAccount: rule },
+    { ...changed, field: "partOf", onDevice: DATE, inAccount: null },
+    { ...mark, field: "hidden", onDevice: true, inAccount: false },
+  ].map((one) => ({ ...one, name: DENTIST.title }))
+  const other = account(50, [
+    stored(series.kind, series.record, 30, { ...DENTIST, repeat: rule }),
+    // It began a family of its own there.
+    stored(changed.kind, changed.record, 31, {
+      ...FIELDS.changed,
+      partOf: null,
+    }),
+    stored(mark.kind, mark.record, 32, { ...FIELDS.mark, hidden: false }),
+  ])
+
+  it("says each value that is not kept", async () => {
+    const { result, copy } = await compareWith({ records: HERE }, other)
+    expect(result.differences).toEqual(DIFFERENCES)
+    // The copy holds them.
+    expect(result.sheet).toBeNull()
+    expect(copy).toEqual(HERE)
+  })
+
+  it("shows them on the sheet when no copy can hold them", async () => {
+    const setAside = {
+      savedAt: "2026-03-12T07:30:00Z",
+      records: HERE.slice(0, 1),
+    }
+    const { result } = await compareWith({ records: HERE, setAside }, other)
+    expect(result.sheet?.notKept).toEqual(DIFFERENCES)
+    expect(result.differences).toEqual(DIFFERENCES)
+  })
+
+  it("says nothing of a mark whose event is not there but its value", async () => {
     const { result } = await compareWith(
-      { records: HERE },
+      { records: HERE.slice(2) },
       account(50, [
-        stored(series.kind, series.record, 30, {
-          ...DENTIST,
-          repeat: { ...RULE, every: 2 },
-        }),
-        stored(changed.kind, changed.record, 31, {
-          ...FIELDS.changed,
-          partOf: elsewhere,
-        }),
-        stored(mark.kind, mark.record, 32, { date: elsewhere, hidden: true }),
+        stored(mark.kind, mark.record, 32, { ...FIELDS.mark, hidden: false }),
       ]),
     )
-    expect(result.differences).toMatchObject([
-      { ...series, name: "Dentiste", field: "repeat", onDevice: RULE },
+    expect(result.differences).toEqual([{ ...DIFFERENCES[2], name: "" }])
+  })
+
+  // It only fills, and nobody typed it.
+  it("asks nothing for a name that the account never had", async () => {
+    const { result, after } = await compareWith(
+      { records: HERE.slice(1, 2) },
+      account(50, [
+        stored(changed.kind, changed.record, 31, {
+          ...DENTIST,
+          location: "5 quai Nord",
+        }),
+      ]),
+    )
+    expect(result.sheet).toBeNull()
+    expect(result.differences).toEqual([])
+    expect(rowsOf(after)).toMatchObject([
+      { ...changed, action: "set", fields: ["partOf"], at: null },
     ])
   })
 

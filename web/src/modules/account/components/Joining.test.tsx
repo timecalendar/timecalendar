@@ -365,6 +365,29 @@ describe("joining", () => {
     expect(within(values).getByText("Non")).toBeVisible()
   })
 
+  it("says that a rule differs, and shows no code", async () => {
+    const [event] = DIFFERENCES
+    const rule = {
+      ...event!,
+      kind: "personalEvent",
+      name: "Badminton",
+      field: "repeat",
+    }
+    const weekly = { pattern: "laterPattern" }
+    arriving({ step: "ask", sheet: SHEETS.full }, [
+      { ...rule, onDevice: weekly, inAccount: null },
+      { ...rule, field: "partOf", onDevice: null, inAccount: "3f0a" },
+    ])
+    await press("Ajouter")
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(
+      within(values).getAllByText("Badminton · Autre information"),
+    ).toHaveLength(2)
+    expect(within(values).getAllByText("Différent")).toHaveLength(2)
+    expect(within(values).getAllByText("Aucun")).toHaveLength(2)
+  })
+
   it.each([
     [{ classMarks: 2 }, "2 événements marqués ou masqués"],
     [{ subjects: 1, classMarks: 1 }, "1 matière"],

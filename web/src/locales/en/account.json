@@ -74,6 +74,7 @@
     "none": "None",
     "yes": "Yes",
     "no": "No",
+    "other": "Different",
     "fields": {
       "name": "Name",
       "title": "Name",
@@ -87,7 +88,8 @@
       "location": "Place",
       "description": "Description",
       "text": "Text",
-      "done": "Done"
+      "done": "Done",
+      "other": "Other information"
     }
   },
   "state": {

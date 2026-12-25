@@ -17,8 +17,8 @@ import {
   getEventOf,
   has,
   isIdentical,
+  isSaidField,
   isSame,
-  isTypedField,
   keyOf,
   knownFieldsOf,
   textOf,
@@ -149,7 +149,7 @@ export class Plan {
     this.#offers.set(keyOf(offer), null)
   }
 
-  /** The value of the account was kept. Not said for what nobody typed. */
+  /** The value of the account was kept. Not said for what changes nothing here. */
   addDifference(
     item: RecordRef,
     field: string,
@@ -159,10 +159,18 @@ export class Plan {
   ) {
     const { kind, record } = item
     if (!isKnownKind(kind) || !knownFieldsOf(kind).includes(field)) return
-    if (!isTypedField(field)) return
+    if (!isSaidField(field)) return
     if (isSame(field, onDevice, inAccount)) return
-    const name = getName(kind, field, kept)
+    const name = getName(kind, field, this.#getNamed(kind, kept))
     this.differences.push({ kind, record, name, field, onDevice, inAccount })
+  }
+
+  /** The mark of a date has no text: the student knows its event. */
+  #getNamed(kind: string, fields: Fields): Fields {
+    if (kind !== "dateMark") return fields
+    const date = fields["date"] as { readonly event?: Json } | undefined
+    const event = { kind: "personalEvent", record: textOf(date?.event) }
+    return this.records.get(keyOf(event))?.fields ?? {}
   }
 
   getOperations(): SyncOperation[] {

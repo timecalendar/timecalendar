@@ -310,4 +310,30 @@ import { KINDS } from "../contract"
       ],
     ],
   },
+  {
+    name: "nameNotShown",
+    what: "a joining erases which date an event replaces, and does not say so",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/values.ts`,
+        'isTypedField(field) || field === "partOf"',
+        "isTypedField(field)",
+      ],
+    ],
+  },
+  ...["repeat", "hidden"].map((field): Bug => ({
+    name: `${field}NotOnSheet`,
+    what: `the sheet does not show that ${field} of a series is kept nowhere`,
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "const notKept = device.setAside ? plan.differences : []",
+        `const notKept = device.setAside
+    ? plan.differences.filter((one) => one.field !== "${field}")
+    : []`,
+      ],
+    ],
+  })),
 ]

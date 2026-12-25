@@ -56,19 +56,19 @@ const fail = (message: string): never => {
 const encode = (value: unknown) => toJson(value ?? null)
 
 /** Written by the school or by the app. The owner has a check of its own. */
-const NOT_TYPED = new Set([
-  "rawTitle",
-  "class",
-  "position",
-  "owner",
-  "date",
-  "partOf",
-])
-/** A student wrote it, and may have cleared or unticked it. */
+const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner", "date"])
+/**
+ * A student wrote it, and may have cleared or unticked it. With `partOf`: other dates
+ * show without it.
+ */
 const isWritten = ([field]: readonly [string, Json]) => !NOT_TYPED.has(field)
 /** A student would miss it. */
 const isTyped = ([field, value]: readonly [string, Json]) =>
-  isWritten([field, value]) && value !== null && value !== "" && value !== false
+  isWritten([field, value]) &&
+  field !== "partOf" &&
+  value !== null &&
+  value !== "" &&
+  value !== false
 const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 
 /** An emptied subject or mark says nothing. The others are made by the student. */
@@ -496,7 +496,9 @@ export function checkAdded(
       const back = after.dump.get(`${item.kind}/${getRestoredId(item)}`)
       for (const [name, value] of written.filter(isTyped)) {
         const isText = typeof value === "string" && item.kind !== "calendar"
-        if (!isText || offered.includes(encode(value))) continue
+        // The rule of a series is offered back with its texts.
+        if (!(isText || name === "repeat") || offered.includes(encode(value)))
+          continue
         if (encode(back?.fields[name]) === encode(value)) continue
         isReplaced = true
         // Two texts for one deleted item: the one of the account is offered.

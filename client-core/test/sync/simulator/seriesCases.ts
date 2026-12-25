@@ -696,8 +696,44 @@ const inSecond =
     check({ ...end, accounts: end.accounts.slice(1) })
   }
 
+/**
+ * Device 0 has a copy set aside already. Signed out, it changes the rule, makes the
+ * changed date a series of its own and shows the hidden date again. It then joins the
+ * account that has all three as they were, and no second copy is made.
+ */
+const joinsWithoutCopy = (choice: "add" | "doNotAdd") =>
+  devices(
+    [
+      signOut(1),
+      signIn(1, 1),
+      sync(1),
+      signOut(0),
+      signIn(0, 1),
+      sync(0),
+      signOut(0),
+      edit(0, rule, series),
+      add(0, series, REPEATS_CHANGED_DATE),
+      edit(0, hidden, mark),
+      signIn(0, 0, choice),
+      sync(0),
+    ],
+    both,
+    { accounts: 2 },
+  )
+
 /** Joining does not know families yet: the ids stay as they are (T10). */
 const JOINING: readonly Case[] = [
+  define(
+    "series: what a joining erases of a series, and no copy holds, is on the sheet, and [Add]",
+    joinsWithoutCopy("add"),
+    // The rule of the changed date is new there, and only fills.
+    { accepts: ["joined"], check: counts(2, 1, 1) },
+  ),
+  define(
+    "series: what a joining erases of a series, and no copy holds, refused",
+    joinsWithoutCopy("doNotAdd"),
+    { accepts: ["joined"], check: counts(1, 1, 1) },
+  ),
   define(
     "series: a device joins with a hidden date that the account lacks, and is asked",
     oneMarkMore(),

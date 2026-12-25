@@ -39,8 +39,8 @@ export function DifferencesSheetUI({
     <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
       <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
         {differences.map(({ kind, record, name, field, ...values }) => {
-          // A field of a newer version has no name here.
-          const known = FIELDS.find((each) => each === field)
+          // This version has no words for the others, such as a rule that repeats.
+          const known = FIELDS.find((each) => each === field) ?? "other"
           return (
             <li key={`${kind} ${record} ${field}`}>
               <Typography
@@ -48,7 +48,7 @@ export function DifferencesSheetUI({
                 variant="label"
                 sx={{ overflowWrap: "anywhere" }}
               >
-                {known ? `${name} · ${t(`compare.fields.${known}`)}` : name}
+                {`${name} · ${t(`compare.fields.${known}`)}`}
               </Typography>
               <Box
                 component="dl"
