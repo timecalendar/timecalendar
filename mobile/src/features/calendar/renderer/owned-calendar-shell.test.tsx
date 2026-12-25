@@ -1624,13 +1624,14 @@ describe("OwnedCalendarShell", () => {
   describe("on Android at the largest text", () => {
     usePlatform("android")
 
+    type Drawn = ReturnType<typeof screen.getByText>
+
     // What the phone draws: Android multiplies the line height by its text size.
-    const drawnLine = (node: ReturnType<typeof screen.getByText>) =>
+    const drawnLine = (node: Drawn) =>
       (StyleSheet.flatten(node.props.style) as { lineHeight: number })
         .lineHeight * mockFontScale
 
-    const topOf = (node: { props: { style?: unknown } } | null) =>
-      Number(renderedTop(node?.props.style))
+    const topOf = (node: Drawn | null) => renderedTop(node?.props.style)
     const hourLine = (hour: number) =>
       topOf(screen.getByTestId(`owned-calendar-major-${hour * 60}`, HIDDEN))
     const hourCentre = (hour: number, lineHeight: number) =>
