@@ -1209,6 +1209,22 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
       sync(1),
     ]),
   ),
+  spot(
+    // The backup has "Z", typed after "A": "A" does not win over what replaces it.
+    "repairBeforeAll",
+    "blind spot: after a restore, an edit older than the backup wins over a later value",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

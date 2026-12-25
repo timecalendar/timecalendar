@@ -1775,6 +1775,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "repairBeforeAll",
+    what: "a value given back is stored as older than the one that it replaces",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "typed: Math.max(typed, least) }",
+        "typed: change.at === null ? 0 : Math.max(typed, least) }",
+      ],
+    ],
+  },
+  {
     name: "neverSetIsCleared",
     what: "a device that joins sends an empty color or note that was never set",
     research: [],

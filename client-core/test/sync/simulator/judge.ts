@@ -116,7 +116,12 @@ type Write = {
    * the later one that had replaced it. What is given back wins over nothing, so
    * one of these takes its place when it arrives first.
    */
-  met: readonly { readonly write: Write; readonly at: number }[]
+  met: readonly {
+    readonly write: Write
+    readonly at: number
+    /** What the backup had, when that is later than this value that waits. */
+    readonly saved: Write | null
+  }[]
   excuse: Exception | null
   /** The link came when the account had a living calendar there, which stayed (D05). */
   isIgnored?: boolean
@@ -1559,15 +1564,35 @@ export class Judge {
   /** Values that may reach the account now, in place of this one. */
   #meet(write: Write, others: readonly Write[]): void {
     const at = this.#now()
-    const met = others.map((other) => ({ write: other, at }))
+    const met = others.map((other) => ({
+      write: other,
+      at,
+      saved: this.#savedAfter(other),
+    }))
     write.met = [...write.met, ...met]
+  }
+
+  /** It still waits on its device, and the last backup has this later value. */
+  #savedAfter({ what, at, account, arrivedAt }: Write): Write | null {
+    const last = account === null ? null : this.#side(account).restores.at(-1)
+    if (!last || arrivedAt.length > 0) return null
+    const saved = (this.#writes.get(what) ?? []).findLast((one) =>
+      this.#holds(last.backUp.live, one),
+    )
+    return saved && saved.at > at ? saved : null
   }
 
   /** One of them did, and the account took it: the first one to sync decides. */
   #isPassed = ({ met }: Write, value: string) =>
     met.some(
-      ({ write, at }) =>
+      ({ write, at, saved }) =>
         write.value === value &&
+        // Older than the value of the backup, it wins over nothing that takes the
+        // place of that value, unless its time was wrong (D02, 2 and 3).
+        (saved === null ||
+          write.isUncertain ||
+          write.isClockChanged ||
+          this.#isByDelay(write, saved)) &&
         // Sent by the device that typed it, or given back by another one.
         [...write.arrivedAt, ...write.enteredAt].some((one) => one > at),
     )

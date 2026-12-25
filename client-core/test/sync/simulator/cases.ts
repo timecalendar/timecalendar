@@ -2837,6 +2837,19 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["restore"], check: ends("subject", "from the backup") },
   ),
   define(
+    // The same with two phones and no copy. The backup has none of the two (D02, 3).
+    "random: an edit that still waits wins over a later one that is given back",
+    script([SUBJECT], 1, [
+      type(1, "waits"),
+      type(0, "typed later"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("subject", "waits") },
+  ),
+  define(
     "random: a text had already lost to a wrong clock when its item was deleted",
     script(
       [EVENT],
