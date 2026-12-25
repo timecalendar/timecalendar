@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 /* eslint-disable no-restricted-imports -- each device needs a database of its own, and client-core does not export its simulator */
+import type { SyncStorage } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { drizzle } from "drizzle-orm/expo-sqlite"
 
@@ -34,16 +35,13 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 jest.mock("expo-crypto", () => ({
   randomUUID: () => globalThis.crypto.randomUUID(),
 }))
-jest.mock("../../../client-core/src/sync/testing", () => ({
-  createMemoryStorage: () => mockOpenPhone(),
-}))
 
 /**
  * The judge compares texts. The phone writes the same instant without its zero
  * milliseconds, and the same class with its names in another order.
  */
-const mockTidy = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(mockTidy)
+const tidy = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(tidy)
   if (typeof value !== "object" || value === null) return value
   const all = value as Record<string, unknown>
   if (typeof all.startsAt === "string" && typeof all.endsAt === "string")
@@ -53,11 +51,11 @@ const mockTidy = (value: unknown): unknown => {
     }
   const names =
     "titleKey" in all
-      ? MOCK_CLASS_FIELDS.filter((name) => name in all)
+      ? CLASS_FIELDS.filter((name) => name in all)
       : Object.keys(all)
-  return Object.fromEntries(names.map((name) => [name, mockTidy(all[name])]))
+  return Object.fromEntries(names.map((name) => [name, tidy(all[name])]))
 }
-const MOCK_CLASS_FIELDS = [
+const CLASS_FIELDS = [
   "uid",
   "title",
   "titleKey",
@@ -68,7 +66,7 @@ const MOCK_CLASS_FIELDS = [
   "hadTwin",
 ]
 
-const mockOpenPhone = () => {
+const createStorage = (): SyncStorage => {
   const phone = drizzle(new NodeExpoDatabase() as never)
   const ready = migrateAppDatabase(phone)
   const { syncStorage } = createWriters(phone, queueEdit)
@@ -80,19 +78,19 @@ const mockOpenPhone = () => {
         ? call
         : async (...given: unknown[]) => {
             await ready
-            return mockTidy(
+            return tidy(
               await (call as (...all: unknown[]) => unknown)(...given),
             )
           },
     ]),
-  )
+  ) as unknown as SyncStorage
 }
 
 describe("the scripts written by hand, on the storage of the phone", () => {
   it.each(ALL_CASES.filter((_, index) => index % PARTS === PART))(
     "$name",
     async (one) => {
-      const { failure, used } = await runCase(one)
+      const { failure, used } = await runCase(one, { createStorage })
       expect(failure).toBeNull()
       expect(used).toEqual(one.accepts)
     },
@@ -102,7 +100,7 @@ describe("the scripts written by hand, on the storage of the phone", () => {
 it(`keeps every promise in ${SCRIPTS} random scripts from ${FROM}`, async () => {
   const failures: string[] = []
   for (let seed = FROM; seed < FROM + SCRIPTS; seed += 1) {
-    const { failure } = await runScript(drawScript(seed))
+    const { failure } = await runScript(drawScript(seed), { createStorage })
     if (failure) failures.push(`${seed}: ${failure.message}`)
     if (failures.length === 5) break
   }
