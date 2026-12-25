@@ -12,9 +12,10 @@ const remInPixels = () =>
 /** The head and the foot, unless they leave the body less than a field. */
 const measure = (sheet: HTMLElement) => {
   const { clientWidth, clientHeight, children } = sheet
-  const [head, body, foot] = Array.from(
+  // Always these three: without answers, the foot is there and empty.
+  const [head = 0, body = 0, foot = 0] = Array.from(
     children,
-    (part) => (part as HTMLElement).offsetHeight,
+    (part) => part.clientHeight,
   )
   const needed = Math.min(body, SMALLEST_BODY * remInPixels())
   // A pixel for heights that are not whole.
