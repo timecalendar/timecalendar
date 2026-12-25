@@ -162,9 +162,12 @@ export function shortenPasted(pasted: string): string {
     : shown
 }
 
-/** A scheme with a host behind it, or an address without its scheme. */
+/**
+ * A scheme with a host behind it, or an address without its scheme. Behind a
+ * slash, `jean.dupont/` is a folder of a computer and not a host.
+ */
 const LINK_MARK =
-  /(?::\/\/|^\s*(?:https?|webcals?):\/*)(?:[^\s/@]*@)?[\p{L}\d-]+(?:\.[\p{L}\d-]+)+|[\p{L}\d-]+\.\p{L}{2,}(?::\d+)?\//iu
+  /(?::\/\/|^\s*(?:https?|webcals?):\/*)(?:[^\s/@]*@)?[a-zÀ-ɏ\d-]+(?:\.[a-zÀ-ɏ\d-]+)+|(?:^|\s)(?:[a-zÀ-ɏ\d-]+\.)+[a-zÀ-ɏ]{2,}(?::\d+)?\//iu
 
 /**
  * What a paste may send without another tap. The clipboard can hold a private

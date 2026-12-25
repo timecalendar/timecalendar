@@ -279,11 +279,18 @@ describe("a repair that does not go straight", () => {
   })
 
   it("drops the clipboard that comes once the student tries again", async () => {
-    const slow = failure({ reason: "school_not_answering" })
-    const sent = answerWith(slow, slow)
+    answerWith(failure({ reason: "school_not_answering" }))
     const { user } = await importLink(LINK)
     await user.click(
       await screen.findByRole("button", { name: "Coller un autre lien" }),
+    )
+    // The second answer never comes: the same step is still there.
+    const sent: unknown[] = []
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, async ({ request }) => {
+        sent.push(await request.json())
+        await new Promise(() => {})
+      }),
     )
     let allow: (text: string) => void = () => {}
     vi.spyOn(navigator.clipboard, "readText").mockReturnValue(
@@ -293,9 +300,12 @@ describe("a repair that does not go straight", () => {
     )
     await user.click(screen.getByRole("button", { name: "Coller le lien" }))
     await user.click(screen.getByRole("button", { name: "Réessayer" }))
+    await waitFor(() => expect(sent).toHaveLength(1))
     await act(() => Promise.resolve(allow(`${LINK}?other`)))
-    expect(await screen.findByText(/Toujours pas de réponse/)).toBeVisible()
-    expect(sent.map(({ url }) => url)).toEqual([LINK, LINK])
+    expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toHaveValue(
+      "",
+    )
+    expect(sent).toEqual([expect.objectContaining({ url: LINK })])
   })
 
   it("drops the clipboard that comes once the dialog closes", async () => {

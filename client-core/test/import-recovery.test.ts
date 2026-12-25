@@ -147,6 +147,8 @@ describe("canSendAtOnce", () => {
     "moi@example.fr",
     "Je ne peux pas venir ://",
     "https: on se voit à 18h ?",
+    "/Volumes/jean.dupont/Documents/private.pdf",
+    "file:///Volumes/jean.dupont/private.pdf",
   ])("keeps a private text on the device: %s", (text) =>
     expect(canSendAtOnce(text)).toBe(false),
   )
