@@ -2,6 +2,7 @@ import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
 import NotesRounded from "@mui/icons-material/NotesRounded"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import Stack from "@mui/material/Stack"
+import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { DetailRow } from "./DetailRow"
@@ -42,4 +43,19 @@ export const Several: Story = {
 export const SeveralInDark: Story = {
   ...Several,
   globals: { scheme: "dark" },
+}
+
+/** In a form, the icon is in the middle of its field. */
+export const BesideFields: Story = {
+  args: { alignTo: "field" },
+  render: (args) => (
+    <Stack spacing={4} sx={{ width: 340 }}>
+      <DetailRow {...args}>
+        <TextField label="Lieu" size="small" fullWidth />
+      </DetailRow>
+      <DetailRow {...args} icon={<NotesRounded />}>
+        <TextField label="Notes" size="small" fullWidth multiline minRows={2} />
+      </DetailRow>
+    </Stack>
+  ),
 }

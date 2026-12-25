@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
+import { EventColorBar } from "@timecalendar/design/components"
 import { cutTitle } from "../../business/longTitles"
 import type { WorkspaceEvent } from "../../types"
 
@@ -15,21 +15,7 @@ export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
       useFlexGap
       sx={{ alignItems: "stretch" }}
     >
-      <Box
-        aria-hidden
-        style={eventColorVars(event.color)}
-        sx={[
-          eventVarsSx,
-          {
-            width: 5,
-            // In the middle of the column of the icons under it.
-            marginInline: "7.5px",
-            flexShrink: 0,
-            borderRadius: 999,
-            backgroundColor: "var(--ev-accent)",
-          },
-        ]}
-      />
+      <EventColorBar color={event.color} />
       <Box sx={{ minWidth: 0 }}>
         <Typography
           component="span"

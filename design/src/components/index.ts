@@ -13,9 +13,14 @@ export {
   ColorSwatches,
   type ColorSwatchesProps,
 } from "./ColorSwatches/ColorSwatches"
+export { DateField, type DateFieldProps } from "./DateField/DateField"
 export { DetailRow, type DetailRowProps } from "./DetailRow/DetailRow"
 export { RepeatRow, type RepeatRowProps } from "./DetailRow/RepeatRow"
 export { EmptyState, type EmptyStateProps } from "./EmptyState/EmptyState"
+export {
+  EventColorBar,
+  type EventColorBarProps,
+} from "./EventColorBar/EventColorBar"
 export {
   EventTilePreview,
   type EventTilePreviewProps,
@@ -51,4 +56,5 @@ export {
   type ThemeMode,
   type ThemeModeToggleLabels,
 } from "./ThemeModeToggle/ThemeModeToggle"
+export { TitleField, type TitleFieldProps } from "./TitleField/TitleField"
 export { Toaster, type ToasterProps } from "./Toaster/Toaster"

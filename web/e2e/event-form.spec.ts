@@ -1,0 +1,150 @@
+import { expect, test, type Page } from "@playwright/test"
+
+// The form of the student's own events, as only a real browser shows it.
+
+test.use({ timezoneId: "Europe/Paris" })
+
+// Late in the evening a new event ends the next day, and the form shows it.
+test.beforeEach(({ page }) =>
+  page.clock.setFixedTime(new Date("2026-10-15T08:00:00Z")),
+)
+
+const form = (page: Page, name = "Nouvel événement") =>
+  page.getByRole("dialog", { name })
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name })
+const field = (page: Page, label: string) =>
+  page.getByLabel(label, { exact: true })
+
+const openForm = async (page: Page) => {
+  await page.goto("/app")
+  await button(page, /Créer un événement/).click()
+  await expect(field(page, "Titre")).toBeFocused()
+}
+
+/** With Tab: a date takes the focus once for each of its parts, and its icon. */
+const tabTo = async (page: Page, target: ReturnType<typeof field>) => {
+  for (let press = 0; press < 12; press += 1) {
+    await page.keyboard.press("Tab")
+    if (await target.evaluate((element) => element.matches(":focus-within")))
+      return
+  }
+  throw new Error("The keyboard does not reach it")
+}
+
+test("adds an event that ends the next day, with the keyboard alone", async ({
+  page,
+}) => {
+  await page.goto("/app")
+  await button(page, /Créer un événement/).focus()
+  await page.keyboard.press("Enter")
+  await expect(field(page, "Titre")).toBeFocused()
+  await page.keyboard.type("Garde")
+  await tabTo(page, field(page, "Date de début"))
+  // The same in every order of day and month, and "a" only matters with AM.
+  await page.keyboard.type("11112027")
+  await tabTo(page, field(page, "Heure de début"))
+  await page.keyboard.type("0930a")
+  await tabTo(page, field(page, "Heure de fin"))
+  await page.keyboard.type("0815a")
+  await tabTo(page, button(page, "Finit un autre jour"))
+  await page.keyboard.press("Space")
+  await expect(field(page, "Date de fin")).toHaveValue("2027-11-12")
+  // The same button closes the second date again.
+  await expect(button(page, "Finit le même jour")).toBeFocused()
+  await tabTo(page, button(page, "Enregistrer"))
+  await page.keyboard.press("Enter")
+  await expect(form(page)).toBeHidden()
+
+  await page
+    .getByRole("main")
+    .getByText("Garde", { exact: true })
+    .first()
+    .click()
+  const details = page.getByRole("dialog", { name: "Garde" })
+  await expect(details).toContainText("09:30 – 08:15")
+  await button(page, "Modifier").click()
+  await expect(form(page, "Modifier l’événement")).toBeVisible()
+  await expect(field(page, "Date de début")).toHaveValue("2027-11-11")
+  await expect(field(page, "Date de fin")).toHaveValue("2027-11-12")
+})
+
+test("asks before losing an end on another day", async ({ page }) => {
+  await openForm(page)
+  await button(page, "Finit un autre jour").click()
+  await button(page, "Annuler").click()
+  const question = page.getByRole("dialog", {
+    name: "Abandonner les modifications ?",
+  })
+  await question.getByRole("button", { name: "Continuer" }).click()
+  await expect(question).toBeHidden()
+  await expect(field(page, "Date de fin")).toBeVisible()
+  // Back as it was: there is nothing to lose.
+  await button(page, "Finit le même jour").click()
+  await button(page, "Annuler").click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})
+
+test("says the day of the week until the date is typed", async ({ page }) => {
+  await openForm(page)
+  const date = field(page, "Date de début")
+  await date.fill("2027-02-10")
+  const words = page.getByText("mer. 10 févr. 2027", { exact: true })
+  await expect(words).toBeHidden()
+  const digits = () =>
+    date.evaluate((input) =>
+      getComputedStyle(input).getPropertyValue("-webkit-text-fill-color"),
+    )
+  const shown = await digits()
+  await field(page, "Titre").focus()
+  await expect(words).toBeVisible()
+  expect(await digits()).toBe("rgba(0, 0, 0, 0)")
+
+  // One part away, it is no date any more.
+  await date.focus()
+  expect(await digits()).toBe(shown)
+  await page.keyboard.press("Backspace")
+  await field(page, "Titre").fill("Dentiste")
+  await expect(words).toHaveCount(0)
+  expect(await digits()).toBe(shown)
+  await button(page, "Enregistrer").click()
+  await expect(page.getByText("Indiquez une date et une heure.")).toBeVisible()
+  await expect(date).toBeFocused()
+})
+
+for (const [name, width] of [
+  ["a phone", 390],
+  ["a small phone", 320],
+] as const)
+  test.describe(`on ${name}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: true })
+
+    test("keeps every field whole, and the words under a finger", async ({
+      page,
+    }) => {
+      await openForm(page)
+      await field(page, "Date de début").fill("2028-09-30")
+      const words = page.getByText("sam. 30 sept. 2028", { exact: true })
+      // The focus stays in the field after its picker.
+      const isTouch = await page.evaluate(
+        () => matchMedia("(pointer: coarse)").matches,
+      )
+      if (isTouch) await expect(words).toBeVisible()
+      await field(page, "Titre").focus()
+      await expect(words).toBeVisible()
+      await button(page, "Finit un autre jour").click()
+      const right = async (label: string) => {
+        const box = (await field(page, label).boundingBox())!
+        return box.x + box.width
+      }
+      for (const label of ["Date de début", "Heure de fin", "Lieu"])
+        expect(await right(label)).toBeLessThanOrEqual(width - 24)
+      const lines = await page
+        .getByRole("radio")
+        .evaluateAll((colors) =>
+          colors.map((color) => color.getBoundingClientRect().top),
+        )
+      expect(lines).toHaveLength(8)
+      if (width === 390) expect(new Set(lines).size).toBe(1)
+    })
+  })

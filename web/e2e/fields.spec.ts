@@ -3,6 +3,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 // What only a real browser draws around a field that has the focus.
 
 const openForm = async (page: Page) => {
+  // Late in the evening a new event ends the next day, and the form shows it.
+  await page.clock.setFixedTime(new Date("2026-10-15T08:00:00Z"))
   await page.goto("/app")
   await page.getByRole("button", { name: /Créer un événement/ }).click()
   await expect(
@@ -20,7 +22,7 @@ const colorOf = (part: Locator) =>
   part.evaluate((element) => getComputedStyle(element).borderTopColor)
 
 // WebKit does not tell React about the focus of a date or a time.
-for (const label of ["Titre", "Date de début", "Heure de début"])
+for (const label of ["Notes", "Date de début", "Heure de début"])
   test(`draws the line of « ${label} » in ink when it has the focus`, async ({
     page,
   }) => {
@@ -36,12 +38,39 @@ for (const label of ["Titre", "Date de début", "Heure de début"])
     )
   })
 
+test("draws the line under the title in ink when it has the focus", async ({
+  page,
+}) => {
+  await openForm(page)
+  const title = page.getByLabel("Titre")
+  // The line at rest, and the one that comes over it with the focus.
+  const lines = () =>
+    title.locator("..").evaluate((root) =>
+      ["::before", "::after"].map((part) => {
+        const style = getComputedStyle(root, part)
+        return [
+          style.borderBottomColor,
+          style.borderBottomWidth,
+          style.transform,
+        ].join(" ")
+      }),
+    )
+  const ink = await title.evaluate((input) => getComputedStyle(input).color)
+  const shown = "matrix(1, 0, 0, 1, 0, 0)"
+  await title.focus()
+  await expect.poll(async () => (await lines())[1]).toBe(`${ink} 2px ${shown}`)
+  await page.getByLabel("Lieu", { exact: true }).focus()
+  await expect.poll(async () => (await lines())[1]).not.toContain(shown)
+  expect((await lines())[0]).not.toContain(ink)
+})
+
 test("draws a thicker line around a wrong date when it has the focus", async ({
   page,
 }) => {
   await openForm(page)
   const end = page.getByLabel("Date de fin")
   await page.getByLabel("Titre").fill("Dentiste")
+  await page.getByRole("button", { name: "Finit un autre jour" }).click()
   await end.fill("2020-01-01")
   await page.getByRole("button", { name: "Enregistrer" }).click()
   await expect(end).toHaveAttribute("aria-invalid", "true")
@@ -111,5 +140,5 @@ test("draws a thicker line around the field with the focus in high contrast", as
   await openForm(page)
   await page.getByLabel("Lieu", { exact: true }).focus()
   await expect(line(page, "Lieu")).toHaveCSS("border-top-width", "2px")
-  await expect(line(page, "Titre")).toHaveCSS("border-top-width", "1px")
+  await expect(line(page, "Notes")).toHaveCSS("border-top-width", "1px")
 })

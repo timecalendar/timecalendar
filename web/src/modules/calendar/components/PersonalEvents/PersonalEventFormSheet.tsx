@@ -7,7 +7,6 @@ import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
   isEventFormDirty,
-  withStart,
   type EventFormValues,
   type EventTime,
 } from "@timecalendar/client-core/events"
@@ -17,6 +16,7 @@ import {
   SheetAnswers,
 } from "@timecalendar/design/components"
 import type { FormHelpers } from "../../types"
+import { endAfterStart } from "./dateTimeText"
 import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
 import { PersonalEventFields } from "./PersonalEventFields"
@@ -67,7 +67,7 @@ export function PersonalEventFormSheet({
     setError,
     reset,
     trigger,
-    formState: { isSubmitted, isSubmitting },
+    formState: { errors, isSubmitted, isSubmitting },
   } = useForm<EventFormValues>({
     resolver: zodResolver(schema),
     defaultValues: initial,
@@ -84,14 +84,16 @@ export function PersonalEventFormSheet({
     else onClose()
   }
 
+  const checkTime = () => void trigger(["startsAt", "endsAt"])
+
   const changeTime = (field: "startsAt" | "endsAt", value: Date) => {
     if (field === "startsAt" && !isInvalidDate(value)) {
       const before = { ...getValues(), startsAt: lastStart.current }
-      setValue("endsAt", withStart(before, value).endsAt)
+      setValue("endsAt", endAfterStart(before, value))
       lastStart.current = value
     }
     setValue(field, value)
-    if (isSubmitted) void trigger(["startsAt", "endsAt"])
+    if (isSubmitted || errors.endsAt) checkTime()
   }
 
   return (
@@ -99,7 +101,9 @@ export function PersonalEventFormSheet({
       <ResponsiveSheet
         open={open}
         onClose={question ? question.onBack : requestClose}
-        width={480}
+        width={520}
+        // The title that is typed is the one to read.
+        quietTitle={!question}
         title={
           question ? question.title : t(`personalEvents.form.${mode}Title`)
         }
@@ -149,6 +153,7 @@ export function PersonalEventFormSheet({
             <PersonalEventFields
               control={control}
               onChangeTime={changeTime}
+              onEndsSameDay={checkTime}
               timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}
             />
           </Stack>

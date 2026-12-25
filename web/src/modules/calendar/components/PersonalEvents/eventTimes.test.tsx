@@ -1,0 +1,248 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import type { EventFormValues } from "@timecalendar/client-core/events"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { renderWithProviders } from "@/test/render"
+import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
+
+// When an event starts and ends, as the form shows it: one date while it ends the
+// same day, and two once it does not.
+
+vi.setConfig({ testTimeout: 20_000 })
+
+const WRONG = "La fin doit être après le début."
+const MISSING = "Indiquez une date et une heure."
+
+const save = vi.fn((_: EventFormValues) => Promise.resolve())
+const close = vi.fn()
+
+const open = (startsAt: Date, endsAt: Date) =>
+  renderWithProviders(
+    <PersonalEventFormSheet
+      open
+      mode="edit"
+      initialValues={{
+        title: "Garde",
+        startsAt,
+        endsAt,
+        color: "#E91E63",
+        location: "",
+        description: "",
+      }}
+      onSubmit={save}
+      onClose={close}
+    />,
+  )
+
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+const set = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } })
+const click = (name: string) =>
+  userEvent.click(screen.getByRole("button", { name }))
+
+const LABELS = [
+  "Date de début",
+  "Heure de début",
+  "Date de fin",
+  "Heure de fin",
+]
+/** What the fields hold, without a second date when there is none. */
+const shown = () =>
+  LABELS.flatMap(
+    (label) => screen.queryByLabelText<HTMLInputElement>(label)?.value ?? [],
+  ).join(" ")
+
+const saved = async () => {
+  await click("Enregistrer")
+  await waitFor(() => expect(save).toHaveBeenCalled())
+  const { startsAt, endsAt } = save.mock.calls[0]![0]
+  return [startsAt, endsAt]
+}
+const at = (month: number, day: number, hours: number, minutes = 0) =>
+  new Date(2026, month - 1, day, hours, minutes)
+
+beforeEach(() => {
+  vi.stubEnv("TZ", "Europe/Paris")
+  vi.clearAllMocks()
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe("an event that ends the same day", () => {
+  it("has one date, with short names on screen and whole ones read aloud", () => {
+    open(at(10, 15, 18, 30), at(10, 15, 20))
+    expect(shown()).toBe("2026-10-15 18:30 20:00")
+    for (const [name, short] of [
+      ["Date de début", "Date"],
+      ["Heure de début", "Début"],
+      ["Heure de fin", "Fin"],
+    ] as const) {
+      expect(field(name)).toHaveAccessibleName(name)
+      expect(field(name).labels![0]).toHaveTextContent(short)
+    }
+    expect(field("Date de début")).toHaveAccessibleDescription(/15 oct. 2026$/)
+  })
+
+  it("ends the next day at the same hour with a second date, and gets its own end back", async () => {
+    open(at(10, 15, 18, 30), at(10, 15, 20))
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-10-15 18:30 2026-10-16 20:00")
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-10-15 18:30 20:00")
+    // Nothing changed: it closes without a question.
+    await click("Annuler")
+    expect(close).toHaveBeenCalled()
+  })
+
+  it("keeps its hours on another day typed by hand", async () => {
+    open(at(10, 15, 18, 30), at(10, 15, 20))
+    await userEvent.clear(field("Date de début"))
+    await userEvent.type(field("Date de début"), "2026-11-02")
+    expect(shown()).toBe("2026-11-02 18:30 20:00")
+    expect(await saved()).toEqual([at(11, 2, 18, 30), at(11, 2, 20)])
+  })
+
+  it("takes a second date by itself over midnight, and only then", async () => {
+    open(at(10, 15, 22), at(10, 15, 23))
+    set("Heure de début", "23:30")
+    expect(shown()).toBe("2026-10-15 23:30 2026-10-16 00:30")
+    set("Heure de début", "22:30")
+    expect(shown()).toBe("2026-10-15 22:30 23:30")
+    set("Heure de début", "23:00")
+    expect(await saved()).toEqual([at(10, 15, 23), at(10, 16, 0)])
+  })
+
+  it("is refused with an end before its start, until it ends another day", async () => {
+    open(at(10, 15, 22), at(10, 15, 23))
+    set("Heure de fin", "02:00")
+    await click("Enregistrer")
+    expect(await screen.findByText(WRONG)).toBeVisible()
+    expect(field("Heure de fin")).toBeInvalid()
+    expect(field("Heure de fin")).toHaveFocus()
+    expect(field("Heure de fin")).toHaveAccessibleDescription(WRONG)
+    expect(field("Heure de début")).toBeValid()
+    expect(save).not.toHaveBeenCalled()
+
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-10-15 22:00 2026-10-16 02:00")
+    await waitFor(() => expect(screen.queryByText(WRONG)).toBeNull())
+    expect(await saved()).toEqual([at(10, 15, 22), at(10, 16, 2)])
+  })
+
+  it("keeps one date when its end is wrong and its day changes", async () => {
+    open(at(10, 15, 18), at(10, 15, 20))
+    set("Heure de fin", "17:00")
+    set("Date de début", "2026-10-20")
+    expect(shown()).toBe("2026-10-20 18:00 17:00")
+    set("Heure de début", "16:00")
+    expect(await saved()).toEqual([at(10, 20, 16), at(10, 20, 17)])
+  })
+
+  it("keeps one date when its day changes while its end is incomplete", async () => {
+    open(at(10, 15, 18), at(10, 15, 20))
+    set("Heure de fin", "")
+    set("Date de début", "2026-10-20")
+    set("Heure de fin", "19:00")
+    expect(shown()).toBe("2026-10-20 18:00 19:00")
+    expect(await saved()).toEqual([at(10, 20, 18), at(10, 20, 19)])
+  })
+
+  it("asks for a date that exists, once, and points at it", async () => {
+    open(at(10, 15, 18), at(10, 15, 20))
+    // What a browser gives for 31 February.
+    set("Date de début", "")
+    set("Heure de fin", "")
+    await click("Enregistrer")
+    expect(await screen.findAllByText(MISSING)).toHaveLength(1)
+    expect(field("Date de début")).toHaveFocus()
+    expect(field("Date de début")).toHaveAccessibleDescription(MISSING)
+    expect(field("Heure de fin")).toHaveAccessibleDescription(MISSING)
+    // The hour that was typed stays.
+    expect(shown()).toBe(" 18:00 ")
+    set("Date de début", "2026-02-28")
+    set("Heure de fin", "20:00")
+    expect(await saved()).toEqual([at(2, 28, 18), at(2, 28, 20)])
+  })
+})
+
+describe("an event that ends another day", () => {
+  it("opens with two dates, and moves with its start", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    expect(shown()).toBe("2026-10-16 18:00 2026-10-18 16:00")
+    expect(field("Date de fin").labels![0]).toHaveTextContent("Date de fin")
+    set("Date de début", "2026-10-30")
+    expect(shown()).toBe("2026-10-30 18:00 2026-11-01 16:00")
+    set("Date de fin", "2026-11-02")
+    expect(await saved()).toEqual([at(10, 30, 18), at(11, 2, 16)])
+  })
+
+  it("keeps the hour of its end the same day, and says at once that it is wrong", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-10-16 18:00 16:00")
+    expect(await screen.findByText(WRONG)).toBeVisible()
+    await click("Enregistrer")
+    await waitFor(() => expect(field("Heure de fin")).toHaveFocus())
+    expect(save).not.toHaveBeenCalled()
+    set("Heure de fin", "19:00")
+    await waitFor(() => expect(screen.queryByText(WRONG)).toBeNull())
+    expect(await saved()).toEqual([at(10, 16, 18), at(10, 16, 19)])
+  })
+
+  it("keeps its second date while the day of the start is typed in it", async () => {
+    open(at(10, 16, 18), at(10, 18, 19))
+    set("Date de fin", "2026-10-16")
+    expect(shown()).toBe("2026-10-16 18:00 2026-10-16 19:00")
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-10-16 18:00 19:00")
+    expect(screen.queryByText(WRONG)).toBeNull()
+  })
+
+  it("points at its second date when that is before the start", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    set("Date de fin", "2026-10-14")
+    await click("Enregistrer")
+    expect(await screen.findByText(WRONG)).toBeVisible()
+    await waitFor(() => expect(field("Date de fin")).toHaveFocus())
+    expect(field("Date de fin")).toBeInvalid()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it("closes its second date while the day of its start is missing", async () => {
+    open(at(10, 16, 18), at(10, 18, 19))
+    set("Date de début", "")
+    await click("Finit le même jour")
+    expect(shown()).toBe(" 18:00 19:00")
+    await click("Enregistrer")
+    expect(await screen.findByText(MISSING)).toBeVisible()
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
+// 29 March 2026 skips from 02:00 to 03:00 in Paris, and 25 October 2026 has the
+// hour from 02:00 to 03:00 twice.
+describe("the change of hour", () => {
+  it("ends an hour later when March skips the hour of the end", async () => {
+    open(at(3, 28, 1), at(3, 28, 2, 30))
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-03-28 01:00 2026-03-29 03:30")
+  })
+
+  it("keeps the second of two same hours when nothing is typed", async () => {
+    const startsAt = new Date("2026-10-25T00:30:00Z")
+    const endsAt = new Date("2026-10-25T01:45:00Z")
+    open(startsAt, endsAt)
+    expect(shown()).toBe("2026-10-25 02:30 02:45")
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-10-25 02:30 2026-10-26 02:45")
+    await click("Finit le même jour")
+    expect(await saved()).toEqual([startsAt, endsAt])
+  })
+
+  it("keeps the length of a night that moves to the change", () => {
+    open(at(10, 17, 23), at(10, 18, 7))
+    set("Date de début", "2026-10-24")
+    expect(shown()).toBe("2026-10-24 23:00 2026-10-25 06:00")
+  })
+})

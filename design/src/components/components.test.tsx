@@ -1,5 +1,5 @@
 import { type CssVarsTheme, ThemeProvider } from "@mui/material/styles"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { type ComponentProps, type ReactNode, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -9,6 +9,7 @@ import {
   BrandMark,
   ChoiceRows,
   ColorSwatches,
+  DateField,
   EmptyState,
   EventColorChip,
   EventTilePreview,
@@ -17,6 +18,7 @@ import {
   SegmentedControl,
   SheetAnswers,
   StatusBadge,
+  TitleField,
 } from "."
 
 const renderWithTheme = (ui: ReactNode) =>
@@ -408,5 +410,57 @@ describe("The title and the answers of a ResponsiveSheet", () => {
 
   it("keeps both where the browser says nothing of its viewport", () => {
     expect(openSheet(null)()).toEqual(["sticky", "sticky"])
+  })
+})
+
+describe("DateField", () => {
+  const renderField = (value: string) => {
+    const onChange = vi.fn()
+    renderWithTheme(
+      <DateField
+        label="Date"
+        aria-label="Date de début"
+        aria-describedby="error"
+        value={value}
+        onChange={onChange}
+      />,
+    )
+    return { onChange, field: screen.getByLabelText("Date de début") }
+  }
+
+  it("keeps the field of the browser, and reads the day of the week with it", () => {
+    const { onChange, field } = renderField("2026-10-15")
+    expect(field).toHaveAttribute("type", "date")
+    expect(field).toHaveValue("2026-10-15")
+    // Nothing that is typed is offered to the next student.
+    expect(field).toHaveAttribute("autocomplete", "off")
+    expect(field).toHaveAccessibleDescription("jeu. 15 oct. 2026")
+    fireEvent.change(field, { target: { value: "2026-10-16" } })
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("2026-10-16")
+  })
+
+  it("has no words while it is empty", () => {
+    const { field } = renderField("")
+    expect(field).toHaveAttribute("aria-describedby", "error")
+  })
+})
+
+describe("TitleField", () => {
+  it("has a label of its own, and its error with it", () => {
+    renderWithTheme(
+      <TitleField
+        label="Titre"
+        value="Basket"
+        onChange={vi.fn()}
+        color="#009688"
+        error="Un titre est requis."
+      />,
+    )
+    const field = screen.getByLabelText("Titre")
+    expect(field).toHaveValue("Basket")
+    expect(field).toHaveAccessibleName("Titre")
+    expect(field).toHaveAccessibleDescription("Un titre est requis.")
+    expect(field).toBeInvalid()
+    expect(field).toHaveAttribute("autocomplete", "off")
   })
 })
