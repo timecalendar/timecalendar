@@ -4,6 +4,7 @@ import {
   getClassMarkKey,
   type ClassCopy,
 } from "@timecalendar/client-core/classes"
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import type { SyncStatus } from "@timecalendar/client-core/sync"
 import { execFileSync } from "node:child_process"
@@ -19,6 +20,8 @@ import {
   writeStudentEdits,
   writeSyncOperations,
 } from "@/db"
+import { createDeletion, createSignOut } from "@/features/account/data/leaving"
+import { createServerCalls } from "@/features/account/data/leaving/server-calls"
 import {
   readClaims,
   readIdToken,
@@ -27,6 +30,7 @@ import { eraseIdentity } from "@/features/account/data/session/identity"
 import { addCalendarFromToken } from "@/features/calendar-sources/data/user-calendars/add-from-token"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
 import { EDIT_WAIT_MS } from "@/features/sync/data/runner"
+import { remove, STORAGE_KEYS } from "@/storage"
 import {
   type AppUnderTest,
   type Disk,
@@ -46,13 +50,16 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
  * one account of a real server and a real login server. The session, the engine, the
  * database and the calls are those of the app. The normal run does not match this file.
  *
+ * `DATABASE_URL` and `psql` are for a restore and for the switches.
+ *
  * It needs a server with accounts switched on (`pnpm worker up`), and makes its own
  * students, with invented addresses:
  *
- *     API_URL=<backend> pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
+ *     API_URL=<backend> DATABASE_URL=<its database> pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
  */
 const mockApi = process.env.API_URL ?? ""
 const mockIssuer = `http://localhost:${process.env.TIMECALENDAR_KEYCLOAK_PORT ?? "37293"}/realms/timecalendar`
+const DATABASE_URL = process.env.DATABASE_URL ?? ""
 const TOKENS = path.join(__dirname, "../../../server/keycloak/tokens.mjs")
 const CLIENT = "timecalendar-mobile"
 
@@ -181,7 +188,9 @@ async function importCalendar(name: string): Promise<void> {
 type SignedIn = Parameters<AppUnderTest["signIn"]>[0]
 
 /** A new session of this student, through the real pages. */
-function signInAs(email?: string): SignedIn & { email: string } {
+function signInAs(
+  email?: string,
+): SignedIn & { email: string; subject: string } {
   const args = [TOKENS, "--client", "phone"]
   const answer = JSON.parse(
     execFileSync(
@@ -201,6 +210,7 @@ function signInAs(email?: string): SignedIn & { email: string } {
   const refreshToken = answer.refresh_token!
   return {
     email: answer.email!,
+    subject: String(readClaims(idToken)?.sub),
     identity,
     open: () => ({
       session: { issuer: mockIssuer, clientId: CLIENT, refreshToken },
@@ -230,6 +240,7 @@ function newPhone(): Phone {
       clearAppDatabase(database)
       resetLoginServer()
       eraseIdentity()
+      remove(STORAGE_KEYS.accountLeaving)
       if (phone.disk) writeDisk(database, phone.disk)
       saveTaskPositionsAtStart()
       const app = await openApp()
@@ -301,7 +312,8 @@ async function join(app: AppUnderTest, choice?: "add" | "doNotAdd") {
 const measures: Record<string, number | string> = {}
 
 beforeAll(async () => {
-  if (!mockApi) throw new Error("API_URL is missing: see `pnpm worker status`")
+  if (!mockApi || !DATABASE_URL)
+    throw new Error("API_URL or DATABASE_URL is missing")
   database = await migrateAppDatabase()
   // The app logs each request in development.
   jest.spyOn(console, "log").mockImplementation(() => undefined)
@@ -833,22 +845,460 @@ it("gives nothing of a student to the next one on the same phone", async () => {
   })
 }, 120_000)
 
-it("moves nothing when there is data on both sides, until the app can put it together", async () => {
-  const email = signInAs().email
-  await newPhone().use(async (app) => {
-    writeStudentEdits(oneOfEachKind)
+const titles = async () =>
+  Object.values(await read())
+    .flatMap(({ title }) => (typeof title === "string" ? [title] : []))
+    .sort()
+
+/** A phone whose data is all in this account. */
+async function phoneOf(email: string, fill: () => unknown): Promise<Phone> {
+  const phone = newPhone()
+  await phone.use(async (app) => {
+    await fill()
     await app.signIn(signInAs(email))
-    await join(app, "add")
+    await until("the account is read", () =>
+      ["ask", "done"].includes(app.joining.getState().step),
+    )
+    await join(app, app.joining.getState().step === "ask" ? "add" : undefined)
     await untilStatus(app, "upToDate")
   })
-  await newPhone().use(async (app) => {
+  return phone
+}
+
+/** Signs in on a phone that has data, up to the question. */
+async function readSheet(app: AppUnderTest, email: string) {
+  await app.signIn(signInAs(email))
+  await until("the question", () => app.joining.getState().step === "ask")
+  const state = app.joining.getState()
+  if (state.step !== "ask") throw new Error("There is no question")
+  return state.sheet
+}
+
+async function signOutAndKeep({ account }: AppUnderTest) {
+  const signOut = createSignOut(account.client)
+  signOut.choose("keep")
+  await until("the sign-out", () => signOut.getState().step === "done")
+}
+
+const untilSent = () =>
+  until("nothing waits any more", async () => (await queueLength()) === 0)
+
+it("joins two full phones: [Cancel] moves nothing, [Add] puts both together", async () => {
+  const { email } = signInAs()
+  const first = await phoneOf(email, async () => {
+    await importCalendar("Licence")
+    writeStudentEdits(oneOfEachKind)
+  })
+  const second = newPhone()
+  let all: Awaited<ReturnType<typeof read>> = {}
+  await second.use(async (app) => {
+    await importCalendar("Sport")
     create("Oral")
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "subject",
+        record: SUBJECT,
+        fields: { rawTitle: "Maths", note: "Salle C3" },
+      },
+    ])
     const before = await read()
-    await app.signIn(signInAs(email))
-    await until("the question", () => app.joining.getState().step === "ask")
-    expect(app.joining.getState()).toMatchObject({ sheet: { account: "full" } })
+    expect(await readSheet(app, email)).toMatchObject({
+      account: "full",
+      isFromOtherAccount: false,
+      added: { calendars: ["Sport"], personalEvents: 1 },
+    })
     expect(app.joining.cancel()).toBe(true)
     await untilStatus(app, "signedOut")
     expect(await read()).toEqual(before)
+  })
+  // Nothing of it reached the account.
+  await first.use(async (app) => {
+    await app.account.client.syncNow()
+    await untilStatus(app, "upToDate")
+    expect(await titles()).not.toContain("Oral")
+  })
+  await second.use(async (app) => {
+    const start = performance.now()
+    await readSheet(app, email)
+    app.joining.answer("add")
+    await until("the end", () => app.joining.getState().step === "done")
+    measures["two full phones, from the sign-in, ms"] = Math.round(
+      performance.now() - start,
+    )
+    // The account keeps its value, and the student is told.
+    expect(app.joining.getState()).toMatchObject({
+      result: { differences: [expect.objectContaining({ kind: "subject" })] },
+    })
+    app.joining.leave()
+    await untilStatus(app, "upToDate")
+    await untilSent()
+    all = await read()
+    expect(all[`subject/${SUBJECT}`]).toMatchObject({ note: "Salle B12" })
+    expect(await titles()).toEqual(expect.arrayContaining(["Dentiste", "Oral"]))
+    expect(
+      Object.keys(all).filter((key) => key.startsWith("calendar/")),
+    ).toHaveLength(2)
+  })
+  await first.use(async () => {
+    await until(
+      "the same data on both",
+      async () => JSON.stringify(await read()) === JSON.stringify(all),
+    )
+  })
+}, 120_000)
+
+it("adds what fits when both phones have more than 30 calendars together", async () => {
+  const { email } = signInAs()
+  const { calendars: limit } = ACCOUNT_LIMITS
+  await phoneOf(email, async () => {
+    for (let index = 1; index < limit; index += 1)
+      await importCalendar(`Agenda ${index}`)
+  })
+  await newPhone().use(async (app) => {
+    await importCalendar("Sport")
+    await importCalendar("Musique")
+    create("Oral")
+    await readSheet(app, email)
+    app.joining.answer("add")
+    await until("the end", () => app.joining.getState().step === "done")
+    app.joining.leave()
+    await untilStatus(app, "itemsRefused")
+    // On this phone the student still has them all.
+    const calendars = Object.keys(await read()).filter((key) =>
+      key.startsWith("calendar/"),
+    )
+    expect(calendars).toHaveLength(limit + 1)
+    expect(await app.account.client.listRefused()).toEqual([
+      expect.objectContaining({
+        kind: "calendar",
+        name: expect.stringMatching(/^(Sport|Musique)$/),
+        refused: [expect.objectContaining({ reason: "too_many_calendars" })],
+      }),
+    ])
+  })
+  // The event was not held back by the refused calendar.
+  await newPhone().use(async (app) => {
+    await app.signIn(signInAs(email))
+    await join(app)
+    expect(await titles()).toEqual(["Oral"])
+    expect(Object.keys(await read())).toHaveLength(limit + 1)
+  })
+}, 180_000)
+
+it("deletes the account, and a phone that was offline says so and keeps its data", async () => {
+  const { email } = signInAs()
+  const first = await phoneOf(email, () => create("Dentiste"))
+  const second = await phoneOf(email, () => undefined)
+  onlineManager.setOnline(false)
+  await second.use(async (app) => {
+    create("Judo")
+    await untilStatus(app, "offline")
+  })
+  onlineManager.setOnline(true)
+  await first.use(async (app) => {
+    await untilStatus(app, "upToDate")
+    const { client } = app.account
+    const deletion = createDeletion({
+      client,
+      server: {
+        ...createServerCalls(app.session),
+        confirmWithApple: () => Promise.resolve({ status: "failed" }),
+      },
+      method: "email",
+    })
+    deletion.confirm()
+    await until("the end", () => deletion.getState().step !== "deleting")
+    expect(deletion.getState()).toMatchObject({ step: "done" })
+    deletion.leave()
+    await untilStatus(app, "signedOut")
+    expect(await titles()).toEqual(["Dentiste"])
+  })
+  await second.use(async (app) => {
+    await untilStatus(app, "accountDeleted")
+    expect(app.account.client.getState()).toMatchObject({ isDataKept: true })
+    await until(
+      "the session is closed",
+      () => app.session.getState().status === "signedOut",
+    )
+    expect(await titles()).toEqual(["Dentiste", "Judo"])
+  })
+}, 120_000)
+
+it("signs the other phones out, which keep their edits until the next sign-in", async () => {
+  const { email } = signInAs()
+  const first = await phoneOf(email, () => create("Dentiste"))
+  const second = await phoneOf(email, () => undefined)
+  await first.use(async (app) => {
+    await untilStatus(app, "upToDate")
+    expect(await createServerCalls(app.session).signOutOthers()).toMatchObject({
+      status: "ok",
+    })
+    await app.account.client.syncNow()
+    await untilStatus(app, "upToDate")
+  })
+  await second.use(async (app) => {
+    create("Judo")
+    await untilStatus(app, "sessionEnded")
+    expect(await titles()).toEqual(["Dentiste", "Judo"])
+    await app.signIn(signInAs(email))
+    await join(app)
+    await untilStatus(app, "upToDate")
+    await untilSent()
+  })
+  await first.use(async () => {
+    await until("the edit of the second phone", async () =>
+      (await titles()).includes("Judo"),
+    )
+  })
+}, 120_000)
+
+const NOTES = "Apporter la radio"
+
+// Loss 11 of docs/projects/cloud-sync/decisions/D02-conflict-rules.md.
+it.each([
+  ["stays when the same student joins again", "same", "add", true],
+  ["ends when somebody else answers [Add]", "other", "add", false],
+  ["ends when somebody else answers [Do not add]", "other", "doNotAdd", false],
+] as const)(
+  "a text thrown away by a deletion %s",
+  async (_name, who, choice, isKept) => {
+    const { email } = signInAs()
+    const typing = await phoneOf(email, () => {
+      writeStudentEdits(oneOfEachKind)
+    })
+    const deleting = await phoneOf(email, () => undefined)
+    await typing.use(async (app) => {
+      await untilStatus(app, "upToDate")
+      writeStudentEdits([
+        {
+          do: "change",
+          kind: "personalEvent",
+          record: EVENT,
+          fields: { description: NOTES },
+        },
+      ])
+      await untilSent()
+    })
+    // Deleted by a phone that had not read the notes yet.
+    onlineManager.setOnline(false)
+    await deleting.use(async (app) => {
+      writeStudentEdits([
+        { do: "delete", kind: "personalEvent", record: EVENT },
+      ])
+      await untilStatus(app, "offline")
+      onlineManager.setOnline(true)
+      await untilSent()
+    })
+    const next = who === "same" ? email : signInAs().email
+    await typing.use(async (app) => {
+      const offers = () => app.account.client.listOffers()
+      await until(
+        "the text is offered",
+        async () => (await offers()).length > 0,
+      )
+      await signOutAndKeep(app)
+      expect(await offers()).toHaveLength(1)
+      await app.signIn(signInAs(next))
+      await until("the account is read", () =>
+        ["ask", "done"].includes(app.joining.getState().step),
+      )
+      const { step } = app.joining.getState()
+      expect(who === "same" || step === "ask").toBe(true)
+      await join(app, step === "ask" ? choice : undefined)
+      await untilStatus(app, "upToDate")
+      expect(await offers()).toHaveLength(isKept ? 1 : 0)
+      if (!isKept) return
+      expect(await titles()).not.toContain("Dentiste")
+      await app.account.client.restoreOffer({
+        kind: "personalEvent",
+        record: EVENT,
+      })
+      await untilSent()
+      await untilStatus(app, "upToDate")
+    })
+    await newPhone().use(async (app) => {
+      await app.signIn(signInAs(next))
+      await join(app)
+      const back = Object.values(await read()).filter(
+        ({ description }) => description === NOTES,
+      )
+      expect(back).toHaveLength(isKept ? 1 : 0)
+    })
+  },
+  120_000,
+)
+
+const runSql = (statement: string) =>
+  execFileSync(
+    "psql",
+    [DATABASE_URL, "-qAt", "-v", "ON_ERROR_STOP=1", "-c", statement],
+    { encoding: "utf8" },
+  )
+
+/** The database as it was before this student started the account. */
+const eraseAccount = (subject: string) =>
+  runSql(`DELETE FROM account WHERE subject = '${subject.replaceAll("'", "")}'`)
+
+/** The server reads its switches every five seconds. */
+const SWITCH_MS = 5_500
+
+/** A switch of `server/src/modules/feature-flag`, for all the students at once. */
+async function turnOff(key: "account-sync" | "account-creation") {
+  runSql(
+    `INSERT INTO feature_flag (key, name, enabled) VALUES ('${key}', '${key}', false)`,
+  )
+  await sleep(SWITCH_MS)
+}
+async function turnOnAgain() {
+  runSql("DELETE FROM feature_flag WHERE key LIKE 'account-%'")
+  await sleep(SWITCH_MS)
+}
+
+it("keeps the edits while the sync is switched off, and sends them after", async () => {
+  const { email } = signInAs()
+  const phone = await phoneOf(email, () => create("Dentiste"))
+  try {
+    await turnOff("account-sync")
+    await phone.use(async (app) => {
+      create("Judo")
+      await untilStatus(app, "paused")
+      expect(await titles()).toEqual(["Dentiste", "Judo"])
+      expect(await queueLength()).toBe(1)
+    })
+  } finally {
+    await turnOnAgain()
+  }
+  await phone.use(async (app) => {
+    await untilStatus(app, "upToDate")
+    expect(await queueLength()).toBe(0)
+  })
+}, 120_000)
+
+it("starts no account while new ones are switched off, and says so", async () => {
+  const known = signInAs()
+  await phoneOf(known.email, () => create("Dentiste"))
+  try {
+    await turnOff("account-creation")
+    await newPhone().use(async (app) => {
+      create("Judo")
+      await app.signIn(signInAs())
+      const { joining } = app
+      await until("an answer", () => joining.getState().step !== "reading")
+      if (joining.getState().step === "ask") joining.answer("add")
+      await until("the refusal", () => joining.getState().step === "failed")
+      expect(joining.getState()).toMatchObject({ reason: "newAccountsPaused" })
+      expect(await titles()).toEqual(["Judo"])
+    })
+    // An account that exists is not a new one.
+    await newPhone().use(async (app) => {
+      await app.signIn(signInAs(known.email))
+      await join(app)
+      expect(await titles()).toEqual(["Dentiste"])
+    })
+  } finally {
+    await turnOnAgain()
+  }
+}, 120_000)
+
+/** What [Resume syncing] does, up to the question. */
+async function askToResume({ account, joining, session }: AppUnderTest) {
+  await until(
+    "the account is not there any more",
+    () => account.client.getState().status === "notStarted",
+  )
+  const signedIn = session.getState()
+  if (signedIn.status !== "signedIn") throw new Error("Nobody is signed in")
+  joining.begin(signedIn.identity)
+  await until("the question", () => joining.getState().step === "ask")
+}
+
+it("loses nothing after a restore older than the account", async () => {
+  const student = signInAs()
+  const { email } = student
+  const first = await phoneOf(email, () => {
+    writeStudentEdits(oneOfEachKind)
+  })
+  const second = await phoneOf(email, () => undefined)
+  eraseAccount(student.subject)
+
+  const resume = async (app: AppUnderTest) => {
+    await askToResume(app)
+    await join(app, "add")
+    await untilStatus(app, "upToDate")
+    await untilSent()
+  }
+  await second.use(async (app) => {
+    create("Permis")
+    await resume(app)
+  })
+  await first.use(async (app) => {
+    create("Judo")
+    await resume(app)
+    expect(await titles()).toEqual(
+      expect.arrayContaining(["Dentiste", "Judo", "Permis"]),
+    )
+    const records = Object.keys(await read())
+    expect(records).toHaveLength(oneOfEachKind.length + 2)
+  })
+}, 120_000)
+
+it("removes nothing with [Cancel] after a restore, and counts every item later", async () => {
+  const student = signInAs()
+  const phone = await phoneOf(student.email, () => {
+    writeStudentEdits(oneOfEachKind)
+  })
+  eraseAccount(student.subject)
+  await phone.use(async (app) => {
+    const before = await read()
+    await askToResume(app)
+    expect(app.joining.cancel()).toBe(true)
+    await untilStatus(app, "signedOut")
+    expect(await read()).toEqual(before)
+    expect(await readSheet(app, student.email)).toMatchObject({
+      account: "notStarted",
+      onDevice: { personalEvents: 1, tasks: 2, subjects: 1, classMarks: 1 },
+    })
+    await join(app, "add")
+    await untilStatus(app, "upToDate")
+    expect(await read()).toEqual(before)
+
+    // The session ends after another restore: removing still counts them all.
+    eraseAccount(student.subject)
+    await app.account.client.syncNow()
+    await untilStatus(app, "notStarted")
+    await app.account.client.sessionEnded()
+    await untilStatus(app, "sessionEnded")
+    const signOut = createSignOut(app.account.client)
+    signOut.choose("remove")
+    await until("the warning", () => signOut.getState().step === "warn")
+    expect(signOut.getState()).toMatchObject({
+      list: { count: oneOfEachKind.length },
+    })
+    expect(await read()).toEqual(before)
+  })
+}, 120_000)
+
+it("puts back what was set aside after a restore, and not an older copy", async () => {
+  const student = signInAs()
+  await phoneOf(student.email, () => create("Dentiste"))
+  await newPhone().use(async (app) => {
+    create("Ancien")
+    await readSheet(app, student.email)
+    await join(app, "doNotAdd")
+    await untilStatus(app, "upToDate")
+    expect(await titles()).toEqual(["Dentiste"])
+
+    eraseAccount(student.subject)
+    await app.account.client.syncNow()
+    await askToResume(app)
+    await join(app, "doNotAdd")
+    await untilStatus(app, "upToDate")
+    expect(await titles()).toEqual([])
+
+    const signOut = createSignOut(app.account.client)
+    signOut.choose("putBack")
+    await until("the end", () => signOut.getState().step === "done")
+    expect(await titles()).toEqual(["Dentiste"])
   })
 }, 120_000)

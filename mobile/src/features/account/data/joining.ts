@@ -36,6 +36,8 @@ export type JoiningState =
       readonly result: JoinResult
       /** Sync only resumed: there is nothing to tell. */
       readonly isSilent: boolean
+      /** The sheet was closed, and values differ: the account screen tells it. */
+      readonly isAfterClose: boolean
     }
   | {
       readonly step: "failed"
@@ -94,10 +96,6 @@ export const isEmpty = (contents: Contents) =>
     contents.classMarks ===
     0
 
-/** Data on both sides: the app cannot put them together before T56. */
-export const isNotAvailableYet = ({ account, onDevice }: JoiningSheet) =>
-  account === "full" && !isEmpty(onDevice)
-
 export type IsResuming = (identity: SignInIdentity) => Promise<boolean>
 
 /**
@@ -118,11 +116,27 @@ export function createJoining(
   let resuming = Promise.resolve(false)
   let isOpen = false
   let turn = 0
+  /** The account was left since the last answer was asked for. */
+  let isLeft = false
   const listeners = new Set<() => void>()
 
   const show = (next: JoiningState) => {
     state = next
     for (const listener of listeners) listener()
+  }
+
+  // The end of a joining has values of the student and of their account. It goes with the
+  // sign-in, or with the data it was made from: nobody else may read it.
+  client.subscribe(() => {
+    const { status } = client.getState()
+    isLeft = status !== "joining" && WITHOUT_ACCOUNT.includes(status)
+    if (state.step === "done" && WITHOUT_ACCOUNT.includes(status)) forget()
+  })
+
+  function forget(): void {
+    identity = null
+    resuming = Promise.resolve(false)
+    show(IDLE)
   }
 
   /** Somebody signed in during the joining of the student before. */
@@ -150,9 +164,11 @@ export function createJoining(
     isResuming: boolean,
   ): JoiningState {
     if (answer.step === "ask") return { ...answer, identity: person }
-    return answer.step === "done"
-      ? { ...answer, isSilent: isResuming || isEmpty(answer.result.contents) }
-      : { ...answer, isAfterClose: !isOpen }
+    if (answer.step === "failed") return { ...answer, isAfterClose: !isOpen }
+    const { contents, differences } = answer.result
+    const isSilent = isResuming || isEmpty(contents)
+    const isUnread = !isOpen && !isSilent && differences.length > 0
+    return { ...answer, isSilent, isAfterClose: isUnread }
   }
 
   async function run(
@@ -161,6 +177,7 @@ export function createJoining(
   ): Promise<void> {
     turn += 1
     const own = turn
+    isLeft = false
     let answer: JoinStep
     try {
       answer = await ask()
@@ -170,6 +187,9 @@ export function createJoining(
     }
     const isResuming = await resuming
     if (own !== turn) return
+    // An answer that is applied can end after its student has left.
+    const isOver = isLeft || client.getState().status === "joining"
+    if (answer.step === "done" && isOver) return forget()
     if (answer.step === "ask") resuming = Promise.resolve(false)
     show(toState(answer, person, isResuming))
   }
@@ -222,6 +242,8 @@ export function createJoining(
     },
     begin: (person) => {
       isOpen = true
+      if (state.step === "done" && state.isAfterClose)
+        show({ ...state, isAfterClose: false })
       if (!person) return
       if (state.step === "idle" || isStale(person) || isReplaced(person))
         startFor(person)

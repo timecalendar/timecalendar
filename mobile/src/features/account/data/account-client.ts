@@ -1,6 +1,5 @@
 import { onlineManager } from "@tanstack/react-query"
 import {
-  getPerson,
   type JoinStep,
   type NetworkAnswer,
   PHONE_SYNC_FORMAT,
@@ -24,8 +23,8 @@ import { recordUnknownError } from "@/firebase"
 
 import type { IsResuming } from "./joining"
 import type { PhoneSession } from "./session"
-import { readClaims } from "./session/id-token"
 import { hasJoined } from "./session/identity"
+import { readPerson } from "./session/person"
 
 // The sync engine of this phone, held by its session. The engine works on the data that
 // is here, whoever is signed in, and this file makes sure that it is the same student.
@@ -200,16 +199,6 @@ export function createAccountClient(session: PhoneSession): AccountClient {
     waitFor(engine.sessionEnded())
   })
 
-  /** The session forgets the person once it has joined: its token says it. */
-  async function readPerson(): Promise<string | null> {
-    const answer = await session.getAccessToken()
-    if (answer.status !== "token") return null
-    const { iss, sub } = readClaims(answer.token) ?? {}
-    return typeof iss === "string" && typeof sub === "string"
-      ? getPerson(iss, sub)
-      : null
-  }
-
   /** One joining at a time, for the student who is signed in when it is asked. */
   function join(ask: (own: Turn) => Promise<JoinStep>): Promise<JoinStep> {
     const student = session.getState()
@@ -247,10 +236,10 @@ export function createAccountClient(session: PhoneSession): AccountClient {
   const beginJoin = (identity: SignInIdentity): Promise<JoinStep> =>
     join(async (own) => {
       if (!hasJoined(identity)) return engine.beginJoin(identity)
-      const person = await Promise.race([readPerson(), own.stopped])
+      const student = await Promise.race([readPerson(session), own.stopped])
       if (turn !== own) return STOPPED
-      if (typeof person === "string")
-        return engine.beginJoin({ ...identity, person })
+      if (student.status === "person")
+        return engine.beginJoin({ ...identity, person: student.person })
       const reason = onlineManager.isOnline() ? "unavailable" : "offline"
       return { step: "failed", reason }
     })

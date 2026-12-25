@@ -63,7 +63,8 @@ export function OtherDevicesRow({
     let next: OthersResult
     try {
       const answer = await question.ifStill(server.signOutOthers)
-      if (answer === null) next = "idle"
+      // Also when the student has signed out here meanwhile.
+      if (answer === null || !question.isStill()) next = "idle"
       else if (answer.status === "ok") next = "done"
       else next = toProblem(answer) === "signInFirst" ? "signInFirst" : "failed"
     } catch (error) {

@@ -1,8 +1,4 @@
-import type {
-  FieldDifference,
-  JoinResult,
-} from "@timecalendar/client-core/sync"
-import type { TFunction } from "i18next"
+import type { JoinResult } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
@@ -11,27 +7,10 @@ import { Choice } from "@/features/account/ui/shared/choice"
 import { Spacing } from "@/theme"
 
 import { getContentsText } from "./contents-text"
+import { getDifferencesText } from "./differences-text"
 import { JoiningPage } from "./joining-page"
 
 const ID = "joining-end"
-
-/** The fields that the sentence about subjects names. */
-const NAMED_FIELDS: readonly string[] = ["title", "color", "note"]
-
-function getDifferencesText(
-  differences: readonly FieldDifference[],
-  t: TFunction,
-): string {
-  const count = new Set(
-    differences.map(({ kind, record }) => `${kind}:${record}`),
-  ).size
-  const isAboutSubjects = differences.every(
-    ({ kind, field }) => kind === "subject" && NAMED_FIELDS.includes(field),
-  )
-  return isAboutSubjects
-    ? t("account.joining.differentSubjects", { count })
-    : t("account.joining.differentItems", { count })
-}
 
 /**
  * `classes` says whether the classes of the calendars are here. Before that, a

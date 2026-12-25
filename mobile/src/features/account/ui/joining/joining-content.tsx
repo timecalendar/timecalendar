@@ -7,7 +7,6 @@ import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
 import {
   getJoining,
-  isNotAvailableYet,
   type Joining,
   type JoiningState,
 } from "@/features/account/data/joining"
@@ -18,7 +17,6 @@ import { getJoinedClasses } from "@/features/sync/data/arrivals"
 
 import { JoiningEnd } from "./end"
 import { JoiningFailed } from "./failure"
-import { JoiningNotYet } from "./not-yet"
 import { JoiningQuestion } from "./question"
 import { useJoiningSheet } from "./use-joining-sheet"
 
@@ -66,9 +64,7 @@ function JoiningPage({
   sheet: ReturnType<typeof useJoiningSheet>
 }) {
   if (state.step === "ask")
-    return isNotAvailableYet(state.sheet) ? (
-      <JoiningNotYet device={DEVICE_KIND} onClose={cancel} />
-    ) : (
+    return (
       <JoiningQuestion
         sheet={state.sheet}
         identity={state.identity}

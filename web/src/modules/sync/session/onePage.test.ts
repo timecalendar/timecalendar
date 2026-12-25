@@ -516,10 +516,10 @@ describe("the answer of our server that a session is over", () => {
   it("is about an older sign-in: the page keeps the new one, and asks again", async () => {
     const tab = await openJoined("A")
     const late = Promise.withResolvers<void>()
+    const decided = Promise.withResolvers<void>()
     server.session = null
-    const asked = tab.ask(late.promise)
-    // Our server decides, and its answer is on the way.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    const asked = tab.ask(late.promise, decided.resolve)
+    await decided.promise
     signInBrowser("A")
     late.resolve()
     expect(await asked).toBe("UNAUTHENTICATED")

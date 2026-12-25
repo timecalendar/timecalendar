@@ -99,6 +99,21 @@ it("is mentioned in no text of another screen", () => {
   )
 })
 
+// The galleries are for developers only, tested below.
+it("has no stand-in for the real client in the app that students get", () => {
+  const files = fs
+    .readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("test-support/"))
+    .filter((file) => !/\.(test|gallery|gallery\.test)\.tsx?$/.test(file))
+  const usesStandIn = (file: string) =>
+    /client-core\/(sync\/testing|test)/.test(
+      fs.readFileSync(path.join(SRC, file), "utf8"),
+    )
+  expect(files).toContain("features/account/data/account-context.ts")
+  expect(files.filter(usesStandIn)).toEqual([])
+})
+
 describe("the routes of the account", () => {
   const folder = path.join(SRC, "app/account")
 

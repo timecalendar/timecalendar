@@ -8,7 +8,7 @@ const FR = {
     "Garder les données sur ce téléphone",
     "Vos prochaines modifications resteront ici, sauf si vous vous reconnectez.",
     "Retirer les données de ce téléphone",
-    "Elles restent dans votre compte.",
+    "Votre compte ne change pas.",
     "Annuler",
   ],
   lose: "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.",
@@ -20,7 +20,7 @@ const EN = {
     "Keep the data on this phone",
     "Your next changes will stay here, unless you sign in again.",
     "Remove the data from this phone",
-    "It stays in your account.",
+    "Your account does not change.",
     "Cancel",
   ],
   lose: "3 changes are not in your account. If you continue, they will be lost.",
@@ -36,7 +36,7 @@ export const SCREEN_TEXTS = {
     "put-back": [
       ...FR.signOut.with(
         5,
-        "Elles restent dans votre compte. Les données d’avant le 12 mars seront effacées.",
+        "Votre compte ne change pas. Les données d’avant le 12 mars seront effacées.",
       ),
       "Remettre les données d’avant le 12 mars",
     ],
@@ -92,7 +92,7 @@ export const SCREEN_TEXTS = {
     "put-back": [
       ...EN.signOut.with(
         5,
-        "It stays in your account. The data from before 12 March will be erased.",
+        "Your account does not change. The data from before 12 March will be erased.",
       ),
       "Put back the data from before 12 March",
     ],
