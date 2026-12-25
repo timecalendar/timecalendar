@@ -218,7 +218,8 @@ export type Edit =
 /**
  * `isRepair`: the device writes it by itself, and nobody typed it. It has no time, so
  * it only fills, or replaces what this device had seen. What the student types in the
- * same item is an edit of its own, after it.
+ * same item is an edit of its own, after it. A deleted id never comes back: the device
+ * gives another one to what it makes in the place of a deleted item.
  */
 type Repairable = { readonly isRepair?: true | undefined }
 

@@ -222,6 +222,21 @@ describe("queueEdit, for what the device writes by itself", () => {
     ])
   })
 
+  it("never takes the place of a deletion, which would bring the item back", () => {
+    const deletion = row({ id: "deletion", action: "delete", fields: [] })
+    const make = (gone: QueueRow, edit: Parameters<QueueEdit>[0] = fill) =>
+      queueEdit(edit, withContext({ rows: [gone], records: [] }))
+    expect(() => make(deletion)).toThrow("deleted")
+    // Accepted, it is in the account for ever.
+    expect(() => make({ ...deletion, accepted: 42 })).toThrow("deleted")
+    // Refused, the account still has the item.
+    const refused = [{ field: null, reason: "unknown_field" }] as const
+    expect(rowsOf(make({ ...deletion, refused }))).toHaveLength(1)
+    // What a student creates is not concerned: the apps give it a new id.
+    const typed = { do: "create", ...ref, fields: COPY } as const
+    expect(rowsOf(make(deletion, typed))).toHaveLength(1)
+  })
+
   it("gives no time to a value that only follows the series", () => {
     expect(queueEdit(follow, withContext({}))).toEqual([
       { do: "queue", row: row({ id: "new-1", at: null }) },

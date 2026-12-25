@@ -549,6 +549,32 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     },
   },
   {
+    name: "makes nothing by itself under the id of an item whose deletion waits",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+      )
+      const { kind, record } = EVENT
+      await save([{ do: "delete", kind, record }])
+      const before = await storage.read("all")
+      const other = {
+        ...EVENT,
+        record: "33333333-3333-4333-8333-333333333333",
+      }
+      const made = { do: "create", ...EVENT, isRepair: true } as const
+      const isRefused = await hasFailed(() =>
+        save([{ do: "create", ...other }, made]),
+      )
+      expectSame("refused", isRefused, true)
+      const after = await storage.read("all")
+      expectSame("rows", after.queue, before.queue)
+      expectSame("records", after.records, before.records)
+    },
+  },
+  {
     name: "saves every edit of one action, in order, with its rows",
     run: async ({ storage, save }) => {
       await apply(

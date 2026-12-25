@@ -3,6 +3,7 @@ import { getOffersDeletedHere } from "./offers"
 import {
   getReplaced,
   hasAccount,
+  isDeleting,
   isLaterThan,
   isOnlyHere,
   keyOf,
@@ -231,6 +232,11 @@ function queueRows(
       ? change({ ...edit, do: "change" }, context)
       : addAgain(edit, context)
   if (edit.do === "create") {
+    // In place of the deletion, this row would bring the item back everywhere.
+    if (edit.isRepair && rows.some(isDeleting))
+      throw new Error(
+        `The ${kind} ${record} was deleted: what the device makes by itself needs another id`,
+      )
     const fields = Object.keys(edit.fields)
     // The rows of an item that was lost may hold other fields. The server throws
     // away what is replaced, and a copy of this device would keep its value.

@@ -152,6 +152,7 @@ describe("the cases of a write function", () => {
     expect(failed).toEqual([
       "tells what the device makes from what the student types in it",
       "gives no time to a value that the device changes by itself",
+      "makes nothing by itself under the id of an item whose deletion waits",
       "saves every edit of one action, in order, with its rows",
     ])
   })
@@ -168,6 +169,7 @@ describe("the cases of a write function", () => {
     expect(failed).toEqual([
       "tells what the device makes from what the student types in it",
       "gives no time to a value that the device changes by itself",
+      "makes nothing by itself under the id of an item whose deletion waits",
     ])
   })
 
