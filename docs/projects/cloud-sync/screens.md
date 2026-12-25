@@ -348,7 +348,7 @@ its first line is the address that was just used.
 | Their number is not known. Same button | Nous ne savons pas si toutes ses modifications sont dans l'autre compte. Si vous continuez, certaines seront peut-être perdues. | We do not know whether all its changes are in the other account. If you continue, some may be lost. |
 | A button did nothing | Cela n'a pas abouti. Rien n'a changé. Réessayez. | That did not go through. Nothing changed. Try again. |
 | The removal stopped halfway, here or at a sign-out | Des données sont peut-être encore dans ce navigateur. Réessayez. | Some data may still be in this browser. Try again. |
-| In a tab that another one emptied | 1 modification faite dans cet onglet n'avait pas été envoyée. Elle est perdue. | 1 change made in this tab had not been sent. It is lost. |
+| In a tab that another one emptied | 1 modification n'avait pas été envoyée. Elle est perdue. | 1 change had not been sent. It is lost. |
 
 **Other moments on the web**
 

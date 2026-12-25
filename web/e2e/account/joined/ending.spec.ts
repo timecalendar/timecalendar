@@ -11,10 +11,12 @@ import { createEvent, renameEvent, tile, today } from "../bench/calendar"
 import { newEvent, newTask, schoolClass } from "../bench/content"
 import {
   accountSheet,
+  DELETED,
   deleteHere,
   expectNothingStored,
   finishJoining,
   joinEmpty,
+  LOST_EDIT,
   openAccountSheet,
   SIGNED_OUT,
 } from "../bench/joined"
@@ -28,7 +30,6 @@ const PHYSICS = schoolClass("Physique TD", "2027-01-12T09:00:00Z")
 
 test.beforeEach(({ phone }) => phone.edit(EVENT))
 
-const DELETED = /^Ce compte a été supprimé\./
 const BOTH = ["Dentiste", "Révisions"]
 
 /** The page counts the time of a new try with this clock. */
@@ -80,13 +81,8 @@ for (const stays of [true, false]) {
       if (how === "from another device") {
         await phone.deleteAccount()
         await createEvent(page, "Dentiste")
-        // Either tab can be the one that sends.
-        const told = [page, other].map((tab) => tab.getByText(DELETED))
-        await expect
-          .poll(async () =>
-            (await Promise.all(told.map((one) => one.count()))).includes(1),
-          )
-          .toBe(true)
+        for (const tab of [page, other])
+          await expect(tab.getByText(DELETED)).toBeVisible()
       } else {
         if (how === "during a pause") {
           await site.server.pause("account-sync")
@@ -107,9 +103,7 @@ for (const stays of [true, false]) {
     })
 }
 
-// The tab that hears it from our server says so, and the others only say that the
-// student is signed out. The edit can then be counted in the wrong tab.
-test.fixme("box ticked: each tab says that the account was deleted elsewhere", async ({
+test("box ticked: each tab says that the account was deleted elsewhere", async ({
   page,
   context,
   student,
@@ -121,11 +115,10 @@ test.fixme("box ticked: each tab says that the account was deleted elsewhere", a
   await expect(tile(other, "Révisions")).toBeVisible()
   await phone.deleteAccount()
   await createEvent(page, "Dentiste")
-  for (const tab of [page, other])
+  for (const tab of [page, other]) {
     await expect(tab.getByText(DELETED)).toBeVisible()
-  await expect(
-    page.getByText(/^1 modification faite dans cet onglet/),
-  ).toBeVisible()
+    await expect(tab.getByText(LOST_EDIT)).toBeVisible()
+  }
 })
 
 test("box ticked: the session ended, the edits wait for the next sign-in", async ({
@@ -164,9 +157,7 @@ test("box unticked: the session ended, the page is empty and says what is lost",
   await site.setClock(0)
   await createEvent(page, "Dentiste")
   await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible()
-  await expect(
-    page.getByText(/^1 modification faite dans cet onglet/),
-  ).toBeVisible()
+  await expect(page.getByText(LOST_EDIT)).toBeVisible()
   await expect(page.getByText("Révisions")).toHaveCount(0)
   expect(await eventsOf(phone)).toEqual(["Révisions"])
 })

@@ -7,6 +7,10 @@ import type { Site } from "./website"
 export const JOINED =
   "Vos calendriers et vos modifications sont sur cet appareil."
 export const SIGNED_OUT = "Vous êtes déconnecté."
+/** For a page that did not ask for it. */
+export const DELETED = /^Ce compte a été supprimé\./
+export const LOST_EDIT =
+  "1 modification n’avait pas été envoyée. Elle est perdue."
 /** The line under the calendars, of a browser that keeps nothing. */
 export const TEMPORARY =
   "Session temporaire. Rien n’est gardé sur cet ordinateur."

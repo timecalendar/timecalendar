@@ -9,6 +9,7 @@ import {
   hasChanges,
   joinEmpty,
   loadAgain,
+  LOST_EDIT,
   openAccountSheet,
   signOutHere,
 } from "../bench/joined"
@@ -122,9 +123,7 @@ test("a tab asleep with an unsent edit wakes for nobody once another student is 
       name: /^(Un autre compte est connecté|Vous êtes déconnecté\.)$/,
     }),
   ).toBeVisible()
-  await expect(
-    page.getByText(/^1 modification faite dans cet onglet/),
-  ).toBeVisible()
+  await expect(page.getByText(LOST_EDIT)).toBeVisible()
   for (const title of ["Révisions", "Brouillon", "Entraînement"])
     await expect(page.getByText(title)).toHaveCount(0)
   // The second student goes on, and nothing of the first one comes.
