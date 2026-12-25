@@ -871,7 +871,7 @@ export class Judge {
   }
 
   /** What a restore took, and this deletion from the only screen that had it. */
-  #onlyShownUntil({ key, shown, own }: Deletion): readonly Write[] {
+  #onlyShownUntil({ account, key, shown, own }: Deletion): readonly Write[] {
     return [
       ...own.flatMap((write) => this.#onlyShownBefore(write)),
       ...[...this.#writes.values()]
@@ -881,6 +881,7 @@ export class Judge {
             write.key === key &&
             write.isTakenAway &&
             this.#isForgotten(write) &&
+            !this.#isBack(account, write) &&
             encode(shown[fieldOf(write)]) === write.value,
         ),
     ]
@@ -1526,6 +1527,15 @@ export class Judge {
       }
   }
 
+  /**
+   * The account has taken it since its last restore, from any device. What that
+   * restore took explains no loss any more.
+   */
+  #isBack(account: number, { enteredAt }: Write): boolean {
+    const restoredAt = this.#side(account).restores.at(-1)?.at ?? 0
+    return enteredAt.some((at) => at > restoredAt)
+  }
+
   /** Values that may reach the account now, in place of this one. */
   #meet(write: Write, others: readonly Write[]): void {
     const at = this.#now()
@@ -1988,12 +1998,11 @@ export class Judge {
     const names = this.#namesOf(live)
     const deleted = this.#deletions.filter((one) => one.account === account)
     for (const { id, dump, refusedItems } of devices) {
-      // Also what the account had taken before a restore: it is still there. Once
-      // another device gave it back, nothing explains that the account lost it.
-      const isBack = ({ enteredAt }: Write) =>
-        enteredAt.some((at) => at > (side.restores.at(-1)?.at ?? 0))
+      // Also what the account had taken before a restore: it is still there.
       const isStillThere = (write: Write) =>
-        write.account === account && this.#holds(dump, write) && !isBack(write)
+        write.account === account &&
+        this.#holds(dump, write) &&
+        !this.#isBack(account, write)
       const waiting = [
         ...this.#pendingOf(id).writes.values(),
         ...[...this.#writes.values()].flat().filter(isStillThere),

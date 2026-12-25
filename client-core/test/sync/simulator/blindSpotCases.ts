@@ -1027,6 +1027,32 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
       three,
     ),
   ),
+  spot(
+    "descriptionEmptied",
+    "blind spot: a description that is back is emptied, and its event was deleted elsewhere",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        type(0, "kept", note),
+        sync(0),
+        signIn(1),
+        sync(1),
+        restoreServer,
+        remove(0),
+        signIn(1),
+        sync(1),
+        type(1, "new title"),
+        sync(1),
+        signIn(0),
+      ],
+      signedOut,
+    ),
+    { accepts: ["restoredItem"] },
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
