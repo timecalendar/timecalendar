@@ -622,7 +622,12 @@ export class World {
         if (this.#random.isTrue()) served = second
       }
       const page = "answer" in served ? sync?.toPage(served.answer) : undefined
-      const isSettled = new Set(page?.results.map(({ id }) => id))
+      const versions = new Map(
+        page?.results.map((one) => [
+          one.id,
+          "version" in one ? one.version : null,
+        ]),
+      )
       // A page may be cut before the result, and hold the deletion.
       const isDeleted = new Set(
         page?.records.filter(({ deleted }) => deleted).map(keyOf),
@@ -630,8 +635,9 @@ export class World {
       this.#observe(
         device.id,
         sync?.changes,
+        versions,
         (one) =>
-          isSettled.has(one.id) ||
+          versions.has(one.id) ||
           (one.delete === true && isDeleted.has(keyOf(one))),
         delay,
       )
@@ -713,6 +719,7 @@ export class World {
   #observe(
     device: number | null = null,
     asked: readonly AnyChange[] = [],
+    versions: ReadonlyMap<string, number | null> = new Map(),
     isSettled: (change: AnyChange) => boolean = () => false,
     delay = 0,
   ): void {
@@ -728,6 +735,10 @@ export class World {
           device,
           sent,
           asked,
+          settled: settled.map((change) => ({
+            change,
+            version: versions.get(change.id) ?? null,
+          })),
           added:
             device !== null && this.devices[device]?.session === account
               ? added
@@ -2047,6 +2058,7 @@ export class World {
             device.id,
             await this.#dump(device),
             await this.#getWaiting(device),
+            (action.minutes - device.clock) * MINUTE,
           )
         device.clock = action.minutes
         return

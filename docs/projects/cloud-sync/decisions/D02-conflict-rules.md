@@ -74,12 +74,13 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | A device deletes an item whose text was changed elsewhere since it last looked | Every device that held the item. The deletion they download carries the last text, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
-a phone and on its copy, and the copy changes it. The account takes the creation, which carries the new text, but not
-yet the change itself, because the message was full. If the first phone then deletes the item, or sends an older text
-for the same field, only the copy can still offer or send the new one. If the copy is lost or erased first, the new text
-is lost, as in loss 4. After 30 days only the first row of the
-table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
-new ids computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
+a phone and on its copy, and one of the two changes it. The account takes the creation, which carries the new text, but
+not yet the change itself, because the message was full. If the other one then deletes the item, or sends an older text
+for the same field, only the device that made the change can still offer or send the new one. The older text can also be
+the creation itself, sent again more than 180 days later, when the server has forgotten its id. If the device that made
+the change is lost or erased first, the new text is lost, as in loss 4. After 30 days only the first row of the table
+still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under new ids
+computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
@@ -127,12 +128,12 @@ all. A task deleted for itself is offered alone.
    of the phone sends the change with another clock, or when the two changes are so close that the delay of the network
    is longer than the gap between them. For a new item or a calendar added again, the time of typing is that of its
    creation, because it is sent with that time and with what the screen shows by then. Two rare cases do the same to a
-   later change that had seen the earlier one. (a) The account knew the earlier change: it had accepted it, or the later
-   one had replaced it before it was sent. A device that never got that answer, such as a copy of the phone, sends the
-   earlier change more than 180 days later, when the server has forgotten its id. One of the three reasons above is also
-   there. (b) A new item, or a calendar added again, was edited before the account had it. The account received the
-   creation with the edited value in one request, and the edit itself in a later one. Another device replaced the value
-   in between, and the clock of the first device was changed before it sent the edit.
+   later change that had seen the earlier one, when one of the three reasons above is also there. (a) The account knew
+   the earlier change: it had accepted it, or the later one had replaced it before it was sent. A device that never got
+   that answer, such as a copy of the phone, sends the earlier change more than 180 days later, when the server has
+   forgotten its id. (b) A new item, or a calendar added again, was edited before the account had it. The account
+   received the creation with the edited value in one request, and the edit itself in a later one. Another device read
+   the value from the creation, and changed it before it had received the edit itself.
 3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
    backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
    value that another device gives back, even one typed later, unless the backup held a value typed after that change.
@@ -142,7 +143,8 @@ all. A task deleted for itself is offered alone.
    the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
    back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
    this device had a later one. A restore that this device had not heard of does not count.
-4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
+4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged. This is also true when the
+   account had the new value only inside the creation of the item.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The
    device's data stays set aside for 30 days, and the last screen says what differed. When an older copy is already there,
    the sheet shows these values before the answer: [Ajouter] erases them, and [Ne pas ajouter] sets them aside in place of
@@ -290,3 +292,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`
+- D02, amendment (a creation and its edit that go in two messages): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-cut-creation-r1, questions A to D), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `3ce22c5bf`

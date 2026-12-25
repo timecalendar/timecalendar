@@ -26,6 +26,13 @@ import {
   MARK,
   edit,
 } from "./cases"
+import {
+  creationOfCopy,
+  creationWent,
+  cut,
+  cutBeforeTheEdit,
+  KEEP_NEWER,
+} from "./cutCreationCases"
 import type { Action } from "./script"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
@@ -1360,6 +1367,151 @@ const AFTER_THIRD_READING: readonly BlindSpot[] = [
   ),
 ]
 
+/** The creation took "older" to the account, and the edit itself still waits. */
+const olderByCreation = [
+  add(1),
+  sync(1),
+  add(0),
+  type(0, "older"),
+  step(0),
+] as const
+const onePerPage = { page: 1 }
+// Close to the losses of a creation and an edit that go in two requests (D02, 2 (b)
+// and the rare case of a copied phone). Each one lacks a single condition.
+const CUT: readonly BlindSpot[] = [
+  spot(
+    "noIds",
+    "blind spot: a text is replaced once the edit has arrived too, and the edit goes again",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        clock(0, -300),
+        step(0, "loseAnswer"),
+        sync(1),
+        onSecond(type(1, "newer")),
+        sync(1),
+        sync(0),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a clock changes once the edit has arrived, and the edit goes again",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        step(1),
+        onSecond(type(1, "newer")),
+        sync(1),
+        step(0, "loseAnswer"),
+        clock(0, -300),
+        sync(0),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: an edit of an event that the account had goes again, with another clock",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "older"),
+        clock(0, -300),
+        step(0, "loseAnswer"),
+        sync(1),
+        type(1, "newer"),
+        sync(1),
+        sync(0),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "alsoServer",
+    "blind spot: a phone replaces its own text, and its copy with another clock sends the first one",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        clone(0),
+        type(0, "own"),
+        sync(0),
+        sync(1),
+        clock(2, -300),
+        sync(2),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "creationSawAll",
+    "blind spot: the edit of the copy has arrived too, and only the copy offers its text",
+    cutBeforeTheEdit(step(2), edit(2, 2), remove(0), sync(0)),
+  ),
+  spot(
+    "ownText",
+    "blind spot: only the copy can offer its text, and it says nothing",
+    cutBeforeTheEdit(remove(0), sync(0)),
+  ),
+  ...Object.entries(KEEP_NEWER).map(([name, actions]) =>
+    spot(
+      "lastArrivalWins",
+      `blind spot: a creation went before its edit, and is replaced on another device: ${name}`,
+      script([EVENT], 0, [...creationWent, ...actions], cut),
+    ),
+  ),
+  spot(
+    "nothingSeen",
+    "blind spot: a creation went before its edit, and a device that read both changes the text, then its clock",
+    script(
+      [EVENT],
+      0,
+      [
+        ...creationWent,
+        step(1),
+        sync(0),
+        sync(1),
+        type(1, "newer"),
+        clock(1, 300),
+        sync(1),
+      ],
+      cut,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a creation and its edit went in one request, with another clock, and go again",
+    script([EVENT], 0, [
+      add(0),
+      type(0, "older"),
+      clock(0, -300),
+      step(0, "loseAnswer"),
+      sync(1),
+      type(1, "newer"),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a phone is lost before its edit goes, and its copy sends the creation it knows",
+    creationOfCopy({ a: "wipe", d: 0 }, sync(2)),
+  ),
+  spot(
+    "lastArrivalWins",
+    "blind spot: a copy sends a creation whose id is forgotten, after the edit of the first phone",
+    creationOfCopy({ a: "forget" }, sync(0), sync(2)),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1376,5 +1528,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...LINKS,
   ...AFTER_SECOND_READING,
   ...AFTER_THIRD_READING,
+  ...CUT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

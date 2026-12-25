@@ -1458,6 +1458,42 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "creationSawAll",
+    what: "a deletion that names a creation counts as if it had seen every text",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "seen = Math.max(seen, wrote.versions[field] ?? 0)",
+        "seen = Math.max(seen, this.#account.version)",
+      ],
+    ],
+  },
+  {
+    name: "nothingSeen",
+    what: "the server compares the times, also when the device had read the value",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "change.at === null ? present.version > seen : present.typed > typed",
+      ],
+    ],
+  },
+  {
+    name: "lastArrivalWins",
+    what: "the server ignores the time of typing, and keeps the value that arrives last",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && change.at === null",
+      ],
+    ],
+  },
+  {
     name: "firstWins",
     what: "the server keeps the value typed first",
     research: [],
