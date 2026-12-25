@@ -24,6 +24,11 @@ export type WriteHistory<Rows = WorkspaceRows> = {
 export type TableAccess<Rows = WorkspaceRows> = {
   all: <T extends TableOf<Rows>>(table: T) => Promise<Rows[T][]>
   /**
+   * The fields that this row of `all` shows and that nobody saved, such as the tick of
+   * a task that came without one. Ask after `all`. Only an account has some.
+   */
+  assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
+  /**
    * The last thing a transaction does. Asks for every write at once: a page that
    * closes leaves all or nothing.
    */

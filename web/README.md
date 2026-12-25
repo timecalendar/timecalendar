@@ -50,7 +50,9 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - What the website writes by itself goes through `tx.fill` (an item, or the fields that
   one never had) and `tx.repair` (values that follow others). Neither is part of the
   undo, and an account receives them without a time, apart from what is typed with
-  `tx.set` in the same `work`.
+  `tx.set` in the same `work`. What is typed there stays, also when `tx.repair` comes
+  after it. In an account, an event or a task that was deleted never gets its id back:
+  `tx.fill` refuses the whole `work`, so give another one.
 - A task is a row with an `owner`: a copy of its class, or the id of a personal
   event. `matchWorkspaceTasks()` finds the owners again at each display, with
   `@timecalendar/client-core/tasks`, and `store/taskEdits.ts` writes. The page of

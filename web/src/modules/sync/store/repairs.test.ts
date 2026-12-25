@@ -197,23 +197,128 @@ describe("an item that the browser makes by itself", () => {
   })
 })
 
-describe("a value that only follows the series", () => {
-  it("has no time, unless the student types in the same field", async () => {
-    const { openBrowser } = openServer()
+describe("a field that the browser fills", () => {
+  it("has its value from then on, also an empty one", async () => {
+    const { openBrowser, settle } = openServer()
     const browser = await openBrowser()
     await browser.write((tx) => tx.add(TABLE, COPY))
     await browser.client.syncNow()
-    const { changes } = await browser.write(async (tx) => {
-      await tx.set(TABLE, ID, { title: "Judo, belt" })
-      await tx.repair(TABLE, ID, { title: "Judo 2", color: "#445566" })
-      await tx.repair(TABLE, "missing", { title: "Judo 2" })
-    })
-    expect(changes).toHaveLength(1)
-    expect(await queueIn(browser)).toEqual([
-      ["set", "color", "repair"],
-      ["set", "title", "typed"],
+    const fill = (location: string | null) =>
+      browser.write((tx) => tx.fill(TABLE, { ...COPY, location }))
+    await fill(null)
+    await fill("Gym")
+    expect(await queueIn(browser)).toEqual([["set", "location", "repair"]])
+    expect(await settle([browser])).toMatchObject([
+      { fields: { location: null } },
     ])
   })
+
+  it.each([
+    { done: true, position: "A" },
+    // What a screen shows of a task that says neither.
+    { done: false, position: "" },
+  ])("is one that a task does not have, though it shows %o", async (fields) => {
+    const { openBrowser } = openServer()
+    const browser = await openBrowser()
+    const { storage, write, readFields } = browser
+    const { revision } = await storage.read([])
+    const known = { owner: { personalEvent: ID }, text: "Buy a belt" }
+    const task = { kind: "task", record: "task-1", fields: known } as const
+    expect(await storage.apply([{ do: "put", ...task }], revision)).toBe(
+      "applied",
+    )
+    const filled = { id: "task-1", owner: ID, text: "Another", ...fields }
+    await write((tx) => tx.fill("tasks", filled))
+    // Then it has them.
+    await write((tx) =>
+      tx.fill("tasks", { ...filled, done: !fields.done, position: "B" }),
+    )
+    expect(await readFields()).toEqual([
+      { record: "task-1", fields: { ...known, ...fields } },
+    ])
+    expect(await queueIn(browser)).toEqual([
+      ["set", "done", "repair"],
+      ["set", "position", "repair"],
+    ])
+  })
+})
+
+describe("an event that was deleted", () => {
+  const TASK = {
+    id: "task-1",
+    owner: ID,
+    text: "Buy a belt",
+    done: false,
+    position: "A",
+  }
+  const remove: WorkspaceWork<void> = async (tx) => {
+    await tx.remove("tasks", TASK.id)
+    await tx.remove(TABLE, ID)
+  }
+
+  it("is not made again under its id while its deletion waits", async () => {
+    const { openBrowser, settle } = openServer()
+    const browser = await openBrowser()
+    await browser.write(async (tx) => {
+      await tx.fill(TABLE, COPY)
+      await tx.add("tasks", TASK)
+    })
+    const before = await settle([browser])
+    // Nothing of the write is saved, and the deletion still goes to the account.
+    await expect(
+      browser.write(async (tx) => {
+        await remove(tx)
+        await tx.fill(TABLE, COPY)
+      }),
+    ).rejects.toThrow("deleted")
+    expect(await browser.readFields()).toEqual(before)
+    await browser.write(remove)
+    await expect(
+      browser.write(async (tx) => {
+        await tx.add(TABLE, { ...COPY, id: "other" })
+        await tx.fill(TABLE, COPY)
+      }),
+    ).rejects.toThrow("deleted")
+    expect(await browser.readFields()).toEqual([])
+    expect(await settle([browser])).toEqual([])
+  })
+})
+
+describe("a value that only follows the series", () => {
+  const typed: WorkspaceWork<void> = (tx) =>
+    tx.set(TABLE, ID, { title: "Judo, belt" })
+  const followed: WorkspaceWork<void> = (tx) =>
+    tx.repair(TABLE, ID, { title: "Judo 2", color: "#445566" })
+
+  it.each([
+    { when: "before", works: [typed, followed], behind: "Judo" },
+    { when: "after", works: [followed, typed], behind: "Judo 2" },
+  ])(
+    "gives way to what the student types $when it in the same write",
+    async ({ works, behind }) => {
+      const { openBrowser, settle } = openServer()
+      const browser = await openBrowser()
+      await browser.write((tx) => tx.add(TABLE, COPY))
+      await browser.client.syncNow()
+      const { changes } = await browser.write(async (tx) => {
+        for (const work of works) await work(tx)
+        await tx.repair(TABLE, "missing", { title: "Judo 2" })
+      })
+      expect(await queueIn(browser)).toEqual([
+        ["set", "color", "repair"],
+        ["set", "title", "typed"],
+      ])
+      const color = "#445566"
+      expect(await settle([browser])).toMatchObject([
+        { fields: { title: "Judo, belt", color } },
+      ])
+      // Only what the student did.
+      await browser.write(undoWork(changes))
+      expect(await settle([browser])).toMatchObject([
+        { fields: { title: behind, color } },
+      ])
+    },
+  )
 
   it("writes nothing when it is there already", async () => {
     const { openBrowser } = openServer()

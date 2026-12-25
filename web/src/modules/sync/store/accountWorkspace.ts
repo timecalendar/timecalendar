@@ -38,6 +38,7 @@ import {
   toRecord,
 } from "./accountRows"
 import {
+  assumedIn,
   calendarFromHere,
   calendarWithLink,
   setFields,
@@ -72,6 +73,19 @@ export async function readWorkspace<T extends WorkspaceTable>(
   await draft.load(source)
   return rowsForScreens(table, draft.rowsOf(source))
 }
+
+/** See `TableAccess`. The table was read before. */
+export const readAssumed =
+  (draft: AccountDraft) =>
+  (table: WorkspaceTable, key: string): readonly string[] => {
+    if (isSupport(table)) return []
+    const { kind, recordOf } = translationOf(table)
+    const present = draft.rowOf(
+      kind,
+      recordKey({ kind, record: recordOf(key) }),
+    )
+    return present ? assumedIn(table, present) : []
+  }
 
 /** Makes room in a full storage, without what the server cannot send again. */
 export async function dropTimetables(draft: AccountDraft) {
@@ -303,6 +317,10 @@ async function saveItem(
   const ref = { kind, record: recordOf(key) }
   const present = await findRecord(draft, ref)
   const shown: Record<string, unknown> = present ? { ...toRow(present) } : {}
+  // Filled with the very value that a screen shows, the account learns it.
+  if (present)
+    for (const name of assumedIn(table, present))
+      if (isRepair(name)) delete shown[name]
   const { fields: part, local } = toAccount(changesOf(shown, row))
   const fields = setFields(part)
   if (!present) {
