@@ -45,12 +45,12 @@ on `main`. Its tickets are named here in words, with their numbers there.
 | T02 | Nothing. It is a new module |
 | T11 | Nothing left |
 | T12 | #872 |
-| T01, first part | T02, #871, #873, #883, #884. From the thread of the engine and the server: its check of the joining, `JoiningSheet.notKept`, the last review of the sync and its repairs. That thread reads the text of our pull request first. #877 goes first when it is ready for review, not while it is a draft |
+| T01, first part | #873. From the thread of the engine and the server: its check of the joining, `JoiningSheet.notKept`, the last review of the sync and its repairs |
 | T01, second part | Its first part, and #875 |
 | T03 | T01 |
-| T04, then T05 at once | The pull request of the phone that lets an undo give back unknown fields (`feat/mobile-undo-gives-back`), #875, #877, #878, #879, #884, and the tiles and details of T12 |
-| T07, T08 | #883 and T11 |
-| T10 | First pull request: T01 and #877. Second: T04 and T07 |
+| T04, then T05 at once | #875, and the tiles and details of T12 |
+| T07, T08 | T11 |
+| T10 | First pull request: T01. Second: T04 and T07 |
 | T06, T09 | Last, after T10 |
 
 **#864, #869, #874** (a link that gives no calendar) wait for the word of the owner. Their author agrees that our work goes first, and brings them up to date after it.
