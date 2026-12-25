@@ -145,7 +145,7 @@ it("counts an account already deleted as done: the first answer was lost", async
   await press("delete-account")
   expect(
     screen.getByText(
-      "Deletion did not go through. Your account still exists. Try again.",
+      "We could not confirm the deletion. Your account may still exist. Try again.",
     ),
   ).toBeOnTheScreen()
   expect(client.calls).toEqual([])

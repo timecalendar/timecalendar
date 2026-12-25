@@ -828,6 +828,7 @@
   "account.leaving.delete.body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your data stays on {{device}}, and your other phones and tablets keep theirs. Browsers remove their copy.",
   "account.leaving.delete.progress": "Deleting your account…",
   "account.leaving.delete.done": "Account deleted. Your data stays on {{device}}.",
+  "account.leaving.delete.problem.noAnswer": "We could not confirm the deletion. Your account may still exist. Try again.",
   "account.leaving.delete.problem.failed": "Deletion did not go through. Your account still exists. Try again.",
   "account.leaving.delete.problem.signInFirst": "Deletion did not go through. Your account still exists. Sign in again, then try again.",
   "account.leaving.delete.problem.appleRefused": "Apple did not confirm. Your account still exists. Try again, or delete it without this step.",

@@ -396,6 +396,7 @@ its first line is the address that was just used.
 | Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple. |
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Failed | La suppression n'a pas abouti. Votre compte existe toujours. Réessayez. | Deletion did not go through. Your account still exists. Try again. |
+| No answer from our server, which may have deleted it | Nous n'avons pas pu confirmer la suppression. Votre compte existe peut-être encore. Réessayez. | We could not confirm the deletion. Your account may still exist. Try again. |
 | On another phone or tablet | Ce compte a été supprimé. Vos données restent sur cet appareil. | This account was deleted. Your data stays on this device. |
 | In another browser | Ce compte a été supprimé. Ses données ont été retirées de ce navigateur. | This account was deleted. Its data was removed from this browser. |
 

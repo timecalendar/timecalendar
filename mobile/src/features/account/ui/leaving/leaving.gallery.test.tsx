@@ -102,7 +102,7 @@ describe("for a screen reader", () => {
   )
 })
 
-it("says for each problem that the account still exists", async () => {
+it("says whether the account still exists, for each problem", async () => {
   const view = await open("delete-problems")
   for (const problem of [
     "failed",
@@ -115,4 +115,6 @@ it("says for each problem that the account still exists", async () => {
     )
     expect(view.getByText(/Your account still exists/)).toBeOnTheScreen()
   }
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-noAnswer"))
+  expect(view.getByText(/Your account may still exist/)).toBeOnTheScreen()
 })

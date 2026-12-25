@@ -218,6 +218,7 @@ const PROBLEMS = [
   "signInFirst",
   "appleRefused",
   "otherPerson",
+  "noAnswer",
 ] as const satisfies readonly DeletionProblem[]
 
 const withProblem = (problem: DeletionProblem): DeletionState => ({

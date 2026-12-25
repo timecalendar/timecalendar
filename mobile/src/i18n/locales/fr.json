@@ -828,6 +828,7 @@
   "account.leaving.delete.body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos données restent sur {{device}}, et vos autres téléphones et tablettes gardent les leurs. Les navigateurs retirent leur copie.",
   "account.leaving.delete.progress": "Suppression de votre compte…",
   "account.leaving.delete.done": "Compte supprimé. Vos données restent sur {{device}}.",
+  "account.leaving.delete.problem.noAnswer": "Nous n’avons pas pu confirmer la suppression. Votre compte existe peut-être encore. Réessayez.",
   "account.leaving.delete.problem.failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
   "account.leaving.delete.problem.signInFirst": "La suppression n’a pas abouti. Votre compte existe toujours. Reconnectez-vous, puis réessayez.",
   "account.leaving.delete.problem.appleRefused": "Apple n’a pas confirmé. Votre compte existe toujours. Réessayez, ou supprimez-le sans cette étape.",
