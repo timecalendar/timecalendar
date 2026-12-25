@@ -122,7 +122,6 @@ export type NewName = { readonly event: string; readonly days: number }
 /**
  * What names a family of this device names the one of the account instead. The id of a
  * mark is made from the name of its date, so a mark is written again under a new one.
- * An offer waits for the student, and what it gives back goes to the same family.
  */
 export function renameFamilies(
   plan: Plan,
@@ -139,14 +138,10 @@ export function renameFamilies(
     plan.remove(keyOf(item))
     plan.put({ ...item, record: getMarkId(fields) ?? item.record, fields })
   }
-  for (const offer of plan.offers) {
-    const fields = rename(offer, families)
-    if (fields) plan.offer({ ...offer, fields })
-  }
 }
 
 /** The fields under the new name, null when there is nothing to change. */
-function rename(
+export function rename(
   item: LocalRecord,
   families: ReadonlyMap<string, NewName>,
 ): Fields | null {

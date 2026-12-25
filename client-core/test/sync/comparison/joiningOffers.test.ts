@@ -6,8 +6,9 @@ import type {
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { Draft } from "../../../src/sync/engine/draft"
+import { getEarlierId, offerOver } from "../../../src/sync/engine/earlierOffers"
 import { restoreOffer } from "../../../src/sync/engine/offers"
-import { DENTIST, id, stored } from "../examples/data"
+import { DENTIST, id, NOW, stored } from "../examples/data"
 import { account, compareWith, find, item } from "./helpers"
 import { listDates } from "./seriesPairs"
 
@@ -175,5 +176,113 @@ describe.each(CHOICES)("a line, after `%s`", (choice) => {
       line("personalEvent", HERE, SERIES),
     )
     expect(days).toEqual(ALL)
+  })
+})
+
+describe("the line of an earlier text", () => {
+  // A student deleted this part, and closed its line. Under another title it came back and
+  // was deleted again. The joining gives the rule another `shift`, then the first text is
+  // deleted once more.
+  it.each(
+    CHOICES.flatMap((choice) =>
+      [1, -2, 0].map((shift) => [shift, choice] as const),
+    ),
+  )(
+    "is the only one of it when its series was moved by %i days, after `%s`",
+    async (shift, choice) => {
+      const cut = { ...SERIES, repeat: { ...RULE, until: "2026-10-27" } }
+      const partOf = (event: string, days: number): Fields => ({
+        ...SWIM,
+        title: "Natation du soir",
+        time: on(DAY),
+        repeat: { ...RULE, from: DAY, shift: days },
+        partOf: {
+          event,
+          day: new Date(Date.parse(DAY) - days * 24 * 60 * 60 * 1000)
+            .toISOString()
+            .slice(0, 10),
+        },
+      })
+      const toLine = (fields: Fields) =>
+        line("personalEvent", DATE_HERE, fields)
+      const [now, again] = [
+        toLine(partOf(HERE, shift)),
+        toLine(partOf(THERE, 0)),
+      ]
+      const lines = new Draft({
+        records: [],
+        queue: [],
+        offers: [{ ...now, closed: true }],
+      })
+      const polo = { ...now, fields: { ...now.fields, title: "Polo" } }
+      offerOver(lines, { offers: lines.offers, next: polo, now: NOW })
+      expect(lines.offers.filter(({ closed }) => closed)).toHaveLength(1)
+
+      const { after } = await compareWith(
+        {
+          records: [event(HERE, { ...cut, repeat: { ...cut.repeat, shift } })],
+          offers: lines.offers,
+        },
+        account(50, [stored("personalEvent", THERE, 1, cut)]),
+        { choice },
+      )
+      const draft = new Draft({ ...after, queue: after.queue })
+      offerOver(draft, { offers: draft.offers, next: again, now: NOW })
+      const { title: _, ...rest } = again.fields
+      const poloNow = { ...rest, title: "Polo" }
+      const earlier = getEarlierId({ ...again, fields: poloNow })
+      expect(
+        draft.offers.map(({ record, fields, closed }) => [
+          record,
+          fields,
+          closed,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          [DATE_HERE, again.fields, false],
+          [earlier, poloNow, false],
+        ]),
+      )
+      expect(draft.offers).toHaveLength(2)
+
+      for (const offer of draft.offers)
+        if (offer.fields["title"] !== "Polo")
+          restoreOffer({ draft, newId: () => "new" }, offer)
+      const days = listDates(draft.records)
+        .map(({ startsAt }) => new Date(startsAt).toISOString().slice(0, 10))
+        .toSorted()
+      expect(days).toEqual(ALL)
+    },
+  )
+
+  // The student brought the earlier text back, and the account has not answered. The line
+  // waits for that event, which is found by the id of the line.
+  it("stays as it is while its text is on the screen", async () => {
+    const repeat = { ...RULE, from: DAY, shift: 1 }
+    const partOf = { event: HERE, day: "2026-11-02" }
+    const fields = { ...SWIM, title: "Soir", time: on(DAY), repeat, partOf }
+    const newer = line("personalEvent", DATE_HERE, { ...fields, title: "Polo" })
+    const record = getEarlierId({ ...newer, fields })
+    const earlier = { ...newer, record, fields, closed: true, restored: true }
+    const cut = { ...SERIES, repeat: { ...RULE, until: "2026-10-27" } }
+    const { after } = await compareWith(
+      {
+        records: [
+          event(HERE, { ...cut, repeat: { ...cut.repeat, shift: 1 } }),
+          event(getRestoredId(earlier), fields),
+        ],
+        offers: [newer, earlier],
+      },
+      account(50, [stored("personalEvent", THERE, 1, cut)]),
+    )
+    const kept = after.offers.find((one) => one.restored)
+    expect(kept).toEqual({
+      ...earlier,
+      fields: {
+        ...fields,
+        repeat: { ...repeat, shift: 0 },
+        partOf: { event: THERE, day: DAY },
+      },
+    })
   })
 })

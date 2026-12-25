@@ -1,5 +1,12 @@
-import type { AnyRecord, Fields, Json, LocalRecord } from "../contract"
+import type {
+  AnyRecord,
+  Fields,
+  Json,
+  LocalRecord,
+  OfferedText,
+} from "../contract"
 import { getRestoredId } from "../engine/derivedIds"
+import { getEarlierId } from "../engine/earlierOffers"
 import {
   findFirstSeries,
   getFamiliesHere,
@@ -10,6 +17,7 @@ import {
   hasRule,
   isMember,
   type NewName,
+  rename,
   renameFamilies,
 } from "./families"
 import type { InAccount, Plan } from "./plan"
@@ -175,6 +183,7 @@ export function joinEqualEvents(plan: Plan, account: InAccount) {
     families.set(family, { event, days })
   }
   renameFamilies(plan, families)
+  renameOffers(plan, account, families)
 
   const metFirst = {
     here: new Set(firsts.keys()),
@@ -217,6 +226,41 @@ function takePlace({ fields }: LocalRecord, there: Event | undefined): Fields {
     ...(partOf !== undefined && { partOf }),
     ...(repeat !== undefined && { repeat }),
   }
+}
+
+/**
+ * An offer waits for the student, and what it gives back goes to the same family. The
+ * line of an earlier text has an id made from its text (`getEarlierId`), and a rule that
+ * moved is another text: under its old id, the next deletion of this text would offer it
+ * twice. An event that is back is found by the id of its line, so that one stays.
+ */
+function renameOffers(
+  plan: Plan,
+  { live }: InAccount,
+  families: ReadonlyMap<string, NewName>,
+) {
+  const { offers } = plan
+  if (families.size === 0) return
+  const getId = (offer: OfferedText, fields: Fields) => {
+    const { kind, record } = offer
+    const back = keyOf({ kind, record: getRestoredId(offer) })
+    if (plan.records.has(back) || live.has(back)) return record
+    const newer = offers.find(
+      (one) => getEarlierId({ ...offer, record: one.record }) === record,
+    )
+    return newer ? getEarlierId({ kind, record: newer.record, fields }) : record
+  }
+  const lines = offers.map((offer) => {
+    const fields = rename(offer, families)
+    return fields ? { ...offer, fields, record: getId(offer, fields) } : offer
+  })
+  // With one id for two lines, one of the texts would be lost.
+  const isClear = new Set(lines.map(keyOf)).size === offers.length
+  for (const offer of offers) plan.dropOffer(offer)
+  lines.forEach((line, index) => {
+    const { record } = (isClear ? line : offers[index]) ?? line
+    plan.offer({ ...line, record })
+  })
 }
 
 /** The task with the event that its own one became, the same one when that one stays. */
