@@ -12,7 +12,8 @@ import { Writable } from "node:stream"
 import { isUUID } from "class-validator"
 import { dataSourceOptions } from "data-source"
 import { Calendar } from "modules/calendar/models/calendar.entity"
-import { DataSource } from "typeorm"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
+import { DataSource, IsNull } from "typeorm"
 
 const CONFIRMATION = "delete"
 
@@ -24,6 +25,29 @@ export type Terminal = {
 }
 
 const day = (date: Date) => date.toISOString().slice(0, 10)
+
+const HELD = "An account still holds this calendar. Nothing was deleted."
+
+/**
+ * Its classes, subjects, change log and notification links go with it, by the
+ * foreign keys. An account may have taken the calendar since support read about
+ * it. The lock comes first: a new link needs the calendar, so it waits, and the
+ * second query, which begins later, sees each one that was made before.
+ */
+const deleteUnlessHeld = (dataSource: DataSource, id: string) =>
+  dataSource.transaction("READ COMMITTED", async (manager) => {
+    await manager.query(`SELECT 1 FROM "calendar" WHERE "id" = $1 FOR UPDATE`, [
+      id,
+    ])
+    const [, deleted]: [unknown, number] = await manager.query(
+      `DELETE FROM "calendar" c
+       WHERE c."id" = $1 AND NOT EXISTS (
+         SELECT 1 FROM "account_calendar" l
+         WHERE l."calendarId" = c."id" AND l."deletedAt" IS NULL)`,
+      [id],
+    )
+    return deleted === 1
+  })
 
 /** Returns whether a calendar was deleted. */
 export const deleteCalendarOnRequest = async (
@@ -53,6 +77,13 @@ export const deleteCalendarOnRequest = async (
     return false
   }
   const [calendar] = matches
+  const isHeld = await dataSource
+    .getRepository(AccountCalendar)
+    .existsBy({ calendarId: calendar.id, deletedAt: IsNull() })
+  if (isHeld) {
+    print(HELD)
+    return false
+  }
 
   print(`Added on: ${day(calendar.createdAt)}`)
   print(
@@ -66,9 +97,10 @@ export const deleteCalendarOnRequest = async (
     return false
   }
 
-  // Its classes, subjects, change log and notification links go with it, by the
-  // foreign keys.
-  await repository.delete({ id: calendar.id })
+  if (!(await deleteUnlessHeld(dataSource, calendar.id))) {
+    print(HELD)
+    return false
+  }
   print("The calendar is deleted.")
   return true
 }
