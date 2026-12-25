@@ -1337,7 +1337,7 @@ const RESTORED_LINES: readonly BlindSpot[] = [
         sync(1),
         onSecond(bringBack(2)),
         bringBack(1),
-        { ...bringBack(1), n: 2 },
+        bringBack(1, 2),
         typeTask(2, "v1 of the event"),
       ],
       { ...three, page: 2 },
