@@ -482,11 +482,20 @@ pnpm simulate:bugs                                    # bugs planted in the serv
 The load of the sync, on three built servers and a database that the command makes and removes:
 
 ```sh
-pnpm perf:sync-load --seconds 300 --accounts 2200     # about seven minutes: a shorter one has too few imports
+pnpm perf:sync-load --seconds 300 --accounts 2200     # about eight minutes: a shorter one has too few imports
 pnpm perf:sync-load --output report.json              # 18,000 accounts and ten minutes, on a calm computer
 ```
 
 It fails when a limit of `design.md` is not met, and the report lists them all. Never run it against a shared server.
+
+- **Before it measures,** it makes Postgres write everything to the disk and waits until the disk is calm. It stops
+  after three minutes when something else keeps writing.
+- **The return over 5 seconds** is played five times. The limits count for all its requests together, and `each` shows
+  the five.
+- **The machine:** the report gives the time that the processors waited for the disk, their idle time and the most
+  memory that each server held. Where the system does not say it, the report says "not known". Linux does.
+- **`--return-without-imports`** tells what the imports cost the devices that come back. That run always fails: nobody
+  measured these imports, so their limits are not met.
 
 ## Installed versions
 

@@ -87,6 +87,8 @@ export const seedSyncLoad = async (
        WHERE s."accountId" = a."id"`,
     )
     await db.query("VACUUM ANALYZE")
+    // Else Postgres writes all this to the disk later, while the load is measured.
+    await db.query("CHECKPOINT")
     return count
   } finally {
     await db.end()

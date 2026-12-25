@@ -3,7 +3,7 @@
  *
  * 1. Devices that open the app 60 times a second for ten minutes.
  * 2. A thousand that come back over 5 seconds: the shortest spread of the waits
- *    of the engine after a failure.
+ *    of the engine after a failure. Five times, judged together.
  * 3. A thousand in the same instant, each on a connection of its own.
  *
  * The servers are the ones that are deployed (`dist/main`), in processes of their
@@ -12,9 +12,12 @@
  *   pnpm perf:sync-load
  *   pnpm perf:sync-load --seconds 300 --accounts 2000 --output report.json
  *
- * It fails when an answer is wrong, or when one of the `limits` of the report is
- * not met. Two of them say that enough was measured: 60 imports on each side, so
- * at least 300 seconds, and a connection open for each device that returns.
+ * It fails when one of the `limits` of the report is not met: `sync-load-limits.ts`.
+ * Some say that enough was measured: 60 imports on each side, so at least 300
+ * seconds, and a connection open for each device that returns.
+ *
+ * `--return-without-imports` tells what the imports cost the devices that come back.
+ * Its limits about these imports are not met, because nobody measured them.
  */
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process"
@@ -30,18 +33,25 @@ import { parseArgs } from "node:util"
 import { Client } from "pg"
 import { assertLocalPerfDatabaseUrl } from "./db-fixture-seeder"
 import { startIcalFixtureServer } from "./ical-fixture-server"
+import {
+  readPeakMemoryMb,
+  waitForCalmDisk,
+  watchMachine,
+} from "./machine-watch"
+import {
+  describeDurations,
+  type Durations,
+  joinReturns,
+  judgeLoad,
+  LEAST_IMPORTS,
+  RETURNS,
+  summarize,
+} from "./sync-load-limits"
 import { RECORDS, seedSyncLoad } from "./sync-load-seeder"
 
-const LIMIT_MS = 500
-/** The phone gives up after 15 seconds. */
-const LONGEST_MS = 10_000
-/** Of the median of the imports, above the one measured alone. */
-const SLOWER_IMPORT = 1.25
 const IMPORT_EVERY_MS = 5_000
-const LEAST_IMPORTS = 60
 const REFRESHES_A_SECOND = 10
 /** While the devices return. */
-const IMPORTS_IN_RETURN = 20
 const REFRESHES_IN_RETURN = 100
 /** As a proxy in front of the server: the requests share its connections. */
 const CONNECTIONS = 100
@@ -57,6 +67,7 @@ const { values } = parseArgs({
     /** Seconds in which they return, before they all do in the same instant. */
     over: { type: "string", default: "5" },
     servers: { type: "string", default: "3" },
+    "return-without-imports": { type: "boolean", default: false },
     output: { type: "string" },
   },
 })
@@ -66,6 +77,7 @@ const ACCOUNTS = Number(values.accounts)
 const RETURNING = Number(values.returning)
 const OVER = Number(values.over)
 const SERVERS = Number(values.servers)
+const IMPORTS_IN_RETURN = values["return-without-imports"] ? 0 : 20
 
 interface Device {
   account: string
@@ -81,19 +93,6 @@ interface Answer {
 }
 
 const log = (text: string) => process.stderr.write(`[sync-load] ${text}\n`)
-
-const summarize = (durations: number[]) => {
-  const sorted = [...durations].sort((a, b) => a - b)
-  const at = (part: number) =>
-    Math.round(sorted[Math.ceil(sorted.length * part) - 1] ?? 0)
-  return {
-    count: sorted.length,
-    p50: at(0.5),
-    p95: at(0.95),
-    p99: at(0.99),
-    max: at(1),
-  }
-}
 
 /** A login server that only publishes its key. */
 const startLogin = async () => {
@@ -199,20 +198,7 @@ const post = (path: string, body: object, token?: string) =>
     call.end(content)
   })
 
-const measure = () => ({
-  syncs: [] as number[],
-  imports: [] as number[],
-  refreshes: [] as number[],
-})
-const describe = ({
-  syncs,
-  imports,
-  refreshes,
-}: ReturnType<typeof measure>) => ({
-  syncs: summarize(syncs),
-  imports: summarize(imports),
-  refreshes: summarize(refreshes),
-})
+const measure = (): Durations => ({ syncs: [], imports: [], refreshes: [] })
 
 const pick = (count: number) => Math.floor(Math.random() * count)
 
@@ -309,6 +295,8 @@ const main = async () => {
 
     log(`writing ${ACCOUNTS} accounts...`)
     const version = await seedSyncLoad(databaseUrl.href, login.issuer, ACCOUNTS)
+    log("waiting for a calm disk...")
+    const calmDiskAfterSeconds = await waitForCalmDisk()
     const db = new Client({ connectionString: databaseUrl.href })
     await db.connect()
     const { rows } = await db.query<Omit<Device, "position">>(
@@ -396,8 +384,11 @@ const main = async () => {
         ...rows[(from + n) % rows.length],
         position: version - 50,
       }))
-    const [spread, together] = [comeBack(0), comeBack(RETURNING)]
-    for (const { subject } of [...opening, ...spread, ...together])
+    const spreads = Array.from({ length: RETURNS }, (_, n) =>
+      comeBack(n * RETURNING),
+    )
+    const together = comeBack(RETURNS * RETURNING)
+    for (const { subject } of [...opening, ...spreads.flat(), ...together])
       tokenOf(subject)
 
     /** Runs this many times in these seconds, evenly. */
@@ -419,42 +410,60 @@ const main = async () => {
 
     log(`${RATE} a second for ${SECONDS} seconds...`)
     const steady = measure()
-    const [seconds] = await Promise.all([
-      repeat(opening.length, SECONDS, async (n) => {
-        const device = opening[n]
-        // One in fifty is a new phone. A third of the others send edits.
-        if (pick(50) === 0) device.position = 0
-        const count = pick(3) === 0 && device.position > 0 ? 1 + pick(3) : 0
-        await sync(device, count, steady.syncs)
-      }),
-      repeat((SECONDS * 1000) / IMPORT_EVERY_MS, SECONDS, (n) =>
-        importCalendar(n, steady.imports),
-      ),
-      repeat(SECONDS * REFRESHES_A_SECOND, SECONDS, () =>
-        refresh(steady.refreshes),
-      ),
-    ])
+    const {
+      result: [seconds],
+      machine: steadyMachine,
+    } = await watchMachine(() =>
+      Promise.all([
+        repeat(opening.length, SECONDS, async (n) => {
+          const device = opening[n]
+          // One in fifty is a new phone. A third of the others send edits.
+          if (pick(50) === 0) device.position = 0
+          const count = pick(3) === 0 && device.position > 0 ? 1 + pick(3) : 0
+          await sync(device, count, steady.syncs)
+        }),
+        repeat((SECONDS * 1000) / IMPORT_EVERY_MS, SECONDS, (n) =>
+          importCalendar(n, steady.imports),
+        ),
+        repeat(SECONDS * REFRESHES_A_SECOND, SECONDS, () =>
+          refresh(steady.refreshes),
+        ),
+      ]),
+    )
 
     const comeInto = async (
-      into: ReturnType<typeof measure>,
+      into: Durations,
       returning: Device[],
       over: number,
     ) => {
       const start = performance.now()
-      await Promise.all([
-        repeat(returning.length, over, (n) =>
-          sync(returning[n], 3, into.syncs),
-        ),
-        repeat(IMPORTS_IN_RETURN, over, (n) => importCalendar(n, into.imports)),
-        repeat(REFRESHES_IN_RETURN, over, () => refresh(into.refreshes)),
-      ])
-      return Math.round(performance.now() - start)
+      const { machine } = await watchMachine(() =>
+        Promise.all([
+          repeat(returning.length, over, (n) =>
+            sync(returning[n], 3, into.syncs),
+          ),
+          repeat(IMPORTS_IN_RETURN, over, (n) =>
+            importCalendar(n, into.imports),
+          ),
+          repeat(REFRESHES_IN_RETURN, over, () => refresh(into.refreshes)),
+        ]),
+      )
+      return { tookMs: Math.round(performance.now() - start), ...machine }
     }
 
-    log(`${RETURNING} devices return over ${OVER} seconds...`)
-    const spreadOut = measure()
-    const spreadTookMs = await comeInto(spreadOut, spread, OVER)
-    // The next ones find a server that rests.
+    const returns: Durations[] = []
+    const eachReturn: object[] = []
+    for (const [n, spread] of spreads.entries()) {
+      // They find a server that rests.
+      await wait(2_000)
+      log(
+        `${RETURNING} devices return over ${OVER} seconds (${n + 1} of ${RETURNS})...`,
+      )
+      const into = measure()
+      const took = await comeInto(into, spread, OVER)
+      returns.push(into)
+      eachReturn.push({ ...took, ...describeDurations(into) })
+    }
     await wait(2_000)
 
     log(`${RETURNING} devices return in the same instant...`)
@@ -469,16 +478,19 @@ const main = async () => {
       )
       connections = Math.max(connections, open)
     }, 20)
-    const atOnceTookMs = await comeInto(atOnce, together, 0)
+    const atOnceTook = await comeInto(atOnce, together, 0)
     clearInterval(counting)
     clearInterval(countingDatabase)
     own.destroy()
 
+    const wrong = [...errors.values()].reduce((sum, one) => sum + one, 0)
     const report = {
       machine: `${cpus().length} CPUs, load ${startLoad.toFixed(1)} before, ${loadavg()[0].toFixed(1)} after`,
       accounts: ACCOUNTS,
       servers: SERVERS,
       databaseConnections: `${databaseConnections} at most, all servers together`,
+      calmDiskAfterSeconds,
+      peakMemoryMb: servers.map(({ pid }) => readPeakMemoryMb(pid)),
       alone: {
         imports: summarize(alone.imports),
         refreshes: summarize(alone.refreshes),
@@ -486,64 +498,35 @@ const main = async () => {
       steady: {
         seconds: Math.round(seconds),
         syncsASecond: Number((steady.syncs.length / seconds).toFixed(1)),
-        ...describe(steady),
+        ...steadyMachine,
+        ...describeDurations(steady),
       },
-      returnOverSeconds: {
+      returnsOverSeconds: {
         over: OVER,
-        tookMs: spreadTookMs,
-        ...describe(spreadOut),
+        times: returns.length,
+        ...describeDurations(joinReturns(returns)),
+        each: eachReturn,
       },
       returnInOneInstant: {
         connections,
-        tookMs: atOnceTookMs,
-        ...describe(atOnce),
+        ...atOnceTook,
+        ...describeDurations(atOnce),
       },
       errors: Object.fromEntries(errors),
     }
-    const under = (what: string, value: number, limit: number) => ({
-      what,
-      value,
-      limit: Math.round(limit),
-      isMet: value < limit,
+    const limits = judgeLoad({
+      importsAlone: alone.imports,
+      steady,
+      returns,
+      atOnce,
+      connections,
+      returning: RETURNING,
+      errors: wrong,
     })
-    const atLeast = (what: string, value: number, limit: number) => ({
-      what,
-      value,
-      limit,
-      isMet: value >= limit,
-    })
-    const limits = [
-      atLeast("imports alone", alone.imports.length, LEAST_IMPORTS),
-      atLeast("steady, imports", steady.imports.length, LEAST_IMPORTS),
-      atLeast(
-        "return in one instant, connections open at once",
-        connections,
-        RETURNING,
-      ),
-      under("steady, 95% of syncs", report.steady.syncs.p95, LIMIT_MS),
-      under(
-        "steady, median import",
-        report.steady.imports.p50,
-        report.alone.imports.p50 * SLOWER_IMPORT,
-      ),
-      ...(["syncs", "imports", "refreshes"] as const).flatMap((kind) => [
-        under(
-          `return over seconds, 95% of ${kind}`,
-          report.returnOverSeconds[kind].p95,
-          LIMIT_MS,
-        ),
-        under(
-          `return in one instant, longest of ${kind}`,
-          report.returnInOneInstant[kind].max,
-          LONGEST_MS,
-        ),
-      ]),
-    ]
     const result = JSON.stringify({ ...report, limits }, null, 2)
     process.stdout.write(`${result}\n`)
     if (values.output) writeFileSync(values.output, `${result}\n`)
-    if (limits.some(({ isMet }) => !isMet) || errors.size > 0)
-      process.exitCode = 1
+    if (limits.some(({ isMet }) => !isMet)) process.exitCode = 1
   } finally {
     for (const server of servers) server.kill()
     shared.destroy()
