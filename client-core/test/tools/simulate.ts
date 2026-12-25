@@ -187,12 +187,10 @@ async function runWritten(
 async function runCaseAtEachCut(one: Case, options: WorldOptions = server) {
   const isOnServer = Boolean(server.createServer) && one.script.page === 1
   let outcome = await runWritten(one, options)
-  const scripts = [one.script, one.onServer].filter(
-    (given) => given !== undefined,
-  )
-  const tries = scripts.flatMap((script) =>
-    SIZES_OF_ONE.map((page) => ({ ...one, script: { ...script, page } })),
-  )
+  const tries = SIZES_OF_ONE.map((page) => ({
+    ...one,
+    script: { ...one.script, page },
+  }))
   for (const next of isOnServer ? tries.slice(1) : []) {
     if (!outcome.failure || ruleOf(outcome.failure) !== "CASE") break
     outcome = await runWritten(next, options)
@@ -221,9 +219,11 @@ async function runCases() {
 }
 
 async function plantBugs(part: string) {
-  const bugs = [...RESEARCH_BUGS, ...NEW_BUGS]
+  const bugs = [...RESEARCH_BUGS, ...NEW_BUGS].filter(
+    ({ name }) => part === "all" || name.includes(part),
+  )
+  if (bugs.length === 0) throw new Error(`No bug is named ${part}`)
   for (const bug of bugs) {
-    if (part !== "all" && !bug.name.includes(part)) continue
     const found = await findBug(bug, { isAll: true })
     const names = bug.research.length > 0 ? ` (${bug.research.join(", ")})` : ""
     print(`${bug.name}${names}: ${bug.what}`)
@@ -239,9 +239,10 @@ async function findPlanted(name: string) {
   const finders = await findBug(bug, { isAll: true })
   let missed = 0
   for (const one of CASES.filter((each) => finders.includes(each.name))) {
-    const { failure } = await runCase(one, server)
+    const { failure } = await runCaseAtEachCut(one)
     if (failure && failure.name !== "Violation") throw failure
-    if (failure) {
+    // A script that misses its own end says nothing about the bug.
+    if (failure && ruleOf(failure) !== "CASE") {
       print(`${name}: ${bug.what}\n  found by ${one.name}: ${failure.message}`)
       return
     }

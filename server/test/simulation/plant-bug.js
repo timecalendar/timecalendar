@@ -18,6 +18,14 @@ const compilerOptions = {
 const bug = process.env.PLANTED_BUG
 if (bug && !SERVER_BUGS[bug]) throw new Error(`No server bug is named ${bug}`)
 
+/** A bug that is only half there proves nothing. */
+const missing = new Set((SERVER_BUGS[bug] ?? []).map(([file]) => file))
+process.on("exit", () => {
+  if (missing.size === 0) return
+  process.stderr.write(`${bug}: not planted in ${[...missing].join(", ")}\n`)
+  process.exitCode = 1
+})
+
 const plant = (source, fileName) => {
   let planted = source
   for (const [file, find, replace] of SERVER_BUGS[bug] ?? []) {
@@ -25,6 +33,7 @@ const plant = (source, fileName) => {
     if (planted.split(find).length !== 2)
       throw new Error(`${bug}: not found exactly once in ${file}`)
     planted = planted.replace(find, () => replace)
+    missing.delete(file)
   }
   return planted
 }
