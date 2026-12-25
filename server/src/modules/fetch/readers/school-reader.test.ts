@@ -122,6 +122,63 @@ describe("readWith", () => {
   })
 })
 
+describe("readWith on what no school means", () => {
+  const typeOf = (title: string) =>
+    readWith(() => ({ type: EventType.EXAM }))(
+      fetcherCalendarEventFactory.build({ title }),
+    ).type
+
+  it.each([
+    ["Correction du partiel", EventType.CLASS],
+    ["TD Correction examen", EventType.TD],
+    ["TD Examen clinique du patient", EventType.TD],
+    ["Sémiologie - Terrain 4 - EXAMEN NEUROLOGIQUE", EventType.CLASS],
+    ["Examen de la femme enceinte- TP", EventType.TP],
+    ["Examen Physique", EventType.EXAM],
+    ["Examen Clinique de l'agir et genre", EventType.EXAM],
+    ["Examen Neuropsy de l'enfant S6", EventType.EXAM],
+    ["CC 1h30 et correction", EventType.EXAM],
+  ])("%s is a %s", (title, type) => {
+    expect(typeOf(title)).toBe(type)
+  })
+
+  it("never names a class after the illness of somebody", () => {
+    const note = "Mme DUPONT est hospitalisée"
+    const event = fetcherCalendarEventFactory.build({ title: "CM" })
+    expect(
+      readWith(() => ({ title: note, notes: [note] }))(event),
+    ).toMatchObject({ title: "CM", description: "" })
+  })
+
+  it("hides the illness of somebody in a description that it did not read", () => {
+    const event = fetcherCalendarEventFactory.build({
+      title: "TD Algorithmique",
+      description: "Mme DUPONT est hospitalisée\nCours reporté au 12/10",
+    })
+    expect(readWith(() => ({ location: "A1" }))(event).description).toBe(
+      "Cours reporté au 12/10",
+    )
+    // Not an event of the school: a personal calendar stays as it is.
+    expect(readWith(() => ({}))(event).description).toBe(event.description)
+  })
+
+  it("keeps a note in another alphabet", () => {
+    expect(
+      readWith(() => ({ notes: ["Travail à faire :", "请带课本", "12"] }))(
+        fetcherCalendarEventFactory.build({ title: "Chinois" }),
+      ).description,
+    ).toBe("Travail à faire :\n请带课本")
+  })
+
+  it("never shows a place or a group as a teacher, but a surname can be Salle", () => {
+    expect(
+      readWith(() => ({
+        teachers: ["AMPHI Curie", "Groupe Bleu", "SALLE Marie"],
+      }))(fetcherCalendarEventFactory.build()).teachers,
+    ).toEqual(["SALLE Marie"])
+  })
+})
+
 describe("isPrivateNote", () => {
   it.each([
     "Congé maladie",

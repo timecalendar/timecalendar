@@ -1,3 +1,4 @@
+import { isDayCalledOff } from "modules/fetch/readers/called-off"
 import {
   EventType,
   FetcherCalendarEvent,
@@ -392,17 +393,8 @@ const CANCELED =
   /^(?:(?:le )?(?:cours|seance|tp|td|cm) )?(?:est )?annul(?:ee?|er|ation)(?![a-z])(?! mais)|^(?:cours |seance )?reporte?e?(?= au| a| le|\.|$)|^(?:seance|cours) du .{4,12} annulee?/
 
 /** A cancellation can name the day of another class: "Annulé le 06/10". */
-const isCanceled = (line: string, start: Date) => {
-  const text = fold(line)
-  if (!CANCELED.test(text)) return false
-  const day = `${start.getUTCDate()}/${start.getUTCMonth() + 1}`
-  const dates = [...text.matchAll(/(\d{1,2})[/.](\d{1,2})(?!\d)/g)].map(
-    ([, date, month]) => `${Number(date)}/${Number(month)}`,
-  )
-  const newDay = /(?:report|replac)/.test(text)
-  if (dates.length === 0) return true
-  return newDay ? !dates.includes(day) : dates.includes(day)
-}
+const isCanceled = (line: string, start: Date) =>
+  CANCELED.test(fold(line)) && isDayCalledOff([line], start)
 
 const REMARK =
   /(?<![a-z])(?:annul|report|replace|deplace|distanciel|visio|obligatoire|mandatory|merci|convocation|appel|apporter|venir|rdv|rendez-vous|tiers[ -]temps|1\/3 temps|amenagement|remplace|attention|repartition|debut|heure|duree)|https?:|[?!|]|^(?:batiment|salle|amphi) /

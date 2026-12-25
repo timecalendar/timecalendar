@@ -192,6 +192,7 @@ describe("FetchService", () => {
     })
 
     describe("choice of the school", () => {
+      const parisFetcher = { fetch: jest.fn(() => Promise.resolve([])) }
       const service = new FetchService([
         new SchoolStrategy({
           school: "rouen",
@@ -201,6 +202,7 @@ describe("FetchService", () => {
         new SchoolStrategy({
           school: "paris",
           match: ["univ-paris.fr"],
+          fetcher: parisFetcher,
           reader: () => ({ title: "Read as Paris" }),
         }),
       ])
@@ -223,6 +225,28 @@ describe("FetchService", () => {
         expect(await titleOf("https://calendar.example/x.ics", "paris")).toBe(
           "As written",
         )
+        // Its fetcher can hold the time zone of its own server.
+        expect(parisFetcher.fetch).not.toHaveBeenCalled()
+      })
+
+      it("reads an unknown Hyperplanning server for a student with a school", async () => {
+        icalFetcher.fetch.mockResolvedValueOnce([
+          fetcherCalendarEventFactory.build({
+            uid: "Cours-12-3-GROUPE-Index-Education",
+            title: "Anglais - Mme DUPONT Marie",
+            description: "Matière : Anglais\nEnseignant : Mme DUPONT Marie",
+          }),
+        ])
+
+        const [event] = await service.fetchEvents(
+          { url: "https://edt.example.org/x.ics" },
+          "paris",
+        )
+
+        expect(event).toMatchObject({
+          title: "Anglais",
+          teachers: ["Mme DUPONT Marie"],
+        })
       })
     })
 
@@ -349,18 +373,27 @@ describe("FetchService", () => {
       ).toBe(30)
     })
 
-    it("over-matches a suffix-planted host, which is the safe direction", () => {
-      // `match` is a substring test for every strategy in the repo, not just
-      // this one, so a host that merely contains the domain resolves to Lyon 1.
-      // Left as-is deliberately: the only consequence is syncing that host less
-      // often. Under-matching would be the dangerous direction, because it is
-      // what would break the once-per-hour promise we made to Lyon 1.
+    // We promised Lyon 1 at most one request per hour: no way to write the
+    // address of its server may escape.
+    it.each([
+      lyon1Url.replace("https:", "webcal:"),
+      lyon1Url.replace("https:", "http:"),
+      lyon1Url.replace("adelb.univ-lyon1.fr", "ADELB.Univ-Lyon1.FR"),
+      lyon1Url.replace("univ-lyon1.fr", "univ-lyon1.fr."),
+      lyon1Url.replace("univ-lyon1.fr", "univ-lyon1.fr:443"),
+      lyon1Url.replace("adelb.", "user:pass@another."),
+      lyon1Url.replace("adelb.", ""),
+    ])("returns 60 minutes for %s", (url) => {
+      expect(resolve(url, null)).toBe(60)
+    })
+
+    it("returns the default for a server that only borrows the name", () => {
       expect(
         resolve(
           lyon1Url.replace("univ-lyon1.fr", "univ-lyon1.fr.example.com"),
           null,
         ),
-      ).toBe(60)
+      ).toBe(30)
     })
   })
 

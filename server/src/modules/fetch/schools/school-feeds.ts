@@ -40,7 +40,7 @@ import { univlorraineReader } from "modules/fetch/schools/univlorraine/univlorra
 export interface SchoolFeed {
   /** The code of the school in the database, when it has one. */
   school: string
-  /** The hosts that serve its calendars, and nothing else. */
+  /** The hosts that serve its calendars, and nothing else. See `matchesHost`. */
   hosts: string[]
   reader: SchoolReader
   fetcher?: Fetcher
@@ -184,7 +184,7 @@ export const schoolFeeds: SchoolFeed[] = [
   },
   {
     school: "univlille",
-    hosts: ["planning-2026.univ-lille.fr", "planning-2025.univ-lille.fr"],
+    hosts: ["planning-*.univ-lille.fr"],
     reader: univlilleReader,
   },
   {

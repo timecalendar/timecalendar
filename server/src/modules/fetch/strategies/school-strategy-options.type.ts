@@ -1,10 +1,7 @@
 import { Fetcher } from "modules/fetch/fetchers/fetcher"
-import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
 import { SchoolReader } from "modules/fetch/readers/school-reader"
 import { UrlRenamer } from "modules/fetch/renamers/url-renamer"
-
-export type MatcherFn = (data: { source: CalendarSource }) => boolean
 
 export interface SchoolStrategyOptions {
   /**
@@ -31,13 +28,14 @@ export interface SchoolStrategyOptions {
   fetcher: Fetcher
 
   /**
-   * Match the source to the strategy.
+   * Match the server of the link to the strategy.
    * If not provided, the strategy will be used only when the user has manually selected
    * the correct school
    *
-   * If a string or a RegExp is provided, it will be matched against the URL.
+   * A string is the name of a server, that also stands for the ones below it. A
+   * RegExp is matched against the name of the server.
    */
-  match?: (MatcherFn | string | RegExp)[]
+  match?: (string | RegExp)[]
 
   /**
    * Transformers to apply to the events.

@@ -1,3 +1,4 @@
+import { isDayCalledOff } from "modules/fetch/readers/called-off"
 import {
   EventType,
   FetcherCalendarEvent,
@@ -383,12 +384,7 @@ const readMove = (remarks: string[], start: Date) => {
   const isMoved = lines.some(
     (line) => MOVED.test(line) || CAUGHT_UP_LATER.test(line),
   )
-  const today = [start.getUTCDate(), start.getUTCMonth() + 1].join("/")
-  const dates = [...lines.join(" ").matchAll(/\b(\d{1,2})\/(\d{1,2})\b/g)]
-  const isToday = dates.some(
-    ([, day, month]) => `${Number(day)}/${Number(month)}` === today,
-  )
-  return { canceled: isMoved && !isToday }
+  return { canceled: isMoved && isDayCalledOff(remarks, start) }
 }
 
 const OFFICE_NOTE =

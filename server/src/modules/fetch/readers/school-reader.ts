@@ -76,9 +76,40 @@ const labelTag = (name: ReadingLabel): EventTag => ({
 
 const MAX_TEACHER_LENGTH = 60
 
+/** Not "Salle": it is also the surname of real teachers. */
+const PLACE_OR_GROUP =
+  /^(?:amphi|amphith[eé][aâ]tre|labo|laboratoire|b[aâ]timent|groupe|promo)(?!\p{L})/iu
+
 /** Whatever the rules of a school say, this is never a person. */
 const canBeTeacher = (name: string): boolean =>
-  name.length > 1 && name.length <= MAX_TEACHER_LENGTH && !/\d/.test(name)
+  name.length > 1 &&
+  name.length <= MAX_TEACHER_LENGTH &&
+  !/\d/.test(name) &&
+  !PLACE_OR_GROUP.test(name)
+
+/**
+ * "Correction du partiel" is about an exam, and in "TD Examen clinique" the one
+ * who is examined is the patient. Not "Examen Physique", nor "Examen Clinique de
+ * l'agir": these are the exams of a course.
+ */
+const NOT_A_TEST = [
+  /^\W*(?:(?:cm|td|tp)\W+)?correct(?:ion|if)s?(?![a-z])/,
+  /\bexamens? neurologique/,
+  /\bexamens? (?:clinique |physique )?(?:du|de la|des|de l.?) ?(?:patiente?s?|malades?|femmes? enceintes?|nouveau.nes?|nourrissons?|enfants?|seins?)(?![a-z])/,
+  /\b(?:interrogatoire|signes|specificites|semiologie|initiation|approche|formation|td|tp|cm)\b.*\bexamens? (?:clinique|neuro[- ]?pedia)/,
+  /\b(?:interrogatoire|signes)\b.*\bexamens? physique/,
+]
+
+const KIND_WORDS: [RegExp, EventType][] = [
+  [/\bcm\b/, EventType.CM],
+  [/\btd\b/, EventType.TD],
+  [/\btp\b/, EventType.TP],
+]
+
+const typeWithoutTest = (title: string): EventType => {
+  const kinds = KIND_WORDS.filter(([word]) => word.test(title))
+  return kinds.length === 1 ? kinds[0][1] : EventType.CLASS
+}
 
 // Words that do not name a class by themselves.
 const EMPTY_WORDS = new Set(
@@ -149,6 +180,8 @@ const describe = (
   )
   const titleWords = new Set([...wordsOf(shown.title), fold(type), "examen"])
   const useful = uniqueByWords(notes).filter((note) => {
+    // A note in another alphabet has no word that we can compare.
+    if (wordsOf(note).length === 0) return /\p{L}/u.test(note)
     const words = withoutType(note, type)
     return (
       words !== "" &&
@@ -180,21 +213,39 @@ const readSafely = (
   }
 }
 
+/** A description that no rule read, without the lines that nobody needs. */
+const withoutPrivateLines = (description: string): string => {
+  const lines = description.split("\n")
+  return lines.some(isPrivateNote)
+    ? lines.filter((line) => !isPrivateNote(line)).join("\n")
+    : description
+}
+
 /** Puts what a reader found in the event, the same way for every school. */
 export const readWith =
   (reader: SchoolReader): EventTransformPipe =>
   (event) => {
     const reading = readSafely(reader, event)
+    const isRead = Object.keys(reading).length > 0
 
     const readTitle = squeeze(reading.title ?? "")
-    const title = namesSomething(readTitle) ? readTitle : event.title
+    // Some readers name a class after its notes.
+    const isPrivateTitle =
+      isPrivateNote(readTitle) && !isPrivateNote(event.title)
+    const title =
+      namesSomething(readTitle) && !isPrivateTitle ? readTitle : event.title
     const location =
       reading.location === undefined
         ? event.location
         : squeeze(reading.location)
     const isRenamed = title !== event.title || location !== event.location
 
-    const type = reading.type ?? event.type
+    const writtenTitle = fold(event.title)
+    const type =
+      reading.type === EventType.EXAM &&
+      NOT_A_TEST.some((about) => about.test(writtenTitle))
+        ? typeWithoutTest(writtenTitle)
+        : (reading.type ?? event.type)
     const typeTag = TYPE_TAGS[type]
     const labels = unique(reading.labels ?? []).map(labelTag)
 
@@ -230,7 +281,9 @@ export const readWith =
             { title, location, teachers },
             type,
           )
-        : event.description,
+        : isRead
+          ? withoutPrivateLines(event.description)
+          : event.description,
       fields: reading.canceled
         ? { ...event.fields, canceled: true }
         : event.fields,

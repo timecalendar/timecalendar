@@ -5,6 +5,7 @@ import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import { FetchContext } from "modules/fetch/models/fetch-context"
 import { defaultPipes } from "modules/fetch/pipes/pipes"
 import { readWith } from "modules/fetch/readers/school-reader"
+import { hostOf, matchesHost } from "modules/fetch/strategies/match-host"
 import { SchoolStrategyOptions } from "modules/fetch/strategies/school-strategy-options.type"
 
 const defaultOptions: SchoolStrategyOptions = {
@@ -41,23 +42,14 @@ export class SchoolStrategy {
   }
 
   isMatchingUrl(calendarSource: CalendarSource) {
-    if (this.options.match !== undefined) {
-      return this.options.match.some((matcher) => {
-        if (typeof matcher === "string") {
-          return calendarSource.url.includes(matcher)
-        }
-        if (typeof matcher === "function") {
-          return matcher({ source: calendarSource })
-        }
-        if (matcher instanceof RegExp) {
-          return matcher.test(calendarSource.url)
-        }
+    const host = hostOf(calendarSource.url)
+    if (host === undefined) return false
 
-        throw new Error("Invalid matcher")
-      })
-    }
-
-    return false
+    return (this.options.match ?? []).some((matcher) =>
+      typeof matcher === "string"
+        ? matchesHost(host, matcher)
+        : matcher.test(host),
+    )
   }
 
   transformUrl(url: string, school: string | null) {
@@ -73,12 +65,8 @@ export class SchoolStrategy {
     }, url)
   }
 
-  /**
-   * @param isOwnFeed False when the events come from another address than the
-   * ones of this school, so that its own rules would misread them.
-   */
-  transformEvents(events: FetcherCalendarEvent[], isOwnFeed = true) {
-    const pipes = isOwnFeed ? this.compiledPipes : defaultPipes
+  transformEvents(events: FetcherCalendarEvent[]) {
+    const pipes = this.compiledPipes
     const pipeLen = pipes.length
     const len = events.length
     const out = new Array<FetcherCalendarEvent>(len)

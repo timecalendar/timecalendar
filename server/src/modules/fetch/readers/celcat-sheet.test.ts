@@ -39,6 +39,19 @@ describe("celcatSheetReader", () => {
     })
   })
 
+  it("takes the room of the sheet when the event has none", () => {
+    expect(
+      read("TD", ["Event category: TD", "Module: Anglais", "Room: SALLE 12"]),
+    ).toMatchObject({ title: "Anglais", location: "SALLE 12" })
+  })
+
+  it("reads a sheet without a title, a category or a module", () => {
+    expect(read("", ["Event id: 12345", "Staff: DUPONT Marie"])).toMatchObject({
+      title: "",
+      teachers: ["DUPONT Marie"],
+    })
+  })
+
   it("names a class without a module by its note", () => {
     expect(
       read("CM", [

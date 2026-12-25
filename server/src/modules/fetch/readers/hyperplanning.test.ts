@@ -300,6 +300,20 @@ describe("hyperplanningReader", () => {
     expect(placeOf()).toEqual(["raw", []])
   })
 
+  it("writes a link once, unless a code stands beside it", () => {
+    const notesOf = (line: string) =>
+      read(["Matière : Anglais", "Mémo : https://example.org/cours", "", line])
+        .notes
+
+    expect(notesOf("Lien : https://example.org/cours")).toEqual([
+      "https://example.org/cours",
+    ])
+    expect(notesOf("Code : 3728 https://example.org/cours")).toEqual([
+      "https://example.org/cours",
+      "Code : 3728 https://example.org/cours",
+    ])
+  })
+
   it("keeps the words and the links of the content, not its empty parts", () => {
     expect(
       read([

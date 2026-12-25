@@ -20,7 +20,7 @@ export const unescapeHtml = (text: string): string =>
 const LINE_BREAKS = new Set(
   ["br", "hr", "div", "p", "ul", "ol", "li"].flatMap((tag) => [tag, `/${tag}`]),
 )
-const LINK = /href="?(https?:[^"\s]+)/
+const LINK = /href=(?:"(https?:[^"]+)"|'(https?:[^']+)'|(https?:[^"'\s]+))/
 
 /** The words and the web links of a piece of HTML, in one pass, line by line. */
 export const htmlLines = (html: string): string[] => {
@@ -43,7 +43,7 @@ export const htmlLines = (html: string): string[] => {
     const name = /^\/?[a-zA-Z]+/.exec(tag)?.[0].toLowerCase() ?? ""
     if (LINE_BREAKS.has(name)) text += "\n"
     if (name === "a") {
-      const url = LINK.exec(tag)?.[1]
+      const url = LINK.exec(tag)?.slice(1).find(Boolean)?.trim()
       link = url ? { url: unescapeHtml(url), from: text.length } : null
     }
     if (name === "/a" && link) {

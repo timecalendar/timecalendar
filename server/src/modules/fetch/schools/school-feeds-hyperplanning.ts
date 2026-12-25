@@ -11,7 +11,7 @@ const reader = hyperplanningReader
 export const hyperplanningFeeds: SchoolFeed[] = [
   {
     school: "univtoulon",
-    hosts: ["hyperplanning-2025.univ-tln.fr", "hyperplanning-2026.univ-tln.fr"],
+    hosts: ["hyperplanning-*.univ-tln.fr"],
     reader,
   },
   {
@@ -31,7 +31,7 @@ export const hyperplanningFeeds: SchoolFeed[] = [
   { school: "univevry", hosts: ["edt-univ-evry.pronote-campus.net"], reader },
   {
     school: "ipac",
-    hosts: ["ipac-france-26-27.pronote-campus.net"],
+    hosts: ["ipac-france-*.pronote-campus.net"],
     reader: ipacReader,
   },
   { school: "univparis13", hosts: ["hyperplanning.univ-paris13.fr"], reader },

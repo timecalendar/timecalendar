@@ -98,6 +98,18 @@ describe("findEventChanges", () => {
       ).toEqual(none)
     })
 
+    it("reports nothing for a stored class whose title alone was cleaned", () => {
+      const stored = createEvent("1", "Algèbre", "A1 (30pl.)")
+
+      expect(findEventChanges(referenceDate, [stored], [cleaned])).toEqual(none)
+
+      const moved = createEvent("1", "Algèbre", "C3 (30pl.)")
+
+      expect(
+        findEventChanges(referenceDate, [moved], [cleaned]).changedItems,
+      ).toHaveLength(1)
+    })
+
     it("reports nothing when the school changes a part that is not shown", () => {
       const moreSeats = {
         ...cleaned,

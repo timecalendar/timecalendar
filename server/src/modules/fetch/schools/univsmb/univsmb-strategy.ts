@@ -5,7 +5,7 @@ import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 const univsmbStrategy = new SchoolStrategy({
   school: "univsmb",
-  match: [/usmb[^/]*\.grenet\.fr/, "univ-smb.fr"],
+  match: [/usmb.*\.grenet\.fr$/, "univ-smb.fr"],
   urlRenamers: [grenetFirstDateRenamer],
   fetcher: new IcalFetcher({ withRetries: true }),
   reader: univsmbReader,

@@ -27,7 +27,7 @@ export const businessFeeds: SchoolFeed[] = [
   },
   {
     school: "campustours",
-    hosts: ["tours-planning2026.oxymis.fr"],
+    hosts: ["tours-planning*.oxymis.fr"],
     reader: hyperplanningReader,
   },
   {

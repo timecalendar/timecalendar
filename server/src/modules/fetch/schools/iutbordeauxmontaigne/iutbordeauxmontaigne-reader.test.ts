@@ -31,6 +31,13 @@ describe("iutbordeauxmontaigneReader", () => {
     })
   })
 
+  it("does not take a group for a guest", () => {
+    expect(read("Anglais - Groupe Bleu")).toMatchObject({
+      title: "Anglais - Groupe Bleu",
+      teachers: [],
+    })
+  })
+
   it.each([
     "Gestion MD",
     "Gestion MD 3h",

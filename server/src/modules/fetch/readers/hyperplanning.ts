@@ -635,7 +635,10 @@ const withoutSameLinks = (notes: string[]): string[] => {
     const [written] = /https?:\/\/\S+/.exec(note) ?? []
     if (!written) return true
     const link = unescapeHtml(written)
-    if (seen.has(link) && note.length - written.length <= 40) return false
+    const beside = note.replace(written, "")
+    // A code or a password beside the link is worth the repetition.
+    const saysMore = beside.length > 40 || /\d|code|passe|mdp/i.test(beside)
+    if (seen.has(link) && !saysMore) return false
     seen.add(link)
     return true
   })

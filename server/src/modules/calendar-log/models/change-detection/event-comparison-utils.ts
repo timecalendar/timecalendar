@@ -11,16 +11,22 @@ const locationOf = (event: EventForChangeDetection) =>
 const isCanceled = (event: EventForChangeDetection) =>
   event.fields?.canceled === true
 
-/** The school changed something that the app does not show. */
+/**
+ * The school changed something that the app does not show. An event kept from
+ * before the readers can have a title that was cleaned already beside a place
+ * that was not: each of them is compared with both forms.
+ */
 export const isShownTheSame = (
-  a: EventForChangeDetection,
-  b: EventForChangeDetection,
+  before: EventForChangeDetection,
+  after: EventForChangeDetection,
 ) =>
-  a.startsAt.getTime() === b.startsAt.getTime() &&
-  a.endsAt.getTime() === b.endsAt.getTime() &&
-  a.title === b.title &&
-  a.location === b.location &&
-  isCanceled(a) === isCanceled(b)
+  before.startsAt.getTime() === after.startsAt.getTime() &&
+  before.endsAt.getTime() === after.endsAt.getTime() &&
+  (before.title === after.title ||
+    (!before.source && before.title === titleOf(after))) &&
+  (before.location === after.location ||
+    (!before.source && before.location === locationOf(after))) &&
+  isCanceled(before) === isCanceled(after)
 
 /**
  * Compare events by their contents (title, location, start, end, cancelled)

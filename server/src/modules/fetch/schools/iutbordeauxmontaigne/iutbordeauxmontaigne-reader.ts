@@ -80,7 +80,7 @@ const withoutTeacher = (title: string, teacher: string) => {
 
 /** "Histoire de l'album - Marie Dupont", "Séminaire avec Marie DUPONT" */
 const GUEST = new RegExp(
-  `(?:(?: - | TD )(${FIRST_NAME} [${CAPITALS}][${SMALLS}]+)|(?: |^)(${FIRST_NAME} [${CAPITALS}][${CAPITALS}'’-]{2,}))(?: \\([^)]*\\))?$`,
+  `(?:(?: - | TD )(?!Groupe |Salle |Option )(${FIRST_NAME} [${CAPITALS}][${SMALLS}]+)|(?: |^)(${FIRST_NAME} [${CAPITALS}][${CAPITALS}'’-]{2,}))(?: \\([^)]*\\))?$`,
 )
 
 const readTitle = (written: string, listed: string[], hasRoom: boolean) => {

@@ -259,14 +259,14 @@ const readSheet = (event: FetcherCalendarEvent): Reading => {
         return line.length > 5 && !NOT_A_NAME.test(line) && !isExamLine(line)
       })
     : undefined
-  const fallback = plain || titleParts[0]
+  const fallback = plain || (titleParts[0] ?? "")
   const title =
     names.length > 0
       ? names
           .map((name) => name.replace(CODE, "").replace(/[ ,]+$/, ""))
           .join(" / ")
       : (named ?? fallback)
-  const location = splitField(event.location, titleParts)
+  const location = splitField(event.location || read("Room"), titleParts)
     .map(readRoom)
     .join(", ")
   // A whole day of exams without a course is a period.

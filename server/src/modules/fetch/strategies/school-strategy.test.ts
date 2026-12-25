@@ -1,6 +1,5 @@
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { ReplaceUrlRenamer } from "modules/fetch/renamers/replace-url-renamer"
-import { matchHost } from "modules/fetch/strategies/match-host"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 describe("SchoolStrategy", () => {
@@ -65,16 +64,15 @@ describe("SchoolStrategy", () => {
   describe("isMatchingUrl", () => {
     it.each([
       ["a regular expression", [/example/]],
-      ["a string", ["example"]],
-      ["a host", [matchHost("example.com")]],
-      ["one of several matchers", ["elsewhere", /example/]],
+      ["a host", ["example.com"]],
+      ["one of several matchers", ["elsewhere.com", /example/]],
     ])("matches the url with %s", (_, match) => {
       const strategy = new SchoolStrategy({ match })
 
       expect(strategy.isMatchingUrl({ url: "http://example.com" })).toBe(true)
-      expect(strategy.isMatchingUrl({ url: "http://anotherurl.com" })).toBe(
-        false,
-      )
+      expect(
+        strategy.isMatchingUrl({ url: "http://other.com/?from=example.com" }),
+      ).toBe(false)
     })
   })
 
@@ -94,13 +92,6 @@ describe("SchoolStrategy", () => {
           source: { title: "MATH101 Algèbre", location: "Salle 1" },
         },
       ])
-    })
-
-    it("does not read the events of another address", () => {
-      const [read] = strategy.transformEvents([event], false)
-
-      expect(read.title).toBe("MATH101 Algèbre")
-      expect(read.source).toBeUndefined()
     })
   })
 })

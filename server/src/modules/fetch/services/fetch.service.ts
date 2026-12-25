@@ -88,9 +88,13 @@ export class FetchService {
       debugObject.strategy = schoolStrategy?.options.school || null
     }
 
-    const rawEvents = await strategy.fetchEvents(transformedUrl, context)
-    const isOwnFeed =
-      strategy === genericStrategy || strategy.isMatchingUrl(calendarSource)
-    return strategy.transformEvents(rawEvents, isOwnFeed)
+    // A student can choose a school and give the link of another server. The
+    // rules of the school, its time zone included, would misread it.
+    const isElsewhere =
+      strategy.options.match !== undefined &&
+      !strategy.isMatchingUrl(calendarSource)
+    const readingStrategy = isElsewhere ? genericStrategy : strategy
+    const rawEvents = await readingStrategy.fetchEvents(transformedUrl, context)
+    return readingStrategy.transformEvents(rawEvents)
   }
 }

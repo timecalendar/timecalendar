@@ -1,4 +1,3 @@
-import { matchHost } from "modules/fetch/strategies/match-host"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 import { schoolFeeds } from "modules/fetch/schools/school-feeds"
 import { businessFeeds } from "modules/fetch/schools/school-feeds-business"
@@ -48,8 +47,7 @@ const strategies = [
     ...universitiesFeeds,
     ...hyperplanningFeeds,
   ].map(
-    ({ hosts, ...options }) =>
-      new SchoolStrategy({ ...options, match: hosts.map(matchHost) }),
+    ({ hosts, ...options }) => new SchoolStrategy({ ...options, match: hosts }),
   ),
 ]
 
