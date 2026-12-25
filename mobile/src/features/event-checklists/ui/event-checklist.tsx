@@ -267,10 +267,11 @@ function ChecklistRow({
   // callback ref here re-focused on EVERY render while autoFocus stayed true,
   // ripping focus back from any other row and reopening the keyboard (G3-C5).
   useEffect(() => {
-    if (!autoFocus) return
-    if (!arrivesFocused) inputRef.current?.focus()
-    onAutoFocused()
-  }, [autoFocus, arrivesFocused, onAutoFocused])
+    if (autoFocus && !arrivesFocused) inputRef.current?.focus()
+  }, [autoFocus, arrivesFocused])
+  useEffect(() => {
+    if (autoFocus) onAutoFocused()
+  }, [autoFocus, onAutoFocused])
 
   const labels: Record<RowCommand, string> = {
     "move-up": t("eventChecklist.item.moveUpLabel"),
