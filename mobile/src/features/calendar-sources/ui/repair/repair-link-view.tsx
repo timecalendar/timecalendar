@@ -120,6 +120,7 @@ export function RepairLinkView({
           key={failed.failedBefore}
           testID="repair-link-layout"
           contentContainerStyle={styles.content}
+          actionContainerStyle={styles.actions}
           actions={
             <RecoveryActions
               recovery={recovery}
@@ -129,6 +130,7 @@ export function RepairLinkView({
               isBroken={isBroken}
               onNewLink={onNewLink}
               onTryAgain={onTryAgain}
+              onAddByHand={onAddByHand}
             />
           }
         >
@@ -159,8 +161,8 @@ export function RepairLinkView({
           {next === "no_link" || (next === "try_again" && isRepeated) ? (
             <WithoutLink
               disabled={pending}
-              onAddByHand={onAddByHand}
-              {...(next === "no_link" ? { onSendMessage } : {})}
+              // Without any link to wait for, it is the button at the bottom.
+              {...(next === "no_link" ? { onSendMessage } : { onAddByHand })}
             />
           ) : null}
           {onScanAgain || reason === "unknown" || isRepeated || isBroken ? (
@@ -199,6 +201,8 @@ export function RepairLinkView({
 
 const styles = StyleSheet.create({
   content: { gap: Spacing.four },
+  // Its first line is a separator, right where the steps end.
+  actions: { paddingTop: 0 },
   head: { gap: Spacing.two },
   // The words start where those above do.
   others: { alignItems: "flex-start", marginStart: -Spacing.twoHalf },

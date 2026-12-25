@@ -2,7 +2,7 @@ import type { ImportRecovery } from "@timecalendar/client-core/import-recovery"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Button, FieldError, ThemedText } from "@/design"
+import { Button, FieldError, Separator, ThemedText } from "@/design"
 
 import { NewLinkForm } from "./new-link-form"
 import { useRecoveryTexts } from "./use-recovery-texts"
@@ -16,6 +16,7 @@ export function RecoveryActions({
   isBroken,
   onNewLink,
   onTryAgain,
+  onAddByHand,
 }: {
   recovery: ImportRecovery
   failedLink: string
@@ -25,25 +26,25 @@ export function RecoveryActions({
   isBroken: boolean
   onNewLink: (link: string) => void
   onTryAgain: () => void
+  onAddByHand: () => void
 }) {
   const { t } = useTranslation()
   const texts = useRecoveryTexts()
   const [otherLink, setOtherLink] = useState(false)
-  const canTryAgain = recovery.next === "try_again"
   const showsForm = recovery.next === "new_link" || otherLink
-  const tryAgain = canTryAgain ? (
-    <Button
-      variant={showsForm ? "text" : "filled"}
-      size="large"
-      testID="repair-link-try-again"
-      label={texts.tryAgain.button}
-      {...(showsForm ? { disabled: pending } : { busy: pending })}
-      onPress={onTryAgain}
+  const mainAction = (
+    <MainAction
+      next={recovery.next}
+      isSecond={showsForm}
+      pending={pending}
+      onTryAgain={onTryAgain}
+      onAddByHand={onAddByHand}
     />
-  ) : null
+  )
 
   return (
     <>
+      <Separator />
       {pending ? (
         <ThemedText
           testID="repair-link-pending"
@@ -68,23 +69,74 @@ export function RecoveryActions({
             pending={pending}
             onSubmit={onNewLink}
           />
-          {tryAgain}
+          {mainAction}
         </>
       ) : (
         <>
-          {tryAgain}
+          {mainAction}
           <Button
-            variant={canTryAgain ? "text" : "outlined"}
+            variant="text"
             size="large"
             testID="repair-link-other-link"
             label={
-              canTryAgain ? texts.tryAgain.otherLink : texts.noLink.otherLink
+              recovery.next === "try_again"
+                ? texts.tryAgain.otherLink
+                : texts.noLink.otherLink
             }
             disabled={pending}
             onPress={() => setOtherLink(true)}
           />
         </>
       )}
+    </>
+  )
+}
+
+/** What to do when the link itself is not the problem. */
+function MainAction({
+  next,
+  isSecond,
+  pending,
+  onTryAgain,
+  onAddByHand,
+}: {
+  next: ImportRecovery["next"]
+  /** The field for another link comes first. */
+  isSecond: boolean
+  pending: boolean
+  onTryAgain: () => void
+  onAddByHand: () => void
+}) {
+  const { tryAgain, noLink } = useRecoveryTexts()
+  const variant = isSecond ? "text" : "filled"
+  if (next === "try_again") {
+    return (
+      <Button
+        variant={variant}
+        size="large"
+        testID="repair-link-try-again"
+        label={tryAgain.button}
+        {...(isSecond ? { disabled: pending } : { busy: pending })}
+        onPress={onTryAgain}
+      />
+    )
+  }
+  if (next !== "no_link") return null
+  return (
+    <>
+      {isSecond ? null : (
+        <ThemedText type="callout" tone="secondary">
+          {noLink.addByHandBody}
+        </ThemedText>
+      )}
+      <Button
+        variant={variant}
+        size="large"
+        testID="repair-link-by-hand"
+        label={noLink.addByHand}
+        disabled={pending}
+        onPress={onAddByHand}
+      />
     </>
   )
 }

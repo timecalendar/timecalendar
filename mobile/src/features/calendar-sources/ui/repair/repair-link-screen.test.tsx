@@ -287,8 +287,10 @@ describe("RepairLinkScreen", () => {
     await press(view, "repair-link-message")
     expect(share).toHaveBeenCalledTimes(1)
 
+    // Adding by hand stays there after asking for another link.
     await press(view, "repair-link-other-link")
     expect(view.getByTestId("repair-link-input")).toBeOnTheScreen()
+    expect(view.getByTestId("repair-link-by-hand")).toBeOnTheScreen()
   })
 
   it("keeps the step when TimeCalendar has a problem", async () => {
