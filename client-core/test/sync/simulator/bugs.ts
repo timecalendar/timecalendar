@@ -2887,6 +2887,33 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "sessionEndTakesRestored",
+    what: "the session ends, and what was brought back and not sent goes with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'await this.#writeLeaving(({ memory }) =>\n      memory?.status === "on" &&',
+        'await this.#writeLeaving(({ memory, offers }) =>\n      memory?.status === "on" &&',
+      ],
+      [
+        `${ENGINE}/client.ts`,
+        '      isAbout(memory)\n        ? [\n            {\n              do: "remember",',
+        `      isAbout(memory)
+        ? [
+            ...offers
+              .filter(({ restored }) => restored)
+              .map(({ kind, record }) => ({
+                do: "remove" as const,
+                kind,
+                record: getRestoredId({ kind, record }),
+              })),
+            {
+              do: "remember",`,
+      ],
+    ],
+  },
+  {
     name: "besideExpires",
     what: "the line of a text on its way beside another one ends after 30 days",
     research: [],

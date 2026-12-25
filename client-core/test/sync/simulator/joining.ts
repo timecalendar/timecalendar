@@ -9,6 +9,7 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
 
 // What D04 promises to a device that joins an account, checked at each joining of
@@ -44,6 +45,11 @@ export type Joining = {
   readonly addressOf: (token: string) => string
 }
 
+type OfferedItem = Pick<OfferedText, "kind" | "record" | "fields">
+
+/** What takes an item off a device without the engine being wrong. */
+export type GoneBy = "damaged" | "setAside" | "deleted"
+
 const fail = (message: string): never => {
   throw new Violation("JOIN", message)
 }
@@ -69,7 +75,7 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
 }
 
 /** An event typed twice: title, start, end and place. */
-const meetingOf = ({ fields }: LocalRecord) =>
+const meetingOf = ({ fields }: Pick<LocalRecord, "fields">) =>
   encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
 
 const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
@@ -317,7 +323,13 @@ export function checkEnded(before: Holding, after: Holding): void {
  */
 export function checkOffers(
   { before, after, account }: Joining,
-  { areKept }: { areKept: boolean },
+  {
+    areKept,
+    whyGone,
+  }: {
+    areKept: boolean
+    whyGone: (key: string) => GoneBy | undefined
+  },
 ): number {
   const list = (offers: readonly OfferedText[]) =>
     offers
@@ -330,14 +342,41 @@ export function checkOffers(
       }))
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
-  // A `restored` line is in no list: its text is read on the screen. Not when the
-  // items were set aside or damaged since, and then no list loses it here.
-  const isRead = (offer: OfferedText) =>
-    !offer.restored ||
-    list([offer]).some(({ restored }) => before.dump.has(restored))
+  // A `restored` line is in no list: its text is on the screen, under one of two
+  // ids. Only what is named in `GoneBy` may take it from there. An engine that
+  // loses the item by itself must still have the line.
+  const isGone = (item: OfferedItem) => {
+    const keys = [item.record, getEarlierId(item)].map(
+      (record) => `${item.kind}/${getRestoredId({ kind: item.kind, record })}`,
+    )
+    return (
+      !keys.some((key) => before.dump.has(key)) &&
+      keys.some((key) => whyGone(key) !== undefined)
+    )
+  }
+  // The account has the same event, and the join put the two together (D04): all
+  // that the student typed must be in that one.
+  const isMerged = ({ kind, fields }: OfferedItem) =>
+    kind === "personalEvent" &&
+    [...after.dump].some(
+      ([key, one]) =>
+        account.has(key) &&
+        one.kind === kind &&
+        meetingOf(one) === meetingOf({ fields }) &&
+        Object.entries(fields)
+          .filter(isTyped)
+          .every(([name, value]) => encode(one.fields[name]) === encode(value)),
+    )
+  const settled = new Set(
+    before.offers
+      .filter(({ restored }) => restored)
+      .flatMap((offer) => [offer, ...offer.tasks])
+      .filter((item) => isGone(item) || isMerged(item))
+      .map(({ kind, record }) => `${kind}/${record}`),
+  )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers.filter(isRead)).filter(
-    ({ key }) => !before.dump.has(key),
+  const earlier = list(before.offers).filter(
+    ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const { key, restored, text } of earlier) {
     const found = now.filter((one) => one.key === key)

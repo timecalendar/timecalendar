@@ -39,6 +39,7 @@ import {
   checkNoPages,
   checkNotAdded,
   checkOffers,
+  type GoneBy,
   checkQuestion,
   checkUntouched,
   type Copy,
@@ -259,6 +260,8 @@ type Device = {
   form: LocalRecord | null
   /** What it held before it joined, while the copy set aside is there. */
   copy: Dump | null
+  /** The items that went with damaged data, or into a copy set aside. */
+  gone: Map<string, GoneBy>
   /** What happens to the next requests. Then `rest`. */
   fates: Fate[]
   rest: "ok" | "offline"
@@ -276,6 +279,7 @@ type Kept = Pick<
   | "isOld"
   | "undo"
   | "copy"
+  | "gone"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -313,6 +317,8 @@ export class World {
   /** Nobody adds these as a new subscription: two of them would merge. */
   readonly #lostAddresses = new Set<string>()
   readonly #kept = new Map<number, Kept>()
+  /** What a student deleted, on any device: with an event, its tasks too. */
+  readonly #deletedItems = new Set<string>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
   /** A new item may have been refused with nothing wrong in it. */
@@ -1024,6 +1030,7 @@ export class World {
         ownerEventOf(one) === record,
     )
     await this.#save(device, [{ do: "delete", kind, record }])
+    for (const one of [item, ...tasks]) this.#deletedItems.add(keyOf(one))
     if (kind !== "calendar") device.undo = [item, ...tasks]
   }
 
@@ -1212,7 +1219,12 @@ export class World {
     }
     device.account = account
     const areOffersKept = old === account
-    const met = checkOffers(tried.joining, { areKept: areOffersKept })
+    const met = checkOffers(tried.joining, {
+      areKept: areOffersKept,
+      whyGone: (key) =>
+        device.gone.get(key) ??
+        (this.#deletedItems.has(key) ? "deleted" : undefined),
+    })
     if (areOffersKept)
       this.judge.keepsOffering(
         device.id,
@@ -1244,6 +1256,9 @@ export class World {
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
+    if (isRefused)
+      for (const key of before.dump.keys())
+        if (!after.dump.has(key)) device.gone.set(key, "setAside")
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
     if (isRefused) return checkNotAdded(joining, result, isCopySaid)
@@ -1556,6 +1571,7 @@ export class World {
       isOld: this.#script.oldApp && this.devices.length === 1,
       undo: null,
       copy: null,
+      gone: new Map(from?.gone),
       ...(from && {
         session: from.session,
         account: from.account,
@@ -1623,6 +1639,7 @@ export class World {
     const hasSynced = await this.#hasSynced(device)
     return {
       ...device,
+      gone: new Map(device.gone),
       log: [...device.disk.log],
       pending: this.judge.remember(device.id, device.account, hasSynced),
     }
@@ -1644,6 +1661,8 @@ export class World {
 
   async #wipe(device: Device): Promise<void> {
     const { account } = device
+    for (const key of (await this.#dump(device)).keys())
+      device.gone.set(key, "damaged")
     const pending = this.judge.remember(device.id, account, false)
     await this.#leave(device, "lostDevice")
     device.account = account
@@ -1800,6 +1819,8 @@ export class World {
         one.closed === isClosed && !one.restored && keyOf(one) === keyOf(offer),
     )
     const after = await this.#dump(device)
+    // What is back on the screen may be lost again, and needs a reason of its own.
+    for (const key of after.keys()) device.gone.delete(key)
     const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
     if (run !== "killed" && isStillThere && isSame)
       throw new Violation(

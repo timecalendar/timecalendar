@@ -425,6 +425,20 @@ const DELETED_FIRST: readonly Case[] = [
   ),
 ]
 
+/** Device 0 has the line of a text that the account had. A restore took it away. */
+const ACCOUNT_GONE = [
+  add(0),
+  signIn(0),
+  sync(0),
+  signIn(1),
+  type(0, "typed"),
+  sync(0),
+  remove(1),
+  sync(1),
+  sync(0),
+  restoreServer,
+]
+
 /** Nothing is asked of the end: the rules alone must see what goes wrong. */
 const JUDGED: readonly Case[] = [
   define(
@@ -448,6 +462,33 @@ const JUDGED: readonly Case[] = [
         signIn(0, 0, "doNotAdd"),
         { a: "restoreServer", back: 3 },
       ],
+      { signedIn: false },
+    ),
+  ),
+  define(
+    // The item still waits on the screen after 30 days, and its line with it. Only
+    // the rule of the join sees an engine that loses the item then.
+    "restored line: the session ends after 30 days, and the account is gone",
+    script(
+      [TASK],
+      0,
+      [
+        ...ACCOUNT_GONE,
+        bringBack(0),
+        wait(31 * 24),
+        { a: "signOut", d: 0, mode: "ended" },
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+  ),
+  define(
+    // Seed 9615 of the offers. The damage took the text, and the join its line.
+    "restored line: the items are damaged, and the account is gone",
+    script(
+      [TASK],
+      0,
+      [...ACCOUNT_GONE, bringBack(0), { a: "wipe", d: 0 }, signIn(0)],
       { signedIn: false },
     ),
   ),
