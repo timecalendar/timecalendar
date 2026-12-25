@@ -1,4 +1,8 @@
-import type { NetworkAnswer, SyncNetwork } from "@timecalendar/client-core/sync"
+import type {
+  ErrorCode,
+  NetworkAnswer,
+  SyncNetwork,
+} from "@timecalendar/client-core/sync"
 import { readSignedIn } from "./accountMarker"
 import type { OpenAccount } from "./accountSession"
 import { withLock } from "./withLock"
@@ -17,10 +21,10 @@ export type Sender = {
 }
 
 /**
- * Wraps the calls made for `account`, which hears every refusal of our server.
- * An answer that comes once the page is empty is for nobody. A page that slept
- * while another one took its place sends nothing more in that run: its engine
- * reads what the other one wrote, and decides again.
+ * Wraps the calls made for `account`, which hears every refusal of our server
+ * that is about it. An answer that comes once the page is empty is for nobody.
+ * A page that slept while another one took its place sends nothing more in that
+ * run: its engine reads what the other one wrote, and decides again.
  */
 export function createSender(
   network: SyncNetwork,
@@ -28,8 +32,18 @@ export function createSender(
 ): Sender {
   const nothing = { status: "none", isOffline: false } as const
   let isSending = () => true
+  /**
+   * A student whose account a restore erased can join a new one. When that one
+   * is deleted, this page keeps what our server lost: joining only fails.
+   */
+  const isAboutAnother = async (code: ErrorCode, named?: string) => {
+    if (code !== "ACCOUNT_DELETED") return false
+    if (named === undefined) return true
+    const { memory } = await account.storage.read([])
+    return memory?.account !== named
+  }
   const guard =
-    <Request extends readonly unknown[], Answer>(
+    <Request extends readonly { account?: string }[], Answer>(
       call: (...request: Request) => Promise<NetworkAnswer<Answer>>,
     ) =>
     async (...request: Request): Promise<NetworkAnswer<Answer>> => {
@@ -38,6 +52,9 @@ export function createSender(
       const answer = await call(...request)
       if (!account.isOpen()) return nothing
       if (answer.status !== "error") return answer
+      const isOther = await isAboutAnother(answer.code, request[0]?.account)
+      if (!account.isOpen()) return nothing
+      if (isOther) return answer
       return (await account.hear(answer.code, asked)) ? answer : nothing
     }
   return {
