@@ -117,6 +117,52 @@ export const KeyboardThatCloses: Story = {
   },
 }
 
+/** The title comes back over the colors as the keyboard goes: not over the picked one. */
+export const ColorPickedAsKeyboardCloses: Story = {
+  globals: KeyboardThatCloses.globals,
+  beforeEach: () => closePhoneKeyboard,
+  play: async () => {
+    const name = await screen.findByLabelText("Nom affiché")
+    await userEvent.type(name, "Bases")
+    const sheet = screen.getByRole("dialog")
+    const boxOf = (element: Element) => element.getBoundingClientRect()
+    const setKeyboard = async (height: number) => {
+      if (height) openPhoneKeyboard(height)
+      else closePhoneKeyboard()
+      await waitFor(() =>
+        expect(Math.round(boxOf(sheet).bottom)).toBe(
+          window.innerHeight - height,
+        ),
+      )
+      await frames()
+    }
+    const title = screen.getByRole("heading", { name: /^Personnaliser/ })
+    const red = screen.getByRole("radio", { name: "Rouge" })
+    const save = screen.getByRole("button", { name: "Enregistrer" })
+
+    // Too little room: the title is gone with the scroll.
+    await setKeyboard(260)
+    sheet.scrollTop += boxOf(red).top - boxOf(sheet).top - 16
+    await expect(boxOf(title).bottom).toBeLessThan(boxOf(sheet).top)
+    await userEvent.click(red)
+    await setKeyboard(0)
+    await expect(red).toBeChecked()
+    // With its ring.
+    await expect(boxOf(red).top - boxOf(title).bottom).toBeGreaterThan(4)
+    await expect(boxOf(red).bottom).toBeLessThan(boxOf(save).top)
+
+    // An answer is not in the form: its tap leaves the form where it is.
+    await userEvent.click(name)
+    await setKeyboard(200)
+    sheet.scrollTop = 40
+    // A tap gives the focus without a scroll, which the click of a test does not.
+    save.focus({ preventScroll: true })
+    await userEvent.click(save)
+    await setKeyboard(0)
+    await expect(sheet.scrollTop).toBe(40)
+  },
+}
+
 /** A saved colour that is not one of the palette. */
 export const ColorOutsideThePalette: Story = {
   args: { subject: { ...subject, effectiveColor: "#123456" } },

@@ -7,7 +7,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 import { toast } from "sonner"
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test"
-import { openPhoneKeyboard, withLargeText } from "../../testing/phoneKeyboard"
+import {
+  closePhoneKeyboard,
+  openPhoneKeyboard,
+  withLargeText,
+} from "../../testing/phoneKeyboard"
 import { SheetAnswers } from "../SheetAnswers/SheetAnswers"
 import { Toaster } from "../Toaster/Toaster"
 import { ResponsiveSheet, type ResponsiveSheetProps } from "./ResponsiveSheet"
@@ -277,6 +281,7 @@ export const SmallPhoneAfterMessage: Story = {
     const sheet = await screen.findByRole("dialog")
     const height = () => Math.round(boxOf(sheet).height)
     const field = screen.getByRole("textbox", { name: "Nom" })
+    const whole = height()
     toast("Modification gardée jusqu’à la fermeture de la page.", {
       id: "before-a-keyboard",
       duration: Infinity,
@@ -290,5 +295,7 @@ export const SmallPhoneAfterMessage: Story = {
     await userEvent.click(field)
     await waitFor(() => expectInView(field, sheet))
     await expect(height()).toBe(window.innerHeight - 260 - 48)
+    closePhoneKeyboard()
+    await waitFor(() => expect(height()).toBe(whole))
   },
 }

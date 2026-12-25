@@ -26,20 +26,32 @@ const measure = (sheet: HTMLElement) => {
   }
 }
 
-/** Moves only the sheet, never the page behind. */
-const showFocusedField = (
+/** Around a control, so that the ring of the focus or of a choice shows. */
+const RING = 8
+
+/**
+ * Moves only the sheet, never the page behind. A field stays in view when the
+ * room changes. Another control was only tapped, and the student may have
+ * scrolled away since: it moves only when the title comes back over it.
+ */
+const showFocused = (
   sheet: HTMLElement,
   { head, foot }: typeof NOTHING,
+  isHeadBack: boolean,
 ) => {
   const { activeElement } = document
-  if (!sheet.contains(activeElement)) return
-  if (!activeElement?.matches("input, textarea, select")) return
-  const field = (
-    activeElement.closest(".MuiFormControl-root") ?? activeElement
+  // The answers stay where they are.
+  if (!activeElement || !sheet.children[1]?.contains(activeElement)) return
+  const isField = activeElement.matches("input, textarea, select")
+  if (!isField && !isHeadBack) return
+  const control = (
+    (isField && activeElement.closest(".MuiFormControl-root")) ||
+    activeElement
   ).getBoundingClientRect()
+  const ring = isField ? 0 : RING
   const view = sheet.getBoundingClientRect()
-  const over = field.top - (view.top + head)
-  const under = field.bottom - (view.bottom - foot)
+  const over = control.top - ring - (view.top + head)
+  const under = control.bottom + ring - (view.bottom - foot)
   // Both: a long text that already fills the sheet.
   if (over < 0 && under <= 0) sheet.scrollTop += over
   else if (under > 0 && over > 0) sheet.scrollTop += Math.min(under, over)
@@ -47,9 +59,8 @@ const showFocusedField = (
 
 /**
  * A sheet has one thing that scrolls: itself. Its head and its foot stay in view
- * over the body, unless that would leave it less than a field: a small phone,
- * large text and a keyboard. The field with the focus stays in view when the
- * room of the body changes.
+ * over the body, unless that would leave it less than a field: when the keyboard
+ * leaves too little room, for example on a small phone or with large text.
  */
 export const useSheetScroll = () => {
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
@@ -57,12 +68,13 @@ export const useSheetScroll = () => {
 
   useLayoutEffect(() => {
     if (!sheet || typeof ResizeObserver === "undefined") return
-    let lastRoom = ""
+    let last: ReturnType<typeof measure> | undefined
     const update = () => {
-      const { kept, room } = measure(sheet)
-      setKept(kept)
-      if (lastRoom && lastRoom !== room) showFocusedField(sheet, kept)
-      lastRoom = room
+      const now = measure(sheet)
+      setKept(now.kept)
+      if (last && last.room !== now.room)
+        showFocused(sheet, now.kept, now.kept.head > last.kept.head)
+      last = now
     }
     update()
     const observer = new ResizeObserver(update)

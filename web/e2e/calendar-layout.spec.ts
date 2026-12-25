@@ -284,16 +284,16 @@ test("a phone that is turned keeps the field being typed in over its keyboard", 
   const sheet = page.getByRole("dialog")
   const name = sheet.getByLabel("Nom du calendrier")
   await name.pressSequentially("L3 Info")
-  await openKeyboard(260)
+  // Already as high as it is on its side, so that only the turn changes the room.
+  await openKeyboard(180)
   await expect
     .poll(async () => {
       const box = (await sheet.boundingBox())!
       return box.y + box.height
     })
-    .toBe(500)
+    .toBe(580)
 
   await page.setViewportSize({ width: 760, height: 390 })
-  await openKeyboard(180)
   await expect
     .poll(async () => {
       const box = (await name.boundingBox())!
