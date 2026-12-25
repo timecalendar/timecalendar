@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { schoolFactory } from "modules/school/factories/school.factory"
 import { School } from "modules/school/models/school.entity"
@@ -21,6 +22,8 @@ import {
   type TestAccount,
 } from "test-utils/sync/sync-state"
 import { DataSource, type EntityManager, IsNull } from "typeorm"
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000)
 
 const URL = "https://ade.example.test/ics?resources=12"
 
@@ -663,6 +666,175 @@ describe("the calendars of an account", () => {
       const next = await send([change], alice, answer.position)
       expect(next.results).toMatchObject([{ id: "again", status: "ok" }])
       expect(await liveLinks()).toMatchObject([{ calendarId: id }])
+    })
+  })
+
+  describe("a new link for a calendar that stopped", () => {
+    const fail = async (
+      calendar: Calendar,
+      { since = 6, days = 3, updated = 7 } = {},
+    ) => {
+      await manager.update(
+        Calendar,
+        { id: calendar.id },
+        { lastUpdatedAt: daysAgo(updated) },
+      )
+      await manager.save(CalendarRefresh, {
+        calendarId: calendar.id,
+        host: "ade.example.test",
+        linkHash: calendar.id,
+        workedAt: daysAgo(updated),
+        failingSince: daysAgo(since),
+        failedDays: days,
+        lastFailedOn: "2026-12-24",
+        lastFailure: "http_client",
+      })
+      return calendar
+    }
+
+    const importFailed = async (series?: Parameters<typeof fail>[1]) =>
+      fail(await importLink(), series)
+
+    const importNewLink = (changed: Partial<Calendar> = {}) =>
+      importLink({ url: `${URL}3`, ...changed })
+
+    /** What the apps send: the calendar shown again, and the new token. */
+    const replace = (id: string, link: string, changed: object = {}) => ({
+      ...calendarChange(id, "mine", link),
+      seen: 99,
+      set: { visible: true },
+      ...changed,
+    })
+
+    it("takes its place, and the name and the colour stay", async () => {
+      const old = await importFailed()
+      await send([
+        calendarChange("one", "mine", old.token, {
+          name: "Ma L2",
+          color: "#0F766E",
+        }),
+      ])
+      const { id, token } = await importNewLink()
+
+      const { results, count } = await send([replace("two", token)])
+      expect(results).toEqual([{ id: "two", status: "ok", version: 2 }])
+      expect(count).toBe(1)
+      expect(await liveLinks()).toMatchObject([
+        { subscriptionId: "mine", calendarId: id },
+      ])
+
+      // Another device, which knows the first version only.
+      const { records } = await send([], alice, 1)
+      expect(records).toEqual([
+        expect.objectContaining({
+          record: "mine",
+          fields: { name: "Ma L2", visible: true, color: "#0F766E" },
+          calendar: expect.objectContaining({ id }),
+        }),
+      ])
+      // The old one stays for the other students who have it.
+      expect(await manager.countBy(Calendar, { id: old.id })).toBe(1)
+    })
+
+    it.each([
+      ["works", null],
+      ["fails since four days", { since: 4 }],
+      ["failed on two days", { days: 2 }],
+      ["worked again", { updated: 0 }],
+    ])("does nothing to a calendar that %s", async (_case, series) => {
+      const old = await importLink()
+      if (series) await fail(old, series)
+      await send([calendarChange("one", "mine", old.token)])
+      const { token } = await importNewLink()
+
+      const { records } = await send([replace("two", token)])
+      expect(records).toMatchObject([{ calendar: { id: old.id } }])
+      expect(await liveLinks()).toMatchObject([{ calendarId: old.id }])
+    })
+
+    it("keeps the first of two devices that each took a new link", async () => {
+      const old = await importFailed()
+      await send([calendarChange("one", "mine", old.token)])
+      const [first, second] = [
+        await importNewLink(),
+        await importNewLink({ url: `${URL}4` }),
+      ]
+
+      await send([replace("two", first.token)])
+      const { records } = await send([replace("three", second.token)])
+      expect(records).toMatchObject([{ calendar: { id: first.id } }])
+
+      const both = [
+        replace("four", second.token),
+        replace("five", second.token),
+      ]
+      await send(both)
+      expect(await liveLinks()).toMatchObject([{ calendarId: first.id }])
+    })
+
+    it("counts once when the change is sent twice", async () => {
+      const old = await importFailed()
+      await send([calendarChange("one", "mine", old.token)])
+      const { token } = await importNewLink()
+      const change = replace("two", token)
+
+      const first = await send([change])
+      expect(await send([change])).toEqual(first)
+      expect(await liveLinks()).toHaveLength(1)
+    })
+
+    it("is only a new import when the address is the same", async () => {
+      const old = await importFailed()
+      await send([calendarChange("one", "mine", old.token)])
+      const { id, token } = await importLink()
+
+      const { results, count } = await send([replace("two", token)])
+      expect(results).toMatchObject([{ id: "two", status: "ok" }])
+      expect(count).toBe(1)
+      expect(await liveLinks()).toMatchObject([
+        { subscriptionId: "mine", calendarId: id },
+      ])
+    })
+
+    it("ignores the token it has, one that is unknown, and one that stopped too", async () => {
+      const old = await importFailed()
+      const other = await fail(await importNewLink())
+      await send([calendarChange("one", "mine", old.token)])
+
+      const results = await resultsOf([
+        replace("same", old.token),
+        replace("unknown", "unknown"),
+        replace("stopped", other.token),
+      ])
+      expect(results.map(({ status }) => status)).toEqual(["ok", "ok", "ok"])
+      expect(await liveLinks()).toMatchObject([{ calendarId: old.id }])
+    })
+
+    it("joins the calendar that the account has already", async () => {
+      const old = await importFailed()
+      const { token } = await importNewLink()
+      await send([
+        calendarChange("one", "mine", old.token),
+        calendarChange("two", "kept", token),
+      ])
+
+      const { results, count } = await send([replace("three", token)])
+      expect(results).toMatchObject([
+        { id: "three", status: "merged", into: "kept" },
+      ])
+      expect(count).toBe(1)
+      expect(await liveLinks()).toMatchObject([{ subscriptionId: "kept" }])
+    })
+
+    it("changes nothing with a change that is refused", async () => {
+      const old = await importFailed()
+      await send([calendarChange("one", "mine", old.token)])
+      const { token } = await importNewLink()
+
+      expect(
+        await resultsOf([replace("two", token, { set: { color: "red" } })]),
+      ).toMatchObject([{ status: "refused" }])
+      expect(await liveLinks()).toMatchObject([{ calendarId: old.id }])
     })
   })
 

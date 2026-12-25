@@ -25,7 +25,7 @@ const { kind } = calendarKind
 
 /**
  * The token that a change carries proves that the student has the calendar. It
- * is read for a creation, and for a subscription without a calendar.
+ * is read for a creation, and for a subscription whose calendar stopped or is gone.
  */
 const loadCalendarsToLink = async (
   work: SyncWork,
@@ -34,7 +34,10 @@ const loadCalendarsToLink = async (
 ) => {
   const tokens = changes
     .filter(({ record }) => !work.find(kind, record)?.deletedAt)
-    .filter(({ isDeletion, record }) => !isDeletion && !linked.has(record))
+    .filter(
+      ({ isDeletion, record }) =>
+        !isDeletion && linked.get(record)?.isStopped !== false,
+    )
     .flatMap(({ link }) => link ?? [])
   if (tokens.length === 0) return new Map<string, KnownCalendar>()
   // Also those whose calendar is gone: they count for the limit.
@@ -43,6 +46,15 @@ const loadCalendarsToLink = async (
     forLink: true,
   })
 }
+
+/**
+ * A calendar that still works is never replaced: the token may be an old one, sent
+ * late by another device. Nor by one that stopped too.
+ */
+const takesPlaceOf = (current: KnownCalendar, calendar: KnownCalendar) =>
+  current.isStopped &&
+  !calendar.isStopped &&
+  calendar.shown.id !== current.shown.id
 
 /**
  * The subscription of a student to a calendar of the server, which other people
@@ -63,6 +75,8 @@ export const calendarRules: KindRules<CalendarFields> = {
     const byToken = await loadCalendarsToLink(work, changes, linked)
     /** The version of the item that came with each link of this request. */
     const added = new Map<string, number>()
+    /** The stopped calendars that those links replace, by subscription. */
+    const replaced = new Map<string, KnownCalendar>()
 
     const known = new Set(work.itemsOf(kind).map(({ recordId }) => recordId))
     const liveItems = () =>
@@ -70,11 +84,16 @@ export const calendarRules: KindRules<CalendarFields> = {
         const item = work.find(kind, id)
         return item && !item.deletedAt ? item : []
       })
-    const findSame = ({ addressKey }: KnownCalendar) =>
+    /** `except`: a stopped calendar can be replaced by one with its own address. */
+    const findSame = ({ addressKey }: KnownCalendar, except?: string) =>
       liveItems().find(
-        ({ recordId }) => linked.get(recordId)?.addressKey === addressKey,
+        ({ recordId }) =>
+          recordId !== except &&
+          linked.get(recordId)?.addressKey === addressKey,
       )
     const link = (record: string, calendar: KnownCalendar, version: number) => {
+      const stopped = linked.get(record)
+      if (stopped) replaced.set(record, stopped)
       linked.set(record, calendar)
       known.add(record)
       added.set(record, version)
@@ -111,18 +130,20 @@ export const calendarRules: KindRules<CalendarFields> = {
         return toMerged(record, same, fill(same, null, fields))
       },
 
-      // "Add it again", on a subscription whose calendar the server no longer
-      // has. In every other case the token says nothing new.
+      // "Add it again" on a subscription whose calendar the server no longer has,
+      // or a new link for one that stopped. In every other case the token says
+      // nothing new.
       insteadOfEdit: (
         { record, link: token },
         fields,
         present,
         { write, fill },
       ) => {
-        const calendar =
-          token === null || linked.has(record) ? undefined : byToken.get(token)
+        const calendar = token === null ? undefined : byToken.get(token)
         if (!calendar) return null
-        const same = findSame(calendar)
+        const current = linked.get(record)
+        if (current && !takesPlaceOf(current, calendar)) return null
+        const same = findSame(calendar, record)
         if (same) return toMerged(record, same, fill(same, present, fields))
 
         const { reason, version: written, older } = write(present, fields)
@@ -134,9 +155,13 @@ export const calendarRules: KindRules<CalendarFields> = {
         return { status: "ok", version, ...(older.length > 0 && { older }) }
       },
 
-      describe: ({ recordId }) => ({
-        calendar: linked.get(recordId)?.shown ?? null,
-      }),
+      // An item may be described before its new link, when that one did not fit in
+      // the answer.
+      describe: ({ recordId, version }) => {
+        const isBefore = version < (added.get(recordId) ?? 0)
+        const calendar = (isBefore ? replaced : linked).get(recordId)
+        return { calendar: calendar?.shown ?? null }
+      },
 
       save: async (items) => {
         const removed = items.filter(({ deletedAt }) => deletedAt)
