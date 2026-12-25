@@ -1,6 +1,6 @@
 ---
 kind: roadmap
-status: draft
+status: approved
 ---
 
 # Roadmap
@@ -77,6 +77,7 @@ Three agents at most: one on what is shared, then one on the phone and one on th
 - [ ] The two switches exist in each environment of the server, both off, and the lowest version of the phone is written before its switch opens.
 - [ ] The owner opens the value of the phone in the switch, with its lowest version, when the QA of the epic is green and the server and website of that commit are in
   production. The review notes of that version name "Répéter".
+- [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
 - [ ] At the end of the first October after the release, read the messages of September and October
