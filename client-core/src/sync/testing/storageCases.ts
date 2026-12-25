@@ -80,6 +80,14 @@ async function hasFailed(write: () => Promise<unknown>) {
 
 const readQueue = async (storage: SyncStorage) => (await storage.read([])).queue
 
+/** Each row, and whether it says when a student typed it. */
+const toTimes = (queue: readonly QueueRow[]) =>
+  queue.map(({ action, fields, at }) => [
+    action,
+    [...fields].sort().join(),
+    at === null ? "none" : "typed",
+  ])
+
 const EVENT: LocalRecord = {
   kind: "personalEvent",
   record: "11111111-1111-4111-8111-111111111111",
@@ -494,6 +502,50 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       const title = queue.find((row) => row.fields[0] === "title")
       expectSame("replaces", title?.replaces, [...ROW.replaces, ROW.id])
       expectSame("a new id", title?.id === ROW.id, false)
+    },
+  },
+  {
+    name: "tells what the device makes from what the student types in it",
+    run: async ({ storage, save }) => {
+      await apply(storage, { do: "remember", memory: MEMORY })
+      const { kind, record } = EVENT
+      const fields = { title: "Médecin" }
+      await save([
+        { do: "create", ...EVENT, isRepair: true },
+        { do: "change", kind, record, fields },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...fields } },
+      ])
+      expectSame("rows", toTimes(queue), [
+        ["create", Object.keys(EVENT.fields).sort().join(), "none"],
+        ["set", "title", "typed"],
+      ])
+    },
+  },
+  {
+    name: "gives no time to a value that the device changes by itself",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+      )
+      const { kind, record } = EVENT
+      const [repaired, typed] = [{ title: "Médecin" }, { location: "Gare" }]
+      await save([
+        { do: "change", kind, record, fields: repaired, isRepair: true },
+        { do: "change", kind, record, fields: typed },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...repaired, ...typed } },
+      ])
+      expectSame("rows", toTimes(queue), [
+        ["set", "title", "none"],
+        ["set", "location", "typed"],
+      ])
     },
   },
   {

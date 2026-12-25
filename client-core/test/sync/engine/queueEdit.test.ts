@@ -155,20 +155,25 @@ describe("queueEdit", () => {
     expect(deletion).toMatchObject({ action: "delete", seen })
   })
 
-  // The app completes an old mark, known by its id only. It takes the time off
-  // the row, because nobody edited this now.
-  it("adds a class to a mark in one row, which an app can make a repair", () => {
+  // The app completes an old mark, known by its id only. Nobody edited this now.
+  it("adds a class to a mark in one row, as a repair", () => {
     const mark = { kind: "classMark", record: "hidden:class-1" }
     const typed = row({ ...mark, id: "typed", fields: ["hidden"] })
     const operations = queueEdit(
-      { do: "change", ...mark, fields: { class: { uid: "class-1" } } },
+      {
+        do: "change",
+        ...mark,
+        fields: { class: { uid: "class-1" } },
+        isRepair: true,
+      },
       withContext({
         rows: [typed],
         records: [{ ...mark, fields: { hidden: true } }],
       }),
     )
+    const repair = { id: "new-1", fields: ["class"], at: null }
     expect(operations).toEqual([
-      { do: "queue", row: row({ ...mark, id: "new-1", fields: ["class"] }) },
+      { do: "queue", row: row({ ...mark, ...repair }) },
     ])
   })
 
@@ -178,6 +183,85 @@ describe("queueEdit", () => {
       expect(queueEdit(setTitle("a"), withContext({ memory }))).toEqual([])
     },
   )
+})
+
+describe("queueEdit, for what the device writes by itself", () => {
+  const COPY = { title: "Judo", time: { startsAt: "a", endsAt: "b" } }
+  const ref = { kind: "personalEvent", record: EVENT } as const
+  const fill = { do: "create", ...ref, fields: COPY, isRepair: true } as const
+  const follow = {
+    do: "change",
+    ...ref,
+    fields: { title: "Judo" },
+    isRepair: true,
+  } as const
+
+  it("creates an item without a time, so it only fills what is missing", () => {
+    const [creation] = queueEdit(fill, withContext({ records: [] }))
+    expect(creation).toEqual({
+      do: "queue",
+      row: row({
+        id: "new-1",
+        action: "create",
+        fields: ["title", "time"],
+        at: null,
+      }),
+    })
+  })
+
+  it("keeps apart what the student types in the item that it just made", () => {
+    const [creation] = rowsOf(queueEdit(fill, withContext({ records: [] })))
+    const typed = queueEdit(setTitle("a"), withContext({ rows: [creation!] }))
+    expect(typed).toEqual([{ do: "queue", row: row({ id: "new-1" }) }])
+  })
+
+  it("changes an item that is here, and never creates it again", () => {
+    expect(rowsOf(queueEdit(fill, withContext({})))).toEqual([
+      row({ id: "new-1", fields: ["title"], at: null }),
+      row({ id: "new-2", fields: ["time"], at: null }),
+    ])
+  })
+
+  it("gives no time to a value that only follows the series", () => {
+    expect(queueEdit(follow, withContext({}))).toEqual([
+      { do: "queue", row: row({ id: "new-1", at: null }) },
+    ])
+  })
+
+  it("has seen the version that this device wrote itself", () => {
+    const rows = [row({ id: "old", accepted: 81 })]
+    expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([
+      row({ id: "new-1", at: null, seen: 81, replaces: ["old"] }),
+    ])
+  })
+
+  it("gives the time of the edit that it replaces, and not the one of now", () => {
+    const typed = iso(NOW - 1000)
+    const rows = [row({ id: "typed", at: typed })]
+    expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([
+      row({ id: "new-1", at: typed, replaces: ["typed"] }),
+    ])
+  })
+
+  it.each([
+    ["repair", { action: "set", fields: ["title"] }, ["waiting"]],
+    ["creation", { action: "create", fields: ["title", "time"] }, []],
+  ] as const)(
+    "has seen no more than a %s that still waits on the same field",
+    (_, more, replaces) => {
+      const rows = [row({ id: "waiting", at: null, seen: 7, ...more })]
+      expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([
+        row({ id: "new-1", at: null, seen: 7, replaces }),
+      ])
+    },
+  )
+
+  it("says nothing of a field on which nothing waits", () => {
+    const rows = [row({ id: "waiting", fields: ["color"], at: null, seen: 7 })]
+    expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([
+      row({ id: "new-1", at: null }),
+    ])
+  })
 })
 
 describe("queueEdit, for a calendar that is added again", () => {

@@ -1,10 +1,4 @@
-import {
-  isKnownKind,
-  KINDS,
-  type LocalRecord,
-  type QueueEdit,
-  type QueueRow,
-} from "../contract"
+import { isKnownKind, KINDS, type QueueEdit, type QueueRow } from "../contract"
 import { getOffersDeletedHere } from "./offers"
 import {
   getReplaced,
@@ -102,18 +96,40 @@ const createAgain = (
     newId,
   )
 
+/**
+ * What a repair says of itself. It has no time: nobody typed it, so it never wins
+ * over an edit. When it replaces an edit that still waits, that one was typed, and
+ * gives its time. It saw no more than what waits on the same field.
+ */
+const asRepair = (
+  field: string,
+  {
+    position,
+    own,
+    before,
+  }: { position: number } & Record<"own" | "before", readonly QueueRow[]>,
+): Pick<QueueRow, "at" | "seen"> => ({
+  at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
+  seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),
+})
+
 /** One row for each field. */
 function setFields(
-  { kind, record, fields }: Pick<LocalRecord, "kind" | "record" | "fields">,
+  {
+    kind,
+    record,
+    fields,
+    isRepair,
+  }: Extract<Parameters<QueueEdit>[0], { do: "create" | "change" }>,
   { memory, rows, now, newId }: Context,
 ): Operations {
   const position = memory?.position ?? 0
   return Object.keys(fields).flatMap((field) => {
     // A creation not accepted yet stays, because the server needs it before this
     // row. It is not replaced then, so its id is not listed.
-    const before = rows.filter(
-      (row) =>
-        isAbout(row, field) && !(row.action === "create" && isOnlyHere(row)),
+    const own = rows.filter((row) => isAbout(row, field))
+    const before = own.filter(
+      (row) => !(row.action === "create" && isOnlyHere(row)),
     )
     return replaceRows(
       {
@@ -124,6 +140,7 @@ function setFields(
         fields: [field],
         at: now,
         seen: Math.max(position, getOwnVersion(rows, field)),
+        ...(isRepair && asRepair(field, { position, own, before })),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )
@@ -210,7 +227,9 @@ function queueRows(
   const { kind, record } = edit
   const head = { kind, record, at: now, seen: memory.position }
   if (edit.do === "create" && records.some((one) => keyOf(one) === keyOf(edit)))
-    return addAgain(edit, context)
+    return edit.isRepair
+      ? change({ ...edit, do: "change" }, context)
+      : addAgain(edit, context)
   if (edit.do === "create") {
     const fields = Object.keys(edit.fields)
     // The rows of an item that was lost may hold other fields. The server throws
@@ -219,7 +238,13 @@ function queueRows(
       row.fields.every((field) => fields.includes(field)),
     )
     return replaceRows(
-      { ...head, id: newId(), action: "create", fields },
+      {
+        ...head,
+        id: newId(),
+        action: "create",
+        fields,
+        ...(edit.isRepair && { at: null }),
+      },
       { replaced, removed: rows.filter(isOnlyHere) },
     )
   }

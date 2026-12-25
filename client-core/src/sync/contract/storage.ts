@@ -209,9 +209,18 @@ export type SyncStorage = {
  * event is one edit: the write function deletes its tasks with it.
  */
 export type Edit =
-  | ({ readonly do: "create" } & LocalRecord)
-  | ({ readonly do: "change" } & RecordRef & { readonly fields: Fields })
+  | ({ readonly do: "create" } & LocalRecord & Repairable)
+  | ({ readonly do: "change" } & RecordRef & {
+        readonly fields: Fields
+      } & Repairable)
   | ({ readonly do: "delete" } & RecordRef)
+
+/**
+ * `isRepair`: the device writes it by itself, and nobody typed it. It has no time, so
+ * it only fills, or replaces what this device had seen. What the student types in the
+ * same item is an edit of its own, after it.
+ */
+type Repairable = { readonly isRepair?: true | undefined }
 
 /**
  * What an edit adds beside itself, written by the write function of each app in

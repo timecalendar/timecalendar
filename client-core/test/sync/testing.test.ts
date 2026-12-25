@@ -150,7 +150,24 @@ describe("the cases of a write function", () => {
       return { ...opened, save }
     })
     expect(failed).toEqual([
+      "tells what the device makes from what the student types in it",
+      "gives no time to a value that the device changes by itself",
       "saves every edit of one action, in order, with its rows",
+    ])
+  })
+
+  it("fail when what the device writes by itself is given as typed", async () => {
+    const failed = await failuresOf(() =>
+      openStorage("nothing", (edit, context) =>
+        engineQueueEdit(
+          edit.do === "delete" ? edit : { ...edit, isRepair: undefined },
+          context,
+        ),
+      ),
+    )
+    expect(failed).toEqual([
+      "tells what the device makes from what the student types in it",
+      "gives no time to a value that the device changes by itself",
     ])
   })
 

@@ -98,6 +98,12 @@ writes the list in one transaction, or nothing.
   with those of the event. A task offered back has no record any more: its offer is
   found by the `owner` in its `fields`. `QueueEdit` may also answer `offer` and
   `dropOffer`. Everything it answers is written before the event is removed.
+- **What an app writes by itself** is an edit with `isRepair`: the copy that a changed
+  date takes from its series, or a value that follows another one. It has no time, so
+  the account takes it only when nobody changed that field since. What the student
+  types in the same item is a second edit, after it: one edit for both would give the
+  copy the time of now. Read the item in the transaction that writes, and decide there
+  what follows: the repair says that the device has seen the value it replaces.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.
