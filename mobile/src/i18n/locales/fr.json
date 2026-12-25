@@ -1085,6 +1085,7 @@
   "exportGuide.error.required": "Le guide est obligatoire avant d'importer votre emploi du temps.",
   "exportGuide.retry": "Réessayer",
   "exportGuide.next": "Suivant",
+  "exportGuide.otherScreen": "Mon écran est différent",
   "exportGuide.finish": "Continuer vers l'import",
   "exportGuide.imageUnavailable": "Image d'instruction indisponible. Continuez avec le texte ci-dessus.",
   "exportGuide.image.zoomHint": "Ouvre l'image en plein écran",

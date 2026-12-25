@@ -1,7 +1,4 @@
-import {
-  GUIDE_SCREENS,
-  type LinkGuide,
-} from "@timecalendar/client-core/import-recovery"
+import type { GuidePicture as GuidePictureName } from "@timecalendar/client-core/import-recovery"
 import { Pressable, StyleSheet, View } from "react-native"
 
 import { haptics, Icon, ThemedText, type ThemedTextProps } from "@/design"
@@ -16,15 +13,22 @@ import {
 import { GuidePicture } from "./guide-picture"
 import { useRecoveryTexts } from "./use-recovery-texts"
 
+export type GuideChoice<Name extends string> = Readonly<{
+  name: Name
+  words: string
+  /** Null for "another site". */
+  screen: GuidePictureName | null
+}>
+
 /** Asks which screen looks like the student's: nobody knows the name of theirs. */
-export function GuideChooser({
+export function GuideChooser<Name extends string>({
   headingRef,
-  guides,
+  choices,
   onChoose,
 }: {
-  headingRef: ThemedTextProps["ref"]
-  guides: readonly LinkGuide[]
-  onChoose: (guide: LinkGuide) => void
+  headingRef?: ThemedTextProps["ref"]
+  choices: readonly GuideChoice<Name>[]
+  onChoose: (name: Name) => void
 }) {
   const theme = useTheme()
   const texts = useRecoveryTexts()
@@ -34,43 +38,40 @@ export function GuideChooser({
         {texts.chooser.title}
       </ThemedText>
       <View style={styles.grid}>
-        {guides.map((guide) => {
-          const { screen } = GUIDE_SCREENS[guide]
-          return (
-            <Pressable
-              key={guide}
-              testID={`repair-link-screen-${guide}`}
-              accessibilityRole="button"
-              accessibilityLabel={texts.guides[guide].screen}
-              android_ripple={{ color: theme.ripple, foreground: true }}
-              onPress={() => {
-                haptics.selection()
-                onChoose(guide)
-              }}
-              style={({ pressed }) => [
-                styles.choice,
-                screen ? styles.half : styles.whole,
-                { borderColor: theme.outline },
-                pressed && { backgroundColor: theme.backgroundElement },
-              ]}
-            >
-              {screen ? <GuidePicture picture={screen} decorative /> : null}
-              <View style={styles.caption}>
-                <ThemedText type="label" style={styles.words}>
-                  {texts.guides[guide].screen}
-                </ThemedText>
-                <Icon
-                  ios="chevron.right"
-                  android="chevron_right"
-                  size={IconSize.medium}
-                  color={theme.textSecondary}
-                  scaling="text"
-                  maxFontSizeMultiplier={ChevronMaxFontScale}
-                />
-              </View>
-            </Pressable>
-          )
-        })}
+        {choices.map(({ name, words, screen }) => (
+          <Pressable
+            key={name}
+            testID={`repair-link-screen-${name}`}
+            accessibilityRole="button"
+            accessibilityLabel={words}
+            android_ripple={{ color: theme.ripple, foreground: true }}
+            onPress={() => {
+              haptics.selection()
+              onChoose(name)
+            }}
+            style={({ pressed }) => [
+              styles.choice,
+              screen ? styles.half : styles.whole,
+              { borderColor: theme.outline },
+              pressed && { backgroundColor: theme.backgroundElement },
+            ]}
+          >
+            {screen ? <GuidePicture picture={screen} decorative /> : null}
+            <View style={styles.caption}>
+              <ThemedText type="label" style={styles.words}>
+                {words}
+              </ThemedText>
+              <Icon
+                ios="chevron.right"
+                android="chevron_right"
+                size={IconSize.medium}
+                color={theme.textSecondary}
+                scaling="text"
+                maxFontSizeMultiplier={ChevronMaxFontScale}
+              />
+            </View>
+          </Pressable>
+        ))}
       </View>
     </View>
   )

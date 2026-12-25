@@ -404,6 +404,38 @@ describe("GuidePageScreen", () => {
     expect(view.getByTestId("export-guide-next")).toBeEnabled()
   })
 
+  it("asks which screen is theirs when two guides share a name", async () => {
+    const state = (asking: boolean) => ({
+      phase: "guide",
+      draft: {
+        institution: { kind: "unlisted", schoolName: "School" },
+        calendarName: "",
+      },
+      draftRevision: 1,
+      gateProgress: "programme",
+      snapshot: { ...snapshot, providerSlug: asking ? "ade" : "ade-share" },
+      variants: { snapshots: [], asking },
+      visitedThrough: 0,
+    })
+    mockUseImportDraft.mockReturnValue({ state: state(true), dispatch })
+    const view = await render(<GuidePageScreen />)
+    expect(view.queryByTestId("export-guide-pager")).toBeNull()
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "choose-guide-screen",
+      providerSlug: "ade-share",
+    })
+
+    mockUseImportDraft.mockReturnValue({ state: state(false), dispatch })
+    await view.rerender(<GuidePageScreen />)
+    await fireEvent.press(view.getByText("My screen is different"))
+    expect(dispatch).toHaveBeenCalledWith({ type: "ask-guide-screen" })
+  })
+
   it("leaves Back to the native Stack header", async () => {
     mockUseImportDraft.mockReturnValue({
       state: {

@@ -23,6 +23,7 @@ import {
   type ExportGuideLoadOutcome,
   type ExportGuidePage,
   type ExportGuideSelector,
+  exportGuideVariants,
   resolveExportGuideProvider,
 } from "@/features/export-guides/data"
 import {
@@ -35,6 +36,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { Motion, Radii, Spacing, useTheme } from "@/theme"
 
 import { ExportGuideImage } from "./export-guide-image"
+import { GuideScreenChoice } from "./guide-screen-choice"
 import { GuideBlockingError, GuideProgress } from "./guide-status"
 import { exportGuideLocale, useExportGuideLoad } from "./use-export-guide-load"
 
@@ -110,6 +112,10 @@ export default function GuidePageScreen() {
     dispatch({
       type: "start-guide",
       snapshot: resolution.snapshot,
+      variants: exportGuideVariants(
+        outcome.catalogue,
+        resolution.snapshot.providerSlug,
+      ),
       draftRevision: state.draftRevision,
     })
   }
@@ -169,6 +175,8 @@ export default function GuidePageScreen() {
               : entryPage.pageIndex,
         }
 
+  const asking = shownPage?.state.variants?.asking === true
+
   const selectPage = (position: number) => {
     if (shownPage === null || snapshotKey === null) return
     if (position === shownPage.pageIndex) return
@@ -195,7 +203,7 @@ export default function GuidePageScreen() {
   // re-arms it: returning to the guide is a new view.
   const viewedProvider = shownPage?.state.snapshot.providerSlug
   const viewedVersion = shownPage?.state.snapshot.catalogueVersion
-  const viewedPageIndex = shownPage?.pageIndex
+  const viewedPageIndex = asking ? undefined : shownPage?.pageIndex
   useEffect(() => {
     if (!isFocused) {
       lastViewedKey.current = null
@@ -218,7 +226,7 @@ export default function GuidePageScreen() {
     <>
       <Stack.Screen
         options={
-          shownPage === null
+          shownPage === null || asking
             ? { title: t("exportGuide.page.title") }
             : {
                 title:
@@ -230,6 +238,13 @@ export default function GuidePageScreen() {
         <GuideBlockingError retry={retry} busy={busy} />
       ) : shownPage === null ? (
         <GuideProgress />
+      ) : asking ? (
+        <GuideScreenChoice
+          providerSlug={shownPage.state.snapshot.providerSlug}
+          onChoose={(providerSlug) =>
+            dispatch({ type: "choose-guide-screen", providerSlug })
+          }
+        />
       ) : (
         <GuidePager
           key={snapshotKey}
@@ -311,6 +326,11 @@ function GuidePager({
                   index={index}
                   current={index === pageIndex}
                   laneStyle={laneStyle}
+                  onOtherScreen={
+                    index === 0 && state.variants
+                      ? () => dispatch({ type: "ask-guide-screen" })
+                      : undefined
+                  }
                   focusTarget={(node) => {
                     focusTargets.current[index] = node
                   }}
@@ -345,6 +365,7 @@ function GuidePageBody({
   index,
   current,
   laneStyle,
+  onOtherScreen,
   focusTarget,
 }: {
   state: ActiveGuideState
@@ -352,6 +373,8 @@ function GuidePageBody({
   index: number
   current: boolean
   laneStyle: StyleProp<ViewStyle>
+  /** Set on the first page of a guide that shares its name with another one. */
+  onOtherScreen: (() => void) | undefined
   focusTarget: (node: ComponentRef<typeof View> | null) => void
 }) {
   const { t } = useTranslation()
@@ -382,6 +405,15 @@ function GuidePageBody({
         <ExportGuideImage
           image={page.image}
           testID={pageTestID("page-image", index, current)}
+        />
+      )}
+      {onOtherScreen === undefined ? null : (
+        <Button
+          variant="text"
+          testID={pageTestID("other-screen", index, current)}
+          label={t("exportGuide.otherScreen")}
+          onPress={onOtherScreen}
+          style={styles.otherScreen}
         />
       )}
     </ScrollView>
@@ -422,6 +454,8 @@ const DOT = 8
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { gap: Spacing.three, paddingVertical: Spacing.four },
+  // The words start where those above do.
+  otherScreen: { alignSelf: "flex-start", marginStart: -Spacing.twoHalf },
   footer: { gap: Spacing.three, paddingVertical: Spacing.three },
   dots: { flexDirection: "row", alignSelf: "center", gap: Spacing.two },
   dot: {

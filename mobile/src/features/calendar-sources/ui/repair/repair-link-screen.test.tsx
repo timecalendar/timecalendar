@@ -259,6 +259,13 @@ describe("RepairLinkScreen", () => {
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled()
   })
 
+  it("asks nothing again after the screen picked in the guide", async () => {
+    mockSchool = "ade"
+    mockGuide = "ade-export"
+    const view = await open(failure({ reason: "login_page" }))
+    expect(view.getByTestId("guide-picture-ade-generate")).toBeOnTheScreen()
+  })
+
   it("tries the same link again in one tap when the school is slow", async () => {
     addCalendarFromUrl.mockResolvedValue(ADDED)
     const view = await open(
