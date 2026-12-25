@@ -27,9 +27,14 @@ const REFUSED = { reason: "invalid" }
 
 type Named<T> = readonly (readonly [name: string, one: T])[]
 
-/** By name: one test for each would open the database a hundred times. */
+/**
+ * By name: one test for each would open the database a hundred times. Each reads a copy,
+ * or a value changed in its place would be compared with itself.
+ */
 const byName = <T>(examples: Named<T>, read: (one: T) => unknown) =>
-  Object.fromEntries(examples.map(([name, one]) => [name, read(one)]))
+  Object.fromEntries(
+    examples.map(([name, one]) => [name, read(structuredClone(one))]),
+  )
 
 describe("the rule of a series", () => {
   it("is taken or refused as in the examples of client-core", () => {
