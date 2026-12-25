@@ -31,11 +31,19 @@ const RESTORED_LINE = migrations.journal.entries.findIndex(({ tag }) =>
 const previousVersion = migrationsUpTo(RESTORED_LINE)
 const thisVersion = migrationsUpTo(RESTORED_LINE + 1)
 
-const LINES = [
+type Line = readonly [
+  kind: string,
+  record: string,
+  title: string,
+  deletedHere: number,
+  closed: number,
+]
+
+const LINES: readonly Line[] = [
   ["personalEvent", "event-1", "Dentiste 🦷", 1, 0],
   ["personalEvent", "event-2", "Cinéma", 0, 1],
   ["task", "task-1", "À rendre", 0, 0],
-] as const
+]
 const AT = "2026-10-01T08:00:00.000Z"
 const TASK = { kind: "task", record: "t", fields: { text: "Carte Vitale" } }
 
@@ -56,7 +64,7 @@ async function start(bundle: typeof migrations): Promise<NodeExpoDatabase> {
 /** As the previous version writes it: it names its columns. */
 const insert = (
   { sqlite }: NodeExpoDatabase,
-  ...[kind, record, title, deletedHere, closed]: (typeof LINES)[number]
+  ...[kind, record, title, deletedHere, closed]: Line
 ) =>
   sqlite
     .prepare(
