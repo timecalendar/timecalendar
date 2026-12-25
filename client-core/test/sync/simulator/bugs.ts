@@ -2045,6 +2045,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "orphanWithoutText",
+    what: "an event is gone, and its line has its task without the text typed here",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "...discarded, ...typed }",
+        "...discarded, ...typed, ...(!discarded && rows.length > 1 && { text: null }) }",
+      ],
+    ],
+  },
+  {
     name: "askedTextLost",
     what: "the student asks for a text that is sent already, its line goes, and the text loses",
     research: [],

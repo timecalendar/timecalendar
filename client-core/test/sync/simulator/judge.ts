@@ -1537,6 +1537,20 @@ export class Judge {
         writes.delete(what)
         continue
       }
+      // The account deleted the item, and says so on a later page. The device has
+      // the typed value in a line already.
+      const isOffered = offers
+        .filter(({ closed }) => !closed)
+        .flatMap((offer) => [offer, ...offer.tasks])
+        .some(
+          (one) =>
+            `${one.kind}/${one.record}` === write.key &&
+            encode(one.fields[fieldOf(write)]) === write.value,
+        )
+      if (side.dead.has(write.key) && isOffered) {
+        writes.delete(what)
+        continue
+      }
       const isReplaced = (this.#writes.get(what) ?? []).some(
         (other) =>
           other.value === is &&

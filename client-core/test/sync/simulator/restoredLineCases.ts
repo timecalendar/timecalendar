@@ -358,6 +358,34 @@ const editOther: Action = { ...type(0, "other"), n: 0 }
 const isOnItsWay = [editOther, bringBack(0), step(0), step(0)]
 const PAGES: readonly Case[] = [
   define(
+    // The phone has the text in a line, and the older one on its screen for a page.
+    "restored line: its event is gone, and the deletion of the task comes a page later",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        type(0, "earlier"),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        sync(0),
+        type(0, "later"),
+        sync(0),
+        bringBack(1),
+        step(1),
+        remove(0),
+        step(0),
+        typeTask(1, "v2"),
+        sync(1),
+      ],
+      { page: 1 },
+    ),
+    { check: offers(1, "personalEvent", 1, "v2") },
+  ),
+  define(
     "restored line: the account takes the note, and its own title comes a page later",
     losesLater(editOther, bringBack(0), sync(0)),
     { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
