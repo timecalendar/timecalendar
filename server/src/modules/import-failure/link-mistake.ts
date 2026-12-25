@@ -91,10 +91,7 @@ const pageOf = (url: URL): Reason | undefined => {
 /** How many different links a text holds. A link inside another one is not one more. */
 const countLinks = (text: string) =>
   new Set(
-    text
-      .split(/(?<![=/_#?&])(?=(?:https?|webcal):\/\/)/i)
-      .map((part) => part.trim())
-      .filter((part) => /^(?:https?|webcal):\/\//i.test(part)),
+    text.split(/\s+/).filter((part) => /^(?:https?|webcal):\/\//i.test(part)),
   ).size
 
 const reasonOf = (pasted: string): Reason | undefined => {
@@ -147,13 +144,18 @@ const PAGE_PARAMETERS = ["encryptedUrl", "data", "resources", "projectId"]
 const reopen = (url: URL) => {
   if (!/^https?:$/.test(url.protocol)) return null
   const page = new URL(url.origin)
-  page.pathname = url.pathname
+  // Some sites write the session of the student in the path.
+  page.pathname = url.pathname.replace(/;[^/]*/g, "")
   for (const name of PAGE_PARAMETERS) {
     const value = url.searchParams.get(name)
     if (value && /^[\w,.=+/-]+$/.test(value)) page.searchParams.set(name, value)
   }
   return page.href
 }
+
+/** Two links without a space between them. Read once it failed too. */
+export const isTwoGluedLinks = (text: string) =>
+  /^\s*https?:\/\/.*[^=/_#?&:]https?:\/\//i.test(text)
 
 /**
  * The example in the pictures of our guide, before we changed them. Read once it

@@ -71,6 +71,12 @@ describe("readImportFailure", () => {
     expect(reasonOf("timeout", link)).toBe("school_not_answering")
   })
 
+  it("sees two links without a space once they failed", () => {
+    expect(
+      reasonOf("no_events", `${LINK}https://ade.example.fr/other.ics`),
+    ).toBe("two_links")
+  })
+
   it("knows the example of our guide once it failed", () => {
     const link =
       "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6"

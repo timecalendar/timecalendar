@@ -66,6 +66,7 @@ describe("findLinkMistake", () => {
     "https://mail.example.fr/?url=https://edt.example.fr/a.ics",
     "https://calendar.google.com/calendar/ical/abc/public/basic.ics?metadata=null",
     "https://calendar.google.com/calendar/ical/abc/public/basic.ics#https://docs.google.com/document/d/abc",
+    "https://calendar.google.com/calendar/ical/abc/public/basic.ics#source:https://example.fr",
     `${PLANNINGS}/anonymous_cal.jsp?resources=1&projectId=6&calType=ical#&resources=`,
     "https://drive.google.com/uc?export=download&id=abc",
     // The example of our guide is only known once it failed.
@@ -90,6 +91,11 @@ describe("findLinkMistake", () => {
       "what signs out",
       "https://ade.example.fr/direct/myplanning.jsp?logout=true&Ticket=abc&resources=1,2",
       "https://ade.example.fr/direct/myplanning.jsp?resources=1%2C2",
+    ],
+    [
+      "a session",
+      "https://ade.example.fr/jsp/standard/gui/interface.jsp;jsessionid=abc",
+      "https://ade.example.fr/jsp/standard/gui/interface.jsp",
     ],
     [
       "a password",

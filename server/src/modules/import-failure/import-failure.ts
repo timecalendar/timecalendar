@@ -13,6 +13,7 @@ import {
   describeFailure,
   findLinkMistake,
   isGuideExample,
+  isTwoGluedLinks,
   schoolSiteOf,
 } from "modules/import-failure/link-mistake"
 
@@ -62,6 +63,7 @@ export const readImportFailure = (
     return describeFailure(Reason.SchoolNotAnswering, url)
   if (dispositionOf(classification) === "terminal") {
     if (isGuideExample(url)) return describeFailure(Reason.GuideExample, url)
+    if (isTwoGluedLinks(url)) return describeFailure(Reason.TwoLinks, url)
     if (schoolSiteOf(url)?.schoolOnly)
       return describeFailure(Reason.SchoolOnly, url)
   }
