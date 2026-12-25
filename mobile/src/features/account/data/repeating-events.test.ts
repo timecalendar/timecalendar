@@ -98,7 +98,7 @@ async function sync() {
   await ran
 }
 
-const byRecord = (records: readonly AnyRecord[]) =>
+const byRecord = (records: readonly Pick<AnyRecord, "record" | "fields">[]) =>
   Object.fromEntries(records.map(({ record, fields }) => [record, fields]))
 const inAccount = () => byRecord(servers.model.read(lea.identity.person))
 const onPhone = async () => byRecord((await syncStorage.read("all")).records)
