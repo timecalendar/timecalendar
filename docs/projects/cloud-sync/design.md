@@ -336,9 +336,10 @@ refused change is not remembered: sent again, it is decided again.
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
   not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
-  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, and the event
-  and every task deleted with it all carry `discarded`. Every device receives it with the deletion. It disappears with the text of the
-  item, after 30 days.
+  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
+  moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
+  move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
+  with the text of the item, after 30 days.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
@@ -758,6 +759,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
+- Design, amendment (an event to which a task was moved since counts as a text not seen): approved by advisor (Claude Opus
+  5.6 xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence #964 at `018d09e0b`, `main` at `72bff579f`
 - Design, amendment (the load limits: a calm disk, five returns judged together, an import at most 100 ms slower
   than alone, where the limits count, and a seventh alert): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-load-missed-r1, round 2), 2026-12-25, verdict `revise` for the import limit, with

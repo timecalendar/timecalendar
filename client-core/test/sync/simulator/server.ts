@@ -320,8 +320,12 @@ class Exchange {
           .toSorted((a, b) => (a.record < b.record ? -1 : 1)),
       )
     const live = items.filter(isLive)
-    const hasUnseenText = live.some((item) =>
-      (KINDS[item.kind as KindName].offeredBack as readonly string[]).some(
+    const hasUnseen = live.some((item) =>
+      [
+        ...KINDS[item.kind as KindName].offeredBack,
+        // A task moved to the event is unseen, like a text.
+        ...(item === items[0] ? [] : ["owner"]),
+      ].some(
         (name) =>
           (item.fields[name]?.version ?? 0) >
           this.#seenOf(change, item.kind, item.record, name),
@@ -333,7 +337,7 @@ class Exchange {
         record: id,
         version: ++this.#account.version,
         deletedAt: this.#now,
-        ...(discarded && hasUnseenText && { discarded }),
+        ...(discarded && hasUnseen && { discarded }),
       })
     // A marker, also for an item that the server never knew.
     if (live.length === 0 || !isLive(items[0])) mark(kind, record)

@@ -377,10 +377,12 @@ export class ChangeApplier {
       !present && this.work.hasRoomForAnItem()
         ? this.work.mark(name, record)
         : null
-    // One unseen text among them all, and each one carries its content.
-    const hasUnseenText = items.some((item) => {
+    // One unseen text or task among them all, and each one carries its content.
+    // A task moved here since is unseen too: the student saw the event without it.
+    const hasUnseen = items.some((item) => {
       const offeredBack = this.kinds.get(item.kind)?.rules.offeredBack ?? []
-      return offeredBack.some(
+      const missed = item === present ? offeredBack : [...offeredBack, "owner"]
+      return missed.some(
         (field) =>
           (item.fieldVersions[field]?.version ?? 0) >
           this.seenOf(change, item, field),
@@ -388,7 +390,7 @@ export class ChangeApplier {
     })
     const [first] = items.map((item) =>
       this.work.mark(item.kind, item.recordId, {
-        discarded: hasUnseenText ? item.fields : null,
+        discarded: hasUnseen ? item.fields : null,
       }),
     )
     return {

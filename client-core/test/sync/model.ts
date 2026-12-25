@@ -258,8 +258,8 @@ class Server {
 
   /**
    * Leaves a marker, also for an item the server never knew. An event goes with
-   * its tasks, which may be here without it: one unseen text among them all, and
-   * each carries its content.
+   * its tasks, which may be here without it: one unseen text among them all, or
+   * one task moved there unseen, and each carries its content.
    */
   #remove(change: AnyChange, kind: KindName): number {
     const { record: id } = change
@@ -275,9 +275,12 @@ class Server {
       ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    const hasUnseenText = items.some((item) =>
-      KINDS[item.kind as KindName].offeredBack.some(
-        (name: string) =>
+    const hasUnseen = items.some((item) =>
+      [
+        ...KINDS[item.kind as KindName].offeredBack,
+        ...(item === present ? [] : ["owner"]),
+      ].some(
+        (name) =>
           (item.fields[name]?.version ?? 0) > this.#seenBy(change, item, name),
       ),
     )
@@ -285,7 +288,7 @@ class Server {
       this.#mark(
         item.kind,
         item.record,
-        hasUnseenText ? valuesOf(item) : undefined,
+        hasUnseen ? valuesOf(item) : undefined,
       ),
     )
     return marker ?? version

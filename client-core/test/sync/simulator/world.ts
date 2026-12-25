@@ -1366,6 +1366,18 @@ export class World {
     )
   }
 
+  async #changeOwner(device: Device, n: number, to: number): Promise<void> {
+    const { records } = await device.disk.storage.read("all")
+    const tasks = records.filter(({ kind }) => kind === "task")
+    const events = records.filter(({ kind }) => kind === "personalEvent")
+    const [task, event] = [tasks[n % tasks.length], events[to % events.length]]
+    if (!task || !event) return
+    const fields = { owner: { personalEvent: event.record } }
+    await this.#save(device, [
+      { do: "change", kind: "task", record: task.record, fields },
+    ])
+  }
+
   #next(
     kind: KindName,
     field: string,
@@ -2344,6 +2356,8 @@ export class World {
           0,
           `b${++this.#values}`,
         )
+      case "changeOwner":
+        return this.#changeOwner(device, action.n, action.to)
       case "openForm":
         device.form =
           (await this.#pick(device, this.#kindOf(action.kind), action.n)) ??

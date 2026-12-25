@@ -273,6 +273,12 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "movedTask",
+    what: "an event is deleted with a task that was moved to it, and nobody says so",
+    research: [],
+    patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
+  },
+  {
     name: "creation",
     what: "a creation sends every field of the item, not the ones it names",
     research: ["F3/creation"],
@@ -2494,8 +2500,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "...(discarded && hasUnseenText && { discarded }),",
-        `...(discarded && hasUnseenText && { discarded }),
+        "...(discarded && hasUnseen && { discarded }),",
+        `...(discarded && hasUnseen && { discarded }),
         ...(discarded && { color: discarded.color }),`,
       ],
       [
