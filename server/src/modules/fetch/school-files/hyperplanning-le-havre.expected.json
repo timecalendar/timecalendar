@@ -1,21 +1,28 @@
 [
   {
     "id": "Cours-300001-1-Groupe_A-Index-Education",
-    "title": "droit maritime - Enseignant 1 - M1 - GROUPE A, M1 - GROUPE B",
+    "title": "Droit maritime",
     "start": "2026-09-07T06:00:00.000Z",
     "end": "2026-09-07T08:00:00.000Z",
     "place": "Amphi 2"
   },
   {
     "id": "Cours-300001-2-Groupe_A-Index-Education",
-    "title": "droit maritime - Enseignant 1 - M1 - GROUPE A, M1 - GROUPE B",
+    "title": "Droit maritime",
     "start": "2026-09-14T06:00:00.000Z",
     "end": "2026-09-14T08:00:00.000Z",
     "place": "Amphi 2"
   },
   {
+    "id": "Cours-300001-3-Groupe_A-Index-Education",
+    "title": "Droit maritime",
+    "start": "2026-09-21T06:00:00.000Z",
+    "end": "2026-09-21T08:00:00.000Z",
+    "place": "Amphi 2"
+  },
+  {
     "id": "Cours-300002-1-Groupe_A-Index-Education",
-    "title": "anglais; oral - Enseignant 2 - M1 - GROUPE A",
+    "title": "Anglais; oral",
     "start": "2026-09-08T11:30:00.000Z",
     "end": "2026-09-08T13:00:00.000Z",
     "place": "Salle 12, Salle 13"

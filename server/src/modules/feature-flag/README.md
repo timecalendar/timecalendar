@@ -48,6 +48,10 @@ With Flipt:
 
 **Create the four flags in the Flipt environment before enabling Flipt there.** From that moment the table is not read any more, and a flag that Flipt does not define takes its default: a switch that a row had turned on goes off, and sync stops for everybody. The minimum versions stay in the table `client_version_limit`, with Flipt or without it.
 
+### The switches of events that repeat
+
+`repeat-phone` and `repeat-web` show the choice to repeat an event ("Répéter") on the phones and on the website. They take their default from the same setting, and are read with `RepeatSwitches` of the same module. The row `repeat` of `client_version_limit` holds the first version of the phone app that may show it. Off hides that choice alone: the account goes on storing the events that repeat, and the apps go on showing them.
+
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
 ## Adding a flag

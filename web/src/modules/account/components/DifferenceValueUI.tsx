@@ -21,7 +21,7 @@ export function DifferenceValueUI({
   if (typeof value === "boolean") return t(value ? "compare.yes" : "compare.no")
   if (isTime(value))
     return `${dayOf(value.startsAt, i18n.language)}, ${timeOf(value.startsAt)} - ${timeOf(value.endsAt)}`
-  if (typeof value === "object") return null
+  if (typeof value === "object") return t("compare.other")
   // Only an exam is a choice: elsewhere, "yes" is what the student wrote.
   if (field === "exam" && (value === "yes" || value === "no"))
     return t(`compare.${value}`)

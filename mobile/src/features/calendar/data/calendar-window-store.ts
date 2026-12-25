@@ -393,6 +393,7 @@ export type PageEventFilter = HiddenEventFilter & {
 /**
  * The page's chunk rows with the user's filters applied. A page whose chunk
  * has not been read yet is `loading` with no events, never a ready empty page.
+ * A cancelled class stays: its tile is drawn crossed out.
  */
 export function selectPageEvents(
   snapshot: CalendarWindowSnapshot,
@@ -416,7 +417,6 @@ export function selectPageEvents(
       ? EMPTY_EVENTS
       : entry.events.filter(
           (event) =>
-            !event.canceled &&
             !isHiddenByUser(event, filter) &&
             (event.identity.source === "personal" ||
               (event.userCalendarId !== undefined &&

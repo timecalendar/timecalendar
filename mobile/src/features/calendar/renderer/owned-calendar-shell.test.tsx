@@ -544,6 +544,36 @@ describe("OwnedCalendarShell", () => {
     expect(onEventPress).toHaveBeenCalledWith("original-42")
   })
 
+  it("crosses out and empties a cancelled class", async () => {
+    const onEventPress = jest.fn()
+    const event: TimedCalendarEventV1 = {
+      ...timedEvent(
+        "off",
+        "2026-06-15T10:00:00.000Z",
+        "2026-06-15T11:00:00.000Z",
+        "Maths",
+      ),
+      canceled: true,
+    }
+    await renderPlaced(
+      shell({ presentPage: presenter({ events: [event] }), onEventPress }),
+    )
+    expect(
+      StyleSheet.flatten(screen.getByText("Maths", HIDDEN).props.style),
+    ).toMatchObject({ textDecorationLine: "line-through" })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-off", HIDDEN).props.style,
+      ).backgroundColor,
+    ).toBe(Colors.light.calendarCanvas)
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Cancelled, Maths, 10:00 – 11:00 B12",
+      }),
+    )
+    expect(onEventPress).toHaveBeenCalledWith("off")
+  })
+
   it("wraps compact title and location text inside a rounded full-column tile", async () => {
     const title = "Psychocologie du développement"
     const location = "Amphithéâtre Léonard de Vinci"

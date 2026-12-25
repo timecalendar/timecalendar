@@ -12,25 +12,26 @@ export class SubjectService {
     const subjects = await this.repository.findSubjects(calendarId)
     const initialLength = subjects.length
 
-    const existingSlugs = new Set<string>()
+    const colorBySlug = new Map<string, string>()
     for (let i = 0; i < subjects.length; i++) {
-      existingSlugs.add(slugify(subjects[i].name))
+      colorBySlug.set(slugify(subjects[i].name), subjects[i].color)
     }
 
+    /** The color of each new subject, when its old title had one. */
+    const added = new Map<string, string | undefined>()
     const seenTitles = new Set<string>()
     for (let i = 0; i < events.length; i++) {
-      const title = events[i].title
-      if (seenTitles.has(title)) continue
-      seenTitles.add(title)
+      const { title, source } = events[i]
+      const key = source ? `${title}\n${source.title}` : title
+      if (seenTitles.has(key)) continue
+      seenTitles.add(key)
 
       const slug = slugify(title)
-      if (!existingSlugs.has(slug)) {
-        existingSlugs.add(slug)
-        subjects.push({
-          name: slug,
-          color: `#${randomColor()}`,
-        })
-      }
+      if (colorBySlug.has(slug) || added.get(slug)) continue
+      added.set(slug, source && colorBySlug.get(slugify(source.title)))
+    }
+    for (const [name, color] of added) {
+      subjects.push({ name, color: color ?? `#${randomColor()}` })
     }
 
     if (initialLength !== subjects.length) {

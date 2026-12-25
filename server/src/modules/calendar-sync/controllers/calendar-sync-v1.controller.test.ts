@@ -12,6 +12,7 @@ import { CalendarRepository } from "modules/calendar/repositories/calendar.repos
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { FetchService } from "modules/fetch/services/fetch.service"
+import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
@@ -166,6 +167,40 @@ describe("CalendarSyncV1Controller", () => {
 
       expect(old.body).toEqual([withItsClass(calendar)])
       expect(body.calendars).toEqual(old.body)
+    }
+  })
+
+  it("sends a cancelled class as cancelled, and in the title on the old route", async () => {
+    const calendar = await calendarFactory()
+      .transient({
+        events: [
+          calendarEventFactory.build({
+            title: "Algèbre",
+            fields: { canceled: true },
+            source: { title: "MATH101 ANNULE", location: null },
+          }),
+        ],
+      })
+      .create()
+    await dataSource.getRepository(CalendarSubject).save({
+      calendar: { id: calendar.id },
+      subjects: [{ name: "algebre", color: "#123456" }],
+    })
+    const tokens = [calendar.token]
+
+    for (let round = 0; round < 2; round++) {
+      const { body } = await sync(tokens).expect(200)
+      const old = await request(app).post("/calendars/sync").send({ tokens })
+      const [event] = body.calendars[0].events
+      const [oldEvent] = old.body[0].events
+
+      expect(event).toMatchObject({
+        title: "Algèbre",
+        color: "#123456",
+        fields: { canceled: true },
+      })
+      expect(oldEvent).toEqual({ ...event, title: "Annulé : Algèbre" })
+      expect(event).not.toHaveProperty("source")
     }
   })
 

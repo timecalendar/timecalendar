@@ -1,3 +1,4 @@
+import { SYNC_FORMAT } from "../../../src/sync/contract"
 import {
   add,
   all,
@@ -93,7 +94,7 @@ const isDownloaded = ({ requests }: End) =>
   demand(
     requests.some(
       ({ device, request }) =>
-        device === 1 && request.format === 0 && request.position === 0,
+        device === 1 && request.format < SYNC_FORMAT && request.position === 0,
     ),
     "a full download by device 1",
     requests.filter(({ device }) => device === 1).map(({ request }) => request),

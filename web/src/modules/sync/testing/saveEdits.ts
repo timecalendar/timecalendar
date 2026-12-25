@@ -1,4 +1,4 @@
-import type { Edit, KindName } from "@timecalendar/client-core/sync"
+import type { Edit } from "@timecalendar/client-core/sync"
 import type {
   Backend,
   TableWrites,
@@ -8,10 +8,10 @@ import {
   keyOf,
   type WorkspaceRows,
 } from "../../calendar/store/workspaceRows"
-import { recordKey } from "../store/accountRows"
+import { recordKey, type StoredKind } from "../store/accountRows"
 import { translationOf } from "../store/workspaceRecords"
 
-const TABLES: Record<KindName, ItemTable> = {
+const TABLES: Record<StoredKind, ItemTable> = {
   calendar: "calendars",
   subject: "subjects",
   classMark: "classMarks",
@@ -28,7 +28,7 @@ export const saveEdits = (
     const writes: TableWrites = new Map()
     const order: [ItemTable, string][] = []
     for (const edit of edits) {
-      const table = TABLES[edit.kind as KindName]
+      const table = TABLES[edit.kind as StoredKind]
       const { toRow } = translationOf(table)
       const { kind, record } = edit
       const fields = edit.do === "delete" ? {} : edit.fields

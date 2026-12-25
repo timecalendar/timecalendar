@@ -28,6 +28,8 @@ An account stores a series, its changed dates and its hidden days, and gives the
 - The engine takes the format from the app, without a default: an app that forgets its number must not compile, or it would say 2 without a place for the new fields.
 - A write path for a value that nobody typed, in `queueEdit` and in the write functions of both apps: create or fill as a repair, with what the device had seen, and a typed change on the same record in the
   same transaction. Today the website joins the two in one creation, and the phone has no repair at creation.
+  On the phone, the undo of a deletion uses it too. When the account has sent the item back and no text differs, what the phone kept for the deleted one without showing it is put back in the
+  item that is there: only the fields that it has never had, and only in the same account. No second item is made for them.
 - The switch of the line "Répéter" ([design.md](../../design.md#rollout-and-rollback)): two flags, `repeat-phone` and `repeat-web`, and a version `repeat` in `client_version_limit`, read by a
   service of its own next to `AccountSwitches`. Both are off without a setting and on in the local environment. `readConfiguration` reads `repeat` apart from the rest: missing or strange means
   not offered, and the rest is read as before.
@@ -39,7 +41,10 @@ An account stores a series, its changed dates and its hidden days, and gives the
 ## Definition of done
 
 - The random scripts of the simulator write series, changed dates and marks as plain records, with one device in format 1, and all devices end identical. That device has the frozen list of fields and kinds of the day before T01, not only its number.
-- Every planted bug of the simulator is still found. The new fields and the new kind have their own scripts, planted bugs and rules in its judge, on the model and on the real server, in the same pull request as the contract.
+- Every planted bug of the simulator is still found. The new fields and the new kind have their own scripts, planted bugs and rules in its judge, in the same pull request as the contract, on
+  the model. On the real server they run with the ticket "Joining the engine and the server" of [Cloud sync](../../../cloud-sync/roadmap.md), whose second half is not on `main` yet.
+  Whichever of the two pull requests merges second plays them there: every script written by hand, and at least 1,000 random ones of `--series`. This is done before an app says format 2, and
+  before the first 4.0.0 production candidate.
 - The runtime version of the phone is the same before and after this ticket.
 - Each app has a test that the number it sends is its own. On the phone it is also the `syncFormat` of `storedData` in `mobile/app.config.ts`.
 - A device in format 1 that keeps a series and its marks as unknown finds no difference in a full download and queues nothing. After a restore of the server it gives them back whole.

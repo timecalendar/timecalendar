@@ -1,3 +1,4 @@
+import { univrouenReader } from "modules/fetch/schools/univrouen/univrouen-reader"
 import { ReplaceUrlRenamer } from "modules/fetch/renamers/replace-url-renamer"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
@@ -10,7 +11,7 @@ const univrouenStrategy = new SchoolStrategy({
       "http://adecampus.univ-rouen.fr/",
     ),
   ],
-  eventPipes: [],
+  reader: univrouenReader,
 })
 
 export default univrouenStrategy
