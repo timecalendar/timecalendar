@@ -405,6 +405,27 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  it("sends nothing older than a later name that the account took", async () => {
+    const creation = row({
+      ...CALENDAR,
+      id: "creation",
+      action: "create",
+      fields: ["name", "visible"],
+      at: iso(NOW - 120_000),
+      refused: tooLong,
+    })
+    const name = row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt })
+    const device = await createDevice(
+      joined({}, [here], [creation, { ...name, accepted: 42 }]),
+    )
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes).toEqual([
+      expect.objectContaining({ at: creation.at, set: { visible: true } }),
+    ])
+    expect((await device.read()).queue).toEqual([])
+  })
+
   it("sends the name with the time of the calendar added again, when an older one waited", async () => {
     const ref = { ...CALENDAR, fields: ["name"] }
     const queue = [

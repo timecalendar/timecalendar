@@ -125,7 +125,7 @@ export function splitCreation(
   const place = rows.indexOf(creation)
   const since = rows.slice(place + 1)
   const before = rows.slice(0, place).filter((row) => speaksFor(row, creation))
-  const others = [...before, ...since.filter(isOnlyHere)]
+  const others = [...before, ...since]
   const isEdited = new Set(others.flatMap(({ fields }) => fields))
   const own = toEdits(creation).filter(
     ({ fields: [field = ""] }) => !isEdited.has(field),
