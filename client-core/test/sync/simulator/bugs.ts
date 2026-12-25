@@ -1,4 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
+import { type App, loadOldApp } from "./apps"
+import { SERIES_BUGS } from "./seriesBugs"
 import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
@@ -407,6 +409,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
+  ...SERIES_BUGS,
   {
     name: "erasedLeft",
     what: "a device leaves an erased account without a word",
@@ -1669,8 +1672,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        'known.includes(name) && name !== "class"',
-        'known.includes(name) && name !== "class" && name !== "description"',
+        "known.includes(name) && !isWrittenOnce(name)",
+        'known.includes(name) && !isWrittenOnce(name) && name !== "description"',
       ],
     ],
   },
@@ -3217,23 +3220,27 @@ export async function findBug(
   { isAll = false, only }: { isAll?: boolean; only?: readonly string[] } = {},
 ): Promise<readonly string[]> {
   const { plugin, check } = plant(bug)
-  const load = async <T>(file: string) => {
-    const { module } = await runnerImport<T>(`${import.meta.dirname}/${file}`, {
-      configFile: false,
-      logLevel: "error",
-      plugins: [plugin],
-    })
-    return module
-  }
-  const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
-  const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
+  const { module } = await runnerImport<typeof import("./plantedCases")>(
+    `${import.meta.dirname}/plantedCases.ts`,
+    { configFile: false, logLevel: "error", plugins: [plugin] },
+  )
+  const { ALL_CASES, runCase } = module
   check()
+  // An app from before has the bug too.
+  let oldApp: Promise<App> | undefined
+  const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
+  // The scripts written for one bug are the last ones. Those of repeating events load an
+  // older app too: they go first for their own bugs, and last for the others.
+  const isFirst = ({ name }: { name: string }) =>
+    name.startsWith("series:") === SERIES_BUGS.includes(bug)
+  const all = ALL_CASES.toReversed()
+  const last = all.filter((one) => !isFirst(one))
+  const scripts = [...all.filter(isFirst), ...last]
   const found = new Set<string>()
   for (const order of getOrders(bug))
-    // The scripts written for one bug are the last ones.
-    for (const one of ALL_CASES.toReversed()) {
+    for (const one of scripts) {
       if (found.has(one.name) || only?.includes(one.name) === false) continue
-      const { failure } = await runCase(one, { order })
+      const { failure } = await runCase(one, { order, getOldApp })
       // Anything else is an engine that no longer runs, which proves nothing.
       if (failure?.name !== "Violation") continue
       found.add(one.name)

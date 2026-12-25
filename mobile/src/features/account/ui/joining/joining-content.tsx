@@ -20,6 +20,8 @@ import { JoiningFailed } from "./failure"
 import { JoiningQuestion } from "./question"
 import { useJoiningSheet } from "./use-joining-sheet"
 
+const openDifferences = () => router.push("/account/differences")
+
 type DoneState = Extract<JoiningState, { step: "done" }>
 
 /** The sheet that opens after a sign-in: it begins the joining, asks, and tells the end. */
@@ -70,6 +72,7 @@ function JoiningPage({
         identity={state.identity}
         device={DEVICE_KIND}
         isSignedIn={hasJoined(state.identity)}
+        onCompare={openDifferences}
         onAnswer={joining.answer}
         onCancel={cancel}
       />
@@ -139,7 +142,7 @@ function LoadedEnd({
     <JoiningEnd
       result={state.result}
       classes={classes}
-      onCompare={() => router.push("/account/differences")}
+      onCompare={openDifferences}
       onSetUpNotifications={onSetUpNotifications}
       onDone={onDone}
     />

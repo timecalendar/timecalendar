@@ -4,7 +4,7 @@ import type { FieldDifference } from "@timecalendar/client-core/sync"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { areSubjects, countItems } from "../business/differences"
+import { countItems, haveNamedFields } from "../business/differences"
 import { DifferencesSheetUI } from "./DifferencesSheetUI"
 
 export type NotKeptProps = { differences: readonly FieldDifference[] }
@@ -14,7 +14,7 @@ export function NotKept({ differences }: NotKeptProps) {
   const { t } = useTranslation("account")
   const [comparing, setComparing] = useState(false)
   const count = countItems(differences)
-  const what = areSubjects(differences)
+  const what = haveNamedFields(differences)
     ? "joining.notKeptSubjects"
     : "joining.notKeptItems"
   return (

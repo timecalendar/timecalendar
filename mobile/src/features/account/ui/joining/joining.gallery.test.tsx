@@ -100,6 +100,26 @@ describe("for a screen reader", () => {
     ).toBeOnTheScreen()
   })
 
+  it("reads what differs after the two sides, then what [Compare] compares", async () => {
+    const view = await open("not-kept")
+    const line =
+      "1 subject has a different name, colour or note here. Your account keeps its own."
+    expect(view.getByText(line)).toBeOnTheScreen()
+    const compare = view.getByRole("button", { name: `Compare. ${line}` })
+    expect(compare).toBeOnTheScreen()
+    // The order of the page is the one of a screen reader.
+    const texts = read(view.container)
+    const at = (text: string) => texts.findIndex((own) => own.includes(text))
+    expect(at("In your account:")).toBe(at(line) - 1)
+    expect(at("Compare")).toBe(at(line) + 1)
+    expect(texts.indexOf("Add")).toBe(at(line) + 2)
+    expect(
+      view.getByRole("button", {
+        name: "Add. The different values on this phone are erased.",
+      }),
+    ).toBeOnTheScreen()
+  })
+
   it("has a header at the top of each page", async () => {
     for (const story of ["question", "end"]) {
       const view = await open(story)

@@ -14,6 +14,7 @@ import {
 } from "../sync/simulator/script"
 import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import { runCase } from "../sync/simulator/runCase"
+import { drawSeries } from "../sync/simulator/seriesScript"
 import { runScript } from "../sync/simulator/world"
 
 // Random scripts of the account sync, or one of them again:
@@ -22,6 +23,7 @@ import { runScript } from "../sync/simulator/world"
 //   pnpm simulate --seed 1234             this one, shortened, step by step
 //   pnpm simulate --from 1 --scripts 500  these ones
 //   pnpm simulate --offers                about offers when the account changes
+//   pnpm simulate --series                about events that repeat
 //   pnpm simulate --calendars             about calendars that are added again
 //   pnpm simulate --lines                 about texts that several devices bring back
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
@@ -39,6 +41,7 @@ const { values } = parseArgs({
     minutes: { type: "string", default: "2" },
     /** Goes with `--seed` too: the seeds of these scripts are their own. */
     offers: { type: "boolean", default: false },
+    series: { type: "boolean", default: false },
     calendars: { type: "boolean", default: false },
     lines: { type: "boolean", default: false },
     without: { type: "string", default: "" },
@@ -59,20 +62,20 @@ const print = (text: string) => {
 const options = {
   without: values.without.split(",").filter(Boolean) as ActionName[],
 }
+const drawAny = (seed: number): Script => {
+  if (values.series) return drawSeries(seed)
+  if (values.calendars) return drawCalendars(seed)
+  if (values.lines) return drawLines(seed)
+  return values.offers ? drawOffers(seed) : drawScript(seed, options)
+}
 const drawSeed = (seed: number): Script => {
-  const drawn = values.offers
-    ? drawOffers(seed)
-    : values.calendars
-      ? drawCalendars(seed)
-      : values.lines
-        ? drawLines(seed)
-        : drawScript(seed, options)
+  const drawn = drawAny(seed)
   return values.kinds === undefined
     ? drawn
     : { ...drawn, kinds: values.kinds.split(",").map(Number) }
 }
 /** The options that change what a seed draws. */
-const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.calendars ? " --calendars" : ""}${values.lines ? " --lines" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.calendars ? " --calendars" : ""}${values.lines ? " --lines" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 

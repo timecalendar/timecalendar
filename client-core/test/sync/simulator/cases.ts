@@ -6,6 +6,7 @@ import type {
 } from "../../../src/sync/contract"
 import { type Exception, Violation } from "./judge"
 import type { Action, Script } from "./script"
+import { toText } from "./toText"
 import type { End } from "./world"
 
 // Scripts written by hand. The first two groups come from the research (X06),
@@ -88,7 +89,7 @@ const move = (d: number, n: number, to: number): Action => ({
   n,
   to,
 })
-const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
+export const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
 const openForm = (d: number): Action => ({ a: "openForm", d, kind: 0, n: 0 })
 const saveForm = (
   d: number,
@@ -100,14 +101,22 @@ const saveForm = (
   field,
   mode,
 })
-export const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
+export const bringBack = (d: number, n = 0): Action => ({
+  a: "restoreOffer",
+  d,
+  n,
+})
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
   fate: "ok" | "loseRequest" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "step", d, fate })
 /** One request, and the student types before the answer is written. */
-const typeDuringAnswer = (d: number, value: string, field = title): Action => ({
+export const typeDuringAnswer = (
+  d: number,
+  value: string,
+  field = title,
+): Action => ({
   a: "step",
   d,
   fate: "ok",
@@ -209,8 +218,7 @@ export const holds =
     const isFound = (fields: Fields) =>
       found.some((one) =>
         Object.entries(fields).every(
-          ([name, value]) =>
-            JSON.stringify(one.fields[name]) === JSON.stringify(value),
+          ([name, value]) => toText(one.fields[name]) === toText(value),
         ),
       )
     demand(

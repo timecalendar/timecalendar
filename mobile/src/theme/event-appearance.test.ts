@@ -63,6 +63,16 @@ function expectFloors(
   expect(
     contrastRatio(appearance.foreground, appearance.surface),
   ).toBeGreaterThanOrEqual(increasedContrast ? 7 : 4.5)
+  // A cancelled class has no surface: its text is on the page itself.
+  for (const page of [
+    Colors[scheme].background,
+    Colors[scheme].calendarCanvas,
+    Colors[scheme].calendarChrome,
+  ]) {
+    expect(contrastRatio(appearance.foreground, page)).toBeGreaterThanOrEqual(
+      increasedContrast ? 7 : 4.5,
+    )
+  }
   expect(
     contrastRatio(appearance.secondaryForeground, appearance.surface),
   ).toBeGreaterThanOrEqual(increasedContrast ? 7 : 4.5)

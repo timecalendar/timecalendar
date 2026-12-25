@@ -13,6 +13,7 @@ import type {
   SyncRequest,
 } from "../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../src/sync/contract"
+import { isDateOf, isRepeat } from "./dateParts"
 import type {
   ServerState,
   StoredField,
@@ -46,8 +47,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: an id that is blank or too long has become empty. */
@@ -71,6 +73,11 @@ function isValid(field: string, value: Json): boolean {
     case "class":
     case "time":
       return isObject(value)
+    case "repeat":
+      return isRepeat(value)
+    case "partOf":
+    case "date":
+      return isDateOf(value)
     default:
       return typeof value === "string"
   }
@@ -183,7 +190,7 @@ class Server {
     const isWinning = (name: string) => {
       const present = record.fields[name]
       if (!present) return true
-      if (name === "class") return false
+      if (name === "class" || name === "date") return false
       const isNewerHere = present.version > this.#seenBy(change, record, name)
       return !(
         isNewerHere &&
@@ -251,12 +258,13 @@ class Server {
 
   /**
    * Leaves a marker, also for an item the server never knew. An event goes with
-   * its tasks: one unseen text among them all, and each carries its content.
+   * its tasks, which may be here without it: one unseen text among them all, and
+   * each carries its content.
    */
   #remove(change: AnyChange, kind: KindName): number {
     const { record: id } = change
     const present = this.#find(kind, id)
-    if (!isLive(present)) return this.#mark(kind, id)
+    const marker = isLive(present) ? null : this.#mark(kind, id)
     const tasks = this.#state.records.filter(
       (task): task is LiveRecord =>
         kind === "personalEvent" &&
@@ -264,7 +272,7 @@ class Server {
         ownerEventOf(valuesOf(task)) === id,
     )
     const items = [
-      present,
+      ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
     const hasUnseenText = items.some((item) =>
@@ -280,7 +288,7 @@ class Server {
         hasUnseenText ? valuesOf(item) : undefined,
       ),
     )
-    return version
+    return marker ?? version
   }
 
   #delete(change: AnyChange, kind: KindName): Outcome {

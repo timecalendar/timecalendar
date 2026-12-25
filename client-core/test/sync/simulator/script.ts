@@ -120,7 +120,8 @@ export type Action =
   | { a: "clone"; d: number }
   | { a: "backUp"; d: number }
   | { a: "fromBackup"; d: number; lost?: boolean }
-  | { a: "upgrade"; d: number }
+  /** To the newest version, or to the first one that stores repeating events. */
+  | { a: "upgrade"; d: number; first?: true }
   | { a: "downgrade"; d: number }
   /**
    * A version from before the queue, then back. D11 keeps such a version from
@@ -547,7 +548,10 @@ export function drawCalendars(seed: number): Script {
   }
 }
 
-const drawOne = (random: Random, names: readonly ActionName[]): Action => {
+export const drawOne = (
+  random: Random,
+  names: readonly ActionName[],
+): Action => {
   const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
   let left = random.next() * total
   const name =

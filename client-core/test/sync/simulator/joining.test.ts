@@ -54,6 +54,7 @@ const endLine =
       earlierCopy: null,
       isCopyOver: false,
       addressOf: (token) => token,
+      knows: () => true,
     }
     return checkOffers(joining, { areKept, isAdded, whyGone: () => reason })
   }

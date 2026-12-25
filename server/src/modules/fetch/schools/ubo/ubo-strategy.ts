@@ -1,4 +1,5 @@
-import { hostOf, matchHost } from "modules/fetch/strategies/match-host"
+import { uboReader } from "modules/fetch/schools/ubo/ubo-reader"
+import { hostOf } from "modules/fetch/strategies/match-host"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 const BREST_ADE = "ade.univ-brest.fr"
@@ -20,7 +21,7 @@ const replaceParameter = (
 
 const uboStrategy = new SchoolStrategy({
   school: "ubo",
-  match: [matchHost(BREST_ADE)],
+  match: [BREST_ADE, "m.univ-brest.fr"],
   urlRenamers: [
     {
       // Some Brest exports carry the project -1, which their server does not
@@ -32,6 +33,7 @@ const uboStrategy = new SchoolStrategy({
           : url,
     },
   ],
+  reader: uboReader,
 })
 
 export default uboStrategy
