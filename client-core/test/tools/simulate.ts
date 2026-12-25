@@ -8,7 +8,7 @@ import {
   drawScript,
   shorten,
 } from "../sync/simulator/script"
-import { CASES } from "../sync/simulator/cases"
+import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import { runCase } from "../sync/simulator/runCase"
 import { runScript } from "../sync/simulator/world"
 

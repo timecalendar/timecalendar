@@ -9,6 +9,7 @@ import type {
   SyncMemory,
   SyncOperation,
 } from "../contract"
+import { closeRestored } from "../engine/offers"
 import { followMergedCalendars, joinSameCalendars } from "./calendars"
 import { countContents } from "./contents"
 import { applyDeletions } from "./deletions"
@@ -54,12 +55,15 @@ function resume(
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
+    areBothOffered: true,
+    heardUpTo: isRestored ? commonPoint : memory.position,
   })
   mergeAccount(plan, account, {
     isValueSentBack: isAhead,
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
   return {
     sheet: null,
     differences: plan.differences,
@@ -104,13 +108,23 @@ function join({
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
-  applyDeletions({ plan, account, device, now, isUnseenAt: () => true })
+  applyDeletions({
+    plan,
+    account,
+    device,
+    now,
+    isUnseenAt: () => true,
+    areBothOffered: false,
+    // What it does not hold was never its own.
+    heardUpTo: Number.POSITIVE_INFINITY,
+  })
   const completed = mergeAccount(plan, account, {
     isValueSentBack: false,
     isDifferenceSaid: true,
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
@@ -123,8 +137,9 @@ function join({
   const hasOwn = records.length > 0
   const copy: SyncOperation[] = hasOwn ? [{ do: "setAside", savedAt: now }] : []
   // What the device holds is then in the account, or waits to be sent. Only
-  // [Do not add] replaces an older copy, and the sheet says so (D04).
-  const isCopied = isFull && !device.setAside
+  // [Do not add] replaces an older copy, and the sheet says so (D04). An account
+  // whose items are all deleted may also have another text than this device.
+  const isCopied = (isFull || plan.differences.length > 0) && !device.setAside
   return {
     sheet: isAsked
       ? {
@@ -138,7 +153,9 @@ function join({
       : null,
     differences: plan.differences,
     add: [...(isCopied ? copy : []), ...plan.getOperations()],
-    doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
+    // Also without a sheet: the student may have refused on an earlier one, and
+    // this download then holds nothing more to ask about.
+    doNotAdd: [...copy, ...replaceBy(account)],
   }
 }
 

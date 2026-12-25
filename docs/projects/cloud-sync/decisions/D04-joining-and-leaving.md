@@ -70,16 +70,17 @@ Everything below happens in **one local transaction**. A crash leaves the device
 
 ### The copy set aside
 
-Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the
-device's data on that device, for 30 days**. It is saved in the same transaction, in tables that sync never reads.
-It is never sent to our server and never merged by itself. **There is one copy.** [Ajouter], and a join without a
-question, never replace one that is already there: what the device holds is then in the account or waiting to be sent,
-and [Comparer] shows the values that differed. [Ne pas ajouter] replaces it, and the sheet says so first, with its
-date. It can be part of the system backup of the student's own phone. The app erases it at the first start after 30
-days, also on a phone restored from a backup. The sign-out screen offers to put it back. So does the account screen of
-a phone when nobody is signed in, also after a deleted account. There it always asks first. Putting it back happens
-after signing out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
-question again. It never changes the account. It ends the offers of this device, so it asks like "remove".
+Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the device's data on that device,
+for 30 days**. It is saved in the same transaction, in tables that sync never reads. It is never sent to our server and
+never merged by itself. **There is one copy.** [Ajouter], and a join without a question, never replace one that is already
+there: what the device holds is then in the account or waiting to be sent, and [Comparer] shows the values that differed.
+[Ne pas ajouter] replaces it, and the sheet says so first, with its date. A copy that no sheet named stays: nothing of the
+device goes into the account, and the last screen says the values that differed. It can be part of the system backup of the
+student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
+sign-out screen offers to put it back. So does the account screen of a phone when nobody is signed in, also after a deleted
+account. There it always asks first. Putting it back happens after signing out: it replaces what the phone shows, and the
+phone then counts as never signed in, so the next sign-in asks the question again. It never changes the account. It ends the
+offers of this device, so it asks like "remove".
 
 ### Leaving
 

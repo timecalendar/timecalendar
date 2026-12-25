@@ -83,6 +83,12 @@ new ids computed from the old ones. Two devices that both restore therefore writ
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then
+be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
+last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
+two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
+the same item.
+
 Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
 ([D04](D04-joining-and-leaving.md)).
 
@@ -115,16 +121,24 @@ all. A task deleted for itself is offered alone.
    the edit itself in a later one. Another device replaced the value in between, and the clock of the first device was
    changed before it sent the edit.
 3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
-   restore command was forgotten, a value written since the restore can also be replaced.
+   restore command was forgotten, a value written since the restore can also be replaced. When the server is restored a
+   second time, from a newer backup than the time before, a device that synced in between gives back only what did not change
+   between the two backups. For the rest, the value of the second backup stays, even when this device had a later one.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there
+   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
+   is also true after [Ne pas ajouter], when the sheet did not name that older copy
    ([D04](D04-joining-and-leaving.md)).
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
    stays. If the two links were different, the second is lost.
 8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
+9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
+   and removed its data before it heard of the restore.
+10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
+    out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
+    place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -170,6 +184,12 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (two rare cases of the second loss, an eighth loss, and what `seen` counts): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D02, amendment (two restores in the wrong order in the third loss, and a ninth loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
+- D02, amendment (any two restores that follow each other, in the third loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
 - D02, amendment (one rare case where only a copied phone can offer a new text): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #827
@@ -179,3 +199,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D02, amendment (one line for each text of an item, and a tenth loss, the text of a closed line): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-lines-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `f8d567f3`

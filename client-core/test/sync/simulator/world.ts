@@ -1,10 +1,13 @@
 import type { ClassCopy } from "../../../src/classes"
+import { compare } from "../../../src/sync/comparison"
 import {
   type AnyChange,
   type CalendarOnServer,
   type Edit,
+  type ErrorCode,
   type Fields,
   getSubjectRecordId,
+  type JoinStep,
   KINDS,
   type KindName,
   type LocalRecord,
@@ -13,6 +16,7 @@ import {
   type QueueEdit,
   type QueueRow,
   type RecordRef,
+  type SignOutList,
   type Snapshot,
   SYNC_FORMAT,
   type SyncAnswer,
@@ -22,10 +26,20 @@ import {
   type SyncStorage,
 } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
+import { isExpired } from "../../../src/sync/engine/offers"
 import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import { getCommonPoint } from "./commonPoint"
-import { standInCompare } from "./compare"
+import {
+  checkAdded,
+  checkCopyKept,
+  checkNotAdded,
+  checkQuestion,
+  checkUntouched,
+  type Copy,
+  isSameDump,
+  type Joining,
+} from "./joining"
 import { type Dump, type Giver, Judge, makeRefused, Violation } from "./judge"
 import {
   type Action,
@@ -33,6 +47,8 @@ import {
   createRandom,
   type Fate,
   type Script,
+  type SignIn,
+  type Under,
 } from "./script"
 import { createModel, type SimulatedServer } from "./server"
 
@@ -50,6 +66,13 @@ const MOST_DEVICES = 5
 
 const ADDRESSES = ["group-a", "group-b"] as const
 const TITLES = ["Algebra", "History", "Chemistry"] as const
+
+/** The student deleted it, or a restore came from a backup older than it. */
+const OF_AN_ERASED_ACCOUNT: ReadonlySet<string> = new Set([
+  "ACCOUNT_DELETED",
+  "ACCOUNT_NOT_STARTED",
+  "OTHER_ACCOUNT",
+])
 
 /** What the actions of a script are about: a kind, and the fields they edit. */
 export const KIND_CHOICES: readonly {
@@ -84,6 +107,11 @@ const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
 )
 
 const keyOf = ({ kind, record }: RecordRef) => `${kind}/${record}`
+/** What the student was told before the data left the device. */
+const getTold = ({ waiting, refused, offered }: SignOutList) => {
+  const tasks = offered.flatMap((offer) => offer.tasks)
+  return new Set([...waiting, ...refused, ...offered, ...tasks].map(keyOf))
+}
 const isRefusedCreation = ({ action, refused }: QueueRow) =>
   action === "create" && refused.length > 0
 const toDump = (records: readonly LocalRecord[]): Dump =>
@@ -149,6 +177,8 @@ type Device = {
   killAfter: number | null
   undo: readonly LocalRecord[] | null
   form: LocalRecord | null
+  /** What it held before it joined, while the copy set aside is there. */
+  copy: Dump | null
   /** What happens to the next requests. Then `rest`. */
   fates: Fate[]
   rest: "ok" | "offline"
@@ -158,7 +188,14 @@ type Device = {
 
 type Kept = Pick<
   Device,
-  "id" | "session" | "account" | "joinedAt" | "clock" | "isOld" | "undo"
+  | "id"
+  | "session"
+  | "account"
+  | "joinedAt"
+  | "clock"
+  | "isOld"
+  | "undo"
+  | "copy"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -193,6 +230,8 @@ export class World {
   readonly #kept = new Map<number, Kept>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
+  /** The accounts that a restore erased, or replaced by an earlier one. */
+  readonly #erased = new Set<number>()
   #sent: { person: string; request: Request }[] = []
   readonly #requested: { device: number; request: Request }[] = []
   #now = START
@@ -280,7 +319,7 @@ export class World {
         },
         server: "https://api.example",
         whenDeleted: "keepData",
-        compare: standInCompare,
+        compare,
         format: device.isOld ? SYNC_FORMAT - 1 : SYNC_FORMAT,
       }),
     }
@@ -326,18 +365,22 @@ export class World {
         const { log } = device.disk
         const written = log.length
         const before = await this.#dump(device)
+        const { offers } = await device.disk.storage.read([])
         const dropped = await this.#droppedBefore(device, operations)
         const result = await this.#commit(device.disk, operations, revision)
         const after = await this.#dump(device)
         // Otherwise the student wrote in the other tab between the two.
         const isAlone = result === "applied" && log.length === written + 1
         const isErased = operations.some(
-          (one) => one.do === "erase" && one.parts.includes("records"),
+          (one) =>
+            one.do === "putBack" ||
+            (one.do === "erase" && one.parts.includes("records")),
         )
         if (isAlone && !process.isStudent)
           this.judge.droppedBefore(device.id, dropped)
         if (isAlone && !process.isStudent && !isErased)
           try {
+            await this.#checkOffering(device, offers)
             this.judge.received(device.id, device.account, before, after)
           } catch (error) {
             // The engine takes it for a storage that failed, and may go on.
@@ -348,6 +391,12 @@ export class World {
         return result
       },
     }
+  }
+
+  /** Joining another account ends the offers of the first: see `leaves`. */
+  async #checkOffering(device: Device, before: readonly OfferedText[]) {
+    if (before.length > 0 && device.account !== null)
+      this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
   }
 
   /** The deletions that a download of before a restore says are done. */
@@ -398,7 +447,7 @@ export class World {
   #connect(device: Device, getProcess: () => Process): SyncNetwork {
     const offline = { status: "none", isOffline: true } as const
     const send = async <T>(
-      serve: (person: string) => { answer: T } | { error: string },
+      serve: (person: string) => { answer: T } | { error: ErrorCode },
       what: unknown,
       sync?: {
         readonly changes: readonly AnyChange[]
@@ -449,9 +498,11 @@ export class World {
       await this.#step(device, process)
       if (fate === "loseAnswer") return lost
       if ("error" in served) {
-        if (served.error !== "ACCOUNT_DELETED")
-          throw new Error(`The server answers ${served.error}`)
-        return { status: "error", code: served.error, retryAfter: null }
+        const { error: code } = served
+        const isErased = this.#erased.has(Number(person))
+        if (!isErased || !OF_AN_ERASED_ACCOUNT.has(code))
+          throw new Error(`The server answers ${code}`)
+        return { status: "error", code, retryAfter: null }
       }
       return { status: "ok", answer: served.answer }
     }
@@ -508,7 +559,7 @@ export class World {
     const { storage } = device.disk
     for (;;) {
       const snapshot = await storage.read("all")
-      const { memory, records, revision } = snapshot
+      const { memory, records, revision, offers } = snapshot
       // The other tab brought this value since the tap: nothing is written.
       if (isTap && edits.every((one) => isAlreadyHere(one, records))) return
       const operations = this.#toOperations(device, snapshot, edits)
@@ -523,6 +574,7 @@ export class World {
         edited(before, operations),
         { isSignedIn: memory?.status === "on", isFill },
       )
+      await this.#checkOffering(device, offers)
       return
     }
   }
@@ -893,50 +945,268 @@ export class World {
     device.account = null
   }
 
+  /**
+   * What the student sees until the account is joined, or is not. D04 is checked
+   * at each step: see `joining.ts`.
+   */
   async #signIn(
     device: Device,
-    account: number,
-    choice: "add" | "doNotAdd",
+    { account, choice, under, fates = [] }: Omit<SignIn, "a" | "d">,
   ): Promise<void> {
-    if (device.session !== null || device.isWithoutQueue) return
-    if (account >= this.#script.accounts) return
+    if (device.isWithoutQueue || account >= this.#script.accounts) return
+    const { account: old, session: was } = device
+    const { memory } = await device.disk.storage.read([])
+    const isOurs = old === account && memory?.account === this.#idOf(account)
+    // A restore erased the account. Its student starts it again.
+    const isAgain = old === account && !isOurs
+    if (was !== null && !(was === account && isAgain)) return
     this.#now += PACE
-    const { account: old } = device
-    const isReturning = old === account
-    const leave = await this.#prepareLeaving(device, "joined")
-    const dump = await this.#dump(device)
-    if (choice === "add") this.judge.allows(account, dump)
-    if (isReturning) this.judge.returned(dump)
-    else device.account = null
-    device.session = account
-    this.#requests = 0
+    if (isOurs) {
+      const dump = await this.#dump(device)
+      this.judge.allows(account, dump)
+      this.judge.returned(dump)
+    }
+    Object.assign(device, { session: account, fates: [...fates] })
     const identity = {
       person: String(account),
       method: "email",
       address: null,
     } as const
-    let step = await this.#run(device, 0, (client) =>
-      client.beginJoin(identity),
-    )
-    for (let asked = 0; step !== "killed" && step.step === "ask"; asked += 1) {
+    const attempt = (
+      work: (client: SyncClient) => Promise<JoinStep>,
+      hasAnswered: boolean,
+    ) => this.#attempt(device, account, { work, hasAnswered, isOurs })
+
+    let tried = await attempt((client) => client.beginJoin(identity), false)
+    let asked = 0
+    /** The copy that the last sheet said would be replaced. */
+    let said: string | undefined
+    for (; tried.step !== "killed" && tried.step.step === "ask"; asked += 1) {
+      if (isOurs)
+        throw new Violation("JOIN", "a question about the own account")
       if (asked > 4) throw new Violation("END", "The joining sheet never ends")
-      step = await this.#run(device, 0, (client) => client.answerJoin(choice))
+      said = tried.step.sheet.replaces?.savedAt
+      checkQuestion(tried.step.sheet, tried.joining, {
+        isOpen: this.#idOf(account) !== undefined,
+        isOther: old !== null && old !== account,
+      })
+      if (asked === 0 && under) await this.#actUnder(device, was, under)
+      if (choice === "cancel") {
+        const before = await this.#read(device)
+        await this.#run(device, 0, (client) => client.cancelJoin())
+        checkUntouched(before, await this.#read(device))
+        break
+      }
+      tried = await attempt((client) => client.answerJoin(choice), true)
     }
-    // Killed: the app starts again with what is stored.
-    const { memory } = await device.disk.storage.read([])
-    const isJoined =
-      memory?.status === "on" &&
-      memory.stopped?.reason !== "sessionEnded" &&
-      memory.account === this.#idOf(account)
-    if (!isJoined) {
+    device.fates = []
+    if (!tried.isJoined) {
+      if (was !== null)
+        await this.#run(device, 0, (client) => client.sessionEnded())
       device.session = null
-      device.account = old
       return
     }
     device.account = account
-    if (isReturning) return
-    leave()
+    if (isOurs) return
+    // A restore under the sheet brought its own account back: it goes on.
+    if (old === account && memory?.account === this.#idOf(account)) {
+      const { dump } = tried.joining.before
+      this.judge.allows(account, dump)
+      this.judge.returned(dump)
+      return
+    }
+
+    const { joining, step } = tried
+    const hasAnswered = asked > 0
+    if (!hasAnswered)
+      checkQuestion(null, joining, { isOpen: true, isOther: false })
+    const { before, after } = joining
+    // D04: [Do not add] replaces an older copy only when the sheet said so. Then
+    // nothing was left to ask, and the last screen says the values that differ.
+    const { earlierCopy } = joining
+    const isCopySaid =
+      !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
+    const isRefused = hasAnswered && choice === "doNotAdd"
+    if (isRefused || !isAgain) tried.leave()
     device.joinedAt = this.#now
+    if (joining.setAside) device.copy = joining.setAside.dump
+    const result =
+      step !== "killed" && step.step === "done" ? step.result : null
+    if (isRefused) return checkNotAdded(joining, result, isCopySaid)
+    checkAdded(joining, result)
+    if (hasAnswered) this.judge.allows(account, before.dump)
+    else this.judge.allowsEmptied(account, before.dump)
+    if (isAgain) {
+      this.judge.returned(before.dump)
+      this.judge.startedAgain(device.id, account, before.dump, after.dump)
+    }
+    this.judge.added(device.id, account, joining.account, after.dump)
+  }
+
+  /** One call of the engine: the account is joined, or nothing changed. */
+  async #attempt(
+    device: Device,
+    account: number,
+    {
+      work,
+      hasAnswered,
+      isOurs,
+    }: {
+      work: (client: SyncClient) => Promise<JoinStep>
+      hasAnswered: boolean
+      isOurs: boolean
+    },
+  ) {
+    const old = device.account
+    const leave = await this.#prepareLeaving(device, "joined")
+    const before = await this.#read(device)
+    const earlierCopy = await this.#readSetAside(device)
+    const dump = this.#readAccount(account)
+    const deleted = new Set(this.server.readDeleted(String(account)))
+    const accounts = this.#describeAccounts()
+    this.#requests = 0
+    if (!isOurs) device.account = null
+    const step = await this.#run(device, 0, work)
+    device.account = old
+    const after = await this.#read(device)
+    // Killed: the app starts again with what is stored.
+    const { memory } = await device.disk.storage.read([])
+    const id = this.#idOf(account)
+    const isJoined =
+      id !== undefined &&
+      memory?.status === "on" &&
+      memory.stopped?.reason !== "sessionEnded" &&
+      memory.account === id
+    if (!isJoined) checkUntouched(before, after)
+    // Joining sends nothing, and starts an account only once it is agreed.
+    const mayStart = hasAnswered && device.session === account
+    const now = this.#describeAccounts()
+    for (const [index, was] of accounts.entries()) {
+      const is = now[index]
+      const isStarted = mayStart && index === account && !was.id
+      if (is?.text !== was.text || (is.id !== was.id && !isStarted))
+        throw new Violation("JOIN", `account ${index} changed while joining`)
+    }
+    const joining: Joining = {
+      before,
+      after,
+      account: dump,
+      deleted,
+      setAside: await this.#readSetAside(device),
+      earlierCopy,
+      isCopyOver:
+        earlierCopy !== null &&
+        isExpired(earlierCopy.savedAt, this.#now + device.clock * MINUTE),
+      addressOf: (token) => this.#addresses.get(token) ?? token,
+    }
+    if (!isJoined || isOurs) checkCopyKept(joining)
+    return { step, joining, isJoined, leave }
+  }
+
+  #describeAccounts = () =>
+    Array.from({ length: this.#script.accounts }, (_, account) => ({
+      id: this.#idOf(account),
+      text: JSON.stringify(this.server.read(String(account))),
+    }))
+
+  async #read({ disk }: Device) {
+    const { queue, records, offers } = await disk.storage.read("all")
+    return { dump: toDump(records), queue, offers }
+  }
+
+  /** The copy, read as the student would put it back. */
+  async #readSetAside({ disk }: Device): Promise<Copy | null> {
+    const { setAside } = await disk.storage.read([])
+    if (!setAside) return null
+    const { storage } = await this.#openDisk([...disk.log, [{ do: "putBack" }]])
+    const { records } = await storage.read("all")
+    return { savedAt: setAside.savedAt, dump: toDump(records) }
+  }
+
+  /** Something happens while the sheet is on the screen. */
+  async #actUnder(
+    device: Device,
+    was: number | null,
+    under: Under,
+  ): Promise<void> {
+    this.#trace(`  under the sheet: ${JSON.stringify(under)}`)
+    if (under.a === "session") {
+      device.session = under.account
+      return
+    }
+    const { session, fates } = device
+    // The device is not in the account yet, whatever happens to the server.
+    Object.assign(device, { fates: [], session: was })
+    for (const action of under.a === "all" ? under.actions : [under])
+      await this.#act(action)
+    Object.assign(device, { fates, session })
+  }
+
+  /** Whether the account of this device was erased, and maybe started again. */
+  async #needsStart({ disk, session, account }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    return (
+      session !== null &&
+      session === account &&
+      memory?.account !== this.#idOf(session)
+    )
+  }
+
+  /** Whether this device may say, as far as it knows, that nothing is lost. */
+  async #isAllInAccount(device: Device): Promise<boolean> {
+    const { id, account } = device
+    if (account === null) return true
+    const dump = await this.#dump(device)
+    const { memory } = await device.disk.storage.read([])
+    // It was told that the account is gone, and with it all that it had.
+    const isGone =
+      memory?.stopped?.reason === "notStarted" ||
+      memory?.lastError === "ACCOUNT_NOT_STARTED"
+    // It was told of a restore, and has not compared since. The log says so even
+    // when the device forgot it.
+    const heard = device.disk.log
+      .flat()
+      .flatMap((one) => (one.do === "hold" ? [one.download] : []))
+      .findLast((one) => one.account === memory?.account)
+    const isUnread = heard !== undefined && heard.epoch !== memory?.epoch
+    // A deletion that waits says nothing to an account that is gone.
+    if (isGone) return dump.size === 0
+    if (isUnread && dump.size > 0) return false
+    return this.judge.isEverythingSent(id, account, dump)
+  }
+
+  /** The data from before joining. The device then never had an account. */
+  async #putBack(device: Device): Promise<void> {
+    if (device.session !== null || device.isWithoutQueue) return
+    const { revision, setAside } = await device.disk.storage.read([])
+    if (!setAside) return
+    const holding = await this.#holdingOf(device)
+    const others = await this.#others(device)
+    const isAllThere = await this.#isAllInAccount(device)
+    const hasHeard = await this.#hasSynced(device)
+    const step = await this.#run(device, 0, (client) => client.putBack(-1))
+    let told: ReadonlySet<string> = new Set()
+    if (step !== "killed" && step.step === "ask") {
+      const { list } = step
+      told = getTold(list)
+      if (list.count === 0 || list.revision !== revision)
+        throw new Violation("PUT BACK", "asks about something else")
+      await this.#run(device, 0, (client) => client.putBack(list.revision))
+    } else if (step !== "killed" && !isAllThere)
+      throw new Violation("PUT BACK", "says nothing of what the account lacks")
+    const now = await device.disk.storage.read("all")
+    // Killed before the end.
+    if (now.setAside) return
+    if (now.memory || now.queue.length + now.offers.length > 0)
+      throw new Violation("PUT BACK", "something of the account is left")
+    if (!device.copy || !isSameDump(toDump(now.records), device.copy))
+      throw new Violation("PUT BACK", "this is not the copy of before joining")
+    if (device.account !== null)
+      this.judge.leaves(device.id, device.account, holding, others, "removed", {
+        told,
+        hasHeard,
+      })
+    Object.assign(device, { account: null, undo: null, form: null, copy: null })
   }
 
   #idOf(account: number): string | undefined {
@@ -947,6 +1217,7 @@ export class World {
   async #signOut(
     device: Device,
     mode: "keep" | "remove" | "ended",
+    isOnline = false,
   ): Promise<void> {
     if (device.session === null) return
     if (mode === "ended") {
@@ -954,20 +1225,28 @@ export class World {
       device.session = null
       return
     }
-    device.rest = "offline"
+    this.#requests = 0
+    device.rest = isOnline ? "ok" : "offline"
     const left = await this.#run(device, 0, (client) => client.prepareSignOut())
     device.rest = "ok"
     if (left === "killed") return
-    const { id, account } = device
-    const isSent =
-      account === null ||
-      this.judge.isEverythingSent(id, account, await this.#dump(device))
-    if (left.count === 0 && !isSent)
+    // The server knows, whatever the device believes.
+    const isAccountGone =
+      isOnline &&
+      (await this.#needsStart(device)) &&
+      (await this.#dump(device)).size > 0
+    if (left.count === 0 && isAccountGone)
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device.id} asked the server, and says nothing of an account that is gone`,
+      )
+    if (left.count === 0 && !(await this.#isAllInAccount(device)))
       throw new Violation(
         "SIGN OUT",
         `device ${device.id} says that everything is in the account`,
       )
     const holding = await this.#holdingOf(device)
+    const hasHeard = isOnline || (await this.#hasSynced(device))
     const step = await this.#run(device, 0, (client) =>
       mode === "keep"
         ? client.signOut("keep")
@@ -984,11 +1263,22 @@ export class World {
         throw new Violation("SIGN OUT", "`remove` left something on the device")
       // The dump of before: what the student agreed to remove.
       const others = await this.#others(device)
+      const told = getTold(left)
       if (device.account !== null)
-        this.judge.leaves(device.id, device.account, holding, others, "removed")
-      device.account = null
-      device.undo = null
-      device.form = null
+        this.judge.leaves(
+          device.id,
+          device.account,
+          holding,
+          others,
+          "removed",
+          { told, hasHeard },
+        )
+      Object.assign(device, {
+        account: null,
+        undo: null,
+        form: null,
+        copy: null,
+      })
     } else if (
       JSON.stringify([...toDump(records)]) !== JSON.stringify([...holding.dump])
     )
@@ -1007,6 +1297,7 @@ export class World {
       clock: 0,
       isOld: this.#script.oldApp && this.devices.length === 1,
       undo: null,
+      copy: null,
       ...(from && {
         session: from.session,
         account: from.account,
@@ -1014,6 +1305,7 @@ export class World {
         clock: from.clock,
         isOld: from.isOld,
         undo: from.undo,
+        copy: from.copy,
       }),
       id: this.devices.length,
       isWithoutQueue: false,
@@ -1028,7 +1320,7 @@ export class World {
     this.devices.push(device)
     if (from) {
       const dump = await this.#dump(device)
-      this.judge.copied(device.id, from.id, from.pending, dump)
+      this.judge.copied(device, from.id, from.pending, dump)
     }
     // A backup holds edits too.
     if (this.#isForgetful) await this.#tellForgotten()
@@ -1053,11 +1345,12 @@ export class World {
     )
   }
 
-  #keep(device: Device): Kept {
+  async #keep(device: Device): Promise<Kept> {
+    const hasSynced = await this.#hasSynced(device)
     return {
       ...device,
       log: [...device.disk.log],
-      pending: this.judge.remember(device.id),
+      pending: this.judge.remember(device.id, device.account, hasSynced),
     }
   }
 
@@ -1087,19 +1380,34 @@ export class World {
     await this.#commit(device.disk, operations, revision)
   }
 
-  async #restoreServer(): Promise<void> {
-    if (!this.server.restore()) return
+  async #restoreServer(back = 0): Promise<void> {
+    const ids = this.#describeAccounts().map(({ id }) => id)
+    const holders = await this.#listHolders()
+    if (!this.server.restore(back)) return
     for (let account = 0; account < this.#script.accounts; account += 1) {
       const signedIn = this.devices.filter(
         (one) => one.session === account && !one.isGone,
       )
       const dumps = await Promise.all(signedIn.map((one) => this.#dump(one)))
       const course = this.server.getCourse(String(account))
+      if (ids[account] !== this.#idOf(account)) this.#erased.add(account)
+      const restored = this.#readAccount(account)
       const ahead: Giver[] = []
       for (const [index, { disk }] of signedIn.entries()) {
         const { memory, queue } = await disk.storage.read([])
         const dump = dumps[index]
-        if (!memory || !course || !dump) continue
+        if (!memory || !dump) continue
+        // It starts the account again with all that it holds, or joins it: then
+        // the account keeps the values it has (D02, 5).
+        if (!course || memory.account !== this.#idOf(account)) {
+          const lacked = [...dump].flatMap(([key, { fields }]) =>
+            Object.keys(fields)
+              .filter((name) => !(name in (restored.get(key)?.fields ?? {})))
+              .map((name) => `${key}.${name}`),
+          )
+          ahead.push({ dump, fields: course ? new Set(lacked) : "all" })
+          continue
+        }
         const commonPoint = getCommonPoint(memory, course)
         const reached = Math.max(
           memory.position,
@@ -1113,9 +1421,35 @@ export class World {
           fields: reached > commonPoint ? "all" : new Set(waiting),
         })
       }
-      const restored = this.#readAccount(account)
-      this.judge.serverRestored(account, restored, dumps, ahead)
+      this.judge.serverRestored(
+        account,
+        restored,
+        dumps,
+        ahead,
+        back,
+        holders.filter((one) => one.account === account),
+        holders.map(({ dump }) => dump),
+      )
     }
+  }
+
+  /** Whether this device knows the present course of its account. */
+  async #hasSynced({ account, disk }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    const course = this.server.getCourse(String(account))
+    return course !== null && memory?.epoch === course.epoch
+  }
+
+  async #listHolders() {
+    const present = this.devices.filter(({ isGone }) => !isGone)
+    return Promise.all(
+      present.map(async (device) => ({
+        id: device.id,
+        account: device.account,
+        dump: await this.#dump(device),
+        hasSynced: await this.#hasSynced(device),
+      })),
+    )
   }
 
   // --- A script --------------------------------------------------------------
@@ -1141,6 +1475,7 @@ export class World {
     if (!offer) return
     this.#now += PACE
     const before = await this.#dump(device)
+    const offered = (await device.disk.storage.read([])).offers
     const process = device.tabs[0]
     if (process) process.isStudent = true
     const run = await this.#run(device, 0, (client) =>
@@ -1158,6 +1493,11 @@ export class World {
         "OFFER",
         `device ${device.id} brings ${keyOf(offer)} back, and nothing happens`,
       )
+    // The student asked for this text: closed or not, it is somewhere now.
+    const asked = offered.map((one) =>
+      keyOf(one) === keyOf(offer) ? { ...one, closed: false } : one,
+    )
+    await this.#checkOffering(device, asked)
     if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
@@ -1305,18 +1645,21 @@ export class World {
         return
       }
       case "signIn":
-        return this.#signIn(device, action.account, action.choice)
+        return this.#signIn(device, action)
+      case "putBack":
+        return this.#putBack(device)
       case "signOut":
         return device.isWithoutQueue
           ? undefined
-          : this.#signOut(device, action.mode)
+          : this.#signOut(device, action.mode, action.online)
       case "deleteAccount": {
         const { session } = device
         if (session === null) return
         device.onTheWay = async () => {
           this.server.deleteAccount(String(session))
+          this.#erased.add(session)
           await this.#signOut(device, "remove")
-          await this.#signIn(device, action.account, "add")
+          await this.#signIn(device, { account: action.account, choice: "add" })
           await this.#add(device, this.#kindOf(0), 0)
         }
         return this.#syncWith(device, [], { tab: 1 })
@@ -1326,10 +1669,10 @@ export class World {
         return
       case "clone":
         if (this.devices.length < MOST_DEVICES - 1)
-          await this.#addDevice(this.#keep(device))
+          await this.#addDevice(await this.#keep(device))
         return
       case "backUp":
-        this.#kept.set(device.id, this.#keep(device))
+        this.#kept.set(device.id, await this.#keep(device))
         return
       case "fromBackup":
         return this.#fromBackup(device, action.lost ?? false)
@@ -1360,7 +1703,7 @@ export class World {
         this.judge.backedUp()
         return
       case "restoreServer":
-        return this.#restoreServer()
+        return this.#restoreServer(action.back)
       case "loseCalendar":
         return this.#loseCalendar(action.n, action.several ?? false)
       case "forget":
@@ -1379,7 +1722,7 @@ export class World {
     const { devices, signedIn, kinds, shared, actions } = this.#script
     for (let index = 0; index < devices; index += 1) {
       const device = await this.#addDevice()
-      if (signedIn) await this.#signIn(device, 0, "add")
+      if (signedIn) await this.#signIn(device, { account: 0, choice: "add" })
     }
     const [first] = this.devices
     for (let index = 0; first && index < shared; index += 1) {
@@ -1408,6 +1751,9 @@ export class World {
         isOld: false,
         isWithoutQueue: false,
       })
+    for (const device of this.devices)
+      if (device.account !== null && (await this.#needsStart(device)))
+        await this.#signIn(device, { account: device.account, choice: "add" })
     const signedIn = this.devices.filter(({ session }) => session !== null)
     // The last to sync tells the others something new, and they answer.
     for (let round = 0; round < 3; round += 1)

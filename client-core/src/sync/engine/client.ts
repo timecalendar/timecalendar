@@ -12,6 +12,7 @@ import {
   type RecordRef,
   type NotInAccount,
   type RefusedItem,
+  type SetAside,
   type SignInIdentity,
   type SignOutList,
   type SignOutStep,
@@ -168,6 +169,8 @@ type Joining = {
   readonly person: string
   /** The sheet on the screen, as text, null while the account is read. */
   readonly shown: string | null
+  /** The copy that this sheet said [Do not add] would replace. */
+  readonly replaces: SetAside | null
 }
 
 /** Two sheets that ask the same question. An account just started is empty. */
@@ -802,7 +805,7 @@ class Engine {
   }
 
   beginJoin = ({ person }: SignInIdentity): Promise<JoinStep> => {
-    const joining = { person, shown: null }
+    const joining = { person, shown: null, replaces: null }
     return this.#tryJoin(this.#changeSession(joining), joining)
   }
 
@@ -841,7 +844,7 @@ class Engine {
     if (!sheet || !this.#joining) return null
     const shown = toText(sheet)
     if (choice && this.#joining.shown === shown) return null
-    this.#joining = { ...this.#joining, shown }
+    this.#joining = { ...this.#joining, shown, replaces: sheet.replaces }
     return { step: "ask", sheet }
   }
 
@@ -930,9 +933,24 @@ class Engine {
       const { sheet, differences } = comparison
       const question = this.#getQuestion(sheet, choice)
       if (question) return question
-      const chosen = sheet && choice === "doNotAdd" ? "doNotAdd" : "add"
-      if (!(await this.#apply(operations(chosen), device))) continue
-      return { step: "done", result: await this.#finishJoining(differences) }
+      // A refusal counts for the whole joining. The device's own account has no
+      // such choice. An older copy that no sheet named stays: the account then
+      // lacks nothing worth asking about, and the last screen says what differs.
+      const isCopySaid =
+        !device.setAside ||
+        device.records.length === 0 ||
+        this.#joining?.replaces?.savedAt === device.setAside.savedAt
+      const isRefused = choice === "doNotAdd" && comparison.doNotAdd.length > 0
+      const chosen = operations(isRefused ? "doNotAdd" : "add").filter(
+        (one) => !isRefused || isCopySaid || one.do !== "setAside",
+      )
+      if (!(await this.#apply(chosen, device))) continue
+      return {
+        step: "done",
+        result: await this.#finishJoining(
+          isRefused && isCopySaid ? [] : differences,
+        ),
+      }
     }
   }
 
