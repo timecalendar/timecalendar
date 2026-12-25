@@ -24,7 +24,8 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 - Technical design: `approved`, with D01 to D12
 - Roadmap: `approved`, 4 epics and 44 tickets
 - Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
-- Merged: T03, T04 and T08. In delivery: T05, with [Before version 4](../v4-launch/README.md), and T11
+- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. The receipts below have the state of the
+  other tickets
 - Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
   for all of it
 
@@ -41,7 +42,7 @@ real world. [roadmap.md](roadmap.md#parallel-work) has the order, the owner of e
 | Login, operations, texts | T53, then T22, T02, T49, T35, T37 | 2 | `delivery/operations.md` |
 | Sign-in setup, with the owner | The [setup](roadmap.md#setup-before-delivery), what the other threads hand over, then T39 | 1 | `delivery/setup.md` |
 
-T05 stays with the thread of [Before version 4](../v4-launch/README.md).
+T05 was delivered with [Before version 4](../v4-launch/README.md).
 
 **The mandate** is `auto until the end` for these tickets. It covers merges to `main` and what they start by themselves: preprod and
 the preview app. It does not cover production deploys, store builds, spending, secrets, external publication, mailboxes or
