@@ -135,10 +135,12 @@ describe("findLinkMistake", () => {
     ).toMatchObject({ software })
   })
 
-  it("sends nothing back from a code that opens an account", () => {
-    expect(
-      findLinkMistake("https://moodle.example.fr/moodlemobile://token=abc"),
-    ).toEqual({
+  it.each([
+    "https://moodle.example.fr/moodlemobile://token=abc",
+    // No link of this school works, but the apps must forget this one.
+    "https://planning.unilim.fr/moodlemobile://token=abc",
+  ])("sends nothing back from a code that opens an account: %s", (code) => {
+    expect(findLinkMistake(code)).toEqual({
       reason: ImportFailureReason.LoginCode,
       software: null,
       linkPage: null,

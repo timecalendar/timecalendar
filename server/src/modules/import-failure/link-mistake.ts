@@ -200,9 +200,9 @@ export const findLinkMistake = (pasted: string): ImportFailure | null => {
   const text = pasted.trim()
   const reason = reasonOf(text)
   if (!reason) return null
-  // No other link of this school would work: say so at once.
-  return describeFailure(
-    schoolSiteOf(text)?.schoolOnly ? Reason.SchoolOnly : reason,
-    text,
-  )
+  // No other link of this school would work: say so at once. A code that opens
+  // an account comes first, because the apps then forget what was pasted.
+  const isSchoolOnly =
+    reason !== Reason.LoginCode && schoolSiteOf(text)?.schoolOnly
+  return describeFailure(isSchoolOnly ? Reason.SchoolOnly : reason, text)
 }
