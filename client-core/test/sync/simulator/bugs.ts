@@ -499,6 +499,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "emptiedTakesAll",
+    what: "a row without a value takes every other one with it, before the server is asked",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "ids: outgoing.emptied.map(({ id }) => id)",
+        "ids: snapshot.queue.map(({ id }) => id)",
+      ],
+    ],
+  },
+  {
     name: "forgottenWithoutEdits",
     what: "a device whose account the server does not know loses its edits",
     research: [],

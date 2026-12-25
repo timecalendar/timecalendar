@@ -43,11 +43,13 @@ import {
   checkOffers,
   type GoneBy,
   checkQuestion,
+  checkAsks,
   checkKept,
   checkUntouched,
   type Copy,
   isSameDump,
   type Joining,
+  type Holding,
 } from "./joining"
 import {
   type Before,
@@ -380,6 +382,8 @@ type Device = {
   answered: readonly string[]
   /** What the server said last, when it was no page. */
   lastError: ErrorCode | null
+  /** What it held when the server last said that it does not know its account. */
+  unknownWith: Holding | null
 }
 
 type Kept = Pick<
@@ -885,6 +889,8 @@ export class World {
       device.lastError = "error" in served ? served.error : null
       if ("error" in served) {
         const { error: code } = served
+        if (code === "ACCOUNT_NOT_STARTED")
+          device.unknownWith = await this.#read(device)
         const isErased = this.#erased.has(Number(person))
         // The request names its person, and somebody else took the session.
         const isOther =
@@ -1483,14 +1489,19 @@ export class World {
     if (device.isWithoutQueue || device.session === null) return
     this.#requests = 0
     const since = this.#now
-    const isAlone = !device.fates.length && !device.busy && !device.onTheWay
+    const isAlone = !device.busy && !device.onTheWay
     await this.#run(device, tab, (client) => client.start())
+    const { download } = await device.disk.storage.read([])
     const before = await this.#read(device)
+    Object.assign(device, { unknownWith: null })
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
       if (run === "killed") return
-      if (isAlone && device.lastError === "ACCOUNT_NOT_STARTED")
-        checkKept(before, await this.#read(device))
+      if (isAlone && device.unknownWith) {
+        // A download that was whole is compared first, and changes what is here.
+        if (download?.count == null) checkAsks(before, device.unknownWith)
+        checkKept(device.unknownWith, await this.#read(device))
+      }
       await this.#checkState(device, tab)
       const status = device.tabs[tab]?.client.getState().status ?? "offline"
       if (ALL_HEARD.includes(status) && run.retryAfterMs === null)
@@ -2072,6 +2083,7 @@ export class World {
       busy: null,
       answered: [],
       lastError: null,
+      unknownWith: null,
     }
     this.devices.push(device)
     if (from) {

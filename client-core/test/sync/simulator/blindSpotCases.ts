@@ -45,6 +45,7 @@ import {
   COPY_CHANGES_ITS_MIND,
   NEXT_ONE_OPEN,
   STILL_SIGNED_IN,
+  TYPED_AFTER_WIPE,
 } from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
@@ -829,6 +830,14 @@ const GIVEN_BACK: readonly BlindSpot[] = [
     NEXT_ONE_OPEN,
     // D02, 5: the device joins that account at the end, which has another title.
     { accepts: ["joined"] },
+  ),
+  ...["forgottenEmptied", "forgottenWithoutEdits", "emptiedTakesAll"].map(
+    (bug) =>
+      spot(
+        bug,
+        `blind spot: ${bug}, on a device whose tables were emptied`,
+        TYPED_AFTER_WIPE,
+      ),
   ),
   spot(
     "takenTextReplaced",

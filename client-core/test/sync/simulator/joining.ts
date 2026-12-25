@@ -499,6 +499,27 @@ export function checkNoPages(downloaded: readonly unknown[]): void {
 }
 
 /**
+ * Before it asks, a device drops the rows that have nothing left to send: the item, or
+ * all the values that the row names, are not on it any more (`request.ts`), as after its
+ * tables were emptied. It drops nothing else, and may refuse a change.
+ */
+export function checkAsks(before: Holding, asked: Holding): void {
+  const isHere = ({ kind, record, fields }: QueueRow) => {
+    const item = before.dump.get(`${kind}/${record}`)
+    if (!item || fields.length === 0) return !!item
+    return fields.some((field) => item.fields[field] !== undefined)
+  }
+  const plain = (queue: readonly QueueRow[]) =>
+    queue.map((row) => ({ ...row, refused: [] }))
+  const queue = plain(asked.queue)
+  const left = new Set(queue.map(toJson))
+  const kept = plain(before.queue).filter(
+    (row) => row.action === "delete" || isHere(row) || left.has(toJson(row)),
+  )
+  checkKept({ ...before, queue: kept }, { ...asked, queue })
+}
+
+/**
  * The server knows nothing of the account that it asked for: it keeps its data, its
  * edits and what it offers (`design.md`; case 111 of `edge-cases.md`).
  */
