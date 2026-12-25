@@ -307,7 +307,7 @@ describe("how many items are not in the account", () => {
 
   it("has the item of a copy, although its text was brought back", async () => {
     const rows = createMemoryBackend<AccountRows>()
-    const store = createAccountStore(rows, { keeps: "nothing", queueEdit })
+    const store = createAccountStore(rows, { keeps: "device", queueEdit })
     await store.begin(new Map())
     const { offer } = offerOf("mine", { closed: true, restored: true })
     const { kind, record, fields } = offer
