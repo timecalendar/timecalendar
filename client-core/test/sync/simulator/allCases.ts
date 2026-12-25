@@ -1,9 +1,13 @@
+import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
+import { CLOSED_LINE_CASES } from "./closedLineCases"
+import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
 import { LINE_CASES } from "./lineCases"
+import { LINE_END_CASES } from "./lineEndCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
@@ -15,11 +19,15 @@ import { SERIES_CASES } from "./seriesCases"
 
 /** Every script written by hand. */
 export const ALL_CASES = [
+  ...BETWEEN_PAGES,
   ...BLIND_SPOT_CASES,
   ...CASES,
+  ...CLOSED_LINE_CASES,
+  ...RESTORED_LINE_CASES,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,
+  ...LINE_END_CASES,
   ...NOT_KEPT_CASES,
   ...OFFER_CASES,
   ...REFUSED_CALENDARS,

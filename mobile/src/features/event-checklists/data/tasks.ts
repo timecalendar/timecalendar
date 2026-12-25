@@ -23,6 +23,12 @@ import {
   trackTableChanges,
   userCalendars,
 } from "@/db"
+import { type EventDate, eventKey } from "@/features/calendar/data/event-date"
+import {
+  firstDates,
+  type PersonalEventRow,
+  storedEvents,
+} from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
 import {
@@ -55,8 +61,6 @@ export interface Task {
   position: string | null
 }
 
-type EventRow = typeof personalEvents.$inferSelect
-
 export interface TaskBook {
   /**
    * Every task of the database. The id of one that was not found may be the one of
@@ -65,9 +69,18 @@ export interface TaskBook {
   tasks: readonly Task[]
   /** Those of each class and event, in the order the student gave them. */
   byEvent: ReadonlyMap<string, readonly Task[]>
-  /** The classes and the events that have tasks, read in the same moment. */
+  /**
+   * Those that each date shows, by its `eventKey`. The tasks of a series are on its first
+   * date that still shows, a changed one included, and on no other. Without a series, it
+   * is `byEvent`.
+   */
+  byDate: ReadonlyMap<string, readonly Task[]>
+  /**
+   * The classes and the events that have tasks, read in the same moment. The tasks of an
+   * event that repeats are on its first date that still shows.
+   */
   classRows: readonly (typeof calendarEvents.$inferSelect)[]
-  eventRows: readonly EventRow[]
+  eventRows: readonly PersonalEventRow[]
 }
 
 type Row = typeof checklistItems.$inferSelect
@@ -161,6 +174,26 @@ const toTask =
     position: row.position,
   })
 
+/** The tasks of the event that is opened come first, then those of its series. */
+function tasksByDate(
+  byEvent: TaskBook["byEvent"],
+  shown: ReadonlyMap<string, EventDate | null>,
+): TaskBook["byDate"] {
+  if (shown.size === 0) return byEvent
+  const byDate = new Map<string, readonly Task[]>()
+  for (const uid of [...byEvent.keys()].sort()) {
+    const date = shown.has(uid) ? shown.get(uid) : { uid }
+    if (!date) continue
+    const own = byEvent.get(uid) ?? []
+    const others = byDate.get(eventKey(date)) ?? []
+    byDate.set(
+      eventKey(date),
+      date.uid === uid ? [...own, ...others] : [...others, ...own],
+    )
+  }
+  return byDate
+}
+
 /**
  * Reads and finds every task. `readTasks` keeps the answer. With "integer", each list
  * has the order that the version before showed.
@@ -170,8 +203,9 @@ export function loadTasks(
   order: TaskOrder = getTaskOrder(),
 ): TaskBook {
   const rows = reader.select().from(checklistItems).all()
-  const eventRows: EventRow[] =
-    rows.length === 0 ? [] : reader.select().from(personalEvents).all()
+  const stored = storedEvents(
+    rows.length === 0 ? [] : reader.select().from(personalEvents).all(),
+  )
   const tasks = rows.map((row): Found => ({
     ...readOwnerOnce(row),
     id: row.uuid,
@@ -182,7 +216,7 @@ export function loadTasks(
   const matched = matchTasks(
     tasks,
     needsClasses ? readTimetable().index : NO_CLASSES,
-    eventRows.map(({ uid }) => ({ id: uid.trim() })),
+    stored.rows.map(({ uid }) => ({ id: uid.trim() })),
   )
 
   const groups = new Map<string, Found[]>()
@@ -200,6 +234,7 @@ export function loadTasks(
         .map(toTask(uid)),
     ]),
   )
+  const first = firstDates(stored)
   const withoutOwner =
     order === "integer"
       ? [...matched.withoutOwner].sort(byInteger)
@@ -207,6 +242,7 @@ export function loadTasks(
   return {
     tasks: [...[...byEvent.values()].flat(), ...withoutOwner.map(toTask(null))],
     byEvent,
+    byDate: tasksByDate(byEvent, first.shown),
     classRows:
       byEvent.size === 0
         ? []
@@ -219,7 +255,7 @@ export function loadTasks(
               ]),
             )
             .all(),
-    eventRows: eventRows.filter(({ uid }) => byEvent.has(uid.trim())),
+    eventRows: first.rows.filter(({ uid }) => byEvent.has(uid.trim())),
   }
 }
 
@@ -272,6 +308,7 @@ export interface TasksSnapshot extends TaskBook {
 const NOTHING_YET: TasksSnapshot = {
   tasks: [],
   byEvent: new Map(),
+  byDate: new Map(),
   classRows: [],
   eventRows: [],
   ready: false,

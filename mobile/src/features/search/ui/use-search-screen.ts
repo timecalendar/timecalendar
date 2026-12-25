@@ -6,6 +6,7 @@ import type { SearchBarCommands } from "react-native-screens"
 
 import type { FilterChipItem } from "@/components/chrome"
 import { haptics, type ListRowLeading } from "@/design"
+import { eventKey } from "@/features/calendar/data"
 import {
   countHiddenPastMatches,
   DEFAULT_SEARCH_FILTERS,
@@ -75,7 +76,6 @@ export function useSearchScreen() {
   const workspaceActions = useWorkspaceActions()
   const workspaceNav = useWorkspaceNavigation()
   const searchBar = useRef<SearchBarCommands>(null)
-  const index = useSearchIndex()
   const displayZone = useDisplayZone()
   const recents = useRecentSearches()
   const [query, setQuery] = useState(() => workspaceState.searchQuery)
@@ -89,6 +89,7 @@ export function useSearchScreen() {
   const initialQuery = useRef(workspaceState.searchQuery)
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_SEARCH_FILTERS)
   const [now, setNow] = useState(() => new Date())
+  const index = useSearchIndex(now)
 
   // "Upcoming" is measured against the clock when the page is shown, the app
   // returns, or the query changes — not frozen at mount.
@@ -191,7 +192,7 @@ export function useSearchScreen() {
         title: t(`search.section.${section.group}`),
         data: section.hits.map((hit) => ({
           kind: "hit" as const,
-          key: `${section.group}:${hit.document.source}:${hit.document.uid}`,
+          key: `${section.group}:${hit.document.source}:${eventKey(hit.document)}`,
           hit,
         })),
       }))
@@ -223,7 +224,7 @@ export function useSearchScreen() {
     openHit: (hit: SearchHit) => {
       if (query.trim().length > 0) recordRecentSearch(query)
       Keyboard.dismiss()
-      workspaceNav.openEvent(hit.document.uid)
+      workspaceNav.openEvent(hit.document)
     },
   }
 }

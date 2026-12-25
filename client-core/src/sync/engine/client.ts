@@ -35,12 +35,13 @@ import { getContents, getName, getOwnerEvent } from "./items"
 import {
   eventRef,
   getExpiredOffers,
+  getRefsToExpire,
   getRestoredRefs,
   isExpired,
   restoreOffer,
 } from "./offers"
 import { getOutgoing, getRefsToSend, getSendable, MOST_BYTES } from "./request"
-import { isOnlyHere, keyOf, refuse } from "./rows"
+import { hasAccount, isOnlyHere, keyOf, refuse } from "./rows"
 import { getState, type Session } from "./state"
 
 export type EngineOptions = SyncClientOptions & {
@@ -68,8 +69,14 @@ const ALL_PARTS = [
   "setAside",
 ] as const
 
-/** Every record, or those that the state read so far asks for. */
-type ReadRefs = "all" | ((snapshot: Snapshot) => readonly RecordRef[])
+/**
+ * Every record, or those that the state asks for. `deep`: the records that were
+ * read may ask for more of them.
+ */
+type ReadRefs =
+  | "all"
+  | ((state: Omit<Snapshot, "records">) => readonly RecordRef[])
+  | { readonly deep: (snapshot: Snapshot) => readonly RecordRef[] }
 const NO_REFS = () => []
 
 /**
@@ -109,8 +116,10 @@ const isAccountDeleted = ({
 }: Pick<Snapshot, "memory" | "setAside">) =>
   memory ? memory.status === "deleted" : setAside !== null
 
+/** The lines that a student reads. A `restored` one has its texts on the screen. */
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
-  [...offers]
+  offers
+    .filter(({ restored }) => !restored)
     .sort(
       (a, b) =>
         Number(a.offeredAt > b.offeredAt) - Number(a.offeredAt < b.offeredAt),
@@ -120,7 +129,8 @@ const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
 /**
  * What leaving would lose: what is not in the account, and every text thrown away
  * that is still offered. A closed one too, because the engine closes some by
- * itself and the student can still bring them back.
+ * itself and the student can still bring them back. Not a `restored` one: its
+ * text counts once, as its item.
  */
 function getLeft(snapshot: Snapshot): SignOutList {
   const { waiting, refused } = getUnsent(snapshot)
@@ -140,6 +150,10 @@ function getLeft(snapshot: Snapshot): SignOutList {
  * one too many is better than one too few. A deletion that waits is listed too,
  * unless there is no account left where its item could come back.
  *
+ * A change that the account accepted counts until its page came. Another device may
+ * have been first, and only that page says whose text stayed. The number `waiting`
+ * of `SyncState` leaves it out: it says what still has to be sent.
+ *
  * Exported for an app that counts this by itself: it gives every record.
  */
 export function getUnsent(
@@ -147,7 +161,10 @@ export function getUnsent(
 ): Pick<NotInAccount, "waiting" | "refused"> {
   const { memory, queue, records } = snapshot
   const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)
-  const inQueue = getNotInAccount(queue)
+  // A row leaves the queue with its page.
+  const inQueue = getNotInAccount(
+    queue.map((row) => ({ ...row, accepted: null })),
+  )
   if (!isInNoAccount && !isRestoreUnread(snapshot)) return inQueue
   const present = new Set(records.map(keyOf))
   const { waiting, refused } = inQueue
@@ -335,11 +352,19 @@ class Engine {
       this.#show(snapshot)
       return snapshot
     }
+    const isDeep = typeof getRefs !== "function"
+    const ask = isDeep ? getRefs.deep : getRefs
     let refs = first
+    let asked: Snapshot["revision"] | null = null
     for (;;) {
       const snapshot = await this.#options.storage.read(refs)
       const isRead = new Set(refs.map(keyOf))
-      const missing = getRefs(snapshot).filter((ref) => !isRead.has(keyOf(ref)))
+      // The same state asks for the same records, and the ids cost much.
+      const missing =
+        snapshot.revision === asked
+          ? []
+          : ask(snapshot).filter((ref) => !isRead.has(keyOf(ref)))
+      if (!isDeep) asked = snapshot.revision
       if (missing.length === 0) {
         this.#show(snapshot)
         return snapshot
@@ -399,16 +424,19 @@ class Engine {
   start = async (): Promise<void> => {
     this.#isCountDue = true
     const now = this.#options.platform.now()
-    await this.#write((snapshot) => [
-      ...this.#leaveForgotten(snapshot),
-      ...getExpiredOffers(snapshot, now).map(
-        ({ kind, record }) =>
-          ({ do: "dropOffer", offer: { kind, record } }) as const,
-      ),
-      ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
-        ? [{ do: "erase", parts: ["setAside"] } as const]
-        : []),
-    ])
+    await this.#write(
+      (snapshot) => [
+        ...this.#leaveForgotten(snapshot),
+        ...getExpiredOffers(snapshot, now).map(
+          ({ kind, record }) =>
+            ({ do: "dropOffer", offer: { kind, record } }) as const,
+        ),
+        ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
+          ? [{ do: "erase", parts: ["setAside"] } as const]
+          : []),
+      ],
+      (snapshot) => getRefsToExpire(snapshot, now),
+    )
   }
 
   // --- One sync --------------------------------------------------------------
@@ -633,7 +661,7 @@ class Engine {
           },
         ]
       },
-      (snapshot) => getRefsToAnswer(snapshot, answer),
+      { deep: (snapshot) => getRefsToAnswer(snapshot, answer) },
     )
   }
 
@@ -1307,14 +1335,16 @@ class Engine {
   }
 
   restoreOffer = async (ref: RecordRef): Promise<void> => {
-    const find = ({ offers }: Snapshot) =>
+    const find = ({ offers }: Pick<Snapshot, "offers">) =>
       offers.find((offer) => keyOf(offer) === keyOf(ref))
     await this.#write(
       (snapshot) => {
         const offer = find(snapshot)
         if (!offer) return null
         const draft = new Draft(snapshot)
-        restoreOffer({ draft, newId: this.#options.platform.newId }, offer)
+        const { newId } = this.#options.platform
+        const isQueued = hasAccount(snapshot.memory)
+        restoreOffer({ draft, newId, isQueued }, offer)
         return draft.getOperations()
       },
       (snapshot) => {

@@ -1,6 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import {
   PHONE_SYNC_FORMAT,
   type SignOutList,
@@ -8,7 +14,7 @@ import {
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
-import { Alert } from "react-native"
+import { Alert, StyleSheet, type TextStyle } from "react-native"
 
 import { db, personalEvents, syncStorage, writeStudentEdits } from "@/db"
 import { AccountProvider } from "@/features/account/data"
@@ -19,9 +25,11 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { applyToPhone, SIGNED_IN, signIn } from "@/test-support/sync-memory"
 import { insertPersonalEvent } from "@/test-support/task-database"
+import { Colors } from "@/theme"
 
 // The account screen of a phone with a copy set aside and nobody signed in: the real
 // engine and storage on a real database, without a network.
@@ -37,6 +45,11 @@ jest.mock("expo-crypto", () => ({
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
 }))
 
 const ROW = "account-put-back"
@@ -62,6 +75,7 @@ beforeEach(() => {
   now = Date.now()
 })
 afterEach(async () => {
+  mockScheme = "light"
   stackToolbarMock.reset()
   await act(() => i18n.changeLanguage("en"))
 })
@@ -301,4 +315,25 @@ it("asks in French with the words of screens.md", async () => {
     "Elles remplaceront ce que montre ce téléphone. 3 éléments de ce téléphone ne sont dans aucun compte. Si vous continuez, ils seront perdus.",
   )
   expect(buttons!.map(({ text }) => text)).toEqual(["Annuler", "Remettre"])
+})
+
+describe.each([
+  ["ios", "destructiveAction"],
+  ["android", "text"],
+] as const)("on %s", (os, color) => {
+  usePlatform(os)
+
+  it.each(["light", "dark"] as const)(
+    `paints the row with ${color}, %s`,
+    async (scheme) => {
+      mockScheme = scheme
+      await joinWithoutAdding()
+      const { client } = await openScreen()
+      await leave(client.signOut("keep"))
+      const label = within(screen.getByTestId(ROW)).getByText(/^Put back/)
+      expect(StyleSheet.flatten(label.props.style as TextStyle)?.color).toBe(
+        Colors[scheme][color],
+      )
+    },
+  )
 })

@@ -4,17 +4,11 @@ import type {
   EventTypeEnum,
 } from "@/api/generated/timeCalendar.schemas"
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
+import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
-  calendarEvents,
-  db,
-  eq,
-  isoToDate,
-  or,
-  personalEvents,
-  sql,
-  trimmedId,
-  useLiveQuery,
-} from "@/db"
+  type PersonalEventRow,
+  usePersonalEventRow,
+} from "@/features/personal-events/data"
 import { parseJsonArray } from "@/storage"
 
 import { decodeFields } from "./sync/types"
@@ -38,7 +32,6 @@ import { decodeFields } from "./sync/types"
 // at most one query resolves a row.
 
 type CalendarEventRow = typeof calendarEvents.$inferSelect
-type PersonalEventRow = typeof personalEvents.$inferSelect
 
 // The full tag shape (mirrors the generated EventTag) — the lossy domain projects
 // tags to names only; the details surface needs color + icon too.
@@ -51,6 +44,8 @@ export type EventDetailsTag = EventTag
 export interface EventDetails {
   kind: "synced" | "personal"
   id: string
+  /** The date on screen, for an event that repeats. */
+  day?: string | undefined
   title: string | undefined
   /** #RRGGBB. */
   color: string
@@ -157,6 +152,7 @@ export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
     // Trimmed like the decoder's event id, so a legacy padded row routes (edit,
     // checklist) under the same uid as everywhere else.
     id: row.uid.trim(),
+    day: row.day,
     title: optionalText(row.title),
     color: row.color,
     groupColor: row.color,
@@ -190,13 +186,12 @@ export interface UseEventDetails {
 // (a uid is unique to one table). loading clears only once BOTH queries have
 // resolved, so a personal event isn't briefly shown as not-found while the synced
 // query is still pending.
-export function useEventDetails(uid: string | undefined): UseEventDetails {
-  // Tiles route by the decoder's TRIMMED uid. A legacy personal row stored
-  // whitespace-padded (before uids were trimmed on write) is still found by
-  // it, as the personal-events repository finds it: the exact match first,
-  // else the padded row (personal_events is small, so the non-indexed trim
-  // term is cheap).
-  const trimmedUid = uid?.trim() ?? ""
+//
+// `day` names one date of an event that repeats: the details show its hours.
+export function useEventDetails(
+  uid: string | undefined,
+  day?: string,
+): UseEventDetails {
   const synced = useLiveQuery(
     db
       .select()
@@ -204,18 +199,7 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       .where(eq(calendarEvents.uid, uid ?? "")),
     [uid],
   )
-  const personal = useLiveQuery(
-    db
-      .select()
-      .from(personalEvents)
-      .where(
-        or(
-          eq(personalEvents.uid, trimmedUid),
-          eq(trimmedId(personalEvents.uid), trimmedUid),
-        ),
-      ),
-    [uid],
-  )
+  const personal = usePersonalEventRow(uid, day)
   // useLiveQuery leaves updatedAt undefined until the first query resolves —
   // that is the loading window. A uid is loading until BOTH tables resolve. A
   // missing uid is resolved (not-found), never loading. A failed read never
@@ -225,7 +209,7 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
   const loading =
     uid !== undefined &&
     !failed &&
-    (synced.updatedAt === undefined || personal.updatedAt === undefined)
+    (synced.updatedAt === undefined || !personal.ready)
   const syncedRow = synced.data[0]
   const subjectOccurrenceCount = useSubjectOccurrenceCount(syncedRow?.title)
   if (syncedRow !== undefined) {
@@ -235,11 +219,11 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       subjectOccurrenceCount,
     }
   }
-  const personalRow =
-    personal.data.find((row) => row.uid === trimmedUid) ?? personal.data[0]
   return {
     event:
-      personalRow === undefined ? null : personalRowToEventDetails(personalRow),
+      personal.row === undefined
+        ? null
+        : personalRowToEventDetails(personal.row),
     loading,
     subjectOccurrenceCount: 1,
   }

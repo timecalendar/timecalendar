@@ -11,15 +11,23 @@ import { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { ALL_CASES } from "../../../client-core/test/sync/simulator/allCases"
 import { runCase } from "../../../client-core/test/sync/simulator/runCase"
 import { drawScript } from "../../../client-core/test/sync/simulator/script"
+import { drawSeries } from "../../../client-core/test/sync/simulator/seriesScript"
 import { runScript } from "../../../client-core/test/sync/simulator/world"
 
 /**
  * The simulator of client-core, whose devices keep their data in the SQLite of the
- * phone, with its migrations and its writers. The normal run does not match this file:
+ * phone, with its migrations and its writers. The normal run does not match this file,
+ * and the checks of the phone play a few scripts of it (`ci-mobile.yml`):
  *
  *     pnpm exec jest --config tools/simulator/jest.config.js --runInBand tools/simulator/simulator.e2e-spec.ts
  *
  * FROM and SCRIPTS choose the random scripts, as `pnpm simulate` does in client-core.
+ *
+ * Every script runs, those about repeating events too. Two things are not the phone yet:
+ * - Its new version says format 2. The phone says 1 until it shows repeating events
+ *   (`PHONE_SYNC_FORMAT`): it is the version that `upgrade` with `first` gives.
+ * - Each version of the app has the storage of today. An older one has its own engine
+ *   and its own lists (`vite.ts`), and not its older tables.
  */
 const FROM = Number(process.env.FROM ?? 1)
 const SCRIPTS = Number(process.env.SCRIPTS ?? 200)
@@ -97,12 +105,18 @@ describe("the scripts written by hand, on the storage of the phone", () => {
   )
 })
 
-it(`keeps every promise in ${SCRIPTS} random scripts from ${FROM}`, async () => {
-  const failures: string[] = []
-  for (let seed = FROM; seed < FROM + SCRIPTS; seed += 1) {
-    const { failure } = await runScript(drawScript(seed), { createStorage })
-    if (failure) failures.push(`${seed}: ${failure.message}`)
-    if (failures.length === 5) break
-  }
-  expect(failures).toEqual([])
-})
+it.each([
+  { about: "everything", draw: (seed: number) => drawScript(seed) },
+  { about: "repeating events", draw: drawSeries },
+])(
+  `keeps every promise in ${SCRIPTS} random scripts about $about, from ${FROM}`,
+  async ({ draw }) => {
+    const failures: string[] = []
+    for (let seed = FROM; seed < FROM + SCRIPTS; seed += 1) {
+      const { failure } = await runScript(draw(seed), { createStorage })
+      if (failure) failures.push(`${seed}: ${failure.message}`)
+      if (failures.length === 5) break
+    }
+    expect(failures).toEqual([])
+  },
+)

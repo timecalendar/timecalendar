@@ -51,6 +51,7 @@ export function EventDetailsContent({
       ) : null}
       <EventChecklist
         eventUid={event.id}
+        day={event.day}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
       />

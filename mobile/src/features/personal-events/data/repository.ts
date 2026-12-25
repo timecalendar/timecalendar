@@ -10,9 +10,17 @@ import {
   lt,
   or,
   personalEvents,
+  trimmedId,
   writeStudentEdits,
 } from "@/db"
 
+import {
+  datesInRange,
+  eventAtDate,
+  isInSeries,
+  type PersonalEventRow,
+  storedEvents,
+} from "./dates"
 import { type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -29,19 +37,26 @@ export async function findAll(): Promise<PersonalEvent[]> {
 // rendered event id is always the trimmed uid. A legacy row stored with a
 // whitespace-padded uid is still found by its trimmed uid (a fallback scan:
 // the table is small and the miss path is rare).
-export async function getById(uid: string): Promise<PersonalEvent | undefined> {
+//
+// It has the hours of the date that is asked: the form opened from a date shows them.
+export async function getById(
+  uid: string,
+  day?: string,
+): Promise<PersonalEvent | undefined> {
   const trimmed = uid.trim()
   if (trimmed.length === 0) return undefined
-  const rows = await db
+  const [own]: PersonalEventRow[] = await db
     .select()
     .from(personalEvents)
     .where(eq(personalEvents.uid, trimmed))
   const row =
-    rows[0] ??
-    (await db.select().from(personalEvents)).find(
-      (candidate) => candidate.uid.trim() === trimmed,
-    )
-  return row ? rowToEvent(row) : undefined
+    own && !isInSeries(own)
+      ? own
+      : eventAtDate(storedEvents(await db.select().from(personalEvents)), {
+          uid: trimmed,
+          day,
+        })
+  return row && rowToEvent(row)
 }
 
 /** Adds an event. A place or notes left empty were never filled. */
@@ -114,7 +129,23 @@ export async function remove(uid: string): Promise<void> {
   writeStudentEdits([{ do: "delete", kind: "personalEvent", record: uid }])
 }
 
-// Half-open intersection with [from, to), plus point events starting inside it.
+// The row of one event, also when an older version stored its id with spaces around it.
+// It has to give the whole family of a series, once there are any.
+export function selectPersonalEventRow(uid: string) {
+  const trimmed = uid.trim()
+  return db
+    .select()
+    .from(personalEvents)
+    .where(
+      or(
+        eq(personalEvents.uid, trimmed),
+        eq(trimmedId(personalEvents.uid), trimmed),
+      ),
+    )
+}
+
+// Half-open intersection with [from, to), plus point events starting inside it. It has to
+// give the whole family of every series too, once there are any.
 export function selectPersonalEventRowsInRange(range: {
   from: Date
   to: Date
@@ -137,3 +168,7 @@ export function selectPersonalEventRowsInRange(range: {
       ),
     )
 }
+
+/** The dates of a range, at once and not with a promise, for the pages of the calendar. */
+export const readPersonalEventRowsInRange = (range: { from: Date; to: Date }) =>
+  datesInRange(storedEvents(selectPersonalEventRowsInRange(range).all()), range)

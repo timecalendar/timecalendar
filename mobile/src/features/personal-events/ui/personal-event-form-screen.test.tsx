@@ -476,7 +476,6 @@ describe("PersonalEventFormScreen", () => {
       const now = fromZonedTime("2030-03-04T14:37:00", zone)
       const view = await render(
         <PersonalEventEditor
-          uid={undefined}
           existing={undefined}
           locale="en"
           displayZone={zone}
@@ -634,7 +633,10 @@ describe("PersonalEventFormScreen", () => {
       await pressSave(view)
       await waitFor(() =>
         expect(mockChange.mock.calls).toEqual([
-          [editEvent.uid, { title: "Typed value" }],
+          [
+            expect.objectContaining({ uid: editEvent.uid }),
+            { title: "Typed value" },
+          ],
         ]),
       )
       expect(mockCreate).not.toHaveBeenCalled()
@@ -674,7 +676,10 @@ describe("PersonalEventFormScreen", () => {
         uid: ["event~2F1@example.fr"],
       })
       await render(<PersonalEventFormScreen />)
-      expect(mockUseEventToEdit).toHaveBeenCalledWith("event/1@example.fr")
+      expect(mockUseEventToEdit).toHaveBeenCalledWith(
+        "event/1@example.fr",
+        undefined,
+      )
     })
 
     it("shows not-found instead of an editor for a deleted event — no duplicate on save (G3-M11)", async () => {
@@ -718,7 +723,7 @@ describe("PersonalEventFormScreen", () => {
         within(view.getByTestId("personal-event-delete")).getByText(
           "Delete Event",
         ),
-      ).toHaveStyle({ color: Colors.light.destructive })
+      ).toHaveStyle({ color: Colors.light.destructiveAction })
       await fireEvent.press(view.getByTestId("personal-event-delete"))
 
       expect(mockAlert).toHaveBeenCalledWith(
@@ -853,7 +858,11 @@ describe("PersonalEventFormScreen", () => {
         await Promise.resolve()
       })
 
-      await waitFor(() => expect(mockRemove).toHaveBeenCalledWith("u1"))
+      await waitFor(() =>
+        expect(mockRemove).toHaveBeenCalledWith(
+          expect.objectContaining({ uid: "u1" }),
+        ),
+      )
       expect(mockRemove).toHaveBeenCalledTimes(1)
       expect(mockBack).toHaveBeenCalledTimes(1)
       expect(mockDismiss).not.toHaveBeenCalled()
@@ -961,7 +970,6 @@ describe("PersonalEventFormScreen", () => {
       const now = fromZonedTime("2030-03-04T14:37:00", zone)
       const view = await render(
         <PersonalEventEditor
-          uid={undefined}
           existing={undefined}
           prefill={{ title: "Review Algo", dayKey: "2030-03-10" }}
           locale="en"
@@ -986,7 +994,6 @@ describe("PersonalEventFormScreen", () => {
       const now = fromZonedTime("2030-03-04T14:37:00", zone)
       const view = await render(
         <PersonalEventEditor
-          uid={undefined}
           existing={undefined}
           prefill={{ title: "Review Algo", dayKey: "2030-03-04" }}
           locale="en"
@@ -1010,7 +1017,6 @@ describe("PersonalEventFormScreen", () => {
       const now = fromZonedTime("2030-03-04T14:37:00", zone)
       const view = await render(
         <PersonalEventEditor
-          uid={undefined}
           existing={undefined}
           prefill={{ title: "Review Algo", dayKey: "2030-02-31" }}
           locale="en"

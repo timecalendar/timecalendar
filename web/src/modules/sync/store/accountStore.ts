@@ -181,7 +181,7 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
     await draft.load(table)
   const { waiting, refused } = getUnsent({
     memory: stateOf(draft, "memory"),
-    queue: queueOf(draft).map((row) => ({ ...row, accepted: null })),
+    queue: queueOf(draft),
     records: RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
       .filter((row) => !isOfThisBrowser(row))
       .map(toRecord),
@@ -194,7 +194,11 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 /** What is not in the account. Each item counts once. */
 async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   await draft.load("offers")
-  const offered = draft.rowsOf("offers").map(toOffer)
+  // The item of a text that was brought back is what waits, and it counts.
+  const offered = draft
+    .rowsOf("offers")
+    .map(toOffer)
+    .filter(({ restored }) => !restored)
   const missing = await readMissing(draft)
   const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no

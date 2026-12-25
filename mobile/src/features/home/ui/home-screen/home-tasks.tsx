@@ -10,6 +10,7 @@ import {
   ListSection,
   ThemedText,
 } from "@/design"
+import { eventKey } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   type HubTask,
@@ -156,7 +157,7 @@ export function HomeTasks({
           <ListSection testID="home-exams-list" style={styles.section}>
             {exams.map((exam) => (
               <LedgerExamRow
-                key={`exam-${exam.event.id}`}
+                key={`exam-${eventKey(exam.event.identity)}`}
                 exam={exam}
                 {...format}
               />

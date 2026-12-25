@@ -15,6 +15,8 @@ import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
 
 import {
   type CalendarEvent,
+  type EventDate,
+  eventKey,
   isExamCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
@@ -66,8 +68,8 @@ export interface BuildWidgetSnapshotInput {
   examOverrides?: ExamOverridesInput | undefined
   locale: "fr" | "en"
   timeZone: string
-  /** Builds the deep-link path for an event uid (the event-details route). */
-  eventPath: (uid: string) => string
+  /** Builds the deep-link path for an event (the event-details route). */
+  eventPath: (date: EventDate) => string
 }
 
 /**
@@ -111,9 +113,9 @@ export function buildWidgetSnapshot({
     locale,
     timeZone,
     events: selectWidgetEvents(events, now).map((event) => {
-      const progress = checklistProgress.get(event.id)
+      const progress = checklistProgress.get(eventKey(event.identity))
       return {
-        uid: event.id,
+        uid: eventKey(event.identity),
         title: event.title ?? null,
         location: event.location ?? null,
         startsAt: event.startsAt.getTime(),
@@ -128,7 +130,7 @@ export function buildWidgetSnapshot({
         pendingTasksCount:
           progress === undefined ? 0 : progress.total - progress.completed,
         kind: event.identity.source,
-        path: eventPath(event.id),
+        path: eventPath(event.identity),
       }
     }),
   }

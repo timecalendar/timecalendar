@@ -140,6 +140,21 @@ describe("queueEdit", () => {
     expect(deletion).toMatchObject({ action: "delete", seen: 7 })
   })
 
+  // `MEMORY` is at 41. The page of the first row has not come.
+  it.each([
+    [42, 7],
+    [41, 41],
+  ])("counts a change accepted at %i as seen at %i", (accepted, seen) => {
+    const rows = [row({ id: "repair", at: null, seen: 7, accepted })]
+    const [deletion] = rowsOf(
+      queueEdit(
+        { do: "delete", kind: "personalEvent", record: EVENT },
+        withContext({ rows }),
+      ),
+    )
+    expect(deletion).toMatchObject({ action: "delete", seen })
+  })
+
   // The app completes an old mark, known by its id only. It takes the time off
   // the row, because nobody edited this now.
   it("adds a class to a mark in one row, which an app can make a repair", () => {

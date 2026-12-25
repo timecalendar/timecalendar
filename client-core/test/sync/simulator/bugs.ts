@@ -559,6 +559,156 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "leftOutForgotten",
+    what: "a text that the account left out goes with an item that another device deletes",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "seenTextLeftOut",
+    what: "a text that another device saw and deleted is offered as if nobody had it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "!isOffered(item, ref)",
+      ],
+    ],
+  },
+  {
+    name: "refusedOfferedTwice",
+    what: "a text that the student replaced comes back beside a refused one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "        row.at === null &&\n        row.accepted !== null &&\n",
+        "        row.at === null &&\n",
+      ],
+    ],
+  },
+  {
+    name: "leftOutOfferedTwice",
+    what: "after a restore, the text of a deleted item is in two lines",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "isLeftOut(ref, name)",
+      ],
+    ],
+  },
+  {
+    name: "closedLineHidden",
+    what: "a joining moves a closed line, and no list shows it any more",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'import { closeRestored } from "../engine/offers"',
+        `import { closeRestored } from "../engine/offers"
+import { getEarlierId } from "../engine/earlierOffers"`,
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        `  const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+`,
+        `  const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  for (const offer of plan.offers) {
+    if (!offer.closed || offer.restored) continue
+    plan.dropOffer(offer)
+    plan.offer({ ...offer, record: getEarlierId(offer), restored: true })
+  }
+`,
+      ],
+    ],
+  },
+  {
+    name: "openLineClosed",
+    what: "a full download moves an open line, and closes it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'import { closeRestored } from "../engine/offers"',
+        `import { closeRestored } from "../engine/offers"
+import { getEarlierId } from "../engine/earlierOffers"`,
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        `    isDifferenceSaid: isUnknown,
+  })
+  sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+`,
+        `    isDifferenceSaid: isUnknown,
+  })
+  sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  for (const offer of plan.offers) {
+    if (offer.closed || offer.restored) continue
+    plan.dropOffer(offer)
+    plan.offer({ ...offer, record: getEarlierId(offer), closed: true })
+  }
+`,
+      ],
+    ],
+  },
+  {
+    name: "deletionSawAccepted",
+    what: "a deletion says that it saw what an accepted change hides before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "isLaterThan(row, position)",
+        "isOnlyHere(row)",
+      ],
+    ],
+  },
+  {
+    name: "acceptedIsSaved",
+    what: "a sign-out says that an accepted change is in the account before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "queue.map((row) => ({ ...row, accepted: null })),",
+        "queue,",
+      ],
+    ],
+  },
+  {
     name: "unreadMerge",
     what: "an edit of a merged calendar is lost when the page does not hold the one that stays",
     research: [],
@@ -1161,7 +1311,7 @@ export const NEW_BUGS: readonly Bug[] = [
       [
         `${ENGINE}/client.ts`,
         "const offered = nameOffers(snapshot.offers)",
-        "const offered = nameOffers(snapshot.offers.filter((offer) => !offer.closed))",
+        "const offered = nameOffers(snapshot.offers.filter((one) => !one.closed))",
       ],
     ],
   },
@@ -1184,8 +1334,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...present, record: getEarlierId(present), tasks: [] })",
-        "void present",
+        "lines.offer({ ...moved, restored: false })",
+        "void moved",
       ],
     ],
   },
@@ -1220,8 +1370,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "record: getEarlierId(present), tasks: [] })",
-        "record: getEarlierId(present), tasks: [], offeredAt: now })",
+        "lines.offer({ ...moved, restored: false })",
+        "lines.offer({ ...moved, restored: false, offeredAt: now })",
       ],
     ],
   },
@@ -1349,6 +1499,18 @@ export const NEW_BUGS: readonly Bug[] = [
   })
   return`,
         "  return",
+      ],
+    ],
+  },
+  {
+    name: "copyForgotten",
+    what: "a joining sets nothing aside, although two values differ",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "(isFull || plan.differences.length > 0) && !device.setAside",
+        "isFull && plan.differences.length === 0 && !device.setAside",
       ],
     ],
   },
@@ -1674,17 +1836,22 @@ export const NEW_BUGS: readonly Bug[] = [
         "(one.closed || !isSending(one.item, sending))",
         "!isSending(one.item, sending)",
       ],
+      [
+        `${ENGINE}/offers.ts`,
+        "const unread = offer.closed\n",
+        "const unread = !offer\n",
+      ],
     ],
   },
   {
     name: "readNotWaiting",
-    what: "a line that was read ends before the account answers about its text",
+    what: "a closed line ends before the account answers about its text",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
         "    if (items.some((item) => isSending(item, sending))) continue\n",
-        "    if (items.some((item) => !isRead(item) && isSending(item, sending)))\n      continue\n",
+        "    if (!offer.closed && items.some((item) => isSending(item, sending)))\n      continue\n",
       ],
     ],
   },
@@ -1695,8 +1862,127 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "        sending.size > 0 &&\n",
-        "        sending.size < 0 &&\n",
+        "if (open.length === 0 || ",
+        "if (open.length >= 0 || ",
+      ],
+    ],
+  },
+  {
+    name: "closedLineWaits",
+    what: "a closed line of a text that is sent outlives its 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "({ closed, restored }) => !closed || restored,",
+        "() => true,",
+      ],
+      [`${ENGINE}/offers.ts`, "    if (offer.closed) return true\n", ""],
+    ],
+  },
+  {
+    name: "changedTextWaits",
+    what: "a line outlives its 30 days, although another text was typed over the one that was sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!getItems(offer).some((item) => isSending(item, sending))",
+        "!getItems(offer).some((item) => sending.has(keyOf(restoredRef(item))))",
+      ],
+    ],
+  },
+  {
+    name: "queuedWithoutAccount",
+    what: "what is brought back without an account waits for one, and keeps its line",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, "  if (!isQueued) return\n", ""],
+      [`${ENGINE}/offers.ts`, " || !hasAccount(snapshot.memory)", ""],
+    ],
+  },
+  {
+    name: "signedOutLineEnds",
+    what: "the line of a text that a signed-out device will send ends after 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!hasAccount(snapshot.memory)",
+        `snapshot.memory?.status !== "on"`,
+      ],
+    ],
+  },
+  {
+    name: "refusalEndsLine",
+    what: "a refusal ends the line of a text, which is sent again later and loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "row.at === null && isText(row)",
+        "row.at === null && row.refused.length === 0 && isText(row)",
+      ],
+    ],
+  },
+  {
+    name: "refusedLineWaits",
+    what: "the line of a refused text outlives its 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "snapshot.queue.filter(({ refused }) => refused.length === 0)",
+        "snapshot.queue",
+      ],
+    ],
+  },
+  {
+    name: "askedTextLost",
+    what: "the student asks for a text that is sent already, its line goes, and the text loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
+        "  if (missing.length === 0)",
+      ],
+    ],
+  },
+  {
+    name: "restoredTextLost",
+    what: "the line goes as soon as its text is brought back, and another text wins",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
+        "  if (isBack)",
+      ],
+    ],
+  },
+  {
+    name: "ownerNotRead",
+    what: "a page does not read the event that is back, and the line of a text that lost goes to the deleted one",
+    research: [],
+    patches: [
+      [`${ENGINE}/answer.ts`, "[...lost, ...offers.flatMap(getItems)]", "lost"],
+    ],
+  },
+  {
+    name: "movedLineOpens",
+    what: "a closed line makes room for a newer text, and opens again",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const unread = offer.closed\n",
+        "const unread = !offer\n",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "of [item.record, getEarlierId(item)]",
+        "of [item.record]",
       ],
     ],
   },
@@ -2658,6 +2944,248 @@ export const NEW_BUGS: readonly Bug[] = [
         `${COMPARISON}/items.ts`,
         "plan.addDifference(here, name, own, value, inAccount)",
         "plan.addDifference(here, name, value, own, inAccount)",
+      ],
+    ],
+  },
+  {
+    name: "joinsClosedLine",
+    what: "a task that joins the closed line of its event is not kept there",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  else draft.offer({ ...offer, closed: true, restored: isBack })",
+        "  else if (!offer.closed)\n    draft.offer({ ...offer, closed: true, restored: isBack })",
+      ],
+    ],
+  },
+  {
+    name: "besideIsSent",
+    what: "a line ends while its text is on its way under an id of its own",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    [restoredRef, besideRef].some((getRef) => sending.has(",
+        "    [restoredRef].some((getRef) => sending.has(",
+      ],
+    ],
+  },
+  {
+    name: "lostTextKeptAside",
+    what: "a text that was brought back and lost has no line of its own",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const lost = items.filter(isLost)",
+        "const lost: LocalRecord[] = []",
+      ],
+    ],
+  },
+  {
+    name: "restoredStaysHidden",
+    what: "a task joins the line of its event, which stays in no list",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    restored: false,\n  })\n}",
+        "  })\n}",
+      ],
+    ],
+  },
+  {
+    name: "partHidden",
+    what: "a line is in no list, although a part of it could not come back",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, "restored: isBack })", "restored: true })"],
+    ],
+  },
+  {
+    name: "restoredExpires",
+    what: "the line of a text that was brought back ends while the text waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (offer.restored) return !isAwaited(getItems(offer), refs)",
+        "if (offer.restored) return true",
+      ],
+    ],
+  },
+  {
+    name: "creationOvertakes",
+    what: "a text brought back and typed over leaves before the deletion that was first",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        'row.action === "delete" ? undefined : creations.get(keyOf(row))',
+        "creations.get(keyOf(row))",
+      ],
+    ],
+  },
+  {
+    name: "endsBeforeLastPage",
+    what: "the line ends with the answer, and the page with another text comes later",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "row.at === null && isText(row)",
+        "row.at === null && row.accepted === null && isText(row)",
+      ],
+    ],
+  },
+  {
+    name: "expiresBeforeLastPage",
+    what: "the line of an accepted text ends after 30 days, before the last page",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "snapshot.queue.filter(({ refused }) => refused.length === 0)",
+        "snapshot.queue.filter(\n      ({ refused, accepted }) => refused.length === 0 && accepted === null,\n    )",
+      ],
+    ],
+  },
+  {
+    name: "sessionEndTakesRestored",
+    what: "the session ends, and what was brought back and not sent goes with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'await this.#writeLeaving(({ memory }) =>\n      memory?.status === "on" &&',
+        'await this.#writeLeaving(({ memory, offers }) =>\n      memory?.status === "on" &&',
+      ],
+      [
+        `${ENGINE}/client.ts`,
+        '      isAbout(memory)\n        ? [\n            {\n              do: "remember",',
+        `      isAbout(memory)
+        ? [
+            ...offers
+              .filter(({ restored }) => restored)
+              .map(({ kind, record }) => ({
+                do: "remove" as const,
+                kind,
+                record: getRestoredId({ kind, record }),
+              })),
+            {
+              do: "remember",`,
+      ],
+    ],
+  },
+  {
+    name: "besideExpires",
+    what: "the line of a text on its way beside another one ends after 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    ...open.flatMap(getItems).map(besideRef),\n",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "restForgotten",
+    what: "one item of a line loses, and the line of the others goes with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "else if (left !== offer)",
+        "else if (left === offer)",
+      ],
+    ],
+  },
+  {
+    name: "deletionDropped",
+    what: "the deletion of an item that was brought back is never sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        '  if (memory.status === "kept" || !isDeletable(kind))',
+        '  if (\n    memory.status === "kept" ||\n    !isDeletable(kind) ||\n    rows.some((row) => row.action === "create" && row.at === null)\n  )',
+      ],
+    ],
+  },
+  {
+    name: "closedMarkedRestored",
+    what: "a closed line that nobody brought back goes in no list",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (!getItemRefs([offer]).every(",
+        "    if (offer.closed) {\n      draft.offer({ ...offer, restored: true })\n      continue\n    }\n    if (!getItemRefs([offer]).every(",
+      ],
+    ],
+  },
+  {
+    name: "eventLostWithTask",
+    what: "an event comes back with the line of its task, and loses without a word",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const lost = items.filter(isLost)",
+        'const lost = items.filter(\n        (item) =>\n          (item.kind === "task" || offer.tasks.length === 0) && isLost?.(item),\n      )',
+      ],
+    ],
+  },
+  {
+    name: "restoredKeptForOthers",
+    what: "a line that was brought back stays when another student joins",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "offers: areOffersKept ? offers : [],",
+        "offers: areOffersKept ? offers : offers.filter(({ restored }) => restored),",
+      ],
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "...(areOffersKept ? [] : offers).map(",
+        "...(areOffersKept ? [] : offers.filter(({ restored }) => !restored)).map(",
+      ],
+    ],
+  },
+  {
+    name: "orphanTaskForgotten",
+    what: "an event is offered back, and nothing says that its task went with it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      lose(draft, { kind, record }, isLeft({ kind, record })),\n    )",
+        `      lose(draft, { kind, record }, isLeft({ kind, record })),
+    )
+    .map((lost) =>
+      events.some(
+        (one) =>
+          one.isMissed &&
+          one.ref.record === getOwnerEvent(lost.fields ?? {}),
+      )
+        ? { ...lost, fields: null, isMissed: false }
+        : lost,
+    )`,
+      ],
+    ],
+  },
+  {
+    name: "closedTaskAlone",
+    what: "a task comes back from a closed line, and leaves the event that it had",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (live) return { owner: { personalEvent: live } }",
+        "if (live && !offer.closed) return { owner: { personalEvent: live } }",
       ],
     ],
   },
