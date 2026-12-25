@@ -263,7 +263,8 @@ export function OwnedCalendarShell({
   }
   // Every page shares one stable handlers object that reaches the latest
   // closures through a ref: a pan start or a settle must not re-render the
-  // five mounted pages and every tile in them.
+  // five mounted pages and every tile in them. The React Compiler keeps the object
+  // (`pnpm react-compiler:check` fails when it cannot).
   const latestHandlers = useRef({
     onEventPress,
     isEventActivationBlocked,
@@ -278,22 +279,18 @@ export function OwnedCalendarShell({
       isMoving,
     }
   })
-  const handlers = useMemo<PageEventHandlers>(
-    () => ({
-      onEventPress: (date) => latestHandlers.current.onEventPress(date),
-      onEventFocused: (key, dateKey, targetPageKey) => {
-        const latest = latestHandlers.current
-        if (!latest.isMoving())
-          latest.rememberTarget(key, dateKey, targetPageKey)
-      },
-      onChooseConflict: setChooser,
-      registerTarget,
-      isEventActivationBlocked: () =>
-        latestHandlers.current.isEventActivationBlocked(),
-      onProbeDiagnostic,
-    }),
-    [onProbeDiagnostic, registerTarget],
-  )
+  const handlers: PageEventHandlers = {
+    onEventPress: (date) => latestHandlers.current.onEventPress(date),
+    onEventFocused: (key, dateKey, targetPageKey) => {
+      const latest = latestHandlers.current
+      if (!latest.isMoving()) latest.rememberTarget(key, dateKey, targetPageKey)
+    },
+    onChooseConflict: setChooser,
+    registerTarget,
+    isEventActivationBlocked: () =>
+      latestHandlers.current.isEventActivationBlocked(),
+    onProbeDiagnostic,
+  }
   useImperativeHandle(ref, () => ({
     requestZoom: coordinator.requestZoom,
     scrollToNow: coordinator.scrollToNow,

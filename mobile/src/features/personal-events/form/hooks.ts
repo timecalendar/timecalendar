@@ -1,5 +1,5 @@
 import type { EventFields } from "@timecalendar/client-core/events"
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 
 import type { EventDate } from "@/features/calendar/data"
 import {
@@ -56,13 +56,10 @@ interface DeleteEvent {
 export function useDeleteEvent(): DeleteEvent {
   const { run, failed } = useRecordedAction()
 
-  const remove = useCallback(
-    (date: EventDate): Promise<boolean> =>
-      run("Failed to delete personal event", async () =>
-        removeEvent(wholeEvent(date)),
-      ),
-    [run],
-  )
+  const remove = (date: EventDate) =>
+    run("Failed to delete personal event", async () =>
+      removeEvent(wholeEvent(date)),
+    )
 
   return { remove, failed }
 }

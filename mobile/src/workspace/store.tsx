@@ -127,116 +127,114 @@ export function WorkspaceProvider({
     ],
   )
 
-  const actions = useMemo<WorkspaceActions>(
-    () => ({
-      setActiveSection: (activeSection) => {
-        setState((current) => {
-          const duplicateCompanion =
-            (activeSection === "tasks" && current.companion === "tasks") ||
-            (activeSection === "activity" && current.companion === "activity")
-          if (current.activeSection === activeSection && !duplicateCompanion) {
-            return current
-          }
-          return {
-            ...current,
-            activeSection,
-            companion: duplicateCompanion ? "none" : current.companion,
-          }
-        })
-      },
-      selectEvent: (date, options) => {
-        setState((current) => ({
+  // One object for the life of the app: effects depend on it.
+  const [actions] = useState<WorkspaceActions>(() => ({
+    setActiveSection: (activeSection) => {
+      setState((current) => {
+        const duplicateCompanion =
+          (activeSection === "tasks" && current.companion === "tasks") ||
+          (activeSection === "activity" && current.companion === "activity")
+        if (current.activeSection === activeSection && !duplicateCompanion) {
+          return current
+        }
+        return {
           ...current,
-          selectedEventUid: date?.uid ?? null,
-          selectedEventDay: date?.day,
-          focusedDayKey: options?.dayKey ?? current.focusedDayKey,
-          focusVersion:
-            options?.dayKey !== undefined
-              ? current.focusVersion + 1
-              : current.focusVersion,
-          companion:
-            date === null
-              ? current.companion === "inspector"
-                ? "none"
-                : current.companion
-              : options?.openInspector === false
-                ? current.companion
-                : "inspector",
-        }))
-      },
-      focusCalendarDay: (dayKey) => {
-        setState((current) => ({
-          ...current,
-          focusedDayKey: dayKey,
-          focusVersion: current.focusVersion + 1,
-        }))
-      },
-      setCompanion: (companion) => {
-        setState((current) =>
-          current.companion === companion ? current : { ...current, companion },
-        )
-      },
-      toggleCompanion: (kind) => {
-        setState((current) => ({
-          ...current,
-          companion: current.companion === kind ? "none" : kind,
-        }))
-      },
-      closeCompanion: () => {
-        setState((current) =>
-          current.companion === "none"
-            ? current
-            : { ...current, companion: "none" },
-        )
-      },
-      toggleSidebar: () => {
-        setState((current) => ({
-          ...current,
-          sidebarPreferredVisible: !current.sidebarPreferredVisible,
-        }))
-      },
-      setSidebarPreferredVisible: (sidebarPreferredVisible) => {
-        setState((current) =>
-          current.sidebarPreferredVisible === sidebarPreferredVisible
-            ? current
-            : { ...current, sidebarPreferredVisible },
-        )
-      },
-      setSearchQuery: (searchQuery) => {
-        setState((current) =>
-          current.searchQuery === searchQuery
-            ? current
-            : { ...current, searchQuery },
-        )
-      },
-      setChecklistDraft: (eventUid, draft) => {
-        setState((current) => {
-          const next = { ...current.checklistDrafts }
-          if (draft.length === 0) {
-            delete next[eventUid]
-          } else {
-            next[eventUid] = draft
-          }
-          return { ...current, checklistDrafts: next }
-        })
-      },
-      setNativeMetrics: (nativeMetrics) => {
-        setState((current) => ({ ...current, nativeMetrics }))
-      },
-      setAndroidHinge: (androidHinge) => {
-        setState((current) => {
-          if (
-            current.androidHinge?.x === androidHinge?.x &&
-            current.androidHinge?.width === androidHinge?.width
-          ) {
-            return current
-          }
-          return { ...current, androidHinge }
-        })
-      },
-    }),
-    [],
-  )
+          activeSection,
+          companion: duplicateCompanion ? "none" : current.companion,
+        }
+      })
+    },
+    selectEvent: (date, options) => {
+      setState((current) => ({
+        ...current,
+        selectedEventUid: date?.uid ?? null,
+        selectedEventDay: date?.day,
+        focusedDayKey: options?.dayKey ?? current.focusedDayKey,
+        focusVersion:
+          options?.dayKey !== undefined
+            ? current.focusVersion + 1
+            : current.focusVersion,
+        companion:
+          date === null
+            ? current.companion === "inspector"
+              ? "none"
+              : current.companion
+            : options?.openInspector === false
+              ? current.companion
+              : "inspector",
+      }))
+    },
+    focusCalendarDay: (dayKey) => {
+      setState((current) => ({
+        ...current,
+        focusedDayKey: dayKey,
+        focusVersion: current.focusVersion + 1,
+      }))
+    },
+    setCompanion: (companion) => {
+      setState((current) =>
+        current.companion === companion ? current : { ...current, companion },
+      )
+    },
+    toggleCompanion: (kind) => {
+      setState((current) => ({
+        ...current,
+        companion: current.companion === kind ? "none" : kind,
+      }))
+    },
+    closeCompanion: () => {
+      setState((current) =>
+        current.companion === "none"
+          ? current
+          : { ...current, companion: "none" },
+      )
+    },
+    toggleSidebar: () => {
+      setState((current) => ({
+        ...current,
+        sidebarPreferredVisible: !current.sidebarPreferredVisible,
+      }))
+    },
+    setSidebarPreferredVisible: (sidebarPreferredVisible) => {
+      setState((current) =>
+        current.sidebarPreferredVisible === sidebarPreferredVisible
+          ? current
+          : { ...current, sidebarPreferredVisible },
+      )
+    },
+    setSearchQuery: (searchQuery) => {
+      setState((current) =>
+        current.searchQuery === searchQuery
+          ? current
+          : { ...current, searchQuery },
+      )
+    },
+    setChecklistDraft: (eventUid, draft) => {
+      setState((current) => {
+        const next = { ...current.checklistDrafts }
+        if (draft.length === 0) {
+          delete next[eventUid]
+        } else {
+          next[eventUid] = draft
+        }
+        return { ...current, checklistDrafts: next }
+      })
+    },
+    setNativeMetrics: (nativeMetrics) => {
+      setState((current) => ({ ...current, nativeMetrics }))
+    },
+    setAndroidHinge: (androidHinge) => {
+      setState((current) => {
+        if (
+          current.androidHinge?.x === androidHinge?.x &&
+          current.androidHinge?.width === androidHinge?.width
+        ) {
+          return current
+        }
+        return { ...current, androidHinge }
+      })
+    },
+  }))
 
   return (
     <WorkspaceLayoutContext.Provider value={layout}>

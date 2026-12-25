@@ -40,6 +40,7 @@ import {
   useWorkspaceNavigation,
   useWorkspaceState,
   WorkspaceKeyboardShortcuts,
+  type WorkspaceSection,
 } from "@/workspace"
 
 /**
@@ -64,6 +65,58 @@ export function AdaptiveWorkspaceShell() {
   return <ExpandedWorkspaceShell />
 }
 
+type OpenCompanion = Exclude<CompanionKind, "none">
+
+function openCompanionOf(companion: CompanionKind): OpenCompanion | null {
+  return companion === "none" ? null : companion
+}
+
+function tasksBadgeOf(count: number): string | undefined {
+  return count > 0 ? String(Math.min(count, 99)) : undefined
+}
+
+function SectionView({
+  section,
+  calendarActions,
+}: {
+  section: WorkspaceSection
+  calendarActions: readonly HeaderToolbarAction[]
+}) {
+  switch (section) {
+    case "home":
+      return <HomeView />
+    case "calendar":
+      return <CalendarView paneTrailingActions={calendarActions} />
+    case "tasks":
+      return <TasksHubView />
+    case "activity":
+      return <ActivityView />
+    case "subjects":
+      return <SubjectsView />
+    case "settings":
+      return <SettingsView />
+  }
+}
+
+function CompanionView({ companion }: { companion: OpenCompanion }) {
+  const { selectedEventUid, selectedEventDay } = useWorkspaceState()
+  switch (companion) {
+    case "inspector":
+      return (
+        <EventDetailsView
+          uid={selectedEventUid ?? undefined}
+          day={selectedEventDay}
+        />
+      )
+    case "tasks":
+      return <TasksHubView />
+    case "activity":
+      return <ActivityView />
+    case "search":
+      return <SearchView />
+  }
+}
+
 function ExpandedWorkspaceShell() {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -78,8 +131,6 @@ function ExpandedWorkspaceShell() {
 
   const unreadBadge = formatUnreadBadge(unreadCount) ?? undefined
   const openTasksCount = tasksHub.summary.open + tasksHub.exams.length
-  const tasksBadge =
-    openTasksCount > 0 ? String(Math.min(openTasksCount, 99)) : undefined
 
   const destinations: WorkspaceNavDestination[] = [
     {
@@ -98,7 +149,7 @@ function ExpandedWorkspaceShell() {
       id: "tasks",
       label: t("workspace.nav.tasks"),
       icon: { ios: "checklist", android: "checklist" },
-      badge: tasksBadge,
+      badge: tasksBadgeOf(openTasksCount),
       testID: "workspace-nav-tasks",
     },
     {
@@ -201,10 +252,9 @@ function ExpandedWorkspaceShell() {
     },
   ]
 
-  const activeCompanion: Exclude<CompanionKind, "none"> | null =
-    layout.companionVisible && state.companion !== "none"
-      ? state.companion
-      : null
+  const activeCompanion = layout.companionVisible
+    ? openCompanionOf(state.companion)
+    : null
 
   return (
     <SafeAreaView
@@ -274,19 +324,10 @@ function ExpandedWorkspaceShell() {
               ) : undefined
             }
           >
-            {state.activeSection === "home" ? (
-              <HomeView />
-            ) : state.activeSection === "calendar" ? (
-              <CalendarView paneTrailingActions={calendarTrailingActions} />
-            ) : state.activeSection === "tasks" ? (
-              <TasksHubView />
-            ) : state.activeSection === "activity" ? (
-              <ActivityView />
-            ) : state.activeSection === "subjects" ? (
-              <SubjectsView />
-            ) : (
-              <SettingsView />
-            )}
+            <SectionView
+              section={state.activeSection}
+              calendarActions={calendarTrailingActions}
+            />
           </PaneProvider>
         </View>
 
@@ -331,18 +372,7 @@ function ExpandedWorkspaceShell() {
                 onClose={actions.closeCompanion}
                 showCloseInHeader={false}
               >
-                {activeCompanion === "inspector" ? (
-                  <EventDetailsView
-                    uid={state.selectedEventUid ?? undefined}
-                    day={state.selectedEventDay}
-                  />
-                ) : activeCompanion === "tasks" ? (
-                  <TasksHubView />
-                ) : activeCompanion === "activity" ? (
-                  <ActivityView />
-                ) : (
-                  <SearchView />
-                )}
+                <CompanionView companion={activeCompanion} />
               </PaneProvider>
             </View>
           </View>

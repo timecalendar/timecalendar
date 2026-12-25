@@ -50,7 +50,7 @@ export const isInSeries = ({ repeat, partOf }: PersonalEventRow): boolean =>
   Boolean(repeat ?? partOf)
 
 const contentOf = ({ rows, marks }: StoredEvents) => ({
-  events: rows.filter(isInSeries).map(toDatedEvent),
+  events: rows.flatMap((row) => (isInSeries(row) ? toDatedEvent(row) : [])),
   marks,
 })
 

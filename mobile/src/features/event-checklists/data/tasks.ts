@@ -228,11 +228,12 @@ export function loadTasks(
             )
             .all(),
     // Without a date left, an event keeps its tasks at its own time.
-    eventRows: stored.rows
-      .filter(({ uid }) => byEvent.has(uid.trim()))
-      .map((row) =>
-        isInSeries(row) ? (eventAtDate(stored, { uid: row.uid }) ?? row) : row,
-      ),
+    eventRows: stored.rows.flatMap((row) => {
+      if (!byEvent.has(row.uid.trim())) return []
+      return isInSeries(row)
+        ? (eventAtDate(stored, { uid: row.uid }) ?? row)
+        : row
+    }),
   }
 }
 
