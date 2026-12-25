@@ -2389,6 +2389,41 @@ const NOT_FOUND = [
   ),
 ]
 
+/** One restore takes a calendar, and the next one brings it back (D02, 3). */
+const BACK_AFTER_TWO_RESTORES = [
+  spot(
+    "ignoresEveryLink",
+    "blind spot: two restores after the lost answer about a link",
+    script([CALENDAR], 1, [
+      backUpServer,
+      loseCalendar,
+      sync(0),
+      addAgain(0),
+      backUpServer,
+      step(0, "loseAnswer"),
+      { a: "restoreServer", back: 1 },
+      restoreServer,
+      sync(0),
+    ]),
+  ),
+  spot(
+    "retryLosesLink",
+    "blind spot: two restores, and a refused calendar is renamed",
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      loseCalendar,
+      addAgain(0),
+      backUpServer,
+      { a: "restoreServer", back: 1 },
+      sync(0),
+      restoreServer,
+      type(0, "edited", calendarName),
+      sync(0),
+    ]),
+  ),
+]
+
 /** Its event is gone, and the line of that event has the earlier text only. */
 const NOTHING_IS_BACK = spot(
   "earlierTextOnly",
@@ -2612,6 +2647,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...BESIDE_WHAT_IS_BACK,
   NOTHING_IS_BACK,
   ...NOT_FOUND,
+  ...BACK_AFTER_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,

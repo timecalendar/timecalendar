@@ -1969,6 +1969,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "retryLosesLink",
+    what: "the server creates a calendar without its link when a refused one is sent again",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "      target.calendar = known.calendar.id\n",
+        "      target.calendar = change.replaces ? null : known.calendar.id\n",
+      ],
+    ],
+  },
+  {
     name: "eventWithoutCalendar",
     what: "the server refuses a new event as a calendar that it lost",
     research: [],

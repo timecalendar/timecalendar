@@ -2570,7 +2570,11 @@ export class Judge {
   #waitAgain(): void {
     const isBack = (write: Write) => !write.notFound && !this.#isLost(write)
     for (const { writes, what, write } of this.#noLongerWaiting)
-      if (isBack(write) && !writes.has(what)) writes.set(what, write)
+      if (isBack(write) && !writes.has(what)) {
+        writes.set(what, write)
+        // A restore had taken the calendar, and the link will be sent after all.
+        if (isLink(write) && write.excuse === "restore") write.excuse = null
+      }
     this.#noLongerWaiting = this.#noLongerWaiting.filter(
       ({ write }) => !isBack(write),
     )
@@ -2711,12 +2715,11 @@ export class Judge {
             ) &&
             isAgreed)
         // This restore gave back the link that an earlier one had taken, or the
-        // calendar of a link that the server has not had yet.
-        const isOnItsWay = waiting.has(write) && write.arrivedAt.length === 0
+        // calendar of a link that its device still sends.
         if (
           isLink(write) &&
           write.excuse === "restore" &&
-          (isInBackup || isOnItsWay)
+          (isInBackup || waiting.has(write))
         )
           write.excuse = null
         isTaken ||= !isKept && wasThere(write)
