@@ -3169,7 +3169,9 @@ export class Judge {
         one.value === value &&
         one.account === last.account &&
         one.at < last.at &&
-        (since === 0 || one.acceptedAt.some((at) => at > since)),
+        (since === 0 ||
+          // Also when its item was deleted there while it was on its way.
+          [...one.acceptedAt, ...one.enteredAt].some((at) => at > since)),
     )
     // The date of one of the two devices was changed before it sent its value.
     if (winners.some((one) => one.isUncertain || last.isUncertain))

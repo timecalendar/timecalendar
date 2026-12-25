@@ -13,6 +13,7 @@ import {
   EVENT,
   note,
   remove,
+  removeDuring,
   restoreServer,
   script,
   signIn,
@@ -1594,6 +1595,27 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
   ),
 ]
 
+/** Close to a slow request that wins (D02, 2): here the text typed last stands. */
+const deletedMeanwhile = (minutes: number) =>
+  script([EVENT], 1, [
+    type(1, "A"),
+    wait(1),
+    type(0, "B"),
+    sync(0),
+    { ...removeDuring(1), minutes },
+    sync(1),
+    sync(0),
+  ])
+const NOT_SLOW_ENOUGH = [0, 5].flatMap((minutes) =>
+  ["discarded", "lastArrivalWins"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: an event is deleted while an earlier text is ${minutes} minutes on its way: ${bug}`,
+      deletedMeanwhile(minutes),
+    ),
+  ),
+)
+
 /** Each one lacks a reason, or the 180 days (D02, 2 (a)). */
 const LOST_ANSWERS = Object.entries(LAST_STAYS).map(([name, [bug, played]]) =>
   spot(bug, `blind spot: an answer is lost: ${name}`, played),
@@ -1618,5 +1640,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...CUT,
   ...REFUSED_CREATIONS,
   ...LOST_ANSWERS,
+  ...NOT_SLOW_ENOUGH,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

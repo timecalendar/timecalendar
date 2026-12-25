@@ -1101,6 +1101,16 @@ const DISPUTED: readonly Case[] = [
     script([SUBJECT], 1, [edit(0), slow(0, 0, 5, title, "ok"), sync(0)]),
   ),
   define(
+    "slow request: it wins over a later title, and the event is deleted meanwhile (seed 186697644)",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "B"),
+      sync(0),
+      { ...removeDuring(1), minutes: 5 },
+    ]),
+    { accepts: ["delay"], check: offersNothing(0) },
+  ),
+  define(
     "slow request, and its answer is lost",
     script([SUBJECT], 1, [
       edit(0),
