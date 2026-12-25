@@ -88,7 +88,7 @@ jobs:
   simulate-on-server:
     name: Random scripts on the real server
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     permissions:
       contents: read
       issues: write
@@ -138,6 +138,14 @@ jobs:
     - name: Run random scripts about calendars that are added again
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: SIMULATE="--calendars --minutes 15 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about events that repeat
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: SIMULATE="--series --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about texts that several devices bring back
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: SIMULATE="--lines --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Open an issue for each broken rule
       if: failure()
