@@ -1927,6 +1927,54 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [[`${ENGINE}/offers.ts`, "...(owner && { owner })", ""]],
   },
   {
+    name: "besideClosed",
+    what: "a text beside the item that is back has a closed line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: false,\n      restored: false,",
+        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: true,\n      restored: false,",
+      ],
+    ],
+  },
+  {
+    name: "besideHidden",
+    what: "a text beside the item that is back has a line in no list",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: false,\n      restored: false,",
+        "      deletedHere: offer.deletedHere,\n      offeredAt: now,\n      closed: true,\n      restored: true,",
+      ],
+    ],
+  },
+  {
+    name: "besideOtherText",
+    what: "the line of a text beside the item that is back shows the one that is back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      fields: { ...item.fields, ...(owner && { owner }) },",
+        "      fields: { ...item.fields, ...find(restoredRef(item)) },",
+      ],
+    ],
+  },
+  {
+    name: "besideOtherItem",
+    what: "the line of a text beside the item that is back is of another item",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      record: getEarlierId(item),\n      fields: {",
+        "      record: getEarlierId({ ...item, record: offer.record }),\n      fields: {",
+      ],
+    ],
+  },
+  {
     name: "restoredTwiceApart",
     what: "two devices that restore the other text of a task make two tasks",
     research: [],

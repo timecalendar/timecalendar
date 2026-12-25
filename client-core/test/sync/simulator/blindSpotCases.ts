@@ -52,6 +52,7 @@ import {
   noRule,
   otherColor,
   otherRule,
+  typedWhileBroughtBack,
 } from "./restoredLineCases"
 import type { Action } from "./script"
 import { SERIES } from "./series"
@@ -2344,6 +2345,20 @@ const MOVED_LINES: readonly BlindSpot[] = [
   ),
 ]
 
+/** The one that typed first has its text in an open line, with the id of that text. */
+const BESIDE_WHAT_IS_BACK = [
+  ["besideClosed", "closed"],
+  ["besideHidden", "in no list"],
+  ["besideOtherText", "with the text that is back"],
+  ["besideOtherItem", "with the id of another item"],
+].map(([bug = "", how]) =>
+  spot(
+    bug,
+    `blind spot: a text typed while its event was brought back is in a line ${how}`,
+    typedWhileBroughtBack("typed first", "typed last"),
+  ),
+)
+
 /** An edit answered `older` wrote nothing: its clock and its delay count for nothing (D02, 2). */
 const ANSWERED_OLDER = [
   spot(
@@ -2515,6 +2530,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...RESTORED_LINES,
   ...JOINED_LINES,
   ...MOVED_LINES,
+  ...BESIDE_WHAT_IS_BACK,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,

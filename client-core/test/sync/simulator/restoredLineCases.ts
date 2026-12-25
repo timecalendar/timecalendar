@@ -27,7 +27,7 @@ import {
 } from "./cases"
 import { erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
-import type { Action } from "./script"
+import type { Action, Script } from "./script"
 import { SERIES } from "./series"
 import type { End } from "./world"
 
@@ -623,6 +623,41 @@ export const noRule: readonly Action[] = [
 ]
 const otherSeriesColor = [edit(1, 2)]
 
+/**
+ * Device 1 deletes an event and brings it back, while two devices type in its task.
+ * Device 2 hears of the deletion and of the event that is back in one answer.
+ */
+export const typedWhileBroughtBack = (kept: string, last: string): Script =>
+  script(
+    [EVENT, TASK],
+    1,
+    [
+      add(0, 1),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      typeTask(0, "a line on device 1"),
+      sync(0),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      sync(2),
+      remove(1),
+      typeTask(2, kept),
+      typeTask(0, last),
+      bringBack(1),
+    ],
+    { devices: 3 },
+  )
+/** A text beside the item that is back has a line of its own (design.md). */
+const BESIDE: readonly Case[] = [
+  define(
+    "restored line: each device offers what it typed, beside the event that is back",
+    typedWhileBroughtBack("typed first", "typed last"),
+    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+  ),
+]
+
 /** Nothing is asked of the end: the rules alone must see what goes wrong. */
 const JUDGED: readonly Case[] = [
   define(
@@ -865,5 +900,6 @@ export const RESTORED_LINE_CASES: readonly Case[] = [
   ...LEAVING,
   ...PAGES,
   ...DELETED_FIRST,
+  ...BESIDE,
   ...JUDGED,
 ]
