@@ -1266,14 +1266,13 @@ export class Judge {
   /**
    * The data of a device went into an account that it joins. From now on that
    * account may not lose it. Nobody typed it there: it only fills. `from`: the
-   * account that this data comes from.
+   * account that this data comes from. `before`: what the device showed.
    */
   added(
     device: number,
     from: number | null,
     account: number,
-    live: Dump,
-    after: Dump,
+    { live, before, after }: Record<"live" | "before" | "after", Dump>,
   ): void {
     this.#see(after)
     const pending = this.#pendingOf(device)
@@ -1292,8 +1291,9 @@ export class Judge {
         const isTheirs = this.#fieldsOf(live, name)?.[field] !== undefined
         const writes = this.#writes.get(what) ?? []
         // Cleared is a value like another (D02). Never set is not.
-        const isEmpty =
-          value === NOTHING && !this.#findOwn(device, what, NOTHING)
+        const isCleared =
+          this.#hasField(before, what) && this.#findOwn(device, what, NOTHING)
+        const isEmpty = value === NOTHING && !isCleared
         if (isTheirs || isEmpty) continue
         // The first device to sync decides after a restore (D02, 3): this one
         // joins before another gives back what the restore took.

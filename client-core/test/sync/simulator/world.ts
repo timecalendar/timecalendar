@@ -1239,7 +1239,11 @@ export class World {
           told: result?.differences ?? null,
         },
       )
-    this.judge.added(device.id, old, account, joining.account, after.dump)
+    this.judge.added(device.id, old, account, {
+      live: joining.account,
+      before: before.dump,
+      after: after.dump,
+    })
   }
 
   /** One call of the engine: the account is joined, or nothing changed. */

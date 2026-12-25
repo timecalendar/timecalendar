@@ -1775,6 +1775,23 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "neverSetIsCleared",
+    what: "a device that joins sends an empty color or note that was never set",
+    research: [],
+    patches: [
+      [
+        "comparison/items.ts",
+        "const own = known.filter((name) => has(item.fields, name))",
+        `const own = known.filter((name) => has(item.fields, name))
+    const optional = { calendar: "color", subject: "note" }[item.kind]
+    if (optional && !has(item.fields, optional)) {
+      plan.put({ ...item, fields: { ...item.fields, [optional]: null } })
+      own.push(optional)
+    }`,
+      ],
+    ],
+  },
+  {
     name: "takenNoteReturns",
     what: "after a restore, a repair brings back a note that no device has",
     research: [],
