@@ -106,14 +106,12 @@ async function pull() {
 async function push(changes) {
   let { epoch, position } = await pull()
   for (let from = 0; from < changes.length;) {
-    const part = changes
-      .slice(from, from + 100)
-      .map((c) => ({
-        id: crypto.randomUUID(),
-        at: iso(Date.now()),
-        seen: position,
-        ...c,
-      }))
+    const part = changes.slice(from, from + 100).map((c) => ({
+      id: crypto.randomUUID(),
+      at: iso(Date.now()),
+      seen: position,
+      ...c,
+    }))
     const a = await call(
       "POST",
       "/v1/sync",
@@ -286,6 +284,14 @@ if (command === "seed") {
             },
     ),
   )
+} else if (command === "set") {
+  // what another device of this student types: STATE [{kind, record, set}]
+  state = JSON.parse(fs.readFileSync(rest[0], "utf8"))
+  await enter()
+  state.account = (
+    await call("GET", "/v1/account", undefined, token)
+  ).account?.id
+  await push(JSON.parse(rest[1]))
 } else if (command === "read") {
   state = JSON.parse(fs.readFileSync(rest[0], "utf8"))
   await enter()
