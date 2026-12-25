@@ -915,6 +915,81 @@ describe("after our server lost the account", () => {
   })
 })
 
+describe("a deletion that is not the one of the account kept here", () => {
+  const DELETED = {
+    status: "error",
+    code: "ACCOUNT_DELETED",
+    retryAfter: null,
+  } as const
+
+  /**
+   * Our server lost the account of this page. The student started again on a
+   * phone, and deletes that new account when `isDeleted`.
+   */
+  const openAfterRestart = async (keep: boolean, isDeleted: boolean) => {
+    world.model.backUp()
+    const page = await openJoined("A", { keep })
+    await page.note("Réseaux", "Only here")
+    expect(world.model.restore(0)).toBe(true)
+    await page.client.syncNow()
+    expect(page.status()).toBe("notStarted")
+    await openOtherDevice("A")
+    if (isDeleted) world.model.deleteAccount(personOf("A"))
+    return page
+  }
+  const expectNothingErased = async (page: Page, keep: boolean) => {
+    expect(page.account.session.left.get()).toBeNull()
+    expect(page.state().isSignedIn).toBe(true)
+    expect(page.status()).toBe("notStarted")
+    expect(page.notes()).toEqual(["Only here"])
+    if (keep) expect(await readBrowserStorage()).toContain("Only here")
+    // It can still be sent.
+    world.refuse = () => null
+    const step = await page.account.session.join()
+    if (step.step === "ask") await page.client.answerJoin("add")
+    await vi.waitFor(() => expect(notesOf("A")).toEqual(["Only here"]), soon)
+  }
+
+  it.each([true, false])(
+    "erases nothing when the login is closed at a new start, box ticked: %s",
+    async (keep) => {
+      const page = await openAfterRestart(keep, true)
+      world.refuse = (route) => (route === "startAccount" ? DELETED : null)
+      const step = await page.account.session.join()
+      expect(
+        step.step === "ask" ? await page.client.answerJoin("add") : step,
+      ).toEqual({ step: "failed", reason: "unavailable" })
+      await expectNothingErased(page, keep)
+    },
+  )
+
+  it.each(["sync", "matchCalendars"])(
+    "erases nothing when the new account goes during the joining, at: %s",
+    async (route) => {
+      const page = await openAfterRestart(true, false)
+      const { input, sync } = schoolCalendar("tc-ade", "M1 MIAGE")
+      await page.actions.addCalendar(input, sync)
+      world.refuse = (asked) => (asked === route ? DELETED : null)
+      expect(await page.account.session.join()).toEqual({
+        step: "failed",
+        reason: "unavailable",
+      })
+      await expectNothingErased(page, true)
+    },
+  )
+
+  it("removes what is kept here when it is the one of this page", async () => {
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Only here")
+    world.model.deleteAccount(personOf("A"))
+    await page.client.syncNow()
+    expect(page.account.session.left.get()).toMatchObject({
+      because: "deleted",
+    })
+    expect(await readBrowserStorage()).not.toContain("Only here")
+  })
+})
+
 describe("the end of a session", () => {
   it("keeps the edits, and who to sign in again", async () => {
     const page = await openJoined("A")
@@ -1129,6 +1204,7 @@ describe("a deletion", () => {
     ["a page of a proxy", new Response("<html>Sign in to the Wi-Fi</html>")],
     ["a deletion without a word on Apple", { status: "deleted" }],
     ["words of a proxy", { status: "ok" }],
+    ["an account that our server does not find", { status: "none" }],
   ])("is not known after %s", async (_, answer) => {
     const page = await openJoined("A")
     world.deletion = answer as DeletionResult
