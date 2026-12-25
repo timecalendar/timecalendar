@@ -33,6 +33,7 @@ import {
   cutBeforeTheEdit,
   KEEP_NEWER,
 } from "./cutCreationCases"
+import { makeRefused } from "./judge"
 import type { Action } from "./script"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
@@ -1530,6 +1531,41 @@ const CUT: readonly BlindSpot[] = [
   ),
 ]
 
+/** The backup is from before the calendar, which two devices then add again. */
+const addedAgainByBoth = (...more: readonly Action[]) =>
+  script([CALENDAR], 0, [
+    backUpServer,
+    add(0),
+    sync(0),
+    sync(1),
+    { a: "loseCalendar", n: 0, several: true },
+    addAgain(1),
+    ...more,
+    sync(1),
+    sync(0),
+  ])
+const tooLong = type(0, makeRefused(1))
+/** After the review of the second repairs of the engine. */
+const REFUSED_CREATIONS: readonly BlindSpot[] = [
+  spot(
+    "correctionStuck",
+    "blind spot: a link waits behind a name that the student has corrected",
+    addedAgainByBoth(
+      tooLong,
+      addAgain(0),
+      restoreServer,
+      sync(0),
+      type(0, "corrected"),
+      sync(0),
+    ),
+  ),
+  spot(
+    "linkUnknown",
+    "blind spot: a good link is refused once, with no refused value beside it",
+    addedAgainByBoth(addAgain(0), restoreServer, sync(0)),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1547,5 +1583,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...AFTER_SECOND_READING,
   ...AFTER_THIRD_READING,
   ...CUT,
+  ...REFUSED_CREATIONS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

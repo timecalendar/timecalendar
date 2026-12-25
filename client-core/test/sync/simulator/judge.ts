@@ -1320,16 +1320,31 @@ export class Judge {
       const record = one.get(key)
       return record ? linkOf(record) : null
     }
+    const isWithRefused = ({ key }: Write) =>
+      asked.some(
+        ({ kind, record, set }) =>
+          `${kind}/${record}` === key &&
+          Object.values(set ?? {}).some((value) => isRefused(encode(value))),
+      )
+    const isStillRefused = ({ device: from, what }: Write) => {
+      const item = what.slice(0, what.lastIndexOf(".") + 1)
+      return [...(this.#lastTyped.get(from) ?? [])].some(
+        ([field, value]) => field.startsWith(item) && isRefused(value),
+      )
+    }
     for (const write of settled) {
       write.isCompared ||= dump.has(write.key) || isLink(write)
       const [had, has] = [side.live, dump].map((one) => linkIn(one, write))
       if (isLink(write) && has && has === had && encode(has) !== write.value)
         write.isIgnored = true
-      if (isLink(write) && !dump.has(write.key)) write.isTurnedAway = true
+      if (isLink(write) && !dump.has(write.key) && isWithRefused(write))
+        write.isTurnedAway = true
     }
     // Another device gave the calendar since then, and the first to arrive stays.
     for (const write of [...this.#writes.values()].flat()) {
       if (!write.isTurnedAway || write.account !== account) continue
+      // Once the student has corrected it, the creation goes again.
+      if (!isStillRefused(write)) continue
       const has = side.live.has(write.key) ? null : linkIn(dump, write)
       if (has && encode(has) !== write.value) write.isIgnored = true
     }
@@ -1340,6 +1355,7 @@ export class Judge {
     )
     for (const write of accepted) {
       write.isSent = true
+      write.isTurnedAway = false
       write.acceptedAt = [...write.acceptedAt, this.#now()]
     }
     for (const deletion of own.unheard)

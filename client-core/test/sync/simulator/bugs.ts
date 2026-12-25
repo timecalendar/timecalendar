@@ -1823,6 +1823,32 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "correctionStuck",
+    what: "a refused creation does not go again once the student has corrected it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        `const isCorrected = (creation?.refused ?? []).some(
+    ({ field }) => field === null || changed.includes(field),
+  )`,
+        "const isCorrected = false",
+      ],
+    ],
+  },
+  {
+    name: "linkUnknown",
+    what: "the server does not find the calendar of a good link",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'const known = this.#calendars.byToken.get(link ?? "")',
+        'const known = link === "token-10" ? undefined : this.#calendars.byToken.get(link ?? "")',
+      ],
+    ],
+  },
+  {
     name: "refusedNameLost",
     what: "the name typed on a refused calendar goes away with the refusal",
     research: [],
