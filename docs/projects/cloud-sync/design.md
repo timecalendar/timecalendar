@@ -423,6 +423,8 @@ work as follows.
 - A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
   it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
   on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
+- A line that was brought back may stay until the account answers, marked `restored`. Such a line is `closed` too, and is in no
+  list and no count: its item is what waits, and counts once. Nothing writes the mark yet.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.

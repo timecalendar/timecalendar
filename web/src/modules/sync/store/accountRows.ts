@@ -42,6 +42,17 @@ type Keyed<T> = T & { key: string }
  */
 export type StoredKind = Exclude<KindName, "dateMark">
 
+/** A line that a page wrote before `restored` existed has no such field. */
+type StoredOffer = Omit<OfferedText, "restored"> &
+  Partial<Pick<OfferedText, "restored">>
+
+export const toOffer = ({
+  offer,
+}: Pick<AccountRows["offers"], "offer">): OfferedText => ({
+  restored: false,
+  ...offer,
+})
+
 type RecordTables = { [K in StoredKind]: RecordRow }
 
 export type AccountRows = RecordTables & {
@@ -51,7 +62,7 @@ export type AccountRows = RecordTables & {
   /** The revision, and the parts of a snapshot that are one value. */
   state: { key: StateKey; value: unknown }
   downloaded: Keyed<{ record: AnyRecord }>
-  offers: Keyed<{ offer: OfferedText }>
+  offers: Keyed<{ offer: StoredOffer }>
   /** The copy set aside. */
   aside: RecordRow
   timetables: TimetableRow

@@ -291,6 +291,7 @@ it("throws a text away and saves it to offer back, or does neither", async () =>
         deletedHere: false,
         offeredAt: "2026-12-24T10:00:00.000Z",
         closed: false,
+        restored: false,
       },
     },
     { do: "remove", kind: "task", record: "task-1" },

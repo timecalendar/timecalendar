@@ -527,6 +527,7 @@ describe("the texts offered back", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed: false,
+    restored: false,
     ...more,
   })
   const withOffer = (one: OfferedText) =>

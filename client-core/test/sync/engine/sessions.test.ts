@@ -541,6 +541,7 @@ describe("signing out with a text that a deletion threw away", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed: false,
+    restored: false,
     ...more,
   })
   const withOffer = (...stored: readonly SyncOperation[]) =>
@@ -1763,6 +1764,7 @@ describe("the texts still offered when the account ends or changes", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed,
+    restored: false,
   })
   const OFFERS = [offer(GONE), offer(CLOSED, true)]
   const offers = OFFERS.map((one) => ({ do: "offer", offer: one }) as const)

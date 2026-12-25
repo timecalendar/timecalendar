@@ -51,6 +51,7 @@ function makeDevice(size: number) {
       deletedHere: false,
       offeredAt: now,
       closed: !isSent,
+      restored: false,
     })
     const creation = isSent ? restored : task("other", `created ${rank}`)
     if (!isSent) records.push(creation)
