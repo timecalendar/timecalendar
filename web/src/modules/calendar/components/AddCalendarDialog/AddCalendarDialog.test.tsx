@@ -267,6 +267,7 @@ describe("AddCalendarDialog — school", () => {
               imageUrl: "",
               visible: true,
               assistant: { slug: "ade" },
+              exportGuide: { providerSlug: "ade" },
             },
           ],
         }),

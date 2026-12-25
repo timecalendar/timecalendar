@@ -39,13 +39,13 @@ export function IcalImport({
       ...values,
       schoolId: school?.id,
       schoolName: school?.name,
-      assistant: school?.assistantSlug,
+      assistant: school?.guideSlug,
     })
   }
 
   return (
     <Stack spacing={4}>
-      <LinkHelp assistant={school?.assistantSlug} />
+      <LinkHelp assistant={school?.guideSlug} />
       <IcalForm
         autoFocus={!school}
         linkOnly={replaced !== null}

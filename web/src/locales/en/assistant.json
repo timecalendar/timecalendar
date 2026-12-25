@@ -38,6 +38,23 @@
         "legend": "Copy the URL shown."
       }
     },
+    "adeShare": {
+      "selectGroups": {
+        "title": "Display your timetable",
+        "description": "<p>Sign in to your institution's site, then check your groups on the left.</p><p>Your classes should show.</p>",
+        "legend": "Check your groups on the left."
+      },
+      "share": {
+        "title": "Open the share menu",
+        "description": "<p>Click the share icon at the top, then choose <strong>Agenda</strong>.</p><p>“Générer une URL” gives another link, which does not work here.</p>",
+        "legend": "Open the share menu (1), then <strong>Agenda</strong> (2)."
+      },
+      "copyLink": {
+        "title": "Copy the link",
+        "description": "Click <strong>Copier le lien</strong>, then come back to TimeCalendar to paste it.",
+        "legend": "Click <strong>Copier le lien</strong> (3)."
+      }
+    },
     "celcat": {
       "selectGroup": {
         "title": "Select your group",
@@ -53,6 +70,18 @@
         "title": "Copy the ICS calendar link",
         "description": "At the top left, right-click <strong>ICS</strong>, then click <strong>Copy link address</strong> to copy your calendar’s address.",
         "legend": "Right-click ICS, then <strong>Copy link address</strong>."
+      }
+    },
+    "celcatMail": {
+      "request": {
+        "title": "Open the “iCalendar” page",
+        "description": "<p>Your institution has a separate “iCalendar” page, often named <strong>CELCAT iCalendar Feed</strong>.</p><p>Enter your student email address there.</p>",
+        "legend": "Enter your student email address (1)."
+      },
+      "copyLink": {
+        "title": "Copy the link you receive by email",
+        "description": "<p>Open the message in your student mailbox and copy the link that ends with <strong>.ics</strong>.</p><p>The message may be in the spam folder.</p>",
+        "legend": "Copy the link of the message (2)."
       }
     },
     "generic": {
@@ -116,6 +145,7 @@
       "title": "Import the link into TimeCalendar",
       "body": "Once you have copied the iCal address, paste it into the mobile app (or scan the QR code shown on your intranet) or straight into the web calendar.",
       "openWeb": "Open web calendar"
-    }
+    },
+    "otherScreen": "My screen is different"
   }
 }

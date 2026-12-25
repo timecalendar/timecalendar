@@ -25,6 +25,7 @@ export const mapSchoolOptions = (
       code: school.code,
       imageUrl: school.imageUrl,
       assistantSlug: school.assistant.slug,
+      guideSlug: school.exportGuide.providerSlug,
     }))
 
 /** An untrusted group tree; malformed nodes are dropped. */

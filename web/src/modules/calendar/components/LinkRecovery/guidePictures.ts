@@ -19,6 +19,8 @@ import screenAdeShare from "@timecalendar/client-core/pictures/screen-ade-share.
 import screenAdeShareDark from "@timecalendar/client-core/pictures/screen-ade-share-dark.png"
 import screenCelcat from "@timecalendar/client-core/pictures/screen-celcat.png"
 import screenCelcatDark from "@timecalendar/client-core/pictures/screen-celcat-dark.png"
+import screenCelcatList from "@timecalendar/client-core/pictures/screen-celcat-list.png"
+import screenCelcatListDark from "@timecalendar/client-core/pictures/screen-celcat-list-dark.png"
 import screenHyperplanning from "@timecalendar/client-core/pictures/screen-hyperplanning.png"
 import screenHyperplanningDark from "@timecalendar/client-core/pictures/screen-hyperplanning-dark.png"
 import screenYpareo from "@timecalendar/client-core/pictures/screen-ypareo.png"
@@ -40,6 +42,10 @@ export const GUIDE_PICTURES: Readonly<
   "screen-ade-export": { light: screenAdeExport, dark: screenAdeExportDark },
   "screen-ade-share": { light: screenAdeShare, dark: screenAdeShareDark },
   "screen-celcat": { light: screenCelcat, dark: screenCelcatDark },
+  "screen-celcat-list": {
+    light: screenCelcatList,
+    dark: screenCelcatListDark,
+  },
   "screen-hyperplanning": {
     light: screenHyperplanning,
     dark: screenHyperplanningDark,

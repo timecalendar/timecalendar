@@ -2,6 +2,7 @@ import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded"
 import Button from "@mui/material/Button"
 import Stack from "@mui/material/Stack"
 import {
+  GUIDE_SCREENS,
   LINK_GUIDES,
   type LinkGuide,
 } from "@timecalendar/client-core/import-recovery"
@@ -28,7 +29,14 @@ export function LinkGuidesUI({
     return (
       <>
         {openPage}
-        <GuideChooserUI guides={guides} onChoose={(next) => onChange([next])} />
+        <GuideChooserUI
+          choices={guides.map((name) => ({
+            name,
+            words: texts.guides[name].screen,
+            screen: GUIDE_SCREENS[name].screen,
+          }))}
+          onChoose={(next) => onChange([next])}
+        />
       </>
     )
   return (

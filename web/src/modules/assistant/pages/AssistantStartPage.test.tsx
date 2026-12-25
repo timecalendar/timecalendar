@@ -11,7 +11,9 @@ import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PUBLIC_ENV_GLOBAL } from "@/lib/env"
+import { needsScreenChoice } from "@/modules/assistant/business/assistantCatalog"
 import SelectAssistant from "@/modules/assistant/components/select/SelectAssistant"
+import SelectScreen from "@/modules/assistant/components/select/SelectScreen"
 import { useAssistantStore } from "@/modules/assistant/store/assistantStore"
 import { parseAssistantSearchString } from "@/modules/assistant/types/AssistantStartParams"
 import { server } from "@/test/msw"
@@ -36,6 +38,12 @@ const schoolDto = {
     requireCalendarName: false,
     isNative: false,
   },
+  exportGuide: {
+    providerSlug: "ade",
+    requireProgramme: false,
+    requireConnect: false,
+    catalogueVersion: "v1",
+  },
   fallbackAssistant: {
     slug: "generic",
     requireIntranetAccess: false,
@@ -45,7 +53,9 @@ const schoolDto = {
 }
 
 const OpenedAssistant = () => {
-  const { assistantName } = useParams({ strict: false })
+  const { assistantName = "" } = useParams({ strict: false })
+  if (needsScreenChoice(assistantName))
+    return <SelectScreen assistantName={assistantName} />
   return <h1>Assistant {assistantName}</h1>
 }
 
@@ -113,12 +123,37 @@ describe("assistant flow", () => {
     renderAssistant("/assistants?schoolId=school-1")
 
     expect(
-      await screen.findByRole("heading", { name: "Assistant ade" }),
+      await screen.findByRole("heading", {
+        name: "Quel écran ressemble au vôtre ?",
+      }),
+    ).toBeVisible()
+    await userEvent.click(
+      screen.getByRole("button", { name: /Cases à cocher à gauche/ }),
+    )
+    expect(
+      await screen.findByRole("heading", { name: "Assistant ade-share" }),
     ).toBeVisible()
     expect(useAssistantStore.getState().school).toEqual({
       id: "school-1",
       name: "INSA Lyon",
     })
+  })
+
+  it("asks nothing when the server knows the screen of the school", async () => {
+    server.use(
+      http.get(`${API_URL}/schools/:schoolId`, () =>
+        HttpResponse.json({
+          ...schoolDto,
+          exportGuide: { ...schoolDto.exportGuide, providerSlug: "ade-export" },
+        }),
+      ),
+    )
+
+    renderAssistant("/assistants?schoolId=school-1")
+
+    expect(
+      await screen.findByRole("heading", { name: "Assistant ade-export" }),
+    ).toBeVisible()
   })
 
   it("opens the school's fallback assistant when the app asks for it", async () => {
