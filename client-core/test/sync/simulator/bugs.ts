@@ -1960,6 +1960,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "lineOfAnotherText",
+    what: "a line goes away although the item brought back lacks one of its texts",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (isShown) draft.dropOffer(offer)\n",
+        "  if (true || isShown) draft.dropOffer(offer)\n",
+      ],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
     orders: 30,

@@ -1,7 +1,9 @@
 import {
   add,
   all,
+  bringBack,
   CALENDAR,
+  canRead,
   type Case,
   clear,
   define,
@@ -48,6 +50,26 @@ const hide = (d: number): Action => ({
   n: 0,
   field: VISIBLE,
 })
+
+/** Device 2 was signed out when the event was removed, then brought back. */
+const broughtBackBefore = (...typed: readonly Action[]): Script =>
+  script(
+    [EVENT],
+    1,
+    [
+      { a: "signOut", d: 2, mode: "keep" },
+      type(1, "the same"),
+      sync(1),
+      remove(0),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      ...typed,
+      signIn(2),
+      sync(2),
+    ],
+    { devices: 3 },
+  )
 
 /** The tasks of the account, in the order that the student sees. */
 const isInOrder =
@@ -162,6 +184,21 @@ export const JOINING_RULE_CASES: readonly Case[] = [
       { devices: 3 },
     ),
     { check: all(offersNothing(1), holds("personalEvent")) },
+  ),
+  define(
+    "joining: a text is not offered when the event that came back shows it",
+    broughtBackBefore(type(2, "the same")),
+    { check: all(offersNothing(2), ends("personalEvent", "the same")) },
+  ),
+  define(
+    "joining: another text stays readable beside the event that came back",
+    broughtBackBefore(type(2, "the same"), type(2, "a note of its own", note)),
+    {
+      check: all(
+        canRead(2, "a note of its own"),
+        ends("personalEvent", "the same"),
+      ),
+    },
   ),
   define(
     "joining: a deletion that waited for one account never goes to the next one",

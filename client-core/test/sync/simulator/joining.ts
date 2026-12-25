@@ -421,9 +421,12 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
     const isDeleted = deleted.has(key) || (event && deleted.has(event))
     const present = met.get(key)
     if (isDeleted && !present) {
+      // Another device brought it back, under the id that each device gives it.
+      const back = after.dump.get(`${item.kind}/${getRestoredId(item)}`)
       for (const [name, value] of written.filter(isTyped)) {
         const isText = typeof value === "string" && item.kind !== "calendar"
         if (!isText || offered.includes(encode(value))) continue
+        if (encode(back?.fields[name]) === encode(value)) continue
         isReplaced = true
         // Two texts for one deleted item: the one of the account is offered.
         const isTold = isDifference(

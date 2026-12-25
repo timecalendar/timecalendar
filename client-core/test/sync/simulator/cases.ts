@@ -319,7 +319,7 @@ export const offersNothing =
       )
   }
 /** The student finds this text on the account screen of this device. */
-const canRead = (d: number, text: string) => (end: End) => {
+export const canRead = (d: number, text: string) => (end: End) => {
   const found = [...offersOf(end, d), ...offersOf(end, d, true)]
   demand(textsOf(found).includes(text), `device ${d} to show ${text}`, found)
 }
