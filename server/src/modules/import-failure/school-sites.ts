@@ -1,8 +1,11 @@
 import { TimetableSoftware } from "modules/import-failure/import-failure.model"
 
+/** A site tells which version of ADE it is. Its links do not. */
+export type SiteSoftware = Exclude<TimetableSoftware, TimetableSoftware.Ade>
+
 export type SchoolSite = {
   /** Set when every page of the site is this software, its home page too. */
-  software?: TimetableSoftware
+  software?: SiteSoftware
   /** The page that gives the link, when it is not the one students paste. */
   linkPage?: string
   /**

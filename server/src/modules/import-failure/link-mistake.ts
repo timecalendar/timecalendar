@@ -3,7 +3,10 @@ import {
   ImportFailureReason as Reason,
   TimetableSoftware as Software,
 } from "modules/import-failure/import-failure.model"
-import { SCHOOL_SITES } from "modules/import-failure/school-sites"
+import {
+  SCHOOL_SITES,
+  type SiteSoftware,
+} from "modules/import-failure/school-sites"
 import { isLoginCode } from "modules/shared/http/login-code"
 
 /** Longer than every link a school makes: the text is not searched. */
@@ -15,6 +18,8 @@ const EXPORT_PATH =
 
 const ADE_EXPORT =
   /\/(?:jsp\/custom\/modules\/plannings|ics\d?)\/(?:anonymous_cal|direct_cal)\.jsp/i
+
+const ADE_SHORT_LINK = /\/plannings\/[^/?]*\.shu/i
 
 const PAGES: readonly [RegExp, Reason][] = [
   [/^\/portal(?:\/|$)/i, Reason.AdePageNew],
@@ -33,7 +38,7 @@ const PAGES: readonly [RegExp, Reason][] = [
   [/\/cas\/login|\/idp\/profile\/|\/saml2?\//i, Reason.LoginPage],
 ]
 
-const PAGE_OF_SOFTWARE: Record<Software, Reason> = {
+const PAGE_OF_SOFTWARE: Record<SiteSoftware, Reason> = {
   [Software.AdeNew]: Reason.AdePageNew,
   [Software.AdeOld]: Reason.AdePageOld,
   [Software.Celcat]: Reason.CelcatPage,
@@ -41,16 +46,13 @@ const PAGE_OF_SOFTWARE: Record<Software, Reason> = {
   [Software.Ypareo]: Reason.YpareoPage,
 }
 
-const SOFTWARE_OF_REASON: Partial<Record<Reason, Software>> = {
-  ...Object.fromEntries(
+const SOFTWARE_OF_PAGE: Partial<Record<Reason, SiteSoftware>> =
+  Object.fromEntries(
     Object.entries(PAGE_OF_SOFTWARE).map(([software, reason]) => [
       reason,
-      software as Software,
+      software as SiteSoftware,
     ]),
-  ),
-  // The new ADE never writes these links.
-  [Reason.AdeLinkTooEarly]: Software.AdeOld,
-}
+  )
 
 const parseLink = (text: string) => {
   try {
@@ -117,7 +119,10 @@ const reasonOf = (pasted: string): Reason | undefined => {
     )
       return Reason.NothingSelected
     if (/_cal\.jsp\??$/i.test(text)) return Reason.CutLink
-    const token = /_cal\.jsp\?data=([0-9a-f]*)/i.exec(text)?.[1]
+    // One with other codes than "%2C" is for the school to read.
+    const token = /_cal\.jsp\?data=([0-9a-f]*)(?![0-9a-f]|%(?!2c))/i.exec(
+      text,
+    )?.[1]
     if (token !== undefined && (token.length < 32 || token.length % 32))
       return Reason.CutLink
   }
@@ -175,9 +180,9 @@ export const describeFailure = (
   const url = parseLink(text)
   const site = schoolSiteOf(text)
   const software =
-    SOFTWARE_OF_REASON[reason] ??
+    SOFTWARE_OF_PAGE[reason] ??
     site?.software ??
-    (ADE_EXPORT.test(text) ? Software.AdeOld : null)
+    (ADE_EXPORT.test(text) || ADE_SHORT_LINK.test(text) ? Software.Ade : null)
   const page = Object.values(PAGE_OF_SOFTWARE).includes(reason)
   return {
     reason,
@@ -195,9 +200,9 @@ export const findLinkMistake = (pasted: string): ImportFailure | null => {
   const text = pasted.trim()
   const reason = reasonOf(text)
   if (!reason) return null
-  // No other link of this school would work: say so at once.
-  return describeFailure(
-    schoolSiteOf(text)?.schoolOnly ? Reason.SchoolOnly : reason,
-    text,
-  )
+  // No other link of this school would work: say so at once. A code that opens
+  // an account comes first, because the apps then forget what was pasted.
+  const isSchoolOnly =
+    reason !== Reason.LoginCode && schoolSiteOf(text)?.schoolOnly
+  return describeFailure(isSchoolOnly ? Reason.SchoolOnly : reason, text)
 }

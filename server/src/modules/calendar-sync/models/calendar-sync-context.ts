@@ -2,6 +2,7 @@ import {
   CalendarFetchFinalDisposition,
   CalendarFetchOutcome,
 } from "modules/fetch/models/calendar-fetch-failure"
+import { ImportEffort } from "modules/fetch/models/fetch-context"
 
 export type CalendarSyncCancellationKind = "deadline" | "client_cancelled"
 
@@ -15,6 +16,8 @@ export class CalendarSyncAbortError extends Error {
 
 export type CalendarSyncContext = {
   signal?: AbortSignal
+  /** Set when a student waits for an import. */
+  importEffort?: ImportEffort
   onAttempt?: () => void
   onFinal?: (
     classification: CalendarFetchOutcome,

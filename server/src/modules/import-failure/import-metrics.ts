@@ -19,6 +19,17 @@ const recoveries = meter.createCounter("calendar_import_recovered_total", {
   unit: "{imports}",
 })
 
+const corrections = meter.createCounter("calendar_link_corrected_total", {
+  description:
+    "Pasted links that failed and were tried again as we understood them, by rule. A link can count for several rules.",
+  unit: "{links}",
+})
+
+export const recordCorrection = (rules: readonly string[], worked: boolean) => {
+  for (const rule of rules)
+    corrections.add(1, { rule, outcome: worked ? "success" : "failure" })
+}
+
 /**
  * Tells if the recovery works: `calendar_import_recovered_total{reason}` over
  * `calendar_import_total{outcome=reason, after_failure="false"}`. Installed apps

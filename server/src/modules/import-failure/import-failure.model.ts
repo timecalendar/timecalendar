@@ -40,6 +40,8 @@ export enum ImportFailureReason {
 
 /** The software behind a link. The one of ADE decides which steps to show. */
 export enum TimetableSoftware {
+  /** Both versions write the same links: ask the student which screen is theirs. */
+  Ade = "ade",
   AdeNew = "ade_new",
   AdeOld = "ade_old",
   Celcat = "celcat",

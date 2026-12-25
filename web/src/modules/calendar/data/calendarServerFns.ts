@@ -1,6 +1,6 @@
 import { CalendarsApi, SchoolsApi } from "@timecalendar/api-client"
 import { createServerFn } from "@tanstack/react-start"
-import { createApiInstance } from "@/lib/api"
+import { createApiInstance, IMPORT_TIMEOUT_MS } from "@/lib/api"
 import { isValidCalendarToken } from "../business/calendarToken"
 import { normalizeIcalUrl } from "../business/icalUrl"
 import {
@@ -74,15 +74,18 @@ export const createCalendarFn = createServerFn({ method: "POST" })
   .validator(validateWith(createCalendarInput, "Invalid calendar"))
   .handler(async ({ data }) => {
     const created = await createApiInstance(CalendarsApi)
-      .createCalendar({
-        url: data.url,
-        name: data.name ?? data.gradeName,
-        customData: null,
-        // The backend needs a school id or a school name. An empty name means no school.
-        ...(data.schoolId
-          ? { schoolId: data.schoolId }
-          : { schoolName: data.schoolName ?? "" }),
-      })
+      .createCalendar(
+        {
+          url: data.url,
+          name: data.name ?? data.gradeName,
+          customData: null,
+          // The backend needs a school id or a school name. An empty name means no school.
+          ...(data.schoolId
+            ? { schoolId: data.schoolId }
+            : { schoolName: data.schoolName ?? "" }),
+        },
+        { timeout: IMPORT_TIMEOUT_MS },
+      )
       .then(({ data: response }) => response as unknown)
       .catch((error: unknown) => {
         throw toUserError(

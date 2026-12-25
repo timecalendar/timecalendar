@@ -7,6 +7,7 @@ import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import { answerOf } from "modules/fetch/models/calendar-fetch-failure"
 import { BadRequestException } from "@nestjs/common"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
+import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import axios, { AxiosError } from "axios"
 
 const server = setupMsw()
@@ -161,6 +162,86 @@ describe("IcalFetcher", () => {
       jest.useRealTimers()
     },
   )
+
+  describe("when a student waits for an import", () => {
+    beforeEach(() =>
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] }),
+    )
+    afterEach(() => jest.useRealTimers())
+
+    it("tries every school again, and lets one that refused breathe", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValueOnce(responseError(503))
+        .mockRejectedValueOnce(responseError(408))
+        .mockResolvedValue({ data: validIcal })
+      const fetch = new IcalFetcher().fetch("https://example.com", {
+        importEffort: { endsAt: Date.now() + 13_000, attemptsLeft: 3 },
+      })
+      await jest.advanceTimersByTimeAsync(999)
+      expect(request).toHaveBeenCalledTimes(1)
+      await jest.advanceTimersByTimeAsync(1)
+      await expect(fetch).resolves.toHaveLength(1)
+      expect(request).toHaveBeenCalledTimes(3)
+      request.mockRestore()
+    })
+
+    it("gives up in time to answer the student", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockImplementation(async ({ timeout }) => {
+          await new Promise((resolve) => setTimeout(resolve, timeout))
+          throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })
+        })
+      const fetch = expect(
+        new IcalFetcher().fetch("https://example.com", {
+          importEffort: { endsAt: Date.now() + 13_000, attemptsLeft: 3 },
+        }),
+      ).rejects.toMatchObject({ classification: "timeout" })
+      await jest.advanceTimersByTimeAsync(13_000)
+      await fetch
+      expect(request.mock.calls.map(([{ timeout }]) => timeout)).toEqual([
+        7_000, 6_000,
+      ])
+      request.mockRestore()
+    })
+
+    it("counts the requests of the pasted link and of its correction together", async () => {
+      const importEffort = { endsAt: Date.now() + 13_000, attemptsLeft: 3 }
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValueOnce(responseError(503))
+        .mockRejectedValueOnce(responseError(404))
+        .mockRejectedValue(responseError(503))
+      for (let link = 0; link < 2; link++) {
+        const fetch = expect(
+          new IcalFetcher().fetch("https://example.com", { importEffort }),
+        ).rejects.toBeInstanceOf(CalendarFetchFailure)
+        await jest.advanceTimersByTimeAsync(1_000)
+        await fetch
+      }
+      expect(request).toHaveBeenCalledTimes(3)
+      request.mockRestore()
+    })
+
+    it("tells a timeout when the time ends between two requests", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValue(responseError(503))
+      const start = Date.now()
+      const fetch = expect(
+        new IcalFetcher().fetch("https://example.com", {
+          importEffort: { endsAt: start + 800, attemptsLeft: 3 },
+        }),
+      ).rejects.toMatchObject({ classification: "timeout" })
+      // A late clock: it lets the wait of one second start.
+      const now = jest.spyOn(Date, "now").mockReturnValue(start - 500)
+      await jest.advanceTimersByTimeAsync(800)
+      now.mockRestore()
+      await fetch
+      request.mockRestore()
+    })
+  })
 
   it("cancels during Retry-After without a second attempt", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] })

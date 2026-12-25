@@ -10,7 +10,10 @@ jest.mock("config/observability/meter", () => ({
 }))
 
 import { ImportFailureReason } from "modules/import-failure/import-failure.model"
-import { recordImport } from "modules/import-failure/import-metrics"
+import {
+  recordCorrection,
+  recordImport,
+} from "modules/import-failure/import-metrics"
 
 describe("recordImport", () => {
   beforeEach(() => add.mockClear())
@@ -32,6 +35,17 @@ describe("recordImport", () => {
       reason: "ade_page_new",
       platform: "ios",
     })
+  })
+
+  it("counts a corrected link by rule", () => {
+    recordCorrection(["scheme", "token_end"], true)
+    expect(add.mock.calls).toEqual(
+      ["scheme", "token_end"].map((rule) => [
+        "calendar_link_corrected_total",
+        1,
+        { rule, outcome: "success" },
+      ]),
+    )
   })
 
   it("does not take a missing reason for a failure", () => {

@@ -506,6 +506,7 @@ export interface ImportFailure {
 }
 
 export const ImportFailureSoftwareEnum = {
+    Ade: 'ade',
     AdeNew: 'ade_new',
     AdeOld: 'ade_old',
     Celcat: 'celcat',
