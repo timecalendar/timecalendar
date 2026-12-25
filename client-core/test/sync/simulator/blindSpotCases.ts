@@ -2761,7 +2761,7 @@ const ADDED_AGAIN_LATER = spot(
       step(0),
       onSecond(type(1, "B", calendarName)),
       onSecond(loseCalendar),
-      { ...addAgain(0, 1), name: "C" },
+      { a: "addAgain", d: 0, n: 1, name: "C" },
       restoreServer,
       sync(0),
       addAgain(1, 1),
