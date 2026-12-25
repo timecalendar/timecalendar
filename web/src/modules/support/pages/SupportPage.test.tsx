@@ -1,5 +1,9 @@
 import { screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+import calendarEn from "@/locales/en/calendar.json"
+import supportEn from "@/locales/en/support.json"
+import calendarFr from "@/locales/fr/calendar.json"
+import supportFr from "@/locales/fr/support.json"
 import {
   ACCOUNT_SECTION_KEYS,
   supportSections,
@@ -54,6 +58,19 @@ describe("SupportPage", () => {
       expect(
         screen.queryByText(/ne demande ni compte|needs no account/),
       ).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ["fr", supportFr, calendarFr.calendarList],
+    ["en", supportEn, calendarEn.calendarList],
+  ] as const)(
+    "names the menu of the website as it is, in %s",
+    (_, support, { title, menu, idSheet }) => {
+      const labels = [
+        ...support.deletion.items.noAccount.matchAll(/<app>(.+?)<\/app>/g),
+      ].map(([, label]) => label)
+      expect(labels.slice(1)).toEqual(["…", title, menu.id, idSheet.copy])
     },
   )
 

@@ -6,11 +6,11 @@ import { REFUSED } from "@timecalendar/client-core/sync/testing"
 import { useMemo, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { AccountProvider } from "../components/AccountProvider"
+import type { Account } from "../data/accountSource"
 import * as screens from "../screens"
-import type { FakeAccount } from "./fakeAccount"
 
 export type AccountPlacesProps = {
-  account: FakeAccount
+  account: Account
   children?: ReactNode
 }
 

@@ -195,6 +195,28 @@ describe("Icon on Android", () => {
 describe("Icon on iOS", () => {
   usePlatform("ios")
 
+  it("fills what a symbol cuts out only when it is told to", async () => {
+    await render(
+      <>
+        <Icon ios="plus" size={20} color="#111111" scaling="fixed" />
+        <Icon
+          ios="plus.circle.fill"
+          size={20}
+          color="#111111"
+          iosCutoutColor="#FFFFFF"
+          scaling="fixed"
+        />
+      </>,
+    )
+    const [plain, cut] = mockSymbolView.mock.calls.map(([props]) => props)
+    expect(plain).toMatchObject({ tintColor: "#111111" })
+    expect(plain).not.toHaveProperty("colors")
+    expect(cut).toMatchObject({
+      type: "palette",
+      colors: ["#FFFFFF", "#111111"],
+    })
+  })
+
   it("sizes a text symbol by the font scale and a fixed one by its design size", async () => {
     mockFontScale = 2
     await render(

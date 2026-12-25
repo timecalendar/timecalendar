@@ -1,5 +1,6 @@
 import type { SyncState } from "@timecalendar/client-core/sync"
 import { STATES } from "@timecalendar/client-core/sync/testing"
+import { within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { menuItem, open, openSheet } from "../testing/accountTests"
 
@@ -67,3 +68,11 @@ it.each([
     expect(await openSheet()).toHaveTextContent(text)
   },
 )
+
+it("asks for the student of this browser again when the session ended", async () => {
+  open({ state: sessionEnded })
+  const link = within(await openSheet()).getByRole("link", {
+    name: "Se reconnecter",
+  })
+  expect(link.getAttribute("href")).toMatch(/-again$/)
+})

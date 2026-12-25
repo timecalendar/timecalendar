@@ -229,6 +229,28 @@ describe("a sign-in", () => {
     }
   })
 
+  // The browser still keeps the account of the student whose session ended.
+  it.each([
+    ["the same student", ALICE, "same-origin", true],
+    ["another student", BOB, "same-origin", false],
+    ["the same student from a chat", ALICE, "none", false],
+  ])(
+    "asked again for one student gives the long session to that one alone: %s",
+    async (_, who, site, isLong) => {
+      const { open, loginServer, signedIn, signedInHere, ...rest } = setUp()
+      loginServer.finish.mockResolvedValue(signedIn(who))
+      await open(`/auth/sign-in?to=/app&stay=${ALICE}`, {
+        "sec-fetch-site": site,
+      })
+      const { cookies } = await open(CALLBACK)
+      expect(signedInHere()).toMatchObject({ person: who, isLong })
+      expect(cookies.join().includes("Max-Age=34560000")).toBe(isLong)
+      rest.wait(12 * HOUR)
+      const session = await rest.sessions.read(rest.sessionId() ?? "")
+      expect(session?.person).toBe(isLong ? who : undefined)
+    },
+  )
+
   it("that the student cancels returns to the page, without a word", async () => {
     const { open, sessionId, loginServer } = setUp()
     await open("/auth/sign-in?to=/account-deletion/en")
@@ -326,6 +348,31 @@ describe("an answer that no sign-in waits for", () => {
     },
   )
 
+  // The link of the email signed in from another tab, and the student leaves the
+  // page of the login server that this one still shows.
+  const GAVE_UP = "/auth/callback?error=access_denied&state=the-state"
+
+  it("shows who is signed in to a student who leaves a page already used", async () => {
+    const { open, sessionId } = setUp()
+    await open("/auth/sign-in?to=/app%3FsignedIn%3D1")
+    await open(CALLBACK)
+    const id = sessionId()
+    expect((await open(GAVE_UP)).location).toBe("/app?signedIn=1")
+    expect(sessionId()).toBe(id)
+  })
+
+  it.each([
+    ["on", "/app?signedIn=1"],
+    ["", "/account-deletion"],
+  ])(
+    "says nothing to a student who gave up without a session, accounts offered: '%s'",
+    async (offered, page) => {
+      window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: offered }
+      const { open } = setUp()
+      expect((await open(GAVE_UP)).location).toBe(page)
+    },
+  )
+
   it("ends on the calendar, and says so, when it comes too late", async () => {
     const { open, wait, cookies } = setUp()
     await open("/auth/sign-in?to=/app%3FsignedIn%3D1")
@@ -372,16 +419,15 @@ describe("an answer that no sign-in waits for", () => {
 
 describe("sign-ins in two tabs", () => {
   it("lets the last one end, whatever the first one answers", async () => {
-    for (const first of [
-      "error=access_denied&state=first",
-      "code=the-code&state=first",
-    ]) {
+    for (const [first, page] of [
+      // The student gave up in that tab: nothing failed.
+      ["error=access_denied&state=first", "/app"],
+      ["code=the-code&state=first", "/app?notice=failed"],
+    ] as const) {
       const { open, begin, sessionId, loginServer } = setUp()
       await begin("first", "/auth/sign-in?to=/app")
       await begin("last", "/auth/sign-in?to=/app")
-      expect((await open(`/auth/callback?${first}`)).location).toBe(
-        "/app?notice=failed",
-      )
+      expect((await open(`/auth/callback?${first}`)).location).toBe(page)
       expect(loginServer.finish).not.toHaveBeenCalled()
       expect(
         (await open("/auth/callback?code=the-code&state=last")).location,

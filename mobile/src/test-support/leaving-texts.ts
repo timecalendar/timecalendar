@@ -61,7 +61,7 @@ export const SCREEN_TEXTS = {
     "put-back-warning": [FR.lose, "Réessayer", "Annuler"],
     "delete-account": [
       "Supprimer votre compte ?",
-      "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et tablettes gardent les leurs. Les navigateurs retirent leur copie.",
+      "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
       "Supprimer mon compte",
       "Annuler",
     ],
@@ -76,7 +76,7 @@ export const SCREEN_TEXTS = {
     deleted: ["Compte supprimé. Vos données restent sur ce téléphone."],
     "deleted-apple-steps": [
       "Compte supprimé. Vos données restent sur ce téléphone.",
-      "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+      "Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     ],
     rows: [
       "Ce compte a été supprimé. Vos données restent sur cet appareil.",
@@ -117,7 +117,7 @@ export const SCREEN_TEXTS = {
     "put-back-warning": [EN.lose, "Try again", "Cancel"],
     "delete-account": [
       "Delete your account?",
-      "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers remove their copy.",
+      "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers remove their copy when your calendar is opened there, with an internet connection.",
       "Delete my account",
       "Cancel",
     ],
@@ -132,7 +132,7 @@ export const SCREEN_TEXTS = {
     deleted: ["Account deleted. Your data stays on this phone."],
     "deleted-apple-steps": [
       "Account deleted. Your data stays on this phone.",
-      "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
+      "To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple.",
     ],
     rows: [
       "This account was deleted. Your data stays on this device.",

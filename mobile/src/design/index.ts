@@ -114,6 +114,11 @@ export {
   type ListSectionHeaderProps,
   type ListSectionProps,
 } from "./list/list-section"
+export {
+  PlainRow,
+  type PlainRowProps,
+  PlainRowTextStart,
+} from "./list/plain-row"
 export { joinRowName } from "./list/row-name"
 export { Separator, type SeparatorProps } from "./list/separator"
 export { ErrorNotice, FieldError } from "./status/error-surfaces"

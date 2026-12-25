@@ -44,6 +44,7 @@ export const MATERIAL_GLYPHS = {
   school: 0xe80c,
   search: 0xe8b6,
   smartphone: 0xe32c,
+  sticky_note_2: 0xf1fc,
   sync_problem: 0xe629,
   today: 0xe8df,
   visibility: 0xe8f4,
