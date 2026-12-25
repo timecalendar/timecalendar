@@ -2650,6 +2650,37 @@ const AFTER_ITS_DELETION = [
       remove(1),
     ]),
   ),
+  spot(
+    // Seed 972101233 of the lines.
+    "orphanWithoutText",
+    "blind spot: two texts are typed offline in a task that comes back, and its event goes",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        remove(1, 1),
+        sync(1),
+        typeTask(0, "a"),
+        sync(0),
+        typeTask(2, "b"),
+        sync(2),
+        { a: "closeOffer", d: 2, n: 1 },
+        remove(0),
+        type(2, "c"),
+        { a: "closeOffer", d: 0, n: 2 },
+        { a: "restoreOffer", d: 2, n: 1, closed: true },
+        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        typeTask(2, "d"),
+        typeTask(2, "e"),
+      ],
+      { devices: 3, page: 1 },
+    ),
+  ),
 ]
 
 /** A line has all of its 30 days. */

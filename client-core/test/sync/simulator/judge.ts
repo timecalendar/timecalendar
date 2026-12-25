@@ -1575,6 +1575,12 @@ export class Judge {
             "TEXT",
             `${write.value} went with the event of ${write.key}, and device ${device} says nothing`,
           )
+        // Those that it replaced here before it was sent never travel alone.
+        let { replaced } = write
+        while (replaced && !replaced.isSent) {
+          replaced.isOfGoneEvent = true
+          ;({ replaced } = replaced)
+        }
         write.isOfGoneEvent = true
         writes.delete(what)
         continue
