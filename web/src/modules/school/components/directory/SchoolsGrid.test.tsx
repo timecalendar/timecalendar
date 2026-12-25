@@ -102,7 +102,7 @@ describe("SchoolsGrid", () => {
           {
             id: "5",
             name: "INSA Rouen Normandie",
-            seoUrl: "/ecoles/insa-rouen",
+            seoUrl: "/ecoles/insa-rouen-normandie",
             imageUrl: "",
           },
           {
