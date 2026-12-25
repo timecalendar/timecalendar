@@ -2,7 +2,7 @@ import { expect, it } from "vitest"
 import { script, sync, type } from "./cases"
 import { SERIES } from "./series"
 import { drawSeries } from "./seriesScript"
-import { createModel } from "./server"
+import { createModel, type SimulatedServer } from "./server"
 import { toText } from "./toText"
 import { runScript, type WorldOptions } from "./world"
 
@@ -33,13 +33,14 @@ const lacksTheSeries: NonNullable<WorldOptions["createServer"]> = (options) => {
   let isSaid = false
   return {
     ...server,
-    sync(person, request) {
+    sync(person, request): ReturnType<SimulatedServer["sync"]> {
       const [edit] = request.changes
       const isAlone = toText(edit?.set) === toText({ title: "typed" })
       if (!edit || !isAlone || isSaid) return server.sync(person, request)
-      isSaid = true
       const served = server.sync(person, { ...request, changes: [] })
-      if ("error" in served) return served
+      // Neither has a result to replace.
+      if ("error" in served || served.answer.restart) return served
+      isSaid = true
       const results = [{ id: edit.id, status: "refused", refused }] as const
       return { answer: { ...served.answer, results } }
     },
@@ -67,7 +68,9 @@ it.each([
     expect(whole?.replaces).toBeUndefined()
     const [item] = end?.accounts[0] ?? []
     expect(item?.fields).toMatchObject({ title: "typed" })
-    expect(whole?.set?.repeat).toBeTruthy()
-    expect(whole?.set?.repeat).toEqual(item?.fields.repeat)
+    if (whole?.kind !== "personalEvent")
+      throw new Error("No event was sent whole")
+    expect(whole.set?.repeat).toBeTruthy()
+    expect(whole.set?.repeat).toEqual(item?.fields.repeat)
   },
 )
