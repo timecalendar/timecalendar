@@ -80,7 +80,9 @@ describe("the rule of an event that repeats", () => {
     const inherited: object = Object.assign(
       Object.create({ until }) as object,
       others,
-      { more: 1 },
+      {
+        more: 1,
+      },
     )
     expect(events.readRepeat(inherited, events.intlClock)).toBeNull()
     const weekdays = [1, 4]

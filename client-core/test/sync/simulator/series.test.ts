@@ -64,7 +64,9 @@ it.each([
     const actions = [type(1, "typed", title), sync(1), sync(0)]
     const { failure, end } = await runScript(
       script([SERIES], 1, actions, { oldApp }),
-      { createServer: lacksTheSeries },
+      {
+        createServer: lacksTheSeries,
+      },
     )
     expect(failure).toBeNull()
     const [edit, whole] = (end?.requests ?? [])

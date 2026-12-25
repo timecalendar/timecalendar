@@ -18,7 +18,7 @@ The sync client that both apps will ship, run in a simulator with several device
 ## Scope
 
 - In `client-core/`: the queue, what to send, how to apply an answer, waiting times after a failure. Comparing two sets of data belongs to T42.
-- A request stays a little under 1 MB. After a failure or a common hour, devices wait a random delay, so that they do not all return at once (case 77 of [edge-cases.md](../../edge-cases.md)).
+- A request stays a little under 1 MB. After a failure, devices wait a random delay, so that they do not all return at once (case 77 of [edge-cases.md](../../edge-cases.md)).
 - A model of the server for tests, with the rule of [D02](../../decisions/D02-conflict-rules.md) and one request that sends and downloads.
 - Edits in a chain: a new edit lists every id it replaces, directly or not, and an accepted edit gives its version to those still waiting on the same field.
 - Two parts that have no prototype, first: one request that sends and downloads, and the discarded text sent with the deletion to every device.

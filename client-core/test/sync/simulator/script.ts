@@ -167,6 +167,14 @@ export type Script = {
   readonly shared: number
   /** Records in one page of an answer. */
   readonly page: number
+  /** A message always ends between the creation of an item and its first edit. */
+  readonly isCut?: boolean
+  /**
+   * The server spreads the records of one change over two pages. `design.md` allows
+   * it for one large deletion only, and the real server never does it for another
+   * change. These scripts show that the app would lose nothing then either.
+   */
+  readonly isSpread?: boolean
   readonly actions: readonly Action[]
 }
 
@@ -451,6 +459,8 @@ export function drawScript(
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
     actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
+    // Drawn last. Chance alone almost never ends a message there.
+    isCut: random.isTrue(0.25),
   }
 }
 
@@ -573,7 +583,12 @@ export function drawOffers(seed: number): Script {
     d: number,
     account: number,
     choice: SignIn["choice"],
-  ): Action => ({ a: "signIn", d, account, choice })
+  ): Action => ({
+    a: "signIn",
+    d,
+    account,
+    choice,
+  })
   const signOut: Action = { a: "signOut", d: mine, mode: "keep" }
   const isErased = random.isTrue(0.25)
   const begin: Action[] = isErased

@@ -63,6 +63,36 @@ describe("deleting an account", () => {
       .mockImplementation((ms) => wait(ms / 50))
   }
 
+  // The same steps on the server of the simulator: `server.test.ts` of client-core.
+  it("says of an account of the erased login that it is another one", async () => {
+    await remove()
+    await finishAll()
+    const login = outside.addLogin().id
+    const begun = await test.send("post", "/v1/account", login, {
+      person: getPerson({ issuer: test.issuer, subject: login }),
+    })
+    const second = begun.body.account.id
+    const end = { account: second, appleConfirmation: null }
+    await test.send("delete", "/v1/account", login, end)
+
+    const codes: string[] = []
+    for (const [subject, named] of [
+      [alice, account],
+      [login, second],
+      [login, account],
+    ]) {
+      const asked = { account: named, tokens: [] }
+      const path = "/v1/account/calendar-matches"
+      codes.push((await test.send("post", path, subject, asked)).body.code)
+    }
+
+    expect(codes).toEqual([
+      "ACCOUNT_DELETED",
+      "ACCOUNT_DELETED",
+      "OTHER_ACCOUNT",
+    ])
+  })
+
   it("withdraws Apple, erases everything, writes the record, then the login", async () => {
     const bob = outside.addLogin().id
     const other = await test.addAccount(bob)

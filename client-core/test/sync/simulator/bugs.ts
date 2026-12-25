@@ -60,7 +60,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        "for (const id of (change.replaces ?? []).slice(-500)) {",
+        "for (const id of getReplaced(change)) {",
         "for (const id of []) {",
       ],
     ],
@@ -122,8 +122,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        "for (const id of change.replaces ?? [])",
-        "for (const id of [])",
+        "for (const id of getReplaced(change))\n",
+        "for (const id of [])\n",
       ],
     ],
   },
@@ -605,6 +605,12 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "recordsLater",
+    what: "a full page answers a change without the records that must come with it",
+    research: [],
+    patches: [[SERVER, "isSpread = false,", "isSpread = true,"]],
+  },
+  {
     name: "leftOutForgotten",
     what: "a text that the account left out goes with an item that another device deletes",
     research: [],
@@ -850,6 +856,24 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "an older text replaces the one typed here, when a page ends between an event and its tasks",
     research: [],
     patches: [[`${ENGINE}/answer.ts`, "isCut: more", "isCut: false"]],
+  },
+  {
+    name: "discardedTooShort",
+    what: "a text that a deletion threw away is gone after 25 days, not 30",
+    research: [],
+    patches: [[SERVER, "deletedAt <= 30 * DAY", "deletedAt <= 25 * DAY"]],
+  },
+  {
+    name: "locationNotKept",
+    what: "a deletion throws a place away that it never saw, and keeps nothing",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        (name) =>\n          (item.fields[name]?.version ?? 0) >",
+        '        (name) =>\n          name !== "location" &&\n          (item.fields[name]?.version ?? 0) >',
+      ],
+    ],
   },
   {
     name: "savesHalf",
@@ -1664,6 +1688,66 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "creationSawAll",
+    what: "a deletion that names a creation counts as if it had seen every text",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "seen = Math.max(seen, wrote.versions[field] ?? 0)",
+        "seen = Math.max(seen, this.#account.version)",
+      ],
+    ],
+  },
+  {
+    name: "nothingSeen",
+    what: "the server compares the times, also when the device had read the value",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "change.at === null ? present.version > seen : present.typed > typed",
+      ],
+    ],
+  },
+  {
+    name: "lastArrivalWins",
+    what: "the server ignores the time of typing, and keeps the value that arrives last",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && change.at === null",
+      ],
+    ],
+  },
+  {
+    name: "readingForgotten",
+    what: "a new edit does not count what the device had downloaded as seen",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: Math.max(position, getOwnVersion(rows, field))",
+        "seen: getOwnVersion(rows, field)",
+      ],
+    ],
+  },
+  {
+    name: "firstArrivalStays",
+    what: "the server keeps a value that the device had not read, whatever the times",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen",
+      ],
+    ],
+  },
+  {
     name: "firstWins",
     what: "the server keeps the value typed first",
     research: [],
@@ -2113,6 +2197,32 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/rows.ts`,
         'reason === "calendar_not_found" || field !== null',
         'reason === "calendar_not_found" && field !== undefined',
+      ],
+    ],
+  },
+  {
+    name: "correctionStuck",
+    what: "a refused creation does not go again once the student has corrected it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        `const isCorrected = (creation?.refused ?? []).some(
+    ({ field }) => field === null || changed.includes(field),
+  )`,
+        "const isCorrected = false",
+      ],
+    ],
+  },
+  {
+    name: "linkUnknown",
+    what: "the server does not find the calendar of a good link",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'const known = this.#calendars.byToken.get(link ?? "")',
+        'const known = link === "token-10" ? undefined : this.#calendars.byToken.get(link ?? "")',
       ],
     ],
   },
@@ -2811,8 +2921,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      const account',
-        "const account",
+        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      // Until',
+        "// Until",
       ],
     ],
   },
@@ -2985,6 +3095,57 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${COMPARISON}/items.ts`,
         "plan.addDifference(here, name, own, value, inAccount)",
         "plan.addDifference(here, name, value, own, inAccount)",
+      ],
+    ],
+  },
+  {
+    name: "answeredAgain",
+    what: "an app that is updated sends a change again that it had the answer for",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "...applyPage(snapshot, request, answer, { now, newId })",
+        "...applyPage(snapshot, request, this.#format > 1 ? answer : { ...answer, position: -1 }, { now, newId })",
+      ],
+      [
+        `${COMPARISON}/history.ts`,
+        "if (isInDownload) return null",
+        'if (isInDownload) return row.action === "set" ? { ...row, accepted: null } : null',
+      ],
+    ],
+  },
+  {
+    name: "positionStays",
+    what: "a device that read all its data again says that it is where it was before",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    epoch,\n    position,\n",
+        "    epoch,\n    position: isOurs ? memory.position : position,\n",
+      ],
+    ],
+  },
+  {
+    name: "olderGivenBack",
+    what: "a device behind the backup gives its value back, it wins, and no text is offered",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && change.at !== null && present.typed > typed",
+      ],
+      [
+        `${COMPARISON}/history.ts`,
+        "isAhead: shared !== undefined && memory.position > commonPoint",
+        "isAhead: shared !== undefined",
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        "      isRestored && version > commonPoint && (isAhead || isUnknown)",
+        "      version < 0",
       ],
     ],
   },

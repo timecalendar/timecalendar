@@ -11,6 +11,7 @@ import {
   exam,
   holds,
   lines,
+  location,
   MARK,
   note,
   offers,
@@ -230,7 +231,9 @@ const TWO_LINES: readonly Case[] = [
       [EVENT],
       1,
       [...twoLines, restoreLine(0, FIRST), restoreLine(1, SECOND)],
-      { devices: 3 },
+      {
+        devices: 3,
+      },
     ),
     {
       check: all(
@@ -284,7 +287,9 @@ const TWO_LINES: readonly Case[] = [
       [EVENT, TASK],
       2,
       [...twoLines, restoreLine(0, FIRST), restoreLine(1, SECOND)],
-      { devices: 3 },
+      {
+        devices: 3,
+      },
     ),
     {
       check: all(
@@ -752,7 +757,9 @@ const JOINED: readonly Case[] = [
       [EVENT],
       0,
       [add(0), type(0, "private", note), signIn(0), sync(0), signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: ends("personalEvent", "private", "description") },
   ),
@@ -762,7 +769,9 @@ const JOINED: readonly Case[] = [
       [EVENT, TASK],
       0,
       [add(0), add(0), add(0, 1), signIn(0), sync(0), signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     {
       check: ({ accounts: [account = []] }) => {
@@ -817,6 +826,33 @@ const REFUSED: readonly Case[] = [
   ),
 ]
 
+/** What a deletion throws away of a text that its student never saw (D02, 6). */
+const THROWN_AWAY: readonly Case[] = [
+  define(
+    "offer: a text of the account is still offered 26 days after its deletion",
+    script([EVENT], 1, [
+      type(0, "typed here"),
+      sync(0),
+      remove(1),
+      sync(1),
+      wait(26 * 24),
+      sync(0),
+    ]),
+    { check: offers(0, "personalEvent", 0, "typed here") },
+  ),
+  define(
+    "offer: the deletion throws away a place that it never saw",
+    script([EVENT], 1, [
+      type(0, "Room 204", location),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+    ]),
+    { check: offers(0, "personalEvent", 0, "Room 204") },
+  ),
+]
+
 /** The scripts of the two reviews of the joining. */
 export const OFFER_CASES: readonly Case[] = [
   ...OFFERS,
@@ -826,4 +862,5 @@ export const OFFER_CASES: readonly Case[] = [
   ...AFTER_RESTORES,
   ...JOINED,
   ...REFUSED,
+  ...THROWN_AWAY,
 ]
