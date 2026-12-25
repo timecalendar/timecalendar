@@ -185,9 +185,9 @@ def signed_in_again():
     get = lambda: {f"{r.split('|')[0]} {r.split('|')[1]}": r.split("|")[2] for r in sql("select kind, record, closed from offered_texts where restored = 0").split("\n")}; mode("up"); home(); a = get()
     page("account"); press("account-sign-out"); A.wait("sign-out-keep"); press("sign-out-keep"); time.sleep(4)
     if A.find("sign-out-go-on"): press("sign-out-go-on"); time.sleep(4)
-    check(one("select json_extract(memory, '$.status') from sync_state") == "kept", "signed out, the data is kept"); check(get() == a, "with the same lines"); A.sh(f"am force-stop {CH}"); A.sh(f"pm clear {CH}"); time.sleep(2); A.sh(f"pm grant {CH} android.permission.POST_NOTIFICATIONS"); page("account"); reach("account-sign-in-email"); A.login(G["one"]["email"]); A.enter()
+    check(one("select json_extract(memory, '$.status') from sync_state") == "kept", "signed out, the data is kept"); check(get() == a, "with the same lines"); A.sh(f"am force-stop {CH}"); A.sh(f"pm clear {CH}"); time.sleep(2); A.sh(f"pm grant {CH} android.permission.POST_NOTIFICATIONS"); home(); page("account"); A.wait("account-sign-in-email", 40); A.login(G["one"]["email"]); A.enter() # home(): the screen was still scrolled down
     until("signed in", lambda: one("select json_extract(memory, '$.status') from sync_state") == "on" or (A.find("joining-question-add$") and press("joining-question-add$")), 120, 2); time.sleep(6); A.shot("8-signed-in"); b = get(); say(b); check(b == a, "signed in on the updated app, with the same lines, open and closed")
-    page("account"); listed = []
+    home(); page("account"); listed = []
     for turn in range(20):
         for n in A.dump():
             m = re.search(r"account-offer-(?!restore|problem)(.+)$", n["id"])
