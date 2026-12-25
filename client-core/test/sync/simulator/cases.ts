@@ -89,7 +89,7 @@ const move = (d: number, n: number, to: number): Action => ({
   n,
   to,
 })
-const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
+export const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
 const openForm = (d: number): Action => ({ a: "openForm", d, kind: 0, n: 0 })
 const saveForm = (
   d: number,
@@ -108,7 +108,11 @@ export const step = (
   fate: "ok" | "loseRequest" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "step", d, fate })
 /** One request, and the student types before the answer is written. */
-const typeDuringAnswer = (d: number, value: string, field = title): Action => ({
+export const typeDuringAnswer = (
+  d: number,
+  value: string,
+  field = title,
+): Action => ({
   a: "step",
   d,
   fate: "ok",

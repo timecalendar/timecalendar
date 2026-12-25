@@ -16,6 +16,7 @@ import {
   type QueueEdit,
   type QueueRow,
   type RecordRef,
+  type Refusal,
   type SignOutList,
   type Snapshot,
   type SyncAnswer,
@@ -139,6 +140,7 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
   )
 const isDeletion = (edit: Edit) => edit.do === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
+const isIncomplete = ({ reason }: Refusal) => reason === "incomplete"
 const rowsIn = (operations: readonly SyncOperation[]): readonly QueueRow[] =>
   operations.flatMap((one) => (one.do === "queue" ? [one.row] : []))
 const knowsNow =
@@ -338,6 +340,8 @@ export class World {
   readonly #ended = new Set<number>()
   /** The offers that a device held when it joined an account. */
   readonly offersMet = { kept: 0, ended: 0 }
+  /** The changes of an item that the account lacks. */
+  readonly #incomplete = new Set<string>()
   #sent: { person: string; request: Request }[] = []
   readonly #requested: { device: number; request: Request }[] = []
   #now = START
@@ -509,6 +513,16 @@ export class World {
         rowsIn(operations),
         operations.filter((one) => one.do === "put"),
       )
+    // The account lacks the item of an edit, so the device sends all that it has of it.
+    const isLacking = operations.some(
+      (one) =>
+        one.do === "unqueue" && one.ids.some((id) => this.#incomplete.has(id)),
+    )
+    if (isLacking)
+      this.series.mayCreate(
+        rowsIn(operations).filter(({ replaces }) => replaces.length === 0),
+        [...before.values()],
+      )
     const result = await this.#commit(device.disk, operations, revision)
     if (result !== "applied") return result
     const after = await this.#dump(device)
@@ -659,6 +673,9 @@ export class World {
       }
       const page = "answer" in served ? sync?.toPage(served.answer) : undefined
       const isSettled = new Set(page?.results.map(({ id }) => id))
+      for (const one of page?.results ?? [])
+        if (one.status === "refused" && one.refused.some(isIncomplete))
+          this.#incomplete.add(one.id)
       // A page may be cut before the result, and hold the deletion.
       const isDeleted = new Set(
         page?.records.filter(({ deleted }) => deleted).map(keyOf),
@@ -695,8 +712,9 @@ export class World {
       sync: (request) =>
         send(
           (person) => {
+            const inAccount = new Set(this.server.read(person).map(keyOf))
             this.#checkSeries((rules) => {
-              rules.sent(device.id, device.app, request.changes)
+              rules.sent(device.id, device.app, request.changes, inAccount)
             })
             this.#sent.push({ person, request })
             this.#requested.push({ device: device.id, request })

@@ -149,7 +149,7 @@ describe("what an app says", () => {
     says(creation)()
     // Sent again after a refusal, then once more.
     says({ ...creation, id: "second", replaces: ["change"] })()
-    says({ ...creation, id: "third", replaces: ["second"] })()
+    says({ ...creation, id: "third", replaces: ["change", "second"] })()
     // A repair of the same item, later or in another account.
     breaks(says({ ...creation, id: "repair" }))
   })
@@ -165,7 +165,7 @@ describe("what an app says", () => {
     },
   )
 
-  it("is all that a creation has of a series, the first time that it leaves", async () => {
+  it("is all that a creation has of a series, until the account has the item", async () => {
     const oldApp = await getOldApp()
     const changedDate = { ...item, fields: { ...whole, partOf: date } }
     for (const app of [oldApp, STORING_APP, NEW_APP])
@@ -173,15 +173,20 @@ describe("what an app says", () => {
         const rules = new SeriesRules()
         rules.mayCreate([rowOf(creation)], [one])
         const says =
-          (set: Fields, id = "change") =>
+          (set: Fields, id = "change", inAccount: readonly string[] = []) =>
           () => {
-            rules.sent(0, app, [{ ...creation, id, set, replaces: ["change"] }])
+            const change = { ...creation, id, set, replaces: ["change"] }
+            rules.sent(0, app, [change], new Set(inAccount))
           }
         breaks(says(whole))
-        breaks(says(whole, "again"))
         says(one.fields)()
-        // The account has it by now, whatever a later one says.
-        says(whole)()
+        // The title was refused, and corrected.
+        rules.mayCreate([rowOf({ ...creation, id: "again" })], [])
+        breaks(says(whole, "again"))
+        says(one.fields, "again")()
+        // The answer was lost.
+        breaks(says(whole, "again", ["personalEvent/another"]))
+        says(whole, "again", ["personalEvent/event"])()
       }
   })
 

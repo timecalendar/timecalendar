@@ -9,12 +9,13 @@ const SERVER = "test/sync/simulator/server.ts"
 const COMPARISON = "src/sync/comparison"
 const KINDS = "src/sync/contract/kinds.ts"
 
-/** The update of the app repairs it: only the request shows it. */
-const leftOut = (field: string): Bug["patches"][number] => [
+/** An older app is repaired by its update: only the request shows it. */
+const leftOut = (field: string, when = "isOlder"): Bug["patches"][number] => [
   `${ENGINE}/request.ts`,
   "    const change = toChange(row, values, link)\n",
   `    const isOlder = !KINDS.personalEvent.fields.includes("repeat")
-    if (isOlder && row.action === "create") delete values.${field}
+    const isAgain = row.replaces.length > 0
+    if (row.action === "create" && ${when}) delete values.${field}
     const change = toChange(row, values, link)
 `,
 ]
@@ -199,6 +200,18 @@ export const SERIES_BUGS: readonly Bug[] = [
     what: "an older version creates a changed date again, and does not say which date it replaces",
     research: [],
     patches: [leftOut("partOf")],
+  },
+  {
+    name: "ruleNotSaidAgain",
+    what: "an older version leaves the rule out of a creation that was refused and goes again",
+    research: [],
+    patches: [leftOut("repeat", "isOlder && isAgain")],
+  },
+  {
+    name: "newRuleNotSaidAgain",
+    what: "a new version leaves the rule out of a creation that was refused and goes again",
+    research: [],
+    patches: [leftOut("repeat", "!isOlder && isAgain")],
   },
   {
     name: "unknownKindDropped",

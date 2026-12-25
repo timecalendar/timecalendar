@@ -4,6 +4,7 @@ import {
   backUpServer,
   bringBack,
   type Case,
+  clone,
   define,
   demand,
   downgrade,
@@ -17,7 +18,9 @@ import {
   step,
   sync,
   TASK,
+  tooLong,
   type,
+  typeDuringAnswer,
   undo,
   upgrade,
 } from "./cases"
@@ -760,8 +763,74 @@ const JOINING: readonly Case[] = [
 ]
 
 /**
+ * Every way that a creation ends, with a series that is deleted and taken back. Until
+ * the account has it, whoever brings the series says its rule.
+ */
+const CREATIONS = [
+  {
+    app: "the version from before",
+    oldApp: true,
+    shown: shownTitle,
+    bug: "ruleNotSaidAgain",
+  },
+  {
+    app: "the version that shows them",
+    oldApp: false,
+    shown: seriesTitle,
+    bug: "newRuleNotSaidAgain",
+  },
+].map(({ app, oldApp, shown, bug }) => {
+  const takesBack = (
+    how: string,
+    actions: readonly Action[],
+    options: Parameters<typeof define>[2] = { check: counts(1, 0, 0) },
+  ) =>
+    define(
+      `series: ${app} takes a series back, ${how}`,
+      devices([remove(1), sync(1), undo(1), ...actions], 1, { oldApp }),
+      options,
+    )
+  return {
+    bug,
+    corrected: [
+      takesBack("and corrects the title that was refused", [
+        tooLong(1),
+        sync(1),
+        type(1, "good", shown),
+        sync(1),
+      ]),
+      takesBack("and corrects the title during the request that refuses it", [
+        tooLong(1),
+        typeDuringAnswer(1, "good", shown),
+        sync(1),
+      ]),
+    ],
+    others: [
+      takesBack(
+        "and leaves the title that was refused",
+        [tooLong(1), sync(1), sync(1), sync(0)],
+        { check: counts(0, 0, 0) },
+      ),
+      takesBack("and the answer is lost", [
+        step(1, "loseAnswer"),
+        type(1, "typed since", shown),
+        sync(1),
+      ]),
+      takesBack("and the request comes twice", [step(1, "twice"), sync(1)]),
+      takesBack("and a copy of the device brings it first", [
+        clone(1),
+        sync(2),
+        sync(1),
+      ]),
+    ],
+  }
+})
+
+/**
  * The version from before creates a whole item, with a rule that it does not know. In a
- * second account it gives the same item back as a repair, and may not name the rule.
+ * second account it gives the same item back as a repair, and may not name the rule. A
+ * changed date would be found there whatever the judge says of the series, so these
+ * scripts have none.
  */
 const CREATED_THEN_GIVEN: readonly Case[] = [
   {
@@ -786,21 +855,24 @@ const CREATED_THEN_GIVEN: readonly Case[] = [
 ].map(({ how, actions }) =>
   define(
     `series: after ${how}, the version from before joins another account, and does not name the rule there`,
-    inBoth(...actions, ...joinSecond),
-    { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
+    devices([...actions, ...joinSecond], 1, { ...isOld, accounts: 2 }),
+    { check: every(counts(1, 0, 0), inSecond(counts(1, 0, 0))) },
   ),
 )
-/** Another script finds this bug too: these have to find it. */
-export const SERIES_SPOTS = CREATED_THEN_GIVEN.map((one) => ({
-  bug: "unknownInCreation",
-  one,
-}))
+/** Another script may find the same bug: these have to find it. */
+export const SERIES_SPOTS = [
+  ...CREATED_THEN_GIVEN.map((one) => ({ bug: "unknownInCreation", one })),
+  ...CREATIONS.flatMap(({ bug, corrected }) =>
+    corrected.map((one) => ({ bug, one })),
+  ),
+]
 
 export const SERIES_CASES: readonly Case[] = [
   ...TOGETHER,
   ...OLDER_APPS,
   ...REPAIRS,
   ...JOINING,
+  ...CREATIONS.flatMap(({ corrected, others }) => [...corrected, ...others]),
   ...CREATED_THEN_GIVEN,
 ]
 

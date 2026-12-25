@@ -36,7 +36,7 @@ const isCreation = ({ kind, set = {} }: AnyChange) =>
 
 export class SeriesRules {
   readonly #typed = new Set<string>()
-  /** The changes that create a whole item, by id, with what they still have to say. */
+  /** The changes that create a whole item, by id, with what they have to say of it. */
   readonly #whole = new Map<string, readonly string[]>()
   /** Scripts look here for what really happened in them. */
   readonly met = { series: 0, changedDates: 0, marks: 0 }
@@ -99,7 +99,10 @@ export class SeriesRules {
       const isElsewhere = (name: string) =>
         !row.fields.includes(name) &&
         rows.some((one) => isSame(one) && one.fields.includes(name))
-      const names = Object.keys(items.find(isSame)?.fields ?? {}).filter(
+      const item = items.find(isSame)
+      // Without its item, a creation goes again, and names the one before.
+      if (!item) continue
+      const names = Object.keys(item.fields).filter(
         (name) => CHECKS[`${kind}.${name}`] && !isElsewhere(name),
       )
       this.#whole.set(id, accepted === null ? names : [])
@@ -121,9 +124,15 @@ export class SeriesRules {
 
   /**
    * An app without a place for them sends back what it kept, and says nothing of its
-   * own about it. The one from before does not even know their names.
+   * own about it. The one from before does not even know their names. `inAccount`: the
+   * items that the account has when the request arrives.
    */
-  sent(device: number, app: App, changes: readonly AnyChange[]) {
+  sent(
+    device: number,
+    app: App,
+    changes: readonly AnyChange[],
+    inAccount: ReadonlySet<string> = new Set(),
+  ) {
     for (const change of changes) {
       const { id, kind, record, at, set = {}, replaces = [] } = change
       const who = `device ${device}, in format ${app.format}`
@@ -137,14 +146,15 @@ export class SeriesRules {
       )
       if (unknown.length > 0 && whole.length === 0)
         fail(`${who}, says ${unknown.join(", ")} of ${kind}/${record}`)
-      // At once: until an update repairs it, the others would see another event.
+      // At once: until an update repairs it, the others would see another event. A
+      // refused creation, or one whose answer was lost, brought nothing: it is asked
+      // again, until the account has the item.
+      if (inAccount.has(`${kind}/${record}`)) continue
       const left = whole
         .flatMap((one) => this.#whole.get(one) ?? [])
         .filter((name) => !(name in set))
       if (left.length > 0)
         fail(`${who}, creates ${kind}/${record} without ${left.join(", ")}`)
-      if (whole.length > 0)
-        for (const one of [id, ...whole]) this.#whole.set(one, [])
     }
   }
 }
