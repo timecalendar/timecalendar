@@ -6,11 +6,19 @@ import { useMemo, useRef, useState } from "react"
 import { type SavedEdit, workspaceActions } from "../store/calendarStore"
 import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
+import { keyOfDate } from "./personalEvents"
 import type { Task } from "./tasks"
 
 /** Where a text is typed: the page of the tasks, or the details of an event. */
 export type TaskPlace = WorkspaceEvent | "page"
 const placeKeyOf = (place: TaskPlace) => (place === "page" ? place : place.key)
+
+/**
+ * Where a new text is kept: with its event, whatever the date. One that becomes a series
+ * while the student types has another key then, and the text must not be lost.
+ */
+const newTextKeyOf = ({ personalId, key }: WorkspaceEvent) =>
+  personalId === undefined ? key : keyOfDate({ id: personalId })
 
 type Draft = {
   text: string
@@ -40,7 +48,7 @@ export type LeftTexts = {
  */
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
-  /** By the key of their event. */
+  /** By `newTextKeyOf` their event. */
   const newTexts = useRef(new Map<string, string>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
@@ -89,13 +97,14 @@ export function useTaskEditing() {
 
     /** Null when it is not saved: the text goes back to its field. */
     const add = async (event: WorkspaceEvent) => {
-      const text = newTexts.current.get(event.key)
+      const key = newTextKeyOf(event)
+      const text = newTexts.current.get(key)
       if (!text || validateTaskText(text)) return null
-      newTexts.current.delete(event.key)
+      newTexts.current.delete(key)
       const saved = await workspaceActions.addTask(event, text)
       if (saved?.value) return saved
-      const since = newTexts.current.get(event.key)
-      newTexts.current.set(event.key, since ? `${text}\n${since}` : text)
+      const since = newTexts.current.get(key)
+      newTexts.current.set(key, since ? `${text}\n${since}` : text)
       return null
     }
 
@@ -118,11 +127,12 @@ export function useTaskEditing() {
       cancel,
       save,
       typeNew: (event: WorkspaceEvent, text: string) => {
-        if (text === "") newTexts.current.delete(event.key)
-        else newTexts.current.set(event.key, text)
+        const key = newTextKeyOf(event)
+        if (text === "") newTexts.current.delete(key)
+        else newTexts.current.set(key, text)
       },
       newTextOf: (event: WorkspaceEvent) =>
-        newTexts.current.get(event.key) ?? "",
+        newTexts.current.get(newTextKeyOf(event)) ?? "",
       add,
       /**
        * Saves what is being typed for an event before it is removed, so that its
@@ -135,7 +145,7 @@ export function useTaskEditing() {
         const own = [...drafts.current].filter(([, draft]) =>
           isOfEvent(draft, event),
         )
-        const typed = newTexts.current.get(event.key) ?? ""
+        const typed = newTexts.current.get(newTextKeyOf(event)) ?? ""
         const all = [...own.map(([, { text }]) => text), typed]
         if (all.some((text) => validateTaskText(text) === "textTooLong"))
           return "tooLong"
@@ -160,7 +170,9 @@ export function useTaskEditing() {
           else await save(id)
         }
         if (place === "page") return left
-        const error = validateTaskText(newTexts.current.get(place.key) ?? "")
+        const error = validateTaskText(
+          newTexts.current.get(newTextKeyOf(place)) ?? "",
+        )
         if (error === "textTooLong") left.hasTooLong = true
         else if (!error) left.added = await add(place)
         return left

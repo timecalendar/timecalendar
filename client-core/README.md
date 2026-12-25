@@ -68,9 +68,9 @@ engine that both apps ship. No app uses any of it yet.
 A change of the contract is a pull request of its own.
 
 **An app says its own format**, and not the highest one that this package knows.
-`SYNC_FORMAT` is 2 since repeating events. Both apps still say 1 (`PHONE_SYNC_FORMAT`,
-`WEBSITE_SYNC_FORMAT`): they keep the new fields and the new kind `dateMark` as they
-came, show nothing of them and say nothing of them. An app says 2 once it shows them.
+`SYNC_FORMAT` is 2 since repeating events. The website shows them and says 2. The phone
+still says 1 (`PHONE_SYNC_FORMAT`): it keeps the new fields and the new kind `dateMark` as
+they came, shows nothing of them and says nothing of them, and says 2 once it shows them.
 `format.test.ts` holds the names, types and required fields of each format. Those of a
 format that an app already says never change.
 
@@ -146,7 +146,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
-  format: WEBSITE_SYNC_FORMAT, // the one of this app, never SYNC_FORMAT
+  format: PHONE_SYNC_FORMAT, // the one of this app: SYNC_FORMAT on the website
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()

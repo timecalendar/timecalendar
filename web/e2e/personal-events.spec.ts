@@ -247,3 +247,13 @@ test.describe("on a phone", () => {
     expect(await isTooWide()).toBe(false)
   })
 })
+
+test("shows the title of an event of half an hour", async ({ page }) => {
+  await createFirstEvent(page, { ...DENTIST, end: ["2027-02-10", "10:00"] })
+  const lines = timetable(page).locator(".tc-tile-lines")
+  await expect(lines).toContainText("Dentiste")
+  // Its line is whole, in a column of the week: the text alone is always in the page.
+  const { width, height } = (await lines.boundingBox())!
+  expect(width).toBeGreaterThan(100)
+  expect(height).toBeGreaterThan(15)
+})

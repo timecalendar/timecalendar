@@ -330,6 +330,34 @@ describe("how many items are not in the account", () => {
     expect(await store.readState()).toMatchObject({ unsent: 1, aside: 1 })
   })
 
+  it("gives back a series that was set aside, with its rule and its marks", async () => {
+    const { one, apply } = await openTabs()
+    const day = "2026-10-27"
+    const mark = { date: { event: EVENT, day }, hidden: true }
+    const repeat = { unit: "a rule that no version knows" }
+    const { kind, record, fields } = event
+    await apply(
+      put({ kind, record, fields: { ...fields, repeat } }),
+      put({ kind: "dateMark", record: "mark-1", fields: mark }),
+      { do: "setAside", savedAt: "2026-10-20T13:00:00Z" },
+      { do: "erase", parts: ["records"] },
+    )
+    const read = async () => {
+      const rows = await one.readRows()
+      return [rows.get("personalEvents"), rows.get("dateMarks")].map(
+        (found) => [...found!.values()],
+      )
+    }
+    expect(await read()).toEqual([[], []])
+    await apply({ do: "putBack" })
+    expect(await read()).toMatchObject([
+      [{ id: EVENT, repeat }],
+      [{ id: "mark-1", ...mark }],
+    ])
+    await one.clear()
+    expect(await read()).toEqual([[], []])
+  })
+
   // The next page can still say that another device won.
   it.each([
     ["alone", []],

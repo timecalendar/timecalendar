@@ -12,8 +12,9 @@ import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import type { MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { DetailRow } from "@timecalendar/design/components"
+import { DetailRow, RepeatRow } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
+import { repeatText } from "../../business/repeatWords"
 import {
   eventInterval,
   formatDuration,
@@ -29,14 +30,17 @@ export type EventInfoRowsUIProps = {
   event: WorkspaceEvent
   /** Opens the subject editor from the subject note. */
   onEditSubject?: () => void
+  /** On a phone, the end of a rule has a short month. */
+  isNarrow?: boolean
 }
 
 /** When, where, who, the subject note and the description of a course. */
 export function EventInfoRowsUI({
   event,
   onEditSubject,
+  isNarrow = false,
 }: EventInfoRowsUIProps) {
-  const { t } = useTranslation("calendar")
+  const { t, i18n } = useTranslation("calendar")
   const copyText = useCopy()
   const { start, end } = eventInterval(event)
   const lastDay = new Date(end.getTime() - 1)
@@ -53,6 +57,7 @@ export function EventInfoRowsUI({
         done: t("details.roomCopied"),
       }
   const multiDay = start.toDateString() !== lastDay.toDateString()
+  const { repeat } = event
   return (
     <>
       <DetailRow icon={<AccessTimeRounded />}>
@@ -78,6 +83,16 @@ export function EventInfoRowsUI({
           )}
         </Typography>
       </DetailRow>
+      {repeat && (
+        <RepeatRow
+          text={repeatText(t, i18n.language, repeat.rule, {
+            isShort: isNarrow,
+          })}
+          note={
+            repeat.isChanged ? t("personalEvents.repeat.changed") : undefined
+          }
+        />
+      )}
 
       {event.location && (
         <DetailRow icon={<PlaceOutlined />}>
