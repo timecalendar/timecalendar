@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { type ComponentRef, memo, useEffect, useState } from "react"
+import { type ComponentRef, useEffect, useState } from "react"
 import {
   type LayoutChangeEvent,
   PixelRatio,
@@ -34,7 +34,7 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
-import { cappedLineHeight, wrapTilePlace } from "./tile-text"
+import { cappedLineHeight, type TilePlace, wrapTilePlace } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -117,9 +117,9 @@ function liveEventInteractionGeometry(
  * One timeline page. Its presentation is frozen per page key and its props are
  * stable while it stays in the window (its handlers included), so a page
  * crossing renders only the page that enters the window and the pages whose
- * `committed` flips.
+ * `committed` flips. React Compiler keeps what a page drew; no `memo` is needed.
  */
-export const CalendarPage = memo(function CalendarPage({
+export function CalendarPage({
   presentation,
   left,
   width,
@@ -230,7 +230,7 @@ export const CalendarPage = memo(function CalendarPage({
       </View>
     </View>
   )
-})
+}
 
 function TileColumn({
   pageKey,
@@ -373,6 +373,61 @@ function placeRoom(lines: number) {
   return lines >= TWO_LINE_PLACE_ROOM ? 2 : 1
 }
 
+/** The place in a tile of `lines` text lines; the first line is always the title's. */
+function tilePlace(
+  tile: PageTileV1,
+  width: number,
+  lines: number,
+  scale: number,
+): TilePlace | undefined {
+  if (tile.location === undefined || lines < 2) return undefined
+  return wrapTilePlace({
+    place: tile.location,
+    width:
+      width -
+      2 * TILE_PADDING_HORIZONTAL -
+      TILE_STRIPE_WIDTH -
+      2 * tileBorderWidth(tile),
+    scale,
+    room: placeRoom(lines),
+  })
+}
+
+function TilePlaceText({
+  place,
+  color,
+  fontScale,
+}: {
+  place: TilePlace
+  color: string
+  fontScale: number
+}) {
+  // React Native takes no limit under 1.
+  const maxFontScale = Math.max(1, place.scale)
+  return (
+    <ThemedText
+      accessible={false}
+      type="captionSmall"
+      numberOfLines={place.lines.length}
+      ellipsizeMode="tail"
+      maxFontSizeMultiplier={maxFontScale}
+      style={[
+        styles.tileText,
+        {
+          color,
+          lineHeight: cappedLineHeight(
+            TILE_LINE_HEIGHT,
+            fontScale,
+            maxFontScale,
+          ),
+        },
+      ]}
+    >
+      {place.lines.join("\n")}
+    </ThemedText>
+  )
+}
+
 /** How many text lines fit in the settled tile at the capped Dynamic Type size. */
 function tileLineCount(
   tile: PageTileV1,
@@ -436,26 +491,11 @@ function TileContent({
         ),
       )
     : allLines
-  const place =
-    !narrow && tile.location !== undefined && lines >= 2
-      ? wrapTilePlace({
-          place: tile.location,
-          width:
-            width -
-            2 * TILE_PADDING_HORIZONTAL -
-            TILE_STRIPE_WIDTH -
-            2 * tileBorderWidth(tile),
-          scale: textScale,
-          room: placeRoom(lines),
-        })
-      : undefined
+  const place = narrow ? undefined : tilePlace(tile, width, lines, textScale)
   const titleLines = narrow
     ? Math.min(lines, 2)
     : lines - (place?.lines.length ?? 0)
-  // React Native takes no limit under 1.
-  const placeMaxFontScale = Math.max(1, place?.scale ?? 1)
   const titleStyle = { color: tile.appearance.foreground }
-  const secondaryTextStyle = { color: tile.appearance.secondaryForeground }
   return (
     <>
       <ThemedText
@@ -481,26 +521,11 @@ function TileContent({
         {tile.title}
       </ThemedText>
       {place !== undefined && (
-        <ThemedText
-          accessible={false}
-          type="captionSmall"
-          numberOfLines={place.lines.length}
-          ellipsizeMode="tail"
-          maxFontSizeMultiplier={placeMaxFontScale}
-          style={[
-            styles.tileText,
-            secondaryTextStyle,
-            {
-              lineHeight: cappedLineHeight(
-                TILE_LINE_HEIGHT,
-                fontScale,
-                placeMaxFontScale,
-              ),
-            },
-          ]}
-        >
-          {place.lines.join("\n")}
-        </ThemedText>
+        <TilePlaceText
+          place={place}
+          color={tile.appearance.secondaryForeground}
+          fontScale={fontScale}
+        />
       )}
       {showsChecklist && (
         <View pointerEvents="none" style={styles.tileChecklistBadge}>

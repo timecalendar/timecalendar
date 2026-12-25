@@ -35,7 +35,7 @@ function tileProps(tile, settledPixelsPerHour) {
     dateKey: "2026-06-15",
     committed: true,
     columnWidth: 320,
-    textLineHeight: 13,
+    fontScale: 1,
   }
 }
 function assertLiveTile(runtime, tree, tile, scale) {

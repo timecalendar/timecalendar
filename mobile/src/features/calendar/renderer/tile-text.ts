@@ -84,13 +84,11 @@ export function wrapTilePlace({
   room: number
 }): TilePlace {
   const words = place.trim().split(/\s+/)
-  const widest = Math.max(
-    0,
-    ...words
-      .flatMap(hyphenParts)
-      .map(textWidth)
-      .filter((part) => part <= width),
-  )
+  let widest = 0
+  for (const part of words.flatMap(hyphenParts)) {
+    const partWidth = textWidth(part)
+    if (partWidth <= width) widest = Math.max(widest, partWidth)
+  }
   const scale = Math.min(wantedScale, Math.max(1, width / widest))
   // The tolerance keeps the widest word, which fits exactly, on its line.
   const fits = (text: string) => textWidth(text) * scale <= width + 0.01

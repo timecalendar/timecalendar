@@ -784,6 +784,10 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     compile(path.join(rendererRoot, "owned-calendar-geometry.ts")),
     imports,
   )
+  imports["./tile-text"] = evaluate(
+    compile(path.join(rendererRoot, "tile-text.ts")),
+    imports,
+  )
   const pagerSlot = evaluate(
     compile(path.join(rendererRoot, "owned-calendar-pager-slot.tsx")),
     imports,
