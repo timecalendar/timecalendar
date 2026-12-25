@@ -63,7 +63,12 @@ function resume(
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
-  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
   return {
     sheet: null,
     differences: plan.differences,
@@ -124,7 +129,12 @@ function join({
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
-  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"

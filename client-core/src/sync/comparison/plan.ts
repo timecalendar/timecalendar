@@ -61,6 +61,10 @@ export class Plan {
     return [...this.records.values()]
   }
 
+  get queue(): readonly QueueRow[] {
+    return [...this.rows.values()].flat()
+  }
+
   rowsOf(key: string): readonly QueueRow[] {
     return this.rows.get(key) ?? []
   }

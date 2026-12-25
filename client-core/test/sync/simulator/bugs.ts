@@ -1338,8 +1338,14 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)\n  return",
-        "return",
+        `  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  return`,
+        "  return",
       ],
     ],
   },
@@ -1566,7 +1572,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (isMissed) offerNotShown([{ ...ref, fields }, ...held], owner)",
+        "if (isMissed) offerAlone({ ...ref, fields }, heldThere)",
         "",
       ],
     ],
@@ -1589,9 +1595,9 @@ export const NEW_BUGS: readonly Bug[] = [
     research: [],
     patches: [
       [
-        `${ENGINE}/offers.ts`,
-        "const shown = [find(restoredRef(ref)),",
-        "const shown = [draft.record(restoredRef(ref))?.fields,",
+        `${ENGINE}/answer.ts`,
+        "closeRestored(draft, (ref) => draft.record(ref)?.fields, {",
+        `closeRestored(draft, (ref) => snapshot.records.find((one) => keyOf(one) === keyOf(ref))?.fields, {`,
       ],
     ],
   },
@@ -1599,13 +1605,7 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "restoredTaskOwner",
     what: "the other text of a task is offered with the deleted event, not with the one that is back",
     research: [],
-    patches: [
-      [
-        `${ENGINE}/offers.ts`,
-        "const line = { ...one, fields: { ...one.fields, owner } }",
-        "const line = one",
-      ],
-    ],
+    patches: [[`${ENGINE}/offers.ts`, "...(owner && { owner })", ""]],
   },
   {
     name: "restoredTwiceApart",
@@ -1626,14 +1626,38 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [[`${ENGINE}/answer.ts`, "    ...lost.map(besideRef),\n", ""]],
   },
   {
-    name: "restoredTaskClosed",
-    what: "the other text of a task that was brought back closes before anybody reads it",
+    name: "closedUnread",
+    what: "a text that nobody has read comes in the page that closes its line",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "offerAlone({ ...line, record: getEarlierId(one) }, [])",
-        "offerAlone(line, [])",
+        "  if (unread.length === 0) return offer\n",
+        "  if (unread.length >= 0) return offer\n",
+      ],
+    ],
+  },
+  {
+    name: "endedBeforeAnswer",
+    what: "the line of a task that joins its event ends before the account answers",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (!isWaitingForAnswer)\n",
+        "    if (!isWaitingForAnswer || true)\n",
+      ],
+    ],
+  },
+  {
+    name: "readBeforeAnswer",
+    what: "a line that only waited for the answer about its item counts as read",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    .filter((item) => !isSending(item, queue, (ref) => before.get(keyOf(ref))))\n",
+        "    .filter(() => before.size >= 0)\n",
       ],
     ],
   },
@@ -2293,8 +2317,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (isShown) draft.dropOffer(offer)\n",
-        "  if (true || isShown) draft.dropOffer(offer)\n",
+        "if (getItems(offer).every((item) => isShown(item, find)))",
+        "if (getItems(offer).length > 0)",
       ],
     ],
   },

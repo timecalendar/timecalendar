@@ -907,6 +907,11 @@
       "length": 1
     },
     {
+      "value": "a\udc4db",
+      "stored": "ab",
+      "length": 2
+    },
+    {
       "value": "\ud83d\udc68\u200d\ud83d\udcbb",
       "stored": "\ud83d\udc68\u200d\ud83d\udcbb",
       "length": 3

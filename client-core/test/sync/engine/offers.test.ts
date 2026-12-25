@@ -4,6 +4,8 @@ import type {
   LocalRecord,
   OfferedText,
   QueueRow,
+  RecordRef,
+  Snapshot,
 } from "../../../src/sync/contract"
 import {
   getDerivedId,
@@ -13,6 +15,7 @@ import { applyPage, getRefsToAnswer } from "../../../src/sync/engine/answer"
 import { Draft } from "../../../src/sync/engine/draft"
 import {
   applyDeletions,
+  closeRestored,
   getRestoredRefs,
 } from "../../../src/sync/engine/offers"
 
@@ -52,13 +55,15 @@ function deleteTask(
 ) {
   const event = { kind: "personalEvent", record: restoredEvent, fields: {} }
   const draft = new Draft({ records: [event, ...records], queue, offers })
+  const find = (ref: RecordRef) => draft.record(ref)?.fields
   applyDeletions({
     draft,
     deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
-    find: (ref) => draft.record(ref)?.fields,
+    find,
     now: NOW,
     newId: () => "new",
   })
+  closeRestored(draft, find, { offers, records, queue, now: NOW })
   return {
     restored: draft.record({ kind: "task", record: restoredTask })?.fields,
     lines: draft.offers.map(({ record, fields }) => [record, fields.text]),
@@ -71,10 +76,10 @@ const backWith = (text: string): LocalRecord => ({
 })
 
 describe("a task deleted after its event was brought back", () => {
-  it("joins the event, and nothing is left to offer", () => {
+  it("joins the event, and its line waits for the answer of the account", () => {
     expect(deleteTask([], "last")).toEqual({
       restored: taskOf(restoredEvent, "last"),
-      lines: [],
+      lines: [["task", "last"]],
     })
   })
 
@@ -110,7 +115,10 @@ describe("a task deleted after its event was brought back", () => {
     const here = { ...TASK, fields: taskOf(EVENT, "only here") }
     expect(deleteTask([here], "last", { queue: [repair] })).toEqual({
       restored: taskOf(restoredEvent, "last"),
-      lines: [[earlierId("only here"), "only here"]],
+      lines: [
+        [earlierId("only here"), "only here"],
+        ["task", "last"],
+      ],
     })
   })
 })
@@ -144,10 +152,14 @@ describe("a change of a task that the account no longer has", () => {
     accepted: null,
     refused: [],
   }
-  const here = {
-    records: [{ ...TASK, fields: taskOf(EVENT, "typed") }],
+  const here: Snapshot = {
+    revision: 1,
+    memory: null,
     queue: [row],
+    records: [{ ...TASK, fields: taskOf(EVENT, "typed") }],
+    download: null,
     offers: [],
+    setAside: null,
   }
   const page = {
     results: [{ id: "typed", status: "gone", version: 9 }],

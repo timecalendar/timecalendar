@@ -750,6 +750,7 @@ export class Judge {
    * no account. It stays, word for word, until the student ends the line, its
    * item comes back with it, or 30 days pass. A newer text of the same item does
    * not take its place.
+   * A text comes in an open line: a closed one gives no notice.
    */
   keepsOffering(
     device: number,
@@ -786,6 +787,23 @@ export class Judge {
           )
       }
     }
+    const known: readonly Omit<LocalRecord, "record">[] = [
+      ...itemsOf(before),
+      ...dump.values(),
+    ]
+    for (const line of offers.filter(({ closed }) => closed))
+      for (const { kind, record, fields } of itemsOf([line]))
+        for (const name of isKnownKind(kind) ? KINDS[kind].offeredBack : []) {
+          const value = encode(fields[name])
+          const isKnown = known.some(
+            (one) => one.kind === kind && encode(one.fields[name]) === value,
+          )
+          if (value !== NOTHING && !isKnown)
+            throw new Violation(
+              "OFFER",
+              `device ${device} has ${value} of ${kind}/${record} in a closed line, and never offered it`,
+            )
+        }
   }
 
   /** `waiting`: the fields that this device has not finished sending. */
