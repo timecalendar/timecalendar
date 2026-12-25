@@ -49,6 +49,7 @@ import {
   type Before,
   type Dump,
   type Giver,
+  type Heard,
   Judge,
   isRefused,
   makeRefused,
@@ -132,8 +133,48 @@ const getTold = ({ waiting, refused, offered }: SignOutList) => {
   const tasks = offered.flatMap((offer) => offer.tasks)
   return new Set([...waiting, ...refused, ...offered, ...tasks].map(keyOf))
 }
-const toHeard = (memory: Snapshot["memory"]) =>
-  memory?.epoch ? { epoch: memory.epoch, position: memory.position } : null
+
+/** How far a device is, from the pages it was sent and what it wrote after them. */
+type Progress = {
+  readonly received: Heard | null
+  /** The end of a full download that it holds, and has not compared yet. */
+  readonly downloaded: Heard | null
+}
+const hasErased = (one: SyncOperation, part: "memory" | "download") =>
+  one.do === "erase" && one.parts.includes(part)
+
+/**
+ * The position in the memory of the engine is what the engine says: a mistake
+ * there would hide what the student had on the screen. So it is not read here. An
+ * answer counts once the device has written it, and a full download once it is
+ * compared. `page`: the last answer that the app received and has not written yet.
+ */
+function goOn(
+  { received, downloaded }: Progress,
+  operations: readonly SyncOperation[],
+  page: SyncAnswer | null,
+): Progress {
+  const end =
+    page && !page.restart
+      ? { epoch: page.epoch, position: page.position }
+      : null
+  if (operations.some((one) => one.do === "hold"))
+    return { received, downloaded: end }
+  // The engine keeps a page without a result in its head, until the last one.
+  const isFinished = page !== null && (!page.more || page.results.length > 0)
+  const isLeft = operations.some((one) => hasErased(one, "download"))
+  const isRead = operations.some(
+    (one) => one.do === "remember" && one.memory.status === "on",
+  )
+  const isForgotten = operations.some(
+    (one) => one.do === "putBack" || hasErased(one, "memory"),
+  )
+  const next = isLeft ? downloaded : isFinished ? end : null
+  return {
+    received: (isRead ? next : null) ?? (isForgotten ? null : received),
+    downloaded: isLeft ? null : downloaded,
+  }
+}
 const isRefusedCreation = ({ action, refused }: QueueRow) =>
   action === "create" && refused.length > 0
 /** The fields that the device has not finished sending. */
@@ -228,6 +269,8 @@ type Process = {
   /** The student gives back a deleted item: not a download. */
   isStudent: boolean
   isDead: boolean
+  /** The last answer that it received, and has not written yet. */
+  page: SyncAnswer | null
   died: Promise<"killed">
   kill: () => void
 }
@@ -239,6 +282,8 @@ type Disk = {
   /** The end of the last write. */
   written: Promise<unknown>
 }
+/** One write in that log: a copy of the device has the same ones. */
+type Written = Disk["log"][number]
 
 type Device = {
   readonly id: number
@@ -316,6 +361,8 @@ export class World {
   /** Nobody adds these as a new subscription: two of them would merge. */
   readonly #lostAddresses = new Set<string>()
   readonly #kept = new Map<number, Kept>()
+  /** How far a device was after each of its writes. */
+  readonly #progress = new WeakMap<Written, Progress>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
   /** The accounts that a restore erased, or replaced by an earlier one. */
@@ -368,11 +415,31 @@ export class World {
     { storage, log }: Disk,
     operations: readonly SyncOperation[],
     revision: Snapshot["revision"],
+    page: SyncAnswer | null = null,
   ) {
     const result = await storage.apply(operations, revision)
-    if (result === "applied") log.push(operations)
+    if (result === "applied") {
+      this.#progress.set(
+        operations,
+        goOn(this.#getProgress(log), operations, page),
+      )
+      log.push(operations)
+    }
     return result
   }
+
+  #getProgress(log: Disk["log"]): Progress {
+    const last = log.at(-1)
+    return (
+      (last && this.#progress.get(last)) ?? {
+        received: null,
+        downloaded: null,
+      }
+    )
+  }
+
+  /** What the device had received of its account by now. */
+  #getHeard = ({ log }: Disk): Heard | null => this.#getProgress(log).received
 
   /**
    * One write after the other, whichever tab asks, so that the judge hears of
@@ -408,6 +475,7 @@ export class World {
     const process: Process = {
       isStudent: false,
       isDead: false,
+      page: null,
       died,
       kill: () => {
         process.isDead = true
@@ -492,8 +560,15 @@ export class World {
       (one) => one.do === "remember" && one.memory.status === "deleted",
     )
     const held = isEnd ? await this.#read(device) : null
-    const result = await this.#commit(device.disk, operations, revision)
+    const result = await this.#commit(
+      device.disk,
+      operations,
+      revision,
+      process.page,
+    )
     if (result !== "applied") return result
+    if (operations.some((one) => one.do === "hold" || one.do === "remember"))
+      process.page = null
     const after = await this.#dump(device)
     const isErased = operations.some(
       (one) =>
@@ -509,8 +584,7 @@ export class World {
           waiting: toWaiting(queue),
           isStudent: false,
         })
-        const { memory } = await device.disk.storage.read([])
-        const heard = toHeard(memory)
+        const heard = this.#getHeard(device.disk)
         this.judge.received(
           device.id,
           device.account,
@@ -619,6 +693,7 @@ export class World {
       },
     ): Promise<NetworkAnswer<T>> => {
       const process = getProcess()
+      if (sync) process.page = null
       await this.#step(device, process)
       const fate = device.fates.shift() ?? device.rest
       if (fate === "offline" || device.session === null) return offline
@@ -669,6 +744,7 @@ export class World {
       device.answered = (page?.results ?? [])
         .filter(({ status }) => status === "ok")
         .map(({ id }) => id)
+      if (page) process.page = page
       return { status: "ok", answer: served.answer }
     }
     return {
@@ -818,7 +894,7 @@ export class World {
           {
             isSignedIn: memory?.status === "on",
             isFill,
-            heard: toHeard(memory),
+            heard: this.#getHeard(device.disk),
             creations: toWaiting(queue.filter(isCreation)),
             others: others.map(({ dump }) => dump),
           },
@@ -1893,7 +1969,7 @@ export class World {
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,
-      heard: toHeard(memory),
+      heard: this.#getHeard(device.disk),
     })
   }
 

@@ -21,6 +21,7 @@ import {
   SUBJECT,
   sync,
   type,
+  upgrade,
   wait,
   addAgain,
   loseCalendar,
@@ -1658,6 +1659,52 @@ const AFTER_THE_COPY = ["firstWins", "firstArrivalStays"].map((bug) =>
   ),
 )
 
+/** What a device has received is what it was sent, not what it says itself. */
+const NOT_AS_FAR_AS_IT_WAS = [
+  spot(
+    "positionStays",
+    "blind spot: a device reads all again before it types, and the server forgets the ids",
+    script(
+      [EVENT],
+      0,
+      [
+        add(1),
+        type(1, "A"),
+        step(1),
+        { a: "replay", n: 0 },
+        upgrade(1),
+        step(1),
+        type(1, "B"),
+        clock(1, 60),
+        { a: "forget" },
+        sync(1),
+      ],
+      { isCut: true, oldApp: true },
+    ),
+  ),
+  spot(
+    "positionStays",
+    "blind spot: another device reads all again before it types, with a wrong clock",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "older"),
+        step(0),
+        step(1),
+        sync(0),
+        upgrade(1),
+        step(1),
+        type(1, "newer"),
+        clock(1, 300),
+        sync(1),
+      ],
+      { isCut: true, oldApp: true },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1680,5 +1727,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NOT_SLOW_ENOUGH,
   ...TYPED_AN_HOUR_LATER,
   ...AFTER_THE_COPY,
+  ...NOT_AS_FAR_AS_IT_WAS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

@@ -2744,6 +2744,18 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "positionStays",
+    what: "a device that read all its data again says that it is where it was before",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    epoch,\n    position,\n",
+        "    epoch,\n    position: isOurs ? memory.position : position,\n",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
