@@ -130,6 +130,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         step(2),
         // Its other values were typed with this one, and wait with it.
         edit(2, VISIBLE),
+        addAgain(2),
         sync(2),
       ],
       PAGES,
