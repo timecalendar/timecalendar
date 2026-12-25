@@ -150,6 +150,10 @@ function getLeft(snapshot: Snapshot): SignOutList {
  * one too many is better than one too few. A deletion that waits is listed too,
  * unless there is no account left where its item could come back.
  *
+ * A change that the account accepted counts until its page came. Another device may
+ * have been first, and only that page says whose text stayed. The number `waiting`
+ * of `SyncState` leaves it out: it says what still has to be sent.
+ *
  * Exported for an app that counts this by itself: it gives every record.
  */
 export function getUnsent(
@@ -157,7 +161,10 @@ export function getUnsent(
 ): Pick<NotInAccount, "waiting" | "refused"> {
   const { memory, queue, records } = snapshot
   const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)
-  const inQueue = getNotInAccount(queue)
+  // A row leaves the queue with its page.
+  const inQueue = getNotInAccount(
+    queue.map((row) => ({ ...row, accepted: null })),
+  )
   if (!isInNoAccount && !isRestoreUnread(snapshot)) return inQueue
   const present = new Set(records.map(keyOf))
   const { waiting, refused } = inQueue
