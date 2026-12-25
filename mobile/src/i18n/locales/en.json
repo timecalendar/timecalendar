@@ -807,7 +807,7 @@
   "account.leaving.keep.warning_one": "{{count}} change is not in your account yet. It stays on {{device}} and will be sent if you sign in again.",
   "account.leaving.keep.warning_other": "{{count}} changes are not in your account yet. They stay on {{device}} and will be sent if you sign in again.",
   "account.leaving.remove": "Remove the data from {{device}}",
-  "account.leaving.remove.result": "It stays in your account.",
+  "account.leaving.remove.result": "Your account does not change.",
   "account.leaving.erasesCopy": "The data from before {{date}} will be erased.",
   "account.leaving.remove.warning_one": "{{count}} change is not in your account. If you continue, it will be lost.",
   "account.leaving.remove.warning_other": "{{count}} changes are not in your account. If you continue, they will be lost.",
