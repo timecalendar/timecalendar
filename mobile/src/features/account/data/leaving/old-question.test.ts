@@ -129,6 +129,13 @@ async function ended<T>(work: Promise<T>): Promise<T> {
 
 const signIn = (student: Student) => ended(app.signIn(student))
 
+/** The id of the account that our server has for this student. */
+function accountOf({ identity }: Student): string | undefined {
+  const given = servers.model.readAccount(identity.person)
+  if ("error" in given) throw new Error(`The server says ${given.error}`)
+  return given.answer.account?.id
+}
+
 const add = (record: string) =>
   writeStudentEdits([
     {
@@ -435,8 +442,7 @@ describe("the deletion of the account", () => {
     deletion.confirm()
     await settle()
     expect(deleteAccount).toHaveBeenCalledWith({
-      account: servers.model.readAccount(lea.identity.person).answer.account!
-        .id,
+      account: accountOf(lea),
       appleConfirmation: null,
     })
   })
@@ -637,8 +643,6 @@ describe("the deletion of the account", () => {
     ],
   ])("answered late, is about the data of Léa: %s", async (_, live, end) => {
     await openPhoneOfLea()
-    const accountOf = (student: Student) =>
-      servers.model.readAccount(student.identity.person).answer.account?.id
     const asked = accountOf(lea)
     const late = await askLate()
     await live(late)
