@@ -49,7 +49,7 @@ import {
 } from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
-import { deletedUnsent, typeTask } from "./lineCases"
+import { deletedUnsent, fullForTask, typeTask } from "./lineCases"
 import { lastHours } from "./lineEndCases"
 import { againThenBack } from "./refusedCalendarCases"
 import {
@@ -2649,6 +2649,11 @@ const AFTER_ITS_DELETION = [
       sync(0),
       remove(1),
     ]),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: a full account refused a task, and has room when its text is typed again",
+    fullForTask(typeTask(1, "11"), sync(1)),
   ),
   spot(
     // Seed 972101233 of the lines.

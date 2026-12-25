@@ -1519,8 +1519,8 @@ export class World {
         checkKept(before, await this.#read(device))
       await this.#checkState(device, tab)
       const status = device.tabs[tab]?.client.getState().status ?? "offline"
-      if (ALL_HEARD.includes(status))
-        this.judge.synced(device.id, device.account, since)
+      if (ALL_HEARD.includes(status) && run.retryAfterMs === null)
+        this.judge.synced(device, since, (await this.#read(device)).queue)
       if (run.retryAfterMs === null) return
       if (device.rest === "offline" && device.fates.length === 0) return
     }

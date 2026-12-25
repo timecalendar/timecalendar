@@ -58,6 +58,26 @@ export const deletedUnsent = (...after: readonly Action[]) =>
     remove(1),
     ...after,
   ])
+/** The same, and the account was full when device 1 sent the task. */
+export const fullForTask = (...then: readonly Action[]) =>
+  script([EVENT, TASK], 2, [
+    typeTask(0, "9"),
+    sync(0),
+    remove(1, 1),
+    sync(1),
+    sync(0),
+    { a: "closeOffer", d: 1, n: 0 },
+    { a: "restoreOffer", d: 1, n: 0, closed: true },
+    remove(0),
+    bringBack(0),
+    typeTask(1, "10"),
+    { a: "fillAccounts", isFull: true },
+    sync(1),
+    { a: "fillAccounts", isFull: false },
+    ...then,
+    sync(0),
+    remove(1),
+  ])
 const everybody = [sync(0), sync(1), sync(2)]
 
 /** The open lines of a device, each with exactly these texts. */
@@ -971,6 +991,11 @@ const DELETED_UNSENT = define(
   deletedUnsent(),
   { check: all(holds("task", { text: "9" }), offersNothing(0, 1)) },
 )
+const REFUSED_UNSENT = define(
+  "line: a full account refuses a task, which is deleted here with its event after",
+  fullForTask(),
+  { check: holds("task", { text: "9" }) },
+)
 
 /** The scripts of the third review, and lines that a date or 30 days end. */
 export const LINE_CASES: readonly Case[] = [
@@ -989,4 +1014,5 @@ export const LINE_CASES: readonly Case[] = [
   ...CLOCK,
   ...TWICE,
   DELETED_UNSENT,
+  REFUSED_UNSENT,
 ]

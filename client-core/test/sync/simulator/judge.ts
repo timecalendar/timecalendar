@@ -5,6 +5,7 @@ import type {
   LocalRecord,
   JoinResult,
   OfferedText,
+  QueueRow,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
@@ -170,6 +171,8 @@ type Carrier = {
   readonly isRepair: boolean
   /** The account had the value after it, or the one that replaced it at once. */
   readonly isWritten: boolean
+  /** The account took nothing of it, when it is full for example. */
+  readonly isRefused: boolean
 }
 type Arrival = { readonly write: Write; readonly carrier: Carrier }
 /** A text that a line offers. */
@@ -567,6 +570,8 @@ export class Judge {
     readonly account: number | null
     readonly from: number
     readonly to: number
+    /** The items that the account refused. What was typed in them stays there. */
+    readonly refused: ReadonlySet<string>
   }[] = []
   /** The last value typed on each device, in each field. */
   readonly #lastTyped = new Map<number, ReadonlyMap<string, string>>()
@@ -1774,6 +1779,7 @@ export class Judge {
             isCreation,
             isRepair,
             isWritten: isApplied && (isIn(write) || next.some(isIn)),
+            isRefused: result?.status === "refused",
           },
         ]
       }
@@ -2595,8 +2601,21 @@ export class Judge {
   }
 
   /** This device sent and read all that it could, since this moment. */
-  synced(device: number, account: number | null, from: number): void {
-    this.#syncs.push({ device, account, from, to: this.#now() })
+  synced(
+    { id: device, account }: { id: number; account: number | null },
+    from: number,
+    queue: readonly QueueRow[],
+  ): void {
+    const refused = queue.flatMap((row) =>
+      row.refused.length > 0 ? [`${row.kind}/${row.record}`] : [],
+    )
+    this.#syncs.push({
+      device,
+      account,
+      from,
+      to: this.#now(),
+      refused: new Set(refused),
+    })
   }
 
   backedUp(): void {
@@ -3309,19 +3328,22 @@ export class Judge {
    * The same student deleted this text with its event before it ever left the
    * device, and the task is back from another one (`isBackElsewhere`). What is
    * typed in that task after the deletion counts as always. A sync that began
-   * with this text and ended well had to send it.
+   * with this text and ended well had to send it. One that the account refused with
+   * its item did not leave either: a full account takes no new task.
    */
   #isDeletedUnsent(write: Write): boolean {
     const hadToLeave = (deletion: Deletion) =>
       this.#syncs.some(
-        ({ device, account, from, to }) =>
+        ({ device, account, from, to, refused }) =>
           device === deletion.device &&
           account === deletion.account &&
           from >= write.at &&
-          to <= deletion.at,
+          to <= deletion.at &&
+          !refused.has(write.key) &&
+          !refused.has(deletion.goneWith ?? ""),
       )
     return (
-      write.carriers.length === 0 &&
+      write.carriers.every(({ isRefused }) => isRefused) &&
       this.#deletions.some(
         (deletion) =>
           deletion.goneWith !== null &&
