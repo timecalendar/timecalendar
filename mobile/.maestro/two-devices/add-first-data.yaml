@@ -4,7 +4,7 @@ appId: fr.samuelprak.timecalendar.dev
 - runFlow: ../helpers/import-seeded-calendar.yaml
 - runFlow: ../helpers/open-own-events.yaml
 - tapOn:
-    id: "personal-events-add"
+    id: "personal-events-empty-add"
 - extendedWaitUntil:
     visible:
       id: "personal-event-title-input"

@@ -71,12 +71,21 @@ env:
           visible: "Password"
           timeout: 60000
       # The page gives no identifiers here. A label puts the cursor in its field.
-      - tapOn: "Email"
-      - inputText: "${EMAIL}"
-      - assertVisible: "${EMAIL}"
+      # At a second sign-in the browser still knows the student: the address is fixed.
+      - runFlow:
+          when:
+            notVisible: "${EMAIL}"
+          commands:
+            - tapOn: "Email"
+            - inputText: "${EMAIL}"
+            - assertVisible: "${EMAIL}"
       - tapOn: "Password"
       - inputText: "${PASSWORD}"
       - pressKey: Enter
       - extendedWaitUntil:
           notVisible: "Password"
           timeout: 60000
+      # iOS may offer to keep the password.
+      - tapOn:
+          text: "Not Now"
+          optional: true
