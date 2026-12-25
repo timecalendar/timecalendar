@@ -1050,17 +1050,22 @@ export class Judge {
     ]
   }
 
+  /** The server no longer knows the ids of the changes: 180 days went by. */
+  idsForgotten(): void {
+    this.#forgottenAt.push(this.#now())
+  }
+
   /**
-   * The server no longer knows the ids of the changes: 180 days went by. These
-   * fields wait on a device, for an answer or for a request.
+   * These fields wait on a device, for an answer or for a request. A backup that
+   * comes back later tells it once more: the server forgets nothing then.
    */
   forgot(waiting: readonly Waiting[]): void {
-    this.#forgottenAt.push(this.#now())
+    const forgottenAt = this.#forgottenAt.at(-1) ?? this.#now()
     // One that it never had is no id that it forgets. The later change named the
     // ones that it had replaced before they were sent.
     const known = new Set<Write>()
     for (const write of [...this.#writes.values()].flat())
-      if (write.arrivedAt.length > 0)
+      if (write.arrivedAt.some((at) => at <= forgottenAt))
         for (let one: Write | null = write; one; one = one.replaced)
           known.add(one)
     for (const write of known)
@@ -1071,7 +1076,7 @@ export class Judge {
             (!isAlone || encode(value) === write.value),
         )
       )
-        write.idForgottenAt = this.#now()
+        write.idForgottenAt = forgottenAt
     this.#goAgain((write) =>
       waiting.some(
         ({ field, value, isCreation }) =>

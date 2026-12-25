@@ -2200,6 +2200,7 @@ export class World {
         return this.#loseCalendar(action.n, action.several ?? false)
       case "forget":
         this.server.forgetChanges()
+        this.judge.idsForgotten()
         this.#isForgetful = true
         await this.#tellForgotten()
         // No message stays that long on the way.

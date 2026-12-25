@@ -1784,6 +1784,27 @@ const NOT_FORGOTTEN = [
   ),
 ]
 
+/** The copy of a device comes after the 180 days: the server forgets nothing then. */
+const NOT_FORGOTTEN_AGAIN = [
+  spot(
+    "lastArrivalWins",
+    "blind spot: a copy is made after the 180 days, and a slow request arrives again",
+    script(
+      [EVENT],
+      1,
+      [
+        { a: "forget" },
+        type(1, "A"),
+        typeDuringAnswer(1, "B"),
+        typeDuringAnswer(0, "A"),
+        clone(1),
+        { a: "replay", n: 1 },
+      ],
+      { devices: 2 },
+    ),
+  ),
+]
+
 /** What a device gives back has no time: no other value looks later than it. */
 const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
   spot(
@@ -1976,6 +1997,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...AFTER_THE_COPY,
   ...CLOCK_OF_NOBODY,
   ...NOT_FORGOTTEN,
+  ...NOT_FORGOTTEN_AGAIN,
   ...NO_TIME_TO_COMPARE,
   ...NOT_AS_FAR_AS_IT_WAS,
   ...NOT_SLOW,
