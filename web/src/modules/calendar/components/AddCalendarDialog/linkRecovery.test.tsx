@@ -238,13 +238,11 @@ describe("a repair that does not go straight", () => {
   it("starts the next explanation at the top", async () => {
     answerWith(adePage, failure({ reason: "no_classes" }))
     const { user } = await importLink(PAGE)
-    const step = await screen.findByRole("group", { name: /ouvre une page/ })
-    // eslint-disable-next-line testing-library/no-node-access -- it has no role
-    const body = step.closest<HTMLElement>(".MuiDialogContent-root")!
-    body.scrollTop = 400
+    const sheet = await screen.findByRole("dialog", { name: /ouvre une page/ })
+    sheet.scrollTop = 400
     await pasteNewLink(user, LINK)
     await screen.findByRole("dialog", { name: /ne contient aucun cours/ })
-    expect(body.scrollTop).toBe(0)
+    expect(sheet.scrollTop).toBe(0)
   })
 
   it("changes the steps when the next link shows another site", async () => {
