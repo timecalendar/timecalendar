@@ -2,6 +2,7 @@ export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export { datesBetween, findDate, firstDate, nextDate } from "./dates"
 export type { Day, Weekday } from "./days"
 export {
+  dateFormValuesOf,
   DEFAULT_EVENT_DURATION_MS,
   DEFAULT_EVENT_START_HOUR,
   eventFormValuesOf,
@@ -26,5 +27,27 @@ export {
   REPEAT_LIMITS,
   untilAfterTimes,
 } from "./repeat"
+export type {
+  EventTime,
+  OpenDate,
+  RuleChange,
+  SeriesAnswer,
+  SeriesContent,
+  SeriesEdit,
+  SeriesEditInput,
+  SeriesEvent,
+  SeriesEventFields,
+  SeriesIds,
+  SeriesPlan,
+  SeriesTask,
+  SeriesWrite,
+  WrittenBy,
+} from "./seriesEdit"
+export { planSeriesEdit } from "./seriesPlan"
+export {
+  questionOfSeriesEdit,
+  type SeriesQuestion,
+  type SeriesScope,
+} from "./seriesQuestion"
 export { type RepeatSummary, summaryOfRepeat } from "./summary"
 export { intlClock, type ZoneClock } from "./zones"

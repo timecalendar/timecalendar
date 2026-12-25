@@ -42,6 +42,10 @@ export type ShownDate<E extends DatedEvent> = {
 export type Series<E extends DatedEvent> = {
   event: E
   repeat: Repeat
+  /** The first series of its family. */
+  family: string
+  /** The name of the first date of each part of its family, in order. */
+  starts: readonly Day[]
   /** The days it covers in its family, on screen and not in names. */
   first: number
   last: number
@@ -49,6 +53,8 @@ export type Series<E extends DatedEvent> = {
   hidden: ReadonlySet<Day>
   /** Its dates that are events of their own. */
   changed: ShownDate<E>[]
+  /** Those of its whole family, also when no rule gives their name today. */
+  changes: readonly { event: E; day: Day }[]
   /** The clock of the rule. Both hours count from the midnight before the start. */
   clock: WallClock
   start: number
@@ -59,6 +65,7 @@ export type Series<E extends DatedEvent> = {
 type Part<E> = { event: E; repeat: Repeat; clock: WallClock; from: Day }
 
 type Family<E> = {
+  id: string
   parts: Part<E>[]
   /** The name of the first date of each part, in order, also when its rule is unknown. */
   starts: Day[]
@@ -66,7 +73,7 @@ type Family<E> = {
   changes: { event: E; day: Day }[]
 }
 
-function readDateOf(value: object | null | undefined): DateOf | null {
+export function readDateOf(value: object | null | undefined): DateOf | null {
   const { event, day } = (value ?? {}) as Partial<DateOf>
   return typeof event === "string" && isDay(day) ? { event, day } : null
 }
@@ -95,7 +102,7 @@ const itself = <E extends DatedEvent>(
  */
 function openSeries<E extends DatedEvent>(
   { event, repeat, clock, from }: Part<E>,
-  { starts, hidden }: Family<E>,
+  { id, starts, hidden, changes }: Family<E>,
 ): Series<E> {
   const next = starts.find((day) => day > from)
   const shown = clock.shownAt(event.time.startsAt.getTime())
@@ -105,12 +112,15 @@ function openSeries<E extends DatedEvent>(
   return {
     event,
     repeat,
+    family: id,
+    starts,
     first: numberOfDay(from) + repeat.shift,
     last: next
       ? numberOfDay(next) + repeat.shift - 1
       : Number.POSITIVE_INFINITY,
     hidden,
     changed: [],
+    changes,
     clock,
     start,
     end,
@@ -120,7 +130,7 @@ function openSeries<E extends DatedEvent>(
 }
 
 /** Whether a series has a date of this name, hidden or not. */
-function gives<E extends DatedEvent>(
+export function gives<E extends DatedEvent>(
   { repeat, first, last }: Series<E>,
   name: Day,
 ): boolean {
@@ -153,7 +163,7 @@ export function openContent<E extends DatedEvent>(
   const openFamily = (id: string) => {
     let family = families.get(id)
     if (!family) {
-      family = { parts: [], starts: [], hidden: new Set(), changes: [] }
+      family = { id, parts: [], starts: [], hidden: new Set(), changes: [] }
       families.set(id, family)
     }
     return family
