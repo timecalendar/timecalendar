@@ -69,6 +69,8 @@ export type PersonalEventRow = {
   time: { start: string; end: string }
   location?: string | null
   description?: string | null
+  /** Set on the phone. Without one, the title says it. */
+  exam?: ExamMark | null
 }
 
 /** One thing to do for a class or an event of the student's own. */

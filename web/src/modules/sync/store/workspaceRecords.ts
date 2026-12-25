@@ -161,10 +161,17 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
     recordOf: byItself,
     toRow: ({ record, fields }) => {
       const row = translate(fields, "time", renameTime(THERE, HERE))
-      return { ...row, id: record } as WorkspaceRows["personalEvents"]
+      return {
+        ...translate(row, "exam", toMark),
+        id: record,
+      } as WorkspaceRows["personalEvents"]
     },
     toAccount: ({ id: _, ...fields }) => ({
-      fields: translate(fields, "time", renameTime(HERE, THERE)),
+      fields: translate(
+        translate(fields, "time", renameTime(HERE, THERE)),
+        "exam",
+        toChoice,
+      ),
     }),
   },
   tasks: {

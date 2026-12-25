@@ -1,5 +1,8 @@
 import "fake-indexeddb/auto"
+import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { toPersonalWorkspaceEvent } from "@/modules/calendar/business/personalEvents"
+import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import {
@@ -16,6 +19,7 @@ import {
   server,
   signIn,
   signInBrowser,
+  type Page,
   world,
 } from "../testing/accountBrowser"
 
@@ -373,6 +377,94 @@ describe("an edit", () => {
       () => expect(second.client.getState()).toMatchObject({ waiting: 1 }),
       soon,
     )
+  })
+})
+
+describe.each([
+  { choice: "yes", title: "Handball", type: "exam" },
+  { choice: "no", title: "Partiel de handball", type: "personal" },
+])("an event marked on the phone, $choice", ({ choice, title, type }) => {
+  const shownIn = (page: Page) =>
+    page
+      .workspace()
+      .personalEvents.map((row) => toPersonalWorkspaceEvent(row, ""))
+      .map((event) => ({ title: event.title, type: event.type }))
+
+  /** The website adds the event, and the phone marks it. */
+  async function openMarked() {
+    const page = await openJoined("A")
+    const id = (await page.actions.addPersonalEvent({ ...EVENT, title }))!.value
+    await page.client.syncNow()
+    const phone = await openOtherDevice("A")
+    const change = async (fields: Record<string, string>) => {
+      const ref = { kind: "personalEvent", record: id }
+      await phone.storage.save([{ do: "change", ...ref, fields }])
+      await phone.client.syncNow()
+    }
+    await change({ exam: choice })
+    await page.client.syncNow()
+    await vi.waitFor(
+      () => expect(shownIn(page)).toEqual([{ title, type }]),
+      soon,
+    )
+    return { page, id, change }
+  }
+
+  it("keeps its mark through an edit on the website", async () => {
+    const { page, id } = await openMarked()
+    await page.actions.changePersonalEvent(id, { location: "Gymnase" })
+    await page.client.syncNow()
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, location: "Gymnase", exam: choice },
+    ])
+  })
+
+  it("comes back with its mark when a deletion is undone", async () => {
+    const { page, id } = await openMarked()
+    const removed = await page.actions.removePersonalEvent(id)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toEqual([])
+    await removed!.undo()
+    await page.client.syncNow()
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, exam: choice },
+    ])
+  })
+
+  it("comes back with its mark when its text is offered back", async () => {
+    const { page, id, change } = await openMarked()
+    // This browser did not see that text, and deletes the event.
+    await change({ description: "Salle B" })
+    await page.actions.removePersonalEvent(id)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toEqual([])
+    const [offer] = await page.client.listOffers()
+    await page.client.restoreOffer(offer!)
+    await page.client.syncNow()
+    expect(inAccount("A", "personalEvent")).toMatchObject([
+      { title, description: "Salle B", exam: choice },
+    ])
+    await vi.waitFor(
+      () => expect(shownIn(page)).toEqual([{ title, type }]),
+      soon,
+    )
+  })
+
+  it("goes with its mark from this browser to an account", async () => {
+    const before = await openPage()
+    const saved = await before.actions.addPersonalEvent({ ...EVENT, title })
+    await before.close()
+    const exam = choice === "yes" ? "forced" : "dismissed"
+    const local = await new Dexie(DATABASE_NAME).open()
+    await local.table("personalEvents").update(saved!.value, { exam })
+    local.close()
+    const page = await openJoined("B")
+    expect(shownIn(page)).toEqual([{ title, type }])
+    expect(inAccount("B", "personalEvent")).toMatchObject([
+      { title, exam: choice },
+    ])
   })
 })
 

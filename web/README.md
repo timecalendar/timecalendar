@@ -42,7 +42,8 @@ item (`workspaceRows.ts`), so that two tabs keep each other's edits.
 - A personal event is a row of its own: `components/PersonalEvents/` writes it,
   with the form rules of `@timecalendar/client-core/events`, and
   `useWorkspaceEvents()` puts it among the classes, with a `personalId`. A
-  workspace that has personal events and no calendar opens on the timetable.
+  workspace that has personal events and no calendar opens on the timetable. Its
+  own `exam` mark counts before the words of its title; only the phone sets it.
 - What a student removes together, such as an event and its tasks, goes in one
   `work`, so that one undo brings all of it back. Give `tx.add` the whole item: an
   undo does not remove one that the same `work` changed afterwards.
