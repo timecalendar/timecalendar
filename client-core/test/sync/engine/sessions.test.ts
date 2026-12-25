@@ -1489,7 +1489,7 @@ describe("joining an account", () => {
       device.answer(page(theirs))
       const first = await askStep(device.client.beginJoin(IDENTITY))
       expect(first.notKept).toMatchObject([{ onDevice: "mine" }])
-      await device.save([{ do: "put", ...subject("mine 2") }])
+      await device.save([{ do: "change", ...subject("mine 2") }])
       device.answer(page(theirs))
       const second = await askStep(device.client.answerJoin("add"))
       expect(second.notKept).toMatchObject([{ onDevice: "mine 2" }])

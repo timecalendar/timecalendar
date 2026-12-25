@@ -935,7 +935,12 @@ describe("the news of a restore that was kept at a sign-out", () => {
     },
     records: [],
   }
-  it.each<[string, (tab: SyncClient, revision: number) => Promise<unknown>]>([
+  it.each<
+    [
+      string,
+      (tab: SyncClient, revision: Snapshot["revision"]) => Promise<unknown>,
+    ]
+  >([
     ["signs out", (tab, revision) => tab.signOut("remove", revision)],
     ["puts the copy back", (tab, revision) => tab.putBack(revision)],
   ])("is not written again by a start: %s", async (_, answer) => {
