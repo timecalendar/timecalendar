@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 import type {
+  AnyRecord,
   Fields,
   SyncClient,
   SyncNetwork,
@@ -142,11 +143,11 @@ async function openPhone() {
     },
     /** What a list of items shows, with 1 for the id of before the deletion. */
     describe: (
-      records: readonly { kind: string; record: string; fields: object }[],
+      records: readonly Pick<AnyRecord, "kind" | "record" | "fields">[],
     ) =>
       records
-        .map(({ kind, record, fields }) => {
-          const { title, location, text } = fields as Fields
+        .map(({ kind, record, fields = {} }) => {
+          const { title, location, text } = fields
           return [
             kind === "task" ? "task" : "event",
             /^(?:event|task)-\d$/u.test(record) ? "1" : "new",
@@ -520,14 +521,16 @@ describe("the account sends the item back, before or after the undo", () => {
 
     const describeAll = (records: Parameters<Phone["describe"]>[0]) => {
       const titles = new Map(
-        records.map(({ record, fields }) => [record, (fields as Fields).title]),
+        records.map(({ record, fields }) => [record, fields?.title]),
       )
       return records
         .flatMap((one) => {
-          const { owner } = one.fields as { owner?: { personalEvent: string } }
-          const title = owner && titles.get(owner.personalEvent)
           const [line] = phone.describe([one])
-          return owner ? `${line}: ${String(title)}` : `${line}`
+          const owner = one.fields?.owner
+          if (typeof owner !== "object" || owner === null) return `${line}`
+          if (!("personalEvent" in owner)) return `${line}`
+          const title = titles.get(String(owner.personalEvent))
+          return `${line}: ${String(title)}`
         })
         .sort()
     }
