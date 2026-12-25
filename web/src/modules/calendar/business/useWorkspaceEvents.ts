@@ -6,17 +6,24 @@ import { DEFAULT_CALENDAR_NAME } from "../store/workspaceDefaults"
 import type { SavedCalendar, WorkspaceEvent } from "../types"
 import { matchMarks } from "./classMarks"
 import {
+  firstDates,
+  inOrder,
+  splitEvents,
+  storedEvents,
+  type TimetableEvents,
+} from "./eventDates"
+import {
   collectGoneClasses,
   collectHiddenClasses,
   collectHiddenNames,
   type HiddenClasses,
   hiddenTest,
 } from "./hiddenClasses"
-import { withPersonalEvents } from "./personalEvents"
 import { collectTaskClasses } from "./taskList"
 import {
   matchWorkspaceTasks,
   type Task,
+  tasksByDate,
   withEditedTasks,
   withTaskCounts,
 } from "./tasks"
@@ -31,7 +38,8 @@ const NO_TASKS: readonly Task[] = []
 /**
  * The courses of the visible calendars (their cached events) without those the
  * student hid, restyled by the student's subject rules, and the events of the
- * student's own. Nothing that hides or marks a class reads the second ones.
+ * student's own. Nothing that hides or marks a class reads the second ones. Nothing here
+ * depends on the days on screen: `eventDates.ts` gives the dates to show.
  *
  * `editedTasks` stay on screen even when another tab removes them.
  */
@@ -86,36 +94,57 @@ export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
     return restyle(rawEvents.filter((event) => !isHidden(event)))
   }, [rawEvents, hiddenSubjects, marks, restyle])
   const groupName = t("personalEvents.groupName")
+  const own = useMemo(
+    () => splitEvents(storedEvents(personalEvents), groupName),
+    [personalEvents, groupName],
+  )
+  const firstOfSeries = useMemo(() => firstDates(own.series), [own])
   const tasks = useMemo(
     () =>
-      matchWorkspaceTasks(
-        withEditedTasks(savedTasks, editedTasks),
-        calendars,
-        eventCache,
-        personalEvents,
+      tasksByDate(
+        matchWorkspaceTasks(
+          withEditedTasks(savedTasks, editedTasks),
+          calendars,
+          eventCache,
+          personalEvents,
+        ),
+        firstOfSeries,
       ),
-    [savedTasks, editedTasks, calendars, eventCache, personalEvents],
+    [
+      savedTasks,
+      editedTasks,
+      calendars,
+      eventCache,
+      personalEvents,
+      firstOfSeries,
+    ],
   )
+  const ordered = useMemo(() => inOrder(classes, own.once), [classes, own])
   const events = useMemo(
-    () =>
-      withTaskCounts(
-        withPersonalEvents(classes, personalEvents, groupName),
-        tasks,
-      ),
-    [classes, personalEvents, groupName, tasks],
+    (): TimetableEvents => ({
+      once: withTaskCounts(ordered, tasks),
+      series: own.series,
+      tasksOf: tasks.tasksOf,
+    }),
+    [ordered, own, tasks],
   )
   const taskEvents = useMemo(() => {
-    const shown = new Set(events.map(({ key }) => key))
+    const shown = new Set(events.once.map(({ key }) => key))
+    // One date can be the first of two events of a series.
+    const first = new Map(
+      [...firstOfSeries.values()].map((event) => [event.key, event]),
+    )
     return [
       ...restyle(collectTaskClasses(tasks, calendars)).map((event) =>
         shown.has(event.key) ? event : { ...event, isHidden: true },
       ),
-      ...events.filter(
+      ...events.once.filter(
         ({ personalId }) =>
           personalId !== undefined && tasks.personalEvents.has(personalId),
       ),
+      ...[...first.values()].filter((event) => tasks.tasksOf(event).length > 0),
     ]
-  }, [events, tasks, calendars, restyle])
+  }, [events, firstOfSeries, tasks, calendars, restyle])
   const distinctSubjects = useMemo(
     () => collectDistinctSubjects(rawEvents, subjects, examOverrides),
     [rawEvents, subjects, examOverrides],

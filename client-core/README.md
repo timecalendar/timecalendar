@@ -483,7 +483,9 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   not the day on screen once the series was moved: read that one in `startsAt`. It is
   null for an event that belongs to no series.
 - `nextDate` gives the next date, the one going on included, or the last one when all
-  are over. An event has no line when the student removed all its dates.
+  are over. An event has no line when the student removed all its dates. With
+  `{ toCome: true }` as its last argument, it passes over a date that started: the next
+  class is the first one that starts after now, a changed date included.
 - `findDate` finds a date where it is now: in the event that replaced it, or in the
   series that goes on after a cut. An event that shows once is found whatever the day.
   A link without a day opens the first date of a series that still shows, a changed one
@@ -665,7 +667,7 @@ for (const write of plan.writes) save(write)
 | `summaries` | The `summary` of `rule` with these `parts`                                                                 |
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
-| `next`      | What `nextDate` gives for each event at `now`                                                              |
+| `next`      | What `nextDate` gives for each event at `now`, with `toCome` when the example has it                       |
 | `edits`     | What `questionOfSeriesEdit` asks and `planSeriesEdit` writes, in one or more `steps`                       |
 
 `events` holds the events that `dates` and `next` name, by id, and `edited` the events
