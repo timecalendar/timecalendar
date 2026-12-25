@@ -1,10 +1,12 @@
-# Signs EMAIL in with a password, and ends when the login page has gone.
+# From the account page: signs EMAIL in with a password, and ends when the login page
+# has gone.
 # The students and their password are the public ones of server/README.md.
 appId: fr.samuelprak.timecalendar.dev
 env:
   PASSWORD: "timecalendar-local"
 ---
-- runFlow: open-login-page.yaml
+- tapOn:
+    id: "account-sign-in-email"
 - runFlow:
     when:
       platform: Android
@@ -28,7 +30,13 @@ env:
             - stopApp:
                 appId: com.android.chrome
                 label: "REOPEN: Android does not describe the login page"
-            - runFlow: open-login-page.yaml
+            - openLink: timecalendar-dev://account
+            - extendedWaitUntil:
+                visible:
+                  id: "account-sign-in-email"
+                timeout: 60000
+            - tapOn:
+                id: "account-sign-in-email"
             - extendedWaitUntil:
                 visible:
                   id: "username"

@@ -1,4 +1,4 @@
-# From a cold start to the page of the login server, in the browser of the phone.
+# Cold start on the account page of a phone that is not signed in.
 appId: fr.samuelprak.timecalendar.dev
 ---
 - stopApp
@@ -8,5 +8,3 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "account-sign-in-email"
     timeout: 60000
-- tapOn:
-    id: "account-sign-in-email"

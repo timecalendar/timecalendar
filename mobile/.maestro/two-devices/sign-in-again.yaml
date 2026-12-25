@@ -1,5 +1,6 @@
 # The same student comes back to a phone that kept its data: no question.
 appId: fr.samuelprak.timecalendar.dev
 ---
+- runFlow: ../helpers/open-account.yaml
 - runFlow: ../helpers/log-in.yaml
 - runFlow: ../helpers/end-joining.yaml

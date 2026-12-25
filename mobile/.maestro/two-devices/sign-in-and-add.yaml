@@ -1,6 +1,7 @@
 # The phone has data and the account of EMAIL is empty: add the data to it.
 appId: fr.samuelprak.timecalendar.dev
 ---
+- runFlow: ../helpers/open-account.yaml
 - runFlow: ../helpers/log-in.yaml
 - extendedWaitUntil:
     visible:

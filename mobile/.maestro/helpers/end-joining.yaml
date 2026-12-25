@@ -8,6 +8,6 @@ appId: fr.samuelprak.timecalendar.dev
 - tapOn:
     id: "joining-end-done"
 - extendedWaitUntil:
-    visible:
-      id: "account-identity"
+    notVisible:
+      id: "joining-end-done"
     timeout: 30000
