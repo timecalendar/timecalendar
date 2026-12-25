@@ -132,9 +132,10 @@ them works as before.
 Locally, `worker.config.mjs` sets them. The deployment sets the values of preprod
 and production, which are not there yet.
 
-The ID token of the phone says in `identity_provider` how the student signed in:
-`google`, `apple`, or no such claim for a password. The student can choose Google
-or Apple on the page for an email address, so only this claim is sure.
+The ID token of the phone and of the website says in `identity_provider` how the
+student signed in: `google`, `apple`, or no such claim for a password. The student
+can choose Google or Apple on the page for an email address, so only this claim is
+sure.
 
 Two clients have a secret. The local values, for the settings that will hold them:
 

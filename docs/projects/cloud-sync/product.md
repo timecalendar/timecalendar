@@ -93,8 +93,9 @@ When a device joins an account, the account's value is kept, and the student is 
   the data from the device, or accepts a sheet that says it will be replaced.
 - When a deletion made on one device throws away text typed on another, every device that held the item, the one where
   it was typed included, offers it back
-  once, with one rare case written in D02. The offer lasts 30 days after the deletion.
-  Removing the data from a device ends the offer on it, and the student is told before confirming.
+  once, with one rare case written in D02. The offer lasts 30 days on that device, also after signing out with the data
+  kept and after the account was deleted. Removing the data from a device ends the offer on it, and the student is told
+  before confirming. It also ends when somebody else joins an account there without adding that data.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
   loss accepted above. When two devices then hold different values of one field, the first one to sync decides. An
   item deleted since the backup can come back.
@@ -110,9 +111,9 @@ who looks for one finds it.
   for the first time when the student opens the account screen.
 - Only these places may mention the account: one row in Settings, the account screen, one item in
   the web calendar's menu, the line "J'ai déjà un compte TimeCalendar" on the school
-  picker of the first launch and on the empty web calendar, the paused status of a signed-in student, what a signed-in
-  student reads about their own data (where it is saved, that removing a calendar removes it on all their devices, a text
-  thrown away by a deletion, an item that cannot be saved, and that the account was deleted), and the
+  picker of the first launch and on the empty web calendar, the paused status of a signed-in student, what a student who
+  has or had an account on this device reads about their own data (where it is saved, that removing a calendar removes it
+  on all their devices, a text thrown away by a deletion, an item that cannot be saved, and that the account was deleted), and the
   support, privacy, store and deletion pages. An automated check enforces the list in the app and
   on the website. No banner, badge, notification, pop-up or interstitial is among them.
 - The option is two taps from Home on the phone and one menu on the web. Five informal tries with
@@ -407,3 +408,6 @@ Two texts show the account outside Settings. The owner confirmed both:
 - Product, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Product, amendment (P02 and P03: the offers of a device that kept its data): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
