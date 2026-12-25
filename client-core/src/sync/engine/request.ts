@@ -10,7 +10,7 @@ import {
   type RefusalReason,
   type Snapshot,
 } from "../contract"
-import { isWaiting, keyOf } from "./rows"
+import { isMove, isWaiting, keyOf } from "./rows"
 
 /** A little under the limit of the server, for the rest of the message. */
 export const MOST_BYTES = Math.floor(ACCOUNT_LIMITS.messageBytes * 0.95)
@@ -46,6 +46,10 @@ function isKnown({ kind, action, fields }: QueueRow): boolean {
  *
  * The edits of a new item go right behind its creation, which already carries
  * their values: the account takes both together unless the message is full.
+ *
+ * The moves of the tasks go before the deletions of the events. The account deletes
+ * the tasks that it has on the event, and a task may have left this event while the
+ * deletion waited: only its latest move is in the queue, behind the deletion.
  */
 export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   // Without its creation, an edit means nothing to the server.
@@ -84,9 +88,13 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
     if (others) others.push(row)
     else edits.set(creation, [row])
   }
+  // Without its creation, the account would not know the task that moves.
+  const moves = rows.filter((row) => isMove(row) && !creations.has(keyOf(row)))
   const sendable = new Set<QueueRow>()
   for (const row of ordered) {
     if (sendable.has(row)) continue
+    if (row.kind === "personalEvent" && row.action === "delete")
+      for (const move of moves) sendable.add(move)
     // Not before a deletion that was first: it would take the new text away.
     const creation =
       row.action === "delete" ? undefined : creations.get(keyOf(row))

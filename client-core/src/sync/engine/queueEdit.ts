@@ -11,8 +11,8 @@ import {
   hasAccount,
   isDeleting,
   isLaterThan,
+  isMove,
   isOnlyHere,
-  isWaiting,
   keyOf,
   renew,
 } from "./rows"
@@ -139,14 +139,6 @@ const asRepair = (
   ),
 })
 
-/**
- * A task goes to another event, or to a class. The event that it left may be deleted
- * next, and the account would delete the task with it. So a move that waits keeps its
- * place before that deletion when the task moves again, and says where it is by then.
- */
-const isMove = (row: QueueRow) =>
-  row.kind === "task" && row.action === "set" && isAbout(row, "owner")
-
 /** One row for each field. */
 function setFields(
   {
@@ -177,12 +169,7 @@ function setFields(
         seen: Math.max(position, getOwnVersion(rows, field)),
         ...(isRepair && asRepair(field, { position, own, before, leftOut })),
       },
-      {
-        replaced: before,
-        removed: before.filter(
-          (row) => isOnlyHere(row) && !(isMove(row) && isWaiting(row)),
-        ),
-      },
+      { replaced: before, removed: before.filter(isOnlyHere) },
     )
   })
 }

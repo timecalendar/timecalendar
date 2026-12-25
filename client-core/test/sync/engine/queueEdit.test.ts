@@ -519,22 +519,16 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
     ])
   })
 
-  // The event that it left may be deleted between its two moves, and would take it along.
-  it("leaves a move that waits in its place when it moves again", () => {
-    const rows = [ofTask({ id: "first" }), ofTask({ id: "second" })]
+  // `getSendable` sends it before the deletion of an event that the task left.
+  it("waits with its latest move only", () => {
+    const refused = [{ field: "owner", reason: "invalid" as const }]
+    const rows = [ofTask({ id: "refused", refused }), ofTask({ id: "move" })]
     expect(moveAgain(rows)).toEqual([
+      { do: "unqueue", ids: ["refused", "move"] },
       {
         do: "queue",
-        row: ofTask({ id: "new-1", replaces: ["first", "second"] }),
+        row: ofTask({ id: "new-1", replaces: ["refused", "move"] }),
       },
-    ])
-  })
-
-  it("replaces a move that was refused, as any other edit", () => {
-    const refused = [{ field: "owner", reason: "invalid" as const }]
-    expect(moveAgain([ofTask({ id: "move", refused })])).toEqual([
-      { do: "unqueue", ids: ["move"] },
-      { do: "queue", row: ofTask({ id: "new-1", replaces: ["move"] }) },
     ])
   })
 })
