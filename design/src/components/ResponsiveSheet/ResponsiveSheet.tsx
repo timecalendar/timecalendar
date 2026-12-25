@@ -9,12 +9,17 @@ import Slide from "@mui/material/Slide"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
-import { useId, useState, type ReactNode } from "react"
+import { useId, useState, type CSSProperties, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useMessageHeight } from "../Toaster/messageHeight"
 import { DialogFade } from "./DialogFade"
-import { phoneSheet, sheetMaxHeight, wideSheet } from "./sheetStyles"
+import {
+  keptInView,
+  phoneSheet,
+  sheetMaxHeight,
+  wideSheet,
+} from "./sheetStyles"
 import { useKeyboardInset } from "./useKeyboardInset"
-import { useMessageRoom } from "./useMessageRoom"
 import { useSheetScroll } from "./useSheetScroll"
 
 export type ResponsiveSheetProps = {
@@ -70,12 +75,10 @@ export const ResponsiveSheet = ({
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
   const keyboardInset = useKeyboardInset(open)
-  const messageRoom = useMessageRoom(open)
+  const messageHeight = useMessageHeight()
   const slides = useSlides(open, phone)
-  const maxHeight = sheetMaxHeight({ phone, keyboardInset, messageRoom })
-  const { bodyRef, isWhole } = useSheetScroll(
-    [phone, !!subtitle, !!actions].join(),
-  )
+  const maxHeight = sheetMaxHeight({ phone, keyboardInset, messageHeight })
+  const { sheetRef, head, foot } = useSheetScroll()
   const titleId = useId()
   const subtitleId = subtitle ? `${titleId}-subtitle` : undefined
   const handleClose = dismissDisabled ? undefined : onClose
@@ -89,12 +92,21 @@ export const ResponsiveSheet = ({
       slots={{ transition: slides ? Slide : DialogFade }}
       slotProps={{
         paper: {
+          ref: sheetRef,
           role: "dialog",
           "aria-modal": true,
           "aria-labelledby": titleId,
           "aria-describedby": subtitleId,
+          // For what stays in view inside the body too, over the answers.
+          style: {
+            "--sheet-head": `${head}px`,
+            "--sheet-foot": `${foot}px`,
+          } as CSSProperties,
           sx: [
-            { maxHeight },
+            {
+              maxHeight,
+              scrollPaddingBlock: "var(--sheet-head) var(--sheet-foot)",
+            },
             phone
               ? phoneSheet(keyboardInset)
               : wideSheet({ width, keyboardInset }),
@@ -102,73 +114,84 @@ export const ResponsiveSheet = ({
         },
       }}
     >
-      {phone && (
-        <Box
-          aria-hidden
-          data-testid="sheet-handle"
-          sx={{
-            flexShrink: 0,
-            width: 36,
-            height: 4,
-            borderRadius: 999,
-            bgcolor: "border.strong",
-            mx: "auto",
-            mt: 2,
-          }}
-        />
-      )}
-      {/* The handle has a space of its own over it. */}
-      <DialogTitle
-        id={titleId}
-        component="h2"
-        sx={phone ? { pt: 2 } : undefined}
-      >
-        <Box
-          component="span"
-          sx={{
-            flex: 1,
-            minWidth: 0,
-            textWrap: "balance",
-            ...(quietTitle && {
-              typography: "label",
-              color: "text.secondary",
-            }),
-          }}
-        >
-          {title}
-        </Box>
-        {headerActions}
-        {!dismissDisabled && (
-          <IconButton
-            aria-label={closeLabel ?? t("sheet.close")}
-            onClick={onClose}
-            size="small"
-            sx={{ mr: -2 }}
-          >
-            <CloseRounded fontSize="small" />
-          </IconButton>
+      <Box sx={keptInView("top", head > 0)}>
+        {phone && (
+          <Box
+            aria-hidden
+            data-testid="sheet-handle"
+            sx={{
+              width: 36,
+              height: 4,
+              borderRadius: 999,
+              bgcolor: "border.strong",
+              mx: "auto",
+              mt: 2,
+            }}
+          />
         )}
-      </DialogTitle>
-      {subtitle && (
-        <Typography
-          id={subtitleId}
-          variant="body2"
-          sx={{ mt: -1.5, mb: 1, px: 6, color: "text.secondary" }}
+        {/* The handle has a space of its own over it. */}
+        <DialogTitle
+          id={titleId}
+          component="h2"
+          sx={phone ? { pt: 2 } : undefined}
         >
-          {subtitle}
-        </Typography>
-      )}
+          <Box
+            component="span"
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              textWrap: "balance",
+              ...(quietTitle && {
+                typography: "label",
+                color: "text.secondary",
+              }),
+            }}
+          >
+            {title}
+          </Box>
+          {headerActions}
+          {!dismissDisabled && (
+            <IconButton
+              aria-label={closeLabel ?? t("sheet.close")}
+              onClick={onClose}
+              size="small"
+              sx={{ mr: -2 }}
+            >
+              <CloseRounded fontSize="small" />
+            </IconButton>
+          )}
+        </DialogTitle>
+        {subtitle && (
+          <Typography
+            id={subtitleId}
+            variant="body2"
+            sx={{ mt: -1.5, mb: 1, px: 6, color: "text.secondary" }}
+          >
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
       <DialogContent
-        ref={bodyRef}
-        // Texts for screen readers alone are placed in it, not beside it.
+        // Nothing of the body comes over the title or the answers, and its
+        // texts for screen readers alone are placed in it.
         sx={{
+          flex: "none",
+          overflow: "visible",
           position: "relative",
-          ...(isWhole && { flexShrink: 0, overflowY: "visible" }),
+          zIndex: 0,
+          ...(!subtitle && { pt: 0 }),
         }}
       >
         {children}
       </DialogContent>
-      {actions && <DialogActions>{actions}</DialogActions>}
+      <Box
+        sx={[
+          keptInView("bottom", head > 0),
+          phone && { paddingBottom: "env(safe-area-inset-bottom, 0px)" },
+        ]}
+      >
+        {actions && <DialogActions>{actions}</DialogActions>}
+      </Box>
     </Drawer>
   )
 }

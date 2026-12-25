@@ -124,7 +124,17 @@ const long = {
   ),
 }
 
-/** The body scrolls, the title and the answers stay in view. */
+const boxOf = (element: Element) => element.getBoundingClientRect()
+
+/** What scrolls in a sheet: the sheet, and nothing in it. */
+const scrollersOf = (sheet: Element) =>
+  [sheet, ...sheet.querySelectorAll("*")].filter(
+    (element) =>
+      element.scrollHeight > element.clientHeight + 1 &&
+      /auto|scroll/.test(getComputedStyle(element).overflowY),
+  )
+
+/** The sheet scrolls, the title and the answers stay in view. */
 export const LongOnPhone: Story = {
   args: long,
   globals: { viewport: { value: "phone" } },
@@ -138,11 +148,20 @@ export const LongOnPhone: Story = {
       ),
     )
     await expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(47)
-    // The text for screen readers alone gives it no second scroll bar.
-    await expect(sheet.scrollHeight).toBe(sheet.clientHeight)
-    await expect(answer.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      window.innerHeight,
-    )
+    await expect(scrollersOf(sheet)).toEqual([sheet])
+    const title = screen.getByRole("heading", { name: "Erreur d’importation" })
+    const places = () =>
+      [boxOf(title).top, boxOf(answer).bottom].map(Math.round)
+    const atTheTop = places()
+    await expect(atTheTop[1]).toBeLessThanOrEqual(window.innerHeight)
+    sheet.scrollTop = sheet.scrollHeight
+    await expect(sheet.scrollTop).toBeGreaterThan(0)
+    await expect(places()).toEqual(atTheTop)
+    // The end of the body is not left under the answers.
+    await expect(
+      boxOf(screen.getByRole("textbox", { name: "Note" })).bottom,
+    ).toBeLessThanOrEqual(boxOf(answer).top)
+    sheet.scrollTop = 0
   },
 }
 
@@ -168,9 +187,18 @@ export const LongOnPhoneInDark: Story = {
   globals: { scheme: "dark", viewport: { value: "phone" } },
 }
 
-const boxOf = (element: Element) => element.getBoundingClientRect()
+/** In view, and not under the title or the answers when they stay in view. */
+const expectInView = async (element: Element, sheet: Element) => {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(sheet)
+  await expect(boxOf(element).top).toBeGreaterThanOrEqual(
+    boxOf(sheet).top + parseFloat(scrollPaddingTop),
+  )
+  await expect(boxOf(element).bottom).toBeLessThanOrEqual(
+    boxOf(sheet).bottom - parseFloat(scrollPaddingBottom),
+  )
+}
 
-/** A keyboard leaves too little beside the title and the answers: all of it scrolls. */
+/** A keyboard leaves too little beside the title and the answers: they scroll too. */
 export const SmallPhoneWithKeyboard: Story = {
   args: {
     title: "Personnaliser la matière",
@@ -197,12 +225,10 @@ export const SmallPhoneWithKeyboard: Story = {
     const limit = window.innerHeight - 260
     await waitFor(async () => {
       await expect(Math.round(boxOf(sheet).bottom)).toBe(limit)
-      await expect(boxOf(field).top).toBeGreaterThanOrEqual(boxOf(sheet).top)
-      await expect(boxOf(field).bottom).toBeLessThanOrEqual(limit)
+      await expectInView(field, sheet)
     })
     // One thing scrolls, and it goes to the last answer.
-    const body = sheet.querySelector(".MuiDialogContent-root")!
-    await expect(getComputedStyle(body).overflowY).toBe("visible")
+    await expect(scrollersOf(sheet)).toEqual([sheet])
     sheet.scrollTop = sheet.scrollHeight
     await waitFor(() => expect(boxOf(last).bottom).toBeLessThanOrEqual(limit))
     field.focus()
@@ -240,5 +266,29 @@ export const WithMessageOnPhone: Story = {
     await userEvent.click(close)
     await expect(args.onClose).toHaveBeenCalled()
     toast.dismiss("over-a-sheet")
+  },
+}
+
+/** The room of a message goes with it: a keyboard then leaves little enough. */
+export const SmallPhoneAfterMessage: Story = {
+  ...SmallPhoneWithKeyboard,
+  render: WithMessageOnPhone.render,
+  play: async () => {
+    const sheet = await screen.findByRole("dialog")
+    const height = () => Math.round(boxOf(sheet).height)
+    const field = screen.getByRole("textbox", { name: "Nom" })
+    toast("Modification gardée jusqu’à la fermeture de la page.", {
+      id: "before-a-keyboard",
+      duration: Infinity,
+    })
+    const message = await screen.findByText(/^Modification gardée/)
+    openPhoneKeyboard(260)
+    // All that the keyboard leaves, also while the message is there.
+    await waitFor(() => expect(height()).toBe(window.innerHeight - 260 - 48))
+    toast.dismiss("before-a-keyboard")
+    await waitFor(() => expect(message).not.toBeInTheDocument())
+    await userEvent.click(field)
+    await waitFor(() => expectInView(field, sheet))
+    await expect(height()).toBe(window.innerHeight - 260 - 48)
   },
 }

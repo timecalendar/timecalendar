@@ -86,12 +86,14 @@ for text and 3:1 for shapes. Stories: `Components/*` and
   in, and returns to what opened it. Escape closes it.
 - `subtitle` holds the facts under the title (the date of a class). `quietTitle` is
   for a sheet whose content already starts with its own large name.
-- The title and the answers stay in view and only the content scrolls. When the
-  keyboard of a phone opens, the sheet stands on top of it, and the field with the
-  focus stays in view. When the title and the answers leave too little room for the
-  content (a small phone, large text), the whole sheet scrolls.
-- A sheet leaves room for the messages over it, so a message never covers its close
-  button.
+- The sheet itself scrolls, and nothing else in it. Its title and its answers stay
+  in view (`position: sticky`), unless they leave too little room for the content:
+  a small phone, large text and a keyboard. What a screen keeps at the foot of the
+  content stands at `bottom: var(--sheet-foot)`, over the answers.
+- When the keyboard of a phone opens, the sheet stands on top of it, and the field
+  with the focus stays in view.
+- A sheet leaves room for a message as long as the message is there, so its close
+  button stays free. On a very small screen the form keeps the room.
 - Turning the phone keeps the content of an open sheet, with what is typed in it.
 - `SheetAnswers` holds the answers, in the `actions` of the sheet: the way out
   first, as `text`, then the answer. The answer is a verb that says what happens

@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test"
-import { openPhoneKeyboard, withLargeText } from "@timecalendar/design/testing"
+import {
+  closePhoneKeyboard,
+  openPhoneKeyboard,
+  withLargeText,
+} from "@timecalendar/design/testing"
 import { withToasts } from "../../testing/storyWorkspace"
 import { SubjectEditorSheet } from "./SubjectEditorSheet"
 
@@ -79,6 +83,37 @@ export const LargeTextWithKeyboard: Story = {
       const box = screen.getByRole("button", { name }).getBoundingClientRect()
       await expect(box.bottom).toBeLessThanOrEqual(limit)
     }
+  },
+}
+
+/** What stays in view may still change after the size of the sheet. */
+const frames = async () => {
+  for (let frame = 0; frame < 5; frame += 1)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+}
+
+/** A name is typed, then a choice further down is tapped: the keyboard goes. */
+export const KeyboardThatCloses: Story = {
+  globals: { viewport: { value: "smallPhone", isRotated: false } },
+  beforeEach: () => closePhoneKeyboard,
+  play: async () => {
+    await userEvent.type(await screen.findByLabelText("Nom affiché"), "Bases")
+    openPhoneKeyboard(260)
+    const sheet = screen.getByRole("dialog")
+    const bottom = () => Math.round(sheet.getBoundingClientRect().bottom)
+    await waitFor(() => expect(bottom()).toBe(window.innerHeight - 260))
+    await frames()
+    const always = screen.getByRole("button", { name: "Toujours examen" })
+    always.scrollIntoView({ block: "center" })
+    await userEvent.click(always)
+    closePhoneKeyboard()
+    await waitFor(() => expect(bottom()).toBe(window.innerHeight))
+    await frames()
+    const box = always.getBoundingClientRect()
+    const title = screen.getByRole("heading", { name: /^Personnaliser/ })
+    const save = screen.getByRole("button", { name: "Enregistrer" })
+    await expect(box.top).toBeGreaterThan(title.getBoundingClientRect().bottom)
+    await expect(box.bottom).toBeLessThan(save.getBoundingClientRect().top)
   },
 }
 
