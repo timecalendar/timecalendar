@@ -824,6 +824,77 @@ describe("signing in and out", () => {
     })
   })
 
+  describe("signs out on a phone that refuses to erase", () => {
+    const refuseName = () =>
+      mockAccepts.mockImplementation((change) => change !== "remove")
+
+    it("the name: nobody is signed in, now or at the next start", async () => {
+      const session = restart()
+      await session.start()
+      refuseName()
+      await session.forget()
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(await session.getAccessToken()).toEqual({ status: "none" })
+      expect(stored()).toBeUndefined()
+      expect(toEnd()).toEqual(["refresh-1"])
+
+      const next = createPhoneSession()
+      await next.start()
+      expect(next.getState()).toEqual({ status: "ended", identity: LEA })
+      expect(await next.getAccessToken()).toEqual({ status: "none" })
+      expect(asked).toEqual([])
+    })
+
+    it("the name once: it leaves after the tokens", async () => {
+      const session = restart()
+      mockAccepts.mockImplementationOnce(() => false)
+      await session.forget()
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+    })
+
+    it("the name and the tokens: says it, to be asked again", async () => {
+      const session = restart()
+      await session.start()
+      refuseName()
+      breakSecureStore("write")
+      await expect(session.forget()).rejects.toThrow("still here")
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(await session.getAccessToken()).toEqual({ status: "none" })
+
+      // The next start of the app, before the first screen.
+      repairSecureStore()
+      mockAccepts.mockReset().mockReturnValue(true)
+      const next = createPhoneSession()
+      await next.forget()
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+    })
+
+    it("a session of another login server", async () => {
+      const session = restart()
+      mockIssuer.mockReturnValue("https://login.test/realms/two")
+      refuseName()
+      expect(await session.start()).toBe(true)
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+    })
+
+    it("the name of a sign-in that is undone", async () => {
+      const session = createPhoneSession()
+      await session.save(NEXT, IDENTITIES.apple, TOKENS)
+      refuseName()
+      await session.undoSignIn()
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+      mockAccepts.mockReset().mockReturnValue(true)
+      const next = createPhoneSession()
+      await next.start()
+      expect(next.getState()).toEqual({ status: "signedOut" })
+      expect(readIdentity()).toBeNull()
+    })
+  })
+
   it("replaces a session that was refused and is in secure storage all the same", async () => {
     const session = restart()
     await session.start()

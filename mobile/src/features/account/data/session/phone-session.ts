@@ -294,13 +294,13 @@ export function createPhoneSession() {
 
   /**
    * Erases the tokens. `session` first waits in a place of its own until the login
-   * server has ended it, `undefined` is the one in secure storage. A failure is
-   * repaired by the next start, which finds a token without a name.
+   * server has ended it, `undefined` is the one in secure storage. False: they are still
+   * there, and the next start erases a token without a name.
    */
   async function erase(
     session: LoginSession | null | undefined,
     keys: readonly SecureKey[] = [SECURE_KEYS.phoneSession, SECURE_KEYS.signIn],
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await change(async () => {
         try {
@@ -315,8 +315,10 @@ export function createPhoneSession() {
         }
         await Promise.all(keys.map(removeSecret))
       })
+      return true
     } catch (error) {
       recordUnknownError(error, "account/session-erase")
+      return false
     }
   }
 
@@ -324,20 +326,31 @@ export function createPhoneSession() {
    * Leaves this session. Everything that says who is signed in changes before the first
    * wait: a kill or another sign-in just after finds a phone that has left.
    */
-  function leave(showNext: () => void): Promise<void> {
+  function leave(showNext: () => void): Promise<boolean> {
     const session = held ?? undefined
     begin(null)
     showNext()
     return erase(session)
   }
 
-  /** Erases the session here. `endPhoneSession` then tells the login server. */
-  const forget = (): Promise<void> =>
-    leave(() => {
-      eraseIdentity()
+  /**
+   * Erases the session here. `endPhoneSession` then tells the login server. The student
+   * leaves whatever the disk answers: a name that stays there without a token signs
+   * nobody in. Rejects when both stay, so that whoever asked asks again.
+   */
+  async function forget(): Promise<void> {
+    const left = leave(() => {
       before = null
-      setState(SIGNED_OUT)
+      state = SIGNED_OUT
+      writeName()
+      setState(state)
     })
+    const mine = generation
+    const isErased = await left
+    if (generation !== mine || isNamed) return
+    writeName()
+    if (!isNamed && !isErased) throw new Error("The session is still here")
+  }
 
   /** The sign-in was not kept: its session leaves, and the one before is back. */
   async function giveBack(next: LoginSession, mine: number): Promise<void> {
@@ -347,7 +360,8 @@ export function createPhoneSession() {
       // No token belongs beside this name.
       writeName()
       checking = null
-      return erase(undefined, [SECURE_KEYS.phoneSession])
+      await erase(undefined, [SECURE_KEYS.phoneSession])
+      return
     }
     if (!held) {
       // Nobody has read the session from before. This start says if it is still there.
@@ -443,13 +457,11 @@ export function createPhoneSession() {
     },
     forget,
     /** The student goes back to where the phone was before the last sign-in. */
-    undoSignIn: (): Promise<void> => {
+    undoSignIn: async (): Promise<void> => {
       const current = getState()
-      return !saving &&
-        current.status === "signedIn" &&
-        !hasJoined(current.identity)
-        ? leave(() => showEnded(current.identity))
-        : Promise.resolve()
+      if (saving || current.status !== "signedIn") return
+      if (!hasJoined(current.identity))
+        await leave(() => showEnded(current.identity))
     },
     /**
      * The data of this phone is now the one of this student's account. `person` leaves
