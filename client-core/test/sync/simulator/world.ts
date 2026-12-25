@@ -2648,7 +2648,10 @@ export class World {
     }
   }
 
-  /** `calendar_not_found` is right only when the server does not have it then. */
+  /**
+   * `calendar_not_found` is right only for the link of a calendar that a server gave
+   * once, and does not have at that moment.
+   */
   #checkAnswer(
     request: Request,
     served: ReturnType<SimulatedServer["sync"]>,
@@ -2660,13 +2663,22 @@ export class World {
         continue
       const { id } = result
       const change = request.changes.find((one) => one.id === id)
-      const calendar = this.#imported.get(change?.link ?? "")
-      if (change && calendar && this.server.hasCalendar(calendar))
+      if (!change) continue
+      const { kind, link } = change
+      const calendar =
+        kind === "calendar" ? this.#imported.get(link ?? "") : undefined
+      if (!calendar)
         throw new Violation(
           "REFUSED",
-          `the server has the calendar of ${change.link}, and refuses it`,
+          `the server finds no calendar for a ${kind} with the link ${link}, which nobody gave`,
         )
-      if (change) this.#rightlyRefused.add(id)
+      if (this.server.hasCalendar(calendar))
+        throw new Violation(
+          "REFUSED",
+          `the server has the calendar of ${link}, and refuses it`,
+        )
+      if (refused.every(({ reason }) => reason === "calendar_not_found"))
+        this.#rightlyRefused.add(id)
     }
   }
 
@@ -2678,7 +2690,7 @@ export class World {
     { id }: Device,
     dump: Dump,
     row: QueueRow,
-    queue: readonly QueueRow[],
+    { queue, theirs }: { queue: readonly QueueRow[]; theirs: Dump },
   ): void {
     if (row.refused.length === 0) return
     // No text and no lost calendar makes a change that the engine built wrong.
@@ -2706,14 +2718,16 @@ export class World {
     const isFull = this.#wasFull && row.action === "create"
     // It was right when the server gave it (`#checkAnswer`). A restore may have
     // brought the calendar back since: it stays refused until the student changes it
-    // (D05), and so do the edits that wait behind it.
-    const isRight = queue.some(
-      (one) =>
-        this.#rightlyRefused.has(one.id) &&
-        (one.id === row.id ||
-          (keyOf(one) === keyOf(row) &&
-            row.refused.every(({ reason }) => reason === "incomplete"))),
-    )
+    // (D05), and so do the edits that wait behind it. But not once the account has it.
+    const isRight =
+      !theirs.has(keyOf(row)) &&
+      queue.some(
+        (one) =>
+          this.#rightlyRefused.has(one.id) &&
+          (one.id === row.id ||
+            (keyOf(one) === keyOf(row) &&
+              row.refused.every(({ reason }) => reason === "incomplete"))),
+      )
     const isFirst = () => this.#isFirstRefusal(id, keyOf(row), names)
     if (!isTooLong && !isLost && !isFull && !isRight && !isFirst())
       throw new Violation(
@@ -2780,7 +2794,8 @@ export class World {
       }),
     )
     const mine = toDump(records)
-    for (const row of queue) this.#checkRefusal(device, mine, row, queue)
+    for (const row of queue)
+      this.#checkRefusal(device, mine, row, { queue, theirs })
     const describe = (dump: Dump, key: string) => {
       const found = dump.get(key)
       if (!found) return "nothing"

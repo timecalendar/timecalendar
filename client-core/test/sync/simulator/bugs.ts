@@ -1969,6 +1969,42 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "eventWithoutCalendar",
+    what: "the server refuses a new event as a calendar that it lost",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "if (isCreatedCalendar && !known)",
+        'if (!present && kind !== "task" && !known)',
+      ],
+    ],
+  },
+  {
+    name: "wrongLink",
+    what: "a calendar is sent with a link that no server ever gave",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "isNewCalendar ? record?.calendar?.token : undefined",
+        'isNewCalendar ? "of-nobody" : undefined',
+      ],
+    ],
+  },
+  {
+    name: "refusalStays",
+    what: "a refused calendar stays refused once another device gave it to the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "  if (!creation) return null\n",
+        "  if (rows.length >= 0 || !creation) return null\n",
+      ],
+    ],
+  },
+  {
     name: "textNotSent",
     what: "a task that was brought back is not sent when its text was typed since",
     research: [],

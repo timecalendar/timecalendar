@@ -2359,6 +2359,36 @@ const BESIDE_WHAT_IS_BACK = [
   ),
 )
 
+/** `calendar_not_found` is only for a link whose calendar the server lost (D05). */
+const NOT_FOUND = [
+  spot(
+    "eventWithoutCalendar",
+    "blind spot: a new event is refused for a calendar",
+    script([EVENT], 0, [add(0), sync(0)]),
+  ),
+  spot(
+    "wrongLink",
+    "blind spot: a link of nobody is refused",
+    script([CALENDAR], 0, [add(0), sync(0)]),
+  ),
+  spot(
+    "refusalStays",
+    "blind spot: another device added the refused calendar again",
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      sync(1),
+      loseCalendar,
+      restoreServer,
+      sync(0),
+      addAgain(1),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+]
+
 /** Its event is gone, and the line of that event has the earlier text only. */
 const NOTHING_IS_BACK = spot(
   "earlierTextOnly",
@@ -2581,6 +2611,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...MOVED_LINES,
   ...BESIDE_WHAT_IS_BACK,
   NOTHING_IS_BACK,
+  ...NOT_FOUND,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
