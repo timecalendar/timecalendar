@@ -126,6 +126,13 @@ const toHeard = (memory: Snapshot["memory"]) =>
   memory?.epoch ? { epoch: memory.epoch, position: memory.position } : null
 const isRefusedCreation = ({ action, refused }: QueueRow) =>
   action === "create" && refused.length > 0
+/** The fields that the device has not finished sending. */
+const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
+  new Set(
+    queue
+      .filter(({ accepted }) => accepted === null)
+      .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
+  )
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
 /** The screen after an edit, which only writes and removes items. */
@@ -687,7 +694,7 @@ export class World {
     const { storage } = device.disk
     for (;;) {
       const snapshot = await storage.read("all")
-      const { memory, records, revision, offers } = snapshot
+      const { memory, queue, records, revision, offers } = snapshot
       // The other tab brought this value since the tap: nothing is written.
       if (isTap && edits.every((one) => isAlreadyHere(one, records))) return
       const operations = this.#toOperations(device, snapshot, edits)
@@ -704,6 +711,7 @@ export class World {
             isSignedIn: memory?.status === "on",
             isFill,
             heard: toHeard(memory),
+            waiting: toWaiting(queue),
           },
         )
         await this.#checkOffering(device, offers)
@@ -1538,12 +1546,7 @@ export class World {
 
   /** The fields whose rows have no answer yet. */
   async #getWaiting({ disk }: Device): Promise<ReadonlySet<string>> {
-    const { queue } = await disk.storage.read([])
-    return new Set(
-      queue
-        .filter(({ accepted }) => accepted === null)
-        .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
-    )
+    return toWaiting((await disk.storage.read([])).queue)
   }
 
   async #keep(device: Device): Promise<Kept> {

@@ -542,10 +542,13 @@ export class Judge {
       isSignedIn = true,
       isFill = false,
       heard = null,
+      waiting = new Set(),
     }: {
       isSignedIn?: boolean
       isFill?: boolean
       heard?: Heard | null
+      /** The fields that this device has not finished sending. */
+      waiting?: ReadonlySet<string>
     } = {},
   ): void {
     this.#see(after)
@@ -573,7 +576,12 @@ export class Judge {
         if (!old && value === NOTHING) continue
         const what = `${name}.${field}`
         const replaced = pending.writes.get(what) ?? null
-        const under = replaced ?? this.#findTakenAway(what, previous)
+        // The account took it, and this device did not get the answer.
+        const isUnanswered = waiting.has(`${key}.${field}`)
+        const under =
+          replaced ??
+          this.#findTakenAway(what, previous) ??
+          (isUnanswered ? this.#findOwn(device, what, previous) : null)
         const write: Write = {
           what,
           key,
@@ -796,6 +804,12 @@ export class Judge {
       (one) => one.value === shown,
     )
     return found && this.#isForgotten(found) ? found : null
+  }
+
+  #findOwn(device: number, what: string, shown: string | null): Write | null {
+    const origins = this.#originsOf(device)
+    const isOwn = (one: Write) => one.value === shown && origins.has(one.device)
+    return (this.#writes.get(what) ?? []).findLast(isOwn) ?? null
   }
 
   /** What a restore took from the account, and this edit from its screen. */
@@ -1205,8 +1219,11 @@ export class Judge {
         const what = `${name}.${field}`
         const value = encode(one)
         const isTheirs = this.#fieldsOf(live, name)?.[field] !== undefined
-        if (isTheirs || value === NOTHING) continue
         const writes = this.#writes.get(what) ?? []
+        // Cleared is a value like another (D02). Never set is not.
+        const isEmpty =
+          value === NOTHING && !this.#findOwn(device, what, NOTHING)
+        if (isTheirs || isEmpty) continue
         // The first device to sync decides after a restore (D02, 3): this one
         // joins before another gives back what the restore took.
         for (const other of writes)
@@ -2406,7 +2423,10 @@ export class Judge {
     // this value was typed holds an earlier one.
     const canKnow = (id: number, first: Restored | undefined) => {
       const next = restores[first ? restores.indexOf(first) + 1 : 0]
-      return id === lost.device || !next || lost.at < next.at
+      // Only a copy of the phone may hold it before the account does.
+      const isCopy = this.#originsOf(id).has(lost.device)
+      const knownAt = isCopy ? lost.at : (lost.acceptedAt[0] ?? lost.at)
+      return id === lost.device || !next || knownAt < next.at
     }
     return restores.some((second, index) => {
       const spans = getSpans(restores, second.backUp.at)

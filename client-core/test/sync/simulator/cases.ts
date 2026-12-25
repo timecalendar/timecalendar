@@ -2690,6 +2690,58 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["clock"], check: ends("classMark", "no", "exam") },
   ),
   define(
+    // Seed 9196082 again. The account had the creation, but not the device its
+    // answer: after the restore it goes once more, with the last answer (D02, 2).
+    "random: a creation whose answer was lost takes the next edit along, and the clock was changed",
+    script([MARK], 1, [
+      add(1, 0, 1),
+      clock(1, -DAY),
+      step(1, "loseAnswer"),
+      sync(0),
+      { a: "clear", d: 1, kind: 0, n: 1, field: 0 },
+      { ...type(0, "no", 0), n: 1 },
+      { a: "restoreServer", back: 1 },
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["clock"] },
+  ),
+  define(
+    // Seed 10020857. Device 0 has the "yes" of the first backup, not the one that
+    // device 1 typed after "no". The newer backup has "no" (D02, 3).
+    "random: yes, no and yes again, and two restores, the second from a newer backup",
+    script([MARK], 1, [
+      type(1, "no", 0),
+      sync(1),
+      { a: "backUpServer" },
+      type(1, "yes", 0),
+      { a: "restoreServer", back: 1 },
+      sync(1),
+      { a: "restoreServer", back: 0 },
+    ]),
+    { accepts: ["wrongOrder"], check: ends("classMark", "no", "exam") },
+  ),
+  define(
+    // Seed 10193686. Cleared is a value (D02): the first of two devices that join
+    // one after the other gives it, and the "yes" of the second only fills.
+    "joining: two devices join, the first to send cleared the exam",
+    script(
+      [MARK],
+      0,
+      [
+        add(1),
+        { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
+        add(0),
+        signIn(0),
+        signIn(1),
+        sync(1),
+        sync(0),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["overtaken"], check: holds("classMark", { exam: null }) },
+  ),
+  define(
     // Seed 22538. The value given back has no time, so the edit wins over it.
     "random: an old backup with an edit to send arrives once a device has given the later one back",
     script([SUBJECT], 1, [
