@@ -289,7 +289,6 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       SPREAD,
     ),
     {
-      acceptsOnServer: ["restore"],
       check: both(nothingRefused, hasCalendars(2)),
     },
   ),
@@ -338,7 +337,6 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       SPREAD,
     ),
     {
-      acceptsOnServer: ["restore"],
       check: both(nothingRefused, hasCalendars(2)),
     },
   ),
@@ -363,7 +361,6 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
     ),
     {
       accepts: ["refused"],
-      acceptsOnServer: ["refused", "restore"],
       check: onlyNameRefused,
     },
   ),
