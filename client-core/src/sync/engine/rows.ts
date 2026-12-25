@@ -100,11 +100,16 @@ export const renew = (row: QueueRow, id: string): QueueRow => ({
 export const toEdits = (row: QueueRow): readonly QueueRow[] =>
   row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
 
-/** This row says all that the creation says of its fields: refused, or as recent. */
-const speaksFor = ({ refused, at }: QueueRow, creation: QueueRow) =>
-  refused.length > 0 ||
-  creation.at === null ||
-  (at !== null && at >= creation.at)
+/**
+ * This row says all that the creation says of its fields: it is as recent, or its own
+ * value was refused. One that the account took already goes with its page, and one that
+ * only waited for the creation keeps its older time: neither says it.
+ */
+const speaksFor = ({ accepted, refused, at }: QueueRow, creation: QueueRow) =>
+  accepted === null &&
+  (refused.some(({ reason }) => reason !== "incomplete") ||
+    creation.at === null ||
+    (at !== null && at >= creation.at))
 
 /**
  * The rows of an item without this creation, which is over. A field typed again
@@ -120,7 +125,7 @@ export function splitCreation(
   const place = rows.indexOf(creation)
   const since = rows.slice(place + 1)
   const before = rows.slice(0, place).filter((row) => speaksFor(row, creation))
-  const others = [...before, ...since]
+  const others = [...before, ...since.filter(isOnlyHere)]
   const isEdited = new Set(others.flatMap(({ fields }) => fields))
   const own = toEdits(creation).filter(
     ({ fields: [field = ""] }) => !isEdited.has(field),

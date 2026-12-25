@@ -2692,6 +2692,60 @@ const THIRTY_DAYS = [
   ),
 ]
 
+/** A row that no longer speaks for its creation: the calendar is lost twice. */
+const LOST_TWICE = [
+  spot(
+    "acceptedSpeaks",
+    "blind spot: a name that the account took hides the older one of a calendar added again",
+    script(
+      [CALENDAR],
+      2,
+      [
+        loseCalendar,
+        sync(0),
+        sync(1),
+        onSecond(type(1, "cal1 edit", calendarName)),
+        sync(1),
+        type(0, "first", calendarName),
+        step(0),
+        clock(0, -10),
+        { ...addAgain(0), name: "second" },
+        loseCalendar,
+        refresh(0),
+        sync(0),
+      ],
+      { page: 1, isSpread: true },
+    ),
+  ),
+  spot(
+    "incompleteSpeaks",
+    "blind spot: a name that only waited hides the newer one of a calendar added again",
+    script(
+      [CALENDAR],
+      1,
+      [
+        backUpServer,
+        add(0, 0, 1),
+        sync(0),
+        sync(1),
+        type(1, "cal0 edit", calendarName),
+        sync(1),
+        onSecond(type(0, "A", calendarName)),
+        step(0),
+        onSecond(type(1, "B", calendarName)),
+        onSecond(loseCalendar),
+        { ...addAgain(0, 1), name: "C" },
+        restoreServer,
+        sync(0),
+        addAgain(1, 1),
+        sync(1),
+        sync(0),
+      ],
+      { page: 1, isSpread: true },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2737,5 +2791,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NEVER_LEFT,
   ...AFTER_ITS_DELETION,
   ...THIRTY_DAYS,
+  ...LOST_TWICE,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

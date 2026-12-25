@@ -382,6 +382,50 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  it("sends the name of the calendar added again, when an older one was accepted", async () => {
+    const creation = row({
+      ...CALENDAR,
+      id: "creation",
+      action: "create",
+      fields: ["name"],
+      at: iso(NOW - 120_000),
+      refused: missing,
+    })
+    const name = row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt })
+    const device = await createDevice(
+      joined({}, [here], [{ ...name, accepted: 42 }, creation]),
+    )
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: creation.at, set: { name: "Typed here" }, replaces: ["creation"] },
+    ])
+    expect((await device.read()).records).toMatchObject([
+      { fields: { name: "Typed here" }, calendar: { token: "again" } },
+    ])
+  })
+
+  it("sends the name with the time of the calendar added again, when an older one waited", async () => {
+    const ref = { ...CALENDAR, fields: ["name"] }
+    const queue = [
+      row({ ...ref, id: "name", at: typedAt, refused: behind }),
+      row({
+        ...ref,
+        id: "creation",
+        action: "create",
+        at: iso(NOW),
+        refused: missing,
+      }),
+    ]
+    const device = await createDevice(joined({}, [here], queue))
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes.at(-1)).toMatchObject({
+      at: iso(NOW),
+      set: { name: "Typed here" },
+    })
+  })
+
   it("sends them to the calendar that stays, when the account has another copy", async () => {
     const color = { ...CALENDAR, fields: ["color"], at: typedAt }
     const device = await createDevice(

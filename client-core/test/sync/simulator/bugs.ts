@@ -2289,6 +2289,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "acceptedSpeaks",
+    what: "a value that the account took counts as the newest, and the one of a calendar added again is not sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "  accepted === null &&\n  (refused.some",
+        "  (accepted !== null || accepted === null) &&\n  (refused.some",
+      ],
+    ],
+  },
+  {
+    name: "incompleteSpeaks",
+    what: "a value that only waited counts as refused, and the one of a calendar added again is not sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        'refused.some(({ reason }) => reason !== "incomplete")',
+        "refused.length > 0",
+      ],
+    ],
+  },
+  {
     name: "askedTextLost",
     what: "the student asks for a text that is sent already, its line goes, and the text loses",
     research: [],
