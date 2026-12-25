@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto"
+import type { Json } from "@timecalendar/client-core/sync"
 import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { DeletionResult } from "@/modules/account-deletion/types/deletion"
@@ -472,6 +473,86 @@ describe.each([
       { title, exam: choice },
     ])
   })
+})
+
+describe("a field of a newer version on a personal event", () => {
+  const REPEAT = { every: "week", until: "2027-05-28" }
+
+  /** Our API of a later day: it also keeps `repeat`. Gives what is sent to it. */
+  function keepRepeat() {
+    const repeats = new Map<string, Json>()
+    const sent: { record: string; set: unknown; isDeletion: boolean }[] = []
+    const sync = world.model.sync.bind(world.model)
+    vi.spyOn(world.model, "sync").mockImplementation((person, request) => {
+      const changes = request.changes.map((change) => {
+        const { record, set, delete: deleted } = change
+        sent.push({ record, set, isDeletion: deleted === true })
+        if (!set || !("repeat" in set)) return change
+        const { repeat, ...rest } = set
+        repeats.set(record, repeat)
+        return { ...change, set: rest }
+      })
+      const said = sync(person, { ...request, changes })
+      if ("error" in said) return said
+      const records = said.answer.records.map((record) =>
+        record.fields && repeats.has(record.record)
+          ? {
+              ...record,
+              fields: { ...record.fields, repeat: repeats.get(record.record)! },
+            }
+          : record,
+      )
+      return { answer: { ...said.answer, records } as typeof said.answer }
+    })
+    return { repeats, sent }
+  }
+
+  const shownIn = (page: Page) => page.workspace().personalEvents
+
+  it.each([true, false])(
+    "comes back when a deletion is undone, once our server knew of it: %s",
+    async (isSent) => {
+      // Another device adds the event, and the website never writes that field.
+      const phone = await openJoined("A")
+      const id = (await phone.actions.addPersonalEvent(EVENT))!.value
+      await phone.client.syncNow()
+      await phone.signOut()
+      await phone.close()
+      const { repeats, sent } = keepRepeat()
+      repeats.set(id, REPEAT)
+      const page = await openJoined("A")
+      expect(shownIn(page)).toMatchObject([{ id, repeat: REPEAT }])
+      sent.length = 0
+
+      const removed = await page.actions.removePersonalEvent(id)
+      if (isSent) {
+        await page.client.syncNow()
+        expect(sent).toMatchObject([{ record: id, isDeletion: true }])
+        expect(inAccount("A", "personalEvent")).toEqual([])
+      }
+      await removed!.undo()
+      await page.client.syncNow()
+
+      expect(shownIn(page)).toMatchObject([
+        { title: EVENT.title, repeat: REPEAT },
+      ])
+      expect(inAccount("A", "personalEvent")).toMatchObject([
+        { title: EVENT.title },
+      ])
+      const creation = sent.findLast(({ isDeletion }) => !isDeletion)
+      if (isSent)
+        expect(creation?.set).toMatchObject({
+          title: EVENT.title,
+          repeat: REPEAT,
+        })
+      // A browser that has nothing yet receives it whole.
+      await page.signOut()
+      await page.close()
+      expect(shownIn(await openJoined("A"))).toMatchObject([
+        { title: EVENT.title, repeat: REPEAT },
+      ])
+    },
+  )
 })
 
 describe("the next student", () => {

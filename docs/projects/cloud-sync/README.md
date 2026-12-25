@@ -209,6 +209,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   advisor (Claude Opus 5.6 xhigh, task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
   [receipt](delivery-receipt.md)
+- T57, amendment (the browser waits for the time the engine gives after a failure, and sends right after joining): two lines
+  added by advisor (Claude Opus 5.6 xhigh), 2026-12-25; mandate: "auto until the end"; evidence #824 and #858
 
 ## Owner constraints
 
