@@ -1036,6 +1036,20 @@ describe("leaving an account that a restore of the server erased", () => {
   })
 })
 
+it("counts a change that was accepted as not sent until its page came", () => {
+  const unsent = getUnsent({
+    memory: MEMORY,
+    queue: [row({ accepted: MEMORY.position + 1 })],
+    records: [event()],
+    download: null,
+    setAside: null,
+  })
+  expect(unsent).toMatchObject({
+    waiting: [{ kind: "personalEvent", record: EVENT }],
+    refused: [],
+  })
+})
+
 describe("leaving before the comparison that follows a restore", () => {
   const RESTORES = [{ epoch: EPOCH_A, position: 40 }]
   const all = { count: 2 }

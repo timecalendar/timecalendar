@@ -138,7 +138,8 @@ after each start.
 
 `getUnsent` says which items the account does not have, for an app that counts them
 by itself. It needs every record, not only those of the queue: after a restore of the
-server, an item that does not wait may be missing too.
+server, an item that does not wait may be missing too. A change that was accepted
+counts until its page came: another device may have been first.
 
 What an app has to know:
 

@@ -556,6 +556,30 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "deletionSawAccepted",
+    what: "a deletion says that it saw what an accepted change hides before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "isLaterThan(row, position)",
+        "isOnlyHere(row)",
+      ],
+    ],
+  },
+  {
+    name: "acceptedIsSaved",
+    what: "a sign-out says that an accepted change is in the account before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "queue.map((row) => ({ ...row, accepted: null })),",
+        "queue,",
+      ],
+    ],
+  },
+  {
     name: "unreadMerge",
     what: "an edit of a merged calendar is lost when the page does not hold the one that stays",
     research: [],
