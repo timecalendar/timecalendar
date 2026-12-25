@@ -586,12 +586,7 @@ export class Judge {
           isFill: isFill || (!old && record.kind === "calendar"),
           broughtAt: null,
           replaced,
-          // The creation goes first, with its own time, and this edit saw it. So
-          // does a calendar added again, which was shown before and still is.
-          isUncertain:
-            under !== null &&
-            (under.previous === null || under.previous === under.value) &&
-            under.isUncertain,
+          isUncertain: this.#isUnderWrongTime(under),
           isClockChanged: false,
           isSent: false,
           isIdForgotten: false,
@@ -781,6 +776,19 @@ export class Judge {
   /** The server takes the time on the way for a later time of typing (D02, 2). */
   #isByDelay = (winner: Write, last: Write) =>
     last.at - winner.at <= winner.delay
+
+  /**
+   * A creation goes first, with its own time and what the screen shows by then, so
+   * also with an edit made since. So does a calendar added again, which was shown
+   * before and still is. The edits between the two were not sent either.
+   */
+  #isUnderWrongTime(under: Write | null): boolean {
+    for (let one = under; one; one = one.isSent ? null : one.replaced) {
+      const isCreation = one.previous === null || one.previous === one.value
+      if (isCreation && one.isUncertain) return true
+    }
+    return false
+  }
 
   /** The creation that a device still shows and sends again after a restore. */
   #findTakenAway(what: string, shown: string | null): Write | null {

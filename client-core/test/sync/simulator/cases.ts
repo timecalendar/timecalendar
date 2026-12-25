@@ -2675,6 +2675,21 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["joined"], check: holds("personalEvent", { exam: "no" }) },
   ),
   define(
+    // Seed 9196082. The creation goes with its own time and with the last answer,
+    // also after two edits. The clock of that phone was changed since (D02, 2).
+    "random: an item is edited twice before it is sent, and the clock was changed",
+    script([MARK], 0, [
+      add(1),
+      clock(1, -DAY),
+      { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
+      type(1, "no", 0),
+      add(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["clock"], check: ends("classMark", "no", "exam") },
+  ),
+  define(
     // Seed 22538. The value given back has no time, so the edit wins over it.
     "random: an old backup with an edit to send arrives once a device has given the later one back",
     script([SUBJECT], 1, [
