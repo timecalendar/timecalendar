@@ -3490,6 +3490,21 @@ export class Judge {
     )
   }
 
+  /** The earliest time that the clock of this device has shown since then. */
+  #leastShown(device: number, since: number): number {
+    const changes = this.#clocks.get(device) ?? []
+    const isLater = (one: ClockChange) => one.at > since
+    let by = changes
+      .filter((one) => !isLater(one))
+      .reduce((sum, one) => sum + one.by, 0)
+    let least = by
+    for (const one of changes.filter(isLater)) {
+      by += one.by
+      least = Math.min(least, by)
+    }
+    return since + least
+  }
+
   /**
    * When the server thinks that a value was typed, from the request that brought
    * it. A slow request makes it look typed later, and so does a clock put back.
@@ -3974,13 +3989,15 @@ export class Judge {
         ) ||
         // Beside the item that is back on this device, it has an open line of its
         // own, with an id made from the text (design.md). That is all it can offer
-        // when it never showed the last text: one that did has a line with it.
+        // when it never showed the last text: one that did has a line with it. So has
+        // one whose line is older than this deletion.
         (!last.shownOn.has(id) &&
           dump.has(restored) &&
           offers.some(
             (one) =>
               !one.closed &&
               !one.restored &&
+              Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
               one.kind === kind &&
               one.record === getEarlierId({ ...one, record }) &&
               isOwn({ id, fields: one.fields }),

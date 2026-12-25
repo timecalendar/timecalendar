@@ -5,6 +5,7 @@ import {
   canRead,
   type Case,
   color,
+  clock,
   define,
   holds,
   demand,
@@ -642,11 +643,16 @@ const otherSeriesColor = [edit(1, 2)]
  * Device 1 deletes an event and brings it back, while two devices type in its task.
  * Device 2 hears of the deletion and of the event that is back in one answer.
  */
-export const typedWhileBroughtBack = (kept: string, last: string): Script =>
+export const typedWhileBroughtBack = (
+  kept: string,
+  last: string,
+  ...before: readonly Action[]
+): Script =>
   script(
     [EVENT, TASK],
     1,
     [
+      ...before,
       add(0, 1),
       add(0, 1),
       sync(0),
@@ -669,6 +675,11 @@ const BESIDE: readonly Case[] = [
   define(
     "restored line: each device offers what it typed, beside the event that is back",
     typedWhileBroughtBack("typed first", "typed last"),
+    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+  ),
+  define(
+    "restored line: the same, and the clock of device 2 is 60 minutes behind",
+    typedWhileBroughtBack("typed first", "typed last", clock(2, -60)),
     { check: all(lines(2, "typed first"), lines(0, "typed last")) },
   ),
 ]

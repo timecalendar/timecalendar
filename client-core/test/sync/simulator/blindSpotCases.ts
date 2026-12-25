@@ -2727,38 +2727,48 @@ const THIRTY_DAYS = [
   ),
 ]
 
-/** Seed 552000647 the other way round: this device had the last text already. */
-const HAD_THE_LAST_TEXT = [
+/**
+ * Seed 552000647 the other way round. Device 2 has a line with its own text from before
+ * the restore. `synced`: it also read the last text before the deletion.
+ */
+const besideOlderLine = (...synced: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      backUpServer,
+      typeTask(0, "v0"),
+      sync(0),
+      typeTask(2, "typed first"),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+      sync(2),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(2),
+      typeTask(0, "typed last"),
+      sync(0),
+      ...synced,
+      { a: "delete", d: 1, kind: 0, n: 1 },
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    three,
+  )
+const HAD_ANOTHER_LINE = [
   spot(
     "besideWithoutLast",
     "blind spot: a line stands beside the task that is back, and does not show the last text",
-    script(
-      [EVENT, TASK],
-      2,
-      [
-        backUpServer,
-        typeTask(0, "v0"),
-        sync(0),
-        typeTask(2, "typed first"),
-        remove(1),
-        sync(1),
-        bringBack(1),
-        sync(1),
-        sync(2),
-        restoreServer,
-        sync(0),
-        sync(1),
-        sync(2),
-        typeTask(0, "typed last"),
-        sync(0),
-        sync(2),
-        { a: "delete", d: 1, kind: 0, n: 1 },
-        sync(1),
-        sync(0),
-        sync(2),
-      ],
-      three,
-    ),
+    besideOlderLine(sync(2)),
+  ),
+  spot(
+    "besideWithoutLast",
+    "blind spot: a line from before a deletion, on a device that never had the last text",
+    besideOlderLine(),
   ),
 ]
 
@@ -2837,7 +2847,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NEVER_LEFT,
   ...AFTER_ITS_DELETION,
   ...THIRTY_DAYS,
-  ...HAD_THE_LAST_TEXT,
+  ...HAD_ANOTHER_LINE,
   ADDED_AGAIN_LATER,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)
