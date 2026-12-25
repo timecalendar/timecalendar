@@ -185,6 +185,22 @@ describe("NativeListRadioDialog on android", () => {
     )
   })
 
+  // At 360 x 280 the large title alone would fill the room that scrolls.
+  it.each([
+    [640, 1, "headlineSmall"],
+    [640, 2, "headlineSmall"],
+    [360, 1, "titleMedium"],
+    [280, 2, "titleSmall"],
+  ])(
+    "in a window %s high with text scale %s, has a title of size %s",
+    async (height, scale, typography) => {
+      mockHeight = height
+      mockFontScale = scale
+      const view = await render(dialog())
+      expect(view.getByText("Title").props.typography).toBe(typography)
+    },
+  )
+
   it("keeps the answer that is not confirmed yet when the phone turns", async () => {
     const view = await render(dialog({ confirmLabel: "OK" }))
     await fireEvent.press(view.getByTestId("dialog-a"))
@@ -198,8 +214,8 @@ describe("NativeListRadioDialog on android", () => {
   it.each([
     ["the default text", 640, 1, 24, 24],
     ["the largest text", 640, 2, 12, 24],
-    ["a turned phone", 360, 1, 24, 12],
-    ["a turned phone with the largest text", 360, 2, 12, 12],
+    ["a turned phone", 360, 1, 24, 8],
+    ["a turned phone with the largest text", 360, 2, 12, 8],
   ])(
     "keeps a margin that is no part of the dialog, with %s",
     async (_, height, scale, horizontal, vertical) => {

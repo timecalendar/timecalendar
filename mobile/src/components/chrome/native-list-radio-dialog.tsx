@@ -63,8 +63,9 @@ type ColorRoles = NonNullable<
 
 const EDGE_MARGIN = 24
 // The largest text and a short window need the room.
-const TIGHT_EDGE_MARGIN = 12
-const TITLE_GAP = 16
+const LARGE_TEXT_EDGE_MARGIN = 12
+const SHORT_WINDOW_EDGE_MARGIN = 8
+const SHORT_WINDOW_TITLE_GAP = 8
 // Under this height of the window (Material's "compact"), a title that stays in place
 // can leave no room for the answers. The largest text needs more.
 const SHORT_WINDOW = 480
@@ -105,6 +106,7 @@ const colorRoles = { light: colorRolesOf("light"), dark: colorRolesOf("dark") }
  * between the title and the buttons, which stay in view with the largest text. In a
  * short window (a turned phone, two apps side by side) the title scrolls with them:
  * Material gives the answers only what the title and the buttons leave, down to zero.
+ * It is smaller there, so that an answer shows under it before any scroll.
  */
 export function NativeListRadioDialog<Value extends string>(
   props: NativeListRadioDialogProps<Value>,
@@ -138,13 +140,15 @@ function RadioDialog<Value extends string>({
   const confirms = confirmLabel !== undefined
   const selected = confirms ? pending : value
   const pick = confirms ? setPending : onSelect
+  const shortTypography = largeText ? "titleSmall" : "titleMedium"
+  const titleTypography = short ? shortTypography : "headlineSmall"
   const heading = (
     <MaterialText
       color={palette.onSurface}
-      style={{ typography: "headlineSmall" }}
+      style={{ typography: titleTypography }}
       modifiers={[
         composeSemantics({ contentDescription: title, heading: true }),
-        ...(short ? [padding(0, 0, 0, TITLE_GAP)] : []),
+        ...(short ? [padding(0, 0, 0, SHORT_WINDOW_TITLE_GAP)] : []),
       ]}
     >
       {title}
@@ -159,8 +163,8 @@ function RadioDialog<Value extends string>({
       modifiers={[
         testID(dialogTestID),
         composeOuterMargin(
-          largeText ? TIGHT_EDGE_MARGIN : EDGE_MARGIN,
-          short ? TIGHT_EDGE_MARGIN : EDGE_MARGIN,
+          largeText ? LARGE_TEXT_EDGE_MARGIN : EDGE_MARGIN,
+          short ? SHORT_WINDOW_EDGE_MARGIN : EDGE_MARGIN,
         ),
       ]}
       onDismissRequest={onDismiss}
