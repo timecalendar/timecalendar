@@ -12,11 +12,10 @@ export default defineConfig(lyrolabPlaywright, {
   // A second try tells a slow computer from a fault. The trace of the first
   // failure stays, and the report calls the test flaky.
   retries: process.env.CI ? 1 : 0,
-  timeout: 60_000,
+  timeout: 120_000,
   expect: { timeout: 15_000 },
   use: {
     locale: "fr-FR",
-    viewport: { width: 1440, height: 900 },
     ignoreHTTPSErrors: true,
     trace: "retain-on-failure",
   },

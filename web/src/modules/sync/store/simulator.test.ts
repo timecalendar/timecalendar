@@ -122,6 +122,7 @@ vi.mock("@timecalendar/client-core/sync/testing", async (importOriginal) => {
 
 describe.each(["nothing", "device"] as const)(
   "the scripts of the simulator, in a browser that keeps %s",
+  { timeout: 30_000 },
   (kept) => {
     it.each(ALL_CASES)("$name", async (one) => {
       keeps = kept

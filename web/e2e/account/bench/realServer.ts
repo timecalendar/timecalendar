@@ -89,6 +89,9 @@ export async function startRealServer(
         `SELECT kind, version FROM sync_record WHERE "accountId" = $1`,
         [account],
       ),
+    /** As a restore from a copy made before the account was started. */
+    restoreWithout: (account: string | null) =>
+      query("DELETE FROM account WHERE id = $1", [account]),
     /** Pauses something for everybody, until `resume`. */
     pause: async (key: Switch) => {
       areOn[key] = false

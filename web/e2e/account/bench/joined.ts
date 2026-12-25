@@ -72,13 +72,16 @@ export const joinAndAdd = async (page: Page, email: string) => {
   await finishJoining(page)
 }
 
+export const signOutQuestion = (page: Page) =>
+  sheetOf(page, "Se déconnecter de ce navigateur ?")
+
 /** From the account sheet to the page that replaces the calendar. */
 export const signOutHere = async (page: Page) => {
   await openAccountSheet(page)
   await accountSheet(page)
     .getByRole("button", { name: "Se déconnecter", exact: true })
     .click()
-  await sheetOf(page, "Se déconnecter de ce navigateur ?")
+  await signOutQuestion(page)
     .getByRole("button", { name: "Se déconnecter", exact: true })
     .click()
   await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible()

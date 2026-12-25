@@ -370,8 +370,8 @@ pnpm web:e2e:account --project=firefox -g "signs out"  # one browser, one test
   the list of the requests, in `test-results/account/`.
 - `devices.spec.ts` has two phones and no page, so it runs once.
 - `joined/` has the calendar joined to an account: `joining`, `kinds`, `limits`,
-  `staying` (the box, a restart, 12 hours), `tabs` and `ending` (pauses, sessions
-  that end, deletions).
+  `staying` (the box, a restart, 12 hours), `tabs`, `leaving` (the public page, a
+  cancelled question) and `ending` (pauses, sessions that end, deletions).
 
 The cases 1 to 15 of `docs/projects/cloud-sync/edge-cases.md`, about joining:
 
