@@ -49,12 +49,13 @@ Firebase secrets from the main checkout and installs the git hooks); see
 
 Run from the repository root:
 
-| Command               | What it runs                                                   |
-| --------------------- | -------------------------------------------------------------- |
-| `pnpm typecheck`      | TypeScript over server, design, client-core, web and the theme |
-| `pnpm lint:check`     | oxlint over the same packages                                  |
-| `pnpm format:check`   | oxfmt over the same packages                                   |
-| `pnpm test`           | test suites of the same packages                               |
-| `pnpm web:test`       | web unit tests (Vitest)                                        |
-| `pnpm storybook`      | Storybook for web and design on port 6006                      |
-| `pnpm test-storybook` | Storybook interaction tests (needs `pnpm storybook` running)   |
+| Command                | What it runs                                                   |
+| ---------------------- | -------------------------------------------------------------- |
+| `pnpm typecheck`       | TypeScript over server, design, client-core, web and the theme |
+| `pnpm lint:check`      | oxlint over the same packages                                  |
+| `pnpm format:check`    | oxfmt over the same packages                                   |
+| `pnpm test`            | test suites of the same packages                               |
+| `pnpm web:test`        | web unit tests (Vitest)                                        |
+| `pnpm web:e2e:account` | website and real server together, needs `pnpm worker up`       |
+| `pnpm storybook`       | Storybook for web and design on port 6006                      |
+| `pnpm test-storybook`  | Storybook interaction tests (needs `pnpm storybook` running)   |
