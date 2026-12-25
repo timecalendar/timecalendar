@@ -4,7 +4,7 @@ import {
   LOGIN_CODE_FAILURE,
 } from "@timecalendar/client-core/import-recovery"
 import type { BarcodeScanningResult } from "expo-camera"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { haptics } from "@/design"
 import {
@@ -129,10 +129,9 @@ export function useQrImportController({
     repair(url, failure)
   }
 
-  // Stable: the screen calls it when it gets the focus, and only then.
-  const resume = useCallback(() => {
+  const resume = () => {
     if (stateRef.current.phase === "scanning") scanClaimedRef.current = false
-  }, [])
+  }
 
   // A scanner that comes back after an import starts its count again.
   const invalidScans = () =>

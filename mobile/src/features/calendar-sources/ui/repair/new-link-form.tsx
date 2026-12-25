@@ -1,6 +1,7 @@
+import { useRef } from "react"
 import { StyleSheet, View } from "react-native"
 
-import { Button, FieldError, TextField } from "@/design"
+import { Button, FieldError, TextField, type TextFieldRef } from "@/design"
 import { useLinkField } from "@/features/calendar-sources/ui/use-link-field"
 import { Spacing } from "@/theme"
 
@@ -23,7 +24,12 @@ export function NewLinkForm({
   onSubmit: (link: string) => void
 }) {
   const { paste } = useRecoveryTexts()
-  const field = useLinkField({ failedLink, onSubmit })
+  const input = useRef<TextFieldRef>(null)
+  const field = useLinkField({
+    failedLink,
+    onSubmit,
+    onRefused: () => input.current?.focus(),
+  })
   return (
     <>
       {field.error && !pending ? (
@@ -31,7 +37,7 @@ export function NewLinkForm({
       ) : null}
       <View style={styles.row}>
         <TextField
-          ref={field.ref}
+          ref={input}
           testID="repair-link-input"
           label=""
           accessibilityLabel={paste.label}

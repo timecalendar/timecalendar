@@ -1,5 +1,6 @@
 import { isSecret } from "@timecalendar/client-core/import-recovery"
 import { router, Stack } from "expo-router"
+import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
@@ -12,6 +13,7 @@ import {
   pageBlockStyle,
   RootPage,
   TextField,
+  type TextFieldRef,
 } from "@/design"
 import {
   useImportCreateFields,
@@ -52,7 +54,11 @@ export default function IcalUrlScreen() {
     },
   })
 
-  const field = useLinkField({ onSubmit: start })
+  const input = useRef<TextFieldRef>(null)
+  const field = useLinkField({
+    onSubmit: start,
+    onRefused: () => input.current?.focus(),
+  })
 
   if (!legal) return null
 
@@ -121,7 +127,7 @@ export default function IcalUrlScreen() {
             >
               <ListCell testID="ical-url-cell">
                 <TextField
-                  ref={field.ref}
+                  ref={input}
                   testID="ical-url-input"
                   variant="grouped"
                   label=""

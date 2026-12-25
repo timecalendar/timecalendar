@@ -2,9 +2,9 @@ import {
   canSendAtOnce,
   isSameLink,
 } from "@timecalendar/client-core/import-recovery"
-import { useRef, useState } from "react"
+import { useState } from "react"
 
-import type { ButtonIcon, TextFieldRef } from "@/design"
+import type { ButtonIcon } from "@/design"
 
 import { useRecoveryTexts } from "./repair/use-recovery-texts"
 import { useClipboardLink } from "./use-clipboard-link"
@@ -22,14 +22,16 @@ const PASTE_ICON: ButtonIcon = {
 export function useLinkField({
   failedLink = "",
   onSubmit,
+  onRefused,
 }: {
   /** The link that has just failed: the same one is not sent again. */
   failedLink?: string
   onSubmit: (link: string) => void
+  /** The system refused the paste: the student then pastes in the field. */
+  onRefused: () => void
 }) {
   const texts = useRecoveryTexts()
   const clipboard = useClipboardLink()
-  const ref = useRef<TextFieldRef>(null)
   const [link, setLink] = useState("")
   const [error, setError] = useState<string | null>(null)
   const isEmpty = !link.trim()
@@ -53,13 +55,11 @@ export function useLinkField({
       },
       () => {
         setError(texts.paste.empty)
-        // Refused by the system: the student then pastes in the field.
-        ref.current?.focus()
+        onRefused()
       },
     )
 
   return {
-    ref,
     link,
     error,
     isEmpty,

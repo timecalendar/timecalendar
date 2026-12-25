@@ -1,6 +1,6 @@
 import { useCameraPermissions } from "expo-camera"
-import { router, Stack, useFocusEffect, useIsFocused } from "expo-router"
-import { useEffect, useState } from "react"
+import { router, Stack, useIsFocused } from "expo-router"
+import { useEffect, useEffectEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
@@ -84,7 +84,13 @@ export default function QrScanScreen() {
     recordError: recordUnknownError,
   })
 
-  useFocusEffect(controller.resume)
+  // Only when the screen gets the focus: the camera still sees the code while
+  // the next step slides in.
+  const isFocused = useIsFocused()
+  const resume = useEffectEvent(controller.resume)
+  useEffect(() => {
+    if (isFocused) resume()
+  }, [isFocused])
 
   if (!legal) return null
 
