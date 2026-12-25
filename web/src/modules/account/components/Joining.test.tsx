@@ -197,10 +197,13 @@ describe("signing in", () => {
           .getByRole("link", { name: "Continuer avec Google" })
           .getAttribute("href")
       for (const width of [844, 390]) {
-        const before = await box()
         turnTo(width)
-        // The content was built again.
-        await waitFor(() => expect(before).not.toBeInTheDocument())
+        // A dialog on its side, and a sheet with its handle upright.
+        await waitFor(() =>
+          expect(screen.queryAllByTestId("sheet-handle")).toHaveLength(
+            width === 390 ? 1 : 0,
+          ),
+        )
         expect(await box()).toBeChecked()
         expect(google()).toBe("#google-stay")
       }
