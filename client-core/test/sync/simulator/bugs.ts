@@ -2548,7 +2548,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "const isEdited = new Set(since.flatMap(",
+        "const isEdited = new Set(others.flatMap(",
         "const isEdited = new Set(rows.filter((row) => row !== creation).flatMap(",
       ],
     ],

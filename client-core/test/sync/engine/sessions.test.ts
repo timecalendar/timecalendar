@@ -436,21 +436,25 @@ describe("a refused calendar that the account has later", () => {
     {
       at = null,
       isDead = false,
-    }: { at?: string | null; isDead?: boolean } = {},
+      queue = [
+        row({
+          ...CALENDAR,
+          id: "creation",
+          action: "create",
+          fields: ["name"],
+          at,
+        }),
+        row({ ...CALENDAR, id: "hide", fields: ["visible"], at: typedAt }),
+      ],
+    }: {
+      at?: string | null
+      isDead?: boolean
+      queue?: readonly QueueRow[]
+    } = {},
   ) => {
     const fields = { name: "Typed here", visible: false }
     const hidden = { ...CALENDAR, fields, calendar }
-    const creation = { ...CALENDAR, action: "create", at } as const
-    const device = await createDevice(
-      joined(
-        { format: 0 },
-        [hidden],
-        [
-          row({ ...creation, id: "creation", fields: ["name"] }),
-          row({ ...CALENDAR, id: "hide", fields: ["visible"], at: typedAt }),
-        ],
-      ),
-    )
+    const device = await createDevice(joined({ format: 0 }, [hidden], queue))
     device.answer(
       page({
         records: [live({ ...there, ...(isDead && { calendar: null }) }, 42)],
@@ -501,6 +505,37 @@ describe("a refused calendar that the account has later", () => {
     ])
     expect((await device.read()).records).toMatchObject([
       { calendar: { token: "again" } },
+    ])
+  })
+
+  // The other field changed after the repair, which was made again behind the name.
+  const nameThenRepair = (refused: QueueRow["refused"]) => [
+    row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt, refused }),
+    row({
+      ...CALENDAR,
+      id: "repair",
+      action: "create",
+      fields: ["name", "visible"],
+      at: null,
+    }),
+    row({ ...CALENDAR, id: "hide", fields: ["visible"], at: iso(NOW) }),
+  ]
+
+  it("sends a name once, that was typed before the repair", async () => {
+    const device = await afterUpdate(null, { queue: nameThenRepair([]) })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { id: "name", at: typedAt, set: { name: "Typed here" } },
+      { id: "hide", set: { visible: false } },
+    ])
+  })
+
+  it("does not send a refused name again with the values of a repair", async () => {
+    const device = await afterUpdate(null, { queue: nameThenRepair(tooLong) })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { id: "hide", set: { visible: false } },
+    ])
+    expect((await device.read()).queue).toMatchObject([
+      { id: "name", refused: tooLong },
     ])
   })
 
