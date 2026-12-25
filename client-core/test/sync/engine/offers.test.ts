@@ -593,7 +593,7 @@ describe("the line of a text that came back beside another one", () => {
     )
   })
 
-  it.each([
+  it.each<{ tasks: readonly string[]; more: Partial<OfferedText> }>([
     { tasks: ["text"], more: { closed: false } },
     { tasks: ["text"], more: { restored: true } },
     // The student closed it: it is not in a line that opens.
