@@ -81,6 +81,10 @@ async function run() {
     { create: async () => undefined } as never,
     new CalendarSyncMetricsService(),
     {} as never,
+    {
+      recordSuccess: async () => undefined,
+      recordFailure: async () => undefined,
+    } as never,
   )
 
   const results: {

@@ -18,6 +18,51 @@ export const REVIEWED_UPSTREAM_DOMAINS = [
   "univ-st-etienne.fr",
 ] as const
 
+/**
+ * The exact hosts with the most calendars, to see one that stops: a school can have
+ * several, and many calendars have no school. Each host is a series of a metric, so
+ * this list stays short.
+ */
+export const WATCHED_UPSTREAM_HOSTS = [
+  "ade-consult.univ-artois.fr",
+  "ade-edt.univ-lyon2.fr",
+  "ade-rennes.univ-rennes2.fr",
+  "ade-uga-ro-vs.grenet.fr",
+  "ade-usmb-ro.grenet.fr",
+  "ade-web-consult.univ-amu.fr",
+  "ade.bordeaux-inp.fr",
+  "ade.insa-rennes.fr",
+  "ade.parisnanterre.fr",
+  "ade.univ-brest.fr",
+  "ade.univ-tours.fr",
+  "adeapp.bordeaux-inp.fr",
+  "adecampus.uco.fr",
+  "adecampus.univ-rouen.fr",
+  "adeconsult.app.u-pariscite.fr",
+  "aderead.univ-orleans.fr",
+  "agenda-web-consult.univ-amu.fr",
+  "apps-int.insa-strasbourg.fr",
+  "edt-consult.univ-eiffel.fr",
+  "edt-v2.univ-nantes.fr",
+  "edt.inp-toulouse.fr",
+  "edt.univ-lyon1.fr",
+  "emploidutemps.univ-reunion.fr",
+  "mon-edt.u-pec.fr",
+  "monemploidutemps.unistra.fr",
+  "planning.univ-lemans.fr",
+  "planning.univ-rennes.fr",
+  "planning.univ-st-etienne.fr",
+  "plannings.ube.fr",
+  "proseconsult.umontpellier.fr",
+  "tempo.univ-rennes2.fr",
+  "upplanning.appli.univ-poitiers.fr",
+  "www.emploisdutemps.uha.fr",
+] as const
+
+export type WatchedUpstreamHost =
+  | (typeof WATCHED_UPSTREAM_HOSTS)[number]
+  | "other"
+
 export type ReviewedUpstreamDomain = (typeof REVIEWED_UPSTREAM_DOMAINS)[number]
 export type UpstreamDomain = ReviewedUpstreamDomain | "custom" | "invalid"
 
@@ -102,4 +147,9 @@ export function classifyUpstreamDomain(input: string): UpstreamDomain {
       (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
     ) ?? "custom"
   )
+}
+
+export const watchedUpstreamHost = (input: string): WatchedUpstreamHost => {
+  const hostname = parseHostname(input)
+  return WATCHED_UPSTREAM_HOSTS.find((host) => host === hostname) ?? "other"
 }
