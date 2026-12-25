@@ -29,6 +29,8 @@ const removeData = (d: number): Action => ({ a: "signOut", mode: "remove", d })
 const VISIBLE = 1
 const COLOR = 2
 const PAGES = { devices: 2, page: 1 }
+/** On the real server too, no other calendar fits in its page. */
+const LONG_NAME = "A long name ".repeat(40)
 
 const hasCalendars =
   (count: number) =>
@@ -244,6 +246,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       0,
       [
         add(0),
+        type(0, LONG_NAME),
         sync(0),
         sync(1),
         loseCalendar,
@@ -271,6 +274,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       0,
       [
         add(0),
+        type(0, LONG_NAME),
         sync(0),
         sync(1),
         backUpServer,

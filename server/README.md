@@ -326,7 +326,8 @@ When the old database is lost, so are the deletions that had no record yet: writ
 
 8. Start the server.
 
-A student who says that a calendar disappeared after a restore can add it again.
+A student who says that a calendar disappeared can add it again. Support can also bring back the one that was removed, for 30 days, with
+`deleted-items` and `bring-back`. The name of a copy that had gone into it is not kept.
 
 The replay can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
 it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
@@ -334,6 +335,29 @@ it before any change. When the server starts, its job erases the logins that a r
 A login whose account is not in the copy can stay after the replay. The job of unused logins erases it once it is back.
 
 The commands print counts. `finish-deletions` and `safeguards` also print ids of accounts, and no command prints a login.
+
+## The sync on the real server
+
+The simulator of `client-core/` plays its scripts on this server too, with Postgres, Redis and signed tokens. They use the
+local stack like the other tests, in a test database that they make beside the one of `DATABASE_URL`.
+
+```sh
+SIMULATE="--minutes 2" pnpm simulate                  # random scripts, about one in a second
+SIMULATE="--cases" pnpm simulate                      # those written by hand
+SIMULATE="--case 'contract 5'" pnpm simulate          # one of them, step by step
+pnpm simulate:bugs                                    # bugs planted in the server: each one must be found
+```
+
+`nightly-sync-simulation.yml` runs an hour of it every night, and opens an issue with the script when it fails.
+
+The load of the sync, on three built servers and a database that the command makes and removes:
+
+```sh
+pnpm perf:sync-load --seconds 20 --accounts 2200      # about a minute
+pnpm perf:sync-load --output report.json              # 18,000 accounts and ten minutes, on a calm computer
+```
+
+It fails when a limit of `design.md` is not met, and the report lists them all. Never run it against a shared server.
 
 ## Installed versions
 

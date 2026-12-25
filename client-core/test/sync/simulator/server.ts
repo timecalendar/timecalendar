@@ -204,7 +204,7 @@ class Exchange {
   #seenOf(change: AnyChange, kind: string, record: string, field: string) {
     const name = `${keyOf(kind, record)}.${field}`
     let seen = Math.max(change.seen, this.#written.get(name) ?? 0)
-    for (const id of (change.replaces ?? []).slice(-500)) {
+    for (const id of getReplaced(change)) {
       const wrote = this.#account.known.get(id)?.wrote
       if (wrote?.kind === kind && wrote.record === record)
         seen = Math.max(seen, wrote.versions[field] ?? 0)
@@ -515,7 +515,7 @@ class Exchange {
           ? result.version
           : (this.#find(change.kind, change.record)?.version ?? 0)
       const status = change.delete ? "gone" : "older"
-      for (const id of change.replaces ?? [])
+      for (const id of getReplaced(change))
         if (!known.has(id))
           known.set(id, { result: { id, status, version }, wrote: null })
     }
@@ -631,6 +631,9 @@ class Exchange {
         }
   }
 }
+
+/** The server reads the last 500 ids. */
+const getReplaced = ({ replaces = [] }: AnyChange) => replaces.slice(-500)
 
 function startEpoch(account: StoredAccount, epoch: string) {
   const { epoch: ended, version: position } = account
@@ -755,12 +758,16 @@ export function createModel({
     },
     readAccount(person) {
       const account = accounts.get(person)
+      // A deletion wins over an account that a restore brings back.
+      if (closed.has(person))
+        return { answer: { person, status: "closed", account: null } }
       if (account) return describe(person, account)
-      const status = closed.has(person) ? "closed" : "none"
-      return { answer: { person, status, account: null } }
+      return { answer: { person, status: "none", account: null } }
     },
     startAccount(person, request) {
       if (request.person !== person) return { error: "OTHER_ACCOUNT" }
+      // Until the login itself is erased: the person then has another one.
+      if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
       const account = accounts.get(person) ?? {
         id: newId(),
         epoch: newId(),
@@ -770,9 +777,6 @@ export function createModel({
         known: new Map(),
       }
       accounts.set(person, account)
-      // It takes a new login for granted. The real server answers `ACCOUNT_DELETED`
-      // until the old login is erased: `sessions.test.ts` holds that case.
-      closed.delete(person)
       return describe(person, account)
     },
     matchCalendars(person, { account: asked, tokens }) {

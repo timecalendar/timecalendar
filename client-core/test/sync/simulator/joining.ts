@@ -10,6 +10,7 @@ import type {
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { type Dump, Violation } from "./judge"
+import { stringify } from "./stringify"
 
 // What D04 promises to a device that joins an account, checked at each joining of
 // each script. Written from the decision: it shares no code with the comparison.
@@ -47,7 +48,7 @@ export type Joining = {
 const fail = (message: string): never => {
   throw new Violation("JOIN", message)
 }
-const encode = (value: Json | undefined) => JSON.stringify(value ?? null)
+const encode = (value: Json | undefined) => stringify(value ?? null)
 
 /** Written by the school or by the app. The owner has a check of its own. */
 const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner"])
@@ -80,7 +81,7 @@ const canMeet = (a: LocalRecord, b: LocalRecord) =>
 
 export const isSameDump = (a: Dump, b: Dump): boolean => {
   const toText = (dump: Dump) =>
-    JSON.stringify(
+    stringify(
       [...dump]
         .toSorted(([first], [second]) => (first < second ? -1 : 1))
         .map(([key, { fields, calendar }]) => [
@@ -289,7 +290,7 @@ export function checkQuestion(
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
 export function checkUntouched(before: Holding, after: Holding): void {
-  const rest = ({ queue, offers }: Holding) => JSON.stringify([queue, offers])
+  const rest = ({ queue, offers }: Holding) => stringify([queue, offers])
   if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
     fail("it did not end, and the device changed")
 }
@@ -449,7 +450,7 @@ export function checkAdded(
       if (encode(after.dump.get(key)?.fields[name]) !== encode(value))
         fail(`${key}.${name} is not the value of the account`)
 
-  const offered = JSON.stringify(after.offers)
+  const offered = stringify(after.offers)
   const waiting = new Set(
     after.queue.flatMap(({ kind, record, fields }) =>
       fields.map((name) => `${kind}/${record}.${name}`),

@@ -623,7 +623,7 @@ in-memory model. Every night it is the real server on Postgres.
 | Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version with the same data |
 | Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
 | Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
-| Load | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower |
+| Load | Three servers. 60 requests a second for 10 minutes, then 1,000 devices over 5 seconds, the shortest spread of the waits after a failure: 95% under 500 ms, import no slower. Then 1,000 devices in the same instant: no error, and every sync, import and timetable refresh answered within 10 seconds |
 
 **Rehearsed before anybody outside the team signs in:** restore of the database, restore with devices ahead,
 a forgotten restore command, account deletion, deletion with Keycloak failing, a sign-in outage, sync
@@ -699,6 +699,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Design, amendment (what "at once" means in the load target, and a limit of its own for the same instant): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-target-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"
 - Design, amendment (the offers follow the data of the device): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

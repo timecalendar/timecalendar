@@ -117,7 +117,7 @@ design. Tickets refer to these numbers.
 | 74 | Texts longer than the limit | Covered | Never cut. "Trop long pour être synchronisé" | D01 |
 | 75 | An account with too much data | Covered | New items are refused, edits and deletions still work | D01 |
 | 76 | The phone's storage is full | Covered | The answer is applied entirely or not at all | D03 |
-| 77 | Everybody comes back at 8:00 in September | Covered | Random delays, one light request when nothing changed | D01 |
+| 77 | Everybody comes back at 8:00 in September | Covered | Random delays after a failure, one light request when nothing changed | D01 |
 | 78 | The app stays open for days | Covered | Sync at each return to the front, after edits, and when the network returns | D03 |
 | 79 | Uninstalling with unsent edits | Accepted | They are lost, as today | D03 |
 

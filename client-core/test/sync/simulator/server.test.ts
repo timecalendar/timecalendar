@@ -91,4 +91,32 @@ describe("the server of the simulator", () => {
       answer: { results: [{ status: "ok" }, { status: "ok" }] },
     })
   })
+  // The same steps on the real server: `account-deletion.test.ts`. A new login is
+  // another person for both.
+  it("says of an account of the erased login that it is another one", () => {
+    let ids = 0
+    const model = createModel({
+      now: () => 0,
+      newId: () => `id-${(ids += 1)}`,
+      pageSize: 100,
+    })
+    const start = (person: string) => {
+      const begun = model.startAccount(person, { person })
+      if (!("answer" in begun)) throw new Error("No account")
+      return begun.answer.account?.id ?? ""
+    }
+    const name = (person: string, account: string) =>
+      model.matchCalendars(person, { account, tokens: [] })
+    const first = start("old login")
+    model.deleteAccount("old login")
+    const second = start("new login")
+    model.deleteAccount("new login")
+
+    expect(name("old login", first)).toEqual({ error: "ACCOUNT_DELETED" })
+    expect(name("new login", second)).toEqual({ error: "ACCOUNT_DELETED" })
+    expect(name("new login", first)).toEqual({ error: "OTHER_ACCOUNT" })
+    expect(model.startAccount("new login", { person: "new login" })).toEqual({
+      error: "ACCOUNT_DELETED",
+    })
+  })
 })

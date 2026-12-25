@@ -7,6 +7,7 @@ import type {
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { stringify } from "./stringify"
 
 // The judge knows what each student did and saw, and nothing of the messages. It
 // accepts the losses that D02 lists, each one by name, and no other.
@@ -320,7 +321,7 @@ const NOTHING = "null"
 const LINK = "link"
 /** A field never set and a field cleared look the same to a student. */
 const encode = (value: Fields[string] | undefined) =>
-  JSON.stringify(value ?? null).normalize("NFC")
+  stringify(value ?? null).normalize("NFC")
 const fieldOf = ({ what }: { what: string }) =>
   what.slice(what.lastIndexOf(".") + 1)
 const kindOf = (name: string) => name.slice(0, name.indexOf("/"))
@@ -805,14 +806,14 @@ export class Judge {
   }
 
   gaveBack(device: number, account: number | null, offer: OfferedText): void {
-    if (account !== null) this.#side(account).givenBack += JSON.stringify(offer)
+    if (account !== null) this.#side(account).givenBack += stringify(offer)
     this.stillOffers([offer])
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), offer])
   }
 
   /** They may be about another account: the offers follow the data (D02). */
   stillOffers(offers: readonly OfferedText[]): void {
-    for (const side of this.#sides) side.offeredOut += JSON.stringify(offers)
+    for (const side of this.#sides) side.offeredOut += stringify(offers)
   }
 
   /**
@@ -882,7 +883,7 @@ export class Judge {
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
-      for (const side of this.#sides) side.givenBack += JSON.stringify(over)
+      for (const side of this.#sides) side.givenBack += stringify(over)
     for (const { kind, record, fields } of itemsOf(open)) {
       const names: readonly string[] = isKnownKind(kind)
         ? KINDS[kind].offeredBack
@@ -3256,7 +3257,7 @@ export class Judge {
       const [kind = "", record = ""] = last.key.split("/")
       const restored = `${kind}/${getRestoredId({ kind, record })}`
       const hasIt = ({ dump, offers }: Holding) =>
-        JSON.stringify(offers).includes(value) ||
+        stringify(offers).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||

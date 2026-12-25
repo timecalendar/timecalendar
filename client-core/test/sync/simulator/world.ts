@@ -65,6 +65,7 @@ import {
   type Under,
 } from "./script"
 import { createModel, type SimulatedServer } from "./server"
+import { stringify } from "./stringify"
 
 // Several devices, one server and one judge, on a clock of their own. Only the
 // judge and the server know the real time.
@@ -96,7 +97,7 @@ export const KIND_CHOICES: readonly {
   { kind: "calendar", fields: ["name", "visible", "color"] },
   {
     kind: "personalEvent",
-    fields: ["title", "color", "time", "description", "exam"],
+    fields: ["title", "color", "time", "description", "exam", "location"],
   },
   { kind: "task", fields: ["text", "done"] },
   { kind: "classMark", fields: ["hidden"] },
@@ -168,8 +169,7 @@ const isAlreadyHere = (edit: Edit, records: readonly LocalRecord[]) => {
     edit.do === "change" &&
     present !== undefined &&
     Object.entries(edit.fields).every(
-      ([field, value]) =>
-        JSON.stringify(present.fields[field]) === JSON.stringify(value),
+      ([field, value]) => stringify(present.fields[field]) === stringify(value),
     )
   )
 }
@@ -425,7 +425,8 @@ export class World {
         server: "https://api.example",
         whenDeleted: "keepData",
         compare,
-        format: device.isOld ? SYNC_FORMAT - 1 : SYNC_FORMAT,
+        // The first format is 1: the server refuses a lower one.
+        format: device.isOld ? SYNC_FORMAT : SYNC_FORMAT + 1,
       }),
     }
     return process
@@ -1011,6 +1012,7 @@ export class World {
       token,
       name: address,
       schoolName: null,
+      schoolId: null,
       lastUpdatedAt: createdAt,
       createdAt,
     }
@@ -1065,7 +1067,7 @@ export class World {
     const now = item.fields[field]
     const next =
       value === undefined ? this.#next(choice.kind, field, now) : value
-    if (JSON.stringify(next) === JSON.stringify(now ?? null)) return
+    if (stringify(next) === stringify(now ?? null)) return
     await this.#save(
       device,
       [{ do: "change", kind, record, fields: { [field]: next } }],
@@ -1140,8 +1142,7 @@ export class World {
     const all: Fields = mode === "all" ? { ...form.fields, ...typed } : typed
     const fields = Object.fromEntries(
       Object.entries(all).filter(
-        ([name, value]) =>
-          JSON.stringify(value) !== JSON.stringify(present.fields[name]),
+        ([name, value]) => stringify(value) !== stringify(present.fields[name]),
       ),
     )
     await this.#save(device, [
@@ -1610,9 +1611,7 @@ export class World {
         form: null,
         copy: null,
       })
-    } else if (
-      JSON.stringify([...toDump(records)]) !== JSON.stringify([...holding.dump])
-    )
+    } else if (stringify([...toDump(records)]) !== stringify([...holding.dump]))
       throw new Violation("SIGN OUT", "`keep` changed what the device shows")
   }
 
@@ -2302,7 +2301,7 @@ export class World {
         .filter(([field]) => !refused.has(`${key}.${field}`))
         .toSorted(([a], [b]) => (a < b ? -1 : 1))
       const isLost = this.#isMissing(found)
-      return JSON.stringify([fields, isLost ? null : found.calendar?.token])
+      return stringify([fields, isLost ? null : found.calendar?.token])
     }
     for (const key of new Set([...mine.keys(), ...theirs.keys()]))
       if (!refused.has(key) && toText(mine, key) !== toText(theirs, key))

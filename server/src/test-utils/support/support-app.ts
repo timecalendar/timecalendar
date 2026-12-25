@@ -104,6 +104,16 @@ interface LocalRecord {
   record: string
   fields: Record<string, unknown>
 }
+interface SentRequest {
+  position: number
+  changes: {
+    id: string
+    kind: string
+    record: string
+    set?: Record<string, unknown>
+    delete?: true
+  }[]
+}
 interface Storage {
   read: (records: "all") => Promise<{
     revision: unknown
@@ -123,6 +133,12 @@ interface Client {
 export const createRealDevice = async (
   app: SupportApp,
   { id, subject }: { id: string; subject: string },
+  {
+    beforeAnswer = () => Promise.resolve(),
+  }: {
+    /** The server has answered, and the device does not know it yet. */
+    beforeAnswer?: (answer: SyncAnswer) => Promise<void>
+  } = {},
 ) => {
   const { createMemoryStorage } = requireClientCore<{
     createMemoryStorage: (options: object) => Storage
@@ -162,33 +178,49 @@ export const createRealDevice = async (
   await storage.apply([{ do: "remember", memory }], revision)
   /** What the server answered, the oldest first. */
   const answers: SyncAnswer[] = []
+  const requests: SentRequest[] = []
   const none = () => Promise.resolve({ status: "none", isOffline: true })
-  const client = createSyncClient({
-    storage,
-    server,
-    compare,
-    whenDeleted: "keepData",
-    platform: { now: Date.now, newId: randomUUID, random: () => 0.5 },
-    network: {
-      sync: async (body: unknown) => {
-        const answer = await app.app
-          .get(SyncService)
-          // As over the network: what is undefined does not arrive.
-          .sync(app.personOf(subject), JSON.parse(JSON.stringify(body)))
-        const sent = JSON.parse(JSON.stringify(answer)) as SyncAnswer
-        answers.push(sent)
-        return { status: "ok", answer: sent }
+  const open = () =>
+    createSyncClient({
+      storage,
+      server,
+      compare,
+      whenDeleted: "keepData",
+      platform: { now: Date.now, newId: randomUUID, random: () => 0.5 },
+      network: {
+        sync: async (body: unknown) => {
+          const request = JSON.parse(JSON.stringify(body)) as SentRequest
+          requests.push(request)
+          const answer = await app.app
+            .get(SyncService)
+            // As over the network: what is undefined does not arrive.
+            .sync(app.personOf(subject), request)
+          const sent = JSON.parse(JSON.stringify(answer)) as SyncAnswer
+          answers.push(sent)
+          await beforeAnswer(sent)
+          return { status: "ok", answer: sent }
+        },
+        readAccount: none,
+        startAccount: none,
+        matchCalendars: () =>
+          Promise.resolve({ status: "ok", answer: { matches: [] } }),
       },
-      readAccount: none,
-      startAccount: none,
-      matchCalendars: () =>
-        Promise.resolve({ status: "ok", answer: { matches: [] } }),
-    },
-  })
+    })
+  const client = open()
   await client.start()
   return {
     answers,
+    requests,
+    /** Another tab of the same browser: the same storage. */
+    openTab: async () => {
+      const tab = open()
+      await tab.start()
+      return async () => (await tab.syncNow()).state.status
+    },
     save: storage.save,
+    /** Writes what this device could hold, without the days it takes. */
+    write: async (...operations: object[]) =>
+      storage.apply(operations, (await storage.read("all")).revision),
     read: () => storage.read("all"),
     sync: async () => (await client.syncNow()).state.status,
   }

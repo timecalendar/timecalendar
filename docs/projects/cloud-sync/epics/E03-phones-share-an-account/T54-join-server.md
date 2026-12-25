@@ -22,7 +22,7 @@ The simulator gives the same results with the real server on Postgres as with it
 - Every difference between the engine, the comparison, the model and the server is settled by [D02](../../decisions/D02-conflict-rules.md) and [design.md](../../design.md), and corrected where the mistake is.
 - The planted bugs that T19 left: restores, joining, merged calendars.
 - A long run every night against the real server, which opens an issue with the script when it fails.
-- The load scenario: 60 requests a second for 10 minutes, then 1,000 devices returning at once.
+- The load scenario: 60 requests a second for 10 minutes, then 1,000 devices over 5 seconds, then 1,000 in the same instant, with imports and timetable refreshes meanwhile.
 - The findings of the review of the group.
 
 **Depends on:** its half with the model (restores, joining, planted bugs) starts when T19 and T42 are merged. The half with the
@@ -36,7 +36,7 @@ real server follows T16, T20 and T21.
 ## Acceptance and verification
 
 - The seven cases listed in T42, as whole scripts with several devices.
-- Load: 95% under 500 ms, imports not slower.
+- Load, with three built servers and 18,000 accounts. 60 requests a second for 10 minutes, then 1,000 devices over 5 seconds: no error, 95% of syncs under 500 ms. Imports are not slower during the 10 minutes: their median is at most 25% above the median measured alone in the same run, with 60 imports or more on each side. During the 5 seconds, 95% of imports and timetable refreshes are under 500 ms. Then 1,000 devices in the same instant, all connections open: no error, and every sync, import and timetable refresh is answered within 10 seconds, because the phone gives up after 15. The script fails when one of these is not met.
 - The server image built before T51 runs on the migrated database, and its anonymous routes answer.
 - Each account route is called with another person's token: refused.
 

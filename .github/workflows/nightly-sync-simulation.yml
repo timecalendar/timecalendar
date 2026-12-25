@@ -1,9 +1,10 @@
 name: Nightly sync simulation
 
-# An hour of random scripts for the account sync (client-core/): several devices
-# that edit, lose requests, are killed and restored. Pull requests run two minutes
-# of it. The seeds are new each night. A failure opens one issue for each broken
-# rule, with the seed, the shortest script and the command that plays it again.
+# An hour of random scripts for the account sync (client-core/), on the model of the
+# server and on the real one: several devices that edit, lose requests, are killed
+# and restored. Pull requests run two minutes of it, on the model. The seeds are
+# new each night. A failure opens one issue for each broken rule, with the seed,
+# the shortest script and the command that plays it again.
 # While that issue is open, the same rule opens no other one.
 on:
   schedule:
@@ -62,10 +63,16 @@ jobs:
 
     # Chance alone almost never draws these.
     - name: Run scripts about calendars that are added again
-      if: success() || failure()
+      if: ${{ !cancelled() }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
         --calendars --minutes 15 --failures "$RUNNER_TEMP/failures"
+
+    - name: Run random scripts about offers when the account changes
+      if: ${{ !cancelled() }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --offers --minutes 10 --failures "$RUNNER_TEMP/failures"
 
     - name: Open an issue for each broken rule
       if: failure()
@@ -73,20 +80,67 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      run: |
-        mkdir -p "$RUNNER_TEMP/failures"
-        cd "$RUNNER_TEMP/failures"
-        if ! ls ./*.md > /dev/null 2>&1; then
-          echo "The simulation stopped before it could write a failure: see the run." > "it did not run.md"
-        fi
-        for file in *.md; do
-          title="Sync simulation: ${file%.md}"
-          same=$(gh issue list --state open --limit 200 --search "in:title \"$title\"" \
-            --json number,title | TITLE="$title" jq '[.[] | select(.title == env.TITLE)] | length')
-          if [ "$same" != 0 ]; then
-            echo "Already open: $title"
-            continue
-          fi
-          { head -c 60000 "$file"; printf '\nThe run: %s\n' "$RUN_URL"; } > body.txt
-          gh issue create --title "$title" --body-file body.txt
-        done
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation"
+
+  # The same scripts on the real server: its routes over HTTP, with Postgres and
+  # signed tokens (server/test/simulation/). About one script in a second.
+  simulate-on-server:
+    name: Random scripts on the real server
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      issues: write
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Set up pnpm
+      uses: pnpm/action-setup@v6
+
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      run: >-
+        pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
+        --filter @timecalendar/timecalendar... --filter @timecalendar/client-core
+
+    - name: Start Postgres and Redis
+      run: docker compose -f server/docker-compose.yml up -d --wait postgres redis
+
+    - name: Look for the bugs planted in the server
+      run: pnpm --filter @timecalendar/timecalendar run simulate:bugs
+
+    - name: Run the scripts written by hand
+      if: ${{ !cancelled() }}
+      run: pnpm --filter @timecalendar/timecalendar run simulate
+      env:
+        SIMULATE: --cases
+
+    - name: Run random scripts
+      if: ${{ !cancelled() }}
+      env:
+        MINUTES: ${{ inputs.minutes || '60' }}
+      run: SIMULATE="--minutes $MINUTES --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about offers when the account changes
+      if: ${{ !cancelled() }}
+      run: SIMULATE="--offers --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about calendars that are added again
+      if: ${{ !cancelled() }}
+      run: SIMULATE="--calendars --minutes 15 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Open an issue for each broken rule
+      if: failure()
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: ./ci/open-simulation-issues.sh "$RUNNER_TEMP/failures" "Sync simulation on the server"

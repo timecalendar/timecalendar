@@ -12,8 +12,10 @@ import {
   shorten,
 } from "../sync/simulator/script"
 import { ALL_CASES as CASES } from "../sync/simulator/allCases"
+import type { Case } from "../sync/simulator/cases"
 import { runCase } from "../sync/simulator/runCase"
-import { runScript } from "../sync/simulator/world"
+import { getServerOptions } from "../sync/simulator/realServer"
+import { runScript, type WorldOptions } from "../sync/simulator/world"
 
 // Random scripts of the account sync, or one of them again:
 //
@@ -24,14 +26,22 @@ import { runScript } from "../sync/simulator/world"
 //   pnpm simulate --calendars             about calendars that are added again
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
+//   pnpm simulate --cases                 all those written by hand
 //   pnpm simulate --minutes 60 --failures folder
+//
+// On the real server: server/test/simulation/simulation.ts.
 
 const { values } = parseArgs({
   options: {
     seed: { type: "string" },
     case: { type: "string" },
+    cases: { type: "boolean", default: false },
+    /** "2/4": the second quarter of `--cases`, to run them side by side. */
+    part: { type: "string", default: "1/1" },
     /** "all", or a part of a name. */
     bugs: { type: "string" },
+    /** The name of a bug that is planted in the real server. */
+    planted: { type: "string" },
     from: { type: "string" },
     scripts: { type: "string" },
     minutes: { type: "string", default: "2" },
@@ -68,6 +78,12 @@ const drawSeed = (seed: number): Script => {
 }
 /** The options that change what a seed draws. */
 const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.calendars ? " --calendars" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const server = getServerOptions({ isCompared: values.planted === undefined })
+/** In the folder of client-core, or in that of the server. */
+const replayWith = (seed: number) =>
+  server.createServer
+    ? `SIMULATE="--seed ${seed}${DRAWN_WITH}" pnpm simulate`
+    : `pnpm simulate --seed ${seed}${DRAWN_WITH}`
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 
@@ -84,17 +100,17 @@ function keepFailure(folder: string, rule: string, text: string) {
 
 async function getShortest(seed: number, rule: string) {
   return shorten(drawSeed(seed), async (candidate) => {
-    const { failure } = await runScript(candidate)
+    const { failure } = await runScript(candidate, server)
     return failure !== null && ruleOf(failure) === rule
   })
 }
 
 async function replay(seed: number) {
   const drawn = drawSeed(seed)
-  const { failure } = await runScript(drawn)
+  const { failure } = await runScript(drawn, server)
   const script =
     failure && !values.whole ? await getShortest(seed, ruleOf(failure)) : drawn
-  const last = await runScript(script, { trace: print })
+  const last = await runScript(script, { ...server, trace: print })
   print(`\nSeed ${seed}\n${describeScript(script)}`)
   print(last.failure ? `\n${last.failure.stack}` : "\nNothing to say")
   if (last.failure) process.exitCode = 1
@@ -104,10 +120,48 @@ async function replayCase(name: string) {
   const found = CASES.find((one) => one.name.includes(name))
   if (!found) throw new Error(`No case is named ${name}`)
   print(`${found.name}\n${describeScript(found.script)}\n`)
-  const { failure, used } = await runCase(found, { trace: print })
+  const { failure, used } = await runCaseAtEachCut(found, {
+    ...server,
+    trace: print,
+  })
   print(`\n${failure ? failure.stack : "Nothing to say"}`)
   if (used.length > 0) print(`Accepted: ${used.join(", ")}`)
   if (failure) process.exitCode = 1
+}
+
+/**
+ * The real server cuts by bytes, so a page of one item may have room for a second
+ * one that is short, or none for a longer one, which then comes a request later.
+ * Such a script may miss its own end there and break no rule: it has to reach it
+ * with one of these sizes, and a broken rule is a failure with each of them.
+ */
+const SIZES_OF_ONE = [1, 0, 0.4]
+
+async function runCaseAtEachCut(one: Case, options: WorldOptions = server) {
+  const isOnServer = Boolean(server.createServer) && one.script.page === 1
+  let outcome = await runCase(one, options)
+  for (const page of isOnServer ? SIZES_OF_ONE.slice(1) : []) {
+    if (!outcome.failure || ruleOf(outcome.failure) !== "CASE") break
+    outcome = await runCase(
+      { ...one, script: { ...one.script, page } },
+      options,
+    )
+  }
+  return outcome
+}
+
+async function runCases() {
+  const [part = 1, parts = 1] = values.part.split("/").map(Number)
+  const cases = CASES.filter((_, i) => i % parts === part - 1)
+  let failures = 0
+  for (const one of cases) {
+    const { failure } = await runCaseAtEachCut(one)
+    if (!failure) continue
+    failures += 1
+    print(`${one.name}\n  ${failure.message}`)
+  }
+  print(`${cases.length} scripts written by hand: ${failures} failed`)
+  if (failures > 0) process.exitCode = 1
 }
 
 async function plantBugs(part: string) {
@@ -120,6 +174,25 @@ async function plantBugs(part: string) {
     print(`  found by ${found.length}: ${found.slice(0, 3).join(" | ")}`)
     if (found.length === 0) process.exitCode = 1
   }
+}
+
+/** The scripts that find a bug of the model find it in the real server too. */
+async function findPlanted(name: string) {
+  const bug = [...RESEARCH_BUGS, ...NEW_BUGS].find((one) => one.name === name)
+  if (!bug) throw new Error(`No bug is named ${name}`)
+  const finders = await findBug(bug, { isAll: true })
+  let missed = 0
+  for (const one of CASES.filter((each) => finders.includes(each.name))) {
+    const { failure } = await runCase(one, server)
+    if (failure && failure.name !== "Violation") throw failure
+    if (failure) {
+      print(`${name}: ${bug.what}\n  found by ${one.name}: ${failure.message}`)
+      return
+    }
+    missed += 1
+  }
+  print(`${name}: NOT found, by ${missed} scripts`)
+  process.exitCode = 1
 }
 
 async function runMany() {
@@ -138,7 +211,7 @@ async function runMany() {
       failure,
       used: usedNow,
       offersMet,
-    } = await runScript(drawSeed(seed))
+    } = await runScript(drawSeed(seed), server)
     met.kept += offersMet.kept
     met.ended += offersMet.ended
     for (const [name, count] of usedNow)
@@ -147,11 +220,14 @@ async function runMany() {
     if (!failure) continue
     failures += 1
     const shortest = await getShortest(seed, ruleOf(failure))
-    const { failure: last } = await runScript(shortest)
+    const { failure: last } = await runScript(shortest, server)
     const text = [
-      `Seed ${seed}: ${last?.message}`,
-      describeScript(shortest),
-      `Again: pnpm simulate --seed ${seed}${DRAWN_WITH}`,
+      // A failure of the server or of the machine may not come a second time.
+      last
+        ? `Seed ${seed}: ${last.message}`
+        : `Seed ${seed}, and it passes when it is played again: ${failure.stack}`,
+      describeScript(last ? shortest : drawSeed(seed)),
+      `Again: ${replayWith(seed)}`,
     ].join("\n")
     print(`${text}\n`)
     if (values.failures) keepFailure(values.failures, ruleOf(failure), text)
@@ -167,6 +243,8 @@ async function runMany() {
 }
 
 if (values.case !== undefined) await replayCase(values.case)
+else if (values.cases) await runCases()
+else if (values.planted !== undefined) await findPlanted(values.planted)
 else if (values.bugs !== undefined) await plantBugs(values.bugs)
 else if (values.seed !== undefined) await replay(Number(values.seed))
 else await runMany()

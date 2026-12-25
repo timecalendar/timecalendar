@@ -221,6 +221,7 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+  Run it from `server/`: see "The sync on the real server" in `server/README.md`.
 - **The storage of an app** takes the place of the one in memory through
   `createStorage`: one new and empty storage at each call, that keeps its data.
 

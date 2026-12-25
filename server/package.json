@@ -24,6 +24,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "simulate": "jest --config ./test/simulation/jest.config.js --runInBand --forceExit",
+    "simulate:bugs": "node test/simulation/find-bugs.js",
     "record:installed-version": "jest --runInBand --testRegex installed-versions/record.ts --forceExit",
     "app:tsnode": "ts-node -r tsconfig-paths/register -r dotenv/config",
     "generate:openapi": "npm run build && NODE_ENV=test node dist/generate-openapi.js",
@@ -42,7 +44,8 @@
     "activity:capacity:compare": "npm run app:tsnode ./src/scripts/activity-capacity/cli.ts -- compare",
     "activity:capacity:http": "npm run app:tsnode ./src/scripts/activity-capacity/http.ts --",
     "perf:seed": "npm run build && node dist/scripts/perf/db-fixture-seeder.js",
-    "perf:load-test": "npm run build && node dist/scripts/perf/load-test.js"
+    "perf:load-test": "npm run build && node dist/scripts/perf/load-test.js",
+    "perf:sync-load": "npm run build && node dist/scripts/perf/sync-load.js"
   },
   "lint-staged": {
     "*.{js,mjs,cjs,mts,ts}": [

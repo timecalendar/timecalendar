@@ -425,6 +425,23 @@ describe("an answer that is not the one expected", () => {
     expect((await device.client.syncNow()).retryAfterMs).toBe(5000)
   })
 
+  it.each([
+    [0, 2500],
+    [1, 7500],
+  ])(
+    "spreads the devices that failed together: %s gives %s ms",
+    async (random, retryAfterMs) => {
+      const device = await createDevice(joined(), {
+        platform: {
+          now: () => NOW,
+          newId: () => "50000000-0000-4000-8000-000000000001",
+          random: () => random,
+        },
+      })
+      expect(await device.client.syncNow()).toMatchObject({ retryAfterMs })
+    },
+  )
+
   it("sends half as much after a message that is too large", async () => {
     const texts = Array.from({ length: 40 }, (_, n) =>
       task("long ".repeat(200), `task-${n}`),

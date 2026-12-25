@@ -48,7 +48,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        "for (const id of (change.replaces ?? []).slice(-500)) {",
+        "for (const id of getReplaced(change)) {",
         "for (const id of []) {",
       ],
     ],
@@ -116,8 +116,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        "for (const id of change.replaces ?? [])",
-        "for (const id of [])",
+        "for (const id of getReplaced(change))\n",
+        "for (const id of [])\n",
       ],
     ],
   },
