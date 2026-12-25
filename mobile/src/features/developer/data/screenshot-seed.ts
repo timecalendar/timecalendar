@@ -4,7 +4,6 @@ import {
   calendarEvents,
   db,
   newId,
-  personalEvents,
   resetBackendDatabase,
   writeDeviceData,
 } from "@/db"
@@ -59,17 +58,21 @@ export async function seedScreenshotShowcase({
         .values([...dataset.events])
         .run()
     }
-    tx.insert(personalEvents)
-      .values([...dataset.personalEvents])
-      .run()
     writeDeviceData(
-      dataset.calendars.map((calendar) => ({
-        do: "create",
-        kind: "calendar",
-        record: newId(),
-        fields: { name: calendar.name, visible: true },
-        calendar,
-      })),
+      [
+        ...dataset.calendars.map((calendar) => ({
+          do: "create" as const,
+          kind: "calendar" as const,
+          record: newId(),
+          fields: { name: calendar.name, visible: true },
+          calendar,
+        })),
+        ...dataset.personalEvents.map((event) => ({
+          do: "create" as const,
+          kind: "personalEvent" as const,
+          ...event,
+        })),
+      ],
       { tx },
     )
     importTasks(

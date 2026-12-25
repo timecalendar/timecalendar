@@ -2,7 +2,7 @@ import type {
   calendarEvents,
   CalendarOnServer,
   checklistItems,
-  personalEvents,
+  DeviceWrite,
 } from "@/db"
 
 export type ScreenshotLocale = "fr" | "en"
@@ -22,13 +22,16 @@ const CALENDAR_ID = "screenshot-demo-calendar"
 const CALENDAR_TOKEN = "screenshot-demo-token"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
-type PersonalEventRow = typeof personalEvents.$inferSelect
+type ScreenshotEvent = Pick<
+  Extract<DeviceWrite, { do: "create"; kind: "personalEvent" }>,
+  "record" | "fields"
+>
 type ChecklistItemInsert = typeof checklistItems.$inferInsert
 
 export interface ScreenshotDataset {
   calendars: readonly CalendarOnServer[]
   events: readonly CalendarEventInsert[]
-  personalEvents: readonly PersonalEventRow[]
+  personalEvents: readonly ScreenshotEvent[]
   checklistItems: readonly ChecklistItemInsert[]
 }
 
@@ -493,40 +496,39 @@ const BASKET_UID = "shot-basket"
  * Basketball every Thursday evening until the winter break. The practice of 22 October is
  * moved to Friday 23, half an hour later: a changed date for the captures.
  */
-function buildBasketball(locale: ScreenshotLocale): PersonalEventRow[] {
+function buildBasketball(locale: ScreenshotLocale): ScreenshotEvent[] {
   const basket = {
     title: pick({ fr: "Basket", en: "Basketball" }, locale),
     color: PALETTE.basketball,
-    exportedAt: SCREENSHOT_CREATED_ISO,
     location: pick({ fr: "Gymnase Jean-Bouin", en: "City Gym" }, locale),
-    description: null,
-    exam: null,
-    fieldStates: null,
-    repeat: null,
-    partOf: null,
   }
   return [
     {
-      ...basket,
-      uid: BASKET_UID,
-      startsAt: parisOctIso(1, 18, 30),
-      endsAt: parisOctIso(1, 20),
-      repeat: JSON.stringify({
-        from: "2026-10-01",
-        shift: 0,
-        every: 1,
-        unit: "week",
-        weekdays: null,
-        until: "2026-12-17",
-        zone: SCREENSHOT_TIMEZONE,
-      }),
+      record: BASKET_UID,
+      fields: {
+        ...basket,
+        time: { startsAt: parisOctIso(1, 18, 30), endsAt: parisOctIso(1, 20) },
+        repeat: {
+          from: "2026-10-01",
+          shift: 0,
+          every: 1,
+          unit: "week",
+          weekdays: null,
+          until: "2026-12-17",
+          zone: SCREENSHOT_TIMEZONE,
+        },
+      },
     },
     {
-      ...basket,
-      uid: "shot-basket-friday",
-      startsAt: parisOctIso(23, 19),
-      endsAt: parisOctIso(23, 20, 30),
-      partOf: JSON.stringify({ event: BASKET_UID, day: "2026-10-22" }),
+      record: "shot-basket-friday",
+      fields: {
+        ...basket,
+        time: {
+          startsAt: parisOctIso(23, 19),
+          endsAt: parisOctIso(23, 20, 30),
+        },
+        partOf: { event: BASKET_UID, day: "2026-10-22" },
+      },
     },
   ]
 }

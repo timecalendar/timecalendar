@@ -134,7 +134,7 @@ describe("what is said of a date", () => {
   it("is nothing once the series does not give this day any more", async () => {
     db.delete(dateMarks).run()
     saveEvents({
-      rows: [{ ...BASKET, repeat: otherRule({ weekdays: [1] }) }, ON_FRIDAY],
+      rows: [{ ...BASKET, repeat: otherRule({ every: 2 }) }, ON_FRIDAY],
       marks: [],
     })
     expect(await seriesAt(ON_FRIDAY.uid, "2026-10-22")).toBeUndefined()

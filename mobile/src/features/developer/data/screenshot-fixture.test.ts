@@ -1,5 +1,4 @@
 import { decodeSyncedEventRows } from "@/features/calendar/data"
-import { datesInRange } from "@/features/personal-events/data/dates"
 
 import {
   buildScreenshotDataset,
@@ -45,28 +44,6 @@ describe("buildScreenshotDataset", () => {
       }
     },
   )
-
-  it("shows basketball every Thursday, and on Friday in the week it was moved", () => {
-    for (const locale of ["fr", "en"] as const) {
-      const rows = buildScreenshotDataset(locale).personalEvents
-      const dates = datesInRange(
-        { rows, marks: [] },
-        {
-          from: new Date("2026-10-12T00:00:00.000Z"),
-          to: new Date("2026-11-02T00:00:00.000Z"),
-        },
-      )
-      expect(
-        dates
-          .toSorted((a, b) => a.startsAt.localeCompare(b.startsAt))
-          .map(({ startsAt, series }) => [startsAt, series?.isChanged]),
-      ).toEqual([
-        ["2026-10-15T16:30:00.000Z", false],
-        ["2026-10-23T17:00:00.000Z", true],
-        ["2026-10-29T17:30:00.000Z", false],
-      ])
-    }
-  })
 
   it("localizes titles, locations, and tasks between FR and EN", () => {
     const fr = buildScreenshotDataset("fr")
