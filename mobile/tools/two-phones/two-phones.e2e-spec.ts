@@ -1134,6 +1134,18 @@ it("starts no account while new ones are switched off, and says so", async () =>
   }
 }, 120_000)
 
+/** What [Resume syncing] does, up to the question. */
+async function askToResume({ account, joining, session }: AppUnderTest) {
+  await until(
+    "the account is not there any more",
+    () => account.client.getState().status === "notStarted",
+  )
+  const signedIn = session.getState()
+  if (signedIn.status !== "signedIn") throw new Error("Nobody is signed in")
+  joining.begin(signedIn.identity)
+  await until("the question", () => joining.getState().step === "ask")
+}
+
 it("loses nothing after a restore older than the account", async () => {
   const student = signInAs()
   const { email } = student
@@ -1143,13 +1155,8 @@ it("loses nothing after a restore older than the account", async () => {
   const second = await phoneOf(email, () => undefined)
   eraseAccount(student.subject)
 
-  /** What [Resume syncing] does. */
   const resume = async (app: AppUnderTest) => {
-    await untilStatus(app, "notStarted")
-    const session = app.session.getState()
-    if (session.status !== "signedIn") throw new Error("Nobody is signed in")
-    app.joining.begin(session.identity)
-    await until("the question", () => app.joining.getState().step === "ask")
+    await askToResume(app)
     await join(app, "add")
     await untilStatus(app, "upToDate")
     await untilSent()
@@ -1166,5 +1173,65 @@ it("loses nothing after a restore older than the account", async () => {
     )
     const records = Object.keys(await read())
     expect(records).toHaveLength(oneOfEachKind.length + 2)
+  })
+}, 120_000)
+
+it("removes nothing with [Cancel] after a restore, and counts every item later", async () => {
+  const student = signInAs()
+  const phone = await phoneOf(student.email, () => {
+    writeStudentEdits(oneOfEachKind)
+  })
+  eraseAccount(student.subject)
+  await phone.use(async (app) => {
+    const before = await read()
+    await askToResume(app)
+    expect(app.joining.cancel()).toBe(true)
+    await untilStatus(app, "signedOut")
+    expect(await read()).toEqual(before)
+    expect(await readSheet(app, student.email)).toMatchObject({
+      account: "notStarted",
+      onDevice: { personalEvents: 1, tasks: 2, subjects: 1, classMarks: 1 },
+    })
+    await join(app, "add")
+    await untilStatus(app, "upToDate")
+    expect(await read()).toEqual(before)
+
+    // The session ends after another restore: removing still counts them all.
+    eraseAccount(student.subject)
+    await app.account.client.syncNow()
+    await untilStatus(app, "notStarted")
+    await app.account.client.sessionEnded()
+    await untilStatus(app, "sessionEnded")
+    const signOut = createSignOut(app.account.client)
+    signOut.choose("remove")
+    await until("the warning", () => signOut.getState().step === "warn")
+    expect(signOut.getState()).toMatchObject({
+      list: { count: oneOfEachKind.length },
+    })
+    expect(await read()).toEqual(before)
+  })
+}, 120_000)
+
+it("puts back what was set aside after a restore, and not an older copy", async () => {
+  const student = signInAs()
+  await phoneOf(student.email, () => create("Dentiste"))
+  await newPhone().use(async (app) => {
+    create("Ancien")
+    await readSheet(app, student.email)
+    await join(app, "doNotAdd")
+    await untilStatus(app, "upToDate")
+    expect(await titles()).toEqual(["Dentiste"])
+
+    eraseAccount(student.subject)
+    await app.account.client.syncNow()
+    await askToResume(app)
+    await join(app, "doNotAdd")
+    await untilStatus(app, "upToDate")
+    expect(await titles()).toEqual([])
+
+    const signOut = createSignOut(app.account.client)
+    signOut.choose("putBack")
+    await until("the end", () => signOut.getState().step === "done")
+    expect(await titles()).toEqual(["Dentiste"])
   })
 }, 120_000)
