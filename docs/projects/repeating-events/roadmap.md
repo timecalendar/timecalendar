@@ -44,11 +44,11 @@ on `main`. Its tickets are named here in words, with their numbers there.
 | --- | --- |
 | T02 | Nothing. It is a new module |
 | T11 | Nothing left |
-| T12 | #872 |
-| T01, first part | #873. From the thread of the engine and the server: its check of the joining, `JoiningSheet.notKept`, the last review of the sync and its repairs |
+| T12 | Nothing left |
+| T01, first part | From the thread of the engine and the server: #912 and its last repairs |
 | T01, second part | Its first part, and #875 |
 | T03 | T01 |
-| T04, then T05 at once | #875, and the tiles and details of T12 |
+| T04, then T05 at once | T01, second part; T03; the scripts of series played on the real server (T01, "Definition of done"); #875; the tiles and details of T12 |
 | T07, T08 | T11 |
 | T10 | First pull request: T01. Second: T04 and T07 |
 | T06, T09 | Last, after T10 |
