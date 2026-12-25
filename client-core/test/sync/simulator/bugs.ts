@@ -417,6 +417,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "closedLogin",
+    what: "the server says that an erased account was deleted, once its student deleted the next one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "closed.has(person) && closedIds.get(asked) === person",
+        "closed.has(person)",
+      ],
+    ],
+  },
+  {
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],

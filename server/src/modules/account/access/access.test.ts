@@ -143,6 +143,28 @@ describe("the guards of the routes about an account", () => {
       const { body } = await call({ account: alice }).expect(410)
       expect(body.code).toBe("ACCOUNT_DELETED")
     })
+
+    it("tells a closed login about the account it names, not about its own", async () => {
+      const [own, others, forgotten, nowhere] = ["a", "b", "c", "d"].map(
+        (last) => `0d52a1f3-0000-4000-8000-00000000000${last}`,
+      )
+      await db.query(
+        `INSERT INTO "closed_account" ("id", "issuer", "subject")
+         VALUES ($2, $1, 'carol'), ($3, $1, 'dave'), ($4, NULL, NULL)`,
+        [TestAccountTokens.ISSUER, own, others, forgotten],
+      )
+      const answers = [
+        [own, 410, "ACCOUNT_DELETED"],
+        [bob, 409, "OTHER_ACCOUNT"],
+        [others, 409, "OTHER_ACCOUNT"],
+        [forgotten, 409, "OTHER_ACCOUNT"],
+        [nowhere, 404, "ACCOUNT_NOT_STARTED"],
+      ] as const
+      for (const [account, status, code] of answers) {
+        const { body } = await call({ account }, "carol").expect(status)
+        expect(body.code).toBe(code)
+      }
+    })
   })
 
   const pauses = async (call: typeof sync, client?: string) => {
