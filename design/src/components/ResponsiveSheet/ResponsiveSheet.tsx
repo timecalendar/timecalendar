@@ -19,7 +19,7 @@ import {
   sheetMaxHeight,
   wideSheet,
 } from "./sheetStyles"
-import { useKeyboardInset } from "./useKeyboardInset"
+import { useKeyboardRoom } from "./useKeyboardRoom"
 import { useSheetScroll } from "./useSheetScroll"
 
 export type ResponsiveSheetProps = {
@@ -74,11 +74,12 @@ export const ResponsiveSheet = ({
   const { t } = useTranslation("design")
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
-  const keyboardInset = useKeyboardInset(open)
+  const [sheet, setSheet] = useState<HTMLElement | null>(null)
+  const room = useKeyboardRoom(sheet)
   const messageHeight = useMessageHeight()
   const slides = useSlides(open, phone)
-  const maxHeight = sheetMaxHeight({ phone, keyboardInset, messageHeight })
-  const { sheetRef, head, foot } = useSheetScroll()
+  const maxHeight = sheetMaxHeight({ phone, room, messageHeight })
+  const { head, foot } = useSheetScroll(sheet)
   const titleId = useId()
   const subtitleId = subtitle ? `${titleId}-subtitle` : undefined
   const handleClose = dismissDisabled ? undefined : onClose
@@ -92,7 +93,7 @@ export const ResponsiveSheet = ({
       slots={{ transition: slides ? Slide : DialogFade }}
       slotProps={{
         paper: {
-          ref: sheetRef,
+          ref: setSheet,
           role: "dialog",
           "aria-modal": true,
           "aria-labelledby": titleId,
@@ -103,10 +104,11 @@ export const ResponsiveSheet = ({
               // For what stays in view inside the body too, over the answers.
               "--sheet-foot": `${foot}px`,
               scrollPaddingBlock: `${head}px ${foot}px`,
+              // All of it is over the keyboard: a swipe past the end of the
+              // form has nothing to show by moving the page behind.
+              overscrollBehavior: room ? "contain" : undefined,
             },
-            phone
-              ? phoneSheet(keyboardInset)
-              : wideSheet({ width, keyboardInset }),
+            phone ? phoneSheet(room) : wideSheet({ width, room }),
           ],
         },
       }}

@@ -22,34 +22,42 @@ const measure = (sheet: HTMLElement) => {
   const isTooLow = clientHeight - head - foot < needed - 1
   return {
     kept: isTooLow ? NOTHING : { head, foot },
+    width: clientWidth,
+    height: clientHeight,
     room: [clientWidth, clientHeight, head, foot].join(),
   }
 }
+
+type Measure = ReturnType<typeof measure>
 
 /** Around a control, so that the ring of the focus or of a choice shows. */
 const RING = 8
 
 /**
- * Moves only the sheet, never the page behind. A field stays in view when the
- * room changes. Another control was only tapped, and the student may have
- * scrolled away since: it moves only when the title comes back over it.
+ * Moves only the sheet, never the page behind. A field that was in view stays in
+ * view when the room changes, and a turned phone shows it again: the student may
+ * have scrolled away from it, to the answers. Another control was only tapped: it
+ * moves only when the title comes back over it.
  */
-const showFocused = (
-  sheet: HTMLElement,
-  { head, foot }: typeof NOTHING,
-  isHeadBack: boolean,
-) => {
+const showFocused = (sheet: HTMLElement, last: Measure, now: Measure) => {
   const { activeElement } = document
   // The answers stay where they are.
   if (!activeElement || !sheet.children[1]?.contains(activeElement)) return
   const isField = activeElement.matches("input, textarea, select")
-  if (!isField && !isHeadBack) return
+  const { head, foot } = now.kept
   const control = (
     (isField && activeElement.closest(".MuiFormControl-root")) ||
     activeElement
   ).getBoundingClientRect()
   const ring = isField ? 0 : RING
   const view = sheet.getBoundingClientRect()
+  const wasInView =
+    control.bottom > view.top + last.kept.head &&
+    control.top < view.top + last.height - last.kept.foot
+  const isShown = isField
+    ? wasInView || now.width !== last.width
+    : head > last.kept.head
+  if (!isShown) return
   const over = control.top - ring - (view.top + head)
   const under = control.bottom + ring - (view.bottom - foot)
   // Both: a long text that already fills the sheet.
@@ -62,18 +70,16 @@ const showFocused = (
  * over the body, unless that would leave it less than a field: when the keyboard
  * leaves too little room, for example on a small phone or with large text.
  */
-export const useSheetScroll = () => {
-  const [sheet, setSheet] = useState<HTMLElement | null>(null)
+export const useSheetScroll = (sheet: HTMLElement | null) => {
   const [{ head, foot }, setKept] = useState(NOTHING)
 
   useLayoutEffect(() => {
     if (!sheet || typeof ResizeObserver === "undefined") return
-    let last: ReturnType<typeof measure> | undefined
+    let last: Measure | undefined
     const update = () => {
       const now = measure(sheet)
       setKept(now.kept)
-      if (last && last.room !== now.room)
-        showFocused(sheet, now.kept, now.kept.head > last.kept.head)
+      if (last && last.room !== now.room) showFocused(sheet, last, now)
       last = now
     }
     update()
@@ -82,5 +88,5 @@ export const useSheetScroll = () => {
     return () => observer.disconnect()
   }, [sheet])
 
-  return { sheetRef: setSheet, head, foot }
+  return { head, foot }
 }

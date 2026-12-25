@@ -91,9 +91,12 @@ for text and 3:1 for shapes. Stories: `Components/*` and
   leaves too little room, for example on a small phone or with large text. What a
   screen keeps at the foot of the content stands at `bottom: var(--sheet-foot)`,
   over the answers.
-- When the keyboard of a phone opens, the sheet stands on top of it, and the field
-  with the focus stays in view. A choice tapped as the keyboard closes does not
-  end up behind the title.
+- When the keyboard of a phone opens, the sheet stands on top of it, also when the
+  browser moves the page behind. A field that was in view stays in view. When the
+  student has scrolled away from it, the form stays where it is. A choice tapped
+  as the keyboard closes does not end up behind the title.
+- On a phone on its side the keyboard leaves no room for a field. The sheet does not
+  follow it, and the browser brings the field into view.
 - A sheet leaves room for a message as long as the message is there, so its close
   button stays free. On a very small screen the form keeps the room.
 - Turning the phone keeps the content of an open sheet, with what is typed in it.

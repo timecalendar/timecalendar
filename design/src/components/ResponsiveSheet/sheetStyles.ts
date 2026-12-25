@@ -1,5 +1,6 @@
 import type { Theme } from "@mui/material/styles"
 import { overlaySurface } from "../../theme/foundations"
+import type { KeyboardRoom } from "./useKeyboardRoom"
 
 /** The page behind still shows over a sheet, and around a dialog. */
 const PAGE_OVER_SHEET = 48
@@ -12,16 +13,17 @@ const PAGE_BESIDE_KEYBOARD = 8
 /** What the sheet can take of the page, over the keyboard. */
 export const sheetMaxHeight = ({
   phone,
-  keyboardInset,
+  room,
   messageHeight,
 }: {
   phone: boolean
-  keyboardInset: number
+  room: KeyboardRoom | null
   messageHeight: number
 }) => {
-  const without = (page: number) => `100dvh - ${page + keyboardInset}px`
+  const height = room ? `${room.height}px` : "100dvh"
+  const without = (page: number) => `${height} - ${page}px`
   if (!phone)
-    return `calc(${without(2 * (keyboardInset ? PAGE_BESIDE_KEYBOARD : PAGE_AROUND_DIALOG))})`
+    return `calc(${without(2 * (room ? PAGE_BESIDE_KEYBOARD : PAGE_AROUND_DIALOG))})`
   const all = without(PAGE_OVER_SHEET)
   // A message ends over the handle of the sheet, and leaves its close button.
   const underMessage = without(Math.max(PAGE_OVER_SHEET, messageHeight + 8))
@@ -38,21 +40,21 @@ export const keptInView = (isKept: boolean) =>
     bgcolor: "inherit",
   }) as const
 
-export const phoneSheet = (keyboardInset: number) => ({
+export const phoneSheet = (room: KeyboardRoom | null) => ({
   borderTopLeftRadius: 20,
   borderTopRightRadius: 20,
   // Over the keyboard, with its answers in view.
-  bottom: keyboardInset,
+  bottom: room?.bottom ?? 0,
 })
 
 export const wideSheet =
-  ({ width, keyboardInset }: { width: number; keyboardInset: number }) =>
+  ({ width, room }: { width: number; room: KeyboardRoom | null }) =>
   (theme: Theme) => ({
     ...overlaySurface(theme, { level: "overlay" }),
     borderRadius: `${theme.design.radius.xl}px`,
     // In the middle of what the keyboard leaves.
-    top: 0,
-    bottom: keyboardInset,
+    top: room ? `calc(100% - ${room.bottom + room.height}px)` : 0,
+    bottom: room?.bottom ?? 0,
     margin: "auto",
     height: "fit-content",
     width: `calc(100% - ${2 * PAGE_AROUND_DIALOG}px)`,

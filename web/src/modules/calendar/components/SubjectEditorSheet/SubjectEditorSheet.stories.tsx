@@ -163,6 +163,33 @@ export const ColorPickedAsKeyboardCloses: Story = {
   },
 }
 
+/** At the answers, one more swipe moves the page behind: the form stays there. */
+export const SwipePastTheEnd: Story = {
+  globals: { viewport: { value: "phone", isRotated: false } },
+  beforeEach: () => closePhoneKeyboard,
+  play: async () => {
+    await userEvent.type(await screen.findByLabelText("Nom affiché"), "Bases")
+    const sheet = screen.getByRole("dialog")
+    const bottom = () => Math.round(sheet.getBoundingClientRect().bottom)
+    openPhoneKeyboard(360)
+    await waitFor(() => expect(bottom()).toBe(window.innerHeight - 360))
+    await frames()
+    sheet.scrollTop = sheet.scrollHeight
+    const { scrollTop } = sheet
+    await expect(scrollTop).toBeGreaterThan(100)
+    for (const movedBy of [3, 234, 269, 360]) {
+      openPhoneKeyboard(360, movedBy)
+      await frames()
+      await expect(bottom()).toBe(window.innerHeight - 360 + movedBy)
+      await expect(sheet.scrollTop).toBe(scrollTop)
+    }
+    // The line of suggestions goes: the name, scrolled away, does not come back.
+    openPhoneKeyboard(312, 312)
+    await frames()
+    await expect(sheet.scrollTop).toBeGreaterThan(scrollTop - 60)
+  },
+}
+
 /** A saved colour that is not one of the palette. */
 export const ColorOutsideThePalette: Story = {
   args: { subject: { ...subject, effectiveColor: "#123456" } },
