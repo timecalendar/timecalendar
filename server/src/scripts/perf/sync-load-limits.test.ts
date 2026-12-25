@@ -21,6 +21,7 @@ const load = (more: Partial<Load> = {}): Load => ({
   connections: 1_000,
   returning: 1_000,
   errors: 0,
+  stopped: 0,
   ...more,
 })
 const missed = (more: Partial<Load>) =>
@@ -39,6 +40,7 @@ describe("the limits of the load", () => {
     ["returns over seconds", { returns: times(4, 0).map(() => phase()) }],
     ["return in one instant, connections open at once", { connections: 999 }],
     ["errors", { errors: 1 }],
+    ["servers that stopped", { stopped: 1 }],
     ["steady, 95% of syncs", { steady: phase({ syncs: withSlow(6, 500) }) }],
     [
       "steady, 95% of imports",
@@ -48,9 +50,12 @@ describe("the limits of the load", () => {
     ...(["syncs", "imports", "refreshes"] as const).flatMap(
       (kind): [string, Partial<Load>][] => [
         [
-          `returns over seconds, 95% of ${kind}`,
+          // One bad return in five: the list of all of them is still good.
+          `slowest of the returns alone, 95% of ${kind}`,
           {
-            returns: times(5, 0).map(() => phase({ [kind]: withSlow(6, 500) })),
+            returns: times(5, 0).map((_, n) =>
+              phase(n === 3 ? { [kind]: withSlow(6, 500) } : {}),
+            ),
           },
         ],
         [
@@ -75,6 +80,7 @@ describe("the limits of the load", () => {
     const returns = times(5, 0).map(() => without)
     expect(missed({ returns, atOnce: without })).toEqual([
       "returns over seconds, 95% of imports",
+      "slowest of the returns alone, 95% of imports",
       "return in one instant, longest of imports",
     ])
   })
@@ -90,15 +96,13 @@ describe("the limits of the load", () => {
       ).toEqual([])
   })
 
-  it("judge the five returns together, not the median of the five", () => {
+  it("judge the five returns together, and each one alone", () => {
     // Four good ones do not hide a very bad one.
     const bad = phase({ syncs: times(100, 1_400) })
     const good = [phase(), phase(), phase(), phase()]
     expect(missed({ returns: [...good, bad] })).toEqual([
       "returns over seconds, 95% of syncs",
+      "slowest of the returns alone, 95% of syncs",
     ])
-    // Four good ones are enough for one that alone is just above the limit.
-    const slow = phase({ imports: withSlow(20, 700) })
-    expect(missed({ returns: [...good, slow] })).toEqual([])
   })
 })

@@ -14,7 +14,10 @@ export const LONGEST_MS = 10_000
  */
 export const SLOWER_IMPORT_MS = 100
 export const LEAST_IMPORTS = 60
-/** One return has 20 imports, so the slowest two decide. Five are judged together. */
+/**
+ * One return has 20 imports, so the slowest two decide. Five are judged together, and
+ * each one alone: a machine that is often too slow can have one lucky return.
+ */
 export const RETURNS = 5
 
 const KINDS = ["syncs", "imports", "refreshes"] as const
@@ -33,6 +36,8 @@ export interface Load {
   returning: number
   /** How many answers were wrong or never came. */
   errors: number
+  /** How many servers did not live until the end. */
+  stopped: number
 }
 
 export interface Limit {
@@ -100,6 +105,7 @@ export const judgeLoad = (load: Load): Limit[] => {
   const alone = summarize(load.importsAlone)
   const steady = describeDurations(load.steady)
   const returns = describeDurations(joinReturns(load.returns))
+  const eachReturn = load.returns.map(describeDurations)
   const atOnce = describeDurations(load.atOnce)
   return [
     // Enough was measured.
@@ -112,6 +118,7 @@ export const judgeLoad = (load: Load): Limit[] => {
       load.returning,
     ),
     atMost("errors", load.errors, 0),
+    atMost("servers that stopped", load.stopped, 0),
     under("steady, 95% of syncs", steady.syncs.p95, LIMIT_MS),
     under("steady, 95% of imports", steady.imports.p95, LIMIT_MS),
     atMost(
@@ -125,6 +132,14 @@ export const judgeLoad = (load: Load): Limit[] => {
         under(
           `returns over seconds, 95% of ${kind}`,
           returns[kind].p95,
+          LIMIT_MS,
+        ),
+      ),
+      measured(
+        { count: Math.min(...eachReturn.map((one) => one[kind].count)) },
+        under(
+          `slowest of the returns alone, 95% of ${kind}`,
+          Math.max(...eachReturn.map((one) => one[kind].p95)),
           LIMIT_MS,
         ),
       ),

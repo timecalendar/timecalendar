@@ -267,8 +267,8 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 
    | Stage | Who | Lasts | Ends when |
    | --- | --- | --- | --- |
-   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes). The load was played on a calm machine and its result is written in [design.md](design.md): no error, and every answer within 10 seconds |
-   | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The alerts are quiet. Five people tried to find the option without help. The load limits of [design.md](design.md) are met on a calm machine. The busiest hour of production was read: database, memory of the servers, imports and refreshes. An alert says when syncs are slow |
+   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes). The load was played with each server held to its memory in production, and its result is written in [design.md](design.md): no server stopped, no error, and every answer within 10 seconds |
+   | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The alerts are quiet. Five people tried to find the option without help. The load limits of [design.md](design.md) are met, with each server held to its memory in production. The busiest hour of production was read on a weekday with classes: database, memory of the servers, imports and refreshes. An alert says when syncs are slow |
    | Everyone, phones | 4.0.0 in both stores, staged release, between February and June | 1 to 2 weeks | No alert |
    | Everyone, website | The website's value of the sign-in switch is turned on | | |
 

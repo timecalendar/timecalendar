@@ -38,7 +38,7 @@ real server follows T16, T20 and T21.
 ## Acceptance and verification
 
 - The seven cases listed in T42, as whole scripts with several devices.
-- Load, with three built servers and 18,000 accounts: the limits of the row "Load" of [design.md](../../design.md), with 60 imports or more on each side and all connections open in the same instant. The script fails when one is not met. The runs on 4 processors are recorded with what they missed. The run on a calm machine is played before the stage "Volunteers" of the [roadmap](../../roadmap.md), and its limits are a condition of the stage "Everyone, phones", not of this ticket.
+- Load, with three built servers and 18,000 accounts: the limits of the row "Load" of [design.md](../../design.md), with 60 imports or more on each side and all connections open in the same instant. The script fails when one is not met. The runs on 4 processors are recorded with what they missed. The run with each server held to its memory in production is played before the stage "Volunteers" of the [roadmap](../../roadmap.md), and its limits are a condition of the stage "Everyone, phones", not of this ticket.
 - The server image built before T51 runs on the migrated database, and its anonymous routes answer.
 - Each account route is called with another person's token: refused.
 
