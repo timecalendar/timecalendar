@@ -48,7 +48,7 @@ jest.mock("@/db", () => {
 const { selectSyncedDateOnlyRowsInRange, selectSyncedTimedRowsInRange } =
   require("./hooks") as typeof import("./hooks")
 const { selectPersonalEventRowsInRange } =
-  require("@/features/personal-events") as typeof import("@/features/personal-events")
+  require("@/features/personal-events/data/repository") as typeof import("@/features/personal-events/data/repository")
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const MIGRATIONS_DIR = join(

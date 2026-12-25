@@ -7,8 +7,10 @@ import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import * as screens from "../screens"
 import { AccountContext } from "../data/accountContext"
 import {
+  inAccount,
   newWorld,
   openJoined,
+  openOtherDevice,
   openPage,
   type Page,
   schoolCalendar,
@@ -25,8 +27,8 @@ async function setAside(page: Page) {
   const savedAt = new Date().toISOString()
   await apply([{ do: "setAside", savedAt }], (await read([])).revision)
 }
-/** The question of a sign-out that loses one item. */
-async function ask(page: Page) {
+/** The question of a sign-out that loses `count` items. */
+async function ask(page: Page, count = 1) {
   const value = {
     account: page.account,
     screens,
@@ -38,7 +40,7 @@ async function ask(page: Page) {
       <AccountContext value={value}>{children}</AccountContext>
     ),
   })
-  await waitFor(() => expect(result.current.loss?.count).toBe(1))
+  await waitFor(() => expect(result.current.loss?.count).toBe(count))
   await waitFor(() => expect(result.current.isRunning).toBe(false))
   return result
 }
@@ -88,6 +90,41 @@ async function markAgain(page: Page) {
   await mark(page, long, false, "occurrence")
 }
 
+/**
+ * The account takes an edit of this browser and answers with the first page of
+ * two. The second one does not come, and it is the one that says whose text
+ * stayed.
+ */
+async function stopBetweenPages(edit: () => Promise<unknown>) {
+  const phone = await openOtherDevice("A")
+  await phone.storage.save(
+    // One full page of the model server: the edit comes on the next one.
+    Array.from({ length: 50 }, () => ({
+      do: "create" as const,
+      kind: "personalEvent",
+      record: crypto.randomUUID(),
+      fields: {
+        title: "Dentiste",
+        color: "#2F6FED",
+        location: null,
+        time: {
+          startsAt: "2026-12-20T13:00:00Z",
+          endsAt: "2026-12-20T13:30:00Z",
+        },
+      },
+    })),
+  )
+  await phone.client.syncNow()
+  expect(inAccount("A", "personalEvent")).toHaveLength(50)
+  let pages = 0
+  world.refuse = (route) => {
+    if (route !== "sync") return null
+    pages += 1
+    return pages > 1 ? { status: "none", isOffline: false } : null
+  }
+  await edit()
+}
+
 const press = async (question: Question, button: "signOut" | "putBack") => {
   act(() => question.current[button]())
   await waitFor(() => expect(question.current.isRunning).toBe(true))
@@ -125,6 +162,28 @@ describe.each(["signOut", "putBack"] as const)("[%s]", (button) => {
     expect(question.current.loss?.count).toBe(count)
     expect(page.account.session.left.get()).toBeNull()
     expect(page.notes()).toContain("Since the question")
+    // Once the student knows, it goes.
+    await press(question, button)
+    expect(page.account.session.left.get()).toMatchObject({ isCleaned: true })
+  })
+  it("asks when the account took an edit of another tab, and its last page did not come", async () => {
+    const page = await openJoined("A")
+    await setAside(page)
+    const other = await openPage()
+    const question = await ask(page, 0)
+    await act(() =>
+      stopBetweenPages(async () => {
+        await other.note("Algo", "Accepted")
+        await other.client.syncNow()
+      }),
+    )
+    const { queue } = await page.state().account!.storage.read([])
+    expect(queue.map(({ accepted }) => typeof accepted)).toEqual(["number"])
+    await press(question, button)
+    expect(question.current.askedAgain).toBe(1)
+    expect(question.current.loss?.count).toBe(1)
+    expect(page.account.session.left.get()).toBeNull()
+    expect(other.notes()).toContain("Accepted")
     // Once the student knows, it goes.
     await press(question, button)
     expect(page.account.session.left.get()).toMatchObject({ isCleaned: true })

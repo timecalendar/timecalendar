@@ -1,6 +1,6 @@
 import { readUserCalendars } from "@/features/calendar-sources/data"
 import { readChecklistProgress } from "@/features/event-checklists"
-import { selectPersonalEventRowsInRange } from "@/features/personal-events"
+import { readPersonalEventRowsInRange } from "@/features/personal-events"
 
 import { readCalendarWindow } from "./calendar-window-reader"
 import {
@@ -16,7 +16,7 @@ jest.mock("@/features/event-checklists", () => ({
   readChecklistProgress: jest.fn(),
 }))
 jest.mock("@/features/personal-events", () => ({
-  selectPersonalEventRowsInRange: jest.fn(),
+  readPersonalEventRowsInRange: jest.fn(),
 }))
 jest.mock("./sync/hooks", () => ({
   selectSyncedTimedRowsInRange: jest.fn(),
@@ -25,7 +25,7 @@ jest.mock("./sync/hooks", () => ({
 
 const mockCalendars = readUserCalendars as jest.Mock
 const mockChecklist = readChecklistProgress as jest.Mock
-const mockPersonal = selectPersonalEventRowsInRange as jest.Mock
+const mockPersonal = readPersonalEventRowsInRange as jest.Mock
 const mockSynced = selectSyncedTimedRowsInRange as jest.Mock
 const mockDateOnly = selectSyncedDateOnlyRowsInRange as jest.Mock
 
@@ -83,7 +83,7 @@ beforeEach(() => {
     ),
     syncedRow("bad", "not-a-date", "2026-10-26T09:00:00.000Z"),
   ])
-  answers(mockPersonal, [
+  mockPersonal.mockReturnValue([
     {
       uid: "personal",
       title: "Study",
@@ -164,7 +164,7 @@ describe("readCalendarWindow", () => {
     "splits date-only rows per chunk on floating civil days in %s",
     (zone) => {
       answers(mockSynced, [])
-      answers(mockPersonal, [])
+      mockPersonal.mockReturnValue([])
       answers(mockDateOnly, [
         dateOnlyRow("first-day", "2026-09-28", "2026-09-29"),
         dateOnlyRow("last-day", "2026-10-25", "2026-10-26"),
@@ -195,7 +195,7 @@ describe("readCalendarWindow", () => {
       "2027-03-01T00:00:00.000Z",
     )
     answers(mockSynced, [spanning])
-    answers(mockPersonal, [])
+    mockPersonal.mockReturnValue([])
     const read = readCalendarWindow({
       chunks: [farNext, first, far, second],
       displayZone: "UTC",
@@ -236,7 +236,7 @@ describe("readCalendarWindow", () => {
       ),
       syncedRow("   ", "2026-09-28T12:00:00.000Z", "2026-09-28T13:00:00.000Z"),
     ])
-    answers(mockPersonal, [])
+    mockPersonal.mockReturnValue([])
     const read = readCalendarWindow({
       chunks: [first],
       displayZone: "UTC",
@@ -247,10 +247,8 @@ describe("readCalendarWindow", () => {
   })
 
   it("throws when a table read fails", () => {
-    mockPersonal.mockReturnValue({
-      all: () => {
-        throw new Error("locked")
-      },
+    mockPersonal.mockImplementation(() => {
+      throw new Error("locked")
     })
     expect(() =>
       readCalendarWindow({ chunks: [first], displayZone: "UTC" }),

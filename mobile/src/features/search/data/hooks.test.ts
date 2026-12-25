@@ -12,6 +12,8 @@ import {
 
 import { useSearchIndex } from "./hooks"
 
+const NOW = new Date("2026-12-14T08:00:00.000Z")
+
 // Each table reads through the seam's live query; the mock answers per table.
 const mockReads = new Map<unknown, { data: unknown[]; error?: Error }>()
 
@@ -82,7 +84,7 @@ beforeEach(() => {
 describe("useSearchIndex", () => {
   it("is not ready until every table has been read", async () => {
     mockReads.set(mockTables.calendarEvents, { data: [] })
-    const { result, rerender } = await renderHook(() => useSearchIndex())
+    const { result, rerender } = await renderHook(() => useSearchIndex(NOW))
     expect(result.current.ready).toBe(false)
     expect(result.current.documents).toEqual([])
     mockReads.set(mockTables.personalEvents, { data: [] })
@@ -108,7 +110,7 @@ describe("useSearchIndex", () => {
       namedHiddenEvents: [],
     })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(true)
     expect(result.current.error).toBeUndefined()
@@ -132,7 +134,7 @@ describe("useSearchIndex", () => {
     })
     mockReads.set(mockTables.personalEvents, { data: [] })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.documents).toEqual([])
     expect(result.current.error).toBe(error)
@@ -149,7 +151,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     // Every synced event is filtered out (no visible calendar): the empty
     // index must not read as a clean "no results".
@@ -163,7 +165,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.personalEvents, { data: [] })
     mockSubjects = { map: new Map(), ready: true, signature: "", error }
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(true)
     expect(result.current.error).toBe(error)
@@ -174,7 +176,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.personalEvents, { data: [] })
     mockSubjects = { map: new Map(), ready: false, signature: "" }
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(false)
   })
@@ -194,7 +196,7 @@ describe("useSearchIndex", () => {
       signature: "inf3042_gr2_td_s1@0",
     }
 
-    const { result, rerender } = await renderHook(() => useSearchIndex())
+    const { result, rerender } = await renderHook(() => useSearchIndex(NOW))
     expect(result.current.documents[0]).toMatchObject({
       title: "Algorithmique",
       color: "#AA00FF",

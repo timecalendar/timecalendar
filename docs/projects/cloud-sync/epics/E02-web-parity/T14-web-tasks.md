@@ -2,7 +2,7 @@
 kind: ticket
 id: T14
 epic: E02
-status: planned
+status: done
 traces-to: [P07, D06, D09]
 depends-on: [T11, T12, T08]
 size: L

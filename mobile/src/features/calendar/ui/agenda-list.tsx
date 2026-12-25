@@ -36,6 +36,7 @@ import {
   type AppLocale,
   type CalendarEvent,
   displayEventTitle,
+  eventKey,
   formatDayHeaderParts,
   formatMonthYear,
   formatTimeRange,
@@ -151,7 +152,7 @@ export function findUpcomingAgendaRow(
 
 /** A row key unique across sources (a synced and a personal uid may collide). */
 export function agendaRowKey(event: CalendarEvent): string {
-  return `${event.identity.source}:${event.identity.uid}`
+  return `${event.identity.source}:${eventKey(event.identity)}`
 }
 
 /**
@@ -596,7 +597,7 @@ export function AgendaList({
       renderItem={({ item, section }) => (
         <EventTile
           event={item}
-          progress={checklistProgress.get(item.id)}
+          progress={checklistProgress.get(eventKey(item.identity))}
           locale={locale}
           zone={displayZone}
           uses24HourClock={uses24HourClock}
@@ -768,8 +769,8 @@ function EventTile({
       eventColor={event.color}
       testID={
         progress === undefined
-          ? `agenda-event-${event.id}`
-          : `agenda-event-${event.id}-progress-${progress.completed}-${progress.total}`
+          ? `agenda-event-${eventKey(event.identity)}`
+          : `agenda-event-${eventKey(event.identity)}-progress-${progress.completed}-${progress.total}`
       }
       accessibilityLabel={label}
       onPress={onPress}
@@ -822,7 +823,7 @@ function EventTile({
         // it would shrink to its text: FullWidthMenuView gives it the row's width.
         <FullWidthMenuView
           ref={menuRef}
-          testID={`agenda-menu-${event.id}`}
+          testID={`agenda-menu-${eventKey(event.identity)}`}
           actions={actions}
           shouldOpenOnLongPress
           onPressAction={({ nativeEvent }) =>
@@ -842,7 +843,7 @@ function EventTile({
             <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
               <MenuView
                 ref={menuRef}
-                testID={`agenda-menu-${event.id}`}
+                testID={`agenda-menu-${eventKey(event.identity)}`}
                 actions={actions}
                 shouldOpenOnLongPress
                 onCloseMenu={closeAndroidMenu}
@@ -891,7 +892,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
           text: t("personalEvents.form.deleteConfirmation.confirm"),
           style: "destructive",
           onPress: async () => {
-            const removed = await deletion.remove(event.id)
+            const removed = await deletion.remove(event.identity)
             release()
             if (removed) haptics.success()
             else {
@@ -913,7 +914,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
       onOpen(event)
     } else if (action === "edit") {
       haptics.selection()
-      router.push(personalEventFormRoute(event.id))
+      router.push(personalEventFormRoute(event.identity))
     } else if (action === "delete") {
       confirmDelete(event)
     } else if (action === "hide") {

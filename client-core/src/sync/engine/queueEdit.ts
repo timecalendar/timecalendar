@@ -6,7 +6,14 @@ import {
   type QueueRow,
 } from "../contract"
 import { getOffersDeletedHere } from "./offers"
-import { getReplaced, hasAccount, isOnlyHere, keyOf, renew } from "./rows"
+import {
+  getReplaced,
+  hasAccount,
+  isLaterThan,
+  isOnlyHere,
+  keyOf,
+  renew,
+} from "./rows"
 
 type Context = Parameters<QueueEdit>[1]
 type Operations = ReturnType<QueueEdit>
@@ -182,11 +189,15 @@ function addAgain(
 
 /**
  * What waits here may hide a newer value of the account: a repair after a
- * comparison, a refused text. A deletion saw no more than the screen showed,
- * otherwise the server would throw that value away without offering it back.
+ * comparison, a refused text. So may a change that was accepted while its page has
+ * not come. A deletion saw no more than the screen showed, otherwise the server
+ * would throw that value away without offering it back.
  */
 const getSeen = (position: number, rows: readonly QueueRow[]) =>
-  Math.min(position, ...rows.filter(isOnlyHere).map(({ seen }) => seen))
+  Math.min(
+    position,
+    ...rows.filter((row) => isLaterThan(row, position)).map(({ seen }) => seen),
+  )
 
 function queueRows(
   edit: Parameters<QueueEdit>[0],

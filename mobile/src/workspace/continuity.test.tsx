@@ -15,6 +15,7 @@ import {
 } from "./store"
 
 let mockPathname = "/"
+let mockParams: { day?: string } = {}
 const mockPush = jest.fn()
 const mockNavigate = jest.fn()
 const mockReplace = jest.fn()
@@ -23,6 +24,7 @@ const mockCanDismiss = jest.fn(() => true)
 
 jest.mock("expo-router", () => ({
   usePathname: () => mockPathname,
+  useGlobalSearchParams: () => mockParams,
   router: {
     push: (...args: unknown[]) => mockPush(...args),
     navigate: (...args: unknown[]) => mockNavigate(...args),
@@ -98,7 +100,22 @@ describe("resolveContinuityTransition", () => {
           pathname: "/event-details/evt%2F1",
           state: BASE_STATE,
         }),
-      ).toEqual({ kind: "unfold-to-event", uid: "evt/1" })
+      ).toEqual({ kind: "unfold-to-event", date: { uid: "evt/1" } })
+    })
+
+    it("keeps the day of the date that was open", () => {
+      expect(
+        resolveContinuityTransition({
+          wasSplitView: false,
+          isSplitView: true,
+          pathname: "/event-details/evt%2F1",
+          day: "2026-10-29",
+          state: BASE_STATE,
+        }),
+      ).toEqual({
+        kind: "unfold-to-event",
+        date: { uid: "evt/1", day: "2026-10-29" },
+      })
     })
 
     it.each(["tasks", "activity", "subjects"] as const)(
@@ -431,7 +448,10 @@ describe("WorkspaceContinuityCoordinator", () => {
 
     await act(async () => {
       result.current.actions.setActiveSection("calendar")
-      result.current.actions.selectEvent("evt-42", { openInspector: true })
+      result.current.actions.selectEvent(
+        { uid: "evt-42" },
+        { openInspector: true },
+      )
     })
 
     await act(async () => {
@@ -440,6 +460,28 @@ describe("WorkspaceContinuityCoordinator", () => {
 
     expect(result.current.layout.usesSplitView).toBe(false)
     expect(mockPush).toHaveBeenCalledWith("/event-details/evt-42")
+  })
+
+  it("keeps the date of an event that repeats, folded and unfolded", async () => {
+    setWindow(393, 852)
+    mockPathname = "/event-details/basket"
+    mockParams = { day: "2026-10-29" }
+    const { result } = await renderHook(useWorkspaceHarness, { wrapper })
+
+    await act(async () => {
+      setWindow(1180, 820)
+    })
+    expect(result.current.state.selectedEventUid).toBe("basket")
+    expect(result.current.state.selectedEventDay).toBe("2026-10-29")
+
+    mockPathname = "/"
+    mockParams = {}
+    await act(async () => {
+      setWindow(393, 852)
+    })
+    expect(mockPush).toHaveBeenCalledWith(
+      "/event-details/basket?day=2026-10-29",
+    )
   })
 
   it("folds from search companion and pushes /search", async () => {
@@ -531,7 +573,10 @@ describe("WorkspaceContinuityCoordinator", () => {
 
       await act(async () => {
         result.current.actions.setActiveSection("calendar")
-        result.current.actions.selectEvent("evt-42", { openInspector: true })
+        result.current.actions.selectEvent(
+          { uid: "evt-42" },
+          { openInspector: true },
+        )
       })
 
       await act(async () => {

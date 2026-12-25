@@ -1362,6 +1362,57 @@ const JOINED_LINES: readonly BlindSpot[] = [
   ]
 })
 
+/** A line that moves stays in the list where the student left it. */
+const MOVED_LINES: readonly BlindSpot[] = [
+  spot(
+    "closedLineHidden",
+    "blind spot: a joining moves a closed line, and hides it",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        type(0, "typed and closed"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        { a: "closeOffer", d: 0, n: 0 },
+        restoreServer,
+        signIn(0),
+        sync(0),
+      ],
+      signedOut,
+    ),
+    { accepts: ["restore"] },
+  ),
+  spot(
+    "openLineClosed",
+    "blind spot: a full download moves an open line, and closes it",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        type(0, "typed and still open"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        signOut(0, "keep"),
+        signIn(0),
+        sync(0),
+      ],
+      { page: 10 },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1379,5 +1430,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...AFTER_SECOND_READING,
   ...RESTORED_LINES,
   ...JOINED_LINES,
+  ...MOVED_LINES,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

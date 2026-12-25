@@ -559,6 +559,156 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "leftOutForgotten",
+    what: "a text that the account left out goes with an item that another device deletes",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "seenTextLeftOut",
+    what: "a text that another device saw and deleted is offered as if nobody had it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "!isOffered(item, ref)",
+      ],
+    ],
+  },
+  {
+    name: "refusedOfferedTwice",
+    what: "a text that the student replaced comes back beside a refused one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "        row.at === null &&\n        row.accepted !== null &&\n",
+        "        row.at === null &&\n",
+      ],
+    ],
+  },
+  {
+    name: "leftOutOfferedTwice",
+    what: "after a restore, the text of a deleted item is in two lines",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "isLeftOut(ref, name)",
+      ],
+    ],
+  },
+  {
+    name: "closedLineHidden",
+    what: "a joining moves a closed line, and no list shows it any more",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'import { closeRestored } from "../engine/offers"',
+        `import { closeRestored } from "../engine/offers"
+import { getEarlierId } from "../engine/earlierOffers"`,
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        `  const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+`,
+        `  const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  for (const offer of plan.offers) {
+    if (!offer.closed || offer.restored) continue
+    plan.dropOffer(offer)
+    plan.offer({ ...offer, record: getEarlierId(offer), restored: true })
+  }
+`,
+      ],
+    ],
+  },
+  {
+    name: "openLineClosed",
+    what: "a full download moves an open line, and closes it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        'import { closeRestored } from "../engine/offers"',
+        `import { closeRestored } from "../engine/offers"
+import { getEarlierId } from "../engine/earlierOffers"`,
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        `    isDifferenceSaid: isUnknown,
+  })
+  sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+`,
+        `    isDifferenceSaid: isUnknown,
+  })
+  sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
+  for (const offer of plan.offers) {
+    if (offer.closed || offer.restored) continue
+    plan.dropOffer(offer)
+    plan.offer({ ...offer, record: getEarlierId(offer), closed: true })
+  }
+`,
+      ],
+    ],
+  },
+  {
+    name: "deletionSawAccepted",
+    what: "a deletion says that it saw what an accepted change hides before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "isLaterThan(row, position)",
+        "isOnlyHere(row)",
+      ],
+    ],
+  },
+  {
+    name: "acceptedIsSaved",
+    what: "a sign-out says that an accepted change is in the account before its page came",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "queue.map((row) => ({ ...row, accepted: null })),",
+        "queue,",
+      ],
+    ],
+  },
+  {
     name: "unreadMerge",
     what: "an edit of a merged calendar is lost when the page does not hold the one that stays",
     research: [],

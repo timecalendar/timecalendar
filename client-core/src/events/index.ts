@@ -1,5 +1,5 @@
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
-export { datesBetween, nextDate } from "./dates"
+export { datesBetween, findDate, firstDate, nextDate } from "./dates"
 export type { Day, Weekday } from "./days"
 export {
   dateFormValuesOf,

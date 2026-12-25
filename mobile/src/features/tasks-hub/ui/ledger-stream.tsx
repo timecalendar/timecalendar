@@ -18,6 +18,7 @@ import {
   ListSectionHeader,
   ThemedText,
 } from "@/design"
+import { eventKey } from "@/features/calendar/data"
 import type {
   HubTask,
   LostExam,
@@ -367,7 +368,7 @@ function ExamsSection({
       <ListSection testID="tasks-hub-exams-card">
         {exams.map((exam) => (
           <LedgerExamRow
-            key={`exam-${exam.event.id}`}
+            key={`exam-${eventKey(exam.event.identity)}`}
             exam={exam}
             onDismiss={
               onDismissExam === undefined
@@ -438,7 +439,7 @@ function IgnoredExamsSection({
       {open
         ? exams.map((exam) => (
             <LedgerDismissedExamRow
-              key={exam.event.id}
+              key={eventKey(exam.event.identity)}
               exam={exam}
               onRestore={() => onRestore(exam)}
               {...format}

@@ -9,6 +9,7 @@ import {
   epochDayKey,
   epochDayOfInstant,
   epochDayStart,
+  eventKey,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
@@ -96,7 +97,7 @@ export function CalendarAgendaPane({
       held: ready ? live : (current.held ?? live),
     }))
   const checklistProgress = useChecklistProgress(
-    shown.events.map((event) => event.id),
+    shown.events.map(({ identity }) => eventKey(identity)),
   )
   const layout = useAdaptiveLayout("standard")
   return (
