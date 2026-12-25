@@ -52,6 +52,7 @@ module.exports.SERVER_BUGS = {
       "const along: SyncItem[] = []",
     ],
   ],
+  movedTask: [[APPLIER, '[...offeredBack, "owner"]', "offeredBack"]],
   marker: [
     [APPLIER, "!present && this.work.hasRoomForAnItem()", "false as boolean"],
   ],

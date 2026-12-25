@@ -6,6 +6,7 @@ import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { runCase } from "./runCase"
 import { SERIES_SPOTS } from "./seriesCases"
+import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
 import { SERIES_REPAIR_SPOTS } from "./seriesRepairCases"
 
 describe("the bugs planted in the engine and in the model", () => {
@@ -27,7 +28,12 @@ describe("the bugs planted in the engine and in the model", () => {
   }, 60_000)
 
   // Another script may find the same bug: this one must find it too.
-  const spots = [...BLIND_SPOTS, ...SERIES_SPOTS, ...SERIES_REPAIR_SPOTS]
+  const spots = [
+    ...BLIND_SPOTS,
+    ...SERIES_SPOTS,
+    ...SERIES_FAMILY_SPOTS,
+    ...SERIES_REPAIR_SPOTS,
+  ]
   it.each(spots)("$one.name: finds $bug", async (spot) => {
     const planted = [...RESEARCH_BUGS, ...NEW_BUGS].find(
       ({ name }) => name === spot.bug,

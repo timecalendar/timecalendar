@@ -11,6 +11,7 @@ import { LINE_CASES } from "./lineCases"
 import { LOST_ANSWERS } from "./lostAnswerCases"
 import { LINE_END_CASES } from "./lineEndCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
+import { MOVED_TASKS } from "./movedTaskCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
 import { PAGE_CUT_CASES } from "./pageCutCases"
@@ -19,6 +20,7 @@ import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SERIES_CASES } from "./seriesCases"
+import { SERIES_FAMILY_CASES } from "./seriesFamilyCases"
 import { UNKNOWN_CASES } from "./unknownCases"
 import { SERIES_REPAIR_CASES } from "./seriesRepairCases"
 
@@ -38,10 +40,12 @@ export const ALL_CASES = [
   ...PAGE_CUT_CASES,
   ...REFUSED_CALENDARS,
   ...MERGED_CALENDARS,
+  ...MOVED_TASKS,
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,
   ...SERIES_CASES,
+  ...SERIES_FAMILY_CASES,
   ...UNKNOWN_CASES,
   ...SERIES_REPAIR_CASES,
   ...LATE_PAGES,

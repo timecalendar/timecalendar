@@ -9,10 +9,9 @@ const SERVER = "test/sync/simulator/server.ts"
 const COMPARISON = "src/sync/comparison"
 const KINDS = "src/sync/contract/kinds.ts"
 
-/** Of `items.ts`: what leaving this item out of the account would lose. */
-const ASKED = `!["subject", "classMark", "dateMark"].includes(item.kind) ||
-  hasTyped(item.fields) ||
-  holdsUnknown(item)`
+/** Of `items.ts`: the mark of a date opens no question. */
+const MARKS_NOT_ASKED = `(item.kind !== "dateMark" &&
+    (!["subject", "classMark"].includes(item.kind) || hasTyped(item.fields)))`
 
 /** What an older version holds back, at one of the two moments. */
 const heldUnless = (when: string): Bug["patches"][number] => [
@@ -135,9 +134,9 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      { ...item.fields, ...getOwner(item) },\n",
+        "      { ...keepFamily(item), ...getOwner(item) },\n",
         `      Object.fromEntries(
-        Object.entries({ ...item.fields, ...getOwner(item) }).filter(
+        Object.entries({ ...keepFamily(item), ...getOwner(item) }).filter(
           ([name]) => name !== "partOf",
         ),
       ),
@@ -235,14 +234,6 @@ export const SERIES_BUGS: readonly Bug[] = [
         "if (isSent || names.length === 0) return",
         "if (isSent || names.length > 0) return",
       ],
-    ],
-  },
-  {
-    name: "unknownMerged",
-    what: "an older version puts two events together, and one of two rules goes away",
-    research: [],
-    patches: [
-      [`${COMPARISON}/events.ts`, "if (holdsUnknown(item)) continue", ""],
     ],
   },
   {
@@ -558,17 +549,15 @@ import { KINDS } from "../contract"
     ],
   },
   {
-    name: "markNotAsked",
-    what: "a hidden date joins an account without a question",
+    name: "markAsked",
+    what: "all that the account lacks is a hidden date, and a question opens",
     research: [],
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        ASKED,
-        `item.kind !== "dateMark" &&
-  (!["subject", "classMark"].includes(item.kind) ||
-    hasTyped(item.fields) ||
-    holdsUnknown(item))`,
+        MARKS_NOT_ASKED,
+        `!["subject", "classMark", "dateMark"].includes(item.kind) ||
+  hasTyped(item.fields)`,
       ],
     ],
   },
@@ -577,7 +566,48 @@ import { KINDS } from "../contract"
     what: "a date that was hidden and shown again brings a question about nothing",
     research: [],
     patches: [
-      [`${COMPARISON}/items.ts`, ASKED, ASKED.replace(', "dateMark"', "")],
+      [
+        `${COMPARISON}/items.ts`,
+        MARKS_NOT_ASKED,
+        `!["subject", "classMark"].includes(item.kind) ||
+  hasTyped(item.fields)`,
+      ],
+    ],
+  },
+  {
+    name: "datesCounted",
+    what: "the sheet of a joining counts each changed date as an event",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/contents.ts`,
+        "const isInSeries = dates ?? findDatesOfSeries(list)",
+        "const isInSeries = new Set<string>()",
+      ],
+    ],
+  },
+  {
+    name: "lastDateNotCounted",
+    what: "all that a joining adds is a changed date, and the sheet says nothing of it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/contents.ts`,
+        "return isNothing\n",
+        "return isNothing && added.length === 0\n",
+      ],
+    ],
+  },
+  {
+    name: "backWithoutFamily",
+    what: "a series that comes back does not say which family it began",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/families.ts`,
+        "return day === null ? fields : { ...fields, partOf: { event: record, day } }",
+        "return fields",
+      ],
     ],
   },
   {

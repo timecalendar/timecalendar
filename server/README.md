@@ -490,10 +490,13 @@ It fails when a limit of `design.md` is not met, and the report lists them all. 
 
 - **Before it measures,** it makes Postgres write everything to the disk and waits until the disk is calm. It stops
   after three minutes when something else keeps writing.
-- **The return over 5 seconds** is played five times. The limits count for all its requests together, and `each` shows
-  the five.
+- **The return over 5 seconds** is played five times. The limits count for all its requests together and for each
+  return alone, and `each` shows the five.
+- **`--memory 768`** holds each server to 768 MiB without swap, as in production. It needs Linux with systemd, and says
+  so when it cannot. A server that stops is a limit that is not met.
 - **The machine:** the report gives the kind of processor, how long the processors waited for the disk, their idle
-  time, how long they worked for the servers, and the most memory that each server held. Where the system does not say it, the report says "not known". Linux does.
+  time, how long they worked for the servers, the limit of its heap, its memory before the first return
+  and the most that it held. Where the system does not say it, the report says "not known". Linux does.
 - **`--return-without-imports`** tells what the imports cost the devices that come back. That run always fails: nobody
   measured these imports, so their limits are not met.
 

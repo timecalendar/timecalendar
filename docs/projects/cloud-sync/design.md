@@ -336,9 +336,10 @@ refused change is not remembered: sent again, it is decided again.
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
   not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
-  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, and the event
-  and every task deleted with it all carry `discarded`. Every device receives it with the deletion. It disappears with the text of the
-  item, after 30 days.
+  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
+  moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
+  move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
+  with the text of the item, after 30 days.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
@@ -666,7 +667,9 @@ in-memory model. Every night it is the real server on Postgres.
 a forgotten restore command, account deletion, deletion with Keycloak failing, a sign-in outage, sync
 paused, load, and the return of the server to its previous version.
 
-**Where the load limits count.** The 10 seconds and "no error" count on every machine, because the phone gives up after 15. All the runs of 2026-12-25 met them. The other limits are our margin. They count on a calm machine: at least 4 whole cores (8 processors when each core counts as two), less than 1% of the time spent waiting for the disk, and at least 20% of idle processor during the return. Postgres is held to 2 processors and 4 GB, and each server to its memory in production. The runs of 2026-12-25 had only 2 cores, counted as 4 processors, for everything. With a full processor, the return missed its limits 39 times in 40. With some processor left and a calm disk, it met them 23 times in 23. So these runs do not say whether the server needs a change. The team and the volunteers can start: they have fewer devices than the test, and no answer took more than 6 seconds. Opening to everyone waits for the calm run. The import has a limit in milliseconds, not in percent: an import of 64 ms could only get 16 ms slower at 25%, which nobody notices, and people start to notice about 100 ms.
+**Where the load limits count.** The 10 seconds and "no error" count on every machine, because the phone gives up after 15. All the runs of 2026-12-25 met them. The other limits are our margin. A miss counts only on a calm machine: at least 4 whole cores (8 processors when each core counts as two), less than 1% of the time spent waiting for the disk, and at least 20% of idle processor during the return. A success also counts with fewer cores or less idle processor, because that is harder. The disk must be calm, and each of the five returns must meet the limits alone, so that one lucky return is not enough. Postgres is held to 2 processors and 4 GB, and each server to its memory in production. A success with more memory than that does not count, because it is easier.
+
+**What the runs of 2026-12-25 say.** On 2 cores with a full processor, the return missed its limits 39 times in 40. On 2 cores with some processor left and a calm disk, it met them 23 times in 23. On 4 whole cores with a calm disk and 10 to 14% of idle processor, each of the five returns met them, and the slowest 95% was 265 ms. So the server needs no change for the processor. These servers were not held to their memory in production, so the last one was played again with each server held to 768 MiB, without swap. No server stopped, there was no error, and each of the five returns met the limits: the slowest 95% was 274 ms, and the longest answer in the same instant took 4.2 seconds. A server held 589 MiB at most. So production keeps its memory limit. The team and the volunteers have fewer devices than the test, and no answer took more than 6 seconds. Opening to everyone waits for the reading of production. The import has a limit in milliseconds, not in percent: an import of 64 ms could only get 16 ms slower at 25%, which nobody notices, and people start to notice about 100 ms.
 
 **What the load does not cover.** When its copy of a timetable is older than 30 minutes, the server reads the calendar of the school again during the refresh. The script never plays this. Its 20 imports stand for it: about 70,000 classes in 5 seconds. The reading of production at its busiest hour says how many are really read.
 
@@ -758,10 +761,17 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
+- Design, amendment (an event to which a task was moved since counts as a text not seen): approved by advisor (Claude Opus
+  5.6 xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence #964 at `018d09e0b`, `main` at `72bff579f`
 - Design, amendment (the load limits: a calm disk, five returns judged together, an import at most 100 ms slower
   than alone, where the limits count, and a seventh alert): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-load-missed-r1, round 2), 2026-12-25, verdict `revise` for the import limit, with
   the replacement text given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
+- Design, amendment (a success also counts with less idle processor, each return meets the limits alone, and the servers are
+  held to their memory in production; also in the roadmap and T54): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-load-r4, round 4), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate:
+  "auto until the end"; evidence #972 at `37657b882`
 - Design, amendment (what a calm machine is, what the runs on 2 cores say, and what the load does not cover): approved by
   advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise`
   for the texts, with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`

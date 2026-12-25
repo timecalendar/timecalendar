@@ -342,7 +342,8 @@ const TOGETHER: readonly Case[] = [
       sync(1),
       sync(0),
     ]),
-    { check: counts(1, 1, 1) },
+    // The series names the family that it began, as its changed date does.
+    { check: counts(1, 2, 1) },
   ),
   define(
     "series: its task is deleted with it, the changed date and its mark are not",
@@ -375,9 +376,10 @@ const TOGETHER: readonly Case[] = [
 /** What the versions without a screen for all this do with it. */
 const OLDER_APPS: readonly Case[] = [
   ...[
-    { app: "the version from before", to: [] },
-    { app: "the first version that stores them", to: [toFirst] },
-  ].flatMap(({ app, to }) => [
+    // It has no place for `partOf`, so a series that it gives back says no family.
+    { app: "the version from before", to: [], named: 1 },
+    { app: "the first version that stores them", to: [toFirst], named: 2 },
+  ].flatMap(({ app, to, named }) => [
     define(
       `series: ${app} downloads everything again, finds no difference and says nothing`,
       devices(
@@ -459,7 +461,7 @@ const OLDER_APPS: readonly Case[] = [
         both,
         isOld,
       ),
-      { check: every(counts(1, 1, 1), hasEvents({ title: "typed" })) },
+      { check: every(counts(1, named, 1), hasEvents({ title: "typed" })) },
     ),
   ]),
   define(
@@ -887,7 +889,11 @@ const joinsWithoutCopy = (choice: "add" | "doNotAdd") =>
     { accounts: 2 },
   )
 
-/** Joining does not know families yet: the ids stay as they are (T10). */
+const MARK_ALONE = define(
+  "series: a device joins with a hidden date that the account lacks, without a question",
+  oneMarkMore(),
+  { check: counts(1, 0, 1) },
+)
 const JOINING: readonly Case[] = [
   define(
     "series: what a joining erases of a series, and no copy holds, is on the sheet, and [Add]",
@@ -900,11 +906,7 @@ const JOINING: readonly Case[] = [
     joinsWithoutCopy("doNotAdd"),
     { accepts: ["joined"], check: counts(1, 1, 1) },
   ),
-  define(
-    "series: a device joins with a hidden date that the account lacks, and is asked",
-    oneMarkMore(),
-    { check: counts(1, 0, 1) },
-  ),
+  MARK_ALONE,
   define(
     "series: a device joins with a date shown again, and there is nothing to ask",
     oneMarkMore(edit(1, hidden, mark)),
@@ -1078,6 +1080,8 @@ export const SERIES_SPOTS = [
     corrected.map((one) => ({ bug, one })),
   ),
   ...CREATIONS.map(({ lost }) => ({ bug: "ruleNotSaidTwice", one: lost })),
+  // Nothing is asked, so nothing else would say that the mark was lost.
+  { bug: "marksNotGivenBack", one: MARK_ALONE },
 ]
 
 export const SERIES_CASES: readonly Case[] = [

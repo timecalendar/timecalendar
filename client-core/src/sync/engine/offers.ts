@@ -9,6 +9,7 @@ import {
   type RecordRef,
   type Snapshot,
 } from "../contract"
+import { keepFamily } from "../comparison/families"
 import { isOfferedField, isSame } from "../comparison/values"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
@@ -554,7 +555,7 @@ function moveUnread(
     const next: OfferedText = {
       kind: item.kind,
       record: getEarlierId(item),
-      fields: { ...item.fields, ...(owner && { owner }) },
+      fields: { ...keepFamily(item), ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
       offeredAt: now,
@@ -672,10 +673,12 @@ function moveLine(
   offer: OfferedText,
   moved: ReadonlyMap<string, string>,
 ): OfferedText {
-  const move = <T extends LocalRecord>(item: T): T => ({
-    ...item,
-    record: moved.get(keyOf(item)) ?? item.record,
-  })
+  const move = <T extends LocalRecord>(item: T): T => {
+    const record = moved.get(keyOf(item))
+    return record === undefined
+      ? item
+      : { ...item, record, fields: keepFamily(item) }
+  }
   const line = { ...move(offer), tasks: offer.tasks.map(move) }
   if (line.record === offer.record) return line
   // The same text may be there already, with other tasks: they wait too, or they are
@@ -723,7 +726,7 @@ export function restoreOffer(target: Target, offer: OfferedText): void {
     restoreItem(
       target,
       { kind: item.kind, record },
-      { ...item.fields, ...getOwner(item) },
+      { ...keepFamily(item), ...getOwner(item) },
     )
   const find: Find = (ref) => draft.record(ref)?.fields
   const findRestored = (item: RecordRef) => find(restoredRef(item))

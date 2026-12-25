@@ -273,6 +273,12 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "movedTask",
+    what: "an event is deleted with a task that was moved to it, and nobody says so",
+    research: [],
+    patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
+  },
+  {
     name: "creation",
     what: "a creation sends every field of the item, not the ones it names",
     research: ["F3/creation"],
@@ -425,6 +431,12 @@ export const NEW_BUGS: readonly Bug[] = [
         "      if (missing.length === 0) {\n        this.#shown = snapshot\n",
       ],
     ],
+  },
+  {
+    name: "offeredTaskAlone",
+    what: "the event of an offered task meets one of the account, and [Do not add] leaves the task to the old one",
+    research: [],
+    patches: [["src/sync/comparison/compare.ts", ", ...renamedOffers]", "]"]],
   },
   {
     name: "closedTaskJoins",
@@ -2494,8 +2506,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "...(discarded && hasUnseenText && { discarded }),",
-        `...(discarded && hasUnseenText && { discarded }),
+        "...(discarded && hasUnseen && { discarded }),",
+        `...(discarded && hasUnseen && { discarded }),
         ...(discarded && { color: discarded.color }),`,
       ],
       [

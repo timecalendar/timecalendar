@@ -182,20 +182,22 @@ export class Plan {
   #getEventName({ date }: Fields): string | null {
     const { event } = (date ?? {}) as { readonly event?: Json }
     const ref = { kind: "personalEvent", record: textOf(event) }
-    const present = this.records.get(keyOf(ref))
-    return present ? textOf(present.fields["title"]) : null
+    const title = textOf(this.records.get(keyOf(ref))?.fields["title"])
+    // A blank one names nothing.
+    return title.trim() === "" ? null : title
   }
 
   getOperations(): SyncOperation[] {
     return [
       ...this.#moves.map((move) => ({ do: "moveCalendar" as const, ...move })),
-      ...this.#getOffers(),
+      ...this.getOfferOperations(),
       ...this.#getRecords(),
       ...this.#getRows(),
     ]
   }
 
-  #getOffers(): SyncOperation[] {
+  /** What changes in the lines until now. */
+  getOfferOperations(): SyncOperation[] {
     const present = new Map(
       this.#device.offers.map((offer) => [keyOf(offer), offer]),
     )

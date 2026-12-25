@@ -16,6 +16,12 @@ import {
   referenceOf,
 } from "modules/support/deleted-items"
 import {
+  countHiddenDates,
+  findRestOfSeries,
+  hideReplacedDates,
+} from "modules/support/bring-series-back"
+import { describePlace } from "modules/support/series"
+import {
   findAccount,
   isConfirmed,
   noAccount,
@@ -29,6 +35,8 @@ interface Choice {
   items: DeletedItem[]
   /** Deleted tasks of a chosen event that nothing links to its deletion. */
   leftOut: number
+  /** Other deleted events of a chosen series, the first day first. */
+  restOfSeries: DeletedItem[]
 }
 
 const refuse = (reason: string) =>
@@ -58,6 +66,7 @@ const choose = (
   return {
     items: [...chosen].sort((a, b) => a.version - b.version),
     leftOut: new Set(tasksOfEvents.filter((task) => !chosen.has(task))).size,
+    restOfSeries: findRestOfSeries(chosen, deleted),
   }
 }
 
@@ -170,6 +179,7 @@ const bringItemsBack = (
       if (!(await bringLinkBack(manager, accountId, item.recordId)))
         withoutCalendar += 1
     }
+    await hideReplacedDates(work, items)
     work.keep()
     await store.saveItems(manager, accountId, work.kept.items)
     await manager.update(Account, { id: accountId }, work.kept.counters)
@@ -178,20 +188,40 @@ const bringItemsBack = (
 }
 
 export const bringBack: SupportCommand = {
-  help: "brings back items of deleted-items, named by their references. An event comes with the tasks that went with it",
+  help: "brings back items of deleted-items, named by their references. An event comes with the tasks that went with it, a series with the changed dates that you name",
   needs: ["account", "item"],
   takes: ["confirm"],
   run: async (tools, options) => {
     const { id } = await findAccount(tools, options.account!)
     const store = new SyncRepository(tools.dataSource)
-    const { items, leftOut } = choose(
+    const { items, leftOut, restOfSeries } = choose(
       id,
       await loadDeletedItems(store, store.manager, id, new Date()),
       options.item!,
     )
+    const describe = (item: DeletedItem) =>
+      [
+        referenceOf(id, item),
+        kindNameOf(item),
+        ...describePlace(id, item),
+      ].join(", ")
+    const hidden = await countHiddenDates(store, id, items)
     const isGo = isConfirmed(tools, options, [
       `Brings back ${items.length} items, on every device of this account:`,
-      ...items.map((item) => `${referenceOf(id, item)}, ${kindNameOf(item)}`),
+      ...items.map(describe),
+      ...(hidden > 0
+        ? [`${hidden} dates that the person removed stay removed.`]
+        : []),
+      ...(restOfSeries.length > 0
+        ? [
+            `${restOfSeries.length} other deleted events of the same series are left out. Name the ones that the person wants too:`,
+            ...restOfSeries.map((item) =>
+              [describe(item), `deleted ${item.deletedAt.toISOString()}`].join(
+                ", ",
+              ),
+            ),
+          ]
+        : []),
       ...(leftOut > 0
         ? [
             `${leftOut} other deleted tasks of the same event are left out: nothing shows that they went with it. Name them too if the person wants them.`,
