@@ -184,8 +184,9 @@ export interface WriteResult {
   }[]
   /**
    * The edits that take this call back, and nothing else. Give them all to one call,
-   * and keep the ids it returns. Nothing for the deletion of a calendar: no screen
-   * offers it, and its classes are gone.
+   * and keep the ids it returns. They write once, and nothing in the account of another
+   * person. Nothing for the deletion of a calendar: no screen offers it, and its classes
+   * are gone.
    */
   undo: StudentEdit[]
 }
@@ -258,6 +259,8 @@ export interface AccountHooks {
     deletion: Deletion,
     context: Pick<Context, "tx" | "statements" | "now">,
   ) => BroughtBack
+  /** Whose account the phone holds, null when it holds none. */
+  readPerson?: (context: Pick<Context, "tx" | "statements">) => string | null
   /** Whether the phone still has the account of the deletion, or still none. */
   isSameAccount?: (
     deletion: Deletion,
@@ -272,6 +275,21 @@ export interface BroughtBack {
   isAsBefore: boolean
 }
 
+/** What the phone knows of an edit that takes another one back. */
+interface Undo {
+  /** Whose account the phone held. */
+  person: string | null
+  /** The item, under the id that it got once the undo is played. */
+  record: string
+  isPlayed: boolean
+}
+
+/**
+ * Beside the edits and not in them: a screen holds them for a few seconds, then gives
+ * back the same objects.
+ */
+const undos = new WeakMap<DeviceWrite, Undo>()
+
 /** What a query needs: where it runs, and those already prepared. */
 type Queries = Pick<Context, "statements"> & { tx: Writer }
 
@@ -285,6 +303,8 @@ interface Context {
   restored: Map<string, string>
   /** The fields that the student changed in this call, by kind and id. No repair wins. */
   typed: Map<string, Fields>
+  /** The undos that this call plays. */
+  played: Map<DeviceWrite, Undo>
   /** The classes and events whose tasks have to be numbered again. */
   lists: Set<string>
   /** False while `order` alone says what the student saw (task-order-source.ts). */
@@ -1191,6 +1211,34 @@ function write(context: Context, change: DeviceWrite): Outcome {
   }
 }
 
+const readPerson = (context: Context): string | null =>
+  context.hooks.readPerson?.(context) ?? null
+
+/**
+ * The account of one student can start again under another id, and is still theirs. What
+ * was done without an account goes to whoever joins (D02, D04).
+ */
+function isOfAnother({ person }: Undo, context: Context): boolean {
+  if (person === null) return false
+  const present = readPerson(context)
+  return present !== null && present !== person
+}
+
+/** An undo is played once, and never in the account of another person. */
+function play(context: Context, change: DeviceWrite): Outcome {
+  const undo = undos.get(change)
+  if (!undo) return write(context, change)
+  if (undo.isPlayed || isOfAnother(undo, context))
+    return { record: undo.record, outcome: "unchanged" }
+  const outcome = write(context, change)
+  context.played.set(change, {
+    ...undo,
+    record: outcome.record,
+    isPlayed: true,
+  })
+  return outcome
+}
+
 /**
  * The two functions that write what a student can edit. Everything of one call is
  * saved, or nothing is. They are synchronous, like the driver: an asynchronous
@@ -1208,6 +1256,7 @@ export function createRecordWriter(
     // The database has the same methods, and would save each write on its own.
     if (tx && typeof tx.rollback !== "function")
       throw new TypeError("tx is not a transaction")
+    const played: Context["played"] = new Map()
     const apply = (writer: Transaction): WriteResult => {
       const context: Context = {
         tx: writer,
@@ -1217,18 +1266,33 @@ export function createRecordWriter(
         hooks,
         restored: new Map(),
         typed: new Map(),
+        played,
         lists: new Set(),
         hasPositions: getTaskOrder() !== "integer",
       }
-      const outcomes = changes.map((change) => write(context, change))
+      const outcomes = changes.map((change) => play(context, change))
       if (context.lists.size > 0) numberTasks(context)
+      // The last write is taken back first.
+      const undo = [...outcomes].reverse().flatMap((one) => one.undo ?? [])
+      // Nobody takes back what the device wrote.
+      if (byStudent)
+        for (const edit of undo)
+          undos.set(edit, {
+            person: readPerson(context),
+            record: edit.record,
+            isPlayed: false,
+          })
       return {
         records: outcomes.map(({ record, outcome }) => ({ record, outcome })),
-        // The last write is taken back first.
-        undo: [...outcomes].reverse().flatMap(({ undo }) => undo ?? []),
+        undo,
       }
     }
-    return (tx ?? database).transaction(apply)
+    if (tx) return tx.transaction(apply)
+    const result = database.transaction(apply)
+    // Only now is it saved: an undo that failed can be played again. In the
+    // transaction of a caller nothing says so, and it stays possible to play it.
+    for (const [edit, undo] of played) undos.set(edit, undo)
+    return result
   }
 
   return {

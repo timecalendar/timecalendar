@@ -101,6 +101,15 @@ export async function openPhone() {
   }
   return {
     ...steps,
+    /** What the sheet of this person shows. They change their mind. */
+    readSheet: async (as: string) => {
+      wait()
+      person = as
+      const step = await client.beginJoin({ ...IDENTITIES.google, person })
+      if (step.step !== "ask") throw new Error(JSON.stringify(step))
+      await client.cancelJoin()
+      return step.sheet
+    },
     /** Signs in, and does this while the first answer of the account is held. */
     signInWhile: async (work: () => void, as?: string) => {
       whileHeld = work

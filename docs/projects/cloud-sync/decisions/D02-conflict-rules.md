@@ -109,11 +109,15 @@ all. A task deleted for itself is offered alone.
     deleted one without knowing it.
   - A deletion made after signing out with "keep" is not recorded. Until the next sign-in, its undo puts everything back
     as it was, with the edits that waited and their own time, and adds nothing to send.
-  - After a sign-in, the undo creates a new item if the deleted one is not there. If the account has sent it back, that
-    one stays, and the deleted one comes back beside it, as a new item, only when it holds a text that the other does not
-    show. A tick or a colour stays as the account has it. When no second item is made, what the phone kept for the deleted
-    one without showing it is put back in the one that stays, in the same account, as a repair: only the fields that this
-    one has never had. Another value stays as the account has it.
+  - After a sign-in, except by another person, the undo creates a new item if the deleted one is not there. If the
+    account has sent it back, that one stays, and the deleted one comes back beside it, as a new item, only when it holds
+    a text that the other does not show. A tick or a colour stays as the account has it. When no second item is made,
+    what the phone kept for the deleted one without showing it is put back in the one that stays, in the same account, as
+    a repair: only the fields that this one has never had. Another value stays as the account has it.
+  - **While a device holds the account of another person than at the time of the action, its undo writes nothing**
+    ([D04](D04-joining-and-leaving.md)). This is true for every undo, not only for a deletion. What was done without an
+    account can still be undone after a sign-in. An undo works once: played again, it writes nothing. If it failed and
+    saved nothing, it can be played again.
 - **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
   brought back ([D11](D11-restore-pause-versions.md)).
 - **"Reset all subjects"** resets the subjects known on the device at that moment.
@@ -178,7 +182,7 @@ all. A task deleted for itself is offered alone.
 11. The texts that a device still offers, when somebody else joins an account on it, whatever they answer: the sheet does
     not count these texts. A student who signs in with another login, or who deleted their account and comes back, counts
     as somebody else. So does everybody when the device no longer remembers whose data it holds. The copy set aside does
-    not hold these texts.
+    not hold these texts. An undo of before that sign-in brings nothing back either.
 12. After a restore, a calendar that was removed and added again since the backup becomes the old one again, with the
     name, the colour and the visibility that the old one had in the backup. What was chosen for the new one before the
     restore is lost. If another device removes the old one too, before it has received the new one, loss 13 applies, also
@@ -313,3 +317,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (an undo puts back what the phone keeps without showing it): approved by advisor (Claude Opus 5.6 xhigh,
   task repeat-gate-oldApp-r2, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
   can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- D02, amendment (an undo writes nothing in the account of another person, and works once): approved by advisor (Claude
+  Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-undo-once-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `b31f03933`
