@@ -1,5 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 import { renderHook } from "@testing-library/react-native"
+import type { SyncMemory } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 import { Alert } from "react-native"
 
@@ -8,16 +9,20 @@ import {
   db,
   personalEvents,
   setAsideRows,
+  syncQueue,
   syncState,
   syncStorage,
   writeStudentEdits,
 } from "@/db"
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import { useConfirmRemoval } from "@/features/account/ui/leaving/use-confirm-removal"
+import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 import {
   type AppUnderTest,
+  type Disk,
   openApp,
   readDisk,
+  writeDisk,
 } from "@/test-support/account-phone"
 import {
   type AccountServers,
@@ -108,6 +113,7 @@ function newPhone(): void {
   clearAppDatabase(database)
   resetLoginServer()
   eraseIdentity()
+  remove(STORAGE_KEYS.accountLeaving)
   servers = createAccountServers()
   lea = servers.createStudent("lea", IDENTITIES.google)
   tom = servers.createStudent("tom", IDENTITIES.email)
@@ -157,13 +163,14 @@ const eventsSetAside = () =>
     .map(({ content }) => (JSON.parse(content) as { uid: string }).uid)
     .sort()
 
+const readMemory = () =>
+  JSON.parse(
+    db.select().from(syncState).get()?.memory ?? "null",
+  ) as SyncMemory | null
+
 const readDataHere = () => ({
   events: eventsHere(),
-  status: (
-    JSON.parse(db.select().from(syncState).get()?.memory ?? "null") as {
-      status: string
-    } | null
-  )?.status,
+  status: readMemory()?.status,
 })
 
 /** An empty account, and the events of the phone in a copy. */
@@ -422,31 +429,323 @@ describe("the deletion of the account", () => {
     await expectTomCanJoin()
   })
 
-  it.each(["is asked", "has joined"])(
-    "answered when Tom %s, does not sign Tom out",
-    async (moment) => {
-      await openPhoneOfLea()
-      const { deletion, deleteAccount } = openSheet()
-      let arrive = () => {}
-      deleteAccount.mockReturnValueOnce(
-        new Promise((resolve) => {
-          arrive = () => resolve({ status: "ok", answer: { apple: "skipped" } })
-        }),
-      )
-      deletion.confirm()
-      await settle()
-      expect(deleteAccount).toHaveBeenCalledTimes(1)
-      await signIn(tom)
-      if (moment === "has joined") await answerJoining("doNotAdd")
-      const before = readDisk(database)
-      arrive()
-      await settle()
-      expect(readDisk(database)).toEqual(before)
-      expectTomHere()
-      if (moment === "is asked") await expectTomCanJoin()
-      else expect(app.account.client.getState().status).toBe("upToDate")
-    },
-  )
+  it("names the account whose data is here", async () => {
+    await openPhoneOfLea()
+    const { deletion, deleteAccount } = openSheet()
+    deletion.confirm()
+    await settle()
+    expect(deleteAccount).toHaveBeenCalledWith({
+      account: servers.model.readAccount(lea.identity.person).answer.account!
+        .id,
+      appleConfirmation: null,
+    })
+  })
+
+  /** Léa has asked, and the answer comes with `arrive`. */
+  async function askLate() {
+    const { deletion, deleteAccount } = openSheet()
+    let answer = () => {}
+    deleteAccount.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve({ status: "ok", answer: { apple: "skipped" } })
+      }),
+    )
+    deletion.confirm()
+    await settle()
+    expect(deleteAccount).toHaveBeenCalledTimes(1)
+    return {
+      deletion,
+      arrive: async () => {
+        answer()
+        await settle()
+      },
+    }
+  }
+
+  const cancel = async () => {
+    app.joining.cancel()
+    await settle()
+  }
+
+  const signOutHere = async () => {
+    await app.account.client.signOut("keep")
+    await ended(app.session.forget())
+  }
+
+  type Late = Awaited<ReturnType<typeof askLate>>
+
+  const MARKED = {
+    events: ["in the account", "only here"],
+    setAside: ["yesterday"],
+    account: "Léa",
+    status: "deleted",
+    waiting: 0,
+    atRisk: 2,
+    session: "signedOut",
+    sheet: "over",
+  }
+
+  // Whose data the phone holds decides, never who is signed in.
+  it.each<[string, (late: Late) => Promise<void>, object]>([
+    [
+      "(a) Léa is still here",
+      ({ arrive }) => arrive(),
+      { ...MARKED, sheet: "done" },
+    ],
+    [
+      "(b) Léa signed out with [Keep]",
+      async ({ arrive }) => {
+        await signOutHere()
+        await arrive()
+      },
+      { ...MARKED, sheet: "done" },
+    ],
+    [
+      "(c) Tom is at the question",
+      async ({ arrive }) => {
+        await signIn(tom)
+        await arrive()
+      },
+      {
+        ...MARKED,
+        status: "on",
+        waiting: 1,
+        atRisk: 1,
+        session: "signedIn",
+      },
+    ],
+    [
+      "(d) Tom cancels after it",
+      async ({ arrive }) => {
+        await signIn(tom)
+        await arrive()
+        await cancel()
+      },
+      MARKED,
+    ],
+    [
+      "(d) Tom cancelled before it",
+      async ({ arrive }) => {
+        await signIn(tom)
+        await cancel()
+        await arrive()
+      },
+      MARKED,
+    ],
+    [
+      "(d) Tom cancelled, and Léa had signed out",
+      async ({ arrive }) => {
+        await signOutHere()
+        await signIn(tom)
+        await arrive()
+        await cancel()
+      },
+      MARKED,
+    ],
+    [
+      "(e) Tom joined with [Do not add]",
+      async ({ arrive }) => {
+        await joinWithoutAdding(tom)
+        await arrive()
+      },
+      {
+        events: [],
+        setAside: ["in the account", "only here"],
+        account: "Tom",
+        status: "on",
+        waiting: 0,
+        atRisk: 0,
+        session: "signedIn",
+        sheet: "over",
+      },
+    ],
+    [
+      "(e) Tom joins after it",
+      async ({ arrive }) => {
+        await signIn(tom)
+        await arrive()
+        await answerJoining("doNotAdd")
+      },
+      {
+        events: [],
+        setAside: ["in the account", "only here"],
+        account: "Tom",
+        status: "on",
+        waiting: 0,
+        atRisk: 0,
+        session: "signedIn",
+        sheet: "over",
+      },
+    ],
+    [
+      "(f) Tom joined with [Add]",
+      async ({ arrive }) => {
+        await signIn(tom)
+        await answerJoining("add")
+        await arrive()
+      },
+      {
+        ...MARKED,
+        account: "Tom",
+        status: "on",
+        atRisk: 0,
+        session: "signedIn",
+      },
+    ],
+    [
+      "(g) Tom joined and signed out with [Keep]",
+      async ({ arrive }) => {
+        await joinWithoutAdding(tom)
+        await signOutHere()
+        add("of Tom")
+        await arrive()
+      },
+      {
+        events: ["of Tom"],
+        setAside: ["in the account", "only here"],
+        account: "Tom",
+        status: "kept",
+        waiting: 1,
+        atRisk: 1,
+        session: "signedOut",
+        sheet: "over",
+      },
+    ],
+    [
+      "(h) Léa signed in again, to the account that is deleted",
+      async ({ arrive }) => {
+        await signIn(lea)
+        await arrive()
+      },
+      MARKED,
+    ],
+    [
+      "(h) Léa signed in again, to a new account",
+      async ({ arrive }) => {
+        servers.model.deleteAccount(lea.identity.person)
+        await signIn(lea)
+        await answerJoining("add")
+        await arrive()
+      },
+      {
+        ...MARKED,
+        account: "a new one",
+        status: "on",
+        atRisk: 0,
+        session: "signedIn",
+      },
+    ],
+  ])("answered late, is about the data of Léa: %s", async (_, live, end) => {
+    await openPhoneOfLea()
+    const accountOf = (student: Student) =>
+      servers.model.readAccount(student.identity.person).answer.account?.id
+    const asked = accountOf(lea)
+    const late = await askLate()
+    await live(late)
+    const { account, status } = readMemory()!
+    const owner = account === accountOf(tom) ? "Tom" : "a new one"
+    expect({
+      events: eventsHere(),
+      setAside: eventsSetAside(),
+      account: account === asked ? "Léa" : owner,
+      status,
+      waiting: db.select().from(syncQueue).all().length,
+      atRisk: (await app.account.client.prepareSignOut()).count,
+      session: app.session.getState().status,
+      sheet: late.deletion.getState().step,
+    }).toEqual(end)
+  })
+
+  it("answered while Tom is asked, closes the sheet, and his question works", async () => {
+    await openPhoneOfLea()
+    const { deletion, arrive } = await askLate()
+    await signIn(tom)
+    const before = readDisk(database)
+    await arrive()
+    expect(deletion.getState().step).toBe("over")
+    expect(readDisk(database)).toEqual(before)
+    await expectTomCanJoin()
+    expect(readMemory()!.status).toBe("on")
+  })
+
+  it("answered while Tom is asked, is known after a kill, once he cancels", async () => {
+    await openPhoneOfLea()
+    const { arrive } = await askLate()
+    const { account } = readMemory()!
+    await signIn(tom)
+    await arrive()
+    servers.closedAccounts.add(account)
+    app.stop()
+    app = await openApp()
+    await settle()
+    expectTomHere()
+    expect(readMemory()!.status).toBe("on")
+    await cancel()
+    expect(readMemory()).toMatchObject({ account, status: "deleted" })
+    expect((await app.account.client.prepareSignOut()).count).toBe(2)
+    expect(app.session.getState().status).toBe("signedOut")
+  })
+})
+
+describe("a sign-out that a kill cut", () => {
+  /** The next start of the app, on the phone as `cut` found it. */
+  async function startAgain(cut: { disk: Disk; word: string | undefined }) {
+    app.stop()
+    await settle()
+    writeDisk(database, cut.disk)
+    expect(cut.word).toBeDefined()
+    setString(STORAGE_KEYS.accountLeaving, cut.word!)
+    app = await openApp()
+    await settle()
+    expect(getString(STORAGE_KEYS.accountLeaving)).toBeUndefined()
+  }
+  const look = () => ({
+    disk: readDisk(database),
+    word: getString(STORAGE_KEYS.accountLeaving),
+  })
+
+  it("asked with nobody here, leaves Tom who signed in meanwhile", async () => {
+    await openPhoneOfNobody()
+    const cuts: ReturnType<typeof look>[] = []
+    app.session.subscribe(() => {
+      cuts.push(look())
+    })
+    const { client } = app.account
+    let kept = Promise.resolve(false)
+    const isPutBack = putBackCopy(
+      {
+        ...client,
+        // The word is written, and the copy is not back yet.
+        putBack: (revision) => {
+          kept = keepTom()
+          return client.putBack(revision)
+        },
+      },
+      () => Promise.resolve(true),
+    )
+    await settle()
+    expect(await kept).toBe(true)
+    expect(await isPutBack).toBe(false)
+    expectTomHere()
+    await startAgain(cuts[0]!)
+    await expectTomCanJoin()
+  })
+
+  it("asked by Léa, still signs Léa out, also when the session had ended", async () => {
+    await openPhoneOfLea()
+    const cuts: ReturnType<typeof look>[] = []
+    const stop = app.account.client.subscribe(() => {
+      if (readMemory()?.status === "kept") cuts.push(look())
+    })
+    const signOut = await signOutTo("keep")
+    signOut.goOn()
+    await settle()
+    stop()
+    expect(cuts[0]!.disk.identity).toBeDefined()
+    await startAgain(cuts[0]!)
+    expect(app.session.getState().status).toBe("signedOut")
+    expect(eventsHere()).toEqual(["in the account", "only here"])
+  })
 })
 
 describe("[Remove the data] after a deletion", () => {

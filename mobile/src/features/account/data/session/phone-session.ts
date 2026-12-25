@@ -138,7 +138,8 @@ export function createPhoneSession() {
     let isWritten = true
     try {
       if (next.status === "signedOut") eraseIdentity()
-      else if (next.status === "ended") writeEndedIdentity(next.identity)
+      else if (next.status === "ended")
+        writeEndedIdentity(next.identity, signInId)
       else writeIdentity(next.identity, signInId)
     } catch (error) {
       isWritten = false

@@ -8,7 +8,7 @@ import { recordUnknownError } from "@/firebase"
 
 import type { AccountServer } from "./account-server"
 import { createFlow, type Flow } from "./flow"
-import { leaveData } from "./leaving"
+import { getAccountHere, leaveData } from "./leaving"
 import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
 import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
@@ -57,6 +57,21 @@ export function toProblem(
   return answer.code === "OTHER_PERSON" ? "otherPerson" : "failed"
 }
 
+const NOT_STARTED = {
+  status: "error",
+  code: "ACCOUNT_NOT_STARTED",
+  retryAfter: null,
+} as const
+
+/** The next change of the state, which ends a joining. */
+const whenChanged = (client: SyncClient) =>
+  new Promise<void>((resolve) => {
+    const stop = client.subscribe(() => {
+      stop()
+      resolve()
+    })
+  })
+
 export function createDeletion({
   client,
   server,
@@ -74,8 +89,20 @@ export function createDeletion({
   const askAgain = (problem: DeletionProblem) =>
     flow.show({ step: usesApple ? "apple" : "confirm", problem })
 
-  /** The account is gone. Whatever fails here, the student is told so. */
-  async function forgetAccount() {
+  /**
+   * `account` is gone. The data here is marked when it is of that account, whoever is
+   * signed in, and stays as it is when somebody else has joined: false then. Whatever
+   * fails here, the student is told that the account is deleted.
+   */
+  async function forgetAccount(account: string): Promise<boolean> {
+    await whenNobodySignsIn()
+    // The question of a newcomer goes on: its end says whose data this is. After a kill
+    // meanwhile, a session that ended asks our server again (`explainEnding`).
+    if (client.getState().status === "joining") {
+      await whenChanged(client)
+      return forgetAccount(account)
+    }
+    if (getAccountHere()?.account !== account) return false
     try {
       await leaveData(async () => {
         await client.accountDeleted()
@@ -85,29 +112,37 @@ export function createDeletion({
       // The next sync is told that the account is closed, and does it.
       recordUnknownError(error, "account/deleted")
     }
+    return true
   }
 
   async function deleteAccount(appleConfirmation: string | null) {
     flow.show({ step: "deleting" })
     try {
-      const answer = await question.ifStill(() =>
-        server.deleteAccount({ appleConfirmation }),
-      )
+      let account = ""
+      const answer = await question.ifStill(async () => {
+        const here = getAccountHere()
+        if (here?.status !== "on" || !here.account) return NOT_STARTED
+        account = here.account
+        return server.deleteAccount({ account, appleConfirmation })
+      })
       await whenNobodySignsIn()
-      // The data and the session here can be those of somebody else by now.
-      if (answer === null || question.hasNewcomer()) {
-        flow.show({ step: "over" })
-        return
-      }
+      const isOver = answer === null || question.hasNewcomer()
+      // At once: the question of a newcomer can stay open for long.
+      if (isOver) flow.show({ step: "over" })
+      if (answer === null) return
       const isGone =
         answer.status === "ok" ||
         // A first request arrived, and its answer was lost.
         (answer.status === "error" && answer.code === "ACCOUNT_DELETED")
       if (!isGone) {
-        askAgain(toProblem(answer))
+        if (!isOver) askAgain(toProblem(answer))
         return
       }
-      await forgetAccount()
+      const isItsData = await forgetAccount(account)
+      if (isOver || !isItsData) {
+        flow.show({ step: "over" })
+        return
+      }
       flow.show({
         step: "done",
         needsAppleSteps:

@@ -15,6 +15,7 @@ import { Alert, BackHandler } from "react-native"
 import type { AppleConfirmation } from "@/features/account/data/leaving"
 import {
   eraseEverything,
+  getAccountHere,
   leaveData,
 } from "@/features/account/data/leaving/leaving"
 import {
@@ -39,6 +40,7 @@ jest.mock("expo-router", () => ({
 }))
 jest.mock("@/features/account/data/leaving/leaving", () => ({
   eraseEverything: jest.fn(() => Promise.resolve()),
+  getAccountHere: jest.fn(() => ({ status: "on", account: "of léa" })),
   mustEraseAtStart: jest.fn(() => false),
   leaveData: jest.fn((ask: () => unknown) => ask()),
   removeData: jest.fn(),
@@ -99,6 +101,7 @@ it.each(["upToDate", "paused"] as const)(
     const { client, server } = await open({ state: STATES[status] })
     await press("delete-account")
     expect(server.deleteAccount).toHaveBeenCalledWith({
+      account: "of léa",
       appleConfirmation: null,
     })
     expect(server.confirmWithApple).not.toHaveBeenCalled()
@@ -200,6 +203,15 @@ it("counts an account already deleted as done: the first answer was lost", async
   expect(screen.getByText(DONE)).toBeOnTheScreen()
 })
 
+it("asks nothing of our server when the phone cannot name the account", async () => {
+  jest.mocked(getAccountHere).mockReturnValueOnce({ status: "on" })
+  const { client, server } = await open()
+  await press("delete-account")
+  expect(server.deleteAccount).not.toHaveBeenCalled()
+  expect(screen.getByText(/Your account still exists/)).toBeOnTheScreen()
+  expect(client.calls).toEqual([])
+})
+
 it("asks to sign in first when the session has ended", async () => {
   const { server } = await open({ state: STATES.sessionEnded })
   server.deleteAccount.mockResolvedValueOnce(refused("UNAUTHENTICATED"))
@@ -227,6 +239,7 @@ describe("with an account that uses Apple", () => {
     server.deleteAccount.mockResolvedValueOnce(deleted("withdrawn"))
     await press("delete-continue-with-apple")
     expect(server.deleteAccount).toHaveBeenCalledWith({
+      account: "of léa",
       appleConfirmation: "apple",
     })
     expect(screen.getByText(DONE)).toBeOnTheScreen()
@@ -238,6 +251,7 @@ describe("with an account that uses Apple", () => {
     await press("delete-skip-apple")
     expect(server.confirmWithApple).not.toHaveBeenCalled()
     expect(server.deleteAccount).toHaveBeenCalledWith({
+      account: "of léa",
       appleConfirmation: null,
     })
     expect(screen.getByText(APPLE_STEPS)).toBeOnTheScreen()

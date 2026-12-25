@@ -43,7 +43,10 @@ export function isOtherSignIn(signIn: string | null): boolean {
 }
 
 export async function whenNobodySignsIn(): Promise<void> {
-  while (session.isSaving()) await session.whenSaved()
+  if (!session.isSaving()) return
+  await session.whenSaved()
+  // The next one can have begun.
+  await whenNobodySignsIn()
 }
 
 /**
