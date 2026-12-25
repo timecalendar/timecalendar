@@ -33,6 +33,7 @@ import {
   cutBeforeTheEdit,
   KEEP_NEWER,
 } from "./cutCreationCases"
+import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
 import type { Action } from "./script"
 
@@ -1593,6 +1594,11 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
   ),
 ]
 
+/** Each one lacks a reason, or the 180 days (D02, 2 (a)). */
+const LOST_ANSWERS = Object.entries(LAST_STAYS).map(([name, [bug, played]]) =>
+  spot(bug, `blind spot: an answer is lost: ${name}`, played),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1611,5 +1617,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...AFTER_THIRD_READING,
   ...CUT,
   ...REFUSED_CREATIONS,
+  ...LOST_ANSWERS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

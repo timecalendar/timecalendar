@@ -1494,6 +1494,30 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "readingForgotten",
+    what: "a new edit does not count what the device had downloaded as seen",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "seen: Math.max(position, getOwnVersion(rows, field))",
+        "seen: getOwnVersion(rows, field)",
+      ],
+    ],
+  },
+  {
+    name: "firstArrivalStays",
+    what: "the server keeps a value that the device had not read, whatever the times",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen",
+      ],
+    ],
+  },
+  {
     name: "firstWins",
     what: "the server keeps the value typed first",
     research: [],

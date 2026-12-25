@@ -107,7 +107,11 @@ export const step = (
   fate: "ok" | "loseRequest" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "step", d, fate })
 /** One request, and the student types before the answer is written. */
-const typeDuringAnswer = (d: number, value: string, field = title): Action => ({
+export const typeDuringAnswer = (
+  d: number,
+  value: string,
+  field = title,
+): Action => ({
   a: "step",
   d,
   fate: "ok",
@@ -147,7 +151,7 @@ const forget: Action = { a: "forget" }
 export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
 export const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
-const slow = (
+export const slow = (
   d: number,
   e: number,
   minutes: number,

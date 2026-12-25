@@ -50,7 +50,7 @@ starts.
 that field by the edits this change replaces, and by the changes before it in the same request, new or repeated. An edit answered
 `older`, a field that lost in a creation, and an id known only because another change replaced it wrote nothing: they do not
 count. An edit never names a waiting creation among those it replaces: the creation comes first in the same request.
-A deletion compares each text in the same way, so the student's own text never counts as unseen.
+A deletion compares each text in the same way, so the student's own text never counts as unseen, while the server knows the id.
 
 ```ts
 // typed: when the change was made, in server time. A repair has no time, so it only fills.
@@ -127,13 +127,16 @@ all. A task deleted for itself is offered alone.
 2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, when a copy
    of the phone sends the change with another clock, or when the two changes are so close that the delay of the network
    is longer than the gap between them. For a new item or a calendar added again, the time of typing is that of its
-   creation, because it is sent with that time and with what the screen shows by then. Two rare cases do the same to a
-   later change that had seen the earlier one, when one of the three reasons above is also there. (a) The account knew
+   creation, because it is sent with that time and with what the screen shows by then. A change never gets an earlier
+   time than the value it replaces, so it can also take over a wrong time from that value. Two rare cases do the same to
+   a later change that had seen the earlier one, when one of the three reasons above is also there. (a) The account knew
    the earlier change: it had accepted it, or the later one had replaced it before it was sent. A device that never got
-   that answer, such as a copy of the phone, sends the earlier change more than 180 days later, when the server has
-   forgotten its id. (b) A new item, or a calendar added again, was edited before the account had it. The account
-   received the creation with the edited value in one request, and the edit itself in a later one. Another device read
-   the value from the creation, and changed it before it had received the edit itself.
+   that answer, the phone itself or a copy of it, sends the earlier change, or the later one that replaced it, more than
+   180 days later, when the server has forgotten the id of the earlier one. The same happens without the 180 days when
+   the later change replaced more than 500 others, because the server reads only 500 ids. (b) An item was edited before
+   the account had it: a new item, a calendar added again, or an item given back after a restore. The account received
+   the creation with the edited value in one request, and the edit itself in a later one. Another device read the value
+   from the creation, and changed it before it had received the edit itself.
 3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
    backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
    value that another device gives back, even one typed later, unless the backup held a value typed after that change.
@@ -295,3 +298,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (a creation and its edit that go in two messages): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-cut-creation-r1, questions A to D), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `3ce22c5bf`
+- D02, amendment (the later change that comes after 180 days, a wrong time that is taken over, and an item given back): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-cut-creation-r2, round 2), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8533a2abc`
