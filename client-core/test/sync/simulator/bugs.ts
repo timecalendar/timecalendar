@@ -1376,8 +1376,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        'known.includes(name) && name !== "class"',
-        'known.includes(name) && name !== "class" && name !== "description"',
+        "known.includes(name) && !isWrittenOnce(name)",
+        'known.includes(name) && !isWrittenOnce(name) && name !== "description"',
       ],
     ],
   },
