@@ -5,13 +5,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 docker compose -f server/docker-compose.worker.yml --profile login up -d --quiet-pull
-bash ci/generate-dummy-firebase-key.sh /tmp/firebase.json
+bash ci/generate-dummy-firebase-key.sh server/config/serviceAccountKey.json
 for _ in $(seq 60); do pg_isready -q -h localhost -p 37291 -U postgres && break; sleep 1; done
 sleep 3
 
 export DATABASE_URL=postgres://postgres@localhost:37291/timecalendar_test
 export REDIS_URL=redis://localhost:37292 REDIS_KEY_PREFIX=t56 PORT=3005
-export SERVICE_ACCOUNT_KEY_PATH=/tmp/firebase.json RUN_MIGRATIONS=false
+export SERVICE_ACCOUNT_KEY_PATH=config/serviceAccountKey.json RUN_MIGRATIONS=false
 export SYNC_CALENDARS_CRON="" OTEL_ENABLED=false FLIPT_URL="" UNUSED_LOGINS_CRON=""
 export KC=http://localhost:37293
 export OIDC_ISSUER=$KC/realms/timecalendar OIDC_AUDIENCE=app OIDC_CLIENTS=app,timecalendar-mobile
