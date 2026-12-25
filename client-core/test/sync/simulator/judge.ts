@@ -326,7 +326,7 @@ type Side = {
   deaths: Map<string, Death>
   /** The name of each calendar that the account ever had, by its own key. */
   calendars: Map<string, string>
-  /** When the account last received each calendar. */
+  /** When the account last received each item. */
   liveSince: Map<string, number>
   backUps: BackUp[]
   restores: Restored[]
@@ -1075,10 +1075,8 @@ export class Judge {
       const name = this.#nameOf(key, record)
       side.known.add(name)
       side.reached.add(key)
-      if (record.kind === "calendar") {
-        side.calendars.set(key, name)
-        if (!side.live.has(key)) side.liveSince.set(key, this.#now())
-      }
+      if (record.kind === "calendar") side.calendars.set(key, name)
+      if (!side.live.has(key)) side.liveSince.set(key, this.#now())
       if (side.dead.has(key))
         throw new Violation("DELETED", `${key} was deleted and is live again`)
       if (!side.allowed.has(name) && !this.#isFollowing(side, key, record))
@@ -1352,8 +1350,10 @@ export class Judge {
         write.isTakenAway &&
         canGive(giver, write) &&
         !this.#holds(giver.dump, write) &&
-        // Given back already: a repair wins over nothing.
-        !this.#holds(live, write) &&
+        // Given back already: a repair wins over nothing. It has no time, so an edit
+        // that still waits here wins over it (D02, 3, and D11).
+        (giver.waiting.has(`${write.key}.${fieldOf(write)}`) ||
+          !this.#holds(live, write)) &&
         !this.#isSilent(giver, live, write)
       ) {
         const shown = this.#valueIn(giver.dump, write.what)
@@ -1812,13 +1812,19 @@ export class Judge {
     this.#witnesses = devices
     const names = this.#namesOf(live)
     const deleted = this.#deletions.filter((one) => one.account === account)
-    for (const { id, refusedItems } of devices)
+    for (const { id, dump, refusedItems } of devices) {
+      // Also what the account had taken before a restore: it is still there.
+      const isStillThere = (write: Write) =>
+        write.account === account && this.#holds(dump, write)
+      const waiting = [
+        ...this.#pendingOf(id).writes.values(),
+        ...[...this.#writes.values()].flat().filter(isStillThere),
+      ]
       this.#excuse(
-        [...this.#pendingOf(id).writes.values()].filter(({ key }) =>
-          refusedItems.has(key),
-        ),
+        waiting.filter(({ key }) => refusedItems.has(key)),
         "refused",
       )
+    }
 
     for (const [key, { fields }] of live) {
       const event = eventOf(fields)
@@ -1927,13 +1933,7 @@ export class Judge {
     const wasThere =
       last?.backUp.live.has(key) ||
       this.#merged.get(key)?.side === side ||
-      [...this.#writes.values()]
-        .flat()
-        .some(
-          (write) =>
-            write.key === key &&
-            write.enteredAt.some((at) => at > (last?.at ?? 0)),
-        )
+      (side.liveSince.get(key) ?? 0) > (last?.at ?? 0)
     if (!wasThere) return true
     if (excuse !== "restoredItem") return excuse !== "signedOut"
     return (reachedAt.at(-1) ?? 0) > (undoneAt.at(-1) ?? Infinity)

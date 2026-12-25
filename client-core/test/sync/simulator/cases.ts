@@ -2523,6 +2523,41 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["refused"] },
   ),
   define(
+    // Seed 8325140. Edge case 72: the note waits behind the event, on its device.
+    "refused: a restore took an event whose title is refused now, with a note",
+    script([EVENT], 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "my note", note),
+      sync(0),
+      tooLong(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["refused"] },
+  ),
+  define(
+    // Seed 8306788. Deleted before the account started again, and never sent.
+    "erased account: a calendar removed before it starts again, and added since",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        restoreServer,
+        remove(0),
+        add(0),
+        signIn(0),
+        sync(0),
+      ],
+      { signedIn: false },
+    ),
+  ),
+  define(
     "random: an old backup with an edit to send arrives after a restore of the server",
     script([SUBJECT], 1, [
       type(0, "from the backup"),
@@ -2536,6 +2571,23 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       sync(1),
       sync(2),
+    ]),
+    { accepts: ["restore"], check: ends("subject", "from the backup") },
+  ),
+  define(
+    // Seed 22538. The value given back has no time, so the edit wins over it.
+    "random: an old backup with an edit to send arrives once a device has given the later one back",
+    script([SUBJECT], 1, [
+      type(0, "from the backup"),
+      backUp,
+      type(0, "typed later"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      copy,
+      sync(2),
+      sync(0),
+      sync(1),
     ]),
     { accepts: ["restore"], check: ends("subject", "from the backup") },
   ),
