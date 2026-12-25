@@ -209,10 +209,9 @@ also be the end of the classes.
 finds a site that worked and stopped for 12 hours, often because the school cancelled its links:
 
 ```promql
-(sum by (host) (increase(calendar_sync_total{action="update", status="success", host!="other"}[12h]))
-  or sum by (host) (0 * increase(calendar_sync_total{action="update", host!="other"}[12h])))
-  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) < 0.2
-and sum by (host) (increase(calendar_sync_total{action="update", status="success", host!="other"}[7d] offset 12h))
+sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="error"}[12h]))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) > 0.8
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="success"}[7d] offset 12h))
   / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[7d] offset 12h)) >= 0.6
 and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
 ```
