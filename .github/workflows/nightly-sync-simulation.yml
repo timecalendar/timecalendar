@@ -52,6 +52,7 @@ jobs:
         cache-dependency-path: pnpm-lock.yaml
 
     - name: Install dependencies
+      id: setup
       run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --filter @timecalendar/client-core
 
     - name: Run random scripts
@@ -63,13 +64,13 @@ jobs:
 
     # Chance alone almost never draws these.
     - name: Run scripts about calendars that are added again
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
         --calendars --minutes 15 --failures "$RUNNER_TEMP/failures"
 
     - name: Run random scripts about offers when the account changes
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: >-
         pnpm --filter @timecalendar/client-core run simulate
         --offers --minutes 10 --failures "$RUNNER_TEMP/failures"
@@ -111,30 +112,31 @@ jobs:
         pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
         --filter @timecalendar/timecalendar... --filter @timecalendar/client-core
 
-    - name: Start Postgres and Redis
-      run: docker compose -f server/docker-compose.yml up -d --wait postgres redis
+    - name: Start Postgres
+      id: setup
+      run: docker compose -f server/docker-compose.yml up -d --wait postgres
 
     - name: Look for the bugs planted in the server
       run: pnpm --filter @timecalendar/timecalendar run simulate:bugs
 
     - name: Run the scripts written by hand
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: pnpm --filter @timecalendar/timecalendar run simulate
       env:
-        SIMULATE: --cases
+        SIMULATE: --cases --failures ${{ runner.temp }}/failures
 
     - name: Run random scripts
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       env:
         MINUTES: ${{ inputs.minutes || '60' }}
       run: SIMULATE="--minutes $MINUTES --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about offers when the account changes
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: SIMULATE="--offers --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Run random scripts about calendars that are added again
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: SIMULATE="--calendars --minutes 15 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Open an issue for each broken rule
