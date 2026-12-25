@@ -34,6 +34,7 @@ import {
   cutBeforeTheEdit,
   KEEP_NEWER,
 } from "./cutCreationCases"
+import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
 import type { Action } from "./script"
@@ -1648,6 +1649,15 @@ const LOST_ANSWERS = Object.entries(LAST_STAYS).map(([name, [bug, played]]) =>
   spot(bug, `blind spot: an answer is lost: ${name}`, played),
 )
 
+/** The "no" of device 1 is typed last, whatever the copy said before (D02, 5). */
+const AFTER_THE_COPY = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: a copy says yes, no and yes before the last no: ${bug}`,
+    COPY_CHANGES_ITS_MIND.before,
+  ),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1669,5 +1679,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...LOST_ANSWERS,
   ...NOT_SLOW_ENOUGH,
   ...TYPED_AN_HOUR_LATER,
+  ...AFTER_THE_COPY,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

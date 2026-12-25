@@ -1609,14 +1609,18 @@ export class Judge {
     }
   }
 
-  /** It waits on another device, which never sent it, and not on this one. */
+  /**
+   * Another device never sent it, and this one does not have it: it waits there,
+   * or that device let it go before the account had it.
+   */
   #isOnlyElsewhere(device: number, write: Write): boolean {
     const isWaitingOn = (id: number) =>
       this.#pending.get(id)?.writes.get(write.what) === write
     return (
       !write.isSent &&
       !isWaitingOn(device) &&
-      [...this.#pending.keys()].some(isWaitingOn)
+      ([...this.#pending.keys()].some(isWaitingOn) ||
+        (!write.holders.has(device) && write.enteredAt.length === 0))
     )
   }
 
