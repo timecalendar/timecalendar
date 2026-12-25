@@ -23,7 +23,7 @@ One picture per view and platform, light and dark side by side, in [mockups/](mo
 | `repeat-menu` | R1 | The open choices of "Répéter" |
 | `end` | R2 | The end, after a number of times |
 | `custom` | R3 | Every 2 weeks, on two days |
-| `details` | R4 | One date of a series |
+| `details` | R4 | One date of a series. On Android with a note and two tasks |
 | `scope-delete` | R5 | The question when deleting |
 | `calendar` | R6 | The week, with the repeat symbol |
 
@@ -105,7 +105,8 @@ The tasks of an event that repeats are under "Tâches de cet événement" / "Tas
 only the action "Ajouter une tâche" / "Add a task".
 
 One line with the repeat symbol, under the date: the summary and the end. "Tous les jeudis, jusqu'au 17 décembre 2026" / "Every Thursday until
-December 17, 2026". On a phone the month is short, "17 déc. 2026", so that it holds on one line. The date shown is the one the student opened.
+December 17, 2026". On a phone the month is short, "17 déc. 2026", so that it holds on one line. The line stands close to the time, apart from the place and the notes. The
+date shown is the one the student opened.
 
 A date whose title, day, hour, place or notes differ from the series says "Modifié pour cette date" / "Changed for this date" under its summary. A task alone does not.
 

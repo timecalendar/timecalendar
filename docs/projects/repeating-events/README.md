@@ -18,9 +18,9 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
-- Roadmap: approved by the advisor in the round below. It is marked ready when the details page of Android is at least level with Google Calendar in
-  the blind comparison, and its recording exists. The Android pictures join [mockups/](mockups/) then
-- Readiness: `not-implementable` until then. T02 depends on no screen, and starts first
+- Roadmap: approved by the advisor in the round below. It is marked ready when the fourth and last round on the details page of Android is
+  judged, whatever its result, and the recording exists. The result is written in P03. The Android pictures join [mockups/](mockups/) then
+- Readiness: `not-implementable` until then. Only the details of Android in T12 wait for it, and the tickets that need them
 
 ## Delivery
 
@@ -74,3 +74,5 @@ every date, on the phone and on the website. Today they type it again every week
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; condition: the details page of Android and its recording, as above
 - Design, amendment (a field never changes, what an undo on 4.0.0 gives back): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `9ec9161d588a`
+- Product, amendment (what the Android references are, the last round on the details): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `186bce083f2c`
