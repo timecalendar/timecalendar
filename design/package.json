@@ -14,6 +14,7 @@
     "./tokens": "./src/tokens/index.ts",
     "./color": "./src/color/index.ts",
     "./locales": "./src/locales/index.ts",
+    "./testing": "./src/testing/index.ts",
     "./fonts.css": {
       "types": "./src/fonts.css.d.ts",
       "default": "./src/fonts.css"

@@ -28,7 +28,7 @@ describe("createTimeCalendarTheme", () => {
       "var(--tc-palette-accent-default, #C81E42)",
     )
     const { colorSchemes } = theme as unknown as CssVarsTheme
-    expect(colorSchemes.dark?.palette.accent.default).toBe("#FA5776")
+    expect(colorSchemes.dark?.palette.accent.default).toBe("#DB2F53")
     expect(theme.components?.MuiButtonBase?.defaultProps?.disableRipple).toBe(
       true,
     )

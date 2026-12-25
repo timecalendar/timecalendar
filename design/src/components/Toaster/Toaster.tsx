@@ -44,6 +44,9 @@ export const Toaster = (props: ToasterProps) => {
           fontSize: theme.typography.body2.fontSize,
           fontWeight: 600,
         },
+        // A button has the font of the browser unless it is given one.
+        actionButtonStyle: { fontFamily: "inherit" },
+        cancelButtonStyle: { fontFamily: "inherit" },
       }}
       {...props}
     />

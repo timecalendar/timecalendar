@@ -67,6 +67,18 @@ describe("a browser that keeps another account", () => {
     expect(buttons[0]).toHaveFocus()
   })
 
+  it("shows a bin only on the answer that loses something", async () => {
+    const { page } = await ask()
+    expect(page.querySelector("button svg")).toBeNull()
+  })
+
+  it("shows a bin when edits would be lost", async () => {
+    await ask({ unsent: 1 })
+    expect(button(ANYWAY)).toContainElement(
+      screen.getByTestId("DeleteOutlineRoundedIcon"),
+    )
+  })
+
   it.each([
     [1, "1 modification n’est pas dans l’autre compte."],
     [3, "3 modifications ne sont pas dans l’autre compte."],
