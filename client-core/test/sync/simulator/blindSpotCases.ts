@@ -1378,6 +1378,7 @@ const MOVED_LINES: readonly BlindSpot[] = [
       ],
       signedOut,
     ),
+    { accepts: ["restore"] },
   ),
   spot(
     "openLineClosed",
