@@ -1,7 +1,9 @@
 import {
   type AnswerDates,
   datesBetween,
+  type DateOf,
   datesOfAnswer,
+  eventsOfDate,
   familyOf,
   findDate,
   intlClock,
@@ -428,6 +430,10 @@ export async function holdDate(
   await applyWrites(tx.withoutUndo, plan.writes)
   return plan.event
 }
+
+/** The ids of the events that show the date of this name now. */
+export const idsShowing = async (tx: WorkspaceTransaction, date: DateOf) =>
+  eventsOfDate(await readContent(tx), date, intlClock).map(({ id }) => id)
 
 /** The date of a series that shows on a day of the student. */
 export async function findDateOn(

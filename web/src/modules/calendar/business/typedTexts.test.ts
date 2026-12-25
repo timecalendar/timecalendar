@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto"
 import { act, renderHook } from "@testing-library/react"
 import type { SeriesAnswer } from "@timecalendar/client-core/events"
 import {
@@ -11,254 +12,558 @@ import {
 } from "vitest"
 import { storeContent } from "../../sync/testing/seriesContent"
 import {
+  ask,
   BASKETS,
   deletion,
   edit,
   moveBy,
   rename,
+  requestOn,
   type Write,
 } from "../../sync/testing/seriesElsewhere"
-import { useWorkspaceStore } from "../store/calendarStore"
-import { addTask } from "../store/taskEdits"
-import { type WorkspaceWork, writeWorkspace } from "../store/workspaceWriter"
+import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import { addTask, removeTask, setTaskDone } from "../store/taskEdits"
+import type { WorkspaceWork } from "../store/workspaceWriter"
+import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
 import { BASKET } from "../testing/weeklySeries"
-import { openTestWorkspace } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
 import { datesInRange } from "./eventDates"
+import { buildTaskList } from "./taskList"
+import type { Task } from "./tasks"
 import { useTaskEditing } from "./useTaskEditing"
 import { useWorkspaceEvents } from "./useWorkspaceEvents"
 
-// A new task is typed for one date of a series, and is not saved yet. Another tab changes
-// the series: which date shows the text, and which one saves it when its details close.
+// A text is typed in the tasks of an event, and is not saved yet. Another tab, or another
+// device of the account, changes the event: which date shows the text, and which one saves
+// it when its details close.
 
 const RANGE = { start: new Date("2026-10-01"), end: new Date("2026-12-31") }
 const dayOf = (start: string) => start.slice(5, 10)
+type Undo = WorkspaceWork<void>
 
-/** The other tab. */
 let write: Write
-const elsewhere = (work: () => Promise<unknown>) =>
-  act(async () => {
-    await work()
-  })
+let settle: () => Promise<void>
+let elsewhere: Awaited<ReturnType<typeof openElsewhere>>["elsewhere"]
 
 const show = () => {
   const { result } = renderHook(() => {
     const editing = useTaskEditing()
     return { editing, ...useWorkspaceEvents(editing.edited) }
   })
+  const { editing } = result.current
   const dates = () => datesInRange(result.current.events, RANGE)
-  const on = (day: string): WorkspaceEvent => {
-    const date = dates().find(({ start }) => dayOf(start) === day)
+  const on = (day: string, title?: string): WorkspaceEvent => {
+    const date = dates().find(
+      (one) => dayOf(one.start) === day && (!title || one.title === title),
+    )
     if (!date) throw new Error(`No date on ${day}`)
     return date
   }
-  const { editing } = result.current
+  const tasksOn = (day: string) => result.current.tasks.tasksOf(on(day))
+  const close = async (event: WorkspaceEvent) => {
+    await act(async () => {
+      await editing.leave(event)
+    })
+    await settle()
+  }
   return {
     on,
+    editing,
+    tasksOn,
+    days: () => dates().map(({ start }) => dayOf(start)),
     type: (day: string, text: string) => editing.typeNew(on(day), text),
-    close: (event: WorkspaceEvent) =>
-      act(async () => {
-        await editing.leave(event)
-      }),
-    save: (event: WorkspaceEvent) =>
-      act(async () => {
+    /** The task of this rank, on a day, gets another text that is not saved. */
+    edit: (day: string, text: string, rank = 0) => {
+      const task = tasksOn(day)[rank]
+      if (!task) throw new Error("No such task")
+      act(() => {
+        editing.start(task, on(day))
+        editing.type(task.id, text)
+      })
+    },
+    close,
+    save: async (event: WorkspaceEvent) => {
+      await act(async () => {
         await editing.add(event)
-      }),
+      })
+      await settle()
+    },
+    /** The button that deletes: whether what is typed lets it. */
+    canDelete: async (event: WorkspaceEvent) =>
+      (await act(() => editing.saveAll(event))) === null,
     /** The days whose field has a text. */
     shown: () =>
       dates()
         .filter((date) => editing.newTextOf(date) !== "")
         .map(({ start }) => dayOf(start)),
     /** Opens each date and closes it, without typing. */
-    closeAll: () =>
-      act(async () => {
-        for (const date of dates()) await editing.leave(date)
-      }),
+    closeAll: async () => {
+      for (const date of dates()) await close(date)
+    },
+    /** In the page of the tasks, those that no event has, with what is typed. */
+    waiting: () => {
+      const { taskEvents, tasks } = result.current
+      return buildTaskList(taskEvents, tasks, new Date()).withoutClass.map(
+        ({ id }: Task) => editing.textOf(id),
+      )
+    },
   }
 }
 
-/** The day of each task, with its text. */
+/** The day and the event of each task, with its text. */
 const saved = () => {
   const { tasks, personalEvents } = useWorkspaceStore.getState()
-  return tasks.map(({ owner, text }) => {
-    const event = personalEvents.find(({ id }) => id === owner)
-    return `${event ? dayOf(event.time.start) : "nowhere"} ${text}`
-  })
+  return tasks
+    .map(({ owner, text, done }) => {
+      const event = personalEvents.find(({ id }) => id === owner)
+      const place = event ? `${dayOf(event.time.start)} ${event.title}` : "none"
+      return `${place}: ${text}${done ? " (done)" : ""}`
+    })
+    .toSorted()
 }
+/** Whether a message says that something is not saved. */
+const isTold = () => useWorkspaceStore.getState().failure !== null
+const forget = () => useWorkspaceStore.setState({ failure: null })
 
 beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
-beforeEach(async () => {
-  vi.setSystemTime(new Date("2026-10-12T08:00:00Z"))
-  const backend = await openTestWorkspace()
-  write = (work) => writeWorkspace(backend, work)
-  // What cannot be saved is said, and reported.
-  const reported = vi.spyOn(console, "error").mockReturnValue()
-  return () => {
-    reported.mockRestore()
-    vi.useRealTimers()
-  }
-})
 
-describe("a text typed on 29 October, once another tab", () => {
-  const remove = (answer: SeriesAnswer) =>
-    edit(write, "10-29", deletion, answer)
-
-  type Case = {
-    name: string
-    /** The date goes: what is typed is not saved, and its details close. */
-    remove?: SeriesAnswer
-    next: (undo: WorkspaceWork<void> | undefined) => Promise<unknown>
-    shown: string[]
-    saved: string[]
-    hasTask?: boolean
-  }
-  const undoIt: Case["next"] = async (undo) => undo && write(undo)
-  const cutTwice = async () => {
-    await edit(write, "10-29", rename, "following")
-    await write(async (tx) => {
-      const rows = await tx.all("personalEvents")
-      const part = rows.find(({ id }) => id !== BASKET.id)!
-      await tx.add("personalEvents", { ...part, id: "other-part" })
+const { repeat: WEEKLY, ...ONCE } = BASKETS.events[0]!
+const remove = (answer: SeriesAnswer, day = "10-29") =>
+  edit(write, day, deletion, answer)
+/** "Jamais" on a date, for the following ones. */
+const endThere = () =>
+  edit(
+    write,
+    "10-29",
+    (opened) => ({
+      do: "change",
+      form: { opened, saved: opened },
+      repeat: null,
+    }),
+    "following",
+  )
+const HOURS = {
+  start: "2026-10-28T17:30:00.000Z",
+  end: "2026-10-28T19:00:00.000Z",
+}
+/** Two devices each made one part from 29 October: the second one is on Wednesdays. */
+const cutTwice = async () => {
+  await edit(write, "10-29", rename, "following")
+  await addSecondPart()
+}
+const addSecondPart = () =>
+  write(async (tx) => {
+    const rows = await tx.all("personalEvents")
+    const part = rows.find(({ title }) => title === "Handball")!
+    await tx.add("personalEvents", {
+      ...part,
+      id: "a-second-part",
+      title: "Swimming",
+      time: HOURS,
+      repeat: { ...part.repeat!, from: "2026-10-28", shift: -1 },
     })
-  }
-  const cases: Case[] = [
-    {
-      name: "deleted them all, and undid it",
-      remove: "all",
-      next: undoIt,
-      shown: ["10-29"],
-      saved: ["10-29 Shoes"],
-    },
-    {
-      name: "deleted this one, and undid it",
-      remove: "this",
-      next: undoIt,
-      shown: ["10-29"],
-      saved: ["10-29 Shoes"],
-    },
-    {
-      name: "deleted this one with its task, and undid it",
-      hasTask: true,
-      remove: "this",
-      next: undoIt,
-      shown: ["10-29"],
-      saved: ["10-29 Ball", "10-29 Shoes"],
-    },
-    {
-      name: "deleted this one, and moved them all by 7 days",
-      remove: "this",
-      next: () => edit(write, "10-15", moveBy(7), "all"),
-      shown: [],
-      saved: [],
-    },
-    {
-      name: "moved them all by 7 days",
-      next: () => edit(write, "10-15", moveBy(7), "all"),
-      shown: ["11-05"],
-      saved: ["11-05 Shoes"],
-    },
-    {
-      name: "changed this one and the following ones",
-      next: () => edit(write, "10-29", rename, "following"),
-      shown: ["10-29"],
-      saved: ["10-29 Shoes"],
-    },
-    {
-      name: "chose that it never repeats after this one",
-      next: () =>
-        edit(
-          write,
-          "10-29",
-          (opened) => ({
-            do: "change",
-            form: { opened, saved: opened },
-            repeat: null,
-          }),
-          "following",
-        ),
-      shown: ["10-29"],
-      saved: ["10-29 Shoes"],
-    },
-    {
-      name: "and another device both cut the series there",
-      next: cutTwice,
-      shown: ["10-29", "10-29"],
-      saved: [],
-    },
-  ]
+  })
 
-  it.each(cases)("$name", async (one) => {
-    const { on, type, close, closeAll, shown } = show()
-    await elsewhere(() => write(storeContent(BASKETS)))
-    if (one.hasTask) await elsewhere(() => write(addTask(on("10-29"), "Ball")))
-    type("10-29", "Shoes")
-    const open = on("10-29")
-    let undo: WorkspaceWork<void> | undefined
-    const { remove: answer } = one
-    if (answer) {
-      await elsewhere(async () => (undo = await remove(answer)))
-      await close(open)
+let screen: ReturnType<typeof show>
+const storeWeekly = () => elsewhere(() => write(storeContent(BASKETS)))
+const storeOnce = () =>
+  elsewhere(() => write(storeContent({ ...BASKETS, events: [ONCE] })))
+const addTasks = async (day: string, ...texts: string[]) => {
+  for (const text of texts)
+    await elsewhere(() => write(addTask(screen.on(day), text)))
+}
+
+/** The same tests with another tab, and with another device of the account. */
+const describeBoth = (name: string, tests: () => void) =>
+  describe.each(OTHER_PLACES)(`${name}, %s`, (_name, open) => {
+    beforeEach(async () => {
+      vi.setSystemTime(new Date("2026-10-12T08:00:00Z"))
+      ;({ write, settle, elsewhere } = await openElsewhere(open))
+      // What cannot be saved is said, and reported.
+      const reported = vi.spyOn(console, "error").mockReturnValue()
+      screen = show()
+      return () => {
+        reported.mockRestore()
+        vi.useRealTimers()
+      }
+    })
+    tests()
+  })
+
+describeBoth(
+  "a new task typed on 29 October, once another place changed it",
+  () => {
+    type Case = {
+      name: string
+      /** The date goes: what is typed is not saved, and its details close. */
+      remove?: SeriesAnswer
+      next: (undo: Undo | undefined) => Promise<unknown>
+      shown: string[]
+      saved: string[]
+      hasTask?: boolean
     }
-    await elsewhere(() => one.next(undo))
-    expect(shown()).toEqual(one.shown)
-    await closeAll()
-    expect(saved()).toEqual(one.saved)
-  })
+    const undoIt: Case["next"] = async (undo) => undo && write(undo)
+    const cases: Case[] = [
+      {
+        name: "deleted them all, and undid it",
+        remove: "all",
+        next: undoIt,
+        shown: ["10-29"],
+        saved: [],
+      },
+      {
+        name: "deleted this one, and undid it",
+        remove: "this",
+        next: undoIt,
+        shown: ["10-29"],
+        saved: ["10-29 Basket: Shoes"],
+      },
+      {
+        name: "deleted this one with its task, and undid it",
+        hasTask: true,
+        remove: "this",
+        next: undoIt,
+        shown: ["10-29"],
+        saved: ["10-29 Basket: Ball"],
+      },
+      {
+        name: "deleted this one, and moved them all by 7 days",
+        remove: "this",
+        next: () => edit(write, "10-15", moveBy(7), "all"),
+        shown: [],
+        saved: [],
+      },
+      {
+        name: "moved them all by 7 days",
+        next: () => edit(write, "10-15", moveBy(7), "all"),
+        shown: ["11-05"],
+        saved: ["11-05 Basket: Shoes"],
+      },
+      {
+        name: "changed this one and the following ones",
+        next: () => edit(write, "10-29", rename, "following"),
+        shown: ["10-29"],
+        saved: ["10-29 Handball: Shoes"],
+      },
+      {
+        name: "chose that it never repeats after this one",
+        next: endThere,
+        shown: ["10-29"],
+        saved: ["10-29 Basket: Shoes"],
+      },
+      {
+        name: "and a third one both cut the series there",
+        next: cutTwice,
+        shown: ["10-28", "10-29"],
+        saved: [],
+      },
+    ]
 
-  it("does not lose the text of a deleted date that moved meanwhile", async () => {
-    const { on, type, close, closeAll, shown } = show()
-    await elsewhere(() => write(storeContent(BASKETS)))
-    type("10-29", "Shoes")
-    const open = on("10-29")
-    await elsewhere(() => remove("this"))
-    await close(open)
-    await elsewhere(() => edit(write, "10-15", moveBy(7), "all"))
-    await closeAll()
-    // The date is shown again.
-    await elsewhere(() =>
-      write(async (tx) => {
-        for (const { id } of await tx.all("dateMarks"))
-          await tx.set("dateMarks", id, { hidden: false })
-      }),
-    )
-    expect(shown()).toEqual(["11-05"])
-    await closeAll()
-    expect(saved()).toEqual(["11-05 Shoes"])
-  })
+    it.each(cases)("$name", async (one) => {
+      const { on, type, close, closeAll, shown } = screen
+      await storeWeekly()
+      if (one.hasTask) await addTasks("10-29", "Ball")
+      type("10-29", "Shoes")
+      const opened = on("10-29")
+      let undo: Undo | undefined
+      const { remove: answer } = one
+      if (answer) {
+        undo = await elsewhere(() => remove(answer))
+        await close(opened)
+        expect(isTold()).toBe(true)
+      }
+      await elsewhere(() => one.next(undo))
+      expect(shown()).toEqual(one.shown)
+      forget()
+      await closeAll()
+      expect(saved()).toEqual(one.saved)
+      // Shown and not saved: the student is told, and can still submit it.
+      const isSaved = one.saved.some((text) => text.endsWith("Shoes"))
+      expect(isTold()).toBe(one.shown.length > 0 && !isSaved)
+    })
 
-  it("goes to one of two events of the same name when the student saves it", async () => {
-    const { on, type, save, shown } = show()
-    await elsewhere(() => write(storeContent(BASKETS)))
-    type("10-29", "Shoes")
+    it("does not lose the text of a deleted date that moved meanwhile", async () => {
+      const { on, type, close, closeAll, shown } = screen
+      await storeWeekly()
+      type("10-29", "Shoes")
+      const opened = on("10-29")
+      await elsewhere(() => remove("this"))
+      await close(opened)
+      await elsewhere(() => edit(write, "10-15", moveBy(7), "all"))
+      await closeAll()
+      // The date is shown again.
+      await elsewhere(() =>
+        write(async (tx) => {
+          for (const { id } of await tx.all("dateMarks"))
+            await tx.set("dateMarks", id, { hidden: false })
+        }),
+      )
+      expect(shown()).toEqual(["11-05"])
+      await closeAll()
+      expect(saved()).toEqual(["11-05 Basket: Shoes"])
+    })
+
+    it("goes to the date on screen when the student submits it", async () => {
+      const { on, type, save, shown } = screen
+      await storeWeekly()
+      type("10-29", "Shoes")
+      const undo = await elsewhere(() => remove("all"))
+      await elsewhere(() => write(undo))
+      await elsewhere(cutTwice)
+      await save(on("10-28"))
+      expect(shown()).toEqual([])
+      expect(saved()).toEqual(["10-28 Swimming: Shoes"])
+    })
+
+    it("goes away with the date on screen when the student deletes it", async () => {
+      const { on, type, canDelete, shown } = screen
+      await storeWeekly()
+      type("10-29", "Shoes")
+      const undo = await elsewhere(() => remove("all"))
+      await elsewhere(() => write(undo))
+      expect(await canDelete(on("10-29"))).toBe(true)
+      await settle()
+      expect(shown()).toEqual([])
+      expect(saved()).toEqual(["10-29 Basket: Shoes"])
+    })
+  },
+)
+
+describeBoth("a new task typed on one of two parts that have this date", () => {
+  beforeEach(async () => {
+    await storeWeekly()
     await elsewhere(cutTwice)
-    await save(on("10-29"))
-    expect(shown()).toEqual([])
-    expect(saved()).toEqual(["10-29 Shoes"])
+  })
+
+  it("is saved there", async () => {
+    const opened = screen.on("10-29", "Handball")
+    screen.type("10-29", "Handball shoes")
+    await screen.close(opened)
+    expect(saved()).toEqual(["10-29 Handball: Handball shoes"])
+  })
+
+  it("is not saved on the other one, once its own is deleted", async () => {
+    const { on, type, close, shown } = screen
+    type("10-29", "Handball shoes")
+    const opened = on("10-29", "Handball")
+    await elsewhere(() =>
+      write((tx) => tx.remove("personalEvents", opened.personalId!)),
+    )
+    await close(opened)
+    expect(isTold()).toBe(true)
+    forget()
+    await close(on("10-28"))
+    expect(isTold()).toBe(true)
+    expect(saved()).toEqual([])
+    expect(shown()).toEqual(["10-28"])
   })
 })
 
-it("a text goes with an event that shows once, also when it starts to repeat", async () => {
-  const { type, closeAll, shown } = show()
-  const { events } = BASKETS
-  const { repeat, ...basket } = events[0]!
-  await elsewhere(() => write(storeContent({ ...BASKETS, events: [basket] })))
-  type("10-15", "Shoes")
-  const time = {
-    start: "2026-10-16T16:30:00.000Z",
-    end: "2026-10-16T18:00:00.000Z",
+describeBoth("a new task, while the screen is older than what is saved", () => {
+  beforeEach(storeWeekly)
+  /** Saved in this browser already: the write reads it, and the screen did not. */
+  const leaveLate = async (
+    work: () => Promise<unknown>,
+    day: string,
+    how: "close" | "save",
+  ) => {
+    const opened = screen.on(day)
+    await elsewhere(work)
+    await screen[how](opened)
   }
-  await elsewhere(() =>
-    write((tx) => tx.set("personalEvents", basket.id, { time })),
+
+  it.each(["close", "save"] as const)(
+    "is saved on none of two parts (%s)",
+    async (how) => {
+      screen.type("10-29", "Shoes")
+      await leaveLate(cutTwice, "10-29", how)
+      expect(saved()).toEqual([])
+      expect(isTold()).toBe(true)
+      expect(screen.shown()).toEqual(["10-28", "10-29"])
+    },
   )
-  expect(shown()).toEqual(["10-16"])
-  const from = "2026-10-16"
-  await elsewhere(() =>
-    write((tx) =>
-      tx.set("personalEvents", basket.id, { repeat: { ...repeat, from } }),
-    ),
+
+  it("is saved on none of two parts, when it saw the first one", async () => {
+    screen.type("10-29", "Shoes")
+    await elsewhere(() => edit(write, "10-29", rename, "following"))
+    await leaveLate(addSecondPart, "10-29", "close")
+    expect(saved()).toEqual([])
+    expect(isTold()).toBe(true)
+    expect(screen.shown()).toEqual(["10-28", "10-29"])
+  })
+})
+
+describeBoth("the text of a task that is there", () => {
+  it("never goes to another task of the same text", async () => {
+    const { on, tasksOn, edit: editTask, close, canDelete, waiting } = screen
+    await storeWeekly()
+    await addTasks("10-29", "Socks", "Socks")
+    await elsewhere(() => write(setTaskDone(tasksOn("10-29")[0]!.id, true)))
+    editTask("10-29", "Socks for the final", 1)
+    const opened = on("10-29")
+    const undo = await elsewhere(() => remove("this"))
+    await close(opened)
+    expect(isTold()).toBe(true)
+    await elsewhere(() => write(undo))
+    await close(on("10-29"))
+    const both = ["10-29 Basket: Socks", "10-29 Basket: Socks (done)"]
+    expect(saved()).toEqual(both)
+    expect(waiting()).toEqual(["Socks for the final"])
+    expect(await canDelete(on("10-29"))).toBe(true)
+    expect(saved()).toEqual(both)
+  })
+
+  it("does not replace what another place wrote in it", async () => {
+    const { on, tasksOn, edit: editTask, close, canDelete, waiting } = screen
+    await storeWeekly()
+    await addTasks("10-29", "Socks")
+    editTask("10-29", "Long socks")
+    const opened = on("10-29")
+    const { id } = tasksOn("10-29")[0]!
+    await elsewhere(() => write((tx) => tx.set("tasks", id, { text: "Shoes" })))
+    const undo = await elsewhere(() => remove("this"))
+    await close(opened)
+    await elsewhere(() => write(undo))
+    await close(on("10-29"))
+    expect(saved()).toEqual(["10-29 Basket: Shoes"])
+    expect(waiting()).toEqual(["Long socks"])
+    expect(await canDelete(on("10-29"))).toBe(true)
+  })
+
+  it("stays off the next date of an event that repeats since", async () => {
+    const { on, edit: editTask, close, canDelete } = screen
+    await storeOnce()
+    await addTasks("10-15", "Read")
+    await elsewhere(() =>
+      write((tx) => tx.set("personalEvents", BASKET.id, { repeat: WEEKLY })),
+    )
+    editTask("10-15", "Read two pages")
+    const opened = on("10-15")
+    const undo = await elsewhere(() => remove("this", "10-15"))
+    await close(opened)
+    expect(isTold()).toBe(true)
+    await close(on("10-22"))
+    expect(saved()).toEqual([])
+    expect(await canDelete(on("10-22"))).toBe(true)
+    await elsewhere(() => write(undo))
+    await close(on("10-15"))
+    expect(saved()).toEqual(["10-15 Basket: Read"])
+  })
+
+  it("makes it again when only the task was removed", async () => {
+    const { on, tasksOn, edit: editTask, close } = screen
+    await storeOnce()
+    await addTasks("10-15", "Read")
+    editTask("10-15", "Read two pages")
+    const { id } = tasksOn("10-15")[0]!
+    await elsewhere(() => write(removeTask(id)))
+    await close(on("10-15"))
+    expect(saved()).toEqual(["10-15 Basket: Read two pages"])
+  })
+})
+
+describeBoth("a new task, on one device alone", () => {
+  /** An edit of this screen, as the form and the question save it. */
+  const editHere = async (
+    day: string,
+    editOf: Parameters<typeof edit>[2],
+    answer: SeriesAnswer,
+  ) => {
+    const request = await requestOn(write, day, editOf)
+    const asked = await ask(write, request)
+    await act(async () => {
+      const done = await workspaceActions.editSeries(request, asked, answer)
+      expect(done?.status).toBe("saved")
+    })
+    await settle()
+  }
+
+  it("is saved with the one before, which gave the date its own event", async () => {
+    const { on, type, editing, close } = screen
+    await storeWeekly()
+    const opened = on("10-29")
+    type("10-29", "First")
+    await act(async () => {
+      const adding = editing.add(opened)
+      editing.typeNew(opened, "Second")
+      await adding
+    })
+    await settle()
+    editing.follow(opened, on("10-29"))
+    await close(on("10-29"))
+    expect(saved()).toEqual(["10-29 Basket: First", "10-29 Basket: Second"])
+    expect(isTold()).toBe(false)
+  })
+
+  // On the first date, the following ones are all of them.
+  const moves = [
+    { answer: "this", day: "10-15", moved: "10-16" },
+    { answer: "all", day: "10-15", moved: "10-16" },
+    { answer: "this", day: "10-29", moved: "10-30" },
+    { answer: "following", day: "10-29", moved: "10-30" },
+    { answer: "all", day: "10-29", moved: "10-30" },
+  ] as const
+  const withAndWithout = moves.flatMap((move) => [
+    { ...move, tasks: ["Ball"] },
+    { ...move, tasks: [] },
+  ])
+  it.each(withAndWithout)(
+    "goes with the date of $day that it moves ($answer, tasks: $tasks)",
+    async ({ answer, day, moved, tasks }) => {
+      const { on, type, editing, close } = screen
+      await storeWeekly()
+      // A task gives the date an event of its own.
+      await addTasks(day, ...tasks)
+      type(day, "Shoes")
+      const opened = on(day)
+      await editHere(day, moveBy(1), answer)
+      editing.follow(opened, on(moved))
+      await close(on(moved))
+      expect(saved()).toEqual(
+        [...tasks, "Shoes"].map((text) => `${moved} Basket: ${text}`),
+      )
+      expect(isTold()).toBe(false)
+    },
   )
-  expect(shown()).toEqual(["10-16"])
-  await closeAll()
-  expect(saved()).toEqual(["10-16 Shoes"])
+
+  it("goes with an event that shows once and moves", async () => {
+    const { on, type, editing, close, shown } = screen
+    await storeOnce()
+    type("10-15", "Shoes")
+    const opened = on("10-15")
+    await act(async () => {
+      await workspaceActions.changePersonalEvent(BASKET.id, {
+        time: {
+          startsAt: new Date("2026-10-16T16:30:00.000Z"),
+          endsAt: new Date("2026-10-16T18:00:00.000Z"),
+        },
+      })
+    })
+    await settle()
+    editing.follow(opened, on("10-16"))
+    expect(shown()).toEqual(["10-16"])
+    await close(on("10-16"))
+    expect(saved()).toEqual(["10-16 Basket: Shoes"])
+  })
+})
+
+describeBoth("a new task of an event that shows once", () => {
+  it("stays with it when it starts to repeat", async () => {
+    const { on, type, close, shown, closeAll, editing } = screen
+    await storeOnce()
+    type("10-15", "Shoes")
+    const opened = on("10-15")
+    await elsewhere(() =>
+      write((tx) => tx.set("personalEvents", BASKET.id, { repeat: WEEKLY })),
+    )
+    // Its dates have names now, and only the details that are open know which one it was.
+    await closeAll()
+    expect(shown()).toEqual([])
+    expect(saved()).toEqual([])
+    editing.follow(opened, on("10-15"))
+    expect(shown()).toEqual(["10-15"])
+    await close(on("10-15"))
+    expect(saved()).toEqual(["10-15 Basket: Shoes"])
+  })
 })

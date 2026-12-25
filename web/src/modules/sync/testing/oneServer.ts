@@ -88,6 +88,10 @@ export function openServer() {
       ...store.workspace,
       account: { leavesNoTrace: false, check: () => {} },
     }
+    const later = <T>(work: () => T) => {
+      now += 60_000
+      return work()
+    }
     const readFields = async () =>
       (await store.storage.read("all")).records.map(({ record, fields }) => ({
         record,
@@ -97,10 +101,13 @@ export function openServer() {
       client,
       storage: store.storage,
       /** A minute later than all before, and sent at the next turn only. */
-      write: <R>(work: WorkspaceWork<R>) => {
-        now += 60_000
-        return writeWorkspace(screen, work)
-      },
+      write: <R>(work: WorkspaceWork<R>) =>
+        later(() => writeWorkspace(screen, work)),
+      /** For the screens of this browser: each of their edits is a minute later too. */
+      workspace: {
+        ...screen,
+        transaction: (work) => later(() => screen.transaction(work)),
+      } satisfies WorkspaceBackend,
       readFields,
     }
   }

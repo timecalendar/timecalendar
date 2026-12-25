@@ -239,7 +239,7 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     expect(state().personalEvents).toHaveLength(2)
   })
 
-  it("stay with their date, and only the student saves them once it is gone", async () => {
+  it("stay with their date once it is gone, and go to no other one", async () => {
     await open()
     await makeWeekly()
     // The date goes away with its details: there is no event for the text any more.
@@ -253,18 +253,12 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     expect(screen.queryByRole("textbox")).toBeNull()
     // "Jamais", on the first date: only that one is left.
     await change({ repeat: null })
-    await waitFor(() => expect(field()).toHaveValue("Chaussures"))
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).not.toHaveTextContent(/jeudis/),
+    )
+    expect(screen.queryByRole("textbox")).toBeNull()
     await closeDetails()
     expect(state().tasks).toEqual([])
-
-    await userEvent.click(tileOn("Jeudi 15 octobre"))
-    await screen.findByRole("dialog")
-    await userEvent.type(field(), "{Enter}")
-    await waitFor(() =>
-      expect(state().tasks).toMatchObject([
-        { owner: BASKET.id, text: "Chaussures" },
-      ]),
-    )
   })
 
   it("are not saved when the series ends while its details are open", async () => {

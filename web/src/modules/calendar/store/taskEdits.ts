@@ -19,7 +19,7 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { findDateOn, holdDate } from "./seriesEdits"
+import { findDateOn, holdDate, idsShowing } from "./seriesEdits"
 import { EventChangedError } from "./storeErrors"
 import { hasOwner, newId, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
@@ -27,6 +27,27 @@ import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
 // Every edit of a task, as work for the one write function. `held` are the
 // timetables of this tab, which a full storage did not save.
+
+/**
+ * Throws unless a new task goes to the event that it is for, or to the one that an edit gave
+ * its date to: the first one is then still there, and the other alone shows the date. When
+ * two events show it, nobody knows which one took its place.
+ */
+async function checkTypedOn(
+  tx: WorkspaceTransaction,
+  { personalId, dateOf }: TaskTarget,
+  typedOn: string,
+) {
+  const isSame = typedOn === personalId
+  const shown = dateOf ? await idsShowing(tx, dateOf) : []
+  const isRight =
+    shown.length > 1
+      ? isSame && shown.includes(typedOn)
+      : isSame ||
+        (shown.length === 1 &&
+          (await tx.get("personalEvents", typedOn)) !== undefined)
+  if (!isRight) throw new EventChangedError()
+}
 
 async function readTasks(tx: WorkspaceTransaction, held: EventCache = {}) {
   const calendars = await tx.all("calendars")
@@ -119,9 +140,12 @@ export const addTask =
     target: TaskTarget,
     typed: string,
     held?: EventCache,
+    /** The event that it was typed on, when another one shows its date since. */
+    typedOn = target.personalId,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
+    if (typedOn !== undefined) await checkTypedOn(tx, target, typedOn)
     const id = newId()
     const place = await findPlace(tx, id, target, held)
     if (!place) return false
@@ -135,7 +159,7 @@ export const addTask =
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
  * the student typed is added again, as `again`: what is typed is never lost. Not when its
- * event is gone too: the text then stays in its field.
+ * event is gone too, or repeats: the text then stays in its field.
  */
 export const saveTaskText =
   (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
@@ -148,7 +172,12 @@ export const saveTaskText =
         return true
       }
     const row = { ...rowOfTask(shown), id: again, text }
-    if (!(await hasOwner(tx, row))) throw new EventChangedError()
+    // The tasks of a series show on its first date, which can be another one since.
+    const { owner } = row
+    const repeat =
+      typeof owner === "string" ? await repeatOf(tx, owner) : undefined
+    const isOnce = !repeat || repeat.isOwn
+    if (!isOnce || !(await hasOwner(tx, row))) throw new EventChangedError()
     await tx.add("tasks", row)
     return true
   }

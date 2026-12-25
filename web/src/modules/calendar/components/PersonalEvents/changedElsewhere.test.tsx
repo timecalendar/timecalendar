@@ -178,7 +178,7 @@ describe("the details of a date that is gone", () => {
     expect(texts()).toEqual([])
   })
 
-  it("keep the new text of a task, and an undo gives it back", async () => {
+  it("keep the new text of a task apart from the one that an undo makes again", async () => {
     await openThe29th()
     await click("Ajouter une tâche")
     await userEvent.type(await newField(), "Lire{Enter}")
@@ -192,9 +192,12 @@ describe("the details of a date that is gone", () => {
     await act(() => write(undo))
     await waitFor(() => expect(texts()).toEqual(["Lire"]))
     await userEvent.click(tileOn("Jeudi 29 octobre"))
-    expect(await field()).toHaveValue("Lire deux pages")
-    await userEvent.type(await field(), "{Enter}")
-    await waitFor(() => expect(texts()).toEqual(["Lire deux pages"]))
+    await button("Modifier : Lire")
+    expect(screen.queryByRole("textbox", { name: "Tâche" })).toBeNull()
+    // It is a text of another task: the date can still be deleted.
+    await click("Supprimer")
+    await screen.findByRole("radio", { name: "Cet événement" })
+    expect(texts()).toEqual(["Lire"])
   })
 })
 

@@ -722,8 +722,8 @@ export const workspaceActions = {
     saveEdit(seriesEdits.askSeries(request)),
   editSeries,
   /** Its value is false when no copy can be made of this class. */
-  addTask: (target: TaskTarget, text: string) =>
-    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
+  addTask: (target: TaskTarget, text: string, typedOn?: string) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache, typedOn)),
   saveTaskText: (task: Task, text: string, again?: string) =>
     saveEdit(taskEdits.saveTaskText(task, text, again)),
   setTaskDone: (id: string, done: boolean) =>
