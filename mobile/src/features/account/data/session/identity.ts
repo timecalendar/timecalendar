@@ -69,8 +69,11 @@ export const writeIdentity = (
 }
 
 /** This student signs in again, with the data that is here. */
-export const writeEndedIdentity = (identity: SignInIdentity): void => {
-  const stored: Stored = { ...toStored(identity), isEnded: true }
+export const writeEndedIdentity = (
+  identity: SignInIdentity,
+  signInId: string | null,
+): void => {
+  const stored: Stored = { ...toStored(identity), signInId, isEnded: true }
   setString(STORAGE_KEYS.phoneSessionIdentity, JSON.stringify(stored))
 }
 
