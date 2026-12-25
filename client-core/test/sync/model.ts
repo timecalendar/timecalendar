@@ -13,6 +13,7 @@ import type {
   SyncRequest,
 } from "../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../src/sync/contract"
+import { isDateOf, isRepeat } from "./dateParts"
 import type {
   ServerState,
   StoredField,
@@ -46,8 +47,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: an id that is blank or too long has become empty. */
@@ -71,6 +73,11 @@ function isValid(field: string, value: Json): boolean {
     case "class":
     case "time":
       return isObject(value)
+    case "repeat":
+      return isRepeat(value)
+    case "partOf":
+    case "date":
+      return isDateOf(value)
     default:
       return typeof value === "string"
   }
@@ -183,7 +190,7 @@ class Server {
     const isWinning = (name: string) => {
       const present = record.fields[name]
       if (!present) return true
-      if (name === "class") return false
+      if (name === "class" || name === "date") return false
       const isNewerHere = present.version > this.#seenBy(change, record, name)
       return !(
         isNewerHere &&

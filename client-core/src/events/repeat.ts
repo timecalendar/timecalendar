@@ -39,6 +39,7 @@ export const REPEAT_LIMITS = {
   every: 99,
   times: 365,
   until: "2199-12-31",
+  zone: 64,
 } as const
 
 const UNITS: readonly unknown[] = ["day", "week", "month", "year"]
@@ -58,6 +59,13 @@ const isWeekdays = (value: unknown): boolean =>
       isIntegerIn(day, 1, 7) && (rank === 0 || day > value[rank - 1]),
   )
 
+/**
+ * The name of a place, with its capitals. An engine also takes "+02:00" and
+ * "europe/paris", which another one refuses: a device would then show one date where
+ * the others show a series.
+ */
+const ZONE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/u
+
 /** What each part of a rule may be. A part that is missing here is a newer one. */
 const PARTS: { readonly [K in keyof Repeat]: (value: unknown) => boolean } = {
   from: isDay,
@@ -67,7 +75,10 @@ const PARTS: { readonly [K in keyof Repeat]: (value: unknown) => boolean } = {
   weekdays: (value) => value === null || isWeekdays(value),
   until: (value) =>
     value === null || (isDay(value) && value <= REPEAT_LIMITS.until),
-  zone: (value) => typeof value === "string",
+  zone: (value) =>
+    typeof value === "string" &&
+    value.length <= REPEAT_LIMITS.zone &&
+    ZONE.test(value),
 }
 
 /**

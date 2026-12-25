@@ -1,9 +1,10 @@
 import { vi } from "vitest"
-import type {
-  ErrorCode,
-  NetworkAnswer,
-  SignInIdentity,
-  SyncNetwork,
+import {
+  type ErrorCode,
+  type NetworkAnswer,
+  type SignInIdentity,
+  type SyncNetwork,
+  WEBSITE_SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import {
@@ -342,6 +343,7 @@ export async function openOtherDevice(name: string) {
     },
     server: "https://api.example.org",
     whenDeleted: "removeData",
+    format: WEBSITE_SYNC_FORMAT,
   })
   await client.start()
   const step = await client.beginJoin(identityOf(name))

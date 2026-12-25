@@ -59,6 +59,21 @@ describe("the rule of an event that repeats", () => {
     )
   })
 
+  // The account computes no date: it takes a zone that this machine does not know.
+  it.each(examples.rules)("is stored or refused: $name", (example) => {
+    const accepted = example.accepted ?? example.understood
+    expect(events.readRepeat(example.value, () => ({}))).toBe(
+      accepted ? example.value : null,
+    )
+  })
+
+  it("takes every zone that this machine knows", () => {
+    const zones = Intl.supportedValuesOf("timeZone")
+    expect(zones.length).toBeGreaterThan(300)
+    for (const zone of [...zones, "US/Eastern", "Etc/GMT+12", "EST5EDT"])
+      expect(ruleOf({ zone }).zone).toBe(zone)
+  })
+
   it("is null for an event that has none", () => {
     expect(events.readRepeat(null, events.intlClock)).toBeNull()
     expect(events.readRepeat(undefined, events.intlClock)).toBeNull()

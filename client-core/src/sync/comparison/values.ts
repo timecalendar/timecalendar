@@ -59,6 +59,11 @@ export function toNormal(field: string, value: Json): Json {
       startsAt: toInstant(value["startsAt"]),
       endsAt: toInstant(value["endsAt"]),
     }
+  // The server gives the parts in another order, and an id is made from this text.
+  if (field === "repeat" && isObject(value))
+    return Object.fromEntries(
+      Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+    )
   return value
 }
 
@@ -66,8 +71,12 @@ export function toNormal(field: string, value: Json): Json {
 export const isSame = (field: string, a: Json, b: Json): boolean =>
   a === b || isIdentical(toNormal(field, a), toNormal(field, b))
 
+/** The copy of a class, and the date of a mark. */
+export const isWrittenOnce = (field: string) =>
+  field === "class" || field === "date"
+
 /** What the school or the app writes, never the student. */
-const NOT_TYPED = new Set(["rawTitle", "class", "position"])
+const NOT_TYPED = new Set(["rawTitle", "class", "position", "date", "partOf"])
 
 export const isTypedField = (field: string) => !NOT_TYPED.has(field)
 

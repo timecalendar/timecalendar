@@ -7,7 +7,8 @@ const CHANGE = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
 const CALENDAR = "7d444840-9dc0-41d1-b245-5ffdce74fad2"
 
 // Two versions of the app are in use at a time. When one of these ids changes, a
-// student who restores an item on two devices gets it twice.
+// student who restores an item on two devices gets it twice, and one who removed a
+// date of a series sees it again.
 const VECTORS = [
   {
     name: "an event restored",
@@ -33,6 +34,16 @@ const VECTORS = [
       '[["title","Dentist"],["time",{"startsAt":1,"endsAt":2}]]',
     ],
     id: "d9fbb166-ced3-8b0b-a421-3833b3e97ef2",
+  },
+  {
+    name: "the mark of a date",
+    origin: ["dateMark", EVENT, "2026-10-22"],
+    id: "01d47508-9e69-82e6-b459-634695be5464",
+  },
+  {
+    name: "the event that replaces a date",
+    origin: ["changedDate", EVENT, "2026-10-22"],
+    id: "debdec97-ba7e-8592-84cd-42175b68200c",
   },
 ] as const
 

@@ -3,6 +3,7 @@ import {
   getPerson,
   type JoinStep,
   type NetworkAnswer,
+  PHONE_SYNC_FORMAT,
   type SignInIdentity,
   type SyncClient,
   type SyncNetwork,
@@ -169,6 +170,7 @@ export function createAccountClient(session: PhoneSession): AccountClient {
     platform: { now: Date.now, newId: randomUUID, random: Math.random },
     server: getApiBaseUrl(),
     whenDeleted: "keepData",
+    format: PHONE_SYNC_FORMAT,
     compare,
   })
 

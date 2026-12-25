@@ -1,7 +1,11 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import type { SyncClient, SyncState } from "@timecalendar/client-core/sync"
+import {
+  PHONE_SYNC_FORMAT,
+  type SyncClient,
+  type SyncState,
+} from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { OFFERS } from "@timecalendar/client-core/sync/testing"
@@ -66,6 +70,7 @@ async function openApp() {
     compare,
     server: SIGNED_IN.server,
     whenDeleted: "keepData",
+    format: PHONE_SYNC_FORMAT,
     platform: {
       now: Date.now,
       newId: () => globalThis.crypto.randomUUID(),

@@ -3,6 +3,7 @@ import {
   getNotInAccount,
   type NetworkAnswer,
   type SyncOperation,
+  WEBSITE_SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
@@ -433,6 +434,7 @@ export const engineOf = (
   createSyncClient({
     storage: tab.storage(),
     whenDeleted: "removeData",
+    format: WEBSITE_SYNC_FORMAT,
     platform: {
       now: Date.now,
       newId: () => crypto.randomUUID(),

@@ -12,10 +12,19 @@ function readMinimum(value: unknown): string | null | undefined {
   return typeof value === "string" && isVersion(value) ? value : undefined
 }
 
+/** A server of before has no such part, and an account does not depend on it. */
+function readRepeatOffer(value: unknown): ClientConfiguration["repeat"] {
+  const offered = partOf(value, "offered")
+  const minimumVersion = readMinimum(partOf(value, "minimumVersion"))
+  return typeof offered === "boolean" && minimumVersion !== undefined
+    ? { offered, minimumVersion }
+    : { offered: false, minimumVersion: null }
+}
+
 /**
  * Reads the answer of `GET /v1/client-configuration`, or the one an app kept.
- * Null when a field is missing or strange: nothing is guessed. What a later
- * server adds is ignored.
+ * Null when a field is missing or strange: nothing is guessed. Only `repeat` is then
+ * read as not offered. What a later server adds is ignored.
  */
 export function readConfiguration(answer: unknown): ClientConfiguration | null {
   const sync = partOf(answer, "sync")
@@ -38,6 +47,7 @@ export function readConfiguration(answer: unknown): ClientConfiguration | null {
     sync: { enabled, minimumVersion: syncMinimum },
     signIn: { offered, minimumVersion: signInMinimum },
     newAccounts: { enabled: newAccounts },
+    repeat: readRepeatOffer(partOf(answer, "repeat")),
   }
 }
 

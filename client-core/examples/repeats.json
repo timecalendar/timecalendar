@@ -1015,6 +1015,151 @@
         "until": null,
         "zone": "Europe/Atlantis"
       },
+      "understood": false,
+      "accepted": true
+    },
+    {
+      "name": "a zone with a name of 64 characters, the longest",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "understood": false,
+      "accepted": true
+    },
+    {
+      "name": "a zone with a name of 65 characters",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "understood": false
+    },
+    {
+      "name": "an offset, which only some devices take for a zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "+02:00"
+      },
+      "understood": false
+    },
+    {
+      "name": "an offset without its colon",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "+0200"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone without its capitals, which only some devices know",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "europe/paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone whose second part has no capital",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone without its second part",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone without its first part",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone with a space before it",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": " Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone with a line break after it",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris\n"
+      },
+      "understood": false
+    },
+    {
+      "name": "a zone with an accent",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Orléans"
+      },
       "understood": false
     },
     {

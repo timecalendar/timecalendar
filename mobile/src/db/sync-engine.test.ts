@@ -1,11 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
-import type {
-  CalendarOnServer,
-  Change,
-  LiveRecord,
-  SyncAnswer,
-  SyncNetwork,
-  SyncRequest,
+import {
+  type CalendarOnServer,
+  type Change,
+  type LiveRecord,
+  PHONE_SYNC_FORMAT,
+  type SyncAnswer,
+  type SyncNetwork,
+  type SyncRequest,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
@@ -123,6 +124,7 @@ function openAccount(
       platform: { now: Date.now, newId, random: () => 0.5 },
       server,
       whenDeleted: "keepData",
+      format: PHONE_SYNC_FORMAT,
       compare,
     })
     await client.start()
