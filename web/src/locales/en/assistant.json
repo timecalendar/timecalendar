@@ -13,7 +13,8 @@
   "step": {
     "progress": "Step {current} / {total}",
     "back": "Back",
-    "next": "Next"
+    "next": "Next",
+    "otherScreen": "My screen is different"
   },
   "steps": {
     "ade": {

@@ -13,8 +13,10 @@ export {
   type LinkGuide,
   PICTURE_MARK_COLOR,
   pictureSize,
+  sharedGuideName,
 } from "./guides"
 export {
+  assistantOfGuides,
   guidesOfSchool,
   type ImportRecovery,
   canSendAtOnce,

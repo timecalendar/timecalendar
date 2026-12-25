@@ -70,6 +70,7 @@ const GUIDES_OF_ASSISTANT: Readonly<Record<string, readonly LinkGuide[]>> = {
   celcat: CELCAT_GUIDES,
   "celcat-mail": ["celcat_mail"],
   "celcat-list": ["celcat_list"],
+  ypareo: ["ypareo"],
 }
 
 /** The guides for a school, before anything failed. */
@@ -80,6 +81,12 @@ export function guidesOfSchool(assistant: string | null = null): {
   const guides = GUIDES_OF_ASSISTANT[assistant ?? ""]
   return { guides: guides ?? LINK_GUIDES, isKnown: guides !== undefined }
 }
+
+/** The other way: the steps a student reads, named like the assistant of a school. */
+export const assistantOfGuides = (guides: readonly LinkGuide[]) =>
+  Object.keys(GUIDES_OF_ASSISTANT).find(
+    (name) => GUIDES_OF_ASSISTANT[name]?.join() === guides.join(),
+  )
 
 /**
  * What was pasted says more than the picked school. But a link can tell only

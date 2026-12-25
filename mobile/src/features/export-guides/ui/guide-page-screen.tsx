@@ -73,7 +73,7 @@ function guideRequest(state: ImportJourneyState): {
 function validGuidePage(
   state: ActiveGuideState | null,
   pageIndex: number | null,
-): { state: ActiveGuideState; pageIndex: number } | null {
+): GuidePlace | null {
   return state !== null &&
     pageIndex !== null &&
     pageIndex < state.snapshot.pages.length &&
@@ -82,17 +82,103 @@ function validGuidePage(
     : null
 }
 
-export default function GuidePageScreen() {
-  const { t, i18n } = useTranslation()
-  const params = useLocalSearchParams<{ pageIndex?: string | string[] }>()
-  const pageIndex = parsePageIndex(params.pageIndex)
-  const { state, dispatch } = useImportDraft()
-  const focusTargets = useRef<FocusTargets>([])
-  const isFocused = useIsFocused()
-  const lastViewedKey = useRef<string | null>(null)
+type GuidePlace = { state: ActiveGuideState; pageIndex: number }
+
+/**
+ * One screen owns the whole guide: the route's `[pageIndex]` is only the entry
+ * page (a deep link or a restored stack still opens on it), and Next or a swipe
+ * pages the pager in place instead of pushing a screen per step. The place is
+ * keyed on the pinned snapshot, so a new snapshot (another provider, or another
+ * language, which revises the draft) starts again from the entry page.
+ */
+function useGuidePaging(
+  entryPage: GuidePlace | null,
+  dispatch: (action: ImportJourneyAction) => void,
+) {
   const [paged, setPaged] = useState<{ key: string; index: number } | null>(
     null,
   )
+  const snapshotKey =
+    entryPage === null
+      ? null
+      : `${entryPage.state.draftRevision}:${entryPage.state.snapshot.providerSlug}`
+  const shownPage =
+    entryPage === null || paged === null || paged.key !== snapshotKey
+      ? entryPage
+      : {
+          state: entryPage.state,
+          pageIndex: Math.min(
+            paged.index,
+            entryPage.state.snapshot.pages.length - 1,
+          ),
+        }
+
+  const selectPage = (position: number) => {
+    if (shownPage === null || snapshotKey === null) return
+    if (position === shownPage.pageIndex) return
+    const current = shownPage.state
+    // A forward swipe is a visit, exactly like Next: the journey only unlocks
+    // the page after the furthest one seen, one page at a time.
+    if (current.phase === "guide") {
+      for (
+        let index = current.visitedThrough + 1;
+        index <= position;
+        index += 1
+      ) {
+        dispatch({ type: "visit-page", pageIndex: index })
+      }
+    }
+    haptics.selection()
+    setPaged({ key: snapshotKey, index: position })
+  }
+
+  // The guide picked next starts at its first page, even the same one.
+  const askOtherScreen = () => {
+    setPaged(null)
+    dispatch({ type: "ask-guide-screen" })
+  }
+
+  return { snapshotKey, shownPage, selectPage, askOtherScreen }
+}
+
+/**
+ * The view event and the accessibility-focus move are keyed on stable
+ * primitives, gated on focus and deduplicated: one of each per page shown,
+ * never re-fired by a journey-state change on the same page nor while a pushed
+ * screen (manual import) covers the guide (G3-M17). Losing focus re-arms it:
+ * returning to the guide is a new view.
+ */
+function useGuidePageFocus(
+  snapshotKey: string | null,
+  viewedPageIndex: number | undefined,
+) {
+  const focusTargets = useRef<FocusTargets>([])
+  const isFocused = useIsFocused()
+  const lastViewedKey = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isFocused) {
+      lastViewedKey.current = null
+      return
+    }
+    if (snapshotKey === null || viewedPageIndex === undefined) return
+    const key = `${snapshotKey}:${viewedPageIndex}`
+    if (lastViewedKey.current === key) return
+    lastViewedKey.current = key
+    const handle = findNodeHandle(focusTargets.current[viewedPageIndex] ?? null)
+    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
+  }, [isFocused, snapshotKey, viewedPageIndex])
+  return focusTargets
+}
+
+/**
+ * The guide of the journey and the page the route opens. It loads the guide of
+ * a listed school, and leaves for the right screen when there is none to show.
+ */
+function useGuideEntry() {
+  const { i18n } = useTranslation()
+  const params = useLocalSearchParams<{ pageIndex?: string | string[] }>()
+  const pageIndex = parsePageIndex(params.pageIndex)
+  const { state, dispatch } = useImportDraft()
 
   const { selector, requestedProvider } = guideRequest(state)
   const loadsPageZero =
@@ -154,67 +240,27 @@ export default function GuidePageScreen() {
     }
   }, [loadsPageZero, onValidPage, pageIndex, state])
 
-  // One screen owns the whole guide: the route's `[pageIndex]` is only the
-  // entry page (a deep link or a restored stack still opens on it), and Next
-  // or a swipe pages the pager in place instead of pushing a screen per step.
-  // The paged position is keyed on the pinned snapshot, so a new snapshot
-  // (another provider, or another language, which revises the draft) starts
-  // again from the entry page.
-  const snapshotKey =
-    snapshotState === null
-      ? null
-      : `${snapshotState.draftRevision}:${snapshotState.snapshot.providerSlug}`
-  const entryPage = state.phase === "blocked" ? null : validPage
-  const shownPage =
-    entryPage === null
-      ? null
-      : {
-          state: entryPage.state,
-          pageIndex:
-            paged !== null && paged.key === snapshotKey
-              ? Math.min(paged.index, entryPage.state.snapshot.pages.length - 1)
-              : entryPage.pageIndex,
-        }
-
-  const asking = shownPage?.state.variants?.asking === true
-
-  const selectPage = (position: number) => {
-    if (shownPage === null || snapshotKey === null) return
-    if (position === shownPage.pageIndex) return
-    const current = shownPage.state
-    // A forward swipe is a visit, exactly like Next: the journey only unlocks
-    // the page after the furthest one seen, one page at a time.
-    if (current.phase === "guide") {
-      for (
-        let index = current.visitedThrough + 1;
-        index <= position;
-        index += 1
-      ) {
-        dispatch({ type: "visit-page", pageIndex: index })
-      }
-    }
-    haptics.selection()
-    setPaged({ key: snapshotKey, index: position })
+  return {
+    validPage,
+    isBlocked: state.phase === "blocked",
+    dispatch,
+    busy,
+    retry,
   }
+}
 
-  // The view event and the accessibility-focus move are keyed on stable
-  // primitives, gated on focus and deduplicated: one of each per page shown,
-  // never re-fired by a journey-state change on the same page nor while a
-  // pushed screen (manual import) covers the guide (G3-M17). Losing focus
-  // re-arms it: returning to the guide is a new view.
-  const viewedPageIndex = asking ? undefined : shownPage?.pageIndex
-  useEffect(() => {
-    if (!isFocused) {
-      lastViewedKey.current = null
-      return
-    }
-    if (snapshotKey === null || viewedPageIndex === undefined) return
-    const key = `${snapshotKey}:${viewedPageIndex}`
-    if (lastViewedKey.current === key) return
-    lastViewedKey.current = key
-    const handle = findNodeHandle(focusTargets.current[viewedPageIndex] ?? null)
-    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
-  }, [isFocused, snapshotKey, viewedPageIndex])
+export default function GuidePageScreen() {
+  const { t } = useTranslation()
+  const { validPage, isBlocked, dispatch, busy, retry } = useGuideEntry()
+  const { snapshotKey, shownPage, selectPage, askOtherScreen } = useGuidePaging(
+    validPage,
+    dispatch,
+  )
+  const asking = shownPage?.state.variants?.asking === true
+  const focusTargets = useGuidePageFocus(
+    snapshotKey,
+    asking ? undefined : shownPage?.pageIndex,
+  )
 
   return (
     <>
@@ -228,7 +274,7 @@ export default function GuidePageScreen() {
               }
         }
       />
-      {state.phase === "blocked" ? (
+      {isBlocked ? (
         <GuideBlockingError retry={retry} busy={busy} />
       ) : shownPage === null ? (
         <GuideProgress />
@@ -247,6 +293,7 @@ export default function GuidePageScreen() {
           focusTargets={focusTargets}
           dispatch={dispatch}
           onPageSelected={selectPage}
+          onOtherScreen={shownPage.state.variants ? askOtherScreen : undefined}
         />
       )}
     </>
@@ -259,12 +306,15 @@ function GuidePager({
   focusTargets,
   dispatch,
   onPageSelected,
+  onOtherScreen,
 }: {
   state: ActiveGuideState
   pageIndex: number
   focusTargets: RefObject<FocusTargets>
   dispatch: (action: ImportJourneyAction) => void
   onPageSelected: (position: number) => void
+  /** Set when another guide has the same name. */
+  onOtherScreen: (() => void) | undefined
 }) {
   const { t } = useTranslation()
   const pager = useRef<PagerView>(null)
@@ -320,11 +370,7 @@ function GuidePager({
                   index={index}
                   current={index === pageIndex}
                   laneStyle={laneStyle}
-                  onOtherScreen={
-                    index === 0 && state.variants
-                      ? () => dispatch({ type: "ask-guide-screen" })
-                      : undefined
-                  }
+                  onOtherScreen={onOtherScreen}
                   focusTarget={(node) => {
                     focusTargets.current[index] = node
                   }}
@@ -367,7 +413,6 @@ function GuidePageBody({
   index: number
   current: boolean
   laneStyle: StyleProp<ViewStyle>
-  /** Set on the first page of a guide that shares its name with another one. */
   onOtherScreen: (() => void) | undefined
   focusTarget: (node: ComponentRef<typeof View> | null) => void
 }) {

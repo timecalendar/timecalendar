@@ -72,7 +72,7 @@ export function LinkRecovery({
         {next === "new_link" && (
           <NewLinkStep
             // The steps the student chose stay, unless the link tells better.
-            key={`${recovery.reason} ${recovery.guides.join()}`}
+            key={recovery.guides.join()}
             recovery={recovery}
             pasted={failed.pasted.url}
             pasteReady={pasteReady}

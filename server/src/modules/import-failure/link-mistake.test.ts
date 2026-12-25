@@ -24,6 +24,8 @@ describe("findLinkMistake", () => {
       "https://celcat.example.fr/calendar/cal?vt=month&dt=2030-01-01&et=group&fid0=abc",
     ],
     ["celcat_page", "https://edt.univ-tlse3.fr/calendar/default.aspx"],
+    ["celcat_page", "https://ical.vinci.be/"],
+    ["celcat_page", "https://calendarfeed.oniris-nantes.fr/"],
     ["hyperplanning_page", "https://hp.example.fr/hp/etudiant"],
     ["ypareo_page", "https://ypareo.example.fr/index.php/apprenant/planning"],
     ["login_page", "https://cas.example.fr/cas/login?service=x"],

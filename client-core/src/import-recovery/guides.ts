@@ -117,6 +117,12 @@ const GUIDE_VARIANTS = {
 export type GuideVariant =
   (typeof GUIDE_VARIANTS)[keyof typeof GUIDE_VARIANTS][number]
 
+/** The name this guide shares with another one, like `ade` for `ade-share`. */
+export const sharedGuideName = (slug: string): string | null =>
+  Object.entries(GUIDE_VARIANTS).find(([, variants]) =>
+    variants.some((variant) => variant.slug === slug),
+  )?.[0] ?? null
+
 /** The guides that share the name of this one. None when the name is enough. */
 export function guideVariants(slug: string): readonly GuideVariant[] {
   for (const [name, variants] of Object.entries(GUIDE_VARIANTS))

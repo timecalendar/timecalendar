@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
+  assistantOfGuides,
   type GuidePicture,
   guidesOfSchool,
   guideVariants,
@@ -15,6 +16,7 @@ import {
   isSameLink,
   planRecovery,
   readImportFailure,
+  sharedGuideName,
   shortenPasted,
 } from "../src/import-recovery"
 
@@ -92,6 +94,18 @@ describe("planRecovery", () => {
     expect(guides("celcat_page", "celcat", { assistant: "ade" })).toEqual([
       "celcat_mail",
     ])
+  })
+
+  it("names the steps a student reads like the assistant of a school", () => {
+    for (const { slug, guide } of [
+      ...guideVariants("ade"),
+      ...guideVariants("celcat"),
+    ])
+      expect(assistantOfGuides([guide])).toBe(slug)
+    expect(assistantOfGuides(guidesOfSchool("ade").guides)).toBe("ade")
+    expect(assistantOfGuides(LINK_GUIDES)).toBeUndefined()
+    expect(sharedGuideName("celcat-list")).toBe("celcat")
+    expect(sharedGuideName("ade")).toBeNull()
   })
 
   it("asks among all screens when nothing is known", () => {

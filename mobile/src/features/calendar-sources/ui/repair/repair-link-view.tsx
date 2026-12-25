@@ -65,7 +65,7 @@ export function RepairLinkView({
   const { t } = useTranslation()
   const texts = useRecoveryTexts()
   const recovery = planRecovery(failed.failure, { assistant })
-  const { next, reason, linkPage, words } = recovery
+  const { next, linkPage, words } = recovery
   const { title } = texts.reasons[words]
   const isRepeated = failed.repeats > 0
   const intro = recoveryIntro(texts, recovery, {
@@ -75,7 +75,7 @@ export function RepairLinkView({
   const shown = shortenPasted(failed.url)
 
   // The steps the student chose stay, unless the next link tells better.
-  const found = `${reason} ${recovery.guides.join(" ")}`
+  const found = recovery.guides.join()
   const [chosen, setChosen] = useState<{
     found: string
     guides: readonly LinkGuideName[]

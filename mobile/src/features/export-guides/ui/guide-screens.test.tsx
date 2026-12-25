@@ -451,10 +451,25 @@ describe("GuidePageScreen", () => {
     expect(view.getByTestId("export-guide-pager")).toBeOnTheScreen()
     expect(journey()).toMatchObject({ snapshot: { providerSlug: "ade-share" } })
 
-    await fireEvent.press(view.getByText("My screen is different"))
+    await fireEvent.press(view.getByTestId("export-guide-next"))
+    await refresh()
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
     await refresh()
     expect(view.queryByTestId("export-guide-pager")).toBeNull()
 
+    // The same one again: it was left on its last page.
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    await refresh()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 1 of 2",
+    )
+
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
+    await refresh()
     await fireEvent.press(
       view.getByRole("button", {
         name: "Folders on the left, icons at the bottom",
