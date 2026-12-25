@@ -50,6 +50,8 @@ export function personalRow(
     description: null,
     exam: null,
     fieldStates: null,
+    repeat: null,
+    partOf: null,
     ...overrides,
   }
 }

@@ -3,7 +3,21 @@ import type { PersonalEventRow, StoredEvents } from "@/features/personal-events"
 
 // Basketball, every Thursday from 15 October to 17 December 2026, 18:30 to 20:00 in
 // Paris. The practice of 22 October is moved to Friday 23, and the one of 5 November is
-// removed. No column holds this yet: give it to a read, or answer `storedEvents` with it.
+// removed. Give it to a read, or put it in the database (`saveEvents`).
+
+export const BASKET_RULE = {
+  from: "2026-10-15",
+  shift: 0,
+  every: 1,
+  unit: "week",
+  weekdays: null,
+  until: "2026-12-17",
+  zone: "Europe/Paris",
+}
+
+/** The rule of the series with other values, as the database holds it. */
+export const otherRule = (values: object): string =>
+  JSON.stringify({ ...BASKET_RULE, ...values })
 
 export const BASKET: PersonalEventRow = {
   uid: "basket",
@@ -16,16 +30,13 @@ export const BASKET: PersonalEventRow = {
   description: null,
   exam: null,
   fieldStates: null,
-  repeat: {
-    from: "2026-10-15",
-    shift: 0,
-    every: 1,
-    unit: "week",
-    weekdays: null,
-    until: "2026-12-17",
-    zone: "Europe/Paris",
-  },
+  repeat: JSON.stringify(BASKET_RULE),
+  partOf: null,
 }
+
+/** The `partOf` of the event that replaces a date of the series. */
+export const replaces = (day: string): string =>
+  JSON.stringify({ event: "basket", day })
 
 export const ON_FRIDAY: PersonalEventRow = {
   ...BASKET,
@@ -33,7 +44,7 @@ export const ON_FRIDAY: PersonalEventRow = {
   startsAt: "2026-10-23T16:30:00.000Z",
   endsAt: "2026-10-23T18:00:00.000Z",
   repeat: null,
-  partOf: { event: "basket", day: "2026-10-22" },
+  partOf: replaces("2026-10-22"),
 }
 
 /** An event that does not repeat, in the middle of the series. */

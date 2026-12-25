@@ -23,6 +23,7 @@ jest.mock("@/features/class-marks/data", () =>
 jest.mock("@/db", () => ({
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
+  dateMarks: { name: "date_marks" },
   db: {
     select: () => ({ from: (table: unknown) => ({ table }) }),
   },
@@ -62,12 +63,15 @@ jest.mock("@/features/subject-customization/data", () => ({
 }))
 
 const mockTables =
-  jest.requireMock<Record<"calendarEvents" | "personalEvents", unknown>>("@/db")
+  jest.requireMock<
+    Record<"calendarEvents" | "personalEvents" | "dateMarks", unknown>
+  >("@/db")
 const mockHidden = jest.mocked(useHiddenEvents)
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 
 beforeEach(() => {
   mockReads.clear()
+  mockReads.set(mockTables.dateMarks, { data: [] })
   mockTasks = { byEvent: new Map(), ready: true, error: undefined }
   mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })

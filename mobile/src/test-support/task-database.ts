@@ -1,6 +1,13 @@
 import type { TimetableClass } from "@timecalendar/client-core/classes"
 
-import { calendarEvents, checklistItems, db } from "@/db"
+import {
+  calendarEvents,
+  checklistItems,
+  dateMarks,
+  db,
+  personalEvents,
+} from "@/db"
+import type { StoredEvents } from "@/features/personal-events"
 
 import { clientOf } from "./app-database"
 
@@ -65,6 +72,18 @@ export const insertPersonalEvent = (uid: string): void =>
     uid,
     SAVED_AT,
   )
+
+/** The events of the student are these ones, and no other. */
+export function saveEvents({ rows, marks }: StoredEvents): void {
+  db.delete(personalEvents).run()
+  db.delete(dateMarks).run()
+  for (const { day: _, ...row } of rows)
+    db.insert(personalEvents).values(row).run()
+  for (const { date, hidden } of marks)
+    db.insert(dateMarks)
+      .values({ id: `${date.event} ${date.day}`, ...date, hidden })
+      .run()
+}
 
 /** A task as the version before the copies writes it. */
 export const insertOldTask = (

@@ -4,7 +4,6 @@ export {
   nextDates,
   type PersonalEventRow,
   type StoredEvents,
-  storedEvents,
 } from "./dates"
 export {
   usePersonalEventRow,
@@ -19,6 +18,7 @@ export {
   getById,
   readPersonalEventRowsInRange,
   remove,
+  withMarks,
 } from "./repository"
 export { type PersonalEvent, rowToEvent } from "./types"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and

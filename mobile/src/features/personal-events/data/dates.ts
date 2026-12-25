@@ -9,20 +9,21 @@ import {
   type ShownDate,
 } from "@timecalendar/client-core/events"
 
-import { dateToIso, isoToDate, type personalEvents } from "@/db"
+import {
+  type dateMarks,
+  dateToIso,
+  isoToDate,
+  type personalEvents,
+  readJsonObject,
+} from "@/db"
 import type { EventDate } from "@/features/calendar/data"
 
 // The dates of the events of the student. A row is stored once, and an event that repeats
 // shows on many days: every screen gets rows from here, each at the hours of one date.
 // The dates come from `client-core`, and nothing in the app computes one.
-//
-// No row repeats yet: `repeat`, `partOf` and the marks have no column. Once they have one,
-// `PersonalEventRow`, `storedEvents` and `toDatedEvent` read them here, and the queries of
-// `repository.ts` that say so give the whole family of a series.
 
 /** A stored event, at the hours of one of its dates when a read below gave it. */
 export type PersonalEventRow = typeof personalEvents.$inferSelect &
-  Pick<DatedEvent, "repeat" | "partOf"> &
   Pick<EventDate, "day">
 
 /** What the database holds. An event that repeats comes with its whole family. */
@@ -31,19 +32,28 @@ export interface StoredEvents {
   marks: readonly DateMark[]
 }
 
-const NO_MARKS: readonly DateMark[] = []
-
 export const storedEvents = (
   rows: readonly PersonalEventRow[],
-): StoredEvents => ({ rows, marks: NO_MARKS })
+  marks: readonly (typeof dateMarks.$inferSelect)[],
+): StoredEvents => ({
+  rows,
+  marks: marks.map(({ event, day, hidden }) => ({
+    date: { event, day },
+    hidden,
+  })),
+})
 
 type DatedRow = DatedEvent & { row: PersonalEventRow }
+
+/** A damaged text is a rule that this version does not understand: the first date shows. */
+const readObject = (text: string | null): object | null =>
+  text ? (readJsonObject(text) ?? {}) : null
 
 const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   id: row.uid.trim(),
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
-  repeat: row.repeat,
-  partOf: row.partOf,
+  repeat: readObject(row.repeat),
+  partOf: readObject(row.partOf),
   row,
 })
 
