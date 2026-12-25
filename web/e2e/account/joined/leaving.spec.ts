@@ -166,6 +166,7 @@ test("[Annuler] after a restore of our server keeps the only copy", async ({
 
   await expectAllHere()
   await startAgain()
+  await expect(question(page)).toContainText("Rien ne change.")
   await answer(page, "Annuler")
   await expect(question(page)).toHaveCount(0)
   await page.reload()
