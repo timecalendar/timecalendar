@@ -1231,6 +1231,10 @@ export class World {
         before.dump,
         after.dump,
         await this.#others({ ...device, account }),
+        {
+          offers: after.offers,
+          told: result?.differences ?? null,
+        },
       )
     this.judge.added(device.id, old, account, joining.account, after.dump)
   }

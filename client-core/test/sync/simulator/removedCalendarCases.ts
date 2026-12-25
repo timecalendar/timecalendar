@@ -18,7 +18,7 @@ import {
   type,
   wait,
 } from "./cases"
-import type { Action } from "./script"
+import type { Action, SignIn } from "./script"
 
 // A calendar that is removed on one device: D02, loss 13. It goes from every
 // device of the account, with what the device that removes it had not received
@@ -36,6 +36,13 @@ const other = [add(2), type(2, "T", calendarName)]
 /** Device 2 replaces the shared calendar, and device 0 names it. */
 const renamed = [add(0), type(0, "typed", calendarName), sync(0), sync(2)]
 const leave: Action = { a: "signOut", d: 1, mode: "remove" }
+
+const join = (d: number, choice: SignIn["choice"]): SignIn => ({
+  a: "signIn",
+  d,
+  account: 0,
+  choice,
+})
 
 const isGone = holds("calendar")
 const isCalled = (name: string) => holds("calendar", { name })
@@ -285,5 +292,30 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       { page: 2 },
     ),
     { check: isCalled("calendar name 1") },
+  ),
+  define(
+    // Seed 11136265. The calendar of device 1 went into the one that device 0 added.
+    "removed calendar: a copy went into it, and device 1 signs out before it hears",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        join(0, "doNotAdd"),
+        add(0),
+        sync(0),
+        sync(1),
+        remove(0),
+        sync(0),
+        leave,
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["removedCalendar"], check: isGone },
   ),
 ]

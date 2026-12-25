@@ -2,6 +2,7 @@ import type {
   AnyChange,
   Fields,
   LocalRecord,
+  JoinResult,
   OfferedText,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
@@ -221,6 +222,12 @@ export type Waiting = {
   /** No earlier value of the same field waits with it. */
   readonly isAlone: boolean
   readonly isCreation: boolean
+}
+/** What a device offers after joining, and what its last screen says. */
+type Told = {
+  readonly offers: readonly OfferedText[]
+  /** The fields whose two values are on it. Null: the app was killed before it. */
+  readonly told: JoinResult["differences"] | null
 }
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
@@ -459,6 +466,15 @@ export class Judge {
     const dot = what.lastIndexOf(".")
     const fields = this.#fieldsOf(dump, what.slice(0, dot))
     return encode(fields?.[what.slice(dot + 1)])
+  }
+
+  /** Cleared is a value too, and "never set" is not (D02). */
+  #hasField(dump: Dump, what: string): boolean {
+    const dot = what.lastIndexOf(".")
+    return (
+      this.#fieldsOf(dump, what.slice(0, dot))?.[what.slice(dot + 1)] !==
+      undefined
+    )
   }
 
   /** Cleared is a value. An item that was erased has none. */
@@ -1351,9 +1367,31 @@ export class Judge {
     before: Dump,
     after: Dump,
     others: readonly { dump: Dump }[],
+    { offers, told }: Told,
   ): void {
     const { writes, deletions, unheard } = this.#pendingOf(device)
     const { dead, live, givenUp } = this.#side(account)
+    const lines = offers.flatMap((offer) => [offer, ...offer.tasks])
+    // Two phones may hold one school link under two ids.
+    const toName = (key: string) => this.#names.get(key) ?? key
+    const isTold = (what: string) =>
+      told === null ||
+      told.some(
+        ({ kind, record, field }) =>
+          `${toName(`${kind}/${record}`)}.${field}` === what,
+      )
+    // The account kept another text of a deleted item, and offers that one. The
+    // last screen shows the two, and the copy set aside has this one (D02, 5).
+    const isComparedWithOffer = ({ what, key, value }: Write) =>
+      isTold(what) &&
+      lines.some(({ kind, record, fields }) => {
+        const offered = encode(fields[fieldOf({ what })])
+        return (
+          `${kind}/${record}` === key &&
+          offered !== NOTHING &&
+          offered !== value
+        )
+      })
     for (const [what, write] of writes) {
       if (this.#valueIn(after, what) === write.value) {
         this.#onlyFills(write)
@@ -1362,7 +1400,22 @@ export class Judge {
         continue
       }
       writes.delete(what)
-      if (!dead.has(write.key)) this.#excuse([write], "joined")
+      if (!dead.has(write.key) || isComparedWithOffer(write))
+        this.#excuse([write], "joined")
+    }
+    // Sent to the account that a restore erased. The one that is back has another
+    // value, which stays, and the last screen shows the two (D02, 5).
+    for (const write of [...this.#writes.values()].flat()) {
+      if (
+        write.account === account &&
+        write.isFill &&
+        write.isTakenAway &&
+        this.#holds(before, write) &&
+        this.#hasField(live, write.what) &&
+        !this.#holds(live, write) &&
+        isTold(write.what)
+      )
+        this.#excuse([write], "joined")
     }
     for (const deletion of deletions) {
       // Another device may still have the item, and not what only this one showed
@@ -1535,7 +1588,8 @@ export class Judge {
       const { live, dead } = this.#side(account)
       const isDead = ({ key, what }: Write) =>
         [key, ...this.#ownersOf(what.slice(0, what.lastIndexOf(".")))].some(
-          (one) => dead.has(one),
+          // The calendar may have gone into another one first (D05).
+          (one) => dead.has(this.#itemOf(one)),
         )
       const missing = unsaid.find(
         (one) =>
@@ -2383,7 +2437,20 @@ export class Judge {
           this.#holds(before, source) &&
           !this.#holds(backUp.live, source),
       )
-    return isTaken ? "restore" : null
+    if (isTaken) return "restore"
+    // The device had compared with an older backup, which did not have this value.
+    // A newer one has it, and "the value of the newer backup stays" (D02, 3).
+    const { restores } = this.#side(account)
+    const known = restores.findLast(({ at }) => at <= broughtAt)
+    const newest = restores.at(-1)
+    const isOfNewer =
+      known !== undefined &&
+      newest !== undefined &&
+      newest.at > broughtAt &&
+      newest.backUp.at > known.backUp.at &&
+      this.#holds(newest.backUp.live, source) &&
+      !this.#holds(known.backUp.live, source)
+    return isOfNewer ? "wrongOrder" : null
   }
 
   #tell = (writes: readonly Write[]) =>

@@ -17,6 +17,7 @@ import {
   EVENT,
   holds,
   lines,
+  MARK,
   note,
   offers,
   offersNothing,
@@ -874,6 +875,81 @@ const ERASED: readonly Case[] = [
         offersNothing(0, 1),
       ),
     },
+  ),
+  define(
+    // Seed 11028895. The last screen of device 0 shows the two titles, and its copy
+    // set aside has "typed" (D02, 5).
+    "erased account: a title typed on device 0, and the account offers another one",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        sync(1),
+        join(2, "add"),
+        type(2, "other"),
+        sync(2),
+        // Device 1 has not read "other", so the account offers it to everybody.
+        remove(1),
+        sync(1),
+        type(0, "typed"),
+        join(0, "add"),
+      ],
+      { devices: 3 },
+    ),
+    { accepts: ["joined"], check: offers(0, "personalEvent", 0, "other") },
+  ),
+  define(
+    // Seed 12001193. The first account is back, with its own name. The last screen
+    // of device 1 shows the two (D02, 5).
+    "erased account: device 1 starts it again, and a newer backup has another name",
+    apart(
+      [CALENDAR],
+      [
+        add(0),
+        type(0, "first", calendarName),
+        join(0, "add"),
+        sync(0),
+        backUpServer,
+        add(1),
+        type(1, "second", calendarName),
+        restoreOlder,
+        join(1, "add"),
+        sync(1),
+        restoreServer,
+      ],
+    ),
+    { check: holds("calendar", { name: "first" }) },
+  ),
+  define(
+    // Seed 12053473. Device 0 joins with "no", and a newer backup with "yes" comes
+    // back before it sends. "The value of the newer backup stays, even when this
+    // device had a later one" (D02, 3).
+    "erased account: device 0 joins with a no, and a newer backup has the yes",
+    apart(
+      [MARK],
+      [
+        add(0),
+        type(0, "yes", 0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        backUpServer,
+        sync(1),
+        backUpServer,
+        type(0, "no", 0),
+        restoreOlder,
+        join(0, "add"),
+        restoreServer,
+      ],
+    ),
+    { accepts: ["wrongOrder"], check: ends("classMark", "yes", "exam") },
   ),
   define(
     "erased account: a deletion undone gives the event of the account, once",
