@@ -2,6 +2,10 @@ import type {
   CalendarWithContent,
   SyncCalendarsV1Response,
 } from "@/api/generated/timeCalendar.schemas"
+import {
+  readRefreshProblem,
+  type RefreshProblem,
+} from "@/features/calendar-sources/data/user-calendars"
 
 export interface RefreshAnswer {
   /** The calendars whose classes came. One of `found` can be absent. */
@@ -10,6 +14,8 @@ export interface RefreshAnswer {
   found: Set<string>
   /** The tokens of those it no longer has. */
   missing: Set<string>
+  /** Why some of `found` no longer get new classes, by calendar id. */
+  problems: Map<string, RefreshProblem>
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -46,10 +52,14 @@ export function readRefreshAnswer(
 
   const found = new Set<string>()
   const missing = new Set<string>()
+  const problems = new Map<string, RefreshProblem>()
   for (const status of statuses as SyncCalendarsV1Response["statuses"]) {
     if (!asked.has(status?.token)) continue
-    if (status.status === "found") found.add(status.token)
-    else if (status.status === "not_found") missing.add(status.token)
+    if (status.status === "found") {
+      found.add(status.token)
+      const problem = readRefreshProblem(status.problem)
+      if (problem) problems.set(asked.get(status.token)!, problem)
+    } else if (status.status === "not_found") missing.add(status.token)
     else throw new TypeError("Unknown status of a calendar")
   }
   for (const token of asked.keys())
@@ -66,5 +76,5 @@ export function readRefreshAnswer(
     received.add(token)
     return true
   })
-  return { calendars: readable, found, missing }
+  return { calendars: readable, found, missing, problems }
 }

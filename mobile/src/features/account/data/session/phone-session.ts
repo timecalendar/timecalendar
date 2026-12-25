@@ -52,7 +52,7 @@ export type SessionState =
   /** Ended by the login server, or not copied to this phone: sign in again. */
   | { readonly status: "ended"; readonly identity: SignInIdentity }
 
-type NoToken =
+export type NoToken =
   /** Nobody is signed in. */
   | { readonly status: "none" }
   /** No network, a login server in trouble, or a storage that cannot be read. */
@@ -249,7 +249,7 @@ export function createPhoneSession() {
     const mine = generation
     if (!held) return NONE
     // Without a place for the next token, asking for one could lose the session.
-    if (!(await saveHeld())) return LATER
+    if (!(await saveHeld()) || generation !== mine) return LATER
     if (access && isFresh()) return { status: "token", token: access.token }
     if (!onlineManager.isOnline()) return LATER
 

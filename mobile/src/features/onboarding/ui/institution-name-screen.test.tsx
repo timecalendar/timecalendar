@@ -96,6 +96,21 @@ describe("InstitutionNameScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/onboarding/programme")
   })
 
+  it("asks no name for a link that takes the place of a calendar", async () => {
+    const setCalendarName = jest.fn()
+    mockUseImportDraft.mockReturnValue({
+      missingSubscriptionId: "sub-1",
+      setCalendarName,
+      setUnlistedInstitution: mockSetUnlistedInstitution,
+    })
+    await submitWith("École du Coin")
+
+    expect(mockSetUnlistedInstitution).toHaveBeenCalledWith("École du Coin")
+    expect(setCalendarName).toHaveBeenCalledWith("")
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(mockPush).toHaveBeenCalledWith("/onboarding/export-guide/providers")
+  })
+
   it("submits the normalized value from the keyboard action", async () => {
     const view = await render(<InstitutionNameScreen />)
     await fireEvent.changeText(

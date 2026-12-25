@@ -6,11 +6,13 @@ import {
   CalendarStatus,
   CalendarStatusEnum,
 } from "modules/calendar/models/dto/calendar-status.dto"
+import { CalendarRefreshProblem } from "modules/calendar/models/dto/calendar-refresh-problem.dto"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
 import {
   CalendarRepository,
   CalendarSyncMetadataRow,
 } from "modules/calendar/repositories/calendar.repository"
+import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
 import { ByteLruCache } from "modules/shared/cache/byte-lru-cache"
 import { gzipFastAsync } from "modules/shared/http/accept-encoding"
 import { slugify } from "modules/shared/utils/slugify"
@@ -88,14 +90,18 @@ const serializeCalendarWithRawEvents = (
 const buildStatuses = (
   tokens: string[],
   found: CalendarSyncMetadataRow[],
+  problems: ReadonlyMap<string, CalendarRefreshProblem>,
 ): CalendarStatus[] => {
-  const foundTokens = new Set(found.map((row) => row.token))
-  return [...new Set(tokens)].map((token) => ({
-    token,
-    status: foundTokens.has(token)
-      ? CalendarStatusEnum.FOUND
-      : CalendarStatusEnum.NOT_FOUND,
-  }))
+  const idByToken = new Map(found.map((row) => [row.token, row.id]))
+  return [...new Set(tokens)].map((token) => {
+    const id = idByToken.get(token)
+    if (id === undefined) return { token, status: CalendarStatusEnum.NOT_FOUND }
+    return {
+      token,
+      status: CalendarStatusEnum.FOUND,
+      problem: problems.get(id),
+    }
+  })
 }
 
 @Injectable()
@@ -119,6 +125,7 @@ export class CalendarService {
     private readonly repository: CalendarRepository,
     private readonly calendarSubjectRepository: CalendarSubjectRepository,
     private readonly calendarHelper: CalendarHelper,
+    private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
   async findCalendarByToken(token: string): Promise<CalendarForPublic> {
@@ -178,7 +185,15 @@ export class CalendarService {
       (await this.repository.findMetadataForSync(tokens))
 
     const statuses = options.withStatuses
-      ? JSON.stringify(buildStatuses(tokens, found))
+      ? JSON.stringify(
+          buildStatuses(
+            tokens,
+            found,
+            await this.calendarRefreshService.findProblems(
+              found.map(({ id }) => id),
+            ),
+          ),
+        )
       : undefined
 
     // A calendar whose classes were never saved: an answer without events would

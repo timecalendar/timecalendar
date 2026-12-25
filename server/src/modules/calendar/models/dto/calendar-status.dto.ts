@@ -1,4 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger"
+import { CalendarRefreshProblem } from "modules/calendar/models/dto/calendar-refresh-problem.dto"
 
 export enum CalendarStatusEnum {
   /**
@@ -15,4 +16,10 @@ export class CalendarStatus {
 
   @ApiProperty({ enum: CalendarStatusEnum, enumName: "CalendarStatusEnum" })
   status: CalendarStatusEnum
+
+  /**
+   * Only when the refresh of this calendar has failed for days and the reason is
+   * clear. Its classes are the last ones the server saved.
+   */
+  problem?: CalendarRefreshProblem
 }

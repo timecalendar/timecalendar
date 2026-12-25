@@ -14,12 +14,15 @@ import { useConfigurationRefresh } from "./configuration"
 import { isFirstLaunch } from "./first-launch"
 import { getJoining } from "./joining"
 import { endSessionWithoutAccount, resumeJoining } from "./joining-session"
-import {
-  AccountServerProvider,
-  useAccountServer,
-} from "./leaving/account-server"
+import { AccountServerProvider } from "./leaving/account-server"
+import { createServerCalls } from "./leaving/server-calls"
 import { phoneSession, signIn } from "./session"
 import { explainEnding } from "./session/ending"
+
+const SERVER = {
+  ...createServerCalls(phoneSession),
+  confirmWithApple: signIn.confirmWithApple,
+}
 
 /**
  * Connects the session of this phone to the screens. Starting it reads the phone, and
@@ -95,14 +98,9 @@ export function AccountConnection({ children }: PropsWithChildren) {
     signInStatus,
     clearSignInResult: signIn.clearResult,
   }
-  // T56 fills the rest: our server.
-  const server = {
-    ...useAccountServer(),
-    confirmWithApple: signIn.confirmWithApple,
-  }
   return (
     <AccountProvider value={value}>
-      <AccountServerProvider value={server}>{children}</AccountServerProvider>
+      <AccountServerProvider value={SERVER}>{children}</AccountServerProvider>
     </AccountProvider>
   )
 }

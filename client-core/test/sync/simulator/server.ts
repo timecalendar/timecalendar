@@ -404,6 +404,8 @@ class Exchange {
 
   #set(change: AnyChange, kind: KindName): Applied {
     const { record, link } = change
+    // The form of a change: the real server reads no further.
+    if (Object.keys(change.set ?? {}).length === 0) return refuseAll("invalid")
     const present = this.#find(kind, record)
     if (present && !isLive(present))
       return {

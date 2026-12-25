@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import ButtonBase from "@mui/material/ButtonBase"
 import Typography from "@mui/material/Typography"
+import { visuallyHidden } from "@mui/utils"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { useTranslation } from "react-i18next"
@@ -28,7 +29,6 @@ export function WeekStripDayUI({
     <ButtonBase
       aria-pressed={selected}
       aria-current={today ? "date" : undefined}
-      aria-label={busy ? t("dayView.busyDayLabel", { day }) : day}
       onClick={() => onSelect(date)}
       sx={(theme) => {
         const { palette } = theme.vars ?? theme
@@ -47,8 +47,12 @@ export function WeekStripDayUI({
         }
       }}
     >
+      <Box component="span" sx={visuallyHidden}>
+        {busy ? t("dayView.busyDayLabel", { day }) : day}
+      </Box>
       <Typography
         component="span"
+        aria-hidden
         sx={{
           fontSize: "0.6875rem",
           fontWeight: 600,
@@ -60,6 +64,7 @@ export function WeekStripDayUI({
       </Typography>
       <Typography
         component="span"
+        aria-hidden
         sx={{ fontSize: "1rem", fontWeight: 750, lineHeight: 1.1 }}
       >
         {format(date, "d")}

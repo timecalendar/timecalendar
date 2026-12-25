@@ -8,6 +8,7 @@ import FullCalendar, {
 import frLocale from "@fullcalendar/react/locales/fr"
 import Box from "@mui/material/Box"
 import { useCallback, useEffect, useRef } from "react"
+import { useTranslation } from "react-i18next"
 import type { TimedViewMode, WorkspaceEvent } from "../../types"
 import { CalendarEventTileUI } from "../CalendarEventTileUI"
 import { DayHeaderUI } from "./DayHeaderUI"
@@ -18,6 +19,7 @@ import {
   TIME_FORMAT,
 } from "./fullCalendarConfig"
 import { gridSx } from "./gridSx"
+import { useIsMeasured } from "./useIsMeasured"
 import { useTimedGridLayout } from "./useTimedGridLayout"
 
 // The one seam between the workspace and its timed-grid engine (FullCalendar
@@ -45,6 +47,9 @@ export function TimedCalendarGrid({
   onSelectEvent,
   onDatesSet,
 }: TimedCalendarGridProps) {
+  const { t } = useTranslation("calendar")
+  const gridRef = useRef<HTMLDivElement>(null)
+  const isMeasured = useIsMeasured(gridRef)
   const calendarRef = useRef<CalendarRef>(null)
   const fullCalendarView = FULLCALENDAR_VIEW[view]
   const anchorTime = anchorDate.getTime()
@@ -99,7 +104,12 @@ export function TimedCalendarGrid({
   )
 
   return (
-    <Box sx={gridSx} data-testid="timed-calendar-grid">
+    <Box
+      ref={gridRef}
+      sx={gridSx}
+      style={{ visibility: isMeasured ? undefined : "hidden" }}
+      data-testid="timed-calendar-grid"
+    >
       <FullCalendar
         ref={calendarRef}
         plugins={PLUGINS}
@@ -121,6 +131,7 @@ export function TimedCalendarGrid({
         slotHeaderInterval="00:30:00"
         slotHeaderContent={renderSlotHeader}
         allDayText="Journée"
+        timedText={t("viewport.timed")}
         eventTimeFormat={TIME_FORMAT}
         dayHeaderFormat={{ weekday: "short", day: "numeric" }}
         dayHeaderContent={renderDayHeader}

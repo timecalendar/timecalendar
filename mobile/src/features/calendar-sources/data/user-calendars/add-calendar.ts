@@ -60,7 +60,7 @@ export interface UseAddCalendar {
 
 type AddCalendarStatus = "idle" | "pending" | "error"
 
-/** `missing`: the subscription of a calendar that the server no longer has. */
+/** `missing`: the subscription of a calendar that takes the new link. See `addAgain`. */
 export function useAddCalendar(missing?: string): UseAddCalendar {
   const { createCalendar, reset: resetCreate } = useCreateCalendar()
   const { client } = useAccount()

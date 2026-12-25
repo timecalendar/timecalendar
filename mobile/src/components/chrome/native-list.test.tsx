@@ -1,6 +1,7 @@
 import { Section as SwiftSection } from "@expo/ui/swift-ui"
 import { fireEvent, render, within } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { AccessibilityInfo } from "react-native"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { usePlatform } from "@/test-support/platform"
@@ -578,6 +579,28 @@ describe("native list chrome on android", () => {
       />,
     )
     expect(view.queryByTestId("alert-action")).toBeNull()
+  })
+
+  it("shows a notice in the colours of the page, and announces nothing", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+    announce.mockClear()
+    const view = await render(
+      <NativeListAlert
+        tone="notice"
+        title="Title"
+        message="Message"
+        testID="alert"
+        messageTestID="alert-message"
+      />,
+    )
+    expect(view.getByTestId("alert").props.colors.containerColor).toBe(
+      "#surfaceContainer",
+    )
+    expect(view.getByText("Title").props.color).toBe("#onSurface")
+    expect(view.getByTestId("alert-message").props.color).toBe(
+      "#onSurfaceVariant",
+    )
+    expect(announce).not.toHaveBeenCalled()
   })
 
   it("renders a full-width Material radio dialog with 56dp selectable rows", async () => {

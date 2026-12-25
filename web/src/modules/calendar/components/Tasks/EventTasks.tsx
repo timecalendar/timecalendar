@@ -30,8 +30,10 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const { t } = useTranslation("calendar")
   const titleId = useId()
   const sectionRef = useRef<HTMLElement>(null)
-  /** What a screen reader hears after a move, once it is saved. */
-  const [newPlace, setNewPlace] = useState("")
+  /** What a screen reader hears after an edit, once it is saved. */
+  const [said, setSaid] = useState({ rank: 0, text: "" })
+  const say = (text: string) =>
+    setSaid(({ rank }) => ({ rank: rank + 1, text }))
   const count = taskCountOf(tasks)
   const canAdd = event.personalId !== undefined || canCopy(asSchoolGives(event))
 
@@ -41,7 +43,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const move = async ({ id, text }: Task, direction: "down" | "up") => {
     const saved = await workspaceActions.moveTask(event, id, direction)
     if (saved?.value)
-      setNewPlace(t("tasks.moved", { text: shortText(text), ...saved.value }))
+      say(t("tasks.moved", { text: shortText(text), ...saved.value }))
   }
 
   return (
@@ -88,7 +90,8 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
         </Box>
       )}
       <Box role="status" sx={visuallyHidden}>
-        {newPlace}
+        {/* The same words again are new ones. */}
+        <span key={said.rank}>{said.text}</span>
       </Box>
       <Box sx={{ mt: 2 }}>
         {canAdd ? (
@@ -97,7 +100,11 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
             submitLabel={t("tasks.add")}
             keptText={() => editing.newTextOf(event)}
             onType={(text) => editing.typeNew(event, text)}
-            onSave={async () => (await editing.add(event)) !== null}
+            onSave={async () => {
+              const saved = await editing.add(event)
+              if (saved) say(t("tasks.added"))
+              return saved !== null
+            }}
           />
         ) : (
           <Typography variant="body2" sx={{ color: "text.secondary" }}>

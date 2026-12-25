@@ -66,10 +66,18 @@ export function useJoiningSheet({
   useEffect(() => {
     closeRef.current = close
   })
-  const isEmptyPage = state.step === "idle" && identity === null
+  // Nobody to begin for, or the student of this sheet has left. The effect above has
+  // already begun for somebody else who signed in.
+  const isIdle = state.step === "idle"
+  const hasBegun = useRef(false)
   useEffect(() => {
-    if (isEmptyPage) closeRef.current()
-  }, [isEmptyPage])
+    if (!isIdle) hasBegun.current = true
+    else if (
+      joining.getState().step === "idle" &&
+      (identity === null || hasBegun.current)
+    )
+      closeRef.current()
+  }, [isIdle, identity, joining])
 
   const isEnd = state.step === "done"
   const isSilentEnd = isEnd && state.isSilent

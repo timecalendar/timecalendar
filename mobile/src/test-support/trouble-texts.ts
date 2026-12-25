@@ -18,7 +18,7 @@ export const SCREEN_TEXTS = {
         "Reprendre la synchronisation",
       ],
       offline: [
-        "Hors ligne. Vos modifications partiront à la prochaine connexion.",
+        "Hors ligne. Vos modifications partiront dès que vous serez en ligne.",
       ],
       paused: [
         "La synchronisation n’a pas abouti. Vos modifications restent sur ce téléphone. Nouvel essai automatique.",

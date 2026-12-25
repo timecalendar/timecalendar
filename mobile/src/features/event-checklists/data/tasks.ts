@@ -28,6 +28,7 @@ import { recordUnknownError } from "@/firebase"
 import {
   copyPresentClass,
   type Reader,
+  indexStudentClasses,
   readTimetable,
   type StudentTimetable,
 } from "./timetable"
@@ -251,7 +252,7 @@ export function countTasksOnlyOn(calendarId: string): number {
         classes.get(item.eventUid)?.calendarId === calendarId,
     )
     if (onIt.length === 0) return 0
-    const others = indexTimetable(
+    const others = indexStudentClasses(
       [...classes.values()].filter((one) => one.calendarId !== calendarId),
       calendars.filter(({ id }) => id !== calendarId),
     )
