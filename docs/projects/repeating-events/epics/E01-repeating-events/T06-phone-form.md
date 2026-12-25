@@ -33,6 +33,7 @@ A student adds "Basket, toutes les semaines, jusqu'au 18 décembre" with the con
 - "Every week" takes two taps from the filled form.
 - The screens match the [pictures](../../screens.md#images), with the differences side by side in the pull request. The blind comparison runs once, in the QA of the epic.
 - An event that does not repeat has one line more and no step more.
+- `destructiveAction` on the card of a sheet is in the contrast test, in both themes.
 
 ## Acceptance and verification
 

@@ -17,9 +17,12 @@ export type AppleConfirmation =
 export type AccountServer = {
   /** The second sign-in with Apple. It does not touch the session. Filled by T25. */
   readonly confirmWithApple: () => Promise<AppleConfirmation>
-  /** `DELETE /v1/account`. The caller adds the account of this phone. Filled by T56. */
+  /**
+   * `DELETE /v1/account`. It sends the `account` of the request, and no other: the answer
+   * is applied to that one. Filled by T56.
+   */
   readonly deleteAccount: (
-    request: Omit<DeleteAccountRequest, "account">,
+    request: DeleteAccountRequest,
   ) => Promise<NetworkAnswer<DeleteAccountAnswer>>
   /** `POST /v1/account/sign-out-others`. Filled by T56. */
   readonly signOutOthers: () => Promise<NetworkAnswer<SignOutOthersAnswer>>
