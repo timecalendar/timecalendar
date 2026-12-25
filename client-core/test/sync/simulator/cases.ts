@@ -2311,6 +2311,34 @@ const FROM_RANDOM: readonly Case[] = [
     { check: all(canRead(0, "unseen text"), canRead(1, "unseen text")) },
   ),
   define(
+    // Seed 17107999. The account has the event of device 0, so only the title that
+    // is too long is refused. The copy sends the same change with the good title,
+    // and gets that first result again (`design.md`).
+    "random: a copy sends a creation again, and hears that the title of its first device is too long",
+    script(
+      [EVENT],
+      1,
+      [
+        signIn(0),
+        sync(0),
+        signIn(1),
+        restoreServer,
+        signIn(1),
+        clone(1),
+        tooLong(1),
+        signIn(0),
+        sync(0),
+        sync(1),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["refused"],
+      check: ends("personalEvent", "personalEvent title 1"),
+    },
+  ),
+  define(
     "random: a copy sends a creation that its first device made too long since",
     script([EVENT], 0, [
       add(0),

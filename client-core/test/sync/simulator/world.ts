@@ -2135,11 +2135,36 @@ export class World {
       isRefused(JSON.stringify(item.fields[name] ?? null)),
     )
     const isLost = item.kind === "calendar" && this.#isMissing(item)
-    if (!isTooLong && !isLost)
+    if (!isTooLong && !isLost && !this.#isFirstRefusal(id, keyOf(row), names))
       throw new Violation(
         "REFUSED",
         `device ${id} may not send ${keyOf(row)}, and nothing is wrong with it: ${JSON.stringify(row.refused)}`,
       )
+  }
+
+  /**
+   * "A repeated change receives its first result, with `older` and `refused`"
+   * (`design.md`): the one of the phone that this device was copied from.
+   */
+  #isFirstRefusal(
+    device: number,
+    key: string,
+    names: readonly string[],
+  ): boolean {
+    const sentBy = (isOwn: boolean) =>
+      this.#requested
+        .filter((one) => (one.device === device) === isOwn)
+        .flatMap(({ request }) => request.changes)
+    const own = new Set(sentBy(true).map((one) => one.id))
+    return sentBy(false).some(
+      (one) =>
+        own.has(one.id) &&
+        keyOf(one) === key &&
+        Object.entries(one.set ?? {}).some(
+          ([name, value]) =>
+            names.includes(name) && isRefused(JSON.stringify(value)),
+        ),
+    )
   }
 
   /** The same items on the device and in the account, but for what it refused. */
