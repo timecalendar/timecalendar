@@ -176,6 +176,8 @@ export const fr: ImportRecoveryTexts = {
     button: "Coller le lien",
     submit: "Importer",
     empty: "Collez d’abord votre lien.",
+    notALink:
+      "Le texte copié n’est pas un lien. Copiez d’abord le lien du calendrier.",
     pending:
       "Nous ouvrons votre calendrier. Certains établissements mettent quelques secondes à répondre.",
   },

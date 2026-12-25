@@ -171,6 +171,8 @@ export const en: ImportRecoveryTexts = {
     button: "Paste the link",
     submit: "Import",
     empty: "Paste your link first.",
+    notALink:
+      "The text you copied is not a link. Copy the calendar link first.",
     pending:
       "We are opening your calendar. Some schools take a few seconds to answer.",
   },

@@ -29,21 +29,30 @@ export function RecoveryActionsUI({
   const [otherLink, setOtherLink] = useState(false)
   const { next, linkPage, guides } = planOf(failed)
 
-  if (next === "new_link" || otherLink)
-    return (
-      <NewLinkForm
-        failedLink={failed.pasted.url}
-        isLater={!pasteReady && (linkPage !== null || guides.length > 1)}
-        pending={pending}
-        error={error}
-        onSubmit={onNewLink}
-      />
-    )
   const main = {
     try_again: { label: texts.tryAgain.button, onClick: onTryAgain },
     other_groups: { label: texts.otherGroups, onClick: onOtherGroups },
     no_link: null,
+    new_link: null,
   }[next]
+
+  if (next === "new_link" || otherLink)
+    return (
+      <Stack spacing={2} sx={{ width: "100%", alignItems: "flex-start" }}>
+        <NewLinkForm
+          failedLink={failed.pasted.url}
+          isLater={!pasteReady && (linkPage !== null || guides.length > 1)}
+          pending={pending}
+          error={error}
+          onSubmit={onNewLink}
+        />
+        {main && (
+          <Button variant="text" disabled={pending} onClick={main.onClick}>
+            {main.label}
+          </Button>
+        )}
+      </Stack>
+    )
   return (
     <Stack spacing={2} sx={{ width: "100%" }}>
       {(pending || error) && (

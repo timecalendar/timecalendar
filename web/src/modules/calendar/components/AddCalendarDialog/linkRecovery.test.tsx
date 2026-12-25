@@ -304,6 +304,39 @@ describe("a repair that does not go straight", () => {
     expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toHaveFocus()
   })
 
+  it("keeps a private text of the clipboard on the device", async () => {
+    const sent = answerWith(adePage)
+    const { user } = await importLink(PAGE)
+    const button = await screen.findByRole("button", { name: "Coller le lien" })
+    await navigator.clipboard.writeText("On se voit à 18h ?")
+    await user.click(button)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Le texte copié n’est pas un lien.",
+    )
+    const field = screen.getByRole("textbox", { name: "Nouveau lien" })
+    expect(field).toHaveValue("")
+
+    // Pasted by hand, it waits in the field for the button.
+    await user.click(field)
+    await user.paste("On se voit à 18h ?")
+    expect(field).toHaveValue("On se voit à 18h ?")
+    expect(sent).toHaveLength(1)
+  })
+
+  it("can still try again after asking for another link", async () => {
+    const sent = answerWith(failure({ reason: "school_not_answering" }))
+    const { user, onAdded } = await importLink(LINK)
+    await user.click(
+      await screen.findByRole("button", { name: "Coller un autre lien" }),
+    )
+    expect(
+      screen.getByRole("textbox", { name: "Nouveau lien" }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Réessayer" }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(sent[1]).toMatchObject({ url: LINK })
+  })
+
   it("counts the first failure after going back to the form too", async () => {
     const sent = answerWith(adePage)
     const { user, onAdded } = await importLink(PAGE)

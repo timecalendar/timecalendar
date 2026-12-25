@@ -30,6 +30,8 @@ export type ImportRecoveryTexts = {
     button: string
     submit: string
     empty: string
+    /** The button read another text, that was not sent. */
+    notALink: string
     pending: string
   }
   otherGroups: string

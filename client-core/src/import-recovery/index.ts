@@ -15,6 +15,7 @@ export {
 export {
   guidesOfSchool,
   type ImportRecovery,
+  canSendAtOnce,
   isLoginCode,
   isSameLink,
   isSecret,

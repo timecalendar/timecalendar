@@ -3,6 +3,7 @@ import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
+  canSendAtOnce,
   type ImportRecoveryTexts,
   isSameLink,
 } from "@timecalendar/client-core/import-recovery"
@@ -46,11 +47,12 @@ export function NewLinkForm({
     () => createSchema(texts, failedLink),
     [texts, failedLink],
   )
-  const { control, handleSubmit, setValue, setFocus } = useForm({
-    resolver: zodResolver(schema),
-    mode: "onSubmit",
-    defaultValues: { link: "" },
-  })
+  const { control, handleSubmit, setValue, setFocus, setError, clearErrors } =
+    useForm({
+      resolver: zodResolver(schema),
+      mode: "onSubmit",
+      defaultValues: { link: "" },
+    })
   const clipboard = useClipboardText()
   const isEmpty = !useWatch({ control, name: "link" })
   const readsClipboard = isEmpty && clipboard.canRead
@@ -71,8 +73,14 @@ export function NewLinkForm({
       onSubmit={(event) => {
         if (!readsClipboard) return void submit(event)
         event.preventDefault()
-        // Refused by the browser: the student then pastes in the field.
-        clipboard.read(submitText, () => setFocus("link"))
+        clipboard.read(
+          (text) =>
+            !text.trim() || canSendAtOnce(text)
+              ? submitText(text)
+              : setError("link", { message: paste.notALink }),
+          // Refused by the browser: the student then pastes in the field.
+          () => setFocus("link"),
+        )
       }}
     >
       <Controller
@@ -86,13 +94,15 @@ export function NewLinkForm({
               inputRef={ref}
               onChange={(event) => {
                 clipboard.forget()
+                clearErrors("link")
                 field.onChange(event)
               }}
               onPaste={(event) => {
-                if (!isEmpty) return
+                const text = event.clipboardData.getData("text")
+                if (!isEmpty || !canSendAtOnce(text)) return
                 event.preventDefault()
                 clipboard.forget()
-                submitText(event.clipboardData.getData("text"))
+                submitText(text)
               }}
               disabled={pending}
               size="small"

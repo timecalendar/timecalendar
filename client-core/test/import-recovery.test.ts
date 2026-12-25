@@ -6,9 +6,11 @@ import {
   IMPORT_FAILURE_REASONS,
   IMPORT_RECOVERY_TEXTS,
   type ImportFailureReason,
+  canSendAtOnce,
   LINK_GUIDES,
   pictureSize,
   isLoginCode,
+  isSameLink,
   planRecovery,
   readImportFailure,
   shortenPasted,
@@ -122,6 +124,33 @@ describe("isLoginCode", () => {
     "lets another text through: %s",
     (text) => expect(isLoginCode(text)).toBe(false),
   )
+})
+
+describe("canSendAtOnce", () => {
+  it.each([
+    PASTED,
+    "webcal://ade.example.fr/feed.ics",
+    "http:ade.example.fr/feed.ics",
+    "ade.example.fr/feed?data=invented",
+    "Mon agenda : ade.example.fr:8443/feed",
+    "FIDO:/13086400838107303667",
+  ])("sends what looks like a link or a login code: %s", (text) =>
+    expect(canSendAtOnce(text)).toBe(true),
+  )
+
+  it.each(["", "On se voit à 18h ?", "Secret/2026.", "moi@example.fr"])(
+    "keeps a private text on the device: %s",
+    (text) => expect(canSendAtOnce(text)).toBe(false),
+  )
+})
+
+describe("isSameLink", () => {
+  it("knows the failed link under another way to write it", () => {
+    const link = "https://ade.example.fr/feed?data=invented"
+    expect(isSameLink(link, ` ${link}\n`)).toBe(true)
+    expect(isSameLink(link, link.replace("https", "webcal"))).toBe(true)
+    expect(isSameLink(link, `${link}2`)).toBe(false)
+  })
 })
 
 describe("shortenPasted", () => {

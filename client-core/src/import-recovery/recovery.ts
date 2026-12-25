@@ -162,5 +162,20 @@ export function shortenPasted(pasted: string): string {
     : shown
 }
 
+const LINK_MARK =
+  /^\s*(?:https?|webcals?):|:\/\/|[\p{L}\d-]+\.\p{L}{2,}(?::\d+)?\//iu
+
+/**
+ * What a paste may send without another tap. The clipboard can hold a private
+ * message or a password: that stays on the device until the student sends it.
+ */
+export const canSendAtOnce = (text: string) =>
+  isLoginCode(text) || LINK_MARK.test(text)
+
+/** `webcal` is another way to write `https`. */
+const withoutWebcal = (link: string) =>
+  link.trim().replace(/^(?:webcals?|https):\/\//iu, "https://")
+
 /** True when the student pasted the link that has just failed. */
-export const isSameLink = (a: string, b: string) => a.trim() === b.trim()
+export const isSameLink = (a: string, b: string) =>
+  withoutWebcal(a) === withoutWebcal(b)

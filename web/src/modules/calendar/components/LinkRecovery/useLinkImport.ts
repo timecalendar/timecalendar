@@ -82,7 +82,8 @@ export function useLinkImport({
     // A calendar added again keeps its name and its school.
     const pasted = {
       ...given,
-      name: replaced?.name ?? given.name,
+      // A login code goes nowhere, not even as a name.
+      name: replaced?.name ?? (isLoginCode(given.name) ? "" : given.name),
       schoolId: given.schoolId ?? replaced?.schoolId,
       schoolName: given.schoolName ?? replaced?.schoolName,
     }
