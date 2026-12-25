@@ -17,7 +17,7 @@ import { withoutKnowing } from "@/test-support/older-version"
 
 // eslint-disable-next-line no-restricted-imports -- a file of the tests of client-core, which its package does not export
 import { createModel } from "../../../client-core/test/sync/simulator/server"
-import { syncStorage, writeStudentEdits } from "./index"
+import { type StudentEdit, syncStorage, writeStudentEdits } from "./index"
 
 // The undo of a deletion, with the real engine and the model of the server. The student
 // can sign in or out between the two, and another device goes on typing. This version of
@@ -53,16 +53,20 @@ function read<T>(given: { answer: T } | { error: string }): T {
 async function openPhone() {
   let now = FIRST
   let person = IDENTITIES.google.person
+  let whileHeld: (() => void) | undefined
   const model = createModel({
     now: () => now,
     newId: () => crypto.randomUUID(),
     pageSize: 500,
   })
   const network: SyncNetwork = {
-    sync: async (request) => ({
-      status: "ok",
-      answer: read(model.sync(person, request)),
-    }),
+    sync: async (request) => {
+      const answer = read(model.sync(person, request))
+      const work = whileHeld
+      whileHeld = undefined
+      work?.()
+      return { status: "ok", answer }
+    },
     readAccount: async () => ({
       status: "ok",
       answer: read(model.readAccount(person)),
@@ -108,6 +112,12 @@ async function openPhone() {
   }
   return {
     ...steps,
+    /** Signs in, and does this while the first answer of the account is held. */
+    signInWhile: async (work: () => void) => {
+      whileHeld = work
+      await signIn()
+      expect(whileHeld).toBeUndefined()
+    },
     edit: (...edits: Parameters<typeof writeStudentEdits>[0]) => {
       wait()
       return writeStudentEdits(edits, { now: new Date(now) })
@@ -136,7 +146,7 @@ async function openPhone() {
           const { title, location, text } = fields as Fields
           return [
             kind === "task" ? "task" : "event",
-            /^(?:event|task)-1$/u.test(record) ? "1" : "new",
+            /^(?:event|task)-\d$/u.test(record) ? "1" : "new",
             ...[title, location, text].filter((one) => one != null),
           ].join(" ")
         })
@@ -314,4 +324,165 @@ it("makes a new item of what another device deleted meanwhile", async () => {
   phone.edit(...undo)
   await phone.signIn()
   expect(phone.describe(phone.readAccount())).toEqual(["event new Dentist"])
+})
+
+describe("the account sends the item back, before or after the undo", () => {
+  const task = { kind: "task", record: "task-1" } as const
+  const typeInEvent: StudentEdit = {
+    do: "change",
+    ...ref,
+    fields: { title: "Dentist, floor 2" },
+  }
+  const typeInTask: StudentEdit = {
+    do: "change",
+    ...task,
+    fields: { text: "Exam in room 321" },
+  }
+  const [EXAM, CARD] = ["task 1 Exam: Dentist", "task 1 Card: Dentist"]
+  const UNCHANGED = ["event 1 Dentist", CARD, EXAM]
+
+  /**
+   * What waits, what is deleted during the download, whether the undo comes after it.
+   * Then what the phone and the account both have, each task with the title of its
+   * event.
+   */
+  const RETURNS: [
+    string,
+    {
+      typed: StudentEdit[]
+      elsewhere?: Fields
+      deleted: typeof ref | typeof task
+      isUndoneAfter: boolean
+    },
+    string[],
+  ][] = [
+    [
+      "a task, before",
+      { typed: [typeInTask], deleted: task, isUndoneAfter: false },
+      ["event 1 Dentist", CARD, "task 1 Exam in room 321: Dentist"],
+    ],
+    [
+      "a task, after",
+      { typed: [typeInTask], deleted: task, isUndoneAfter: true },
+      [...UNCHANGED, "task new Exam in room 321: Dentist"],
+    ],
+    [
+      "the title of an event, before",
+      { typed: [typeInEvent], deleted: ref, isUndoneAfter: false },
+      [
+        "event 1 Dentist, floor 2",
+        "task 1 Card: Dentist, floor 2",
+        "task 1 Exam: Dentist, floor 2",
+      ],
+    ],
+    [
+      "the title of an event, after",
+      { typed: [typeInEvent], deleted: ref, isUndoneAfter: true },
+      ["event 1 Dentist", "event new Dentist, floor 2", CARD, EXAM],
+    ],
+    [
+      "an event and one of its tasks, after",
+      { typed: [typeInEvent, typeInTask], deleted: ref, isUndoneAfter: true },
+      [
+        "event 1 Dentist",
+        "event new Dentist, floor 2",
+        CARD,
+        EXAM,
+        "task new Exam in room 321: Dentist, floor 2",
+      ],
+    ],
+    [
+      "a task deleted with its event, after",
+      { typed: [typeInTask], deleted: ref, isUndoneAfter: true },
+      [...UNCHANGED, "task new Exam in room 321: Dentist"],
+    ],
+    [
+      "no edit that waits, before",
+      { typed: [], deleted: ref, isUndoneAfter: false },
+      UNCHANGED,
+    ],
+    [
+      "no edit that waits, after",
+      { typed: [], deleted: ref, isUndoneAfter: true },
+      UNCHANGED,
+    ],
+    [
+      "no edit that waits, and a newer title elsewhere",
+      {
+        typed: [],
+        elsewhere: { title: "Dentist, moved" },
+        deleted: ref,
+        isUndoneAfter: true,
+      },
+      [
+        "event 1 Dentist, moved",
+        "task 1 Card: Dentist, moved",
+        "task 1 Exam: Dentist, moved",
+      ],
+    ],
+    [
+      "the same edit on another device",
+      {
+        typed: [typeInEvent],
+        elsewhere: { title: "Dentist, floor 2" },
+        deleted: ref,
+        isUndoneAfter: true,
+      },
+      [
+        "event 1 Dentist, floor 2",
+        "task 1 Card: Dentist, floor 2",
+        "task 1 Exam: Dentist, floor 2",
+      ],
+    ],
+  ]
+
+  it.each(RETURNS)("%s", async (_, played, expected) => {
+    const { typed, elsewhere, deleted, isUndoneAfter } = played
+    const phone = await openPhone()
+    const newTask = (record: string, text: string): StudentEdit => ({
+      do: "create",
+      kind: "task",
+      record,
+      fields: { owner: { personalEvent: "event-1" }, text },
+    })
+    phone.edit(
+      {
+        do: "create",
+        ...ref,
+        fields: { title: "Dentist", color: "#112233", time },
+      },
+      newTask("task-1", "Exam"),
+      newTask("task-2", "Card"),
+    )
+    await phone.signIn()
+    await phone.signOut()
+    if (typed.length > 0) phone.edit(...typed)
+    if (elsewhere) phone.changeElsewhere({ set: elsewhere })
+
+    let undo: StudentEdit[] = []
+    await phone.signInWhile(() => {
+      undo = phone.edit({ do: "delete", ...deleted }).undo
+      if (!isUndoneAfter) phone.edit(...undo)
+    })
+    if (isUndoneAfter) phone.edit(...undo)
+    await phone.client.syncNow()
+
+    const describeAll = (records: Parameters<Phone["describe"]>[0]) => {
+      const titles = new Map(
+        records.map(({ record, fields }) => [record, (fields as Fields).title]),
+      )
+      return records
+        .flatMap((one) => {
+          const { owner } = one.fields as { owner?: { personalEvent: string } }
+          const title = owner && titles.get(owner.personalEvent)
+          const [line] = phone.describe([one])
+          return owner ? `${line}: ${String(title)}` : `${line}`
+        })
+        .sort()
+    }
+    const { records, queue } = await syncStorage.read("all")
+    expect(describeAll(records)).toEqual(expected.toSorted())
+    expect(describeAll(phone.readAccount())).toEqual(expected.toSorted())
+    expect(queue).toEqual([])
+  })
 })

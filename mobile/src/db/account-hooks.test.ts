@@ -1,4 +1,5 @@
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import type { QueueRow } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { drizzle } from "drizzle-orm/expo-sqlite"
 /** @jest-environment ./jest/node-environment.js */
@@ -572,6 +573,75 @@ describe("an undo", () => {
     ).toEqual(["unchanged", "unchanged", "unchanged"])
     expect(read()).toEqual(before)
   })
+
+  // An event and a task each had an edit that waited. Only one of them is here again.
+  it.each(["personalEvent", "task"])(
+    "puts back nothing of the %s that is here again",
+    async (kind) => {
+      seed()
+      await signIn({ status: "kept" })
+      student(
+        {
+          do: "change",
+          kind: "personalEvent",
+          record: "event-1",
+          fields: { title: "Typed here" },
+        },
+        {
+          do: "change",
+          kind: "task",
+          record: "task-1",
+          fields: { text: "Typed here" },
+        },
+      )
+      const { records, queue } = await syncStorage.read("all")
+      const { undo } = student(deleteEvent)
+      const isHere = (one: { kind: string }) => one.kind === kind
+      await applyToPhone({ do: "put", ...records.find(isHere)! })
+      writeStudentEdits(undo)
+      const after = await syncStorage.read("all")
+      expect(after.records).toEqual(records)
+      expect(after.queue).toEqual(queue.filter((row) => !isHere(row)))
+      expect(after.queue).toHaveLength(1)
+    },
+  )
+
+  const TAKEN: [
+    string,
+    { text?: string; position?: string },
+    Partial<QueueRow>,
+    number,
+  ][] = [
+    ["an edit that waits", { text: "Room 321" }, {}, 2],
+    [
+      "an edit that was refused",
+      { text: "Room 321" },
+      { refused: [{ field: "text", reason: "too_long" }] },
+      2,
+    ],
+    ["an edit that arrived", { text: "Room 321" }, { accepted: 13 }, 1],
+    ["a repair of a text", { text: "Room 321" }, { at: null }, 2],
+    ["a repair of a place", { position: "a2" }, { at: null }, 1],
+  ]
+  it.each(TAKEN)(
+    "of a task that the account sends back, with %s",
+    async (_, fields, row, count) => {
+      seed()
+      await signIn({ status: "kept" })
+      const task = { kind: "task", record: "task-1" } as const
+      const { records } = await syncStorage.read([task])
+      student({ do: "change", ...task, fields })
+      const { queue } = await syncStorage.read([])
+      await applyToPhone({ do: "queue", row: { ...queue[0]!, ...row } })
+      const { undo } = student({ do: "delete", ...task })
+      await signIn()
+      await applyToPhone({ do: "put", ...records[0]! })
+      writeStudentEdits(undo)
+      expect(await owners()).toEqual(
+        Array.from({ length: count }, () => ({ personalEvent: "event-1" })),
+      )
+    },
+  )
 
   describe("of an item with fields that this version does not know", () => {
     const repeat = { every: "week", until: "2027-06-30" }

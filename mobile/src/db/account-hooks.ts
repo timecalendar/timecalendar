@@ -1,15 +1,17 @@
-import type {
-  Edit,
-  OfferedText,
-  QueueEdit,
-  QueueRow,
-  RecordRef,
-  SyncMemory,
-  SyncOperation,
+import {
+  type Edit,
+  isKnownKind,
+  KINDS,
+  type OfferedText,
+  type QueueEdit,
+  type QueueRow,
+  type RecordRef,
+  type SyncMemory,
+  type SyncOperation,
 } from "@timecalendar/client-core/sync"
 import { and, eq, sql } from "drizzle-orm"
 
-import type { Row } from "./record-kinds"
+import { canonicalJson, type Fields, type Row } from "./record-kinds"
 import { offeredTexts, syncQueue, syncState } from "./schema"
 import type { Statements } from "./statements"
 import type { SyncOperationWriter } from "./sync-operations"
@@ -112,37 +114,54 @@ function toRepair(
   return { do: "queue", row: { ...row, at: replaced.at(-1)?.at ?? null } }
 }
 
-/** Without a row for the deletion, its undo can turn each operation around. */
+/** What a deletion took from the queue and from the offers, for its undo. */
 function toDeletion(
   memory: SyncMemory,
   operations: readonly SyncOperation[],
   rows: readonly QueueRow[],
   offers: readonly OfferedText[],
 ): Deletion {
-  if (operations.some((one) => one.do === "queue"))
-    return { memory, isRecorded: true, putBack: [] }
-  const putBack = [...operations]
-    .reverse()
-    .flatMap((one): readonly SyncOperation[] => {
-      switch (one.do) {
-        case "unqueue":
-          return rows.flatMap((row): SyncOperation[] =>
-            one.ids.includes(row.id) ? [{ do: "queue", row }] : [],
-          )
-        case "offer":
-          return [{ do: "dropOffer", offer: one.offer }]
-        case "dropOffer": {
-          const isTaken = isIn([one.offer])
-          return offers.flatMap((offer): SyncOperation[] =>
-            isTaken(offer) ? [{ do: "offer", offer }] : [],
-          )
-        }
-        default:
-          return []
-      }
-    })
-  return { memory, isRecorded: false, putBack }
+  return {
+    memory,
+    isRecorded: operations.some((one) => one.do === "queue"),
+    rows,
+    offers: [...operations]
+      .reverse()
+      .flatMap((one): readonly SyncOperation[] => {
+        if (one.do === "offer") return [{ do: "dropOffer", offer: one.offer }]
+        if (one.do !== "dropOffer") return []
+        const isDropped = isIn([one.offer])
+        return offers.flatMap((offer): SyncOperation[] =>
+          isDropped(offer) ? [{ do: "offer", offer }] : [],
+        )
+      }),
+  }
 }
+
+/** A repair of a text counts too: it can hold words that only this phone has. */
+function isTyped({ kind, at }: QueueRow, field: string): boolean {
+  const texts: readonly string[] = isKnownKind(kind)
+    ? KINDS[kind].offeredBack
+    : []
+  return at !== null || texts.includes(field)
+}
+
+/** An edit of the student waited, and the item that is here again lacks it. */
+const isEditLost = (
+  rows: readonly QueueRow[],
+  before: Fields,
+  here: Fields,
+): boolean =>
+  rows.some(
+    (row) =>
+      row.accepted === null &&
+      row.fields.some(
+        (field) =>
+          isTyped(row, field) &&
+          canonicalJson(before[field] ?? null) !==
+            canonicalJson(here[field] ?? null),
+      ),
+  )
 
 export function createAccountHooks({
   queueEdit,
@@ -206,21 +225,26 @@ export function createAccountHooks({
      * A deletion wins for ever in an account, even when no answer came back: what
      * comes back is a new item. After signing out with "keep" none was recorded, and
      * the account still has the item: it is put back as it was, with nothing to tell,
-     * so what another device typed meanwhile stays the newer one.
+     * so what another device typed meanwhile stays the newer one. When the account
+     * sent it back first, it stays, and an edit it does not have comes back beside it.
      */
-    bringBack(record, { memory, isRecorded, putBack }, context) {
+    bringBack({ kind, record, fields, here }, deletion, context) {
+      const { memory, isRecorded, offers } = deletion
+      const rows = deletion.rows.filter(isIn([{ kind, record }]))
+      if (here && !isEditLost(rows, fields, here)) return null
       const present = readMemory(context)
       const isSameAccount = present?.account === memory?.account
       const isAsBefore =
+        !here &&
         !isRecorded &&
         isSameAccount &&
         present?.status === memory?.status &&
         // Each sign-in gives it another time.
         present?.lastSyncAt === memory?.lastSyncAt
-      if (isAsBefore && putBack.length > 0)
+      if (isAsBefore)
         writeOperations(
           context.tx,
-          putBack,
+          [...rows.map((row) => ({ do: "queue", row }) as const), ...offers],
           new Date(context.now),
           context.statements,
         )

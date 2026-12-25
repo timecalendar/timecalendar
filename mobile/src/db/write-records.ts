@@ -1,4 +1,9 @@
-import type { SyncMemory, SyncOperation } from "@timecalendar/client-core/sync"
+import type {
+  QueueRow,
+  RecordRef,
+  SyncMemory,
+  SyncOperation,
+} from "@timecalendar/client-core/sync"
 import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
 
@@ -192,14 +197,17 @@ export interface Deletion {
   memory: SyncMemory | null
   /** The account can have it: it wins there for ever. */
   isRecorded: boolean
-  /** Gives back what it took from the queue and from the offers. */
-  putBack: readonly SyncOperation[]
+  /** Those that it took from the queue. Each names its item. */
+  rows: readonly QueueRow[]
+  /** Give the offers back, with the item that was deleted itself. */
+  offers: readonly SyncOperation[]
 }
 
 const WITHOUT_ACCOUNT: Deletion = {
   memory: null,
   isRecorded: false,
-  putBack: [],
+  rows: [],
+  offers: [],
 }
 
 /** What an account adds inside these functions (account-hooks.ts). */
@@ -218,12 +226,15 @@ export interface AccountHooks {
       rows: readonly { kind: RecordKind; row: Row }[]
     },
   ) => Deletion | undefined
-  /** How an undo brings an item back. It can put back what the deletion took. */
+  /**
+   * How an undo brings an item back, or null to leave the one that is `here` again.
+   * It can put back what the deletion took.
+   */
   bringBack?: (
-    record: string,
+    item: RecordRef & { fields: Fields; here: Fields | undefined },
     deletion: Deletion,
     context: Pick<Context, "tx" | "statements" | "now">,
-  ) => BroughtBack
+  ) => BroughtBack | null
 }
 
 export interface BroughtBack {
@@ -515,25 +526,30 @@ function presentId(
   return restored.get(`${kind} ${id}`) ?? id
 }
 
-/** Null when the item is here again: an account sent it, and it can be newer. */
+/** Null when the item is here again, and nothing of it would be lost. */
 function bringBack(
   context: Context,
-  { kind, record }: Save,
+  { kind, record, fields, unknown }: Extract<StudentEdit, { do: "create" }>,
   deletion: Deletion,
 ): BroughtBack | null {
   const { hooks, restored } = context
   const id = idOf(kind, record)
   // Another event can be left under the same id with blanks: it is not this one.
-  const isHere = findRows(context, kind, id).some(
+  const row = findRows(context, kind, id).find(
     ({ uid }) => kind !== "personalEvent" || uid === id,
   )
-  if (isHere) return null
-  const back = hooks.bringBack?.(id, deletion, context) ?? {
-    record: id,
-    isAsBefore: true,
-    isSameAccount: true,
+  const here = row && {
+    ...fieldsOf(context, kind, row),
+    ...readJsonObject(findUnknown(context, { kind, record: id })?.fields),
   }
-  restored.set(`${kind} ${id}`, back.record)
+  const item = { kind, record: id, fields: { ...fields, ...unknown }, here }
+  const asBefore = { record: id, isAsBefore: true, isSameAccount: true }
+  const back = hooks.bringBack
+    ? hooks.bringBack(item, deletion, context)
+    : here
+      ? null
+      : asBefore
+  if (back) restored.set(`${kind} ${id}`, back.record)
   return back
 }
 
@@ -574,8 +590,10 @@ const isAddedAgain = ({ byStudent }: Context, edit: Save, row: Row): boolean =>
 function save(context: Context, edit: Save): Outcome {
   const { tx, statements, now, byStudent, lists } = context
   const { kind } = edit
-  const deletion = edit.do === "create" ? edit.deletion : undefined
-  const back = deletion && bringBack(context, edit, deletion)
+  const back =
+    edit.do === "create" && edit.deletion
+      ? bringBack(context, edit, edit.deletion)
+      : undefined
   if (back === null)
     return { record: idOf(kind, edit.record), outcome: "unchanged" }
   const { id, fields } = resolveRestored(context, edit)
@@ -792,9 +810,8 @@ function remove(
   for (const task of tasks) {
     const ofTask = findUnknown(context, { kind: "task", record: task.uuid })
     copies.push(ofTask)
-    // The event puts back what was taken for all of them.
-    const ofEvent = { ...deletion, putBack: [] }
-    undo.push(undoDelete(context, "task", task.uuid, task, ofTask, ofEvent))
+    const taken = { ...deletion, offers: [] }
+    undo.push(undoDelete(context, "task", task.uuid, task, ofTask, taken))
   }
   for (const one of copies)
     if (one) tx.delete(syncUnknown).where(isUnknown(one)).run()

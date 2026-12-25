@@ -1355,7 +1355,7 @@ describe("what an account adds to an edit", () => {
 describe("taking back a deletion the account already has", () => {
   it("gives a new id to the event and to its tasks, together", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      bringBack: (record) => ({
+      bringBack: ({ record }) => ({
         record: `${record}-again`,
         isAsBefore: false,
         isSameAccount: true,
@@ -1489,7 +1489,7 @@ describe("second review", () => {
 
   it("4: every edit of an undo follows the restored ids", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      bringBack: (record) => ({
+      bringBack: ({ record }) => ({
         record: `${record}-again`,
         isAsBefore: false,
         isSameAccount: true,
