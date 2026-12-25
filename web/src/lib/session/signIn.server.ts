@@ -1,3 +1,4 @@
+import { isAccountOffered } from "@/lib/env"
 import {
   PENDING_APPLE_COOKIE,
   PENDING_COOKIE,
@@ -11,7 +12,8 @@ import {
 import type { PendingSignIn, Provider } from "./loginServer.server"
 import { NO_STORE } from "./noStore"
 import {
-  DEFAULT_RETURN_PATH,
+  DELETION_PATH,
+  defaultReturnPath,
   toReturnPath,
   withNotice,
   type SignInNotice,
@@ -95,8 +97,7 @@ export function beginSignIn(
       returnTo: withNotice(returnTo),
       // Deleting an account never leaves a long session behind.
       isLong:
-        isLongAsked(request, query) &&
-        !returnTo.startsWith(DEFAULT_RETURN_PATH),
+        isLongAsked(request, query) && !returnTo.startsWith(DELETION_PATH),
       provider,
       session,
     }
@@ -108,6 +109,24 @@ export function beginSignIn(
   })
 }
 
+/**
+ * An answer that no sign-in waits for: it took too long, or the student went
+ * back to the login page and signed in twice. With a session nothing failed: the
+ * calendar says whose it is, as another person may have signed in just now.
+ */
+function finishUnknown(
+  sessions: SessionServices["sessions"],
+  id: string | null,
+  returnTo = defaultReturnPath(),
+) {
+  const back: Back = (notice) => redirectTo(withNotice(returnTo, notice))
+  return orBack(back, async () =>
+    isAccountOffered() && id && (await sessions.read(id))
+      ? redirectTo(defaultReturnPath())
+      : back("failed"),
+  )
+}
+
 export function finishSignIn(
   request: Request,
   { sessions, loginServer, settings, now }: SessionServices,
@@ -115,16 +134,17 @@ export function finishSignIn(
   const { search, searchParams } = new URL(request.url)
   const id = readSessionId(request)
   const session = id && fingerprint(id)
-  const waiting = [PENDING_COOKIE, PENDING_APPLE_COOKIE].flatMap((cookie) => {
+  const begun = [PENDING_COOKIE, PENDING_APPLE_COOKIE].flatMap((cookie) => {
     const sealed = readCookie(request, cookie)
     const pending = sealed
       ? (unseal(settings.sealingKey, cookie, sealed) as Pending | null)
       : null
-    if (!pending || pending.until <= now()) return []
+    if (!pending) return []
     // Whoever asked Apple is gone: this confirmation serves nobody any more.
     const isLost = pending.session !== null && pending.session !== session
     return [{ ...pending, cookie, isLost }]
   })
+  const waiting = begun.filter(({ until }) => until > now())
   const answered = waiting.find(
     ({ state }) => state === searchParams.get("state"),
   )
@@ -132,10 +152,7 @@ export function finishSignIn(
   // sends the first one back with the `state` of the next one.
   const pending = answered ?? waiting.find(({ isLost }) => isLost)
   // What waits belongs to another tab: its cookie stays.
-  if (!pending) {
-    const returnTo = waiting[0]?.returnTo ?? DEFAULT_RETURN_PATH
-    return Promise.resolve(redirectTo(withNotice(returnTo, "failed")))
-  }
+  if (!pending) return finishUnknown(sessions, id, begun[0]?.returnTo)
   const back: Back = (notice, ...cookies) =>
     redirectTo(
       withNotice(pending.returnTo, notice),

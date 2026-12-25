@@ -102,7 +102,7 @@ design. Tickets refer to these numbers.
 | 64 | We correct how a title or an id is read | Covered | Fixed examples fail in CI. Such a change needs a plan for stored data | D06 |
 | 65 | "Anglais" in two schools | Accepted | One style for both, as on one phone today | D06 |
 | 66 | The same subject next September | Accepted | Colour and note return. They can be edited | D06 |
-| 67 | The address of the school link changes | Later | Today: add the new one, remove the old one. A "replace the link" action is possible without changing the data | D05 |
+| 67 | The address of the school link changes | Later | A new link for a calendar that stopped takes its place on every device. While the old one still works: add the new one, remove the old one | D05 |
 
 ## Network, storage and server
 

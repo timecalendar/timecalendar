@@ -6,7 +6,8 @@ import {
 } from "@playwright/test"
 
 // What only a browser can measure: the hours beside their classes, lines that
-// are not cut, a heading that fits, and where the keyboard goes.
+// are not cut, a heading that fits, messages that cover no button, and where the
+// keyboard goes.
 
 const expect = baseExpect.configure({ timeout: 10_000 })
 test.use({ timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone })
@@ -180,4 +181,36 @@ test("the keyboard goes to the timetable after the first import", async ({
 }) => {
   await importCalendar(page, "first-import")
   await expect(page.getByRole("main")).toBeFocused()
+})
+
+test("on a phone, a message leaves the button of a sheet free, and Tab reaches its undo", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  await importCalendar(page, "messages")
+  await page
+    .getByRole("button", { name: "Afficher le panneau latéral" })
+    .click()
+  await page.getByRole("button", { name: /Couleurs & matières/ }).click()
+  await page.getByRole("button", { name: /^Algorithmique/ }).click()
+  await page.getByLabel("Nom affiché").fill("Algo L3")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+
+  const saved = page.getByText("Matière enregistrée")
+  const reset = page.getByRole("button", { name: "Tout réinitialiser" })
+  await expect(saved).toBeVisible()
+  // Less than the time the message stays.
+  await reset.click({ trial: true, timeout: 2000 })
+  await expect(saved).toBeInViewport({ ratio: 1 })
+
+  await reset.press("Enter")
+  await expect(page.getByText("Matières réinitialisées")).toBeVisible()
+  await expect(reset).toBeHidden()
+  await page.keyboard.press("Tab")
+  await expect(
+    page.getByRole("region").getByRole("button", { name: "Annuler" }),
+  ).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(reset).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Matières" })).toBeFocused()
 })

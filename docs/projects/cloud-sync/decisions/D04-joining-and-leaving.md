@@ -88,7 +88,8 @@ there. The values that differ are then erased, and the sheet shows them first. [
 says so first, with its date. A copy that no sheet named stays: the device then holds nothing that the account lacks, and no
 value that differs. The copy can be part of the system backup of the
 student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
-sign-out screen offers to put it back. So does the account screen of a phone when nobody is signed in, also after a deleted
+sign-out screen offers to put it back. On the website, only when it does not come back by itself
+([D08](D08-web-session-and-storage.md)). So does the account screen of a phone when nobody is signed in, also after a deleted
 account. There it always asks first. Putting it back happens after signing out: it replaces what the phone shows, and the
 phone then counts as never signed in, so the next sign-in asks the question again. It never changes the account. The copy
 does not hold the texts that a deletion threw away. Putting it back ends the offers of this device, so it asks like "remove".

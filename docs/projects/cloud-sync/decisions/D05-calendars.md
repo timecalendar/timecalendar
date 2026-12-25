@@ -51,12 +51,18 @@ plus a link to the server calendar.**
 - **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
   imports the link again, and the change carries the new token. The first device that does it wins: the others receive
   its calendar, and a second link is ignored. This is also true on one device, when a restore of the server or of the
-  phone left a calendar in the account that the device has not heard of. Living means that the server has the calendar,
-  not that its link still works, so an older link can stay. The student can add the other link as another calendar. A living calendar is never replaced this way, so an old request cannot
-  bring an older one back. The name and the colour stay, and the calendar is shown. If the account already has that
+  phone left a calendar in the account that the device has not heard of. A calendar that works is never replaced this way:
+  one that the server has and that did not stop (see the next point). So an old request cannot bring an older one back, and
+  a link that died a few days ago can stay for now: the student can then add the other link as another calendar.
+  The name and the colour stay, and the calendar is shown. If the account already has that
   calendar under another subscription, this one is merged into it. In an account this action has no undo, because the
   old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
   still has: the student adds it again.
+- **A new link for a calendar that stopped keeps the subscription too.** A school can cancel a link while our server still
+  has the calendar. When its refresh has failed for 5 days, on 3 different days, with no success since, it counts as
+  stopped, and a change with the token of another calendar that did not stop replaces it, by the same rules. Without this,
+  the phone that got the new link shows new classes, and the other devices keep the old ones for good. **It must be merged
+  before accounts open on phones.**
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
   Only a restore of the server can bring it back, and it then takes in the one added since:
   [D02](D02-conflict-rules.md), loss 12.
@@ -117,6 +123,9 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (adding again a calendar that the server no longer has): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- D05, amendment (a new link replaces a calendar that stopped): approved by advisor
+  (Claude Opus 5.6 xhigh, task `268e9ec1-c5d5-48d2-93a4-1db554b8c762`, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the PR"; evidence #866
 - D05, amendment (removing the older of two copies of a calendar): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780

@@ -155,10 +155,11 @@ all. A task deleted for itself is offered alone.
    and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
    is not concerned.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
-7. A calendar that the server no longer had is added again, and the account already has a calendar there when the change
-   arrives. Another device added it first, the same phone did before it was put back from its own backup, or a restore of
-   the server brought one back. The calendar of the account stays. If the two links were different, the second is lost, and
-   the student is not told. The name, the colour and the visibility sent with it are kept.
+7. A calendar that the server no longer had is added again, or one that stopped gets a new link, and the account already has
+   a calendar that works there when the change arrives. Another device did it first, the same phone did before it was put
+   back from its own backup, or a restore of the server brought one back. The calendar of the account stays. If the two links
+   were different, the second is lost, and the student is not told. The name, the colour and the visibility sent with it are
+   kept.
 8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out

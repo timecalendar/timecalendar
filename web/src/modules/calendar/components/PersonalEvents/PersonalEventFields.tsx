@@ -8,7 +8,6 @@ import { EventColorPickerUI } from "./EventColorPickerUI"
 export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
   initialColor: string
-  focusTitle: boolean
   /** The start moves the end with it, so the form sets both. */
   onChangeTime: (field: "startsAt" | "endsAt", value: Date) => void
 }
@@ -17,7 +16,6 @@ export type PersonalEventFieldsProps = {
 export function PersonalEventFields({
   control,
   initialColor,
-  focusTitle,
   onChangeTime,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
@@ -30,7 +28,7 @@ export function PersonalEventFields({
           <CalendarTextFieldUI
             {...field}
             inputRef={ref}
-            autoFocus={focusTitle}
+            autoFocus
             fullWidth
             size="small"
             label={t("personalEvents.form.title")}

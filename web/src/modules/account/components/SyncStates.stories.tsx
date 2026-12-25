@@ -17,6 +17,7 @@ import {
   shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
+import { NO_REST } from "../testing/fakeAccount"
 import { openUnsentItems } from "../testing/unsentItems"
 
 /** 14:05 of today. */
@@ -68,6 +69,23 @@ export const OfflineUnsaved: Story = {
   args: { scene: { state: { ...STATES.offline, ...UNSAVED } } },
 }
 export const OfflineUnsavedEnglishDark = inEnglishDark(OfflineUnsaved)
+export const OfflineUnsavedPhone = onPhone(OfflineUnsaved)
+export const OfflineUnsavedEnglishPhone = onPhone(OfflineUnsavedEnglishDark)
+
+/** With the calendar that this browser held before. */
+export const UnsavedWithCalendar: Story = {
+  args: {
+    scene: { state: { ...STATES.upToDate, ...UNSAVED } },
+    session: {
+      readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
+    },
+  },
+}
+export const UnsavedWithCalendarEnglishDark = inEnglishDark(UnsavedWithCalendar)
+export const UnsavedWithCalendarPhone = onPhone(UnsavedWithCalendar)
+export const UnsavedWithCalendarEnglishPhone = onPhone(
+  UnsavedWithCalendarEnglishDark,
+)
 
 export const Paused: Story = { args: { scene: { state: STATES.paused } } }
 export const PausedEnglishDark = inEnglishDark(Paused)
@@ -155,6 +173,17 @@ export const NotStarted: Story = {
   args: { scene: { state: STATES.notStarted } },
 }
 export const NotStartedEnglishDark = inEnglishDark(NotStarted)
+export const NotStartedPhone = onPhone(NotStarted)
+export const NotStartedEnglishPhone = onPhone(NotStartedEnglishDark)
+
+export const NotStartedUnsaved: Story = {
+  args: { scene: { state: { ...STATES.notStarted, ...UNSAVED } } },
+}
+export const NotStartedUnsavedEnglishDark = inEnglishDark(NotStartedUnsaved)
+export const NotStartedUnsavedPhone = onPhone(NotStartedUnsaved)
+export const NotStartedUnsavedEnglishPhone = onPhone(
+  NotStartedUnsavedEnglishDark,
+)
 
 export const ItemsRefused: Story = {
   args: { scene: { state: STATES.itemsRefused, refused: REFUSED } },

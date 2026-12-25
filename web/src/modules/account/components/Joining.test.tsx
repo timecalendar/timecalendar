@@ -9,6 +9,7 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
+import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   dialog,
   gonePage,
@@ -18,7 +19,114 @@ import {
   open,
   openSheet,
   press,
+  reload,
 } from "../testing/accountTests"
+import { NO_REST } from "../testing/fakeAccount"
+import { openUnsentItems } from "../testing/unsentItems"
+
+/** The box is unticked, in a browser that had a calendar. */
+const comesBack = {
+  readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
+}
+const BEFORE =
+  "Le calendrier qui était dans ce navigateur n’est pas supprimé. Vous le retrouverez après votre déconnexion. Cet ordinateur est à vous ? Pour ajouter ce calendrier à votre compte, déconnectez-vous, puis reconnectez-vous en cochant « Rester connecté »."
+const unsaved = { keeps: "nothing" } as const
+const NOTHING_HERE = SHEETS.bothEmpty.onDevice
+
+describe("the calendar of this browser, with the box unticked", () => {
+  const hint =
+    "Si vous ne cochez pas cette case, le calendrier de ce navigateur ne sera pas ajouté à votre compte. Vous le retrouverez après votre déconnexion."
+
+  it("is not added, as the box says while it is unticked", async () => {
+    const close = await openUnsentItems()
+    open()
+    const sheet = within(await openSheet())
+    const box = sheet.getByRole("checkbox", { name: /^Rester connecté/ })
+    expect(box).toHaveAccessibleDescription(hint)
+    await userEvent.click(box)
+    expect(sheet.queryByText(hint)).toBeNull()
+    expect(box).not.toHaveAccessibleDescription()
+    await userEvent.click(box)
+    expect(sheet.getByText(hint)).toBeVisible()
+    await close()
+  })
+
+  it("is not mentioned in a browser that holds nothing", async () => {
+    open()
+    const sheet = within(await openSheet())
+    expect(sheet.queryByText(hint)).toBeNull()
+  })
+
+  it("is not promised by a browser that keeps nothing", async () => {
+    const close = await openUnsentItems()
+    useWorkspaceStore.setState({ storage: "blocked" })
+    open()
+    const sheet = within(await openSheet())
+    expect(sheet.queryByText(hint)).toBeNull()
+    await close()
+  })
+
+  it("is not mentioned in a browser that has it in an account", async () => {
+    const close = await openUnsentItems()
+    open(
+      {
+        state: STATES.joining,
+        joinStep: { step: "failed", reason: "otherAccount" },
+      },
+      { arrival: "signedIn" },
+    )
+    const sheet = within(await dialog("Compte et synchronisation"))
+    await sheet.findByRole("link", { name: "Continuer avec Google" })
+    expect(sheet.queryByText(hint)).toBeNull()
+    await close()
+  })
+
+  it("is found again after the sign-out, as the empty sheet says", async () => {
+    open(
+      {
+        state: { ...STATES.joining, ...unsaved },
+        joinStep: { step: "ask", sheet: SHEETS.bothEmpty },
+      },
+      { arrival: "signedIn", ...comesBack },
+    )
+    const sheet = within(await dialog("Ce compte est vide"))
+    expect(await sheet.findByText(BEFORE)).toBeVisible()
+  })
+
+  it("is found again after the sign-out, as the end and the account say", async () => {
+    const account = open(
+      {
+        state: { ...STATES.joining, ...unsaved },
+        joinStep: {
+          step: "done",
+          result: { contents: SHEETS.full.inAccount, differences: [] },
+        },
+      },
+      { arrival: "signedIn", ...comesBack },
+    )
+    await screen.findByText(BEFORE)
+    account.client.show({ state: { ...STATES.upToDate, ...unsaved } })
+    await press("Terminé")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(await within(await openSheet()).findByText(BEFORE)).toBeVisible()
+  })
+
+  it.each([
+    ["it held nothing", unsaved, {}],
+    ["the box is ticked", {}, comesBack],
+    ["it blocks the storage", { keeps: "blocked" }, comesBack],
+  ] as const)("is not mentioned when %s", async (_, keeps, session) => {
+    const readRest = vi.fn(
+      "readRest" in session ? session.readRest : () => Promise.resolve(NO_REST),
+    )
+    open({ state: { ...STATES.upToDate, ...keeps } }, { readRest })
+    const sheet = within(await openSheet())
+    if (keeps === unsaved)
+      await waitFor(() => expect(readRest).toHaveBeenCalled())
+    await readRest.mock.results[0]?.value
+    expect(sheet.queryByText(BEFORE)).toBeNull()
+  })
+})
 
 describe("signing in", () => {
   it("leads to the sign-in page with links, the box unticked", async () => {
@@ -63,6 +171,40 @@ const arriving = (
     { arrival: "signedIn" },
   )
 
+describe("the end of joining", () => {
+  const EMPTY =
+    "Votre compte est vide pour le moment. Ce que vous ajouterez ici y sera enregistré."
+  const UNSAVED =
+    "Les données de votre compte sont affichées sur cette page. Elles ne sont pas gardées sur cet ordinateur."
+  const { inAccount } = SHEETS.full
+
+  it.each([
+    ["the box unticked", unsaved, inAccount, UNSAVED],
+    ["a browser that blocks", { keeps: "blocked" }, inAccount, UNSAVED],
+    ["an empty account", {}, NOTHING_HERE, EMPTY],
+    ["both", unsaved, NOTHING_HERE, EMPTY],
+    [
+      "one mark",
+      {},
+      { ...NOTHING_HERE, classMarks: 1 },
+      "1 événement marqué ou masqué",
+    ],
+  ] as const)("says what is true with %s", async (_, keeps, contents, text) => {
+    open(
+      {
+        state: { ...STATES.joining, ...keeps },
+        joinStep: { step: "done", result: { contents, differences: [] } },
+      },
+      { arrival: "signedIn" },
+    )
+    expect(await screen.findByText(text)).toBeVisible()
+    const usual = "Vos calendriers et vos modifications sont sur cet appareil."
+    expect(screen.queryAllByText(usual)).toHaveLength(
+      contents === NOTHING_HERE || "keeps" in keeps ? 0 : 1,
+    )
+  })
+})
+
 describe("joining", () => {
   it("adds the data, then shows what was not kept", async () => {
     const account = arriving({ step: "ask", sheet: SHEETS.full })
@@ -77,7 +219,9 @@ describe("joining", () => {
     const result = await screen.findByRole("status")
     expect(result).toHaveFocus()
     expect(result).toHaveTextContent("L3 Info, Anglais B2")
-    expect(result).toHaveTextContent(/^Vos calendriers et vos modifications/)
+    expect(result).toHaveTextContent("Vos calendriers et vos modifications")
+    // It can be another person than the one who has just typed a password.
+    expect(result).toHaveTextContent(IDENTITIES.google.address!)
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(values).toHaveTextContent("Algèbre linéaire · Nom")
@@ -91,6 +235,14 @@ describe("joining", () => {
       ["beginJoin", IDENTITIES.google],
       ["answerJoin", "add"],
     ])
+  })
+
+  it("gives the focus to the calendar once the student has read the end", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [])
+    await press("Ajouter")
+    await press("Terminé")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
   })
 
   // An older copy can hold values that the question did not name.
@@ -117,7 +269,13 @@ describe("joining", () => {
         name: "Votre compte n’a plus vos données",
       }),
     ).toBeVisible()
-    await press("Utiliser ce compte")
+    expect(sheet).toHaveTextContent(
+      "Elles sont toujours ici. Reprenez la synchronisation pour les remettre dans votre compte.",
+    )
+    expect(
+      within(sheet).queryByRole("button", { name: "Utiliser ce compte" }),
+    ).toBeNull()
+    await press("Reprendre la synchronisation")
     account.client.show({ state: STATES.joining })
     expect(await dialog(/^Ajouter les données/)).toHaveTextContent(
       "L3 Info, Anglais B2",
@@ -196,11 +354,17 @@ describe("joining", () => {
       },
     })
     await openSheet()
-    await press("Utiliser ce compte")
+    await press("Reprendre la synchronisation")
     account.client.show({ state: STATES.joining })
     expect(
       await screen.findByRole("button", { name: "Annuler" }),
     ).toHaveAccessibleDescription("Rien ne change.")
+    // They know that they had an account: our server lost it.
+    const question = await dialog(/^Ajouter les données/)
+    expect(question).toHaveTextContent(
+      "Votre compte n’a plus vos données. Ajoutez-les pour les y remettre.",
+    )
+    expect(question).not.toHaveTextContent("Vous en aviez déjà un")
   })
 
   it.each([
@@ -213,6 +377,9 @@ describe("joining", () => {
     async (reason, text) => {
       const account = arriving({ step: "failed", reason })
       expect(await screen.findByRole("alert")).toHaveTextContent(text)
+      expect(
+        screen.getByText(new RegExp(IDENTITIES.google.address!)),
+      ).toBeVisible()
       await press("Réessayer")
       expect(names(account)).toEqual(["beginJoin", "beginJoin"])
     },
@@ -229,13 +396,6 @@ describe("joining", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "La connexion n’a pas abouti.",
     )
-  })
-
-  it("lets another account sign in while new ones are paused", async () => {
-    const account = arriving({ step: "failed", reason: "newAccountsPaused" })
-    await press("Essayer une autre connexion")
-    await gonePage("Vous êtes déconnecté.")
-    expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
   })
 
   it("ends without a word on a page that was only loaded again", async () => {
@@ -269,6 +429,82 @@ describe("joining", () => {
     await leaveWithEscape("Compte et synchronisation")
     expect(names(account)).toEqual(["beginJoin"])
     expect(end).not.toHaveBeenCalled()
+  })
+})
+
+describe("trying another sign-in", () => {
+  const CHOICE = "#choice"
+  const paused = { step: "failed", reason: "newAccountsPaused" } as const
+  const empty = { step: "ask", sheet: SHEETS.bothEmpty } as const
+  const arrive = (
+    joinStep: StandInScene["joinStep"],
+    page: Parameters<typeof open>[2] = {},
+  ) => open({ state: STATES.joining, joinStep }, { arrival: "signedIn" }, page)
+
+  it.each([
+    ["an empty account", empty],
+    ["new accounts paused", paused],
+  ])("signs out, then loads the choice, from %s", async (_, joinStep) => {
+    const account = arrive(joinStep)
+    const end = vi.spyOn(account.session, "end")
+    await press("Essayer une autre connexion")
+    await waitFor(() => expect(reload.mock.calls).toEqual([[CHOICE]]))
+    // The sign-out was over by then.
+    expect(account.session.left.get()).toMatchObject({ isCleaned: true })
+    expect(end).toHaveBeenCalledOnce()
+    expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
+    // Nothing to press on the way.
+    for (const button of screen.getAllByRole("button"))
+      expect(button).toBeDisabled()
+  })
+
+  it.each([
+    ["the data is still here", {}],
+    ["our server did not hear", { isRemovedHere: true }],
+  ])("stays while %s, then does the same", async (_, more) => {
+    arrive(empty, { end: { isCleaned: false, ...more } })
+    await press("Essayer une autre connexion")
+    await gonePage("La déconnexion n’est pas terminée")
+    expect(reload).not.toHaveBeenCalled()
+    await press("Réessayer")
+    await waitFor(() => expect(reload.mock.calls).toEqual([[CHOICE]]))
+  })
+
+  it("lets the student stop there", async () => {
+    arrive(empty, { end: { isCleaned: false, isRemovedHere: true } })
+    await press("Essayer une autre connexion")
+    await gonePage("La déconnexion n’est pas terminée")
+    await press("Terminé")
+    expect(reload.mock.calls).toEqual([[]])
+  })
+
+  it("shows the page of somebody else who signed in meanwhile", async () => {
+    arrive(empty, { end: { because: "otherAccount" } })
+    await press("Essayer une autre connexion")
+    await gonePage("Un autre compte est connecté")
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it("says goodbye after a later sign-out of an account that stayed", async () => {
+    const account = arrive(empty)
+    // Another tab joined it first: nothing is signed out.
+    vi.spyOn(account.session, "end").mockResolvedValue()
+    await press("Essayer une autre connexion")
+    await waitFor(() => expect(names(account)).toContain("cancelJoin"))
+    await screen.findByRole("dialog")
+    account.leave()
+    await gonePage("Vous êtes déconnecté.")
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it("opens the sheet on the ways to sign in", async () => {
+    const account = open({}, { arrival: "choose" })
+    const sheet = within(await dialog("Compte et synchronisation"))
+    expect(
+      sheet.getAllByRole("link", { name: /^Continuer avec/ }),
+    ).toHaveLength(3)
+    expect(sheet.queryByRole("alert")).toBeNull()
+    expect(names(account)).toEqual([])
   })
 })
 
