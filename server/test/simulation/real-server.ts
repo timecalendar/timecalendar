@@ -229,7 +229,9 @@ export class RealServer {
     })
     // Never an answer to a student, whatever code it has.
     if (answer.status >= 500)
-      throw new Error(`${path} answers ${answer.status}: ${await answer.text()}`)
+      throw new Error(
+        `${path} answers ${answer.status}: ${await answer.text()}`,
+      )
     const content = (await answer.json()) as { code?: string; person?: string }
     if (!answer.ok) {
       if (typeof content.code === "string") return { error: content.code }
