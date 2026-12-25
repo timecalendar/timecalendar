@@ -285,6 +285,18 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "followLosesTime",
+    what: "a changed date that follows its series forgets when the title that waits there was typed",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: null,",
+      ],
+    ],
+  },
+  {
     name: "unknownKindDropped",
     // In a page alone it is repaired: the number of items no longer matches the one
     // of the account, so everything is downloaded again.

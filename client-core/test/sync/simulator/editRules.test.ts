@@ -1,0 +1,250 @@
+import { describe, expect, it } from "vitest"
+import type {
+  AnyChange,
+  ChangeResult,
+  Edit,
+  QueueEdit,
+  QueueRow,
+  SyncRequest,
+} from "../../../src/sync/contract"
+import { EditRules } from "./editRules"
+import { Violation } from "./judge"
+import type { EditsOfAccount } from "./server"
+
+// The scripts show that this rule finds the planted bugs. Here, what it refuses and
+// accepts, one request at a time.
+
+const item = { kind: "personalEvent", record: "event" } as const
+const what = "personalEvent/event.title"
+const minute = (n: number) => Date.UTC(2027, 0, 4, 8, n)
+const clock = (n: number) => new Date(minute(n)).toISOString()
+
+type Title = { readonly version: number; readonly typed: number }
+type Account = Partial<EditsOfAccount> & { readonly title?: Title }
+const accountOf = ({ title, ...rest }: Account): EditsOfAccount => ({
+  epoch: "one",
+  fields: new Map(title ? [[what, title]] : []),
+  known: new Map(),
+  ...rest,
+})
+const wrote = (version: number) => ({
+  result: { id: "", status: "ok", version } as const,
+  wrote: { ...item, version, versions: { title: version } },
+})
+
+/** The student changes the title, or as said here. */
+type By = { readonly isCreation?: true; readonly isRepair?: true }
+
+/** A device that had read version 5 of the account. */
+function device() {
+  const rules = new EditRules()
+  let rows: readonly QueueRow[] = []
+  /** The title is written at this minute, by the student or by the device. */
+  const writes = (
+    id: string,
+    at: number,
+    { isCreation, isRepair }: By = {},
+  ) => {
+    const replaced = rows.filter(
+      ({ action, accepted }) => accepted === null && action !== "create",
+    )
+    const row: QueueRow = {
+      ...item,
+      id,
+      action: isCreation ? "create" : "set",
+      fields: ["title"],
+      at: null,
+      seen: 0,
+      replaces: replaced.flatMap((one) => [...one.replaces, one.id]),
+      accepted: null,
+      refused: [],
+    }
+    const edit = {
+      ...item,
+      do: isCreation ? "create" : "change",
+      fields: { title: id },
+      ...(isRepair && { isRepair }),
+    } as Edit
+    const memory = { epoch: "one", position: 5 }
+    const context = { memory, rows, now: clock(at) }
+    rules.wrote(edit, context as unknown as Parameters<QueueEdit>[1], [
+      { do: "queue", row },
+    ])
+    rows = [...rows.filter((one) => !replaced.includes(one)), row]
+  }
+  /** All that waits is sent at minute 30, and the account goes from one to the other. */
+  const sends =
+    (
+      before: Account,
+      after: Account,
+      results: readonly Partial<ChangeResult>[] = rows.map(() => ({
+        status: "ok",
+      })),
+    ) =>
+    () => {
+      const changes = rows.map(({ id, replaces }) => ({
+        ...item,
+        id,
+        replaces,
+        set: { title: id },
+      }))
+      const request = { epoch: "one", sentAt: clock(30), changes }
+      rules.served(
+        request as unknown as SyncRequest<AnyChange>,
+        {
+          results: changes.map(
+            ({ id }, index) => ({ ...results[index], id }) as ChangeResult,
+          ),
+        },
+        accountOf(before),
+        accountOf(after),
+        minute(30),
+      )
+    }
+  const accepted = (id: string, version: number) => {
+    rows = rows.map((row) =>
+      row.id === id ? { ...row, accepted: version } : row,
+    )
+  }
+  /** What was accepted is not sent again. */
+  const forgets = () => {
+    rows = rows.filter((row) => row.accepted === null)
+  }
+  return { writes, sends, accepted, forgets }
+}
+const breaks = (test: () => void) => {
+  expect(test).toThrow(Violation)
+}
+const byRepair = { isRepair: true } as const
+/** Typed on another device, and not read by this one. */
+const at = (n: number, version = 6) => ({ version, typed: minute(n) })
+
+describe("the edit that an account keeps of two", () => {
+  it("is the one that was typed last", () => {
+    const { writes, sends } = device()
+    writes("mine", 10)
+    const [earlier, later] = [{ title: at(9) }, { title: at(11) }]
+    sends(earlier, { title: at(10, 7) })()
+    breaks(sends(earlier, earlier))
+    sends(later, later)()
+    breaks(sends(later, { title: at(12, 7) }))
+  })
+
+  it("is the one of the device that had seen the other", () => {
+    const { writes, sends } = device()
+    writes("mine", 10)
+    const seen = { title: at(20, 5) }
+    sends(seen, { title: { version: 6, typed: minute(20) + 1 } })()
+    breaks(sends(seen, seen))
+  })
+
+  it("is not the one that nobody typed, unless its device had seen the other", () => {
+    const { writes, sends } = device()
+    writes("mine", 10, byRepair)
+    const unseen = { title: at(1) }
+    sends(unseen, unseen)()
+    breaks(sends(unseen, { title: { version: 7, typed: minute(1) + 1 } }))
+    const seen = { title: at(1, 5) }
+    sends(seen, { title: { version: 6, typed: minute(1) + 1 } })()
+    breaks(sends(seen, seen))
+  })
+})
+
+describe("what a device writes in place of an edit that waits", () => {
+  it("has the time of that edit, however often it is replaced", () => {
+    const { writes, sends } = device()
+    writes("typed", 10)
+    writes("followed", 15, byRepair)
+    writes("again", 20, byRepair)
+    const earlier = { title: at(9) }
+    sends(earlier, { title: at(10, 7) })()
+    breaks(sends(earlier, earlier))
+    const later = { title: at(12) }
+    sends(later, later)()
+    breaks(sends(later, { title: at(15, 7) }))
+  })
+
+  // The next edit would be compared with nothing, and always win.
+  it("gives that time to the account, also when nothing else was typed", () => {
+    const { writes, sends } = device()
+    writes("typed", 10)
+    writes("followed", 15, byRepair)
+    const seen = { title: { version: 5, typed: 0 } }
+    sends(seen, { title: at(10, 6) })()
+    breaks(sends(seen, { title: { version: 6, typed: 1 } }))
+    breaks(sends(seen, { title: at(15, 6) }))
+  })
+
+  it("saw no more than the edit that hid the account", () => {
+    const { writes, sends } = device()
+    writes("first", 10, byRepair)
+    writes("second", 15, byRepair)
+    const unseen = { title: at(1) }
+    sends(unseen, unseen)()
+    breaks(sends(unseen, { title: { version: 7, typed: minute(1) + 1 } }))
+  })
+})
+
+describe("an edit and the creation of its item", () => {
+  const created = (by: By = {}) => {
+    const one = device()
+    one.writes("created", 10, { ...by, isCreation: true })
+    one.writes("then", 15, byRepair)
+    return one
+  }
+
+  it("are two edits of one request, and the second one stays", () => {
+    const { sends } = created(byRepair)
+    sends({}, { title: { version: 7, typed: 1 } })()
+    breaks(sends({}, { title: { version: 6, typed: 0 } }))
+  })
+
+  it("do not share a time: the edit replaces nothing that waits", () => {
+    const { sends } = created()
+    sends({}, { title: { version: 7, typed: minute(10) + 1 } })()
+    breaks(sends({}, { title: at(15, 7) }))
+  })
+
+  it("may go apart: the edit saw the creation that was accepted since", () => {
+    const { sends, accepted, forgets } = created()
+    accepted("created", 6)
+    forgets()
+    const before = { title: at(10), known: new Map([["created", wrote(6)]]) }
+    sends(before, { title: { version: 7, typed: minute(10) + 1 } })()
+    breaks(sends(before, before))
+  })
+})
+
+describe("what the rule says nothing of", () => {
+  const present = { title: at(9) }
+
+  it.each<{ name: string; results: readonly Partial<ChangeResult>[] }>([
+    { name: "without an answer", results: [] },
+    { name: "gone", results: [{ status: "gone" }] },
+    {
+      name: "refused",
+      results: [
+        { status: "refused", refused: [{ field: "title", reason: "invalid" }] },
+      ],
+    },
+  ])("an edit $name", ({ results }) => {
+    const { writes, sends } = device()
+    writes("mine", 10)
+    sends(present, present, results)()
+  })
+
+  it("an edit that the account knows already, or that another one made", () => {
+    const { writes, sends } = device()
+    writes("mine", 10)
+    const known = { ...present, known: new Map([["mine", wrote(4)]]) }
+    sends(known, known)()
+    sends(present, { ...present, epoch: "two" })()
+    sends({ ...present, epoch: "two" }, { ...present, epoch: "two" })()
+  })
+
+  it("an item that is gone at the end of the request", () => {
+    const { writes, sends } = device()
+    writes("mine", 10)
+    sends(present, {})()
+  })
+})

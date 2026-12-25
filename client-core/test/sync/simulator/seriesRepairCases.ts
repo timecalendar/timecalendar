@@ -100,6 +100,13 @@ const follows =
     )
   }
 
+const titled =
+  (text: string) =>
+  (end: End): void => {
+    const found = getBoth(end).date.fields.title
+    demand(found === text, `the date to be ${text}`, found)
+  }
+
 /** The copy has no time, and the only thing with one is what the student typed. */
 const saysApart =
   (device: number, field: string) =>
@@ -145,6 +152,18 @@ const FOLLOWS_BEFORE_SENT = inBothOrders(
     add(1, changed, withHour),
   ],
   every(counts(1, 1, 1), keeps(0, "title"), keeps(1, "time")),
+)
+/** Nobody typed "Wide" in the date, but it takes the place of "Match", typed after "Early". */
+const FOLLOWS_TYPED = inBothOrders(
+  "a date follows its series from a title typed there, which waits, and has an earlier one elsewhere",
+  2,
+  [
+    type(1, "Early", title, changed),
+    type(0, "Match", title, changed),
+    type(0, "Match", seriesTitle, series),
+    type(0, "Wide", seriesTitle, series),
+  ],
+  every(counts(1, 1, 1), titled("Wide"), follows("title")),
 )
 /** Device 0 never sees the title of the other one: what waits there hides it. */
 const HIDDEN = define(
@@ -200,6 +219,7 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   ...TWO_CHANGES,
   ...FOLLOWS_LATER,
   ...FOLLOWS_BEFORE_SENT,
+  ...FOLLOWS_TYPED,
   HIDDEN,
   TWICE,
   REFUSED,
@@ -212,4 +232,6 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followTyped", one: FOLLOWS_LATER[1] },
   { bug: "followHides", one: HIDDEN },
   { bug: "followForgets", one: TWICE },
+  { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
+  { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))

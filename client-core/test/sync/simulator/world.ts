@@ -31,6 +31,7 @@ import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import { type App, getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { getCommonPoint } from "./commonPoint"
+import { EditRules } from "./editRules"
 import {
   checkAdded,
   checkCopyKept,
@@ -325,6 +326,7 @@ type Request = Parameters<SyncNetwork["sync"]>[0]
 export class World {
   readonly judge: Judge
   readonly series = new SeriesRules()
+  readonly edits = new EditRules()
   /** What the judge said in the middle of a write. */
   violation: Violation | null = null
   readonly server: SimulatedServer
@@ -741,7 +743,15 @@ export class World {
             })
             this.#sent.push({ person, request })
             this.#requested.push({ device: device.id, request })
-            return this.server.sync(person, request)
+            const before = this.server.readEdits?.(person)
+            const served = this.server.sync(person, request)
+            const after = this.server.readEdits?.(person)
+            if (before && after && "answer" in served)
+              this.#checkSeries(() => {
+                const { answer } = served
+                this.edits.served(request, answer, before, after, this.#now)
+              })
+            return served
           },
           request,
           { changes: request.changes, toPage: (answer) => answer },
@@ -780,8 +790,6 @@ export class World {
       const live = this.#readAccount(account)
       this.#checkSeries((rules) => {
         rules.holds(`account ${account}`, live)
-        const course = this.server.getCourse(String(account))
-        rules.stays(account, course?.epoch, live)
       })
       this.judge.served(account, live, {
         device,
@@ -821,7 +829,7 @@ export class World {
       const dates = device.app.shows("personalEvent", "partOf")
         ? edits.flatMap((edit) => followSeries(edit, records))
         : []
-      this.series.typed(dates, records)
+      this.series.typed(dates)
       const operations = this.#toOperations(device, snapshot, [
         ...edits,
         ...dates,
@@ -878,16 +886,18 @@ export class World {
       // It left between the tap and the save: an app says so, and writes nothing.
       if (edit.do === "change" && concerned.length === 0) continue
       const about = new Set([edit, ...concerned].map(keyOf))
+      const context = {
+        memory,
+        rows: rows.filter((row) => about.has(keyOf(row))),
+        records: concerned,
+        offers: offers.filter((offer) => !offer.closed && isAbout(offer)),
+        now,
+        newId: this.#newId,
+      }
       const added: ReturnType<QueueEdit> = device.isWithoutQueue
         ? []
-        : device.app.queueEdit(edit, {
-            memory,
-            rows: rows.filter((row) => about.has(keyOf(row))),
-            records: concerned,
-            offers: offers.filter((offer) => !offer.closed && isAbout(offer)),
-            now,
-            newId: this.#newId,
-          })
+        : device.app.queueEdit(edit, context)
+      this.edits.wrote(edit, context, added)
       for (const one of added)
         if (one.do === "queue") rows = [...rows, one.row]
         else if (one.do === "unqueue")
