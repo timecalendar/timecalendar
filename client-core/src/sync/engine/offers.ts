@@ -22,7 +22,7 @@ import {
   offerOver,
 } from "./earlierOffers"
 import { getOwnerEvent } from "./items"
-import { hasAccount, isOnlyHere, keyOf } from "./rows"
+import { hasAccount, isMove, isOnlyHere, keyOf } from "./rows"
 
 // A deletion wins, and the text it throws away is offered back (D02).
 
@@ -319,7 +319,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
 
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
-  const { draft, deleted, isCut = false } = deletions
+  const { draft, deleted, find, isCut = false } = deletions
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -338,11 +338,23 @@ export function applyDeletions(deletions: Deletions): void {
       isCut && rows.length > 0 && rows.every(({ action }) => action === "set")
     )
   }
+  // The account has this task on another event. The answer to its move says later what
+  // becomes of it, also when that move goes to this event.
+  const isElsewhere = (task: RecordRef) => {
+    const rows = draft.rowsOf(task).filter(isOnlyHere)
+    const isNew = rows.some(({ action }) => action === "create")
+    return (
+      !isEvent.has(getOwnerEvent(find(task) ?? {}) ?? "") ||
+      (rows.some(isMove) && !isNew)
+    )
+  }
   // The tasks that the server never knew have no deletion of their own.
   const orphans = draft.records
     .filter(
-      ({ kind, fields }) =>
-        kind === "task" && isEvent.has(getOwnerEvent(fields) ?? ""),
+      (one) =>
+        one.kind === "task" &&
+        isEvent.has(getOwnerEvent(one.fields) ?? "") &&
+        !isElsewhere(one),
     )
     .map(({ kind, record }) =>
       lose(draft, { kind, record }, isLeft({ kind, record })),

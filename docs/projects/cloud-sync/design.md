@@ -406,6 +406,10 @@ work as follows.
 - When a deletion arrives while something waits on the event or on one of its tasks, the device builds the offer in the same
   transaction from its own copy, with the tasks it never sent. An open offer of one task becomes the offer of its
   event. A task that comes on a later page joins the offer. A task deleted for itself is offered alone.
+- A task whose move to a deleted event is not accepted yet does not go with this event, because the account still has it
+  elsewhere. It stays with its rows until the account answers: `gone`, and it is offered, or `older`, and it is where the
+  account has it. Until then it is under "Tâches sans cours". A task that the same page brings on another event stays too. A
+  task whose creation was not accepted goes with the event at once.
 - When the student deletes the event on this device, an open offer of one of its tasks becomes the offer of the event with all
   its tasks, in the transaction of that edit, before the event is removed.
 - `deletedHere` says that this device deleted the item, which chooses the sentence. It is read before the row of the deletion is
@@ -780,3 +784,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
   Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
   mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
+- Design, amendment (a task whose move to a deleted event is not accepted yet waits for the answer of the account): approved
+  by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict `approve_with_edits`, edits
+  applied; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at `2216f071f`

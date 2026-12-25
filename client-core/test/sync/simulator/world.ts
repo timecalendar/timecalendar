@@ -2412,6 +2412,8 @@ export class World {
           if (action.does === "delete")
             return this.#delete(one, choice, action.n)
           if (action.does === "addAgain") return this.#addAgain(one, action.n)
+          if (action.does === "changeOwner")
+            return this.#changeOwner(one, action.n, action.field)
           return this.#edit(one, choice, action.n, action.field)
         }
         device.onTheWay = async () => {

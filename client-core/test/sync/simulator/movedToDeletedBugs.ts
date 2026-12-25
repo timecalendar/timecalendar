@@ -4,6 +4,7 @@ import type { Bug } from "./bugs"
 // found by a script of `movedToDeletedCases.ts`.
 
 const SERVER = "test/sync/simulator/server.ts"
+const OFFERS = "src/sync/engine/offers.ts"
 const IS_DELETED_TOO = `!isLive(event) && "owner" in winning)`
 
 export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
@@ -12,6 +13,24 @@ export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
     what: "a move to a deleted event keeps its task live",
     research: [],
     patches: [[SERVER, IS_DELETED_TOO, "false)"]],
+  },
+  {
+    name: "waitingMoveDropped",
+    what: "the deletion of an event takes away a task whose move to it did not leave yet",
+    research: [],
+    patches: [[OFFERS, "(rows.some(isMove) && !isNew)", "(false && !isNew)"]],
+  },
+  {
+    name: "goneFromElsewhere",
+    what: "the deletion of an event takes away a task that the account has on another one",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        '!isEvent.has(getOwnerEvent(find(task) ?? {}) ?? "") ||',
+        "false ||",
+      ],
+    ],
   },
   {
     name: "losingMove",

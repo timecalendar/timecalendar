@@ -3,6 +3,7 @@ import {
   all,
   backUpServer,
   bringBack,
+  canRead,
   type Case,
   define,
   demand,
@@ -38,6 +39,24 @@ const moveTo = (d: number, to: number): Action => ({
   d,
   n: 0,
   to,
+})
+/** Device 0 moves the task while its request is on its way: the answer comes first. */
+const moveDuring = (to: number): Action => ({
+  a: "slow",
+  d: 0,
+  e: 0,
+  does: "changeOwner",
+  minutes: 0,
+  kind: task,
+  n: 0,
+  field: to,
+  fate: "ok",
+})
+const writeDuring = (value: string): Action => ({
+  a: "step",
+  d: 0,
+  fate: "ok",
+  busy: { before: 0, kind: task, n: 0, field: title, value },
 })
 const removeEvent = (d: number, n: number) => remove(d, event, n)
 /** Device 1 deletes an event, and device 0 has not heard of it. */
@@ -197,6 +216,40 @@ export const MOVED_TO_DELETED: readonly Case[] = [
       sync(1),
     ],
     { check: bothOffer("old") },
+  ),
+  // The deletion of the event arrives while something still waits for the task: the
+  // account has the task, and only its own deletion takes it away.
+  devices(
+    "the deletion of the event arrives before the move leaves",
+    [...deletedThere, moveDuring(THERE), sync(0), sync(1)],
+    { check: all(offers(0, "task", 0, "old"), offers(1, "task", 0, "old")) },
+  ),
+  devices(
+    "the same, with a text typed before the move",
+    [
+      ...deletedThere,
+      write(0, "important"),
+      moveDuring(THERE),
+      sync(0),
+      sync(1),
+    ],
+    {
+      // In pages of 1, the line of device 0 is the one of the event.
+      check: all(canRead(0, "important"), canRead(1, "important")),
+    },
+  ),
+  devices(
+    "a text typed while an older move loses stays with the task",
+    [
+      moveTo(0, THERE),
+      moveTo(1, ELSEWHERE),
+      sync(1),
+      ...deletedThere,
+      writeDuring("important"),
+      sync(0),
+      sync(1),
+    ],
+    { check: all(isOn("Elsewhere", "important"), offersNothing(0, 1)) },
   ),
   // The server forgets the move, and device 0 sends it again without a time.
   devices(
