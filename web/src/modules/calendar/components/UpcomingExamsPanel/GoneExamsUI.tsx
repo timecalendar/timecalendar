@@ -27,6 +27,13 @@ export function GoneExamsUI({ exams, onRemove }: GoneExamsUIProps) {
       >
         {t("exams.gone")}
       </Typography>
+      <Typography
+        variant="caption"
+        component="p"
+        sx={{ color: "text.secondary", px: 1 }}
+      >
+        {t("exams.goneHint")}
+      </Typography>
       <Stack
         component="ul"
         aria-labelledby={titleId}
@@ -68,7 +75,10 @@ export function GoneExamsUI({ exams, onRemove }: GoneExamsUIProps) {
             </Box>
             <IconButton
               size="small"
-              aria-label={t("exams.removeLabel", { title: exam.title.trim() })}
+              aria-label={t("exams.removeLabel", {
+                title: exam.title.trim(),
+                date: formatClassDate(exam),
+              })}
               onClick={() => onRemove(exam)}
             >
               <CloseRounded sx={{ fontSize: 16 }} />

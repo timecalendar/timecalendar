@@ -1,7 +1,6 @@
 import CheckRounded from "@mui/icons-material/CheckRounded"
 import Box from "@mui/material/Box"
 import IconButton from "@mui/material/IconButton"
-import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { validateTaskText } from "@timecalendar/client-core/tasks"
 import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
@@ -10,6 +9,7 @@ import { useMemo, useRef, type KeyboardEvent } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 
 const createSchema = (t: TFunction<"calendar">) =>
   z.object({
@@ -108,7 +108,7 @@ export function TaskTextForm({
         control={control}
         name="text"
         render={({ field, fieldState }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             onChange={(event) => {
               field.onChange(event)

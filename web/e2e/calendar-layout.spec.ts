@@ -1,0 +1,183 @@
+import {
+  expect as baseExpect,
+  test,
+  type Locator,
+  type Page,
+} from "@playwright/test"
+
+// What only a browser can measure: the hours beside their classes, lines that
+// are not cut, a heading that fits, and where the keyboard goes.
+
+const expect = baseExpect.configure({ timeout: 10_000 })
+test.use({ timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone })
+
+/** The week of 28 December to 1 January: the longest heading there is. */
+const NOW = new Date(2026, 11, 30, 10, 20)
+const TITLE = "Travaux pratiques de physique des matériaux"
+const WIDTHS = [1024, 1280, 1440]
+
+const grid = (page: Page) => page.getByTestId("timed-calendar-grid")
+const tile = (page: Page) => grid(page).locator(".tc-event-tile")
+const heading = (page: Page) => page.getByRole("heading", { level: 1 })
+
+/** The first event of a new student: 10:00 to 11:00, on Wednesday. */
+async function createEvent(page: Page) {
+  await page.clock.setFixedTime(NOW)
+  await page.goto("/app")
+  await page.getByRole("button", { name: /Créer un événement/ }).click()
+  await page.getByLabel("Titre").fill(TITLE)
+  await page.getByLabel("Lieu").fill("Bâtiment B")
+  await page.getByLabel("Date de début").fill("2026-12-30")
+  await page.getByLabel("Heure de début").fill("10:00")
+  await expect(page.getByLabel("Heure de fin")).toHaveValue("11:00")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+}
+
+async function importCalendar(page: Page, name: string) {
+  await page.goto("/app")
+  await page.getByRole("button", { name: /Importer un lien iCal/i }).click()
+  const dialog = page.getByRole("dialog", { name: /Ajouter un calendrier/i })
+  await dialog
+    .getByRole("textbox", { name: /Lien iCal/i })
+    .fill(`https://ent.example.com/${name}.ics`)
+  await page.keyboard.press("Enter")
+  await expect(dialog).toBeHidden()
+}
+
+/** The lines of a class that show, and whether each one is whole. */
+const linesOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const limit = element
+      .querySelector(".tc-tile-lines")!
+      .getBoundingClientRect()
+    const seen: { text: string; isWhole: boolean; isWide: boolean }[] = []
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text
+      // Words for screen readers alone.
+      if (getComputedStyle(text.parentElement!).position === "absolute")
+        continue
+      const range = document.createRange()
+      range.selectNodeContents(text)
+      for (const line of range.getClientRects()) {
+        const shown =
+          Math.min(line.bottom, limit.bottom) - Math.max(line.top, limit.top)
+        // Between two lines there is a pixel or two of the next one, empty.
+        if (shown < 3) continue
+        seen.push({
+          text: text.data,
+          isWhole: shown > line.height - 3,
+          isWide: line.right > limit.right + 1,
+        })
+      }
+    }
+    return seen
+  })
+
+test("no class shows before the hours have their size, then beside its own", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver
+    const held: (() => void)[] = []
+    let isHeld = true
+    window.ResizeObserver = class extends Real {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (isHeld) held.push(() => callback(entries, observer))
+          else callback(entries, observer)
+        })
+      }
+    }
+    Object.assign(window, {
+      tellSizes: () => {
+        isHeld = false
+        for (const tell of held.splice(0)) tell()
+      },
+    })
+  })
+  await createEvent(page)
+  await expect(tile(page)).toBeAttached()
+  await page.waitForTimeout(300)
+  await expect(tile(page)).toBeHidden()
+
+  await page.evaluate("tellSizes()")
+  await expect(tile(page)).toBeVisible()
+  const top = async (locator: Locator) => (await locator.boundingBox())!.y
+  const hour = grid(page).locator('[data-time="10:00:00"]').first()
+  await expect
+    .poll(async () => Math.abs((await top(tile(page))) - (await top(hour))))
+    .toBeLessThan(4)
+})
+
+test("an event of one hour shows its time, and only whole lines", async ({
+  page,
+}) => {
+  await createEvent(page)
+  const check = async () => {
+    for (const width of WIDTHS)
+      for (const view of ["5 jours", "Semaine", "Jour"]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.getByRole("button", { name: view, exact: true }).click()
+        const whole = async () =>
+          (await linesOf(tile(page)))
+            .filter((line) => line.isWhole && !line.isWide)
+            .map((line) => line.text.trim())
+            .join(" ")
+            .replace(/\s+/g, " ")
+        // Seven days beside the panel have room for the start alone.
+        const isNarrow = width === 1024 && view === "Semaine"
+        await expect
+          .poll(whole, `${view}, ${width} px`)
+          .toContain(isNarrow ? "10:00" : "10:00 – 11:00")
+        const cut = (await linesOf(tile(page))).filter((line) => !line.isWhole)
+        expect(cut, `${view}, ${width} px`).toEqual([])
+      }
+  }
+  await check()
+
+  await tile(page).click()
+  const field = page.getByRole("textbox", { name: "Nouvelle tâche" })
+  await field.fill("Lire le sujet")
+  await field.press("Enter")
+  await expect(page.getByRole("checkbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await check()
+})
+
+test("the heading shows the whole date", async ({ page }) => {
+  await page.clock.setFixedTime(NOW)
+  await importCalendar(page, "headings")
+  await page.getByRole("button", { name: "Aujourd’hui" }).click()
+  for (const width of [390, ...WIDTHS])
+    // Two of the four on phones.
+    for (const view of ["Jour", "Agenda", "Semaine", "5 jours"].slice(
+      0,
+      width === 390 ? 2 : 4,
+    )) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.getByRole("button", { name: view, exact: true }).click()
+      const { isWhole, height, room, lines } = await heading(page).evaluate(
+        (h1) => ({
+          isWhole: h1.scrollWidth <= h1.clientWidth,
+          height: h1.clientHeight,
+          room: h1.closest("header")!.clientHeight,
+          lines: h1.clientHeight / parseFloat(getComputedStyle(h1).lineHeight),
+        }),
+      )
+      const where = `${view}, ${width} px`
+      expect(isWhole, where).toBe(true)
+      expect(Math.round(lines), where).toBeLessThanOrEqual(2)
+      expect(height, where).toBeLessThan(room)
+    }
+  await expect(heading(page)).toHaveText("28 déc. – 1 janv. 2027")
+})
+
+test("the keyboard goes to the timetable after the first import", async ({
+  page,
+}) => {
+  await importCalendar(page, "first-import")
+  await expect(page.getByRole("main")).toBeFocused()
+})

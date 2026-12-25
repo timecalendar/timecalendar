@@ -153,13 +153,6 @@ device, and nothing in the account changes, before this is settled.**
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
 
-**Until T56 is on the phone**, a phone with data cannot join an account with data. In place of the
-sheet: "Rejoindre ce compte n'est pas encore possible." "Votre compte contient déjà des données, et ce
-téléphone aussi. Une prochaine version de l'application pourra les réunir. Rien ne change ici et vous
-serez déconnecté." [Fermer] / "Joining this account is not possible yet." "Your account already has
-data, and so does this phone. A later version of the app will be able to put them together. Nothing
-changes here and you will be signed out." [Close]. The sentences leave with T56.
-
 **Values that no copy will hold.** When an older copy is already set aside and values differ, the sheet also says:
 
 | Where | FR | EN |
@@ -185,7 +178,9 @@ ends here.
 
 **When values differed:** "2 matières avaient un nom, une couleur ou une note différents. Ceux de
 votre compte ont été gardés. [Comparer]" / "2 subjects had a different name, colour or note. The ones
-in your account were kept. [Compare]". The list shows both values.
+in your account were kept. [Compare]". The list shows both values. On a phone where the sheet was closed
+before its end, the account screen shows the same sentence with [Comparer], until the list is opened or
+the app is closed.
 
 ## Everyday states, on the account screen only
 
@@ -231,7 +226,8 @@ The device that deleted the item shows this sentence. On every other device its 
 > "Dentist" was deleted on another device. [Restore]
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
-itself when the item was restored from another device.
+itself when the item was restored from another device. When two texts would give the same sentence on
+Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and
 in "Compte et synchronisation". [Restaurer] then brings the item back on this device.
@@ -335,6 +331,10 @@ they have not sent yet will be lost."
 account screen. "Vos autres appareils ne recevront plus rien. Ce qu'ils contiennent déjà y reste." /
 "Your other devices will receive nothing more. What they already hold stays on them."
 
+When the session of the phone has ended: "Vos autres appareils sont peut-être encore connectés. Rien n'a
+changé ici. Reconnectez-vous, puis réessayez." / "Your other devices may still be signed in. Nothing
+changed here. Sign in again, then try again."
+
 ## Web only
 
 Before the three buttons, an unticked box:
@@ -417,6 +417,10 @@ its first line is the address that was just used.
 | Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple. |
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Failed | La suppression n'a pas abouti. Votre compte existe toujours. Réessayez. | Deletion did not go through. Your account still exists. Try again. |
+| No answer from our server, which may have deleted it, or an answer about another account | Nous n'avons pas pu confirmer la suppression. Votre compte existe peut-être encore. Réessayez. | We could not confirm the deletion. Your account may still exist. Try again. |
+| The same after another try, when that one was refused | The line above, until the sheet closes | The same |
+| The session of the phone has ended, maybe during the request | Nous n'avons pas pu confirmer la suppression. Reconnectez-vous, puis réessayez. | We could not confirm the deletion. Sign in again, then try again. |
+| Our server no longer has the account, after a restore | The sentence of the same case on the account screen | The same |
 | On another phone or tablet | Ce compte a été supprimé. Vos données restent sur cet appareil. | This account was deleted. Your data stays on this device. |
 | In another browser | Ce compte a été supprimé. Ses données ont été retirées de ce navigateur. | This account was deleted. Its data was removed from this browser. |
 

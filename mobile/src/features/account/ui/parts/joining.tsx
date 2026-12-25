@@ -3,11 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { ListCell, ListRow, ListSection } from "@/design"
 import { useAccount } from "@/features/account/data"
-import {
-  getJoining,
-  isNotAvailableYet,
-  useJoiningState,
-} from "@/features/account/data/joining"
+import { getJoining, useJoiningState } from "@/features/account/data/joining"
 import { accountPart } from "@/features/account/ui/account-part"
 import { FailureMessage } from "@/features/account/ui/joining/failure"
 import { DEVICE_KIND, useDeviceName } from "@/features/account/ui/shared/device"
@@ -27,9 +23,7 @@ function Joining() {
           // The question changed after the answer: the student has to read it.
           state.step !== "ask"
             ? t("account.joining.onItsWay")
-            : isNotAvailableYet(state.sheet)
-              ? t("account.joining.notYet.title")
-              : t("account.joining.title.add", { device })
+            : t("account.joining.title.add", { device })
         }
         href="/account/joining"
         trailing="chevron"

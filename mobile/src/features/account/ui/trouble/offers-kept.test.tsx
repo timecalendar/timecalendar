@@ -1,6 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import type { SyncClient, SyncState } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
@@ -210,4 +216,50 @@ it("shows nothing, draws once and writes nothing on a phone that never had an ac
   expect(screen.toJSON()).toBeNull()
   expect(draws).toHaveBeenCalledTimes(1)
   expect(dump(database)).toEqual(before)
+})
+
+describe("two texts of one deleted event", () => {
+  const EARLIER = "earlier"
+  const texts = [
+    { ...EVENT!, fields: { ...EVENT!.fields, description: "Bring the X-ray" } },
+    {
+      ...EVENT!,
+      record: EARLIER,
+      fields: { ...EVENT!.fields, description: "Ask about the bill" },
+      tasks: [],
+    },
+  ]
+  const setUp = async () => {
+    await signIn()
+    for (const offered of texts)
+      await applyToPhone({ do: "offer", offer: offered })
+    return openApp()
+  }
+
+  it("restores the one of the button, and leaves the other", async () => {
+    const { client } = await setUp()
+    await press(`account-offer-restore-${EARLIER}`)
+    expect(await client.listOffers()).toEqual([
+      expect.objectContaining({ record: EVENT!.record }),
+    ])
+    expect(screen.queryByTestId(`account-offer-${EARLIER}`)).toBeNull()
+    expect(eventsHere()).toEqual([NAME])
+  })
+
+  it("never shows the same line on Home after a press", async () => {
+    await setUp()
+    const readHome = () =>
+      within(screen.getByTestId("home-offered-text"))
+        .getAllByText(/./u)
+        .map(({ props }) => String(props["children"]))
+    const first = readHome()
+    await press("home-offered-text-restore")
+    const second = readHome()
+    expect(second).not.toEqual(first)
+    expect(first.join(" ")).toContain("Bring the X-ray")
+    expect(second.join(" ")).toContain("Ask about the bill")
+    await press("home-offered-text-restore")
+    expect(onHome()).toBe(false)
+    expect(eventsHere()).toEqual([NAME, NAME])
+  })
 })

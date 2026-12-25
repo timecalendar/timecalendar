@@ -13,14 +13,25 @@ import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
 import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
 
-/** Each one has its sentence. The account still exists. */
+/** Each one has its sentence. Three of them say that the account still exists. */
 export type DeletionProblem =
+  /** The answer was lost, or it is about the account of somebody else. */
+  | "unsure"
+  /** A restore of our server erased the account: there is nothing to delete. */
+  | "notStarted"
   | "failed"
-  /** The session has ended: trying again cannot help. */
+  /** The session has ended, maybe during the request: trying again cannot help. */
   | "signInFirst"
   | "appleRefused"
   /** Apple confirmed for somebody else, as on a shared tablet. */
   | "otherPerson"
+
+/** What these say of the account is no longer known once an answer was lost. */
+const SAY_IT_EXISTS: readonly DeletionProblem[] = [
+  "failed",
+  "appleRefused",
+  "otherPerson",
+]
 
 type Asking = {
   readonly step: "confirm" | "apple"
@@ -51,17 +62,24 @@ export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
 
 export function toProblem(
   answer: Exclude<NetworkAnswer<unknown>, { status: "ok" }>,
-): "failed" | "signInFirst" | "otherPerson" {
-  if (answer.status === "none") return "failed"
-  if (answer.code === "UNAUTHENTICATED") return "signInFirst"
-  return answer.code === "OTHER_PERSON" ? "otherPerson" : "failed"
+): Exclude<DeletionProblem, "appleRefused"> {
+  if (answer.status === "none") return "unsure"
+  switch (answer.code) {
+    case "UNAUTHENTICATED":
+      return "signInFirst"
+    case "OTHER_PERSON":
+      return "otherPerson"
+    case "OTHER_ACCOUNT":
+      return "unsure"
+    case "ACCOUNT_NOT_STARTED":
+      return "notStarted"
+    default:
+      return "failed"
+  }
 }
 
-const NOT_STARTED = {
-  status: "error",
-  code: "ACCOUNT_NOT_STARTED",
-  retryAfter: null,
-} as const
+/** The phone cannot say which account: our server was not asked. */
+const UNNAMED = { status: "none", isOffline: false } as const
 
 /** The next change of the state, which ends a joining. */
 const whenChanged = (client: SyncClient) =>
@@ -86,8 +104,15 @@ export function createDeletion({
   const waiting = createWaiting()
   const question = openQuestion()
 
+  /** A request may have deleted the account, and nobody told this sheet. */
+  let isAnswerLost = false
+
   const askAgain = (problem: DeletionProblem) =>
-    flow.show({ step: usesApple ? "apple" : "confirm", problem })
+    flow.show({
+      step: usesApple ? "apple" : "confirm",
+      problem:
+        isAnswerLost && SAY_IT_EXISTS.includes(problem) ? "unsure" : problem,
+    })
 
   /**
    * `account` is gone. The data here is marked when it is of that account, whoever is
@@ -115,16 +140,22 @@ export function createDeletion({
     return true
   }
 
-  async function deleteAccount(appleConfirmation: string | null) {
+  async function deleteAccount(
+    appleConfirmation: string | null,
+    endConfirmation?: () => void,
+  ) {
     flow.show({ step: "deleting" })
     try {
       let account = ""
-      const answer = await question.ifStill(async () => {
-        const here = getAccountHere()
-        if (here?.status !== "on" || !here.account) return NOT_STARTED
-        account = here.account
-        return server.deleteAccount({ account, appleConfirmation })
-      })
+      const answer = await question
+        .ifStillWithLateAnswer(async () => {
+          const here = getAccountHere()
+          if (here?.status !== "on" || !here.account) return UNNAMED
+          account = here.account
+          return server.deleteAccount({ account, appleConfirmation })
+        })
+        // A function in every case: the engine of the phone calls it without a look.
+        .finally(() => endConfirmation?.())
       await whenNobodySignsIn()
       const isOver = answer === null || question.hasNewcomer()
       // At once: the question of a newcomer can stay open for long.
@@ -135,7 +166,10 @@ export function createDeletion({
         // A first request arrived, and its answer was lost.
         (answer.status === "error" && answer.code === "ACCOUNT_DELETED")
       if (!isGone) {
-        if (!isOver) askAgain(toProblem(answer))
+        const problem = toProblem(answer)
+        const isLost = answer.status === "none" || problem === "signInFirst"
+        if (isLost && account !== "") isAnswerLost = true
+        if (!isOver) askAgain(problem)
         return
       }
       const isItsData = await forgetAccount(account)
@@ -151,7 +185,8 @@ export function createDeletion({
       })
     } catch (error) {
       recordUnknownError(error, "account/delete")
-      askAgain("failed")
+      isAnswerLost = true
+      askAgain("unsure")
     }
   }
 
@@ -164,10 +199,17 @@ export function createDeletion({
         recordUnknownError(error, "account/confirm-with-apple")
         return { status: "failed" } as const
       })
-    if (!(await isWanted())) return
-    if (confirmation.status === "confirmed")
-      await deleteAccount(confirmation.token)
-    else askAgain(confirmation.status === "refused" ? "appleRefused" : "failed")
+    if (!(await isWanted())) {
+      if (confirmation.status === "confirmed") confirmation.end()
+      return
+    }
+    if (confirmation.status === "confirmed") {
+      await deleteAccount(confirmation.token, confirmation.end)
+      return
+    }
+    askAgain(
+      confirmation.status === "refused" ? "appleRefused" : confirmation.status,
+    )
   }
 
   return {

@@ -28,6 +28,17 @@ export type WithAccessToken = <T>(
 
 type Shape = Readonly<Record<string, unknown>>
 
+/** Calls our server with the token of the session. Never throws. */
+export type AskServer = <T>(
+  call: (options: RequestInit) => Promise<unknown>,
+  isAnswer: (value: Shape) => boolean,
+) => Promise<NetworkAnswer<T>>
+
+type Connection = {
+  readonly withAccessToken: WithAccessToken
+  readonly isOnline: () => boolean
+}
+
 const isObject = (value: unknown): value is Shape =>
   typeof value === "object" && value !== null
 
@@ -64,21 +75,12 @@ const isAccountAnswer = ({ person, status, account }: Shape) =>
 const isMatchesAnswer = ({ matches }: Shape) => Array.isArray(matches)
 
 /**
- * The calls of the sync engine, through the generated client. They never throw. An
- * answer that is not ours (the page of a hotel Wi-Fi, a proxy, a server that is
+ * An answer that is not ours (the page of a hotel Wi-Fi, a proxy, a server that is
  * down) is "try later", whatever its status.
  */
-export function createSyncNetwork({
-  withAccessToken,
-  isOnline,
-}: {
-  withAccessToken: WithAccessToken
-  isOnline: () => boolean
-}): SyncNetwork {
-  async function ask<T>(
-    call: (options: RequestInit) => Promise<unknown>,
-    isAnswer: (value: Shape) => boolean,
-  ): Promise<NetworkAnswer<T>> {
+export const createAskServer =
+  ({ withAccessToken, isOnline }: Connection): AskServer =>
+  async (call, isAnswer) => {
     try {
       const result = await withAccessToken((token) =>
         call({ headers: { Authorization: `Bearer ${token}` } }),
@@ -88,7 +90,7 @@ export function createSyncNetwork({
         isObject(result.value) &&
         isAnswer(result.value)
       )
-        return { status: "ok", answer: result.value as T }
+        return { status: "ok", answer: result.value as never }
     } catch (error) {
       const answer = readError(error)
       if (answer) return answer
@@ -96,6 +98,9 @@ export function createSyncNetwork({
     return { status: "none", isOffline: !isOnline() }
   }
 
+/** The calls of the sync engine, through the generated client. */
+export function createSyncNetwork(connection: Connection): SyncNetwork {
+  const ask = createAskServer(connection)
   return {
     sync: (request) =>
       ask(

@@ -2,6 +2,7 @@ import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
+import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarFailure } from "modules/calendar-sync/models/calendar-failure.entity"
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
@@ -34,6 +35,7 @@ export const testEntities = [
   Calendar,
   CalendarContent,
   CalendarFailure,
+  CalendarRefresh,
   CalendarLog,
   CalendarNotificationSubscription,
   CalendarSubject,

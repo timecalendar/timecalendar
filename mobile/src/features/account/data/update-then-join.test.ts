@@ -15,6 +15,7 @@ import {
 } from "@/features/event-checklists/data"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
 import { withRecordImport } from "@/features/legacy-migration/data/record-import"
+import { isLegacyMigrationPending } from "@/features/legacy-migration/data/runtime"
 import { withTaskImport } from "@/features/legacy-migration/data/task-import"
 import { remove, STORAGE_KEYS } from "@/storage"
 import { migrationNativeStore } from "@/storage/migration-participants"
@@ -58,6 +59,10 @@ jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
 jest.mock("expo-crypto", () => ({
   randomUUID: () => globalThis.crypto.randomUUID(),
+}))
+jest.mock("expo-application", () => ({
+  ...jest.requireActual<object>("expo-application"),
+  applicationId: "fr.samuelprak.timecalendar",
 }))
 jest.mock(
   "expo-secure-store",
@@ -154,57 +159,61 @@ async function fillOlderBuild(): Promise<void> {
   })
 }
 
-/** The file of the old app, read by the import that this version runs at its start. */
-const importOldApp = createLegacyImporter({
-  repository: withTaskImport(withRecordImport(legacyMigrationRepository)),
-  native: migrationNativeStore,
-  eligible: () => true,
-  discover: () => Promise.resolve(fixtureSource()),
-  read: () =>
-    byteChunks(
-      encodeLines([
-        { version: 3, sembast: 1 },
-        ...indexes(CALENDARS).map((index) =>
-          legacyLine("user_calendars", calendarId(index), {
-            ...FIXTURE_CALENDAR,
-            id: calendarId(index),
-            token: `token-${index}`,
-            name: `Calendar ${index}`,
-          }),
-        ),
-        ...indexes(EVENTS).map((index) =>
-          legacyLine("personal_events", `pers-${index}`, {
-            ...FIXTURE_EVENT,
-            uid: `pers-${index}`,
-            title: `Event ${index}`,
-          }),
-        ),
-        ...indexes(TASKS).map((index) =>
-          legacyLine("checklist_items", `task-${index}`, {
-            ...FIXTURE_CHECKLIST,
-            uuid: `task-${index}`,
-            eventUid: ownerOf(index).trim(),
-            content: `Task ${index}`,
-            order: index,
-            deletedAt: null,
-          }),
-        ),
-        legacyLine("hidden_events", 3, {
-          uidHiddenEvents: indexes(HIDDEN).map((index) => `class-${index}`),
-          namedHiddenEvents: indexes(SUBJECTS).map((index) => `UE${index}`),
+const readOldFile = () =>
+  byteChunks(
+    encodeLines([
+      { version: 3, sembast: 1 },
+      ...indexes(CALENDARS).map((index) =>
+        legacyLine("user_calendars", calendarId(index), {
+          ...FIXTURE_CALENDAR,
+          id: calendarId(index),
+          token: `token-${index}`,
+          name: `Calendar ${index}`,
         }),
-      ]),
-      4096,
-    ),
-  now: () => new Date(AT),
-  newId,
-  release: {
-    platform: "android",
-    targetAppVersion: "4.0.0",
-    targetBuild: "200",
-    osMajorVersion: 35,
-  },
-})
+      ),
+      ...indexes(EVENTS).map((index) =>
+        legacyLine("personal_events", `pers-${index}`, {
+          ...FIXTURE_EVENT,
+          uid: `pers-${index}`,
+          title: `Event ${index}`,
+        }),
+      ),
+      ...indexes(TASKS).map((index) =>
+        legacyLine("checklist_items", `task-${index}`, {
+          ...FIXTURE_CHECKLIST,
+          uuid: `task-${index}`,
+          eventUid: ownerOf(index).trim(),
+          content: `Task ${index}`,
+          order: index,
+          deletedAt: null,
+        }),
+      ),
+      legacyLine("hidden_events", 3, {
+        uidHiddenEvents: indexes(HIDDEN).map((index) => `class-${index}`),
+        namedHiddenEvents: indexes(SUBJECTS).map((index) => `UE${index}`),
+      }),
+    ]),
+    4096,
+  )
+
+/** The import of the file of the old app, that this version runs at its start. */
+const createImport = (read: () => AsyncIterable<Uint8Array>) =>
+  createLegacyImporter({
+    repository: withTaskImport(withRecordImport(legacyMigrationRepository)),
+    native: migrationNativeStore,
+    eligible: () => true,
+    discover: () => Promise.resolve(fixtureSource()),
+    read,
+    now: () => new Date(AT),
+    newId,
+    release: {
+      platform: "android",
+      targetAppVersion: "4.0.0",
+      targetBuild: "200",
+      osMajorVersion: 35,
+    },
+  })
+const importOldApp = createImport(readOldFile)
 
 /** What the root layout does before the first screen. */
 async function startUpdatedApp(isFromOldApp: boolean): Promise<AppUnderTest> {
@@ -325,3 +334,45 @@ it.each([
     expect(await readSecondPhone()).toEqual(before)
   },
 )
+
+// Case 13 of docs/projects/cloud-sync/edge-cases.md.
+it("waits for the import of the old app, with a sentence", async () => {
+  clearAppDatabase(database)
+  saveTaskOwnersAtStart()
+  saveTaskPositionsAtStart()
+  saveSubscriptionsAtStart()
+  let goOn = () => {}
+  const isReadable = new Promise<void>((resolve) => (goOn = resolve))
+  const imported = createImport(async function* () {
+    await isReadable
+    yield* readOldFile()
+  })()
+  await jest.advanceTimersByTimeAsync(0)
+  expect(isLegacyMigrationPending()).toBe(true)
+
+  const app = await openApp()
+  await app.signIn(lea)
+  await settle()
+  expect(app.joining.getState()).toMatchObject({
+    step: "failed",
+    reason: "importPending",
+  })
+  // Nothing went up, and the account did not start with a part of the data.
+  expect(servers.requests).toEqual([])
+
+  goOn()
+  await imported
+  expect(isLegacyMigrationPending()).toBe(false)
+  const before = await readPhone()
+  app.joining.retry()
+  await settle()
+  expect(app.joining.getState().step).toBe("ask")
+  app.joining.answer("add")
+  await settle()
+  expect(app.joining.getState().step).toBe("done")
+  expect(await readPhone()).toEqual(before)
+  expect(
+    toShown(servers.model.read(lea.identity.person) as readonly Shown[]),
+  ).toEqual(before)
+  app.stop()
+})

@@ -56,6 +56,9 @@ const refused = (
 ): Answer => ({ status: "error", code, retryAfter: null })
 const OFFLINE: Answer = { status: "none", isOffline: true }
 
+/** Ends the session that Apple's page opened. */
+const endApple = jest.fn()
+
 const settle = () =>
   act(() => new Promise<void>((resolve) => setImmediate(resolve)))
 const press = async (testID: string) => {
@@ -73,7 +76,7 @@ async function open({
   const client = createStandInClient({ state })
   const server = {
     confirmWithApple: jest.fn<Promise<AppleConfirmation>, []>(() =>
-      Promise.resolve({ status: "confirmed", token: "apple" }),
+      Promise.resolve({ status: "confirmed", token: "apple", end: endApple }),
     ),
     deleteAccount: jest.fn(() => Promise.resolve(deleted("skipped"))),
     signOutOthers: jest.fn(),
@@ -181,9 +184,11 @@ describe("somebody else signs in while the sheet is open", () => {
     )
     await press("delete-continue-with-apple")
     await signInTom(client)
-    confirm({ status: "confirmed", token: "apple" })
+    const end = jest.fn()
+    confirm({ status: "confirmed", token: "apple", end })
     await settle()
     expect(server.deleteAccount).not.toHaveBeenCalled()
+    expect(end).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -193,7 +198,7 @@ it("counts an account already deleted as done: the first answer was lost", async
   await press("delete-account")
   expect(
     screen.getByText(
-      "Deletion did not go through. Your account still exists. Try again.",
+      "We could not confirm the deletion. Your account may still exist. Try again.",
     ),
   ).toBeOnTheScreen()
   expect(client.calls).toEqual([])
@@ -203,12 +208,27 @@ it("counts an account already deleted as done: the first answer was lost", async
   expect(screen.getByText(DONE)).toBeOnTheScreen()
 })
 
+it.each([
+  [
+    "ACCOUNT_NOT_STARTED",
+    /^Your account no longer has the data from this phone/,
+  ],
+  ["OTHER_ACCOUNT", /Your account may still exist/],
+  ["TOO_MANY_REQUESTS", /Your account still exists/],
+] as const)("says what is true after %s", async (code, text) => {
+  const { client, server } = await open()
+  server.deleteAccount.mockResolvedValueOnce(refused(code))
+  await press("delete-account")
+  expect(screen.getByText(text)).toBeOnTheScreen()
+  expect(client.calls).toEqual([])
+})
+
 it("asks nothing of our server when the phone cannot name the account", async () => {
   jest.mocked(getAccountHere).mockReturnValueOnce({ status: "on" })
   const { client, server } = await open()
   await press("delete-account")
   expect(server.deleteAccount).not.toHaveBeenCalled()
-  expect(screen.getByText(/Your account still exists/)).toBeOnTheScreen()
+  expect(screen.getByText(/Your account may still exist/)).toBeOnTheScreen()
   expect(client.calls).toEqual([])
 })
 
@@ -246,6 +266,26 @@ describe("with an account that uses Apple", () => {
     expect(screen.queryByText(APPLE_STEPS)).toBeNull()
   })
 
+  it.each([
+    ["the answer", () => Promise.resolve(deleted("withdrawn"))],
+    ["a refusal", () => Promise.resolve(refused("OTHER_PERSON"))],
+    ["an error", () => Promise.reject(new Error("lost"))],
+  ])(
+    "ends the session of Apple's page after %s, not before",
+    async (_, end) => {
+      const { server } = await openApple()
+      let answer = () => {}
+      server.deleteAccount.mockReturnValueOnce(
+        new Promise((resolve) => (answer = () => resolve(end()))),
+      )
+      await press("delete-continue-with-apple")
+      expect(endApple).not.toHaveBeenCalled()
+      await act(async () => answer())
+      await settle()
+      expect(endApple).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it("deletes without it, and gives the steps of Apple", async () => {
     const { server } = await openApple()
     await press("delete-skip-apple")
@@ -267,6 +307,16 @@ describe("with an account that uses Apple", () => {
   it.each([
     ["Apple refused", { status: "refused" }, /Apple did not confirm/],
     ["no network", { status: "failed" }, /Deletion did not go through/],
+    [
+      "another person confirmed",
+      { status: "otherPerson" },
+      /This Apple Account is not the one of your account/,
+    ],
+    [
+      "the session of the phone is over",
+      { status: "signInFirst" },
+      /Sign in again, then try again/,
+    ],
   ] as const)("deletes nothing after: %s", async (_, answer, text) => {
     const { client, server } = await openApple()
     server.confirmWithApple.mockResolvedValueOnce(answer)
@@ -302,7 +352,9 @@ describe("with an account that uses Apple", () => {
       )
       await press("delete-continue-with-apple")
       const confirmLate = async () => {
-        await act(async () => answer({ status: "confirmed", token: "late" }))
+        await act(async () =>
+          answer({ status: "confirmed", token: "late", end: endApple }),
+        )
         await settle()
       }
       return { ...opened, confirmLate }
@@ -313,6 +365,7 @@ describe("with an account that uses Apple", () => {
       await view.unmount()
       await confirmLate()
       expect(server.deleteAccount).not.toHaveBeenCalled()
+      expect(endApple).toHaveBeenCalledTimes(1)
     })
 
     // The sheet slides away for a moment, still mounted.

@@ -1,7 +1,7 @@
-import TextField from "@mui/material/TextField"
 import { Controller, type Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import type { EventFormValues } from "@timecalendar/client-core/events"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { DateTimeFieldUI } from "./DateTimeFieldUI"
 import { EventColorPickerUI } from "./EventColorPickerUI"
 
@@ -27,7 +27,7 @@ export function PersonalEventFields({
         control={control}
         name="title"
         render={({ field: { ref, ...field }, fieldState }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             inputRef={ref}
             autoFocus={focusTitle}
@@ -36,9 +36,7 @@ export function PersonalEventFields({
             label={t("personalEvents.form.title")}
             error={fieldState.invalid}
             helperText={fieldState.error?.message}
-            slotProps={{
-              htmlInput: { required: true, autoComplete: "off" },
-            }}
+            slotProps={{ htmlInput: { required: true } }}
           />
         )}
       />
@@ -74,7 +72,7 @@ export function PersonalEventFields({
         control={control}
         name="location"
         render={({ field: { ref, ...field } }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             inputRef={ref}
             fullWidth
@@ -98,7 +96,7 @@ export function PersonalEventFields({
         control={control}
         name="description"
         render={({ field: { ref, ...field } }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             inputRef={ref}
             fullWidth
