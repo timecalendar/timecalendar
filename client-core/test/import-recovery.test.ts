@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
   assistantOfGuides,
+  guidesAfter,
   type GuidePicture,
   guidesOfSchool,
   guideVariants,
@@ -11,6 +12,7 @@ import {
   type ImportFailureReason,
   canSendAtOnce,
   LINK_GUIDES,
+  type LinkGuide,
   pictureSize,
   isLoginCode,
   isSameLink,
@@ -105,7 +107,26 @@ describe("planRecovery", () => {
     expect(assistantOfGuides(guidesOfSchool("ade").guides)).toBe("ade")
     expect(assistantOfGuides(LINK_GUIDES)).toBeUndefined()
     expect(sharedGuideName("celcat-list")).toBe("celcat")
-    expect(sharedGuideName("ade")).toBeNull()
+    // Old addresses of the website open the steps of `ade` itself.
+    expect(sharedGuideName("ade")).toBe("ade")
+    expect(sharedGuideName("hplanning")).toBeNull()
+  })
+
+  it("keeps the steps a student reads until a link tells another screen", () => {
+    const after = (shown: readonly LinkGuide[], software: string | null) =>
+      guidesAfter(
+        shown,
+        { reason: "no_classes", software, linkPage: null },
+        "ade-share",
+      )
+    expect(after(["ade_export"], "ade")).toEqual(["ade_export"])
+    expect(after(["ade_export"], null)).toEqual(["ade_export"])
+    expect(after(["ade_export"], "ade_new")).toEqual(["ade_share"])
+    expect(after(["ade_export"], "celcat")).toEqual(["celcat_mail"])
+    // Asked again which screen it is, with no answer yet.
+    expect(after(LINK_GUIDES, null)).toEqual(LINK_GUIDES)
+    // No guide was shown yet, like for a slow school.
+    expect(after([], null)).toEqual(["ade_share"])
   })
 
   it("asks among all screens when nothing is known", () => {

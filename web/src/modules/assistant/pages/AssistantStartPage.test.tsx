@@ -212,6 +212,14 @@ describe("assistant flow", () => {
     ).toBeVisible()
   })
 
+  it("can change of screen from an old address too", async () => {
+    const router = renderAssistant("/assistants/celcat/steps/1")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mon écran est différent" }),
+    )
+    await expectPath(router, "/assistants/celcat")
+  })
+
   it("opens the school's fallback assistant when the app asks for it", async () => {
     server.use(
       http.get(`${API_URL}/schools/:schoolId`, () =>

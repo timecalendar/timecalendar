@@ -8,7 +8,6 @@ import {
   type LinkGuide,
   shortenPasted,
 } from "@timecalendar/client-core/import-recovery"
-import { useState } from "react"
 import { AppButton } from "@timecalendar/design/components"
 import { LinkComparisonUI } from "./LinkComparisonUI"
 import { LinkGuidesUI } from "./LinkGuidesUI"
@@ -18,18 +17,21 @@ import { useRecoveryTexts } from "./useRecoveryTexts"
 /** The link cannot work: what it is, and the steps to the right one. */
 export function NewLinkStep({
   recovery,
+  guides,
+  onGuides,
   pasted,
   pasteReady,
   onPasteReady,
 }: {
   recovery: ImportRecovery
+  guides: readonly LinkGuide[]
+  onGuides: (guides: readonly LinkGuide[]) => void
   pasted: string
   /** The student knows where to go: the next gesture is the paste. */
   pasteReady: boolean
   onPasteReady: () => void
 }) {
   const texts = useRecoveryTexts()
-  const [guides, setGuides] = useState<readonly LinkGuide[]>(recovery.guides)
   const guide = guides.length === 1 ? guides[0] : undefined
   const shown = shortenPasted(pasted)
   // Both screens of ADE give the same link.
@@ -68,7 +70,7 @@ export function NewLinkStep({
           guides={guides}
           openPage={openPage}
           onChange={(next) => {
-            setGuides(next)
+            onGuides(next)
             if (next.length === 1 && !recovery.linkPage) onPasteReady()
           }}
         />

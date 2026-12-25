@@ -101,6 +101,21 @@ function guidesFor(software: string | null, assistant: string | null) {
     : found
 }
 
+/**
+ * The guides after one more failure. The student keeps the steps they read, or
+ * the question they asked again, unless the new link tells another screen.
+ */
+export const guidesAfter = (
+  shown: readonly LinkGuide[],
+  { software }: ImportFailure,
+  /** The assistant of the picked school, when no guide was shown yet. */
+  assistant: string | null = null,
+): readonly LinkGuide[] =>
+  guidesFor(
+    software,
+    shown.length > 0 ? (assistantOfGuides(shown) ?? null) : assistant,
+  )
+
 function wordsFor(reason: ImportFailureReason): RecoveryWords {
   if (PAGES.includes(reason)) return "page"
   return reason === "document" ? "file" : (reason as RecoveryWords)

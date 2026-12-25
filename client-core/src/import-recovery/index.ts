@@ -17,6 +17,7 @@ export {
 } from "./guides"
 export {
   assistantOfGuides,
+  guidesAfter,
   guidesOfSchool,
   type ImportRecovery,
   canSendAtOnce,

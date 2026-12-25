@@ -458,6 +458,7 @@ describe("GuidePageScreen", () => {
     expect(view.queryByTestId("export-guide-pager")).toBeNull()
 
     // The same one again: it was left on its last page.
+    jest.mocked(AccessibilityInfo.setAccessibilityFocus).mockClear()
     await fireEvent.press(
       view.getByRole("button", {
         name: "Checkboxes on the left, share icon at the top",
@@ -467,6 +468,18 @@ describe("GuidePageScreen", () => {
     expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
       "Page 1 of 2",
     )
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
+
+    // Left on its first page this time: the screen reader goes to it again.
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
+    await refresh()
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    await refresh()
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
 
     await fireEvent.press(view.getByTestId("export-guide-other-screen"))
     await refresh()

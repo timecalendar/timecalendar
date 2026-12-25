@@ -272,6 +272,8 @@ describe("a repair that does not go straight", () => {
     answerWith(
       failure({ reason: "no_classes", software: "ade" }),
       failure({ reason: "cut_link", software: "ade" }),
+      adePage,
+      failure({ reason: "no_classes", software: "ade" }),
     )
     const { user } = await importLink(LINK, {
       readFirst: async (student) => {
@@ -300,8 +302,25 @@ describe("a repair that does not go straight", () => {
       within(step).getByRole("button", { name: /Dossiers à gauche/ }),
     )
     await pasteNewLink(user, `${LINK}?other`)
+    const cut = await screen.findByRole("group", {
+      name: "Il manque la fin du lien",
+    })
     expect(
-      await screen.findByRole("img", { name: /Générer URL/ }),
+      within(cut).getByRole("img", { name: /Générer URL/ }),
+    ).toBeInTheDocument()
+
+    // This one tells which screen it is. It stays after a link that does not.
+    await pasteNewLink(user, PAGE)
+    const page = await screen.findByRole("group", { name: /ouvre une page/ })
+    expect(
+      within(page).getByRole("img", { name: /Copier le lien/ }),
+    ).toBeInTheDocument()
+    await pasteNewLink(user, `${LINK}?third`)
+    const empty = await screen.findByRole("group", {
+      name: /ne contient aucun cours/,
+    })
+    expect(
+      within(empty).getByRole("img", { name: /Copier le lien/ }),
     ).toBeInTheDocument()
   })
 

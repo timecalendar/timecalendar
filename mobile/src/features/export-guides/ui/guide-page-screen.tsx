@@ -145,8 +145,9 @@ function useGuidePaging(
  * The view event and the accessibility-focus move are keyed on stable
  * primitives, gated on focus and deduplicated: one of each per page shown,
  * never re-fired by a journey-state change on the same page nor while a pushed
- * screen (manual import) covers the guide (G3-M17). Losing focus re-arms it:
- * returning to the guide is a new view.
+ * screen (manual import) covers the guide (G3-M17). Losing focus re-arms it, and
+ * so does the question of which screen it is: returning to the guide is a new
+ * view.
  */
 function useGuidePageFocus(
   snapshotKey: string | null,
@@ -156,11 +157,10 @@ function useGuidePageFocus(
   const isFocused = useIsFocused()
   const lastViewedKey = useRef<string | null>(null)
   useEffect(() => {
-    if (!isFocused) {
+    if (!isFocused || snapshotKey === null || viewedPageIndex === undefined) {
       lastViewedKey.current = null
       return
     }
-    if (snapshotKey === null || viewedPageIndex === undefined) return
     const key = `${snapshotKey}:${viewedPageIndex}`
     if (lastViewedKey.current === key) return
     lastViewedKey.current = key
