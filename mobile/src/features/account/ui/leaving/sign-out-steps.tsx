@@ -79,6 +79,7 @@ function Choose({
   const { t } = useTranslation()
   const formatDay = useFormatDay()
   const names = { device: useDeviceName(device) }
+  const date = setAside && formatDay(setAside.savedAt)
   return (
     <LeavingPage
       title={t("account.leaving.signOut.title")}
@@ -99,16 +100,17 @@ function Choose({
         <Choice
           variant="outlined"
           label={t("account.leaving.remove", names)}
-          consequence={t("account.leaving.remove.result")}
+          consequence={[
+            t("account.leaving.remove.result"),
+            ...(date ? [t("account.leaving.erasesCopy", { date })] : []),
+          ].join(" ")}
           onPress={() => actions.choose("remove")}
           testID="sign-out-remove"
         />
-        {setAside ? (
+        {date ? (
           <Choice
             variant="outlined"
-            label={t("account.leaving.putBack", {
-              date: formatDay(setAside.savedAt),
-            })}
+            label={t("account.leaving.putBack", { date })}
             consequence={t("account.leaving.putBack.result", names)}
             onPress={() => actions.choose("putBack")}
             testID="sign-out-put-back"

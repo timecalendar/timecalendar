@@ -98,6 +98,21 @@ describe("an account deleted on another device", () => {
     expect(eraseEverything).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [null, /this data back\.$/],
+    [
+      { savedAt: "2026-03-12T07:30:00Z" },
+      /this data back\. The data from before 12 March will be erased\.$/,
+    ],
+  ])("says that the copy set aside goes too: %j", async (setAside, text) => {
+    const client = createStandInClient({
+      state: { ...STATES.accountDeleted, setAside },
+    })
+    await render(<AccountDeletedNotice client={client} />)
+    await fireEvent.press(screen.getByTestId("account-deleted-remove-data"))
+    expect(alert.mock.lastCall![1]).toMatch(text)
+  })
+
   it("removes the data after a confirmation", async () => {
     const client = createStandInClient({ state: STATES.accountDeleted })
     await render(<AccountDeletedNotice client={client} />)

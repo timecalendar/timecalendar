@@ -116,7 +116,7 @@ export function OtherDevicesRow({
 export function AccountDeletedNotice({ client }: { client: SyncClient }) {
   const { t } = useTranslation()
   const device = useDeviceName()
-  const removeData = useConfirmRemoval()
+  const removeData = useConfirmRemoval(client)
   return (
     <ListSection>
       <ListRow
