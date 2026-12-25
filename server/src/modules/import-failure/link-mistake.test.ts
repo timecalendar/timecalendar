@@ -126,6 +126,15 @@ describe("findLinkMistake", () => {
     })
   })
 
+  it.each([
+    ["ade.example.fr", TimetableSoftware.Ade],
+    ["edt.univ-lyon1.fr", TimetableSoftware.AdeNew],
+  ])("tells the version of ADE from the site only: %s", (host, software) => {
+    expect(
+      findLinkMistake(`https://${host}/jsp/custom/modules/plannings/.shu`),
+    ).toMatchObject({ software })
+  })
+
   it("sends nothing back from a code that opens an account", () => {
     expect(
       findLinkMistake("https://moodle.example.fr/moodlemobile://token=abc"),

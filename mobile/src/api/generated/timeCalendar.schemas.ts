@@ -452,6 +452,7 @@ export type ImportFailureSoftware =
   | null
 
 export const ImportFailureSoftware = {
+  ade: "ade",
   ade_new: "ade_new",
   ade_old: "ade_old",
   celcat: "celcat",

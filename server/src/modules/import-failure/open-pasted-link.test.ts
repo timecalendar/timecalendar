@@ -107,7 +107,7 @@ describe("openPastedLink", () => {
       openPastedLink(`${EXPORT}?data=${TOKEN}`, schoolWith([], "no_events")),
     ).resolves.toMatchObject({
       opened: { ok: false },
-      importFailure: { reason: "no_classes", software: "ade_old" },
+      importFailure: { reason: "no_classes", software: "ade" },
     })
   })
 
