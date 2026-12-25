@@ -2,7 +2,7 @@ import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { router, Stack } from "expo-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, ScrollView, StyleSheet } from "react-native"
+import { Alert, Platform, StyleSheet } from "react-native"
 
 import {
   FloatingAction,
@@ -14,8 +14,6 @@ import {
   ErrorNotice,
   haptics,
   headerScrollProps,
-  ListRow,
-  ListSection,
   RootPage,
   StatusView,
   UndoBanner,
@@ -42,7 +40,7 @@ import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
 import { useAttachedTask } from "./attached-task"
 import { streamState } from "./deadline-stream"
-import { LedgerDismissedExamRow, type LedgerFormat } from "./ledger-rows"
+import type { LedgerFormat } from "./ledger-rows"
 import { LedgerStream, type TaskWithItem } from "./ledger-stream"
 
 // The Tasks screen as a Deadline Ledger: ONE chronological stream of what is
@@ -88,7 +86,6 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
-  const [showEmptyIgnored, setShowEmptyIgnored] = useState(false)
 
   useEffect(() => {
     if (undo === null) return
@@ -276,43 +273,47 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
                 testID="tasks-hub-pane-header"
               />
             ) : null}
-            <ScrollView
-              {...headerScrollProps(!locked && !isPane)}
-              alwaysBounceVertical={!locked}
-              scrollEnabled={!locked || accessibilityTextSize}
-              bounces={!locked}
-              overScrollMode={locked ? "never" : "auto"}
-              showsVerticalScrollIndicator={!locked}
-              testID="tasks-hub-scroll"
-              contentContainerStyle={[
-                laneStyle,
-                locked
-                  ? styles.centered
-                  : isPane
-                    ? styles.paneContent
-                    : styles.content,
-                android && !locked && !isCompanion && styles.fabClearance,
-              ]}
-            >
-              {failed || examActions.failed ? (
-                <ErrorNotice
-                  message={t(
-                    failed ? "tasksHub.error.write" : "eventDetails.exam.error",
-                  )}
-                  style={styles.notice}
-                  testID="tasks-hub-error"
-                />
-              ) : null}
-
-              {!hub.ready ? (
-                <StatusView
-                  kind="loading"
-                  presentation="section"
-                  title={t("tasksHub.loading")}
-                  testID="tasks-hub-loading"
-                />
-              ) : state.empty ? (
-                <>
+            <LedgerStream
+              scroll={{
+                ...headerScrollProps(!locked && !isPane),
+                alwaysBounceVertical: !locked,
+                scrollEnabled: !locked || accessibilityTextSize,
+                bounces: !locked,
+                overScrollMode: locked ? "never" : "auto",
+                showsVerticalScrollIndicator: !locked,
+                testID: "tasks-hub-scroll",
+                contentContainerStyle: [
+                  laneStyle,
+                  locked
+                    ? styles.centered
+                    : isPane
+                      ? styles.paneContent
+                      : styles.content,
+                  android && !locked && !isCompanion && styles.fabClearance,
+                ],
+              }}
+              notice={
+                failed || examActions.failed ? (
+                  <ErrorNotice
+                    message={t(
+                      failed
+                        ? "tasksHub.error.write"
+                        : "eventDetails.exam.error",
+                    )}
+                    style={styles.notice}
+                    testID="tasks-hub-error"
+                  />
+                ) : null
+              }
+              status={
+                !hub.ready ? (
+                  <StatusView
+                    kind="loading"
+                    presentation="section"
+                    title={t("tasksHub.loading")}
+                    testID="tasks-hub-loading"
+                  />
+                ) : state.empty ? (
                   <StatusView
                     kind="empty"
                     presentation="section"
@@ -326,45 +327,19 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
                     }}
                     testID="tasks-hub-empty"
                   />
-                  {dismissedExams.length > 0 ? (
-                    <ListSection testID="tasks-hub-ignored-exams">
-                      <ListRow
-                        key="ignored-exams-toggle"
-                        label={t("tasksHub.ignoredExams.title")}
-                        value={String(dismissedExams.length)}
-                        expanded={showEmptyIgnored}
-                        hint={t("tasksHub.ignoredExams.hint")}
-                        onPress={() => setShowEmptyIgnored((shown) => !shown)}
-                        testID="tasks-hub-ignored-exams-toggle"
-                      />
-                      {showEmptyIgnored
-                        ? dismissedExams.map((exam) => (
-                            <LedgerDismissedExamRow
-                              key={exam.event.id}
-                              exam={exam}
-                              onRestore={() => restoreExam(exam)}
-                              {...format}
-                            />
-                          ))
-                        : null}
-                    </ListSection>
-                  ) : null}
-                </>
-              ) : (
-                <LedgerStream
-                  hub={hub}
-                  examsWithoutClass={examsWithoutClass}
-                  format={format}
-                  onToggle={(task) => void toggle(task)}
-                  onDelete={(task) => void remove(task)}
-                  onEdit={openEdit}
-                  onDismissExam={dismissExam}
-                  onRestoreExam={restoreExam}
-                  onRemoveExam={removeExam}
-                  onAdd={openAdd}
-                />
-              )}
-            </ScrollView>
+                ) : null
+              }
+              hub={hub}
+              examsWithoutClass={examsWithoutClass}
+              format={format}
+              onToggle={(task) => void toggle(task)}
+              onDelete={(task) => void remove(task)}
+              onEdit={openEdit}
+              onDismissExam={dismissExam}
+              onRestoreExam={restoreExam}
+              onRemoveExam={removeExam}
+              onAdd={openAdd}
+            />
             {/* The Undo banner and the Android FAB share the bottom edge:
             the FAB steps aside while Undo is on screen so Undo stays
             tappable. State D's own button is the one Add action there. */}
