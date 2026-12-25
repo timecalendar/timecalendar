@@ -46,6 +46,7 @@ import {
   type Joining,
 } from "./joining"
 import {
+  type Before,
   type Dump,
   type Giver,
   Judge,
@@ -483,7 +484,7 @@ export class World {
     revision: Snapshot["revision"],
   ) {
     const before = await this.#dump(device)
-    const { offers } = await device.disk.storage.read([])
+    const { offers, queue } = await device.disk.storage.read([])
     const dropped = await this.#droppedBefore(device, operations)
     const closed = await this.#closedDeletions(device, operations)
     const isEnd = operations.some(
@@ -502,7 +503,11 @@ export class World {
     if (!process.isStudent && !isErased) {
       this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
-        await this.#checkOffering(device, offers)
+        await this.#checkOffering(device, offers, {
+          dump: before,
+          waiting: toWaiting(queue),
+          isStudent: false,
+        })
         const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
         this.judge.received(
@@ -552,9 +557,14 @@ export class World {
   }
 
   /** Joining another account ends the offers of the first: see `leaves`. */
-  async #checkOffering(device: Device, before: readonly OfferedText[]) {
-    if (device.account !== null)
-      this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
+  async #checkOffering(
+    device: Device,
+    before: readonly OfferedText[],
+    was?: Before,
+  ) {
+    if (device.account === null) return
+    const holding = await this.#holdingOf(device)
+    this.judge.keepsOffering(device.id, before, holding, was)
   }
 
   /** The deletions that a download of before a restore says are done. */
@@ -812,7 +822,11 @@ export class World {
             others: others.map(({ dump }) => dump),
           },
         )
-        await this.#checkOffering(device, offers)
+        await this.#checkOffering(device, offers, {
+          dump: before,
+          waiting: toWaiting(queue),
+          isStudent: true,
+        })
         return saved
       })
       if (result === "applied") return

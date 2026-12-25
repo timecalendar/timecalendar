@@ -694,6 +694,17 @@ const JOINS: readonly Case[] = [
     { check: offers(0, "task", 0, "v2") },
   ),
   define(
+    "line: a task joins the event that is back, and the account has another text there after 31 days",
+    joinsEvent(
+      sync(1),
+      erase(1),
+      wait(31 * 24),
+      { a: "closeMessage", d: 0 },
+      sync(0),
+    ),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
     "line: a task joins the event that is back, and the account takes it",
     joinsEvent(sync(0), sync(1), sync(0)),
     { check: offersNothing(0) },

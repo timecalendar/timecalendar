@@ -152,6 +152,12 @@ type Carrier = {
   /** Sent again by the device itself: it has no time, and only fills. */
   readonly isRepair: boolean
 }
+/** A text that a line offers. */
+type Text = {
+  readonly kind: string
+  readonly name: string
+  readonly value: string
+}
 /** The changes that one answer settled, once the device has written it. */
 type Told = { readonly at: number; readonly ids: readonly string[] }
 /** When a clock was changed, and by how much: more than 0 is forward. */
@@ -244,6 +250,17 @@ export type Giver = {
 const canGive = ({ fields }: Giver, write: Pick<Write, "key" | "what">) =>
   fields === "all" || fields.has(`${write.key}.${fieldOf(write)}`)
 
+/** The device before a write: what it showed, and what waits for an answer. */
+export type Before = {
+  readonly dump: Dump
+  readonly waiting: ReadonlySet<string>
+  readonly isStudent: boolean
+}
+const NOWHERE: Before = {
+  dump: new Map(),
+  waiting: new Set(),
+  isStudent: true,
+}
 type Holding = {
   readonly dump: Dump
   readonly offers: readonly OfferedText[]
@@ -463,6 +480,8 @@ export class Judge {
   /** Each time that 180 days went by. */
   readonly #forgottenAt: number[] = []
   readonly #told = new Map<number, readonly Told[]>()
+  /** The texts of a line that are also in an item which waits for its answer. */
+  readonly #onScreen = new Map<number, readonly Text[]>()
   /** The devices that stopped holding their data, with what they had by then. */
   readonly #left = new Map<number, { holding: Holding; reason: Exception }>()
   /** The devices at the end, signed in to the account that is judged. */
@@ -802,11 +821,15 @@ export class Judge {
    * item comes back with it, or 30 days pass. A newer text of the same item does
    * not take its place.
    * A text comes in an open line: a closed one gives no notice.
+   * The 30 days run from the day that the text leaves the screen. Until then it may
+   * be in an item that waits for its answer: "a task that joins an event that is
+   * back keeps its line until the account answers" (`design.md`).
    */
   keepsOffering(
     device: number,
     before: readonly OfferedText[],
     { dump, offers }: Holding,
+    was: Before = NOWHERE,
   ): void {
     const itemsOf = (one: readonly OfferedText[]) =>
       one.flatMap((offer) => [offer, ...offer.tasks])
@@ -816,8 +839,46 @@ export class Judge {
     ]
     const isOver = ({ offeredAt }: OfferedText) =>
       this.#now() - Date.parse(offeredAt) > 30 * DAY
+    const textsOf = (line: OfferedText) =>
+      itemsOf([line]).flatMap(({ kind, fields }) =>
+        (isKnownKind(kind) ? KINDS[kind].offeredBack : []).map((name) => ({
+          kind,
+          name: String(name),
+          value: encode(fields[name]),
+        })),
+      )
+    const isWaiting = ({ kind, name, value }: Text) =>
+      value !== NOTHING &&
+      [...was.dump].some(
+        ([key, one]) =>
+          one.kind === kind &&
+          encode(one.fields[name]) === value &&
+          was.waiting.has(`${key}.${name}`),
+      )
+    const waiting = [
+      ...(this.#onScreen.get(device) ?? []),
+      ...before.filter(({ closed }) => !closed).flatMap(textsOf),
+    ].filter(isWaiting)
+    if (was !== NOWHERE) this.#onScreen.set(device, waiting)
+    const isIn = (all: readonly Omit<LocalRecord, "record">[], text: Text) =>
+      all.some(
+        ({ kind, fields }) =>
+          kind === text.kind && encode(fields[text.name]) === text.value,
+      )
+    const left = waiting.find(
+      (text) =>
+        !isIn([...dump.values()], text) &&
+        !isIn(itemsOf(offers.filter((one) => !isOver(one))), text),
+    )
+    if (left && !was.isStudent)
+      throw new Violation(
+        "OFFER",
+        `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
+      )
     // Closed or not, a line has its 30 days.
-    const over = before.filter(isOver)
+    const over = before
+      .filter(isOver)
+      .filter((line) => !textsOf(line).some(isWaiting))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
@@ -3181,7 +3242,11 @@ export class Judge {
       }
       const first = Math.min(...itsDeletions.map(({ at }) => at))
       if (last.isSent && this.#now() - first > 30 * DAY) {
-        this.#use("lateDevice")
+        // A line that waited for the account has its 30 days after them.
+        const isShown = devices.some(({ offers }) =>
+          stringify(offers).includes(value),
+        )
+        if (!isShown) this.#use("lateDevice")
         continue
       }
       // The last text typed there, that no other device knows, stays in its offer.
