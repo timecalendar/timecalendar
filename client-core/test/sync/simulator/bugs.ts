@@ -2567,8 +2567,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      const account',
-        "const account",
+        'if (request.person !== person) return { error: "OTHER_ACCOUNT" }\n      // Until',
+        "// Until",
       ],
     ],
   },

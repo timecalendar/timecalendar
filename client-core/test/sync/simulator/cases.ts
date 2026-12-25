@@ -2916,7 +2916,7 @@ const FROM_RANDOM: readonly Case[] = [
         a: "step",
         d: 1,
         fate: "ok",
-        busy: { before: 1, kind: 0, n: 5, field: 6 },
+        busy: { before: 1, kind: 0, n: 5, field: 1 },
       },
       { a: "wipe", d: 1 },
     ]),
