@@ -287,7 +287,7 @@ describe("the calendar of before", () => {
       expect(buttons).toEqual(
         isLosing
           ? ["Réessayer", "Retirer quand même", "Annuler"]
-          : ["Se déconnecter", "Annuler"],
+          : ["Annuler", "Se déconnecter"],
       )
       expect(saysItReturns).toBe(true)
     },
@@ -314,7 +314,7 @@ describe("the calendar of before", () => {
       { hasBefore: false },
       false,
     )
-    expect(buttons).toEqual(["Se déconnecter", "Annuler"])
+    expect(buttons).toEqual(["Annuler", "Se déconnecter"])
     expect(saysItReturns).toBe(false)
   })
 
