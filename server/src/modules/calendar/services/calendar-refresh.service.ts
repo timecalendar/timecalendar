@@ -11,9 +11,27 @@ import {
 import { CalendarFetchClassification } from "modules/fetch/models/calendar-fetch-failure"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 
+const TIME_LIMIT_MS = 2_000
+
+class TrackingTimeoutError extends Error {
+  readonly name = "TrackingTimeoutError"
+}
+
+const inTime = async <T>(work: Promise<T>): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new TrackingTimeoutError()), TIME_LIMIT_MS)
+  })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
- * An addition to the refresh of a calendar: when it fails, it is logged, and the
- * student still gets their classes.
+ * An addition to the refresh of a calendar: when it fails or takes too long, it is
+ * logged, and the student still gets their classes.
  */
 @Injectable()
 export class CalendarRefreshService {
@@ -23,7 +41,7 @@ export class CalendarRefreshService {
 
   async recordSuccess(calendarId: string, url: string): Promise<void> {
     try {
-      await this.repository.recordSuccess(calendarId, url)
+      await inTime(this.repository.recordSuccess(calendarId, url))
     } catch (error) {
       this.warn("A success was not written", error)
     }
@@ -34,7 +52,7 @@ export class CalendarRefreshService {
     failure: CalendarFetchClassification,
   ): Promise<void> {
     try {
-      await this.repository.recordFailure(calendar, failure)
+      await inTime(this.repository.recordFailure(calendar, failure))
     } catch (error) {
       this.warn("A failure was not written", error)
     }
@@ -45,12 +63,12 @@ export class CalendarRefreshService {
     calendarIds: string[],
   ): Promise<Map<string, CalendarRefreshProblem>> {
     const now = new Date()
-    const evidence = await this.repository
-      .findEvidence(calendarIds, now)
-      .catch((error: unknown) => {
-        this.warn("The failures were not read", error)
-        return new Map<string, RefreshEvidence>()
-      })
+    const evidence = await inTime(
+      this.repository.findEvidence(calendarIds, now),
+    ).catch((error: unknown) => {
+      this.warn("The failures were not read", error)
+      return new Map<string, RefreshEvidence>()
+    })
     return new Map(
       [...evidence].flatMap(([calendarId, known]) => {
         const problem = findRefreshProblem(known, now)

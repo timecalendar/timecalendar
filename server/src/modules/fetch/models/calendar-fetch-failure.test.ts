@@ -1,7 +1,9 @@
+import { BadRequestException } from "@nestjs/common"
 import { AxiosError } from "axios"
 import { CustomError } from "modules/shared/errors/custom-error"
 import { LinkRefusedError } from "modules/shared/http/link-refusal"
 import {
+  answerOf,
   classifyCalendarFailure,
   dispositionOf,
   NoCalendarEventsError,
@@ -69,6 +71,11 @@ describe("calendar fetch failure classifier", () => {
     ["unknown", { error: new Error("arbitrary message") }],
   ] as const)("classifies %s from structured input", (expected, input) => {
     expect(classifyCalendarFailure(input)).toBe(expected)
+  })
+
+  it("knows a link that the server refused before asking the school", () => {
+    const error = new BadRequestException("Unsupported calendar URL")
+    expect(answerOf({ classification: "unknown", error })).toBe("refused")
   })
 
   it.each([

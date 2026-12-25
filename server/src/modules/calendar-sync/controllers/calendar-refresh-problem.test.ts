@@ -254,21 +254,35 @@ describe("a calendar that no longer refreshes", () => {
     expect(await open(mine)).toBeUndefined()
   })
 
+  /** Two hundred students imported the same link, and it works now. */
+  const createCopies = async (link: string) => {
+    const copies = await calendarFactory().createList(200, {
+      url: link,
+      syncPlannedAt: addDays(START, 30),
+    })
+    const repository = app.get(CalendarRefreshRepository)
+    for (const { id, url } of copies) await repository.recordSuccess(id, url)
+  }
+
+  it("does not call a school silent when the same link works for many", async () => {
+    const mine = await createCalendar(linkOf("mine"))
+    failures.set(mine.url, "http_client")
+    await openOnDays([mine], [0.1, 2, 4])
+    await createCopies(mine.url)
+
+    goToDay(6)
+    expect(await open(mine)).toBeUndefined()
+  })
+
   it("finds the other links behind many copies of one", async () => {
     const mine = await createCalendar(linkOf("mine"))
     const mates = await createClassmates(3)
     failures.set(mine.url, "http_client")
     await openOnDays([mine], [0.1, 2, 4])
     await openOnDays(mates, [5])
-    // Newer than the others: two hundred students import the same link.
+    // Newer than the others.
     goToDay(5.5)
-    const { recordSuccess } = app.get(CalendarRefreshRepository)
-    const copies = await calendarFactory().createList(200, {
-      url: linkOf("shared"),
-      syncPlannedAt: addDays(START, 30),
-    })
-    for (const { id, url } of copies)
-      await recordSuccess.call(app.get(CalendarRefreshRepository), id, url)
+    await createCopies(linkOf("shared"))
 
     goToDay(6)
     expect(await open(mine)).toMatchObject({ state: "link_dead" })
@@ -316,18 +330,20 @@ describe("a calendar that no longer refreshes", () => {
   })
 
   describe("when the failures cannot be read or written", () => {
-    const fail = () => Promise.reject(new Error("no table"))
-
     beforeEach(() => {
       jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+      breakWith(() => Promise.reject(new Error("no table")))
+    })
+
+    const breakWith = (answer: () => Promise<never>) => {
       const repository = app.get(CalendarRefreshRepository)
       for (const method of [
         "recordSuccess",
         "recordFailure",
         "findEvidence",
       ] as const)
-        jest.spyOn(repository, method).mockImplementation(fail)
-    })
+        jest.spyOn(repository, method).mockImplementation(answer)
+    }
 
     afterEach(() => jest.restoreAllMocks())
 
@@ -345,6 +361,13 @@ describe("a calendar that no longer refreshes", () => {
         expect(body.statuses[0].problem).toBeUndefined()
       },
     )
+
+    it("does not wait for a table that is locked", async () => {
+      breakWith(() => new Promise(() => undefined))
+      const mine = await createCalendar(linkOf("mine"))
+      goToDay(1)
+      expect(await open(mine)).toBeUndefined()
+    })
 
     it("still adds a calendar", async () => {
       await request(app)

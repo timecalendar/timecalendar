@@ -162,7 +162,8 @@ export const classifyCalendarFailure = ({
 /**
  * What came back from the school. `ui_link` is read in the link, so it also covers a
  * school that did not answer: the cause tells. A refusal that is a redirection comes
- * from our own relay, which then did not ask the school.
+ * from our own relay, which then did not ask the school. We refuse some links before
+ * asking anybody.
  */
 export const answerOf = ({
   classification,
@@ -171,8 +172,9 @@ export const answerOf = ({
   classification: CalendarFetchClassification
   error: unknown
 }): CalendarFetchClassification => {
-  const cause =
-    error instanceof CalendarFetchFailure ? error.originalCause : error
+  const isFailure = error instanceof CalendarFetchFailure
+  if (!isFailure && error instanceof BadRequestException) return "refused"
+  const cause = isFailure ? error.originalCause : error
   if (!(cause instanceof AxiosError)) return classification
   if (classification === "ui_link")
     return classifyCalendarFailure({ error: cause })

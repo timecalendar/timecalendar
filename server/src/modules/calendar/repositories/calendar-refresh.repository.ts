@@ -126,7 +126,8 @@ export class CalendarRefreshRepository {
       `SELECT r."calendarId", r."failingSince", r."failedDays", r."lastFailure",
                 r."workedAt", c."lastUpdatedAt",
                 CASE WHEN newest."isFull" AND newest."links" < $5 THEN
-                  (SELECT count(DISTINCT s."linkHash")::int
+                  -- Never 0: a host with this many successes is not silent.
+                  (SELECT GREATEST(count(DISTINCT s."linkHash"), 1)::int
                    FROM (SELECT "linkHash" FROM "calendar_refresh"
                          WHERE "host" = r."host" AND "workedAt" > $3
                          ORDER BY "workedAt" DESC LIMIT ${HOST_SAMPLE_OF_COPIES}) s
