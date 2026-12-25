@@ -250,30 +250,56 @@ address of the calendar. Do not copy the token into a ticket or a message.
 
 Some accounts are unused for 23 months and nobody can be written to: their login is gone, it has no address, or the address is refused for
 good. Their last 30 days start without an email. The job starts none and fails when something looks wrong with the login server, because a
-wrong one, or an old copy of the right one, does not know these people either. Nothing is lost while it fails: it tries again at each run,
-and the other students receive their email.
+wrong one, or an old copy of the right one, does not know these people either. Nothing is lost while it fails: it tries again at each run.
 
-Its error says "the 30 days of … accounts that nobody can be written to did not start", then why:
+Run the commands below in a running server container, in the server's folder.
 
-- **"more than 10 in one run"**, or **"the login of the account used last cannot be read"**, or **"no other account can show that the login
-  server is right"**: check the login server. `KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the one that the students use, and its
-  database must not be an older copy. Count what it misses:
+The error says "the 30 days of … accounts that nobody can be written to did not start", then why:
 
-  ```sh
-  npm run support -- unused-logins
-  ```
+- **"more than 10 in one run"**: the job stopped there, and wrote to nobody after that. The login server does not know these logins or their
+  addresses, or the mail server refuses the addresses. Check the login server first, as below. If it is right, check the mail server: one
+  that is set up wrongly can refuse every address as unknown.
+- **"the login of the account used last cannot be read"**, the same for **"created last"**, **"the login server gives no address"**, or **"no
+  other account can show that the login server is right"**: check the login server. An old copy often knows the account used last, and not
+  the one created last.
+- **"the run stopped early"**: 10 accounts failed in a row, at the login server or at the mail server. The error starts with the reason of
+  the last one. Repair that first.
 
-  "Logins" below "Accounts" means the wrong server or an old copy. Empty `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON` until it is
-  repaired. For one account, `npm run support -- look-up` says whether its login is there.
-- **"the run stopped early"**: 10 emails failed in a row. The error starts with the reason. Repair the emails first.
+To check the login server: `KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the one that the students use, and its database must not be an
+older copy. Its client must be allowed to read the email address of a login. Then count:
 
-When the login server is right and more than 10 accounts are really in this case, raise `MAX_UNREACHABLE` in
+```sh
+npm run support -- unused-logins
+```
+
+"Logins" minus "Logins without an account" is how many logins belong to an account. When this is lower than "Accounts", accounts miss their
+login: a few can be true, many mean a wrong server or an old copy. "Logins" alone says nothing. While you repair it, empty
+`UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON`. For one account, `npm run support -- look-up` says whether its login is there.
+
+When both servers are right and more than 10 accounts are really in this case, for example after a long pause, raise `MAX_UNREACHABLE` in
 `src/modules/account/deletion/deletion.constants.ts`, with a review. It is no setting on purpose. When only the login of the account used
-last is gone, the job works again as soon as somebody else opens the app.
+or created last is gone, the job works again as soon as somebody else opens the app, or starts an account.
 
-Did dates start with a wrong login server all the same? No account is deleted for them before 30 days. Repair the login server, then
-pause `account-sync` for one run of the job: it forgets every date, and the 30 days start again. Who already had the email receives it a
-second time.
+"… mailboxes are full" needs nothing from you. The job tries them at each run until the account is unused for 24 months, and then counts
+them as closed.
+
+### Dates that started by mistake
+
+When dates start without an email, the job writes a warning in the log: "The last 30 days of … accounts started without an email". Did they
+start with a wrong login server, or a wrong mail server? No account is deleted for them before 30 days. In this order:
+
+1. Stop the job: empty `UNUSED_ACCOUNTS_CRON`, and start the server again with it.
+2. Repair the login server or the mail server, and check it as above.
+3. Forget the dates. The first command counts them and says what to add to do it. Run it once more: it must count 0.
+
+   ```sh
+   npm run support -- forget-warnings
+   ```
+
+4. Give `UNUSED_ACCOUNTS_CRON` its value back. The 30 days start again at the next run.
+
+It forgets the date of every unused account: who already had the email receives it a second time. Students notice
+nothing else: sync goes on.
 
 ## After restoring the database
 
