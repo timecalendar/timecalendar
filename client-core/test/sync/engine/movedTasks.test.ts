@@ -129,7 +129,7 @@ async function createDevices(pageSize: number) {
     return [
       await first.readOwner(task),
       await second.readOwner(task),
-      model.read(person).find(({ record }) => record === task)?.fields.owner,
+      model.read(person).find(({ record }) => record === task)?.fields?.owner,
     ]
   }
   return { first, second, readOwners }
