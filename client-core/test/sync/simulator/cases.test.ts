@@ -22,6 +22,7 @@ const STOP_BETWEEN_PAGES = [
   "offer: a comparison closes the line of an event that came back, without a second request",
   "line: a task joins the event that is back, and the account has another text there",
   "line: a task joins the event that is back, and a full download has another text there",
+  "line: a task joins the event that is back, and the account has another text there after 31 days",
   "line: the 30 days of a text that is sent begin when it leaves the screen",
   "line: the student closes the line of a text that is sent, and the text loses",
   "line: a closed line has the text of a task that joins the event, and the text loses",

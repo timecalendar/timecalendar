@@ -161,7 +161,11 @@ export const slow = (
   fate: "ok" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
 /** The student deletes an item while a request of the same device is on its way. */
-export const removeDuring = (d: number, kind = 0, n = 0): Action => ({
+export const removeDuring = (
+  d: number,
+  kind = 0,
+  n = 0,
+): Extract<Action, { a: "slow" }> => ({
   a: "slow",
   d,
   e: d,
@@ -4255,7 +4259,7 @@ const COPIED_PHONE: readonly Case[] = [
           e: 1,
           minutes: 5,
           fate: "loseAnswer",
-        } as Action,
+        },
       ],
       { page: 4 },
     ),
