@@ -45,7 +45,8 @@ export type Action =
       kind: number
       n: number
       field: number
-      value?: string
+      /** Null takes the value away, for a color for example. */
+      value?: string | null
     }
   /** Changes a value and changes it back. */
   | { a: "editBack"; d: number; kind: number; n: number; field: number }

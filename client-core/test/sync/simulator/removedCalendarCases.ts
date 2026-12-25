@@ -141,7 +141,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       add(0),
       { a: "fromBackup", d: 0 },
     ]),
-    { accepts: ["removedCalendar"], check: isGone },
+    { accepts: ["restoredCalendar"], check: isGone },
   ),
   define(
     // Seed 13726.
@@ -154,7 +154,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       add(0),
       restoreServer,
     ),
-    { accepts: ["removedCalendar"], check: isGone },
+    { accepts: ["restoredCalendar"], check: isGone },
   ),
   define(
     "removed calendar: two copies in the pages of one, and the event stays",
@@ -194,7 +194,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
     { accepts: ["duplicate"], check: isCalled("calendar name 1") },
   ),
   define(
-    // Seed 1210024. The one it replaced comes back: nothing is lost.
+    // Seed 1210024. The one it replaced comes back, with its old name (D02, 12).
     "removed calendar: a restore forgets the removal, and the calendar comes back",
     script([CALENDAR], 1, [
       remove(0),
@@ -208,7 +208,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       sync(1),
       leave,
     ]),
-    { accepts: ["restoredItem"], check: isCalled("calendar name 1") },
+    { accepts: ["restoredCalendar"], check: isCalled("calendar name 1") },
   ),
   define(
     // The same script, and no restore to excuse a removal that is lost: the bug

@@ -476,7 +476,9 @@ export class World {
       this.judge.closedDeletions(device.id, closed, after)
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
-        this.judge.received(device.id, device.account, before, after)
+        const { memory } = await device.disk.storage.read([])
+        const heard = toHeard(memory)
+        this.judge.received(device.id, device.account, before, after, heard)
       })
     }
     if (held) {
@@ -1301,14 +1303,22 @@ export class World {
   /** What the server told this device about a restore, and it has not handled. */
   async #whatItWasTold({ disk, account }: Device) {
     const { memory } = await disk.storage.read([])
-    // It was told that the account is gone, and with it all that it had.
+    // It was told that the account is gone, and with it all that it had. The log
+    // says so even when the device forgot it: only a good answer ends that.
+    const isErased = disk.log
+      .flat()
+      .flatMap((one) => (one.do === "remember" ? [one.memory] : []))
+      .reduce((was, one) => {
+        if (one.account !== memory?.account) return false
+        if (one.stopped?.reason === "notStarted") return true
+        if (one.lastError === "ACCOUNT_NOT_STARTED") return true
+        return was && (one.status !== "on" || one.lastError !== null)
+      }, false)
     const isGone =
       memory?.status === "deleted" ||
       (memory === null && account !== null && this.#ended.has(account)) ||
-      memory?.stopped?.reason === "notStarted" ||
-      memory?.lastError === "ACCOUNT_NOT_STARTED"
-    // It was told of a restore, and has not compared since. The log says so even
-    // when the device forgot it.
+      isErased
+    // It was told of a restore, and has not compared since. So does the log.
     const heard = disk.log
       .flat()
       .flatMap((one) => (one.do === "hold" ? [one.download] : []))
@@ -1496,11 +1506,28 @@ export class World {
   }
 
   async #tellForgotten(): Promise<void> {
-    const waiting = new Set<string>()
-    for (const device of this.devices) {
-      for (const field of await this.#getWaiting(device)) waiting.add(field)
-    }
-    this.judge.forgot(waiting)
+    const waiting = await Promise.all(
+      this.devices.map(async ({ disk }) => {
+        const { queue, records } = await disk.storage.read("all")
+        const dump = toDump(records)
+        const rows = queue.filter(({ accepted }) => accepted === null)
+        return rows.flatMap((row) =>
+          row.fields.map((field) => ({
+            field: `${keyOf(row)}.${field}`,
+            value: dump.get(keyOf(row))?.fields[field],
+            isAlone:
+              row.replaces.length === 0 &&
+              rows.every(
+                (one) =>
+                  one === row ||
+                  keyOf(one) !== keyOf(row) ||
+                  !one.fields.includes(field),
+              ),
+          })),
+        )
+      }),
+    )
+    this.judge.forgot(waiting.flat())
   }
 
   /** The fields whose rows have no answer yet. */
@@ -1538,11 +1565,12 @@ export class World {
 
   async #wipe(device: Device): Promise<void> {
     const { account } = device
+    const pending = this.judge.remember(device.id, account, false)
     await this.#leave(device, "lostDevice")
     device.account = account
     device.undo = null
     device.form = null
-    this.judge.damaged(device.id)
+    this.judge.damaged(device.id, pending)
     const { revision } = await device.disk.storage.read([])
     const operations = [{ do: "erase", parts: ["records"] } as const]
     await this.#commit(device.disk, operations, revision)
@@ -1689,15 +1717,18 @@ export class World {
         "OFFER",
         `device ${device.id} brings ${keyOf(offer)} back, and nothing happens`,
       )
-    // The student asked for this text: closed or not, it is somewhere now.
+    // The student asked for this text: closed or not, it is somewhere now. So are
+    // those of a line that ends with it, the one of its event for example.
+    const isLeft = new Set(offers.map(keyOf))
+    const ended = offered.filter((one) => !isLeft.has(keyOf(one)))
     const asked = offered.map((one) =>
-      keyOf(one) === keyOf(offer) ? { ...one, closed: false } : one,
+      ended.includes(one) || keyOf(one) === keyOf(offer)
+        ? { ...one, closed: false }
+        : one,
     )
     await this.#checkOffering(device, asked)
     if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
-    // The line of its event ends with it: `keepsOffering` found its texts here.
-    const isLeft = new Set(offers.map(keyOf))
-    this.judge.stillOffers(offered.filter((one) => !isLeft.has(keyOf(one))))
+    this.judge.stillOffers(ended)
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,

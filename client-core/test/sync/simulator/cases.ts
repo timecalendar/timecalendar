@@ -51,7 +51,7 @@ export const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
 })
 export const type = (
   d: number,
-  value: string,
+  value: string | null,
   field = title,
   kind = 0,
 ): Extract<Action, { a: "edit" }> => ({
@@ -1455,7 +1455,7 @@ const RESTORED_TWICE = all(
  * Device 0 adds the calendar that the account got from another device, and reads
  * that one before its own is sent: a page ends after its first change.
  */
-const BOTH_COPIES: readonly Action[] = [add(0, 1), add(0), step(0)]
+export const BOTH_COPIES: readonly Action[] = [add(0, 1), add(0), step(0)]
 
 const RULES: readonly Case[] = [
   define(

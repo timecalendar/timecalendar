@@ -1634,6 +1634,187 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "noteEmptied",
+    what: "an edit of the title empties the note",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "fields: { ...record.fields, ...Object.fromEntries(written) },",
+        `fields: {
+        ...record.fields,
+        ...Object.fromEntries(written),
+        ...("title" in fields && "note" in record.fields && {
+          note: { value: null, version, typed: this.#now },
+        }),
+      },`,
+      ],
+    ],
+  },
+  {
+    name: "closedLineDropped",
+    what: "a text brought back takes the closed lines away",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  const items = getItems(offer)\n  const missing",
+        `  for (const one of draft.offers)
+    if (one.closed && keyOf(one) !== keyOf(offer)) draft.dropOffer(one)
+  const items = getItems(offer)
+  const missing`,
+      ],
+    ],
+  },
+  {
+    name: "signedOutRemoval",
+    what: "a deletion made while signed out goes to the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        'memory.status === "kept" || !isDeletable(kind)',
+        "!isDeletable(kind)",
+      ],
+    ],
+  },
+  {
+    name: "mergedIntoRemoved",
+    what: "after a restore, a calendar that arrives goes into a removed one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `    if (present && !isLive(present))
+      return {
+        outcome: present.mergedInto`,
+        `    const removed = [...this.#account.records.values()].find(
+      (one) => one.kind === "calendar" && !isLive(one) && !one.mergedInto,
+    )
+    if (!present && kind === "calendar" && removed)
+      if (this.#account.restores.length > 0)
+        return { outcome: { status: "merged", into: removed.record } }
+    if (present && !isLive(present))
+      return {
+        outcome: present.mergedInto`,
+      ],
+    ],
+  },
+  {
+    name: "removalSentAgain",
+    what: "a removal that the account had already goes again after a restore",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "  return draft.getOperations()\n",
+        `  const [row, other] = snapshot.queue
+  if (row?.kind === "calendar" && row.action === "delete" && !other)
+    if (snapshot.memory?.restores.length === 0)
+      draft.enqueue({ ...row, accepted: position })
+  return draft.getOperations()
+`,
+      ],
+    ],
+  },
+  {
+    name: "colorNotMerged",
+    what: "the color of a calendar is lost when it goes into one without a color",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "!(name in kept.fields) && !this.#isOlder(change, own, name, typed)",
+        `name !== "color" &&
+      !(name in kept.fields) &&
+      !this.#isOlder(change, own, name, typed)`,
+      ],
+    ],
+  },
+  {
+    name: "emptyNoteRepaired",
+    what: "after a restore, a device gives an empty text back instead of its own",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '    plan.addRow(plan.makeRepair(here, "set", [name]))\n    isSomethingAdded',
+        `    if (rule.isValueSentBack && ["description", "color"].includes(name))
+      taken[name] = null
+    plan.addRow(plan.makeRepair(here, "set", [name]))
+    isSomethingAdded`,
+      ],
+    ],
+  },
+  {
+    name: "lastRepairWins",
+    what: "a repair replaces what another device gave back",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && change.at !== null && present.typed > typed",
+      ],
+    ],
+  },
+  {
+    name: "erasedNotKept",
+    what: "a device that signs out forgets that a restore erased its account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        'isAccountErased(memory) ? "ACCOUNT_NOT_STARTED" : lastError',
+        "lastError",
+      ],
+    ],
+  },
+  {
+    name: "waitingDeletionDropped",
+    what: "a deletion that waits is thrown away after a restore",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/history.ts`,
+        "  if (!isRestored) return row\n",
+        `  if (!isRestored) return row
+  if (row.action === "delete") return null
+`,
+      ],
+    ],
+  },
+  {
+    name: "linkNotRestored",
+    what: "a restore of the server loses the links of the calendars",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "accounts = copyAll(backup)\n",
+        `accounts = copyAll(backup)
+      for (const { records } of accounts.values())
+        for (const one of records.values())
+          if (one.kind === "calendar" && isLive(one)) one.calendar = null
+`,
+      ],
+    ],
+  },
+  {
+    name: "oneEditOnly",
+    what: "the server takes one edit of a field, and no other after it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        `Object.values(record.fields).some((one) => one.version < present.version) ||
+      (present.version > seen &&
+        (change.at === null || present.typed > typed))`,
+      ],
+    ],
+  },
+  {
     // It lives in the storage of the simulator, where two tabs meet.
     name: "tabsTogether",
     what: "a page saved while the other tab saves brings back an item deleted here",

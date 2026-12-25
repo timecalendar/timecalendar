@@ -93,8 +93,8 @@ type Write = {
   isIdForgotten: boolean
   /** The server compared it with the value it had. */
   isCompared: boolean
-  /** Its id arrived, even if the student had typed something else since. */
-  hasArrived: boolean
+  /** When its id arrived, even if the student had typed something else since. */
+  arrivedAt: readonly number[]
   /** The longest that a request which carried it was on its way. */
   delay: number
   /** A restore of the server took it: given back, it wins over nothing. */
@@ -106,10 +106,11 @@ type Write = {
   /** Why another value had won over it already, before a restore of the server. */
   hadLost: Exception | null
   /**
-   * The older values that a device held, and that waited there, when a restore took
-   * this one from the account, or the later one that had replaced it.
+   * The values of other devices, after a restore took this one from the account, or
+   * the later one that had replaced it. What is given back wins over nothing, so
+   * one of these takes its place when it arrives first.
    */
-  metWaiting: readonly Write[]
+  met: readonly { readonly write: Write; readonly at: number }[]
   excuse: Exception | null
 }
 /** How far a device, or the account itself, was at some moment. */
@@ -149,16 +150,23 @@ type Deletion = {
   /** Every item on that screen, and what the device had heard of the account. */
   screen: ReadonlySet<string>
   heard: Heard | null
-  /** When the account first had it from that device. */
-  reachedAt: number | null
+  /** When the account had it from a device that did not know yet that it was gone. */
+  reachedAt: readonly number[]
   /** What the same student typed in it, and the account does not have. */
   own: readonly Write[]
+  /** When a restore of the server brought the item back. */
+  undoneAt: readonly number[]
   excuse: Exception | null
 }
 /** What a device did that the account may not have. */
 type Pending = {
   writes: Map<string, Write>
   deletions: Set<Deletion>
+  /**
+   * Its deletions that no download has confirmed: it still sends them, also when
+   * the account has them from another device or a restore made it forget them.
+   */
+  unheard: Set<Deletion>
   /** The fields that joining sends for this device: nobody typed them there. */
   fills: Set<string>
 }
@@ -194,8 +202,16 @@ export type Witness = Holding & {
 const emptyPending = (): Pending => ({
   writes: new Map(),
   deletions: new Set(),
+  unheard: new Set(),
   fills: new Set(),
 })
+/** A field that a device has not finished sending. */
+export type Waiting = {
+  readonly field: string
+  readonly value: Fields[string] | undefined
+  /** No earlier value of the same field waits with it. */
+  readonly isAlone: boolean
+}
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
   readonly isDamaged: boolean
@@ -204,10 +220,11 @@ type Remembered = Pending & {
   readonly heard: Restored | undefined
 }
 
-const copyOf = ({ writes, deletions, fills }: Pending): Pending => ({
+const copyOf = ({ writes, deletions, unheard, fills }: Pending): Pending => ({
   fills: new Set(fills),
   writes: new Map(writes),
   deletions: new Set(deletions),
+  unheard: new Set(unheard),
 })
 
 const DAY = 24 * 60 * 60 * 1000
@@ -239,7 +256,11 @@ type BackUp = {
   readonly reached: ReadonlySet<string>
 }
 /** When a deletion was applied, and the device that sent it. */
-type Death = { readonly at: number; readonly device: number | null }
+type Death = {
+  readonly at: number
+  readonly device: number | null
+  readonly course: Heard | null
+}
 /** A device with the data of an account, signed in or not. */
 export type Holder = {
   readonly id: number
@@ -365,6 +386,8 @@ export class Judge {
   readonly #damaged = new Set<number>()
   /** The device that a copy was made from. */
   readonly #copies = new Map<number, number>()
+  /** Of the calendars that the server lost: a restore brings none of them back. */
+  readonly #lostLinks = new Set<string>()
   /** The devices at the end, signed in to the account that is judged. */
   #witnesses: readonly Witness[] = []
   readonly #sides = [0, 1].map((): Side => ({
@@ -436,18 +459,22 @@ export class Judge {
   }
 
   /**
-   * The device and the account both have the field, with the same value. What waits
-   * to be sent already goes, and a device that comes after it changes nothing.
+   * The device sends nothing for this field: it never had one, or it has the value
+   * of the account. What waits to be sent already goes, and a device that comes
+   * after it changes nothing.
    */
   #isSilent({ dump, waiting }: Giver, account: Dump, write: Write): boolean {
     const { what } = write
     const dot = what.lastIndexOf(".")
     const [name, field] = [what.slice(0, dot), what.slice(dot + 1)]
     if (waiting.has(`${write.key}.${field}`)) return false
+    const [here, there] = [dump, account].map(
+      (one) => field in (this.#fieldsOf(one, name) ?? {}),
+    )
+    if (!here) return true
     return (
-      [dump, account].every(
-        (one) => field in (this.#fieldsOf(one, name) ?? {}),
-      ) && this.#valueIn(dump, what) === this.#valueIn(account, what)
+      there === true &&
+      this.#valueIn(dump, what) === this.#valueIn(account, what)
     )
   }
 
@@ -476,6 +503,14 @@ export class Judge {
         ;({ replaced } = replaced)
       }
     }
+  }
+
+  /** The account forgot this deletion with its last restore. */
+  #undo(deletion: Deletion): void {
+    const last = this.#side(deletion.account).restores.at(-1)
+    if (last && last.at > deletion.at && !deletion.undoneAt.includes(last.at))
+      deletion.undoneAt = [...deletion.undoneAt, last.at]
+    this.#excuseDeletion(deletion, "restoredItem")
   }
 
   #excuseDeletion(deletion: Deletion, reason: Exception): void {
@@ -558,13 +593,13 @@ export class Judge {
           isSent: false,
           isIdForgotten: false,
           isCompared: false,
-          hasArrived: false,
+          arrivedAt: [],
           delay: 0,
           isTakenAway: false,
           acceptedAt: [],
           enteredAt: [],
           hadLost: null,
-          metWaiting: [],
+          met: [],
           excuse: isRefused(value) ? "refused" : null,
         }
         if (isRefused(value)) {
@@ -600,13 +635,16 @@ export class Judge {
             : new Set(),
           screen: new Set(before.keys()),
           heard,
-          reachedAt: null,
+          reachedAt: [],
           own,
+          undoneAt: [],
           excuse: isSignedIn ? null : "signedOut",
         }
         this.#deletions.push(deletion)
-        if (isSignedIn) pending.deletions.add(deletion)
-        else {
+        if (isSignedIn) {
+          pending.deletions.add(deletion)
+          pending.unheard.add(deletion)
+        } else {
           // It could have given back what a restore took.
           const taken = this.#onlyShownUntil(deletion)
           this.#excuse([...own, ...taken], "signedOut")
@@ -614,9 +652,11 @@ export class Judge {
       }
   }
 
-  /** The items were erased, and what the device remembers was not. */
-  damaged(device: number): void {
+  /** The items were erased. What the device remembers and has to send was not. */
+  damaged(device: number, { unheard }: Pick<Pending, "unheard">): void {
     this.#damaged.add(device)
+    for (const deletion of unheard)
+      this.#pendingOf(device).unheard.add(deletion)
   }
 
   #tasksMissing(account: number, event: string, shown: Dump): Set<string> {
@@ -784,13 +824,15 @@ export class Judge {
    * The server no longer knows the ids of the changes: 180 days went by. These
    * fields wait on a device, for an answer or for a request.
    */
-  forgot(waiting: ReadonlySet<string>): void {
+  forgot(waiting: readonly Waiting[]): void {
     // One that it never had is no id that it forgets.
     for (const write of [...this.#writes.values()].flat())
       if (
-        write.hasArrived &&
-        waiting.has(
-          `${write.key}${write.what.slice(write.what.lastIndexOf("."))}`,
+        write.arrivedAt.length > 0 &&
+        waiting.some(
+          ({ field, value, isAlone }) =>
+            field === `${write.key}.${fieldOf(write)}` &&
+            (!isAlone || encode(value) === write.value),
         )
       )
         write.isIdForgotten = true
@@ -830,12 +872,15 @@ export class Judge {
    * back, for this deletion as for the one that the account had.
    */
   droppedBefore(device: number, items: ReadonlySet<string>): void {
-    for (const deletion of this.#pendingOf(device).deletions)
+    const { deletions, unheard } = this.#pendingOf(device)
+    for (const deletion of deletions)
       if (
         items.has(deletion.key) &&
         !this.#side(deletion.account).dead.has(deletion.key)
       )
-        this.#excuseDeletion(deletion, "restoredItem")
+        this.#undo(deletion)
+    for (const deletion of unheard)
+      if (items.has(deletion.key)) unheard.delete(deletion)
   }
 
   /**
@@ -848,14 +893,15 @@ export class Judge {
     items: ReadonlySet<string>,
     after: Dump,
   ): void {
-    const { deletions } = this.#pendingOf(device)
+    const { deletions, unheard } = this.#pendingOf(device)
     for (const deletion of deletions) {
       const { account, key } = deletion
       const into = this.#itemOf(key)
       const isMerged = into !== key && after.has(into)
       if (!items.has(key) || !isMerged || !this.#restored.has(account)) continue
-      this.#excuseDeletion(deletion, "restoredItem")
+      this.#undo(deletion)
       deletions.delete(deletion)
+      unheard.delete(deletion)
     }
   }
 
@@ -868,11 +914,20 @@ export class Judge {
     account: number | null,
     before: Dump,
     after: Dump,
+    heard: Heard | null,
   ): void {
     this.#see(after)
     if (account === null) return
-    const { writes, deletions, fills } = this.#pendingOf(device)
+    const { writes, deletions, unheard, fills } = this.#pendingOf(device)
     const side = this.#side(account)
+    for (const deletion of unheard) {
+      const course = side.deaths.get(deletion.key)?.course
+      if (
+        course?.epoch === heard?.epoch &&
+        (heard?.position ?? 0) >= (course?.position ?? Infinity)
+      )
+        unheard.delete(deletion)
+    }
     this.#seeMerges(side, device, before, after)
     if ([...side.live.keys()].every((key) => after.has(key)))
       this.#damaged.delete(device)
@@ -1000,7 +1055,7 @@ export class Judge {
           origins.has(one.device),
       )
       if (!write) continue
-      write.hasArrived = true
+      write.arrivedAt = [...write.arrivedAt, this.#now()]
       write.delay = Math.max(write.delay, delay)
     }
   }
@@ -1035,7 +1090,7 @@ export class Judge {
     for (const [key, { fields }] of side.live)
       if (!dump.has(key)) {
         side.dead.add(key)
-        side.deaths.set(key, { at: this.#now(), device })
+        side.deaths.set(key, { at: this.#now(), device, course })
         side.last.set(key, fields)
       }
     for (const write of [...this.#writes.values()].flat())
@@ -1062,9 +1117,9 @@ export class Judge {
       write.isSent = true
       write.acceptedAt = [...write.acceptedAt, this.#now()]
     }
-    for (const deletion of own.deletions)
+    for (const deletion of own.unheard)
       if (deletion.account === account && sent.has(deletion.key))
-        deletion.reachedAt ??= this.#now()
+        deletion.reachedAt = [...deletion.reachedAt, this.#now()]
     for (const { writes, deletions } of this.#pending.values()) {
       // Also on a copy of the device.
       for (const [what, write] of writes)
@@ -1152,7 +1207,14 @@ export class Judge {
             other.value !== value
           )
             other.excuse ??= "restore"
-        if (pending.writes.get(what)?.value === value) continue
+        const own = pending.writes.get(what)
+        if (own?.value === value) {
+          // Typed before the student started the account again: it only fills too.
+          if (own.isFill && own.broughtAt === null)
+            // The calendar of the account may be another one, for the same address.
+            Object.assign(own, { key, broughtAt: this.#now() })
+          continue
+        }
         const known = writes.findLast(
           (write) =>
             write.value === value &&
@@ -1174,20 +1236,20 @@ export class Judge {
           isSent: false,
           isIdForgotten: false,
           isCompared: false,
-          hasArrived: false,
+          arrivedAt: [],
           delay: 0,
           isTakenAway: false,
           acceptedAt: [],
           enteredAt: [],
           hadLost: null,
-          metWaiting: [],
+          met: [],
           excuse: null,
         }
         if (!known) this.#writes.set(what, [...writes, write])
         if (write.account === null || !known) {
-          write.account = account
-          write.isFill = true
-          write.broughtAt = this.#now()
+          // Typed in a calendar that the one of the account took the place of.
+          const broughtAt = this.#now()
+          Object.assign(write, { key, account, isFill: true, broughtAt })
         }
         pending.writes.set(what, write)
         pending.fills.add(what)
@@ -1205,7 +1267,7 @@ export class Judge {
     before: Dump,
     after: Dump,
   ): void {
-    const { writes, deletions } = this.#pendingOf(device)
+    const { writes, deletions, unheard } = this.#pendingOf(device)
     const { dead, live, givenUp } = this.#side(account)
     for (const [what, write] of writes) {
       if (this.#valueIn(after, what) === write.value) {
@@ -1217,9 +1279,9 @@ export class Judge {
       writes.delete(what)
       if (!dead.has(write.key)) this.#excuse([write], "joined")
     }
-    for (const deletion of deletions)
-      this.#excuseDeletion(deletion, "restoredItem")
+    for (const deletion of deletions) this.#undo(deletion)
     deletions.clear()
+    unheard.clear()
     // Typed twice, it met the event of the account: `joining.ts` checks that.
     const kept = this.#itemsOf(after)
     for (const name of this.#itemsOf(before))
@@ -1272,19 +1334,14 @@ export class Judge {
         heard: pending.heard,
       })
     this.#copies.set(to, from)
-    const copy = copyOf(pending)
-    // The account had it from the first device: a restore may bring it back.
-    for (const deletion of copy.deletions)
-      if (this.#side(deletion.account).dead.has(deletion.key))
-        copy.deletions.delete(deletion)
-    this.#pending.set(to, copy)
+    this.#pending.set(to, copyOf(pending))
     this.#lastTyped.set(to, pending.lastTyped)
     if (pending.isDamaged) this.#damaged.add(to)
   }
 
   /**
    * One more device after a restore. The first one to sync decides (D02, 3), and
-   * this one sends another value than what the restore took.
+   * this one may send another value than what the restore took.
    */
   returned(account: number, giver: Giver | null): void {
     if (!giver) return
@@ -1295,11 +1352,33 @@ export class Judge {
         write.isTakenAway &&
         canGive(giver, write) &&
         !this.#holds(giver.dump, write) &&
+        // Given back already: a repair wins over nothing.
+        !this.#holds(live, write) &&
         !this.#isSilent(giver, live, write)
-      )
+      ) {
+        const shown = this.#valueIn(giver.dump, write.what)
+        const others = (this.#writes.get(write.what) ?? []).filter(
+          ({ value }) => value === shown,
+        )
         // With what it had replaced before it was sent, which nobody compared.
-        this.#excuse([write], "restore")
+        for (let one: Write | null = write; one; one = one.replaced)
+          if (one === write || !one.isSent) this.#meet(one, others)
+      }
   }
+
+  /** Values that may reach the account now, in place of this one. */
+  #meet(write: Write, others: readonly Write[]): void {
+    const at = this.#now()
+    const met = others.map((other) => ({ write: other, at }))
+    write.met = [...write.met, ...met]
+  }
+
+  /** One of them did, and the account took it: the first one to sync decides. */
+  #isPassed = ({ met }: Write, value: string) =>
+    met.some(
+      ({ write, at }) =>
+        write.value === value && write.arrivedAt.some((one) => one > at),
+    )
 
   /** Texts that a deletion threw away while the account did not have them. */
   #onlyOffered(offers: readonly OfferedText[]): Write[] {
@@ -1437,7 +1516,11 @@ export class Judge {
     for (const deletion of deletions) {
       if (others.some(({ id }) => this.#pendingOf(id).deletions.has(deletion)))
         continue
-      const isLive = this.#side(account).live.has(deletion.key)
+      // A restore took it, and another device will give it back.
+      const isLive = [
+        this.#side(account).live,
+        ...others.map((one) => one.dump),
+      ].some((one) => one.has(deletion.key))
       // The deletion of an event takes its tasks along: the event is enough.
       const isTold = [deletion.key, eventOf(deletion.shown)].some(
         (key) => key && said?.told.has(key),
@@ -1498,6 +1581,7 @@ export class Judge {
   /** A link of a lost calendar gives nothing any more, and wins over nothing. */
   calendarsLost(tokens: ReadonlySet<string>): void {
     const values = new Set([...tokens].map(encode))
+    for (const token of tokens) this.#lostLinks.add(token)
     const isLost = (write: Write) => isLink(write) && values.has(write.value)
     for (const write of [...this.#writes.values()].flat())
       if (isLost(write)) write.isFill = true
@@ -1518,9 +1602,12 @@ export class Judge {
   /** The restored server has what was backed up, a cleared field included. */
   #checkRestored(account: number, dump: Dump, { live }: BackUp): void {
     for (const key of new Set([...live.keys(), ...dump.keys()])) {
-      const [before, after] = [live, dump].map((one) =>
-        encode(one.get(key)?.fields),
-      )
+      const [before, after] = [live, dump].map((one) => {
+        const found = one.get(key)
+        const link = found ? linkOf(found) : null
+        const isLost = link !== null && this.#lostLinks.has(link)
+        return encode(found && [found.fields, isLost ? null : link])
+      })
       if (before !== after)
         throw new Violation(
           "RESTORED",
@@ -1560,10 +1647,6 @@ export class Judge {
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
-    // What is given back only fills: an older edit that still waits, on a device
-    // signed out for example, takes its place.
-    const isPassed = ({ what, at }: Write) =>
-      [...waiting].some((other) => other.what === what && other.at < at)
     // What was lost before this restore, it did not take. A deletion that threw a
     // text away may be taken itself: the item then comes back without that text.
     const wasThere = (write: Write) =>
@@ -1613,10 +1696,7 @@ export class Judge {
           this.#holds(dump, write) &&
           writes.filter(({ value }) => value === write.value).length === 1
         const isSame =
-          this.#holds(dump, write) &&
-          this.#holds(side.live, write) &&
-          isAgreed &&
-          !isPassed(write)
+          this.#holds(dump, write) && this.#holds(side.live, write) && isAgreed
         const isKept =
           write.account !== account ||
           waiting.has(write) ||
@@ -1627,8 +1707,7 @@ export class Judge {
             [...givers, ...out.filter((one) => canGive(one, write))].some(
               ({ dump: one }) => this.#holds(one, write),
             ) &&
-            isAgreed &&
-            !isPassed(write))
+            isAgreed)
         isTaken ||= !isKept && wasThere(write)
         // With what it had replaced before it was sent, which nobody compared.
         if (!isKept && (isTaken || lostToLater(write, writes)))
@@ -1649,10 +1728,10 @@ export class Judge {
                 : everybody.some((held) => this.#holds(held, one))),
           )
         if (write.account === account && !waiting.has(write))
-          write.metWaiting = [
-            ...write.metWaiting,
-            ...olderWaiting.filter(({ at }) => at < write.at),
-          ]
+          this.#meet(
+            write,
+            olderWaiting.filter(({ at }) => at < write.at),
+          )
       }
     }
     // The account forgets a deletion of after the backup, sent already.
@@ -1665,19 +1744,30 @@ export class Judge {
         !isWaiting(deletion)
       ) {
         // The account had it: what happened to its device no longer matters.
-        if (side.dead.has(deletion.key)) deletion.excuse = null
-        this.#excuseDeletion(deletion, "restoredItem")
+        if (side.dead.has(deletion.key) || deletion.undoneAt.length === 0) {
+          deletion.excuse = null
+          this.#undo(deletion)
+        }
       }
     side.dead = new Set(backUp.dead)
     side.reached = new Set(backUp.reached)
     side.live = dump
+    // The account forgot these merges, and a device still has the calendar.
+    const spans = getSpans(side.restores, backUp.at)
+    for (const [key, merge] of this.#merged)
+      if (
+        merge.side === side &&
+        !isIn(spans, merge.at) &&
+        everybody.some((held) => held.has(key))
+      )
+        this.#merged.delete(key)
     for (const write of [...this.#writes.values()].flat())
       if (write.isClockChanged && this.#isForgotten(write))
         write.isUncertain = true
     const held = new Set(
-      [dump, ...devices, ...ahead.map((one) => one.dump)].flatMap((one) => [
-        ...this.#itemsOf(one),
-      ]),
+      [dump, ...devices, ...[...ahead, ...out].map((one) => one.dump)].flatMap(
+        (one) => [...this.#itemsOf(one)],
+      ),
     )
     for (const name of [...side.known, ...side.calendars.keys()])
       if (!held.has(name)) side.givenUp.add(name)
@@ -1780,7 +1870,9 @@ export class Judge {
       this.#use(isInPlaceOfNew ? "restoredCalendar" : deletion.excuse)
     }
 
-    const isDeleted = new Set(deleted.map(({ item }) => item))
+    const isDeleted = new Set(
+      deleted.filter(this.#isForGood).map(({ item }) => item),
+    )
     for (const name of side.known) {
       const events = [...this.#ownersOf(name)]
       if (names.has(name) || isDeleted.has(name) || side.givenUp.has(name))
@@ -1824,8 +1916,34 @@ export class Judge {
     }
   }
 
+  /**
+   * Not one that a restore undid, unless a device still had to send it, nor one
+   * that only a signed-out device saw. Whatever happened to the deletion, an item
+   * that the account does not have since its last restore cannot leave it.
+   */
+  #isForGood = ({ account, key, excuse, reachedAt, undoneAt }: Deletion) => {
+    const side = this.#side(account)
+    const last = side.restores.at(-1)
+    const wasThere =
+      last?.backUp.live.has(key) ||
+      this.#merged.get(key)?.side === side ||
+      [...this.#writes.values()]
+        .flat()
+        .some(
+          (write) =>
+            write.key === key &&
+            write.enteredAt.some((at) => at > (last?.at ?? 0)),
+        )
+    if (!wasThere) return true
+    if (excuse !== "restoredItem") return excuse !== "signedOut"
+    return (reachedAt.at(-1) ?? 0) > (undoneAt.at(-1) ?? Infinity)
+  }
+
   #isRemoved = (account: number, key: string) =>
-    this.#deletions.some((one) => one.account === account && one.key === key)
+    this.#deletions.some(
+      (one) =>
+        one.account === account && one.key === key && this.#isForGood(one),
+    )
 
   /**
    * The restores that brought the calendar back in which this one is now: that
@@ -1834,8 +1952,9 @@ export class Judge {
   #restoresOfOld(account: number, key: string): readonly Restored[] {
     const old = this.#itemOf(key)
     const merge = this.#merged.get(key)
-    if (!merge || this.#isRemoved(account, key)) return []
-    return this.#side(account).restores.filter(
+    const side = this.#side(account)
+    if (merge?.side !== side || this.#isRemoved(account, key)) return []
+    return side.restores.filter(
       ({ at, backUp, before }) =>
         at < merge.at &&
         backUp.live.has(old) &&
@@ -1861,7 +1980,8 @@ export class Judge {
     const merge = this.#merged.get(key)
     const { dead, deaths, live } = this.#side(account)
     const death = deaths.get(old)
-    if (!merge || !death || !dead.has(old) || death.at < merge.at) return null
+    if (!merge || merge.side !== this.#side(account)) return null
+    if (!death || !dead.has(old) || death.at < merge.at) return null
     if (this.#isRemoved(account, key)) return null
     const senders = death.device === null ? null : this.#originsOf(death.device)
     const removal = this.#deletions.findLast(
@@ -1880,7 +2000,11 @@ export class Judge {
     // Told by the answer to its own request, before the page that brings the merge.
     const hasOwnAnswer =
       merge.device === removal.device && removal.at >= merge.at
-    if (hasHeard || hasOwnAnswer || removal.screen.has(key)) return "seen"
+    // A device sends its removals first: its own new copy never goes with them.
+    const isOwn = merge.device === (death.device ?? removal.device)
+    const isOnScreen =
+      removal.screen.has(key) && (merge.at <= removal.at || !isOwn)
+    if (hasHeard || hasOwnAnswer || isOnScreen) return "seen"
     // The one that stays at that address, if any, reached the account after it.
     const name = this.#names.get(key)
     const { liveSince } = this.#side(account)
@@ -1891,13 +2015,12 @@ export class Judge {
     )
     if (isThereBefore) return null
     const isNewer = this.#restoresOfOld(account, key).some(
-      ({ at }) => removal.reachedAt === null || removal.reachedAt > at,
+      ({ at }) => (removal.reachedAt.at(-1) ?? Infinity) > at,
     )
     if (isNewer) return "restoredCalendar"
-    // A device sends its removals first: its own new copy never goes with them.
-    return merge.device !== (death.device ?? removal.device)
-      ? "removedCalendar"
-      : null
+    // The account had that removal before the restore, and nobody made another.
+    if (this.#isOldBack(account, key)) return null
+    return isOwn ? null : "removedCalendar"
   }
 
   /** This value and those that replaced it in the same calendar. */
@@ -1920,6 +2043,8 @@ export class Judge {
           this.#sinceThen(write).some(({ acceptedAt }) =>
             acceptedAt.some((one) => one <= at),
           ) &&
+          // Without a value there, it takes the one of the new calendar.
+          field in (backUp.live.get(old)?.fields ?? {}) &&
           encode(backUp.live.get(old)?.fields[field]) === final,
       )
     )
@@ -1948,6 +2073,11 @@ export class Judge {
       write.excuse === null &&
       !write.isFill &&
       !(write.isUncertain && this.#restored.has(account))
+    // It wins over nothing, and it does not leave the field empty (D02, 5).
+    const isBrought = (write: Write) =>
+      write.account === account &&
+      write.excuse === null &&
+      write.broughtAt !== null
     const sources = writes.filter(({ value }) => value === final)
     if (sources.length === 0) {
       // An address added again after its calendar was deleted starts afresh.
@@ -1964,7 +2094,10 @@ export class Judge {
       if (
         final === NOTHING &&
         !writes.some(
-          (write) => counts(write) && !isOfDeleted(write) && !isOfCopy(write),
+          (write) =>
+            (counts(write) || isBrought(write)) &&
+            !isOfDeleted(write) &&
+            !isOfCopy(write),
         )
       ) {
         const last = writes.findLast(
@@ -1997,12 +2130,12 @@ export class Judge {
 
   /** A restore took the deletion of this item, and what was typed there by then. */
   #cameBackWithout(account: number, { key, at }: Pick<Write, "key" | "at">) {
-    const { restores } = this.#side(account)
     return this.#deletions.some(
       (one) =>
+        one.account === account &&
         one.key === key &&
         one.excuse === "restoredItem" &&
-        restores.some((restore) => restore.at > at && restore.at > one.at),
+        one.undoneAt.some((undoneAt) => undoneAt > at),
     )
   }
 
@@ -2020,12 +2153,8 @@ export class Judge {
     const isByClock = source.isUncertain && this.#restored.has(account)
     // A restore took the deletion of one of the two items, and what was typed in
     // it by then. Nothing excuses the loss of what was typed after that restore.
-    const cameBack = ({ key }: Write, later: Write) =>
-      source.key === later.key
-        ? this.#cameBackWithout(account, { key, at: later.at })
-        : this.#deletions.some(
-            (one) => one.key === key && one.excuse === "restoredItem",
-          )
+    const cameBack = ({ key }: Write, { at }: Write) =>
+      this.#cameBackWithout(account, { key, at })
     const isSameItem = ({ key }: Write) =>
       kindOf(key) !== "calendar" || key === source.key
     // This one, or a later one that had taken its place.
@@ -2055,6 +2184,7 @@ export class Judge {
       replacing &&
       !isForgotten(replacing) &&
       !isWrongOrder(replacing) &&
+      !this.#isPassed(replacing, final) &&
       !cameBack(source, replacing)
     )
       return new Violation(
@@ -2092,7 +2222,7 @@ export class Judge {
       else if (this.#isByDelay(source, later)) used.push("delay")
       else if (isWrongOrder(later)) used.push("wrongOrder")
       // The first device to sync decides (D02, 3).
-      else if (later.metWaiting.includes(source)) used.push("restore")
+      else if (this.#isPassed(later, final)) used.push("restore")
       else
         return new Violation(
           "LAST",
@@ -2118,10 +2248,16 @@ export class Judge {
     if (isGone || brought.excuse || isLink(brought)) return []
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
     if (source.acceptedAt.some((at) => at >= broughtAt)) return ["overtaken"]
-    // A restore took it from the account, and its device gave it back (D02, 3).
-    const isTaken = this.#side(account).restores.some(({ at }) =>
-      source.acceptedAt.every((one) => one < at),
-    )
+    // A restore had taken it, and its device gave it back after that (D02, 3).
+    const isTaken =
+      this.#itemOf(source.key) === this.#itemOf(key) &&
+      source.enteredAt.some((at) => at >= broughtAt) &&
+      this.#side(account).restores.some(
+        ({ at, backUp, before }) =>
+          at <= broughtAt &&
+          this.#holds(before, source) &&
+          !this.#holds(backUp.live, source),
+      )
     return isTaken
       ? ["restore"]
       : new Violation(
@@ -2272,8 +2408,14 @@ export class Judge {
     if (!last.isCompared || value === last.value) return null
     // The account had a calendar there already, so the server ignored this link.
     if (isLink(last)) return value === NOTHING ? null : "secondLink"
+    if (this.#isPassed(last, value)) return "restore"
+    // Accepted once, it lost only to what the account took after that.
+    const since = last.acceptedAt.at(-1) ?? 0
     const winners = (this.#writes.get(last.what) ?? []).filter(
-      (one) => one.value === value && one.at < last.at,
+      (one) =>
+        one.value === value &&
+        one.at < last.at &&
+        (since === 0 || one.acceptedAt.some((at) => at > since)),
     )
     // The date of one of the two devices was changed before it sent its value.
     if (winners.some((one) => one.isUncertain || last.isUncertain))

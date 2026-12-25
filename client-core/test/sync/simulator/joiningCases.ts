@@ -764,8 +764,8 @@ const ERASED: readonly Case[] = [
         sync(1),
       ],
     ),
-    // D02, 3: both give back what they hold, and the first one to sync decides.
-    { check: ends("personalEvent", "shared") },
+    // D02, 5: the second one joins before the first one has sent, and only fills.
+    { accepts: ["overtaken"], check: ends("personalEvent", "shared") },
   ),
   define(
     "erased account: a deletion undone gives the event of the account, once",
