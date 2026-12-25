@@ -482,6 +482,22 @@ describe("values that no copy will hold, before the answer", () => {
     expect(client.calls.slice(1)).toEqual([call])
   })
 
+  it("says what would be lost even when both sides hold nothing", async () => {
+    await open({
+      joinStep: {
+        step: "ask",
+        sheet: { ...SHEETS.bothEmpty, notKept: DIFFERENCES },
+      },
+    })
+    await settle()
+    expect(screen.getByTestId("joining-question-compare")).toBeOnTheScreen()
+    expect(
+      screen.getByRole("button", {
+        name: "Continue. The different values on this phone are erased.",
+      }),
+    ).toBeOnTheScreen()
+  })
+
   it.each([
     ["add", "add"],
     ["do-not-add", "doNotAdd"],

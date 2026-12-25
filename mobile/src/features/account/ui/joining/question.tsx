@@ -62,7 +62,8 @@ export function JoiningQuestion({
     </ThemedText>
   )
 
-  if (isAccountEmpty && isEmpty(onDevice))
+  // What would be lost is always said, even if both sides hold nothing.
+  if (isAccountEmpty && isEmpty(onDevice) && notKept.length === 0)
     return (
       <JoiningPage title={t("account.joining.title.emptyAccount")} testID={ID}>
         {signedIn}
