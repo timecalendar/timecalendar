@@ -3,8 +3,8 @@ name: CI mobile E2E
 # Native mobile end-to-end (Maestro on a real emulator/simulator). This is a
 # daily/manual health signal, not a pull-request gate. Every scheduled and
 # manual run resolves one immutable commit, builds the server image and runs
-# both platforms against it; nothing is skipped, so a run's conclusion is the
-# lane's real state.
+# both platforms, and two Android phones on one account, against it; nothing is
+# skipped, so a run's conclusion is the lane's real state.
 #
 # This workflow is self-contained: it builds its own server image (cache-from
 # type=gha — a fast cache hit when ci-build-deploy already built it for this
@@ -100,37 +100,17 @@ jobs:
           path: /tmp/server-image.tar
           retention-days: 1
 
-  e2e-mobile-android:
-    name: Run mobile E2E (Android)
-    needs: [prepare, build-server]
+  build-android:
+    name: Build the Android app
+    needs: prepare
     runs-on: ubuntu-latest
-    # Emulator cold boot + a release Gradle build are both slow; KVM keeps the
-    # emulator usable but the whole job is the long pole alongside the iOS one.
     timeout-minutes: 60
-    env:
-      # Reuse the build-server artifact image — the shared lifecycle skips its
-      # own build when E2E_SERVER_IMAGE is set (ci/e2e-server.sh).
-      E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:${{ needs.prepare.outputs.target_sha }}
     steps:
-      # The runner gives these ports to its own connections too, by chance.
-      - name: Keep the ports of our services free
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
-
       - name: Checkout selected target
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.target_sha }}
 
-      - name: Download server image artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: server-image
-          path: /tmp
-
-      - name: Load server image
-        run: docker load -i /tmp/server-image.tar
-
-      # JDK 17 for both the Gradle build and Maestro (Maestro is JVM-based).
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
@@ -179,6 +159,61 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m" \
             :app:assembleRelease
 
+      - name: Upload the Android app
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-app
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+
+  e2e-mobile-android:
+    name: Run mobile E2E (Android)
+    needs: [prepare, build-server, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Reuse the build-server artifact image — the shared lifecycle skips its
+      # own build when E2E_SERVER_IMAGE is set (ci/e2e-server.sh).
+      E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:${{ needs.prepare.outputs.target_sha }}
+    steps:
+      # The runner gives these ports to its own connections too, by chance.
+      - name: Keep the ports of our services free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+
+      - name: Download server image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: server-image
+          path: /tmp
+
+      - name: Load server image
+        run: docker load -i /tmp/server-image.tar
+
+      # Maestro is JVM-based.
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # For the retry classifier of the harness.
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Download the Android app
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app
+          path: apk
+
       - name: Install Maestro
         run: |
           export MAESTRO_VERSION=2.8.0
@@ -208,7 +243,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: |
-            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb install -r apk/app-release.apk
             ./mobile/e2e/run_e2e.sh --startup-attempts 2 || { timeout -k 5 170 adb bugreport "$HOME/.maestro/tests/android-bugreport.zip"; exit 1; }
 
       - name: Upload Maestro debug output
@@ -229,6 +264,119 @@ jobs:
         with:
           name: e2e-server-logs-android
           path: /tmp/e2e-server-android.log
+          retention-days: 7
+
+  # Two phones on one account. A job of its own, so that a fault here does not hide
+  # the three journeys. The server runs outside Docker: see ci/e2e-server.sh.
+  e2e-mobile-two-phones:
+    name: Run two phones on one account (Android)
+    needs: [prepare, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OUTPUT: ${{ github.workspace }}/two-phones
+    steps:
+      # The runner gives these ports to its own connections too, by chance.
+      - name: Keep the ports of our services free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+
+      # Keycloak needs about a minute: it starts while the rest is installed.
+      - name: Start Postgres, Redis and the login server
+        run: docker compose -f server/docker-compose.worker.yml --profile login up -d --quiet-pull postgres redis keycloak
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install server and mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "@timecalendar/timecalendar..." --filter "mobile..."
+
+      - name: Download the Android app
+        uses: actions/download-artifact@v8
+        with:
+          name: android-app
+          path: apk
+
+      - name: Install Maestro
+        run: |
+          export MAESTRO_VERSION=2.8.0
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          export PATH="$HOME/.maestro/bin:$PATH"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          maestro --version
+
+      - name: Start the server with accounts switched on
+        id: server
+        run: ./ci/e2e-server.sh up --native --accounts
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start two emulators
+        id: emulators
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
+          ./mobile/e2e/start_two_emulators.sh apk/app-release.apk "$OUTPUT/emulators"
+
+      - name: Sign in and find my data
+        run: |
+          ./mobile/e2e/run_two_devices.sh --device-a emulator-5554 --device-b emulator-5556 --record \
+            --output "$OUTPUT/sign-in" mobile/e2e/two-devices/sign-in-and-find-my-data.sh
+
+      - name: Sign out and choose
+        if: ${{ !cancelled() && steps.emulators.outcome == 'success' }}
+        run: |
+          ./mobile/e2e/run_two_devices.sh --device-a emulator-5554 --device-b emulator-5556 --record \
+            --output "$OUTPUT/sign-out" mobile/e2e/two-devices/sign-out-and-choose.sh
+
+      # Phones without screens, for the cases that need no screen: a restore of the
+      # database, a switch turned off, a deletion. Under two minutes.
+      - name: Play the other cases without a screen
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        working-directory: ./mobile
+        env:
+          API_URL: http://localhost:3005
+          DATABASE_URL: postgres://postgres@localhost:37291/timecalendar_test
+        run: |
+          pkill -f qemu-system || true
+          pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
+
+      - name: Save the server log
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$OUTPUT"
+          ./ci/e2e-server.sh logs --native > "$OUTPUT/server.log" 2>&1 || true
+
+      # Also of a good run: the videos show what the phones showed.
+      - name: Upload videos and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: two-phones
+          path: ${{ env.OUTPUT }}
           retention-days: 7
 
   e2e-mobile-ios:

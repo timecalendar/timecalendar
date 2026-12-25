@@ -1,6 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz"
 import type { TFunction } from "i18next"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -321,33 +321,29 @@ export function HomeAllDayStrip({
   uses24HourClock,
 }: HomeAllDayStripProps) {
   const { t } = useTranslation()
+  const theme = useTheme()
   if (events.length === 0) return null
   const gutterWidth = gutterWidthFor(uses24HourClock)
   return (
     <View testID="home-all-day" style={styles.allDayStrip}>
       {events.map((event) => (
-        <View key={eventKey(event.identity)} style={styles.slotRow}>
-          <ThemedText
-            type="captionSmall"
-            tone="secondary"
-            numberOfLines={1}
-            style={[styles.slotTime, { width: gutterWidth }]}
-          >
-            {t("home.agenda.allDay")}
-          </ThemedText>
-          <View style={styles.slotTile}>
-            <HomeEventTile
-              event={event}
-              exam={examIds.has(event.id)}
-              progress={checklistProgress.get(eventKey(event.identity))}
-              commands={commands}
-              locale={locale}
-              displayZone={displayZone}
-              uses24HourClock={uses24HourClock}
-              showDuration={false}
-            />
-          </View>
-        </View>
+        <SlotRow
+          key={eventKey(event.identity)}
+          time={t("home.agenda.allDay")}
+          timeColor={theme.textSecondary}
+          gutterWidth={gutterWidth}
+        >
+          <HomeEventTile
+            event={event}
+            exam={examIds.has(event.id)}
+            progress={checklistProgress.get(eventKey(event.identity))}
+            commands={commands}
+            locale={locale}
+            displayZone={displayZone}
+            uses24HourClock={uses24HourClock}
+            showDuration={false}
+          />
+        </SlotRow>
       ))}
     </View>
   )
@@ -648,6 +644,37 @@ function PositionedTimelineTile({
   )
 }
 
+/** A time and the tile beside it. The time goes above when large text would cut it. */
+function SlotRow({
+  time,
+  timeColor,
+  gutterWidth,
+  children,
+}: {
+  time: string
+  timeColor: string
+  gutterWidth: number
+  children: ReactNode
+}) {
+  const stacked = useIsAccessibilityTextSize()
+  return (
+    <View style={stacked ? styles.slotStack : styles.slotRow}>
+      <ThemedText
+        type="captionSmall"
+        numberOfLines={1}
+        style={[
+          styles.tabular,
+          !stacked && [styles.slotTime, { width: gutterWidth }],
+          { color: timeColor },
+        ]}
+      >
+        {time}
+      </ThemedText>
+      <View style={!stacked && styles.slotTile}>{children}</View>
+    </View>
+  )
+}
+
 function EventSlotRow({
   event,
   exam,
@@ -674,31 +701,22 @@ function EventSlotRow({
     ? t("home.agenda.allDay")
     : formatSlotStartTime(event.startsAt, locale, displayZone, uses24HourClock)
   return (
-    <View style={styles.slotRow}>
-      <ThemedText
-        type="captionSmall"
-        numberOfLines={1}
-        style={[
-          styles.slotTime,
-          styles.tabular,
-          { width: gutterWidth, color: theme.calendarWeekday },
-        ]}
-      >
-        {startLabel}
-      </ThemedText>
-      <View style={styles.slotTile}>
-        <HomeEventTile
-          event={event}
-          exam={exam}
-          progress={progress}
-          commands={commands}
-          locale={locale}
-          displayZone={displayZone}
-          uses24HourClock={uses24HourClock}
-          past={past}
-        />
-      </View>
-    </View>
+    <SlotRow
+      time={startLabel}
+      timeColor={theme.calendarWeekday}
+      gutterWidth={gutterWidth}
+    >
+      <HomeEventTile
+        event={event}
+        exam={exam}
+        progress={progress}
+        commands={commands}
+        locale={locale}
+        displayZone={displayZone}
+        uses24HourClock={uses24HourClock}
+        past={past}
+      />
+    </SlotRow>
   )
 }
 
@@ -1112,6 +1130,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   slotTile: { flex: 1 },
+  slotStack: { gap: Spacing.one },
   earlierList: {
     paddingBottom: Spacing.twoHalf,
     gap: Spacing.two,
