@@ -9,6 +9,7 @@ import {
   clear,
   clock,
   clone,
+  color,
   define,
   EVENT,
   note,
@@ -1659,6 +1660,50 @@ const AFTER_THE_COPY = ["firstWins", "firstArrivalStays"].map((bug) =>
   ),
 )
 
+/** The value that wins takes nothing over from a change that the server refused. */
+const CLOCK_OF_NOBODY = [
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock of a copy is on a text that the account had replaced",
+    script([EVENT], 1, [
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      sync(0),
+      type(1, "C"),
+      clock(2, -300),
+      sync(2),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock is on the same text in another account",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        signIn(0, 0),
+        type(0, "A"),
+        sync(0),
+        signIn(1, 0),
+        sync(1),
+        add(2),
+        signIn(2, 1),
+        type(2, "A"),
+        clock(2, -300),
+        type(0, "B"),
+        sync(0),
+        type(1, "C"),
+        sync(2),
+        sync(1),
+      ],
+      { ...three, accounts: 2, ...signedOut },
+    ),
+  ),
+]
+
 /** What a device has received is what it was sent, not what it says itself. */
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
@@ -1705,6 +1750,106 @@ const NOT_AS_FAR_AS_IT_WAS = [
   ),
 ]
 
+/** The server knows the change already, so it compares no time (D02, 2). */
+const NOT_SLOW = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: a request arrives again much later, and was not slow: ${bug}`,
+    script([EVENT], 1, [
+      type(0, "earlier"),
+      type(1, "later"),
+      sync(0),
+      { a: "replay", n: 0 },
+    ]),
+  ),
+)
+
+/** Nobody typed what a device gives back: it wins over nothing (D02, 3). */
+const GIVEN_BACK_WINS = [
+  spot(
+    "zero",
+    "blind spot: a copy gives back the older text of an item that was created again",
+    script(
+      [EVENT],
+      0,
+      [
+        backUpServer,
+        add(0),
+        type(0, "A"),
+        sync(0),
+        clone(0),
+        restoreServer,
+        type(0, "B"),
+        step(0),
+        step(0),
+        step(0),
+        signOut(0),
+        sync(2),
+      ],
+      { isCut: true },
+    ),
+  ),
+  spot(
+    "olderGivenBack",
+    "blind spot: a text of before the backup replaces it, and the last one is not offered",
+    script([EVENT], 1, [
+      type(1, "A"),
+      sync(1),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      clock(0, -300),
+      sync(0),
+      restoreServer,
+      sync(1),
+      remove(1),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a slow request gives a text back, and another one waits",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "A"),
+      sync(0),
+      wait(0.05),
+      type(1, "B"),
+      restoreServer,
+      step(0),
+      step(0),
+      { ...typedMeanwhile, minutes: 10, field: color },
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a slow request that arrives twice gives a text back, and another one waits",
+    script(
+      [EVENT],
+      1,
+      [
+        backUpServer,
+        type(0, "A"),
+        sync(0),
+        wait(0.05),
+        type(1, "B"),
+        restoreServer,
+        add(2),
+        sync(2),
+        step(0),
+        step(0),
+        step(0),
+        { ...typedMeanwhile, e: 2, minutes: 10, field: color, fate: "twice" },
+        sync(1),
+      ],
+      { ...three, page: 1 },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1727,6 +1872,9 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NOT_SLOW_ENOUGH,
   ...TYPED_AN_HOUR_LATER,
   ...AFTER_THE_COPY,
+  ...CLOCK_OF_NOBODY,
   ...NOT_AS_FAR_AS_IT_WAS,
+  ...NOT_SLOW,
+  ...GIVEN_BACK_WINS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

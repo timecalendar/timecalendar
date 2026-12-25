@@ -2756,6 +2756,28 @@ export const NEW_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "olderGivenBack",
+    what: "a device behind the backup gives its value back, it wins, and no text is offered",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "present.version > seen && (change.at === null || present.typed > typed)",
+        "present.version > seen && change.at !== null && present.typed > typed",
+      ],
+      [
+        `${COMPARISON}/history.ts`,
+        "isAhead: shared !== undefined && memory.position > commonPoint",
+        "isAhead: shared !== undefined",
+      ],
+      [
+        `${COMPARISON}/compare.ts`,
+        "      isRestored && version > commonPoint && (isAhead || isUnknown)",
+        "      version < 0",
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */

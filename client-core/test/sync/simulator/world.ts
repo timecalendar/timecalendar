@@ -716,13 +716,16 @@ export class World {
       if (fate === "loseRequest") return lost
       // What travels is text.
       const read = () => structuredClone(serve(person, leftAt))
+      const toPage = (one: ReturnType<typeof read>) =>
+        "answer" in one ? sync?.toPage(one.answer) : undefined
       let served = read()
+      this.#observeSync(device.id, sync?.changes, toPage(served), delay)
       if (fate === "twice") {
         const second = read()
+        this.#observeSync(device.id, sync?.changes, toPage(second), delay)
         if (this.#random.isTrue()) served = second
       }
-      const page = "answer" in served ? sync?.toPage(served.answer) : undefined
-      this.#observeSync(device.id, sync?.changes, page, delay)
+      const page = toPage(served)
       this.#trace(`      -> ${JSON.stringify(served)}`)
       await this.#step(device, process)
       if (fate === "loseAnswer") return lost

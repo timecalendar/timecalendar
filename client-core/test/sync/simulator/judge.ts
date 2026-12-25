@@ -152,6 +152,8 @@ type Carrier = {
   readonly isCreation: boolean
   /** Sent again by the device itself: it has no time, and only fills. */
   readonly isRepair: boolean
+  /** The account had the value after it, or the one that replaced it at once. */
+  readonly isWritten: boolean
 }
 /** A text that a line offers. */
 type Text = {
@@ -1300,6 +1302,7 @@ export class Judge {
   #arrived(
     account: number,
     device: number,
+    dump: Dump,
     {
       sent,
       settled,
@@ -1319,30 +1322,44 @@ export class Judge {
       const write = findOne(one)
       if (!write) continue
       write.arrivedAt = [...write.arrivedAt, this.#now()]
-      write.delay = Math.max(write.delay, delay)
     }
     const { live } = this.#side(account)
-    for (const { change, version } of settled) {
-      const { id, kind, record, link } = change
+    const isIn = (one: Write) => this.#holds(dump, one)
+    for (const [index, { change, version }] of settled.entries()) {
+      const { id, kind, record, link, at } = change
+      const isRepair = at === null
       const isCreation = link !== undefined || !live.has(`${kind}/${record}`)
       for (const one of this.toSent([change])) {
         const write = findOne(one)
-        if (write)
-          write.carriers = [
-            ...write.carriers,
-            {
-              id,
-              at: this.#now(),
-              device,
-              delay,
-              course: course && {
-                ...course,
-                position: version ?? course.position,
-              },
-              isCreation,
-              isRepair: change.at === null,
+        if (!write) continue
+        // The server estimates no time for what a device gives back, and none for
+        // a change that it knows already.
+        if (!isRepair && this.#isNew(write, { id, at: this.#now() }))
+          write.delay = Math.max(write.delay, delay)
+        // Its device may not wait for it any more: the item was deleted meanwhile.
+        if (!isRepair && isIn(write) && !this.#holds(live, write))
+          write.acceptedAt = [...write.acceptedAt, this.#now()]
+        const next = settled
+          .slice(index + 1)
+          .flatMap((later) => [...this.toSent([later.change])])
+          .filter(([what]) => what === write.what)
+          .flatMap((later) => findOne(later) ?? [])
+        write.carriers = [
+          ...write.carriers,
+          {
+            id,
+            at: this.#now(),
+            device,
+            delay,
+            course: course && {
+              ...course,
+              position: version ?? course.position,
             },
-          ]
+            isCreation,
+            isRepair,
+            isWritten: isIn(write) || next.some(isIn),
+          },
+        ]
       }
     }
   }
@@ -1388,14 +1405,15 @@ export class Judge {
         carried.has(String([write.what, write.value])) &&
         this.#holds(dump, write) &&
         !this.#holds(side.live, write)
-      ) {
+      )
         write.enteredAt = [...write.enteredAt, this.#now()]
-        // The page may have no room to answer it. The server estimated its time.
-        if (device !== null && write.holders.has(device))
-          write.delay = Math.max(write.delay, delay)
-      }
     if (device !== null)
-      this.#arrived(account, device, { sent, settled: answered, course, delay })
+      this.#arrived(account, device, dump, {
+        sent,
+        settled: answered,
+        course,
+        delay,
+      })
     const own = device === null ? emptyPending() : this.#pendingOf(device)
     const settled = [...own.writes.values()].filter(
       (write) =>
@@ -1442,7 +1460,8 @@ export class Judge {
     for (const write of accepted) {
       write.isSent = true
       write.isTurnedAway = false
-      write.acceptedAt = [...write.acceptedAt, this.#now()]
+      if (write.acceptedAt.at(-1) !== this.#now())
+        write.acceptedAt = [...write.acceptedAt, this.#now()]
     }
     for (const deletion of own.unheard)
       if (deletion.account === account && sent.has(deletion.key))
@@ -2884,21 +2903,26 @@ export class Judge {
     by = Infinity,
   ): { readonly time: number; readonly from: Write } {
     let latest = { time: -Infinity, from: write }
-    for (const carrier of write.carriers) {
-      if (carrier.at > by || !this.#isNew(write, carrier)) continue
+    // The server refused the others: nothing takes their time over.
+    const written = write.carriers.filter(
+      (one) => one.at <= by && one.isWritten && this.#isNew(write, one),
+    )
+    for (const carrier of written) {
       const { time, from } = this.#timeOf(write, carrier)
       if (time > latest.time) latest = { time, from }
     }
     const under = (this.#writes.get(write.what) ?? []).findLast(
-      ({ value, at }) => value === write.previous && at < write.at,
+      ({ value, at, account }) =>
+        value === write.previous && at < write.at && account === write.account,
     )
     if (!under) return latest
-    const { time, from } = this.#latestTime(under, by)
+    // It takes the time over when it arrives, and not what comes later.
+    const { time, from } = this.#latestTime(under, written.at(-1)?.at ?? by)
     return time + 1 > latest.time ? { time: time + 1, from } : latest
   }
 
   /** An id that the server still knows does nothing when it arrives once more. */
-  #isNew({ key }: Write, { id, at }: Carrier): boolean {
+  #isNew({ key }: Write, { id, at }: Pick<Carrier, "id" | "at">): boolean {
     return ![...this.#writes.values()]
       .flat()
       .filter((one) => one.key === key)
@@ -3045,7 +3069,8 @@ export class Judge {
     if (!creation || lost.isCreation || older.at >= lost.at) return null
     if (!this.#isOnlyInCreation(lost)) return null
     const isSentSince = older.carriers.some(
-      ({ id, at }) =>
+      ({ id, at, isRepair }) =>
+        !isRepair &&
         at > creation.at &&
         (id !== creation.id ||
           (older.idForgottenAt !== null && older.idForgottenAt < at)),
@@ -3177,9 +3202,7 @@ export class Judge {
         one.value === value &&
         one.account === last.account &&
         one.at < last.at &&
-        (since === 0 ||
-          // Also when its item was deleted there while it was on its way.
-          [...one.acceptedAt, ...one.enteredAt].some((at) => at > since)),
+        (since === 0 || one.acceptedAt.some((at) => at > since)),
     )
     // The date of one of the two devices was changed before it sent its value.
     if (winners.some((one) => one.isUncertain || last.isUncertain))
