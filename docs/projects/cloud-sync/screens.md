@@ -102,6 +102,7 @@ Messages, the same whether the account exists or not:
 | Address already used | Cette adresse a déjà un compte. Déjà venu avec Google ou Apple ? Utilisez le même bouton. Sinon : [Recevoir un nouveau lien] | This address already has an account. Used Google or Apple before? Use the same button. Otherwise: [Send me a new link] |
 | Link too old | Ce lien n'est plus valable. Demandez-en un autre dans TimeCalendar. | This link has expired. Ask for a new one in TimeCalendar. |
 | Link already used | Votre adresse est déjà confirmée. Retournez dans TimeCalendar. | Your address is already confirmed. Go back to TimeCalendar. |
+| Address confirmed in another tab, back in the first one | Cette page ne sert plus. Si vous avez confirmé votre adresse dans un autre onglet, la connexion est faite. [Revenir dans TimeCalendar] | This page is no longer needed. If you confirmed your address in another tab, you are signed in. [Back to TimeCalendar] |
 | New password, option unticked | ☐ Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé. | ☐ Sign out my other devices. Tick this if a phone was lost or stolen. |
 | Clock far off | La connexion n'a pas abouti. Vérifiez la date et l'heure de votre téléphone. | Sign-in did not finish. Check your phone's date and time. |
 | Failed for another reason | La connexion n'a pas abouti. Réessayez, ou continuez sans compte. | Sign-in did not finish. Try again, or continue without an account. |

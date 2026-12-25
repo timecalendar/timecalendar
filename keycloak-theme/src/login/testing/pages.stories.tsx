@@ -240,6 +240,13 @@ export const FailedAtProviderEn: Story = {
   args: { state: "failedAtProvider", language: "en" },
 }
 
+export const ConfirmedInOtherTabFr: Story = {
+  args: { state: "confirmedInOtherTab", language: "fr" },
+}
+export const ConfirmedInOtherTabEn: Story = {
+  args: { state: "confirmedInOtherTab", language: "en" },
+}
+
 export const SignOutFr: Story = { args: { state: "signOut", language: "fr" } }
 export const SignOutEn: Story = { args: { state: "signOut", language: "en" } }
 
