@@ -372,6 +372,105 @@ function FilledCheck({ color, testID }: { color: string; testID: string }) {
   )
 }
 
+/** The circle of a task. It has the name of the task; its state says done or not. */
+function TaskCheck({
+  uuid,
+  name,
+  checked,
+  tint,
+  onToggle,
+}: {
+  uuid: string
+  name: string
+  checked: boolean
+  tint: string | undefined
+  onToggle: () => void
+}) {
+  const theme = useTheme()
+  const stacked = useStacksCheck()
+  const color = tint ?? (checked ? theme.primary : theme.textTertiary)
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={name}
+      hitSlop={(MinTouchTarget - CHECK_SIZE) / 2}
+      onPress={onToggle}
+      style={[styles.check, stacked && styles.checkOver]}
+      testID={`checklist-check-${uuid}`}
+    >
+      {Platform.OS === "android" && checked ? (
+        <FilledCheck color={color} testID={`checklist-check-icon-${uuid}`} />
+      ) : (
+        <Icon
+          ios={checked ? "checkmark.circle.fill" : "circle"}
+          android="radio_button_unchecked"
+          size={CHECK_SIZE}
+          color={color}
+          {...CHECK_SCALING}
+          testID={`checklist-check-icon-${uuid}`}
+        />
+      )}
+    </Pressable>
+  )
+}
+
+type TaskRowProps = { uuid: string; check: ReactNode; note: ReactNode }
+
+/** A task on the plain page of Android. `onOpen` puts the cursor in its note. */
+function PlainTaskRow({
+  uuid,
+  check,
+  note,
+  onOpen,
+}: TaskRowProps & { onOpen: (() => void) | undefined }) {
+  return (
+    <View testID={`checklist-row-${uuid}`}>
+      <PlainRow leading={check}>
+        {note}
+        <AccountItemNotice item={{ kind: "task", id: uuid }} />
+      </PlainRow>
+      {/* A text field of Android takes the touch as soon as the finger
+          lands, which cancels the drag of its row, then a hold selects a
+          word. So the touch of a row at rest never reaches the field: a
+          tap opens the note with the cursor at its end, a hold lifts. */}
+      {onOpen && (
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          focusable={false}
+          onPress={onOpen}
+          style={styles.openNote}
+          testID={`checklist-open-${uuid}`}
+        />
+      )}
+    </View>
+  )
+}
+
+/** A task in the card of iPhone. */
+function CardTaskRow({ uuid, check, note }: TaskRowProps) {
+  const stacked = useStacksCheck()
+  return (
+    <ListCell
+      testID={`checklist-row-${uuid}`}
+      leadingWidth={stacked ? undefined : CHECK_SIZE}
+    >
+      <View
+        style={stacked ? styles.stacked : [styles.beside, styles.onTop]}
+        testID={`checklist-line-${uuid}`}
+      >
+        {check}
+        <View style={!stacked && styles.flex}>{note}</View>
+      </View>
+      <AccountItemNotice
+        item={{ kind: "task", id: uuid }}
+        style={!stacked && styles.accountNotice}
+      />
+    </ListCell>
+  )
+}
+
 function ChecklistRow({
   item,
   checkTint: tint,
@@ -407,9 +506,6 @@ function ChecklistRow({
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const stacked = useStacksCheck()
-  const checkTint =
-    tint ?? (item.isChecked ? theme.primary : theme.textTertiary)
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const [text, onType] = useDraftContent(item.content, onContentChange)
   // A hold on the note being edited places the text cursor (Reminders), so the
@@ -459,34 +555,19 @@ function ChecklistRow({
     { name: "delete", label: labels.delete },
   ]
 
-  const isAndroid = Platform.OS === "android"
+  const openNote = () => {
+    inputRef.current?.setSelection(text.length, text.length)
+    inputRef.current?.focus()
+  }
 
   const check = (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: item.isChecked }}
-      accessibilityLabel={text.trim() || t("eventChecklist.item.emptyLabel")}
-      hitSlop={(MinTouchTarget - CHECK_SIZE) / 2}
-      onPress={onToggle}
-      style={[styles.check, stacked && styles.checkOver]}
-      testID={`checklist-check-${item.uuid}`}
-    >
-      {isAndroid && item.isChecked ? (
-        <FilledCheck
-          color={checkTint}
-          testID={`checklist-check-icon-${item.uuid}`}
-        />
-      ) : (
-        <Icon
-          ios={item.isChecked ? "checkmark.circle.fill" : "circle"}
-          android="radio_button_unchecked"
-          size={CHECK_SIZE}
-          color={checkTint}
-          {...CHECK_SCALING}
-          testID={`checklist-check-icon-${item.uuid}`}
-        />
-      )}
-    </Pressable>
+    <TaskCheck
+      uuid={item.uuid}
+      name={text.trim() || t("eventChecklist.item.emptyLabel")}
+      checked={item.isChecked}
+      tint={tint}
+      onToggle={onToggle}
+    />
   )
 
   const note = (
@@ -517,7 +598,6 @@ function ChecklistRow({
       textAlignVertical="top"
       style={[
         styles.input,
-        !stacked && styles.flex,
         { color: item.isChecked ? theme.textSecondary : theme.text },
       ]}
       testID={`checklist-input-${item.uuid}`}
@@ -559,47 +639,15 @@ function ChecklistRow({
           },
         ]}
       >
-        {isAndroid ? (
-          <View testID={`checklist-row-${item.uuid}`}>
-            <PlainRow leading={check}>
-              {note}
-              <AccountItemNotice item={{ kind: "task", id: item.uuid }} />
-            </PlainRow>
-            {/* A text field of Android takes the touch as soon as the finger
-                lands, which cancels the drag of its row, then a hold selects a
-                word. So the touch of a row at rest never reaches the field: a
-                tap opens the note with the cursor at its end, a hold lifts. */}
-            {canLift && (
-              <Pressable
-                accessible={false}
-                importantForAccessibility="no"
-                focusable={false}
-                onPress={() => {
-                  inputRef.current?.setSelection(text.length, text.length)
-                  inputRef.current?.focus()
-                }}
-                style={styles.openNote}
-                testID={`checklist-open-${item.uuid}`}
-              />
-            )}
-          </View>
+        {Platform.OS === "android" ? (
+          <PlainTaskRow
+            uuid={item.uuid}
+            check={check}
+            note={note}
+            onOpen={canLift ? openNote : undefined}
+          />
         ) : (
-          <ListCell
-            testID={`checklist-row-${item.uuid}`}
-            leadingWidth={stacked ? undefined : CHECK_SIZE}
-          >
-            <View
-              style={stacked ? styles.stacked : [styles.beside, styles.onTop]}
-              testID={`checklist-line-${item.uuid}`}
-            >
-              {check}
-              {note}
-            </View>
-            <AccountItemNotice
-              item={{ kind: "task", id: item.uuid }}
-              style={stacked ? undefined : styles.accountNotice}
-            />
-          </ListCell>
+          <CardTaskRow uuid={item.uuid} check={check} note={note} />
         )}
       </SwipeableRow>
     </ReorderableRow>
