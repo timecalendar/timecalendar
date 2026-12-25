@@ -12,6 +12,7 @@ import {
   color,
   define,
   EVENT,
+  exam,
   note,
   remove,
   removeDuring,
@@ -1815,6 +1816,26 @@ const NEVER_EDITED = [
   ),
 ]
 
+/** The account had this value, and nobody typed it again: it wins by no clock. */
+const NOT_TYPED_AGAIN = [
+  spot(
+    "allFields",
+    "blind spot: a tick brings back the text that another one replaced, before a deletion",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "yes", exam),
+        typeDuringAnswer(1, "A"),
+        clock(1, 60),
+        sync(1),
+        remove(2),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
 /** What a device gives back has no time: no other value looks later than it. */
 const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
   spot(
@@ -2009,6 +2030,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NOT_FORGOTTEN,
   ...NOT_FORGOTTEN_AGAIN,
   ...NEVER_EDITED,
+  ...NOT_TYPED_AGAIN,
   ...NO_TIME_TO_COMPARE,
   ...NOT_AS_FAR_AS_IT_WAS,
   ...NOT_SLOW,

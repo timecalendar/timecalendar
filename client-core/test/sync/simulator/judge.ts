@@ -1343,7 +1343,9 @@ export class Judge {
         if (!isRepair && this.#isNew(write, { id, at: this.#now() }))
           write.delay = Math.max(write.delay, delay)
         // Its device may not wait for it any more: the item was deleted meanwhile.
-        if (!isRepair && isIn(write) && !this.#holds(live, write))
+        // Taken before, it came back only because another change carried it.
+        const isFirst = write.acceptedAt.length === 0
+        if (!isRepair && isFirst && isIn(write) && !this.#holds(live, write))
           write.acceptedAt = [...write.acceptedAt, this.#now()]
         const next = settled
           .slice(index + 1)
