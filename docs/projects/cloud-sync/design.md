@@ -416,8 +416,8 @@ work as follows.
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
-- At a join, the offers stay when the stored person is the one who joins, or when the student answered [Ajouter].
-  Otherwise the transaction of the join drops them. The engine decides this before it calls the comparison, which receives
+- At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
+  drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
   only the offers that stay. An offer opens no sheet and changes no count.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the

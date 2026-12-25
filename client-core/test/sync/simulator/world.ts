@@ -1158,7 +1158,7 @@ export class World {
       return
     }
     device.account = account
-    const areOffersKept = old === account || (asked > 0 && choice === "add")
+    const areOffersKept = old === account
     const met = checkOffers(tried.joining, { areKept: areOffersKept })
     if (areOffersKept)
       this.judge.keepsOffering(
