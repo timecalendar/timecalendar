@@ -699,6 +699,7 @@ class Engine {
         download: held,
         downloaded,
         person: memory.person,
+        isAdded: false,
         calendarMatches: [],
         now: this.#now(),
         newId: platform.newId,
@@ -924,6 +925,7 @@ class Engine {
         download: held,
         downloaded,
         person,
+        isAdded: choice === "add",
         calendarMatches,
         now: this.#now(),
         newId: platform.newId,
@@ -1079,7 +1081,8 @@ class Engine {
         ? [
             {
               do: "erase",
-              parts: isDataKept ? ["queue", "download", "offers"] : ALL_PARTS,
+              // The offers go with the data, and end after their 30 days.
+              parts: isDataKept ? ["queue", "download"] : ALL_PARTS,
             },
             { do: "remember", memory: { ...memory, status: "deleted" } },
           ]
