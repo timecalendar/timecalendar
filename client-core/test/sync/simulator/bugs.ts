@@ -813,6 +813,24 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [[`${ENGINE}/answer.ts`, "isCut: more", "isCut: false"]],
   },
   {
+    name: "discardedTooShort",
+    what: "a text that a deletion threw away is gone after 25 days, not 30",
+    research: [],
+    patches: [[SERVER, "deletedAt <= 30 * DAY", "deletedAt <= 25 * DAY"]],
+  },
+  {
+    name: "locationNotKept",
+    what: "a deletion throws a place away that it never saw, and keeps nothing",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        (name) =>\n          (item.fields[name]?.version ?? 0) >",
+        '        (name) =>\n          name !== "location" &&\n          (item.fields[name]?.version ?? 0) >',
+      ],
+    ],
+  },
+  {
     name: "savesHalf",
     what: "the position of a page is saved although other pages follow",
     research: [],

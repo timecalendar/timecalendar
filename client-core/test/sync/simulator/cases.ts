@@ -24,8 +24,6 @@ export type Case = {
    * restore of the script comes before that change is accepted.
    */
   readonly acceptsOnServer?: readonly Exception[] | undefined
-  /** With other steps, when the pages of the real server never show the same end. */
-  readonly onServer?: Script | undefined
   /** What must be true at the end, beyond the rules of the judge. */
   readonly check: ((end: End) => void) | null
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
@@ -49,6 +47,7 @@ const emoji = 2
 export const calendarColor = 2
 /** Of an event. */
 export const exam = 4
+export const location = 5
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
