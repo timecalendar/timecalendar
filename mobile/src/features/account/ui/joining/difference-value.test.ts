@@ -41,6 +41,7 @@ it.each<[field: string, value: Json, text: string]>([
   ["owner", { class: CLASS }, "Algebra, Tuesday, December 15th, 2026 at 09:00"],
   ["owner", { personalEvent: "3f0a" }, "Different"],
   ["later", 3, "Different"],
+  ["repeat", { pattern: "laterPattern" }, "Different"],
 ])("tells %s %j as %s", (field, value, text) => {
   expect(getValueText({ field }, value, format)).toBe(text)
 })

@@ -1,6 +1,6 @@
 import plist from "@expo/plist"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
-import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
+import { PHONE_SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
@@ -305,7 +305,11 @@ describe("The shape of the stored data", () => {
 
   it.each(["preview", "production"])("is in the %s app", (channel) => {
     const { extra } = resolveConfig({ OTA_CHANNEL: channel })
-    expect(extra?.storedData).toEqual({ syncFormat: SYNC_FORMAT, migration })
+    // The number of this app, and not the highest one that the contract has.
+    expect(extra?.storedData).toEqual({
+      syncFormat: PHONE_SYNC_FORMAT,
+      migration,
+    })
   })
 
   it.each(["development", "perf"])("is not in the %s app", (variant) => {

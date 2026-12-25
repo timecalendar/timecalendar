@@ -15,9 +15,16 @@ export class FetchService {
     this.strategies = [genericStrategy, ...strategies]
   }
 
+  /**
+   * The address says who wrote the calendar. The school chosen by the student
+   * is only used when no school has this address, because it is often another
+   * one.
+   */
   private getStrategy(school: string | null, calendarSource: CalendarSource) {
-    return this.strategies.find((strategy) =>
-      strategy.isMatchingCalendarSource(school, calendarSource),
+    return (
+      this.strategies.find((strategy) =>
+        strategy.isMatchingUrl(calendarSource),
+      ) ?? this.strategies.find((strategy) => strategy.isMatchingSchool(school))
     )
   }
 
@@ -81,8 +88,13 @@ export class FetchService {
       debugObject.strategy = schoolStrategy?.options.school || null
     }
 
-    const rawEvents = await strategy.fetchEvents(transformedUrl, context)
-    const events = strategy.transformEvents(rawEvents)
-    return events.filter((event) => !event.fields.canceled)
+    // A student can choose a school and give the link of another server. The
+    // rules of the school, its time zone included, would misread it.
+    const isElsewhere =
+      strategy.options.match !== undefined &&
+      !strategy.isMatchingUrl(calendarSource)
+    const readingStrategy = isElsewhere ? genericStrategy : strategy
+    const rawEvents = await readingStrategy.fetchEvents(transformedUrl, context)
+    return readingStrategy.transformEvents(rawEvents)
   }
 }

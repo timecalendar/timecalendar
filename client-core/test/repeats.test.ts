@@ -59,6 +59,38 @@ describe("the rule of an event that repeats", () => {
     )
   })
 
+  // The account computes no date: it takes a zone that this machine does not know.
+  it.each(examples.rules)("is stored or refused: $name", (example) => {
+    const accepted = example.accepted ?? example.understood
+    expect(events.readRepeat(example.value, () => ({}))).toBe(
+      accepted ? example.value : null,
+    )
+  })
+
+  it("takes every zone that this machine knows", () => {
+    const zones = Intl.supportedValuesOf("timeZone")
+    expect(zones.length).toBeGreaterThan(300)
+    for (const zone of [...zones, "US/Eastern", "Etc/GMT+12", "EST5EDT"])
+      expect(ruleOf({ zone }).zone).toBe(zone)
+  })
+
+  // Never in JSON, but a device and an account must not read them differently.
+  it("is only made of parts of its own", () => {
+    const { until, ...others } = examples.rule
+    const inherited: object = Object.assign(
+      Object.create({ until }) as object,
+      others,
+      { more: 1 },
+    )
+    expect(events.readRepeat(inherited, events.intlClock)).toBeNull()
+    const weekdays = [1, 4]
+    expect(ruleOf({ weekdays }).weekdays).toBe(weekdays)
+    // A hole at the end.
+    weekdays.length = 3
+    expect(() => ruleOf({ weekdays })).toThrow()
+    expect(() => ruleOf({ until: undefined })).toThrow()
+  })
+
   it("is null for an event that has none", () => {
     expect(events.readRepeat(null, events.intlClock)).toBeNull()
     expect(events.readRepeat(undefined, events.intlClock)).toBeNull()

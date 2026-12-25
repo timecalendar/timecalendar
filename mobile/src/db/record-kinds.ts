@@ -37,13 +37,22 @@ interface FieldsHere {
 }
 
 /**
+ * An event that repeats, of the format 2 of an account: this version has no place for it.
+ * `sync_unknown` keeps it as it came, no screen shows it, and it is sent back untouched.
+ */
+type FieldWithoutPlace = "repeat" | "partOf"
+export type RecordKind = Exclude<KindName, "dateMark">
+
+/**
  * The fields of each kind. One that accepts `null` can be cleared, and a missing
  * one was never set. The id of a calendar is its `subscriptionId`, never the one of
  * the server's calendar.
  */
 export type RecordFields = {
-  [Kind in KindName]: {
-    [Field in keyof FieldsByKind[Kind]]: Field extends keyof FieldsHere
+  [Kind in RecordKind]: {
+    [
+      Field in Exclude<keyof FieldsByKind[Kind], FieldWithoutPlace>
+    ]: Field extends keyof FieldsHere
       ? FieldsHere[Field]
       : FieldsByKind[Kind][Field]
   }
@@ -76,7 +85,6 @@ export interface RecordDetails {
   }
 }
 
-export type RecordKind = KindName
 /** Created with an id of their own, and deleted. The others are only emptied. */
 export type ItemKind = DeletableKind
 

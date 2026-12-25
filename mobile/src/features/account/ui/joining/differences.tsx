@@ -23,6 +23,7 @@ import { PageRhythm, Spacing } from "@/theme"
 import {
   getFieldName,
   getValueText,
+  hasWords,
   type ValueFormat,
 } from "./difference-value"
 
@@ -30,7 +31,7 @@ const ID = "joining-differences"
 
 type Item = {
   readonly key: string
-  readonly name: string
+  readonly name: string | null
   readonly fields: readonly FieldDifference[]
 }
 
@@ -39,7 +40,11 @@ function groupByItem(differences: readonly FieldDifference[]): Item[] {
   for (const difference of differences) {
     const { kind, record, name } = difference
     const key = `${kind}:${record}`
-    const fields = [...(items.get(key)?.fields ?? []), difference]
+    const before = items.get(key)?.fields ?? []
+    // All that has no words is said once.
+    const isSaid =
+      !hasWords(difference.field) && before.some((one) => !hasWords(one.field))
+    const fields = isSaid ? before : [...before, difference]
     items.set(key, { key, name: items.get(key)?.name ?? name, fields })
   }
   return [...items.values()]
@@ -77,7 +82,7 @@ export function JoiningDifferences({
             </ThemedText>
           }
           renderItem={({ item }) => (
-            <ListSection title={item.name}>
+            <ListSection title={item.name ?? t("account.joining.dateOfEvent")}>
               {item.fields.map((difference) => (
                 <ListCell
                   key={difference.field}
@@ -87,18 +92,26 @@ export function JoiningDifferences({
                     <ThemedText type="headline">
                       {getFieldName(difference.field, t)}
                     </ThemedText>
-                    <Value
-                      side={onDevice}
-                      value={difference.onDevice}
-                      difference={difference}
-                      format={format}
-                    />
-                    <Value
-                      side={t("account.joining.inAccount")}
-                      value={difference.inAccount}
-                      difference={difference}
-                      format={format}
-                    />
+                    {hasWords(difference.field) ? (
+                      <>
+                        <Value
+                          side={onDevice}
+                          value={difference.onDevice}
+                          difference={difference}
+                          format={format}
+                        />
+                        <Value
+                          side={t("account.joining.inAccount")}
+                          value={difference.inAccount}
+                          difference={difference}
+                          format={format}
+                        />
+                      </>
+                    ) : (
+                      <ThemedText>
+                        {t("account.joining.value.other")}
+                      </ThemedText>
+                    )}
                   </View>
                 </ListCell>
               ))}

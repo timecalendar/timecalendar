@@ -102,6 +102,18 @@ describe("EventChooser", () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it("crosses out a cancelled class and says so before its time", async () => {
+    await renderChooser([tile("a", { canceled: true }), tile("b")])
+    expect(
+      StyleSheet.flatten(screen.getByText("Course a").props.style),
+    ).toMatchObject({ textDecorationLine: "line-through" })
+    expect(screen.getByText("Cancelled, 09:00 – 10:00, B12")).toBeOnTheScreen()
+    expect(
+      StyleSheet.flatten(screen.getByText("Course b").props.style)
+        .textDecorationLine,
+    ).toBeUndefined()
+  })
+
   it("lists structured rows: accent, title, time and location", async () => {
     await renderChooser([tile("a"), tile("b", { location: undefined })])
     const row = screen.getByTestId("owned-calendar-event-chooser-option-ical:a")

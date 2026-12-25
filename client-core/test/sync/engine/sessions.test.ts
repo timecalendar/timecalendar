@@ -1434,6 +1434,55 @@ describe("joining an account", () => {
       expect(await putBackAnyway(device)).toEqual([NOTES])
     })
 
+    // The mark of a date and its event, in two pages.
+    it.each([
+      ["first", true],
+      ["last", false],
+    ])("names a date after its event, which comes %s", async (_, isFirst) => {
+      const mark = (hidden: boolean): LocalRecord => ({
+        kind: "dateMark",
+        record: "30000000-0000-4000-8000-000000000009",
+        fields: { date: { event: EVENT, day: "2026-10-27" }, hidden },
+      })
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+          { do: "put", ...event({ title: "Before" }) },
+          { do: "put", ...mark(true) },
+        ],
+        {
+          compare: realCompare,
+          network: { readAccount: readAccount(ok(OPEN)) },
+        },
+      )
+      const [one, two] = [event({ title: "Now" }), mark(false)]
+      const pages = isFirst ? [one, two] : [two, one]
+      const serve = () =>
+        device.answer(
+          ...pages.map((record, index) =>
+            page({
+              restores: [],
+              records: [live(record, index + 1)],
+              position: index + 1,
+              ...(index === 0
+                ? ({ more: true, count: null } as const)
+                : { count: 2 }),
+            }),
+          ),
+        )
+      serve()
+      const { notKept } = await askStep(device.client.beginJoin(IDENTITY))
+      expect(notKept).toHaveLength(2)
+      expect(notKept.map(({ name }) => name)).toEqual(["Now", "Now"])
+      serve()
+      expect(await device.client.answerJoin("add")).toMatchObject({
+        step: "done",
+        result: { differences: notKept },
+      })
+    })
+
     it("leaves it as it was when the account holds everything", async () => {
       const device = await createLeft({ status: "deleted" })
       device.answer(page({ records: [live(event(), 3)], position: 3 }))

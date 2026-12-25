@@ -1,5 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import type { JoinStep, SignInIdentity } from "@timecalendar/client-core/sync"
+import type {
+  FieldDifference,
+  JoinStep,
+  SignInIdentity,
+} from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
   DIFFERENCES,
@@ -424,6 +428,50 @@ describe("the list of differences", () => {
       "In your account: Other colour (#2F6FED)",
     ])
       expect(screen.getByText(text)).toBeOnTheScreen()
+  })
+
+  const HIDDEN = {
+    kind: "dateMark",
+    record: "mark",
+    name: null,
+    field: "hidden",
+    onDevice: true,
+    inAccount: false,
+  } as const
+  const openWith = async (...differences: readonly FieldDifference[]) => {
+    const { client } = await open({
+      joinStep: { step: "done", result: { ...RESULT, differences } },
+    })
+    await settle()
+    await render(<DifferencesContent client={client} />)
+  }
+
+  it("names a date whose event is not there", async () => {
+    await openWith(HIDDEN)
+    expect(screen.getByText("Date of an event")).toBeOnTheScreen()
+    expect(screen.getByText("On this phone: Hidden")).toBeOnTheScreen()
+  })
+
+  it("says once what it has no words for", async () => {
+    const rule = {
+      ...HIDDEN,
+      kind: "personalEvent",
+      name: "Badminton",
+      field: "repeat",
+      onDevice: { pattern: "laterPattern" },
+      inAccount: null,
+    } as const
+    const inAccount = { event: "3f0a", day: "2026-10-27" }
+    await openWith(rule, {
+      ...rule,
+      field: "partOf",
+      onDevice: null,
+      inAccount,
+    })
+    expect(screen.getAllByText("Badminton")).toHaveLength(1)
+    expect(screen.getAllByText("Other information")).toHaveLength(1)
+    expect(screen.getAllByText(/Different$/)).toHaveLength(1)
+    expect(screen.queryByText(/Empty$/)).toBeNull()
   })
 
   it("leaves when it opens alone", async () => {

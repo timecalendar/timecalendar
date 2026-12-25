@@ -18,7 +18,6 @@ import {
   type SignOutList,
   type SignOutStep,
   type Snapshot,
-  SYNC_FORMAT,
   type SyncAnswer,
   type SyncClient,
   type SyncClientOptions,
@@ -48,8 +47,11 @@ import { getState, type Session } from "./state"
 export type EngineOptions = SyncClientOptions & {
   /** The comparison of a device with a full download. */
   readonly compare: Compare
-  /** What this version of the app knows. For the simulator. */
-  readonly format?: number
+  /**
+   * The number of this app in `sync/format`. Without a default: an app that forgets
+   * its own would say that it has a place for fields that it only keeps aside.
+   */
+  readonly format: number
 }
 
 type Failure = Exclude<NetworkAnswer<never>, { status: "ok" }>
@@ -295,7 +297,7 @@ class Engine {
 
   constructor(options: EngineOptions) {
     this.#options = options
-    this.#format = options.format ?? SYNC_FORMAT
+    this.#format = options.format
     const { keeps } = options.storage
     this.#state = { status: "signedOut", keeps, setAside: null }
   }
