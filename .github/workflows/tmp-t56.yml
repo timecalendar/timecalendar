@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 60
     env:
       # A run that already built the app, to play the scenario again without a build.
-      APK_RUN: "51715104985"
+      APK_RUN: ""
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
