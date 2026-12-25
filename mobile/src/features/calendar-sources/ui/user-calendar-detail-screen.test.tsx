@@ -835,7 +835,11 @@ describe("UserCalendarDetailScreen", () => {
       ],
       [
         "a school silent for long",
-        { ...silent, since: "2025-03-08T12:00:00.000Z", needsNewLink: true },
+        {
+          ...silent,
+          since: new Date(2025, 2, 8, 12).toISOString(),
+          needsNewLink: true,
+        },
         "Ses cours ne sont plus mis à jour depuis le 8 mars 2025. L’adresse a peut-être changé : récupérez un nouveau lien auprès de votre école.",
         true,
       ],
@@ -920,7 +924,7 @@ describe("UserCalendarDetailScreen", () => {
     it("says only that it is gone when the server no longer has it", async () => {
       stop()
       mockUseUserCalendars.mockReturnValue([
-        calendar({ unavailableSince: "2026-12-14T08:00:00.000Z" }),
+        calendar({ unavailableSince: new Date("2026-12-14T08:00:00.000Z") }),
       ])
       await render(<UserCalendarDetailScreen />)
       expect(screen.getByTestId("user-calendar-missing-message")).toBeTruthy()

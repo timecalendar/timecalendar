@@ -12,6 +12,7 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "@/db"
+import { saveReplacedCalendar } from "@/features/event-checklists/data/replaced-calendars"
 import { recordUnknownError } from "@/firebase"
 
 import {
@@ -267,6 +268,7 @@ export async function addAgain(
     if (!isOwnName(missing, hasOwnNames(tx)))
       writeDeviceData([describe(calendar.id, { name: calendar.name })], { tx })
     forgetRefreshProblem(missing.id)
+    saveReplacedCalendar(missing.id, calendar.id)
     return "added"
   })
 }

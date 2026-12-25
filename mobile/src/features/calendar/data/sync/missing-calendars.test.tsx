@@ -630,6 +630,11 @@ describe("a calendar that the server can no longer refresh", () => {
     expect(await problems()).toEqual({ a: { ...dead, isRead: false } })
   })
 
+  it("has a date that a screen can show, whatever the offset", async () => {
+    await refreshWith({ ...dead, since: "2026-12-10T07:00:00.000+25:00" })
+    expect((await problems()).a?.since).toBe("2026-12-09T06:00:00.000Z")
+  })
+
   it("stays read, until the student has something else to do", async () => {
     await refreshWith(silent)
     markRefreshProblemsRead(["a"])
@@ -705,6 +710,42 @@ describe("a calendar that the server can no longer refresh", () => {
         ?.map(({ item }) => item.content),
     ).toEqual(["Read chapter 3"])
     expect(db.select().from(personalEvents).all()).toHaveLength(1)
+  })
+
+  it("keeps what is on its classes when another calendar has the same ones", async () => {
+    const twin = (id: string, uid: string) => {
+      const answer = sent(id, [uid])
+      return {
+        ...answer,
+        events: answer.events.map((event) => ({ ...event, title: "Maths" })),
+      }
+    }
+    await upsert(calendar("other"))
+    await refresh(refreshAnswer([twin("a", "a-old"), twin("other", "other-1")]))
+    addTask("a-old", "Read chapter 3")
+    startClassMarks()
+    hideClass("a-old")
+    expect(marksOfToday().uidHiddenEvents).toEqual(["a-old"])
+
+    const contentOn = (uid: string) =>
+      loadTasks()
+        .byEvent.get(uid)
+        ?.map(({ item }) => item.content)
+    // A second new link too: the copies still name the first calendar.
+    for (const id of ["new", "newer"]) {
+      const before = id === "new" ? "a" : "new"
+      db.update(userCalendars)
+        .set({ unavailableSince: READ_AT })
+        .where(eq(userCalendars.id, before))
+        .run()
+      await addAgain(subscriptionOf(before), calendar(id))
+      await refresh(
+        refreshAnswer([twin(id, `${id}-1`), twin("other", "other-1")]),
+      )
+      expect(marksOfToday().uidHiddenEvents).toEqual([`${id}-1`])
+      expect(contentOn(`${id}-1`)).toEqual(["Read chapter 3"])
+      expect(contentOn("other-1")).toBeUndefined()
+    }
   })
 
   it("replaces nothing when its link works again meanwhile", async () => {

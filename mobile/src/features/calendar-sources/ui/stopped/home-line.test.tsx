@@ -125,7 +125,7 @@ describe("what Home says of the calendars that are no longer refreshed", () => {
     await stop({ a: dead, b: dead })
     await show(
       calendar("a", { visible: false }),
-      calendar("b", { unavailableSince: "2026-12-14T08:00:00.000Z" }),
+      calendar("b", { unavailableSince: new Date("2026-12-14T08:00:00.000Z") }),
     )
     expect(line()).toBeNull()
   })

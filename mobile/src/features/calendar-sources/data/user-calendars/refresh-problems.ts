@@ -36,10 +36,13 @@ export function readRefreshProblem(value: unknown): RefreshProblem | null {
   if (!isObject(value)) return null
   const { state, since, isEmpty, needsNewLink } = value
   if (state !== "link_dead" && state !== "school_silent") return null
-  if (typeof since !== "string" || !isValid(parseISO(since))) return null
+  if (typeof since !== "string") return null
+  const date = parseISO(since)
+  if (!isValid(date)) return null
   return {
     state,
-    since,
+    // Written again: an impossible offset passes here, and no screen can show it.
+    since: date.toISOString(),
     isEmpty: isEmpty === true,
     needsNewLink: needsNewLink === true,
   }
