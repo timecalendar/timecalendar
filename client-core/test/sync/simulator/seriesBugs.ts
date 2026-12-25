@@ -255,8 +255,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before })),",
-        "...(isRepair && { ...asRepair(field, { position, own, before }), at: now }),",
+        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
+        "...(isRepair && { ...asRepair(field, { position, own, before, leftOut }), at: now }),",
       ],
     ],
   },
@@ -267,8 +267,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),",
-        "seen: Math.max(position, getOwnVersion(own, field)),",
+        "Math.min(getSeen(position, own), ",
+        "Math.min(position, ",
       ],
     ],
   },
@@ -279,9 +279,17 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),",
-        "seen: getSeen(position, own),",
+        "    getOwnVersion(own, field),\n  ),",
+        "  ),",
       ],
+    ],
+  },
+  {
+    name: "followLeftOut",
+    what: "a changed date that follows its series forgets a title that its accepted copy hid",
+    research: [],
+    patches: [
+      [`${ENGINE}/queueEdit.ts`, "...leftOut.map(({ seen }) => seen)", ""],
     ],
   },
   {

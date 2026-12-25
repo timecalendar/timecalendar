@@ -87,7 +87,8 @@ export class EditRules {
   /**
    * What is typed is typed now. What the device writes by itself has no time, unless it
    * takes the place of an edit that waits: that one was typed, and the account never heard
-   * of it. What waits may also hide a newer value of the account.
+   * of it. What waits may also hide a newer value of the account. So may a creation that was
+   * accepted without this field, until its page comes.
    */
   #read(
     { isRepair }: Extract<Edit, { do: "create" | "change" }>,
@@ -116,9 +117,17 @@ export class EditRules {
         creation: beside,
         epoch,
       }
+    const leftOut = rows.filter(
+      ({ action, accepted, fields }) =>
+        action === "create" &&
+        accepted !== null &&
+        accepted > position &&
+        !fields.includes(field),
+    )
     const owns = waiting.map((row) => this.#find(row, field))
-    if (owns.includes(undefined)) return null
-    const hidden = Math.min(position, ...owns.map((own) => own?.seen ?? 0))
+    const hiding = [...owns, ...leftOut.map((row) => this.#find(row, field))]
+    if (hiding.includes(undefined)) return null
+    const hidden = Math.min(position, ...hiding.map((own) => own?.seen ?? 0))
     const typed = owns.findLast(
       (own, index) => waiting[index] !== creation && own?.at != null,
     )

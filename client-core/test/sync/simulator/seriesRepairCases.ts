@@ -26,6 +26,7 @@ import type { End } from "./world"
 const [series, changed, mark, event] = [0, 1, 2, 3]
 const title = 0
 const [seriesTitle, seriesHour] = [1, 3]
+const note = 3
 const hidden = 0
 /** The number of `add` for the first date, and for what is typed in it. */
 const [withTitle, withHour] = [0, 1]
@@ -122,6 +123,18 @@ const saysApart =
     )
   }
 
+/** This device sent that title as a repair of the date. */
+const copies =
+  (device: number, text: string) =>
+  (end: End): void => {
+    const said = saidOf(end, device).filter(({ at }) => at === null)
+    demand(
+      said.some(({ set = {} }) => set.title === text),
+      `a repair of the date to ${text}`,
+      said,
+    )
+  }
+
 // --- The scripts ---------------------------------------------------------------
 
 const TWO_CHANGES = inBothOrders(
@@ -200,6 +213,37 @@ const TWICE = define(
   ),
   { check: every(counts(1, 1, 2), follows("title")) },
 )
+/**
+ * Device 0 heard that the other title stays, and still shows its own: the page with the
+ * date has not come. It never showed the title that it would replace.
+ */
+const FOLLOWS_BETWEEN_PAGES = define(
+  "series: a changed date follows its series between two pages, and its title was answered older",
+  devices(
+    1,
+    [
+      add(1, changed, withTitle),
+      sync(1),
+      edit(0, note, event),
+      add(0, changed, withHour),
+      step(0),
+      step(0),
+      step(0),
+      type(0, "Wide", seriesTitle, series),
+      sync(0),
+      sync(1),
+    ],
+    { page: 1 },
+  ),
+  {
+    check: every(
+      counts(1, 1, 1),
+      copies(0, "Wide"),
+      keeps(1, "title"),
+      keeps(0, "time"),
+    ),
+  },
+)
 const REFUSED = define(
   "series: the title of a changed date is refused, and corrected after another device changed it",
   devices(1, [
@@ -222,6 +266,7 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   ...FOLLOWS_TYPED,
   HIDDEN,
   TWICE,
+  FOLLOWS_BETWEEN_PAGES,
   REFUSED,
 ]
 
@@ -232,6 +277,7 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followTyped", one: FOLLOWS_LATER[1] },
   { bug: "followHides", one: HIDDEN },
   { bug: "followForgets", one: TWICE },
+  { bug: "followLeftOut", one: FOLLOWS_BETWEEN_PAGES },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))

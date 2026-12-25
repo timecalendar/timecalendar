@@ -271,6 +271,21 @@ describe("queueEdit, for what the device writes by itself", () => {
     },
   )
 
+  // `MEMORY` is at 41. An accepted creation names only what the account took from it.
+  it.each([
+    ["without the field, until its page comes", 42, ["time"], 7],
+    ["without the field, and its page came", 41, ["time"], 41],
+    ["with the field", 42, ["title", "time"], 42],
+  ])(
+    "looks at a creation that was accepted %s",
+    (_, accepted, fields, seen) => {
+      const creation = { action: "create", at: null, seen: 7 } as const
+      const rows = [row({ id: "creation", ...creation, fields, accepted })]
+      const [repair] = rowsOf(queueEdit(follow, withContext({ rows })))
+      expect(repair).toMatchObject({ fields: ["title"], at: null, seen })
+    },
+  )
+
   it("says nothing of a field on which nothing waits", () => {
     const rows = [row({ id: "waiting", fields: ["color"], at: null, seen: 7 })]
     expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([

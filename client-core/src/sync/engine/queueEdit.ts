@@ -98,9 +98,20 @@ const createAgain = (
   )
 
 /**
+ * The account took this creation and kept another value of the field, which is on no
+ * screen here before its page comes: the creation hid it, and does not name it any more.
+ */
+const isLeftOut = (
+  { action, accepted, fields }: QueueRow,
+  field: string,
+  position: number,
+) =>
+  action === "create" && (accepted ?? 0) > position && !fields.includes(field)
+
+/**
  * What a repair says of itself. It has no time: nobody typed it, so it never wins
  * over an edit. When it replaces an edit that still waits, that one was typed, and
- * gives its time. It saw no more than what waits on the same field.
+ * gives its time. It saw no more than what may hide another value of the same field.
  */
 const asRepair = (
   field: string,
@@ -108,10 +119,17 @@ const asRepair = (
     position,
     own,
     before,
-  }: { position: number } & Record<"own" | "before", readonly QueueRow[]>,
+    leftOut,
+  }: { position: number } & Record<
+    "own" | "before" | "leftOut",
+    readonly QueueRow[]
+  >,
 ): Pick<QueueRow, "at" | "seen"> => ({
   at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
-  seen: Math.max(getSeen(position, own), getOwnVersion(own, field)),
+  seen: Math.max(
+    Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
+    getOwnVersion(own, field),
+  ),
 })
 
 /** One row for each field. */
@@ -132,6 +150,7 @@ function setFields(
     const before = own.filter(
       (row) => !(row.action === "create" && isOnlyHere(row)),
     )
+    const leftOut = rows.filter((row) => isLeftOut(row, field, position))
     return replaceRows(
       {
         kind,
@@ -141,7 +160,7 @@ function setFields(
         fields: [field],
         at: now,
         seen: Math.max(position, getOwnVersion(rows, field)),
-        ...(isRepair && asRepair(field, { position, own, before })),
+        ...(isRepair && asRepair(field, { position, own, before, leftOut })),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )

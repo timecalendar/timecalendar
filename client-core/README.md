@@ -103,10 +103,11 @@ writes the list in one transaction, or nothing.
   the account takes it only when nobody changed that field since. What the student
   types in the same item is a second edit, after it: one edit for both would give the
   copy the time of now. Read the item in the transaction that writes, and decide there
-  what follows: the repair says that the device has seen the value it replaces. A field
-  typed in the same transaction stays as typed, whichever of the two comes first. The id
-  of a deleted item never comes back: while its deletion waits, `QueueEdit` refuses to
-  make the item again by itself, and the whole transaction with it. Give another id.
+  what follows: the repair says that the device has seen the value it replaces, and not
+  one that its own rows hide until their page comes. A field typed in the same
+  transaction stays as typed, whichever of the two comes first. The id of a deleted item
+  never comes back: while its deletion waits, `QueueEdit` refuses to make the item again
+  by itself, and the whole transaction with it. Give another id.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.

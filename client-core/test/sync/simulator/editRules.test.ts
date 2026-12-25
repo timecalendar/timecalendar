@@ -38,6 +38,8 @@ type By = {
   readonly isRepair?: true
   /** The device lost the item. */
   readonly isLost?: true
+  /** Up to where the device had read the account. */
+  readonly position?: number
 }
 
 /** A device that had read version 5 of the account. */
@@ -48,7 +50,7 @@ function device() {
   const writes = (
     id: string,
     at: number,
-    { isCreation, isRepair, isLost }: By = {},
+    { isCreation, isRepair, isLost, position = 5 }: By = {},
   ) => {
     const records = rows.length > 0 && !isLost ? [item] : []
     const replaced = rows.filter(
@@ -72,7 +74,7 @@ function device() {
       fields: { title: id },
       ...(isRepair && { isRepair }),
     } as Edit
-    const memory = { epoch: "one", position: 5 }
+    const memory = { epoch: "one", position }
     const context = { memory, rows, records, now: clock(at) }
     rules.wrote(edit, context as unknown as Parameters<QueueEdit>[1], [
       { do: "queue", row },
@@ -108,9 +110,10 @@ function device() {
         minute(30),
       )
     }
-  const accepted = (id: string, version: number) => {
+  /** Without the title, the account kept the one that it had. */
+  const accepted = (id: string, version: number, fields = ["title"]) => {
     rows = rows.map((row) =>
-      row.id === id ? { ...row, accepted: version } : row,
+      row.id === id ? { ...row, accepted: version, fields } : row,
     )
   }
   /** What was accepted is not sent again. */
@@ -219,6 +222,32 @@ describe("an edit and the creation of its item", () => {
     const before = { title: at(10), known: new Map([["created", wrote(6)]]) }
     sends(before, { title: { version: 7, typed: minute(10) + 1 } })()
     breaks(sends(before, before))
+  })
+})
+
+describe("a creation that was accepted without its title", () => {
+  /** It came while the creation waited. */
+  const seenAt5 = { title: at(1, 5) }
+  const isReplaced = { title: { version: 8, typed: minute(1) + 1 } }
+  const leftOut = (version: number) => {
+    const one = device()
+    one.writes("created", 10, { ...byRepair, isCreation: true, position: 4 })
+    one.accepted("created", version, [])
+    one.writes("then", 15, byRepair)
+    one.forgets()
+    return one
+  }
+
+  it("hides the title of the account until its page comes", () => {
+    const { sends } = leftOut(6)
+    sends(seenAt5, seenAt5)()
+    breaks(sends(seenAt5, isReplaced))
+  })
+
+  it("hides nothing once its page came", () => {
+    const { sends } = leftOut(5)
+    sends(seenAt5, isReplaced)()
+    breaks(sends(seenAt5, seenAt5))
   })
 })
 
