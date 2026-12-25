@@ -4,6 +4,7 @@ import {
   render,
   type RenderResult,
   screen,
+  within,
 } from "@testing-library/react-native"
 import { setRenderResult } from "@testing-library/react-native/dist/screen"
 import { useLocalSearchParams, useRouter } from "expo-router"
@@ -1334,6 +1335,43 @@ describe.each(["ios", "android"] as const)(
         message:
           "💻 Algorithmique\nTuesday, June 16th, 2026, 09:00 – 10:30\nRoom A1",
       })
+    })
+  },
+)
+
+describe.each(["ios", "android"] as const)(
+  "EventDetailsScreen on a cancelled class on %s",
+  (platform) => {
+    usePlatform(platform)
+
+    it("says it is cancelled and crosses out its title", async () => {
+      recurring({ title: "Algebra", canceled: true }, 1)
+      const view = await render(<EventDetailsScreen />)
+      expect(view.getByTestId("event-details-canceled-badge")).toBeTruthy()
+      expect(
+        StyleSheet.flatten(
+          within(view.getByTestId("event-details-hero")).getByText("Algebra")
+            .props.style,
+        ),
+      ).toMatchObject({ textDecorationLine: "line-through" })
+    })
+
+    it("says it is cancelled in the shared text", async () => {
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
+      recurring({ title: "Algebra", canceled: true }, 1)
+      await render(<EventDetailsScreen />)
+      await pressMenuItem("share", "Share")
+      expect(share.mock.calls[0]?.[0]).toMatchObject({
+        message: expect.stringMatching(/^Cancelled\nAlgebra\n/),
+      })
+    })
+
+    it("shows no badge on a class that takes place", async () => {
+      recurring({ title: "Algebra" }, 1)
+      const view = await render(<EventDetailsScreen />)
+      expect(view.queryByTestId("event-details-canceled-badge")).toBeNull()
     })
   },
 )

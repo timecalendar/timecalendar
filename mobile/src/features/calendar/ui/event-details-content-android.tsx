@@ -11,11 +11,7 @@ import {
   Separator,
   ThemedText,
 } from "@/design"
-import {
-  type AppLocale,
-  displayEventTitle,
-  type EventDetails,
-} from "@/features/calendar/data"
+import type { AppLocale, EventDetails } from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import {
   type EffectiveSubject,
@@ -26,6 +22,7 @@ import { ColorDotSize, ListGeometry, Radii, Spacing, useTheme } from "@/theme"
 import {
   type EventDetailsContentProps,
   EventLabels,
+  EventName,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -162,7 +159,6 @@ function TitleBlock({
   locale: AppLocale
   zone: string
 }) {
-  const { t } = useTranslation()
   const accentColor = useEventAccentColor(event)
   return (
     <View style={styles.titleBlock}>
@@ -177,9 +173,7 @@ function TitleBlock({
           />
         }
       >
-        <ThemedText type="detailTitle" selectable>
-          {displayEventTitle(event.title, t("calendar.event.noTitle"))}
-        </ThemedText>
+        <EventName event={event} />
         <View style={styles.when}>
           <EventWhen
             event={event}
@@ -189,7 +183,11 @@ function TitleBlock({
             timeType="headline"
           />
         </View>
-        <EventLabels isExam={isExam} tags={event.tags} />
+        <EventLabels
+          isCanceled={event.canceled}
+          isExam={isExam}
+          tags={event.tags}
+        />
       </PlainRow>
     </View>
   )

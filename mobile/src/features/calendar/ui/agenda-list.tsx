@@ -129,7 +129,7 @@ export function isAgendaEventActive(
 }
 
 /**
- * The "up next" row: the first active event on today's section or later. Keyed
+ * The "up next" row: the first active event that takes place, on today's section or later. Keyed
  * by section too, so a multi-day event is marked on one day only.
  */
 export function findUpcomingAgendaRow(
@@ -139,8 +139,9 @@ export function findUpcomingAgendaRow(
 ): { sectionKey: string; rowKey: string } | undefined {
   for (const section of sections) {
     if (section.key < todayKey) continue
-    const event = section.data.find((candidate) =>
-      isAgendaEventActive(candidate, todayKey, now),
+    const event = section.data.find(
+      (candidate) =>
+        !candidate.canceled && isAgendaEventActive(candidate, todayKey, now),
     )
     if (event !== undefined)
       return { sectionKey: section.key, rowKey: agendaRowKey(event) }
@@ -755,9 +756,12 @@ function EventTile({
         })
 
   // The 4pt bar is decorative: the tile itself announces "up next".
-  const label = upcoming
-    ? `${t("calendar.agenda.nowLabel")}, ${eventLabel}`
-    : eventLabel
+  const canceledLabel = t("home.agenda.canceled")
+  const label = event.canceled
+    ? `${canceledLabel}, ${eventLabel}`
+    : upcoming
+      ? `${t("calendar.agenda.nowLabel")}, ${eventLabel}`
+      : eventLabel
 
   const surface = (
     <EventSurface
@@ -781,12 +785,17 @@ function EventTile({
       // as its own Yoga root, with an at-most height) it would stretch the
       // card to the whole height the host offers.
       density="list"
+      hollow={event.canceled}
     >
-      <EventSurfaceText type="label" numberOfLines={2}>
+      <EventSurfaceText
+        type="label"
+        numberOfLines={2}
+        style={event.canceled && styles.canceledTitle}
+      >
         {title}
       </EventSurfaceText>
       <EventSurfaceText type="footnote" numberOfLines={2}>
-        {time}
+        {event.canceled ? `${canceledLabel}, ${time}` : time}
       </EventSurfaceText>
       {location.length > 0 && (
         <EventSurfaceText type="footnote" numberOfLines={1}>
@@ -918,6 +927,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
 }
 
 const styles = StyleSheet.create({
+  canceledTitle: { textDecorationLine: "line-through" },
   content: {
     paddingBottom: Spacing.four,
     gap: Spacing.two,
