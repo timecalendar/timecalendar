@@ -35,6 +35,7 @@ test("14: thousands of items go in parts, each once", async ({
     const key = schoolClass(rawTitle, "").titleKey
     return [key, { rawTitle, note: `${index} `.padEnd(500, "note ") }]
   })
+  const from = site.server.way.passed("POST /v1/sync").length
   await openWith(page, { subjects: Object.fromEntries(subjects) as object })
   await signInHere(page, student.email, { stays: true })
   await answer(page, "Ajouter")
@@ -43,6 +44,7 @@ test("14: thousands of items go in parts, each once", async ({
   await expect.poll(count, { timeout: 30_000 }).toBe(COUNT)
   const parts = site.server.way
     .passed("POST /v1/sync")
+    .slice(from)
     .filter(({ body }) => hasChanges(body))
   expect(parts.length).toBeGreaterThan(1)
   expect(parts.map(({ status }) => status)).toEqual(parts.map(() => 200))
