@@ -611,9 +611,15 @@ describe("the texts offered back", () => {
   ])("%s, 31 days later", async (_, refused, left) => {
     const line = { ...offer(), ...task("sent"), tasks: [] }
     const sent = task("sent", getRestoredId(line))
-    const creation = row({ ...sent, action: "create", at: null, refused })
+    const creation = row({
+      ...sent,
+      action: "create",
+      fields: ["owner", "text"],
+      at: null,
+      refused,
+    })
     const device = await createDevice([
-      ...joined({}, [sent], [{ ...creation, fields: ["owner", "text"] }]),
+      ...joined({}, [sent], [creation]),
       { do: "offer", offer: line },
     ])
     device.setNow(NOW + 31 * DAY)
