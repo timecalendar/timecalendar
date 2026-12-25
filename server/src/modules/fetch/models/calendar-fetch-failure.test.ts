@@ -78,6 +78,14 @@ describe("calendar fetch failure classifier", () => {
     expect(answerOf({ classification: "unknown", error })).toBe("refused")
   })
 
+  it("keeps an empty calendar as the answer of the school", () => {
+    const error = new NoCalendarEventsError()
+
+    expect(
+      answerOf({ classification: classifyCalendarFailure({ error }), error }),
+    ).toBe("no_events")
+  })
+
   it.each([
     ["a request the school server closed as too slow", httpError(408)],
     [

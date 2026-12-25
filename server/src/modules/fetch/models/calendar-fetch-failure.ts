@@ -173,7 +173,13 @@ export const answerOf = ({
   error: unknown
 }): CalendarFetchClassification => {
   const isFailure = error instanceof CalendarFetchFailure
-  if (!isFailure && error instanceof BadRequestException) return "refused"
+  // Only an error we could not name: an empty calendar is also a bad request.
+  if (
+    classification === "unknown" &&
+    !isFailure &&
+    error instanceof BadRequestException
+  )
+    return "refused"
   const cause = isFailure ? error.originalCause : error
   if (!(cause instanceof AxiosError)) return classification
   if (classification === "ui_link")
