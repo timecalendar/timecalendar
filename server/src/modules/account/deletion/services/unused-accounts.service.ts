@@ -22,7 +22,7 @@ import {
 } from "modules/account/deletion/outside/outside-error"
 import {
   AddressRefused,
-  MailboxFull,
+  MailboxUnavailable,
   UnusedAccountMail,
 } from "modules/account/deletion/outside/unused-account-mail"
 import {
@@ -36,8 +36,8 @@ import { AccountSwitches } from "modules/client-configuration/services/account-s
 export const UNUSED_ACCOUNTS_LIMIT = 200
 
 /**
- * "noAddress" is unreachable too. "full": the mailbox, which gets another try at
- * the next run. "used": the account is not unused any more.
+ * "noAddress" is unreachable too. "full": the mailbox, or disabled. It gets
+ * another try at the next run. "used": the account is not unused any more.
  */
 type Outcome = "sent" | "unreachable" | "noAddress" | "full" | "used"
 
@@ -158,7 +158,7 @@ export class UnusedAccountsService {
       }
     }
     this.logger.log(
-      `Unused accounts: ${counts.sent} emails sent, ${unreachable.length} that nobody can be written to, ${counts.full} with a full mailbox, ${counts.failed} failed`,
+      `Unused accounts: ${counts.sent} emails sent, ${unreachable.length} that nobody can be written to, ${counts.full} with a full or disabled mailbox, ${counts.failed} failed`,
     )
 
     const problems: string[] = []
@@ -168,7 +168,7 @@ export class UnusedAccountsService {
       )
     if (counts.full > 0)
       problems.push(
-        `${counts.full} mailboxes are full, and get another try at the next run`,
+        `${counts.full} mailboxes are full or disabled, and get another try at the next run`,
       )
     if (unreachable.length > 0) {
       const doubt =
@@ -228,7 +228,7 @@ export class UnusedAccountsService {
       if (error instanceof LoginGone || error instanceof AddressRefused)
         return "unreachable"
       // Tried at each run for a month. Then it counts as closed.
-      if (error instanceof MailboxFull)
+      if (error instanceof MailboxUnavailable)
         return (await this.repository.isUnused(
           id,
           subMonths(clock(), RETENTION_UNUSED_ACCOUNT_MONTHS),

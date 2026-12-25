@@ -1,6 +1,6 @@
 import {
   AddressRefused,
-  MailboxFull,
+  MailboxUnavailable,
   UnusedAccountMail,
 } from "modules/account/deletion/outside/unused-account-mail"
 import { DeletionOutside } from "test-utils/account/deletion-outside"
@@ -39,7 +39,6 @@ describe.each([
     "550-5.1.1 the mailbox does not exist.\r\n550 5.1.1 Look for a mistake",
     "553 5.1.3 bad address syntax",
     "550 5.1.10 the domain accepts no email",
-    "550 5.2.1 the mailbox is disabled",
     "501 5.1.3 bad address syntax",
     "550 5.1.1",
   ])("knows that the address is refused for good: %s", async (reply) => {
@@ -52,13 +51,20 @@ describe.each([
   it.each([
     "552 5.2.2 the mailbox is full",
     "552-5.2.2 the inbox is out of storage space and\r\n552 5.2.2 unavailable now",
-  ])("knows that the mailbox is full, which can end: %s", async (reply) => {
-    outside.mailReplies.set("RCPT TO", reply)
-    const error = await failure()
-    expect(error).toBeInstanceOf(MailboxFull)
-    expect(error).not.toBeInstanceOf(AddressRefused)
-    expect(String(error)).not.toContain(ADDRESS)
-  })
+    "452 4.2.2 the inbox is out of storage space",
+    "550 5.2.1 the account is inactive",
+    // Of a mailbox that somebody uses.
+    "550 5.2.1 the user receives email at a rate that prevents more",
+  ])(
+    "knows that the mailbox is full or disabled, which can end: %s",
+    async (reply) => {
+      outside.mailReplies.set("RCPT TO", reply)
+      const error = await failure()
+      expect(error).toBeInstanceOf(MailboxUnavailable)
+      expect(error).not.toBeInstanceOf(AddressRefused)
+      expect(String(error)).not.toContain(ADDRESS)
+    },
+  )
 
   it.each([
     ["MAIL FROM", "550 5.1.1 no such sender"],
@@ -79,6 +85,8 @@ describe.each([
     ["RCPT TO", "550 5.1.1.23 is on a block list"],
     ["RCPT TO", "550 5.1.10.4 is on a block list"],
     ["RCPT TO", "552 5.2.2.10 sends too much"],
+    ["RCPT TO", "550 5.2.1.10 sends too much"],
+    ["RCPT TO", "452 4.2.2.10 sends too much"],
     ["RCPT TO", "501 5.1.3.7 is on a block list"],
     // A 501 is about a wrong command, except with the code of a wrong address.
     ["RCPT TO", "501 5.1.1 wrong command"],
@@ -96,10 +104,27 @@ describe.each([
     const error = await failure()
     expect(error?.name).toBe("OutsideError")
     expect(error).not.toBeInstanceOf(AddressRefused)
-    expect(error).not.toBeInstanceOf(MailboxFull)
+    expect(error).not.toBeInstanceOf(MailboxUnavailable)
     expect(String(error)).toMatch(/The mail server failed: E[A-Z]+/)
     expect(String(error)).not.toContain(ADDRESS)
   })
+
+  it.each([
+    ["RCPT TO", `553 <${ADDRESS}> address unknown`, "RCPT TO, 553"],
+    ["RCPT TO", `550-${ADDRESS} is\r\n550 unknown`, "RCPT TO, 550"],
+    ["RCPT TO", `554 5.7.1 <${ADDRESS}>: denied`, "RCPT TO, 554 5.7.1"],
+    ["RCPT TO", "550 5.1.1.23 is on a block list", "RCPT TO, 550"],
+    ["MAIL FROM", `550 5.1.1 no ${ADDRESS}`, "MAIL FROM, 550 5.1.1"],
+    ["DATA", `451 4.3.0 not for ${ADDRESS}`, "DATA, 451 4.3.0"],
+  ])(
+    "says at which command and with which numbers, never the reply: %s, %s",
+    async (command, reply, said) => {
+      outside.mailReplies.set(command, reply)
+      expect((await failure())?.message).toBe(
+        `The mail server failed: EENVELOPE, ${said}`,
+      )
+    },
+  )
 
   it("takes a server that does not answer as a failure of ours", async () => {
     outside.down.add("mail")

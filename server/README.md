@@ -288,6 +288,13 @@ The error says "the 30 days of … accounts that nobody can be written to did no
 - **"the run stopped early"**: 10 accounts failed in a row, at the login server or at the mail server. The error starts with the reason of
   the last one. Repair that first.
 
+The error can also say "… emails were not sent: The mail server failed", then the command and the numbers of the last reply:
+
+- **"RCPT TO" with a number such as 550 or 553, at each run, while other emails leave**: the mail server refuses one address, and we cannot
+  read why. The account gets no date and stays longer than 24 months, until a person acts. The oldest accounts come first, so 10 of them
+  stop the job for everybody after them. Do not wait for the tenth. Look up the reply in the documentation of the mail service. When it is
+  about the address, add it to `REFUSED_FOR_GOOD`, with a test and a review. When it is about us, repair that.
+
 To check the login server: `KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the one that the students use, and its database must not be an
 older copy. Its client must be allowed to read the email address of a login. Then count:
 
@@ -303,8 +310,8 @@ When both servers are right and more than 10 accounts are really in this case, f
 `src/modules/account/deletion/deletion.constants.ts`, with a review. It is no setting on purpose. When only the login of the account used
 or created last is gone, the job works again as soon as somebody else opens the app, or starts an account.
 
-"… mailboxes are full" needs nothing from you. The job tries them at each run until the account is unused for 24 months, and then counts
-them as closed.
+"… mailboxes are full or disabled" needs nothing from you. The job tries them at each run until the account is unused for 24 months, and
+then counts them as closed.
 
 ### Dates that started by mistake
 

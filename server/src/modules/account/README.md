@@ -112,9 +112,9 @@ monthly one can be two months late. Each counts first, writes the count in the l
   created last cannot be read. These accounts and the kept logins are left out of the two. When a login has no address, one of the two must
   have one. A wrong or restored login server looks like this.
   [What to do then](../../../README.md#when-the-job-of-the-unused-accounts-fails). None either when sync was paused during the run.
-- **A full mailbox** is about that person alone, and can end. It starts nothing: the run reports it and tries again at the next one. It does
-  not count in the 10 failures in a row. When the account is unused for 24 months and the mailbox still full, it counts as closed, and the
-  30 days start.
+- **A mailbox that the mail server reports as full or disabled** is about that person alone, and can end. It starts nothing: the run reports
+  it and tries again at the next one. It does not count in the 10 failures in a row. When the account is unused for 24 months and the
+  mailbox is still full or disabled, it counts as closed, and the 30 days start.
 - `unused_logins` erases the logins older than 30 days that never started an account. It looks again under `lockLogin()` before each
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.

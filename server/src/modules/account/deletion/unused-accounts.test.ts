@@ -316,7 +316,7 @@ describe("the cleaning of unused accounts", () => {
       for (let n = 0; n < UNUSED_ACCOUNTS_LIMIT; n++) await addUnused(23)
       await addUnused(0)
 
-      expect(await failure()).toMatch(/^2 mailboxes are full/)
+      expect(await failure()).toMatch(/^2 mailboxes are full or disabled/)
 
       expect(outside.mails).toHaveLength(UNUSED_ACCOUNTS_LIMIT - 5)
       // And the login of the account used last.
@@ -349,7 +349,7 @@ describe("the cleaning of unused accounts", () => {
 
         for (const days of [0, 1, 29]) {
           expect(await failure(addDays(NOW, days))).toBe(
-            "1 mailboxes are full, and get another try at the next run",
+            "1 mailboxes are full or disabled, and get another try at the next run",
           )
           expect(await startOf(full)).toBeNull()
         }
@@ -372,7 +372,9 @@ describe("the cleaning of unused accounts", () => {
         isFull(full)
         const after24 = addMonths(NOW, 1)
 
-        expect(await failure(subDays(after24, 1))).toContain("are full")
+        expect(await failure(subDays(after24, 1))).toContain(
+          "are full or disabled",
+        )
         expect(await startOf(full)).toBeNull()
         await run(after24)
         expect(await startOf(full)).toEqual(after24)
@@ -388,7 +390,7 @@ describe("the cleaning of unused accounts", () => {
         for (let n = 0; n <= MAX_FAILURES_IN_A_ROW; n++)
           isFull(await addUnused(23))
         await addUnused(23)
-        expect(await failure()).toMatch(/^11 mailboxes are full/)
+        expect(await failure()).toMatch(/^11 mailboxes are full or disabled/)
         expect(outside.mails).toHaveLength(1)
 
         outside.mailReplies.clear()
@@ -399,7 +401,7 @@ describe("the cleaning of unused accounts", () => {
         for (let n = 0; n < 7; n++) await addUnused(23)
         outside.mailReplies.set("RCPT TO", "451 4.7.1 try again later")
         expect(await failure()).toMatch(
-          /^10 emails were not sent: .*\. Also, 1 mailboxes are full/,
+          /^10 emails were not sent: .*\. Also, 1 mailboxes are full or disabled/,
         )
         expect(reads()).toHaveLength(MAX_FAILURES_IN_A_ROW + 1)
       })
@@ -592,7 +594,7 @@ describe("the cleaning of unused accounts", () => {
       outside.mailReplies.set("DATA", "554 5.7.1 not today")
 
       expect(await failure()).toBe(
-        "1 emails were not sent: The mail server failed: EENVELOPE",
+        "1 emails were not sent: The mail server failed: EENVELOPE, DATA, 554 5.7.1",
       )
       expect(await startOf(failed)).toBeNull()
       expect(await startOf(gone)).toEqual(NOW)
@@ -709,13 +711,26 @@ describe("the cleaning of unused accounts", () => {
       await addUnused(23),
       await addUnused(23),
       await addUnused(0),
+      await addUnused(23),
+      await addUnused(23),
     ]
+    // The replies of real mail servers repeat the address.
+    for (const [index, reply] of [
+      [5, "553 <…> address unknown"],
+      [6, "452 4.2.2 <…> is full"],
+    ] as const) {
+      const email = people[index].email!
+      outside.mailReplies.set(`RCPT TO:<${email}>`, reply.replace("…", email))
+    }
     outside.refusedAddresses.add(people[1].email!)
     outside.logins.delete(people[2].id)
     outside.logins.delete(people[4].id)
     await run().catch((error: Error) => lines.push(error.message))
 
     expect(lines.length).toBeGreaterThan(3)
+    const told = JSON.stringify(lines)
+    expect(told).toContain("The mail server failed: EENVELOPE, RCPT TO, 553.")
+    expect(told).toContain("1 mailboxes are full or disabled")
     for (const { id, email } of people) {
       expect(JSON.stringify(lines)).not.toContain(id)
       expect(JSON.stringify(lines)).not.toContain(email)

@@ -16,22 +16,29 @@ const TIMEOUT_MS = 20_000
 /** Nobody can be written to at this address, now or later. */
 export class AddressRefused extends OutsideError {}
 
-/** Only for now: the person can make room, and an email then arrives. */
-export class MailboxFull extends OutsideError {}
+/** Full or disabled, only for now: an email can arrive later. */
+export class MailboxUnavailable extends OutsideError {}
 
 /** Nodemailer changes any other address, and would write to somebody else. */
 const ADDRESS = /^(?!\s)[^\p{Cc}<>]*[^\p{Cc}<>\s]@[^\p{Cc}<>\s]+$/u
 
 /**
  * What a mail server says of a recipient that does not exist, has moved or is
- * closed (RFC 3463). A 5xx alone is not enough: at the same command, servers
- * also refuse the sender, our network or our right to send. Nothing follows the
- * code directly: "550 5.1.1.23 is blocked" is about a network.
+ * not an address (RFC 3463). A 5xx alone is not enough: at the same command,
+ * servers also refuse the sender, our network or our right to send. Nothing
+ * follows the code directly: "550 5.1.1.23 is blocked" is about a network.
  */
 const REFUSED_FOR_GOOD =
-  /^(?:55\d[ -]5\.(?:1\.(?:1|2|3|6|10)|2\.1)|501[ -]5\.1\.3)(?=\s|$)/
+  /^(?:55\d[ -]5\.1\.(?:1|2|3|6|10)|501[ -]5\.1\.3)(?=\s|$)/
 
-const FULL = /^55\d[ -]5\.2\.2(?=\s|$)/
+/**
+ * Full or disabled. Both can end: Gmail also says 5.2.1 of a mailbox that
+ * receives too much email, and 4.2.2 of one that is full.
+ */
+const FULL = /^(?:55\d[ -]5\.2\.[12]|45\d[ -]4\.2\.2)(?=\s|$)/
+
+/** Numbers alone: they name nobody. */
+const REPLY_NUMBERS = /^\d{3}(?:[ -]\d\.\d{1,3}\.\d{1,3}(?=\s|$))?/
 
 /** The error of Nodemailer when the mail server refused the recipient. */
 const RECIPIENT_ERROR = z.object({
@@ -86,8 +93,9 @@ export class UnusedAccountMail {
   }
 
   /**
-   * Returns once the mail server accepted it. `AddressRefused` and `MailboxFull`
-   * are about this address alone: every other failure is one of ours.
+   * Returns once the mail server accepted it. `AddressRefused` and
+   * `MailboxUnavailable` are about this address alone: every other failure is one
+   * of ours.
    */
   async send(address: string): Promise<void> {
     const { mail } = this.settings
@@ -116,19 +124,33 @@ export class UnusedAccountMail {
       const refusal = RECIPIENT_ERROR.safeParse(error).data?.response ?? ""
       if (REFUSED_FOR_GOOD.test(refusal))
         throw new AddressRefused("The mail server refused the address")
-      if (FULL.test(refusal)) throw new MailboxFull("The mailbox is full")
-      throw new OutsideError(`The mail server failed: ${codeOf(error)}`)
+      if (FULL.test(refusal))
+        throw new MailboxUnavailable("The mailbox is full or disabled")
+      throw new OutsideError(
+        `The mail server failed: ${describeFailure(error)}`,
+      )
     } finally {
       transport.close()
     }
   }
 }
 
-/** Of Nodemailer, or of the network: `EAUTH`, `ECONNECTION`. */
-const codeOf = (error: unknown): string => {
-  const code =
-    error instanceof Error && "code" in error ? error.code : undefined
-  return typeof code === "string" && /^[A-Z_]{1,30}$/.test(code)
-    ? code
-    : "unknown"
+/**
+ * What a person needs to look it up: "EENVELOPE, RCPT TO, 553". The rest of a
+ * reply often repeats the address.
+ */
+const describeFailure = (error: unknown): string => {
+  const read = (field: string, pattern: RegExp) => {
+    const value: unknown =
+      error instanceof Error ? Reflect.get(error, field) : undefined
+    return typeof value === "string" ? pattern.exec(value)?.[0] : undefined
+  }
+  return [
+    // Of Nodemailer, or of the network: `EAUTH`, `ECONNECTION`.
+    read("code", /^[A-Z_]{1,30}$/) ?? "unknown",
+    read("command", /^[A-Z ]{1,20}$/),
+    read("response", REPLY_NUMBERS),
+  ]
+    .filter((part) => part !== undefined)
+    .join(", ")
 }
