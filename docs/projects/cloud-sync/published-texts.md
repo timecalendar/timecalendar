@@ -114,7 +114,7 @@ do not change.
 | PP78 | `privacyPolicy.account.content.body` | The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account. | T51: `account_calendar` holds the identifiers of the calendars, and these three carry them too (PP10, PP13) |
 | PP22 | `privacyPolicy.account.signIn.body` | You sign in with Apple, with Google, or with an email address and a password. | D07. T22 the pages, T39 the real Google and Apple |
 | PP23 | `privacyPolicy.account.signIn.body` | Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. | D07. T39: the settings of the sign-in service |
-| PP112 | `privacyPolicy.account.signIn.body` | The app also keeps your email address on your phone, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. | T25: `identity.ts` keeps it in the storage of the app, which the backup holds (PP09). The sign-in tokens are not in it |
+| PP112 | `privacyPolicy.account.signIn.body` | On your phone, the app also keeps your email address and your sign-in method, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. | T25: `identity.ts` keeps both in the storage of the app, which the backup holds (PP09). The sign-in tokens are not in it |
 | PP24 | `privacyPolicy.account.signIn.body` | We do not ask for your name, a photo or your date of birth. | D07, D10. T22: the pages ask for neither |
 | PP25 | `privacyPolicy.account.signIn.body` | With Apple, you can hide your address. | D07. **T39, to prove with a real Apple account** |
 | PP26 | `privacyPolicy.account.reading.body` | This data is stored in Germany, without end-to-end encryption: our servers can read it. | D10. The database is in Frankfurt (platform repository). T20 stores the text as it is |
@@ -122,6 +122,7 @@ do not change.
 | PP28 | `privacyPolicy.account.reading.body` | Avoid writing health or other sensitive details. | Advice, wording of screens.md |
 | PP29 | `privacyPolicy.account.browser.body` | On the website, the account’s data is removed from the browser when you sign out. | D08. T45, T57 |
 | PP30 | `privacyPolicy.account.browser.body` | If you do not tick “Stay signed in on this computer”, it is not saved there. | D08. T45 |
+| PP113 | `privacyPolicy.account.browser.body` | If you tick it, the browser also keeps your email address and your sign-in method, to show which account you use, until you sign out. | T57: both are kept beside the account’s data, and go away with it. Box not ticked: nothing is written |
 | PP31 | `privacyPolicy.account.deletion.body` | You can delete your account in the app, from Settings → Account and sync, or at timecalendar.app/account-deletion. | T29 in the app, T34 the page, T56 and T57 with the real server |
 | PP32 | `privacyPolicy.account.deletion.body` | The account and everything in it are then erased from our servers, and backup copies disappear within 30 days at most. | D10. T17 the server, T37 the backups. Period: RE14 |
 | PP33 | `privacyPolicy.account.deletion.body` | Your phones and tablets keep their data, browsers remove their copy. | D10. T29, T45, T57 |
