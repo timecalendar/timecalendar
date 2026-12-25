@@ -3,7 +3,6 @@ import {
   DropdownMenuItem,
   HorizontalDivider,
   Icon as MaterialIcon,
-  IconButton,
   Row,
   Text as MaterialText,
 } from "@expo/ui/jetpack-compose"
@@ -24,6 +23,7 @@ import {
 import { Platform } from "react-native"
 
 import { SeededComposeHost } from "@/components/chrome/compose-host"
+import { AndroidHeaderIconButton } from "@/components/chrome/header-icon-button"
 import {
   materialSymbolSource,
   type NativeIcon,
@@ -78,11 +78,20 @@ export type HeaderToolbarAction = {
 export type HeaderToolbarProps = {
   actions?: readonly HeaderToolbarAction[] | undefined
   menu?: HeaderMenu | undefined
+  /**
+   * Set with a `Stack.SearchBar`: Android puts its search icon after these
+   * buttons, on the edge, so they keep their place beside it.
+   */
+  besideSearch?: boolean | undefined
 }
 
 const overflowIcon: NativeIcon = { ios: "ellipsis", android: "more_vert" }
 
-export function HeaderToolbar({ actions = [], menu }: HeaderToolbarProps) {
+export function HeaderToolbar({
+  actions = [],
+  menu,
+  besideSearch = false,
+}: HeaderToolbarProps) {
   if (Platform.OS === "ios") {
     return (
       <Stack.Toolbar placement="right">
@@ -99,7 +108,13 @@ export function HeaderToolbar({ actions = [], menu }: HeaderToolbarProps) {
       </Stack.Toolbar>
     )
   }
-  return <AndroidHeaderToolbar actions={actions} menu={menu} />
+  return (
+    <AndroidHeaderToolbar
+      actions={actions}
+      menu={menu}
+      onEndMargin={!besideSearch}
+    />
+  )
 }
 
 // setOptions merges, so clearing a side needs an explicit `undefined` (which
@@ -115,9 +130,11 @@ const cleared = undefined as never
 function AndroidHeaderToolbar({
   actions,
   menu,
+  onEndMargin,
 }: {
   actions: readonly HeaderToolbarAction[]
   menu: HeaderMenu | undefined
+  onEndMargin: boolean
 }) {
   const navigation = useContext(NavigationContext)
   useLayoutEffect(
@@ -132,8 +149,10 @@ function AndroidHeaderToolbar({
       options={{
         headerRight: () => (
           <AndroidHeaderBar>
-            <AndroidHeaderActions actions={actions} />
-            {menu ? <AndroidHeaderMenu menu={menu} /> : null}
+            <AndroidHeaderActions actions={actions} onEndMargin={onEndMargin} />
+            {menu ? (
+              <AndroidHeaderMenu menu={menu} onEndMargin={onEndMargin} />
+            ) : null}
           </AndroidHeaderBar>
         ),
       }}
@@ -193,32 +212,35 @@ export function AndroidHeaderBar({ children }: { children: ReactNode }) {
 
 export function AndroidHeaderActions({
   actions,
+  onEndMargin,
 }: {
   actions: readonly HeaderToolbarAction[]
+  onEndMargin: boolean
 }) {
-  const theme = useTheme()
   return (
     <>
       {actions.map((action) => (
-        <IconButton
+        <AndroidHeaderIconButton
           key={action.testID}
-          enabled={action.disabled !== true}
-          onClick={action.onPress}
-          colors={{ contentColor: theme.text }}
-          modifiers={[testID(action.testID)]}
-        >
-          <MaterialIcon
-            source={materialSymbolSource(action.icon.android)}
-            contentDescription={action.accessibilityLabel}
-            size={24}
-          />
-        </IconButton>
+          symbol={action.icon.android}
+          accessibilityLabel={action.accessibilityLabel}
+          onPress={action.onPress}
+          disabled={action.disabled}
+          onEndMargin={onEndMargin}
+          testID={action.testID}
+        />
       ))}
     </>
   )
 }
 
-export function AndroidHeaderMenu({ menu }: { menu: HeaderMenu }) {
+export function AndroidHeaderMenu({
+  menu,
+  onEndMargin = true,
+}: {
+  menu: HeaderMenu
+  onEndMargin?: boolean
+}) {
   const theme = useTheme()
   const [expanded, setExpanded] = useState(false)
   const choose = (action: HeaderMenuAction) => {
@@ -232,17 +254,13 @@ export function AndroidHeaderMenu({ menu }: { menu: HeaderMenu }) {
       modifiers={[testID(`${menu.testID}-menu`)]}
     >
       <DropdownMenu.Trigger>
-        <IconButton
-          onClick={() => setExpanded(true)}
-          colors={{ contentColor: theme.text }}
-          modifiers={[testID(menu.testID)]}
-        >
-          <MaterialIcon
-            source={materialSymbolSource((menu.icon ?? overflowIcon).android)}
-            contentDescription={menu.accessibilityLabel}
-            size={24}
-          />
-        </IconButton>
+        <AndroidHeaderIconButton
+          symbol={(menu.icon ?? overflowIcon).android}
+          accessibilityLabel={menu.accessibilityLabel}
+          onPress={() => setExpanded(true)}
+          onEndMargin={onEndMargin}
+          testID={menu.testID}
+        />
       </DropdownMenu.Trigger>
       <DropdownMenu.Items>
         {menu.sections.map((section, index) => (

@@ -748,6 +748,7 @@ jest.mock("@expo/ui/swift-ui", () => {
 jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
   const modifier = (type: string, value?: unknown) => ({ $type: type, value })
   return {
+    background: (color: unknown) => modifier("background", color),
     clickable: (handler: () => void) => modifier("clickable", handler),
     clip: (shape: unknown) => modifier("clip", shape),
     defaultMinSize: (value: unknown) => modifier("defaultMinSize", value),
@@ -761,11 +762,16 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
     horizontalScroll: () => modifier("horizontalScroll"),
     fillMaxSize: (value = 1) => modifier("fillMaxSize", value),
     imePadding: () => modifier("imePadding"),
+    offset: (x: number, y: number) => modifier("offset", { x, y }),
     selectable: (selected: boolean, handler: () => void) =>
       modifier("selectable", { selected, handler }),
+    size: (width: number, height: number) =>
+      modifier("size", { width, height }),
     testID: (value: string) => modifier("testID", value),
     toggleable: (value: boolean, handler: () => void) =>
       modifier("toggleable", { value, handler }),
+    verticalScroll: () => modifier("verticalScroll"),
+    weight: (value: number) => modifier("weight", value),
   }
 })
 
@@ -795,18 +801,25 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     })
     return state.current
   }
+  // The roles that a host overrides, which its children read back.
+  const ColorOverrides = React.createContext(undefined)
   function Host({
     children,
     modifiers,
     ...props
   }: {
     children?: unknown
+    colorOverrides?: Record<string, string>
     modifiers?: { $type: string; value: unknown }[]
   }) {
     return React.createElement(
-      View,
-      { ...props, testID: testID(modifiers) ?? "compose-host" },
-      children,
+      ColorOverrides.Provider,
+      { value: props.colorOverrides },
+      React.createElement(
+        View,
+        { ...props, testID: testID(modifiers) ?? "compose-host" },
+        children,
+      ),
     )
   }
   function Slot({ children }: { children?: unknown }) {
@@ -823,6 +836,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       {
         testID: testID(props.modifiers),
         properties: props.properties,
+        padding: modifierOf(props.modifiers, "padding"),
         onDismissRequest: props.onDismissRequest,
       },
       props.children,
@@ -961,6 +975,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         accessibilityState: { disabled: props.enabled === false },
         disabled: props.enabled === false,
         colors: props.colors,
+        size: modifierOf(props.modifiers, "size"),
         onPress: props.onClick,
       },
       props.children,
@@ -1085,6 +1100,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   const hostFor = (onPress: unknown) => (onPress ? Pressable : View)
   function Row(props: {
     children?: unknown
+    verticalAlignment?: string
     modifiers?: { $type: string; value: unknown }[]
   }) {
     const semantics = selectableProps(props.modifiers)
@@ -1093,6 +1109,8 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       {
         ...semantics,
         minSize: modifierOf(props.modifiers, "defaultMinSize"),
+        background: modifierOf(props.modifiers, "background"),
+        verticalAlignment: props.verticalAlignment,
       },
       props.children,
     )
@@ -1101,11 +1119,13 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     source: unknown
     tint?: unknown
     contentDescription?: string
+    modifiers?: { $type: string; value: unknown }[]
   }) {
     return React.createElement(View, {
       testID: "compose-icon",
       source: props.source,
       tint: props.tint,
+      offset: modifierOf(props.modifiers, "offset"),
       accessibilityLabel: props.contentDescription,
     })
   }
@@ -1162,7 +1182,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     onErrorContainer: "#onErrorContainer",
   }
   function useMaterialColors() {
-    return palette
+    return { ...palette, ...React.useContext(ColorOverrides) }
   }
   const getMaterialColors = jest.fn(() => palette)
   function ListItem(props: {
@@ -1218,9 +1238,15 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   }) {
     return React.createElement(
       View,
-      { testID: testID(props.modifiers) },
+      {
+        testID: testID(props.modifiers),
+        modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
+      },
       props.children,
     )
+  }
+  function Box(props: { children?: unknown }) {
+    return React.createElement(View, null, props.children)
   }
   function Text(props: {
     children?: unknown
@@ -1313,6 +1339,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   return {
     AlertDialog,
     Badge,
+    Box,
     Button,
     CircularProgressIndicator,
     Column,

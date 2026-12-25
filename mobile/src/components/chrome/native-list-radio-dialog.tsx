@@ -1,0 +1,242 @@
+import {
+  AlertDialog,
+  Box,
+  Column,
+  type Host as ComposeHost,
+  RadioButton,
+  Row,
+  Text as MaterialText,
+  TextButton,
+  useMaterialColors,
+} from "@expo/ui/jetpack-compose"
+import {
+  background,
+  clip,
+  defaultMinSize,
+  fillMaxWidth,
+  padding,
+  selectable,
+  selectableGroup,
+  Shapes,
+  testID,
+  verticalScroll,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers"
+import { type ComponentProps, useState } from "react"
+import { Platform } from "react-native"
+
+import {
+  SeededComposeHost,
+  useResolvedScheme,
+} from "@/components/chrome/compose-host"
+import { composeSemantics } from "@/components/chrome/compose-semantics"
+import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
+import { Colors, useIsAccessibilityTextSize } from "@/theme"
+import { composite } from "@/theme/contrast"
+
+type NativeListRadioDialogOption<Value extends string> = {
+  label: string
+  value: Value
+}
+
+type NativeListRadioDialogProps<Value extends string> = {
+  visible: boolean
+  title: string
+  cancelLabel: string
+  value: Value
+  options: readonly NativeListRadioDialogOption<Value>[]
+  testID: string
+  /**
+   * With a confirm label the dialog is a confirmation dialog (M3): a tap only
+   * moves the selection, and the confirm button commits it. Without one, a
+   * tap selects and closes (the simple-dialog pattern for settings).
+   */
+  confirmLabel?: string | undefined
+  onSelect: (value: Value) => void
+  onDismiss: () => void
+}
+
+type ColorRoles = NonNullable<
+  ComponentProps<typeof ComposeHost>["colorOverrides"]
+>
+
+const EDGE_MARGIN = 24
+// The largest text needs the room: 24 dp more for each line on a small phone.
+const LARGE_TEXT_EDGE_MARGIN = 12
+const ROW_RADIUS = 16
+const ROW_INSET = 8
+const ROW_PADDING = 12
+const LABEL_GAP = 12
+const RADIO_SIZE = 24
+
+const labelStyle = { typography: "bodyLarge", letterSpacing: 0 } as const
+
+/**
+ * The tokens of the app in the roles that this dialog draws. The palette grown from
+ * the brand color makes the whole dialog pink, where a tint behind one row is lost.
+ */
+function colorRolesOf(scheme: "light" | "dark"): ColorRoles {
+  const theme = Colors[scheme]
+  const ground = scheme === "light" ? theme.background : theme.backgroundElement
+  return {
+    primary: theme.actionText,
+    onSurface: theme.text,
+    onSurfaceVariant: theme.textSecondary,
+    surfaceContainerHigh: ground,
+    secondaryContainer: composite(theme.primarySoft, ground) as `#${string}`,
+  }
+}
+
+const colorRoles = { light: colorRolesOf("light"), dark: colorRolesOf("dark") }
+
+/**
+ * Android: one choice among a few, in a dialog. Use it for a setting with a short
+ * list, and for a question with several answers (then with `confirmLabel`). iPhone
+ * takes a menu, a page or an alert of the system instead, and draws nothing here.
+ *
+ * The picked row stands on a tint, the same in every dialog, and the button that
+ * cancels is grey, so that the answer is what one sees first. The answers scroll
+ * between the title and the buttons, which stay in view with the largest text.
+ */
+export function NativeListRadioDialog<Value extends string>(
+  props: NativeListRadioDialogProps<Value>,
+) {
+  useAssertOutsideNativeList("NativeListRadioDialog")
+  const scheme = useResolvedScheme()
+  if (!props.visible || Platform.OS === "ios") return null
+  return (
+    <SeededComposeHost matchContents colorOverrides={colorRoles[scheme]}>
+      <RadioDialog {...props} />
+    </SeededComposeHost>
+  )
+}
+
+function RadioDialog<Value extends string>({
+  title,
+  cancelLabel,
+  confirmLabel,
+  value,
+  options,
+  testID: dialogTestID,
+  onSelect,
+  onDismiss,
+}: NativeListRadioDialogProps<Value>) {
+  const palette = useMaterialColors()
+  const margin = useIsAccessibilityTextSize()
+    ? LARGE_TEXT_EDGE_MARGIN
+    : EDGE_MARGIN
+  // Mounted only while visible, so each opening starts from `value`.
+  const [pending, setPending] = useState(value)
+  const confirms = confirmLabel !== undefined
+  const selected = confirms ? pending : value
+  const pick = confirms ? setPending : onSelect
+  return (
+    <AlertDialog
+      // The default width of the platform leaves too little for the largest text.
+      properties={{ usePlatformDefaultWidth: false }}
+      modifiers={[
+        testID(dialogTestID),
+        padding(margin, EDGE_MARGIN, margin, EDGE_MARGIN),
+      ]}
+      onDismissRequest={onDismiss}
+    >
+      <AlertDialog.Title>
+        <MaterialText
+          color={palette.onSurface}
+          style={{ typography: "headlineSmall" }}
+          modifiers={[
+            composeSemantics({ contentDescription: title, heading: true }),
+          ]}
+        >
+          {title}
+        </MaterialText>
+      </AlertDialog.Title>
+      <AlertDialog.Text>
+        <Column
+          modifiers={[
+            testID(`${dialogTestID}-options`),
+            fillMaxWidth(),
+            verticalScroll(),
+            selectableGroup(),
+          ]}
+        >
+          {options.map((option) => (
+            <RadioRow
+              key={option.value}
+              label={option.label}
+              selected={option.value === selected}
+              testID={`${dialogTestID}-${option.value}`}
+              onSelect={() => pick(option.value)}
+            />
+          ))}
+        </Column>
+      </AlertDialog.Text>
+      <AlertDialog.DismissButton>
+        <TextButton
+          onClick={onDismiss}
+          colors={{ contentColor: palette.onSurfaceVariant }}
+          modifiers={[testID(`${dialogTestID}-cancel`)]}
+        >
+          <MaterialText>{cancelLabel}</MaterialText>
+        </TextButton>
+      </AlertDialog.DismissButton>
+      {confirms ? (
+        <AlertDialog.ConfirmButton>
+          <TextButton
+            onClick={() => onSelect(pending)}
+            modifiers={[testID(`${dialogTestID}-confirm`)]}
+          >
+            <MaterialText>{confirmLabel}</MaterialText>
+          </TextButton>
+        </AlertDialog.ConfirmButton>
+      ) : null}
+    </AlertDialog>
+  )
+}
+
+/** The whole line is the target: 24 dp of text or circle, and 12 above and under. */
+function RadioRow({
+  label,
+  selected,
+  testID: rowTestID,
+  onSelect,
+}: {
+  label: string
+  selected: boolean
+  testID: string
+  onSelect: () => void
+}) {
+  const palette = useMaterialColors()
+  return (
+    <Row
+      verticalAlignment="top"
+      modifiers={[
+        fillMaxWidth(),
+        clip(Shapes.RoundedCorner(ROW_RADIUS)),
+        ...(selected ? [background(palette.secondaryContainer)] : []),
+        selectable(selected, onSelect, "radioButton"),
+        testID(rowTestID),
+        padding(ROW_INSET, ROW_PADDING, ROW_INSET, ROW_PADDING),
+      ]}
+    >
+      <Box contentAlignment="center">
+        {/* An empty line as high as the first line of the label, at every size of
+            the text: the circle is centered on it, however long the label is. */}
+        <MaterialText style={labelStyle}>{""}</MaterialText>
+        <RadioButton selected={selected} />
+      </Box>
+      <Box
+        contentAlignment="centerStart"
+        modifiers={[
+          weight(1),
+          padding(LABEL_GAP, 0, 0, 0),
+          defaultMinSize({ minHeight: RADIO_SIZE }),
+        ]}
+      >
+        <MaterialText color={palette.onSurface} style={labelStyle}>
+          {label}
+        </MaterialText>
+      </Box>
+    </Row>
+  )
+}

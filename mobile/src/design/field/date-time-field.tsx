@@ -47,9 +47,9 @@ type AndroidStep =
   | { kind: "date-only" }
   | { kind: "time-only" }
 
-// The M3 tonal chip height; the hit area is padded to the 48dp target.
-const PillHeight = 36
-const PillHitSlop = { top: 6, bottom: 6 } as const
+// The height of an M3 small button; the hit area is padded to the 48dp target.
+const PillHeight = 40
+const PillHitSlop = { top: 4, bottom: 4 } as const
 
 const onPicked =
   (commit: (date: Date) => void) => (_event: unknown, date: Date) =>

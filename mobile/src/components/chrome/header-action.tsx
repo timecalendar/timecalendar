@@ -1,7 +1,5 @@
 import {
   Button as FilledButton,
-  Icon as MaterialIcon,
-  IconButton,
   Row,
   Text as MaterialText,
   TextButton,
@@ -15,10 +13,8 @@ import { Platform } from "react-native"
 
 import { SeededComposeHost } from "@/components/chrome/compose-host"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
-import {
-  materialSymbolSource,
-  type NativeIcon,
-} from "@/components/chrome/native-icons"
+import { AndroidHeaderIconButton } from "@/components/chrome/header-icon-button"
+import type { NativeIcon } from "@/components/chrome/native-icons"
 import { joinRowName } from "@/design/list/row-name"
 import { useTheme } from "@/theme"
 
@@ -84,12 +80,13 @@ export function useHeaderActions(
     }
   }
 
-  const bar = (items: HeaderAction[]) =>
+  const bar = (items: HeaderAction[], side: keyof HeaderActionSides) =>
     items.length > 0
       ? function HeaderActions() {
           return (
             <HeaderActionBar
               items={items}
+              onEndMargin={side === "right" && items.at(-1)?.icon !== undefined}
               contentColor={theme.text}
               prominentColors={{
                 containerColor: theme.primaryStrong,
@@ -100,8 +97,8 @@ export function useHeaderActions(
         }
       : cleared
   return {
-    ...(left && { headerLeft: bar(left) }),
-    ...(right && { headerRight: bar(right) }),
+    ...(left && { headerLeft: bar(left, "left") }),
+    ...(right && { headerRight: bar(right, "right") }),
   }
 }
 
@@ -137,10 +134,12 @@ function spokenName(item: HeaderAction) {
 
 function HeaderActionBar({
   items,
+  onEndMargin,
   contentColor,
   prominentColors,
 }: {
   items: HeaderAction[]
+  onEndMargin: boolean
   contentColor: string
   prominentColors: { containerColor: string; contentColor: string }
 }) {
@@ -148,6 +147,19 @@ function HeaderActionBar({
     <SeededComposeHost matchContents>
       <Row verticalAlignment="center">
         {items.map((item) => {
+          if (item.icon) {
+            return (
+              <AndroidHeaderIconButton
+                key={item.testID}
+                symbol={item.icon.android}
+                accessibilityLabel={spokenName(item)}
+                onPress={item.onPress}
+                disabled={item.disabled}
+                onEndMargin={onEndMargin}
+                testID={item.testID}
+              />
+            )
+          }
           const shared = {
             enabled: item.disabled !== true,
             onClick: item.onPress,
@@ -168,7 +180,7 @@ function HeaderActionBar({
               {item.label}
             </MaterialText>
           )
-          if (!item.icon && item.prominent) {
+          if (item.prominent) {
             return (
               <FilledButton
                 key={item.testID}
@@ -179,15 +191,7 @@ function HeaderActionBar({
               </FilledButton>
             )
           }
-          return item.icon ? (
-            <IconButton key={item.testID} {...shared}>
-              <MaterialIcon
-                source={materialSymbolSource(item.icon.android)}
-                contentDescription={spokenName(item)}
-                size={24}
-              />
-            </IconButton>
-          ) : (
+          return (
             <TextButton key={item.testID} {...shared}>
               {label}
             </TextButton>

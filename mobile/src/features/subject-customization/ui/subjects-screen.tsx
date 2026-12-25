@@ -145,7 +145,7 @@ export function SubjectsView({
           {showsList ? (
             <>
               {moreMenu !== undefined ? (
-                <HeaderToolbar menu={moreMenu} />
+                <HeaderToolbar besideSearch menu={moreMenu} />
               ) : null}
               <Stack.SearchBar
                 autoCapitalize="none"

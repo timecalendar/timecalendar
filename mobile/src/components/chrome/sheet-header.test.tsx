@@ -113,6 +113,9 @@ describe("SheetHeader on android", () => {
     const left = await renderHeaderSide(stackToolbarMock.screenOptions, "left")
     await fireEvent.press(left.getByTestId("editor-cancel"))
     expect(cancel).toHaveBeenCalledTimes(1)
+    const symbol = left.getByTestId("compose-icon")
+    expect(symbol.props.accessibilityLabel).toBe("Cancel")
+    expect(symbol.props.offset).toBeUndefined()
 
     const right = await renderHeaderSide(
       stackToolbarMock.screenOptions,

@@ -1,7 +1,5 @@
 import {
-  AlertDialog,
   Badge as MaterialBadge,
-  Column,
   Icon as MaterialIcon,
   LazyColumn,
   ListItem,
@@ -16,13 +14,10 @@ import {
 import {
   clickable,
   clip,
-  defaultMinSize,
   fillMaxSize,
-  fillMaxWidth,
   type ModifierConfig,
   padding,
   selectable,
-  selectableGroup,
   Shapes,
   testID,
   toggleable,
@@ -67,7 +62,6 @@ import {
   isValidElement,
   type PropsWithChildren,
   useContext,
-  useState,
 } from "react"
 import { Platform, StyleSheet } from "react-native"
 
@@ -81,10 +75,7 @@ import {
   materialSymbolSource,
   type NativeIcon,
 } from "@/components/chrome/native-icons"
-import {
-  NativeListContext,
-  useAssertOutsideNativeList,
-} from "@/components/chrome/native-list-context"
+import { NativeListContext } from "@/components/chrome/native-list-context"
 import {
   type ListRowPosition,
   listRowPosition,
@@ -189,28 +180,6 @@ type NativeListAlertProps = {
         onPress: () => void
       }
     | undefined
-}
-
-type NativeListRadioDialogOption<Value extends string> = {
-  label: string
-  value: Value
-}
-
-type NativeListRadioDialogProps<Value extends string> = {
-  visible: boolean
-  title: string
-  cancelLabel: string
-  value: Value
-  options: readonly NativeListRadioDialogOption<Value>[]
-  testID: string
-  /**
-   * With a confirm label the dialog is a confirmation dialog (M3): a tap only
-   * moves the selection, and the confirm button commits it. Without one, a
-   * tap selects and closes (the simple-dialog pattern for settings).
-   */
-  confirmLabel?: string | undefined
-  onSelect: (value: Value) => void
-  onDismiss: () => void
 }
 
 type Segment = { position: ListRowPosition; titled: boolean }
@@ -1175,93 +1144,6 @@ function ComposeListChoiceRow({
         <RadioButton selected={selected} />
       </ListItem.TrailingContent>
     </ListItem>
-  )
-}
-
-export function NativeListRadioDialog<Value extends string>(
-  props: NativeListRadioDialogProps<Value>,
-) {
-  useAssertOutsideNativeList("NativeListRadioDialog")
-  if (!props.visible || Platform.OS === "ios") return null
-  return (
-    <SeededComposeHost matchContents>
-      <ComposeRadioDialog {...props} />
-    </SeededComposeHost>
-  )
-}
-
-function ComposeRadioDialog<Value extends string>({
-  title,
-  cancelLabel,
-  confirmLabel,
-  value,
-  options,
-  testID: dialogTestID,
-  onSelect,
-  onDismiss,
-}: NativeListRadioDialogProps<Value>) {
-  const palette = useMaterialColors()
-  // Mounted only while visible, so each opening starts from `value`.
-  const [pending, setPending] = useState(value)
-  const confirms = confirmLabel !== undefined
-  const selected = confirms ? pending : value
-  const pick = confirms ? setPending : onSelect
-  return (
-    <AlertDialog
-      modifiers={[testID(dialogTestID)]}
-      onDismissRequest={onDismiss}
-    >
-      <AlertDialog.Title>
-        <MaterialText>{title}</MaterialText>
-      </AlertDialog.Title>
-      <AlertDialog.Text>
-        <Column modifiers={[selectableGroup()]}>
-          {options.map((option) => (
-            <Row
-              key={option.value}
-              verticalAlignment="center"
-              modifiers={[
-                fillMaxWidth(),
-                defaultMinSize({ minHeight: 56 }),
-                selectable(
-                  option.value === selected,
-                  () => pick(option.value),
-                  "radioButton",
-                ),
-                testID(`${dialogTestID}-${option.value}`),
-              ]}
-            >
-              <RadioButton selected={option.value === selected} />
-              <MaterialText
-                color={palette.onSurface}
-                style={{ typography: "bodyLarge" }}
-                modifiers={[padding(16, 0, 0, 0)]}
-              >
-                {option.label}
-              </MaterialText>
-            </Row>
-          ))}
-        </Column>
-      </AlertDialog.Text>
-      <AlertDialog.DismissButton>
-        <TextButton
-          onClick={onDismiss}
-          modifiers={[testID(`${dialogTestID}-cancel`)]}
-        >
-          <MaterialText>{cancelLabel}</MaterialText>
-        </TextButton>
-      </AlertDialog.DismissButton>
-      {confirms ? (
-        <AlertDialog.ConfirmButton>
-          <TextButton
-            onClick={() => onSelect(pending)}
-            modifiers={[testID(`${dialogTestID}-confirm`)]}
-          >
-            <MaterialText>{confirmLabel}</MaterialText>
-          </TextButton>
-        </AlertDialog.ConfirmButton>
-      ) : null}
-    </AlertDialog>
   )
 }
 
