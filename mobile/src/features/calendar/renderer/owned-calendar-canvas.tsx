@@ -260,7 +260,14 @@ function HourLabel({
   fontScale: number
   pixelsPerHour: SharedValue<number>
 }) {
-  const positionStyle = useMinutePositionStyle(hour * 60, pixelsPerHour, -6.5)
+  // The middle of the line stands on the hour, at each text size.
+  const drawnLineHeight =
+    HOUR_LABEL_LINE_HEIGHT * Math.min(fontScale, HOUR_LABEL_MAX_FONT_SCALE)
+  const positionStyle = useMinutePositionStyle(
+    hour * 60,
+    pixelsPerHour,
+    -drawnLineHeight / 2,
+  )
   return (
     <Animated.View style={[styles.hourLabel, positionStyle]}>
       <ThemedText

@@ -635,8 +635,7 @@ describe("OwnedCalendarShell", () => {
     ).toMatchObject({ width: 3 })
 
     const titleText = screen.getByText(title, HIDDEN)
-    // Its first word is wider than the tile: the system ends it, and nothing follows.
-    const locationText = screen.getByText("Amphithéâtre", HIDDEN)
+    const locationText = screen.getByText(location, HIDDEN)
     const expectedAppearance = resolveEventAppearance({
       color: "#112233",
       scheme: "light",
@@ -673,7 +672,7 @@ describe("OwnedCalendarShell", () => {
       accessible: false,
       numberOfLines: 1,
       ellipsizeMode: "tail",
-      maxFontSizeMultiplier: 1,
+      maxFontSizeMultiplier: 1.25,
     })
     expect(StyleSheet.flatten(locationText.props.style)).toMatchObject({
       fontSize: 11,
@@ -708,52 +707,68 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByText("B12", HIDDEN)).toBeNull()
   })
 
-  it("gives the place of a tall tile up to three lines of whole words", async () => {
-    const placeOf = async (end: string, fontScale = 1) => {
-      mockFontScale = fontScale
+  describe("the place of a tile", () => {
+    const place = "Bâtiment Paul-Langevin, amphithéâtre A"
+    const spoken = (end: string) => `Maths, 10:00 – ${end} ${place}`
+
+    async function renderPlace(end: string, showWeekends = false) {
+      const event = timedEvent(
+        "maths",
+        "2026-06-15T10:00:00Z",
+        `2026-06-15T${end}:00Z`,
+        "Maths",
+      )
       await renderPlaced(
         shell({
           presentPage: presenter({
-            showWeekends: false,
-            events: [
-              {
-                ...timedEvent(
-                  "maths",
-                  "2026-06-15T10:00:00Z",
-                  `2026-06-15T${end}:00Z`,
-                  "Maths",
-                ),
-                location: "Bâtiment Paul-Langevin, amphithéâtre A",
-              },
-            ],
+            showWeekends,
+            events: [{ ...event, location: place }],
           }),
+          onEventPress: jest.fn(),
         }),
       )
-      const place = screen.getByText(/^Bâtiment/, HIDDEN)
-      const { numberOfLines, children, maxFontSizeMultiplier } = place.props
-      const title = screen.getByText("Maths", HIDDEN).props.numberOfLines
-      await screen.unmount()
-      return { title, numberOfLines, children, maxFontSizeMultiplier }
+      const title = screen.getByText("Maths", HIDDEN)
+      const drawn = screen.getByText(/^Bâtiment/, HIDDEN)
+      return { title, drawn, box: drawn.parent }
     }
-    expect(await placeOf("12:00")).toMatchObject({
-      title: 5,
-      numberOfLines: 3,
-      children: "Bâtiment\nPaul-\nLangevin…",
+
+    it.each([
+      ["12:00", 8, 3],
+      ["11:30", 6, 2],
+    ])(
+      "goes whole to the system until %s, which breaks its lines",
+      async (end, lines, placeLines) => {
+        const { title, drawn, box } = await renderPlace(end)
+        expect(drawn).toHaveProp("numberOfLines", placeLines)
+        expect(drawn).toHaveProp("textBreakStrategy", "simple")
+        expect(drawn).toHaveProp("android_hyphenationFrequency", "none")
+        expect(drawn.props.children).toBe(
+          "Bâtiment Paul-\u200BLangevin, amphithéâtre A",
+        )
+        // The title may use every line that the place leaves, in a box of fixed height.
+        expect(title).toHaveProp("numberOfLines", lines - 1)
+        expect(title).toHaveStyle({ flexShrink: 1, overflow: "hidden" })
+        expect(StyleSheet.flatten(drawn.props.style).flexShrink).toBeUndefined()
+        const { height } = StyleSheet.flatten(box?.props.style)
+        expect(height).toBeGreaterThanOrEqual(lines * 13)
+        expect(height).toBeLessThan((lines + 1) * 13)
+        expect(
+          screen.getByRole("button", { name: spoken(end) }),
+        ).toBeOnTheScreen()
+      },
+    )
+
+    it.each([
+      ["in a tile of one hour", "11:00", false, 1],
+      ["in the narrow columns of seven days", "12:00", true, 1],
+      ["in five columns at the largest text", "12:00", false, 3.1],
+    ])("keeps one line %s", async (_case, end, showWeekends, fontScale) => {
+      mockFontScale = fontScale
+      const { title, drawn } = await renderPlace(end, showWeekends)
+      expect(drawn).toHaveProp("numberOfLines", 1)
+      expect(drawn.props.children).toBe(place)
+      expect(title).not.toHaveStyle({ flexShrink: 1 })
     })
-    expect(await placeOf("11:30")).toMatchObject({
-      title: 4,
-      numberOfLines: 2,
-      children: "Bâtiment\nPaul-…",
-    })
-    expect(await placeOf("11:00")).toMatchObject({
-      title: 3,
-      numberOfLines: 1,
-      children: "Bâtiment…",
-    })
-    const largest = await placeOf("12:00", 3.1)
-    expect(largest.children).toBe("Bâtiment\nPaul-\nLangevin,")
-    expect(largest.maxFontSizeMultiplier).toBeGreaterThanOrEqual(1)
-    expect(largest.maxFontSizeMultiplier).toBeLessThan(1.25)
   })
 
   it("tucks the mark of the tasks into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
@@ -1614,6 +1629,16 @@ describe("OwnedCalendarShell", () => {
       (StyleSheet.flatten(node.props.style) as { lineHeight: number })
         .lineHeight * mockFontScale
 
+    const topOf = (node: { props: { style?: unknown } } | null) =>
+      Number(renderedTop(node?.props.style))
+    const hourLine = (hour: number) =>
+      topOf(screen.getByTestId(`owned-calendar-major-${hour * 60}`, HIDDEN))
+    const hourCentre = (hour: number, lineHeight: number) =>
+      topOf(
+        screen.getByTestId(`owned-calendar-hour-label-${hour}`, HIDDEN).parent,
+      ) +
+      lineHeight / 2
+
     it("keeps the lines as tight as the letters, and the circle of today whole", async () => {
       mockFontScale = 2
       await renderPlaced(
@@ -1632,7 +1657,9 @@ describe("OwnedCalendarShell", () => {
       )
       expect(drawnLine(screen.getByText("Maths", HIDDEN))).toBeCloseTo(16.25)
       expect(drawnLine(screen.getByText("B12", HIDDEN))).toBeCloseTo(16.25)
-      expect(drawnLine(screen.getByText("08:00", HIDDEN))).toBeCloseTo(15.6)
+      const hour = screen.getByText("08:00", HIDDEN)
+      expect(drawnLine(hour)).toBeCloseTo(15.6)
+      expect(hourCentre(8, drawnLine(hour))).toBeCloseTo(hourLine(8), 0)
       const today = within(screen.getByTestId("owned-calendar-date-2026-06-17"))
       const weekday = drawnLine(today.getByText("W"))
       expect(weekday).toBeLessThanOrEqual(13 * 1.2)
