@@ -394,6 +394,8 @@ const HOURS = `(?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?`
 const MOVED = new RegExp(
   `^(?:(?:cours|examen|seance|td|cm|tp) (?:du (?:[a-z]+\\.? )?${DATE}(?: ${HOURS})? (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
 )
+/** "Cours du 05/10 annulé de 8h à 10h" */
+const HOURS_AFTER = new RegExp(`(?:annule|supprime)e?s? ${HOURS}`)
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/
@@ -422,18 +424,20 @@ const isClassOf = (
   if (Number(month) !== Number(startMonth)) return false
   if (year && year.slice(-2) !== startYear.slice(-2)) return false
   if (!from) return true
-  if (!to) return minutesOf(time) === minutesOf(from)
-  const [, endTime] = PARIS_TIME.format(end).split(" ")
-  return (
-    minutesOf(time) >= minutesOf(from) && minutesOf(endTime) <= minutesOf(to)
-  )
+  const startsAt = minutesOf(time)
+  if (!to) return startsAt === minutesOf(from)
+  const endsAt = startsAt + (end.getTime() - start.getTime()) / 60_000
+  return startsAt >= minutesOf(from) && endsAt <= minutesOf(to)
 }
 
 const readMove = (remarks: string[], times: Times) => {
   const lines = remarks.map((remark) => withMonthsInDigits(fold(remark)))
   const canceled = lines.some((line) => {
     const named = MOVED.exec(line)?.groups
-    if (named?.day) return isClassOf(named, times)
+    if (named?.day) {
+      const hours = named.from ? named : HOURS_AFTER.exec(line)?.groups
+      return isClassOf({ ...named, ...hours }, times)
+    }
     return (
       (named !== undefined || CAUGHT_UP_LATER.test(line)) &&
       isDayCalledOff(lines, times.start)

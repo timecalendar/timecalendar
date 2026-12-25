@@ -173,7 +173,10 @@ describe("univmontpellier3Reader", () => {
     expect(moved("Cours du 13/10 est annulé, celui du 20/10 maintenu")).toBe(
       true,
     )
+    expect(moved("Cours du 13/10 est annulé de 10h à 12h")).toBe(true)
+    expect(moved("Cours du 13/10 reporté à 14h")).toBe(true)
     // Another class, at another hour or on another day.
+    expect(moved("Cours du 13/10 est annulé de 8h à 10h")).toBe(false)
     expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(false)
     expect(
       moved("Séance du 13/10 de 8h à 10h annulée, celle de 10h maintenue"),
@@ -206,6 +209,17 @@ describe("univmontpellier3Reader", () => {
       new Date("2030-10-01T10:00:00Z"),
     )
     expect(canceled).toBe(true)
+  })
+
+  it("keeps a class that ends at midnight when the one at 10h is lost", () => {
+    const { canceled } = read(
+      "Marketing-CM",
+      ["Séance du 13/10 de 10h à 12h annulée", "TV39AI-CM"],
+      "",
+      new Date("2030-10-13T21:00:00Z"),
+      new Date("2030-10-13T22:00:00Z"),
+    )
+    expect(canceled).toBe(false)
   })
 
   it("keeps the part of a class that is cut in two", () => {
