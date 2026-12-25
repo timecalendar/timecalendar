@@ -50,7 +50,9 @@ plus a link to the server calendar.**
   The same happens to a copy that another device added and that the student did not see: [D02](D02-conflict-rules.md), loss 13.
 - **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
   imports the link again, and the change carries the new token. The first device that does it wins: the others receive
-  its calendar, and a second link is ignored. A living calendar is never replaced this way, so an old request cannot
+  its calendar, and a second link is ignored. This is also true on one device, when a restore of the server or of the
+  phone left a calendar in the account that the device has not heard of. Living means that the server has the calendar,
+  not that its link still works, so an older link can stay. The student can add the other link as another calendar. A living calendar is never replaced this way, so an old request cannot
   bring an older one back. The name and the colour stay, and the calendar is shown. If the account already has that
   calendar under another subscription, this one is merged into it. In an account this action has no undo, because the
   old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
@@ -126,3 +128,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (a removal can take away a copy that the student did not see): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-calendar-removal-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824
+- D05, amendment (a second link for a calendar that the account has back): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-second-link-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `bf99b9832`

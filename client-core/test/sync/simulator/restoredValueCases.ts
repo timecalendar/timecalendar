@@ -298,6 +298,31 @@ export const RESTORED_VALUES: readonly Case[] = [
     },
   ),
   define(
+    // Seed 14036466. Device 1 had downloaded "new" when its app was killed in the
+    // middle of a sign-in. Nobody saw that page, and the next sign-in asks again.
+    "restored value: only a sign-in that never finished had the last one",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "new"),
+        sync(0),
+        { a: "signOut", d: 1, mode: "ended" },
+        { a: "signOut", d: 0, mode: "remove" },
+        kill(1, 10),
+        signIn(1),
+        restoreServer,
+        signIn(1),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["restore"],
+      check: ends("personalEvent", "personalEvent title 1"),
+    },
+  ),
+  define(
     "restored value: the copy signs in again, and its name is in the account",
     script(
       [CALENDAR],

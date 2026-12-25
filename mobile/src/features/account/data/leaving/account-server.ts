@@ -7,24 +7,36 @@ import type {
 import { createContext, useContext } from "react"
 
 export type AppleConfirmation =
-  | { readonly status: "confirmed"; readonly token: string }
+  | {
+      readonly status: "confirmed"
+      readonly token: string
+      /**
+       * Ends the session this confirmation opened. Our server needs it until the
+       * deletion has answered: whoever asked calls this then, or on [Cancel].
+       */
+      readonly end: () => void
+    }
   /** The student closed Apple's page, or Apple said no. */
   | { readonly status: "refused" }
+  /** Apple confirmed for somebody else, as on a shared tablet. */
+  | { readonly status: "otherPerson" }
+  /** The session of this phone is over. */
+  | { readonly status: "signInFirst" }
   /** No network, or Apple does not answer. */
   | { readonly status: "failed" }
 
 /** What leaving asks of the network, apart from the sync itself. It never throws. */
 export type AccountServer = {
-  /** The second sign-in with Apple. It does not touch the session. Filled by T25. */
+  /** The second sign-in with Apple. It does not touch the session. */
   readonly confirmWithApple: () => Promise<AppleConfirmation>
   /**
    * `DELETE /v1/account`. It sends the `account` of the request, and no other: the answer
-   * is applied to that one. Filled by T56.
+   * is applied to that one.
    */
   readonly deleteAccount: (
     request: DeleteAccountRequest,
   ) => Promise<NetworkAnswer<DeleteAccountAnswer>>
-  /** `POST /v1/account/sign-out-others`. Filled by T56. */
+  /** `POST /v1/account/sign-out-others`. */
   readonly signOutOthers: () => Promise<NetworkAnswer<SignOutOthersAnswer>>
 }
 

@@ -1,7 +1,7 @@
 import type { SignInIdentity, SyncClient } from "@timecalendar/client-core/sync"
-import { createStandInClient } from "@timecalendar/client-core/sync/testing"
 import { createContext, useContext, useSyncExternalStore } from "react"
 
+import { NO_ACCOUNT } from "./no-account"
 import type { SignInResult, SignInStatus } from "./session"
 
 /** Who is signed in, and the way to sign in. */
@@ -20,10 +20,9 @@ type Account = AccountSession & { readonly client: SyncClient }
 const IDLE: SignInStatus = { method: null, result: null }
 const doNothing = () => undefined
 
-// Signed out, sends nothing and stores nothing. So `useAccount` works on every
-// screen, also in a test that gives no account.
+// `useAccount` works on every screen, also in a test that gives no account.
 const NOT_CONNECTED: Account = {
-  client: createStandInClient(),
+  client: NO_ACCOUNT,
   identity: null,
   signIn: () => Promise.resolve("unavailable"),
 }

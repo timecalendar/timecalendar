@@ -64,6 +64,8 @@ export const STORAGE_KEYS = {
   notificationPermissionRequestedInstallId:
     "notifications.permissionRequestedInstallId",
   pendingCalendarDeletes: "userCalendars.pendingServerDeletes",
+  calendarRefreshProblems: "userCalendars.refreshProblems",
+  replacedCalendars: "userCalendars.replaced",
   feedbackLastEmail: "feedback.lastEmail",
   persistedSchoolSelectionQuery: "rq.schoolSelection.cache",
   exportGuideLkgRegistry: "exportGuides.lkg.v1",
@@ -120,6 +122,8 @@ export const STORAGE_KEY_CLASSIFICATION = {
   [STORAGE_KEYS.notificationPermissionRequestedInstallId]:
     "environment-independent",
   [STORAGE_KEYS.pendingCalendarDeletes]: "backend-bound",
+  [STORAGE_KEYS.calendarRefreshProblems]: "backend-bound",
+  [STORAGE_KEYS.replacedCalendars]: "backend-bound",
   [STORAGE_KEYS.feedbackLastEmail]: "backend-bound",
   [STORAGE_KEYS.persistedSchoolSelectionQuery]: "backend-bound",
   [STORAGE_KEYS.exportGuideLkgRegistry]: "backend-bound",

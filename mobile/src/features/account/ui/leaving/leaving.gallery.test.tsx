@@ -86,12 +86,12 @@ describe("for a screen reader", () => {
     const view = await open("put-back")
     for (const name of [
       "Keep the data on this phone. Your next changes will stay here, unless you sign in again.",
-      "Remove the data from this phone. It stays in your account. The data from before 12 March will be erased.",
+      "Remove the data from this phone. Your account does not change. The data from before 12 March will be erased.",
       "Put back the data from before 12 March. It will replace what this phone shows. Your account does not change.",
       "Cancel",
     ])
       expect(view.getByRole("button", { name })).toBeOnTheScreen()
-    expect(view.queryByText(/^It stays in your account\./)).toBeNull()
+    expect(view.queryByText(/^Your account does not change\./)).toBeNull()
   })
 
   it.each(["sign-out", "remove-warning", "delete-account", "deleted"])(
@@ -102,17 +102,20 @@ describe("for a screen reader", () => {
   )
 })
 
-it("says for each problem that the account still exists", async () => {
+it("says whether the account still exists, for each problem", async () => {
   const view = await open("delete-problems")
-  for (const problem of [
-    "failed",
-    "signInFirst",
-    "appleRefused",
-    "otherPerson",
-  ]) {
+  for (const problem of ["failed", "appleRefused", "otherPerson"]) {
     await fireEvent.press(
       view.getByTestId(`gallery-account-leaving-${problem}`),
     )
     expect(view.getByText(/Your account still exists/)).toBeOnTheScreen()
   }
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-unsure"))
+  expect(view.getByText(/Your account may still exist/)).toBeOnTheScreen()
+  // The session can end during the request: nobody knows.
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-signInFirst"))
+  expect(view.getByText(/^We could not confirm the deletion/)).toBeOnTheScreen()
+  expect(view.queryByText(/exist/)).toBeNull()
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-notStarted"))
+  expect(view.getByText(/Your account no longer has/)).toBeOnTheScreen()
 })
