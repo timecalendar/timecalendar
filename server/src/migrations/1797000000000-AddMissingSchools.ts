@@ -36,7 +36,7 @@ export class AddMissingSchools1797000000000 implements MigrationInterface {
          WHERE NOT EXISTS (
            SELECT 1 FROM "school"
            WHERE "school"."code" = "missing"."code"
-              OR "school"."seoUrl" = "missing"."seoUrl"
+              OR rtrim("school"."seoUrl", '/') = "missing"."seoUrl"
          )
          RETURNING "id", "code"
        )

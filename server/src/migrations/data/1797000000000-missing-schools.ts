@@ -904,7 +904,7 @@ export const MISSING_SCHOOLS: MissingSchool[] = [
   },
   {
     code: "univcotedazur",
-    name: "Université Côte d'Azur",
+    name: "Université Côte d'Azur (Nice)",
     seoUrl: "/universites/cote-d-azur",
     siteUrl: "https://univ-cotedazur.fr/",
     imageUrl: "/schools/univcotedazur.png",
@@ -913,7 +913,7 @@ export const MISSING_SCHOOLS: MissingSchool[] = [
     assistant: "ade",
     profile: {
       description:
-        "Créée en janvier 2020, Université Côte d'Azur prend la suite de l'Université Nice Sophia Antipolis. Ses campus vont de Nice à Cannes, en passant par la technopole de Sophia Antipolis, dont le campus SophiaTech est dédié au numérique. Titulaire du label Initiative d'excellence depuis 2016, elle compte aussi une école d'ingénieurs, Polytech, et a cofondé l'alliance européenne Ulysseus.",
+        "Créée en janvier 2020, Université Côte d'Azur prend la suite de l'Université Nice Sophia Antipolis. Ses campus vont de Nice à Cannes, en passant par la technopole de Sophia Antipolis, dont le campus SophiaTech est dédié au numérique. Son projet a reçu le label Initiative d'excellence dès 2016. Elle compte aussi une école d'ingénieurs, Polytech, et a cofondé l'alliance européenne Ulysseus.",
       campuses: [
         {
           name: "Campus Valrose",

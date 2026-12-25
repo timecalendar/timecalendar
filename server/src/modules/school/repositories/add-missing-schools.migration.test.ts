@@ -59,7 +59,10 @@ describe("AddMissingSchools1797000000000", () => {
       code: deleted.code,
       deletedAt: new Date("2026-11-01T12:00Z"),
     })
-    await schoolFactory().create({ code: "other", seoUrl: byPage.seoUrl })
+    await schoolFactory().create({
+      code: "other",
+      seoUrl: `${byPage.seoUrl}/`,
+    })
     const before = await readAll()
 
     await up()
