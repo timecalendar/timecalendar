@@ -173,6 +173,19 @@ export const MOVED_TO_DELETED: readonly Case[] = [
     ],
     { check: all(isOn("Elsewhere", "old"), offersNothing(0, 1)) },
   ),
+  // It says nothing about its end: the judge alone misses a task that is gone.
+  devices(
+    "an older move than the last one deletes nothing for the judge",
+    [
+      moveTo(0, THERE),
+      moveTo(1, ELSEWHERE),
+      sync(1),
+      ...deletedThere,
+      sync(0),
+      sync(1),
+    ],
+    {},
+  ),
   devices(
     "a later move than the last one wins, and the task is offered",
     [
