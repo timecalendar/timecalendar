@@ -10,7 +10,7 @@ import { PageProblemUI } from "./PageProblemUI"
 export type AccountGonePageUIProps = {
   /** Why there is nothing of the account on this page any more. */
   because: Left["because"] | "deletedHere"
-  /** The edits that only this page had. */
+  /** The edits that went without a question. */
   lost: number
   /** Null while the data is being removed, false when that failed. */
   isCleaned: Left["isCleaned"]

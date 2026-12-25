@@ -505,7 +505,7 @@ describe("the account that this browser keeps", () => {
     await kept.note("Algo", "Kept")
     localStorage.removeItem(ACCOUNT_STORAGE_KEY)
     refuse(inMemory, isLocal)
-    await inMemory.account()!.leave(() => Promise.resolve())
+    await inMemory.account()!.leave(() => Promise.resolve(), true)
     expect(inMemory.state().left).toMatchObject({ isCleaned: false })
     signInBrowser("A")
     inMemory.onStep(null)

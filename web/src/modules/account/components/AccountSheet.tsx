@@ -28,7 +28,11 @@ export function AccountSheet() {
   const join = useJoin()
   const { isRunning, run } = useAction()
   const [dialog, setDialog] = useState<AccountDialog | null>(
-    why === "appleConfirmed" || why === "appleFailed" ? "delete" : null,
+    why === "appleConfirmed" || why === "appleFailed"
+      ? "delete"
+      : why === "signOut"
+        ? why
+        : null,
   )
   const [arrival, setArrival] = useState(why)
   useUnsentWarning(state)

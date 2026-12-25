@@ -53,6 +53,7 @@ export const NO_REST: Rest = {
   unsent: 0,
   hasOtherTabs: false,
   hasBefore: true,
+  aside: 0,
 }
 
 /** An account that sends nothing, for the stories and the tests only. */

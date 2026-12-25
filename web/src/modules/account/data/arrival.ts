@@ -4,7 +4,7 @@ import type { SignInMethod } from "./accountSource"
 // A sign-in leaves this page and comes back to it. These marks in the address say
 // from what, once: a page that is loaded again finds them no more.
 
-type Mark = "signedIn" | "appleConfirmed"
+type Mark = "signedIn" | "appleConfirmed" | "signOut"
 const NOTICE = "notice"
 
 export type Return = {
@@ -16,7 +16,7 @@ export type Return = {
 /** Reads the marks of this page, and takes them away. */
 export function takeReturn(): Return | null {
   const url = new URL(window.location.href)
-  const marks: readonly Mark[] = ["signedIn", "appleConfirmed"]
+  const marks: readonly Mark[] = ["signedIn", "appleConfirmed", "signOut"]
   const from = marks.find((mark) => url.searchParams.has(mark))
   if (!from) return null
   const notice = SIGN_IN_NOTICES.find(
