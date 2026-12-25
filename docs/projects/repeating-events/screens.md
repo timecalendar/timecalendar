@@ -15,7 +15,7 @@ What the student sees and reads, in French and English. [design.md](design.md) s
 ## Images
 
 One picture per view and platform, light and dark side by side, in [mockups/](mockups/): `iphone-<view>.jpg`, `android-<view>.jpg`,
-`web-390-<view>.jpg`, `web-1440-<view>.jpg`. Where a picture and a text differ, the text is right.
+`web-390-<view>.jpg`, `web-1440-<view>.jpg`. Where a picture and a text differ, the text is right. In `iphone-details.jpg`, "Supprimer l'événement" has the red of the system. The app draws it in the red of [design-system.md](design-system.md#phone-what-the-whole-app-gets-t12).
 
 | View | Section | What it shows |
 | --- | --- | --- |
