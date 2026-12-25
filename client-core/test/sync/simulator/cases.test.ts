@@ -20,6 +20,8 @@ describe("the scripts written by hand", () => {
 const STOP_BETWEEN_PAGES = [
   "line: the other text was restored before, and a second restore deletes it again",
   "offer: a comparison closes the line of an event that came back, without a second request",
+  "line: a task joins the event that is back, and the account has another text there",
+  "line: a task joins the event that is back, and a full download has another text there",
 ]
 
 // The deletions of an event and of its tasks nearly always come in one page: that

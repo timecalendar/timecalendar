@@ -63,7 +63,7 @@ function deleteTask(
     now: NOW,
     newId: () => "new",
   })
-  closeRestored(draft, find, { offers, now: NOW })
+  closeRestored(draft, find, { offers, records, queue, now: NOW })
   return {
     restored: draft.record({ kind: "task", record: restoredTask })?.fields,
     lines: draft.offers.map(({ record, fields }) => [record, fields.text]),
@@ -76,10 +76,10 @@ const backWith = (text: string): LocalRecord => ({
 })
 
 describe("a task deleted after its event was brought back", () => {
-  it("joins the event, and nothing is left to offer", () => {
+  it("joins the event, and its line waits for the answer of the account", () => {
     expect(deleteTask([], "last")).toEqual({
       restored: taskOf(restoredEvent, "last"),
-      lines: [],
+      lines: [["task", "last"]],
     })
   })
 
@@ -115,7 +115,10 @@ describe("a task deleted after its event was brought back", () => {
     const here = { ...TASK, fields: taskOf(EVENT, "only here") }
     expect(deleteTask([here], "last", { queue: [repair] })).toEqual({
       restored: taskOf(restoredEvent, "last"),
-      lines: [[earlierId("only here"), "only here"]],
+      lines: [
+        [earlierId("only here"), "only here"],
+        ["task", "last"],
+      ],
     })
   })
 })

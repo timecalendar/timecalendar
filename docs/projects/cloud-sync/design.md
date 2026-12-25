@@ -414,6 +414,8 @@ work as follows.
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
   would close at once, so this text has a line of its own, open, and [Restaurer] puts a task in the event that is back.
+- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
+  it first, and that one stays: the text that lost then has a line of its own.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next

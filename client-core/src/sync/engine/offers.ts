@@ -9,6 +9,7 @@ import {
   type QueueEdit,
   type QueueRow,
   type RecordRef,
+  type Snapshot,
 } from "../contract"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
@@ -362,8 +363,48 @@ function endOffer(
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
 }
 
-/** The lines before this page or download, which the student could read. */
-type Before = { readonly offers: readonly OfferedText[]; readonly now: Instant }
+/** What this device held before this page or download. */
+type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
+  readonly now: Instant
+}
+
+/**
+ * Its item is made again here with this text. The account may still have another
+ * one there, and the first to come stays.
+ */
+const isSending = (
+  item: LocalRecord,
+  queue: readonly QueueRow[],
+  find: Find,
+): boolean =>
+  isShown(item, find) &&
+  queue.some(
+    (row) =>
+      row.action === "create" &&
+      row.at === null &&
+      isOnlyHere(row) &&
+      keyOf(row) === keyOf(restoredRef(item)),
+  )
+
+/**
+ * The texts of a line that nobody has read, also those of a line that only waited
+ * for the answer about its item.
+ */
+function getUnread(
+  offer: OfferedText,
+  { offers, records, queue }: Before,
+): readonly LocalRecord[] {
+  const before = new Map(records.map((one) => [keyOf(one), one.fields]))
+  const read = offers
+    .flatMap(getItems)
+    .filter((item) => !isSending(item, queue, (ref) => before.get(keyOf(ref))))
+  return getItems(offer).filter(
+    (item) =>
+      !read.some(
+        (one) => keyOf(one) === keyOf(item) && !isOtherText(item, one.fields),
+      ),
+  )
+}
 
 /**
  * The item was brought back before another text of it was thrown away. Its
@@ -374,16 +415,9 @@ function moveUnread(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
   offer: OfferedText,
   find: Find,
-  { offers, now }: Before,
+  before: Before,
 ): OfferedText {
-  const read = offers.flatMap(getItems)
-  const unread = getItems(offer).filter(
-    (item) =>
-      !isShown(item, find) &&
-      !read.some(
-        (one) => keyOf(one) === keyOf(item) && !isOtherText(item, one.fields),
-      ),
-  )
+  const unread = getUnread(offer, before).filter((item) => !isShown(item, find))
   if (unread.length === 0) return offer
   const moves = new Set(unread.map(keyOf))
   const left: OfferedText = {
@@ -406,10 +440,10 @@ function moveUnread(
       fields: { ...item.fields, ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
-      offeredAt: now,
+      offeredAt: before.now,
       closed: false,
     }
-    offerOver(draft, { offers: draft.offers, next, now })
+    offerOver(draft, { offers: draft.offers, next, now: before.now })
   }
   return left
 }
@@ -417,16 +451,22 @@ function moveUnread(
 /**
  * The line closes by itself once every task of the offer is in the event that
  * was brought back, by this device or by another one. A text typed here after
- * that, or replaced there, stays on the account screen.
+ * that, or replaced there, stays on the account screen. A text that nobody has
+ * read waits for the answer about its item: it may lose to another text.
  */
 export function closeRestored(
-  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
   find: Find,
   before: Before,
 ): void {
-  for (const offer of draft.offers)
-    if (getItemRefs([offer]).every((ref) => find(ref) !== undefined))
+  for (const offer of draft.offers) {
+    if (!getItemRefs([offer]).every((ref) => find(ref) !== undefined)) continue
+    const isWaitingForAnswer = getUnread(offer, before).some((item) =>
+      isSending(item, draft.queue, find),
+    )
+    if (!isWaitingForAnswer)
       endOffer(draft, moveUnread(draft, offer, find, before), find)
+  }
 }
 
 /**

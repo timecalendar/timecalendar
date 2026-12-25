@@ -617,6 +617,88 @@ const RENAMED: readonly Case[] = [
   ),
 ]
 
+const erase = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+/**
+ * Device 1 brought the event back, and has not sent its task yet. Device 0 has
+ * the event only. It deletes the first one, whose task got another text on
+ * device 2, so this task joins the event that is back.
+ */
+const joinsEvent = (...last: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      step(1),
+      erase(0),
+      signIn(0),
+      restoreServer,
+      sync(0),
+      clone(0),
+      typeTask(2, "v2"),
+      sync(2),
+      erase(2),
+      remove(0, 0, 1),
+      edit(0, color),
+      step(0),
+      step(0),
+      ...last,
+    ],
+    { page: 1 },
+  )
+const JOINS: readonly Case[] = [
+  define(
+    "line: the task that was brought back keeps its text, and the session ends before the answer",
+    restoredTwice(step(1), step(1), signOut(1)),
+    {
+      check: all(offers(1, "task", 0, "v2"), ({ devices }) => {
+        const tasks = (devices[1]?.records ?? [])
+          .filter(({ kind }) => kind === "task")
+          .map(({ fields }) => fields.text)
+        demand(
+          tasks.length === 1 && tasks[0] === "v1",
+          "the task as it was brought back",
+          tasks,
+        )
+      }),
+    },
+  ),
+  define(
+    "line: a task is deleted alone, and it was brought back before with another text",
+    broughtBack(sync(1), ...typesOther, remove(1, 1, 1), step(1), signOut(1)),
+    { accepts: ["restoredItem"], check: offers(1, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and the account has another text there",
+    joinsEvent(sync(1), erase(1), sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and a full download has another text there",
+    joinsEvent(sync(1), erase(1), downgrade(0), sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and the account takes it",
+    joinsEvent(sync(0), sync(1), sync(0)),
+    { check: offersNothing(0) },
+  ),
+  define(
+    "line: a task joins the event that is back, and its text is changed there",
+    joinsEvent(typeTask(0, "v3"), sync(0), sync(1), sync(0)),
+    { check: offersNothing(0) },
+  ),
+]
+
 /** Typed on device 0 once the event is deleted, which device 0 learns after. */
 const closedFor = (hours: number) =>
   script([EVENT], 1, [
@@ -750,6 +832,7 @@ export const LINE_CASES: readonly Case[] = [
   ...BESIDE,
   CLOSED_TWICE,
   ...RENAMED,
+  ...JOINS,
   ...OVER,
   ...CLOCK,
   ...TWICE,

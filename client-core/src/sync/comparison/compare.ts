@@ -65,6 +65,8 @@ function resume(
   sendMissing(plan, account)
   closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
     offers: device.offers,
+    records: device.records,
+    queue: device.queue,
     now,
   })
   return {
@@ -129,6 +131,8 @@ function join({
   const missing = sendMissing(plan, account)
   closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
     offers: device.offers,
+    records: device.records,
+    queue: device.queue,
     now,
   })
 

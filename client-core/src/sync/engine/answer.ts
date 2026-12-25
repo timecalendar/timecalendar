@@ -391,6 +391,8 @@ export function applyPage(
   for (const record of live) receive(context, record)
   closeRestored(draft, (ref) => draft.record(ref)?.fields, {
     offers: snapshot.offers,
+    records: snapshot.records,
+    queue: snapshot.queue,
     now,
   })
   draft.unqueue(

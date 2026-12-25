@@ -1340,6 +1340,8 @@ export const NEW_BUGS: readonly Bug[] = [
         `${COMPARISON}/compare.ts`,
         `  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
     offers: device.offers,
+    records: device.records,
+    queue: device.queue,
     now,
   })
   return`,
@@ -1632,6 +1634,30 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/offers.ts`,
         "  if (unread.length === 0) return offer\n",
         "  if (unread.length >= 0) return offer\n",
+      ],
+    ],
+  },
+  {
+    name: "endedBeforeAnswer",
+    what: "the line of a task that joins its event ends before the account answers",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (!isWaitingForAnswer)\n",
+        "    if (!isWaitingForAnswer || true)\n",
+      ],
+    ],
+  },
+  {
+    name: "readBeforeAnswer",
+    what: "a line that only waited for the answer about its item counts as read",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    .filter((item) => !isSending(item, queue, (ref) => before.get(keyOf(ref))))\n",
+        "    .filter(() => before.size >= 0)\n",
       ],
     ],
   },
