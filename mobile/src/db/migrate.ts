@@ -2,7 +2,7 @@ import { migrate } from "drizzle-orm/expo-sqlite/migrator"
 
 import { recordUnknownError } from "@/firebase"
 
-import { db } from "./index"
+import { db, placeLearnedFields } from "./index"
 import migrations from "./migrations/migrations"
 import { eraseExpiredCopy } from "./sync-operations"
 
@@ -20,5 +20,17 @@ export async function runMigrations(): Promise<void> {
   } catch (error) {
     // The app opens anyway, and tries again at the next start.
     recordUnknownError(error, "Erasing the copy set aside failed at startup")
+  }
+  try {
+    const refused = placeLearnedFields(new Date())
+    // They stay in the copy. Names only: a value belongs to the student.
+    if (refused.length > 0)
+      recordUnknownError(
+        new Error(`Learned fields refused: ${refused.join(", ")}`),
+        "Placing the learned fields at startup",
+      )
+  } catch (error) {
+    // All of it was undone. The same: it tries again at the next start.
+    recordUnknownError(error, "Placing the learned fields failed at startup")
   }
 }

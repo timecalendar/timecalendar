@@ -1,6 +1,7 @@
 import {
   classMarks,
   isNull,
+  placeLearned,
   type StudentEdit,
   type Transaction,
   writeStudentEdits,
@@ -53,6 +54,7 @@ function saveMarkCopies(tx: Transaction): void {
 
 /** Turns the old texts into rows, and gives a copy to the marks that lack one. */
 export function saveMarks(tx: Transaction): void {
+  placeLearned(tx)
   importOldMarks(tx)
   saveMarkCopies(tx)
 }
