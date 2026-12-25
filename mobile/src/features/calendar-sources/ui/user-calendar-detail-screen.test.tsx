@@ -902,6 +902,21 @@ describe("UserCalendarDetailScreen", () => {
       expect(actions.remove).toHaveBeenCalledWith("cal-1")
     })
 
+    it("does not call it old beside one that has no new class either", async () => {
+      stop()
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ subscriptionId: "sub-1" }),
+        calendar({
+          id: "cal-2",
+          name: "L3",
+          lastUpdatedAt: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000),
+        }),
+      ])
+      await render(<UserCalendarDetailScreen />)
+      expect(screen.getByTestId("user-calendar-stopped-message")).toBeTruthy()
+      expect(screen.queryByText("This calendar looks old")).toBeNull()
+    })
+
     it("says only that it is gone when the server no longer has it", async () => {
       stop()
       mockUseUserCalendars.mockReturnValue([

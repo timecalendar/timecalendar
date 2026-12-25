@@ -276,6 +276,35 @@ describe("SchoolPickerScreen", () => {
     })
 
     it.each([
+      ["another school", "s2", "row-s1", undefined, "/onboarding/programme"],
+      ["its own school", "s2", "row-s2", "sub-1", "/onboarding/export-guide/0"],
+      [
+        "an unlisted school",
+        "s2",
+        "missing",
+        undefined,
+        "/onboarding/institution-name",
+      ],
+      [
+        "a school, when it had none",
+        undefined,
+        "row-s1",
+        "sub-1",
+        "/onboarding/export-guide/0",
+      ],
+    ])(
+      "back on the list, %s decides whether the calendar is replaced",
+      async (_, school, choice, replaced, route) => {
+        openFor(school)
+        mockUseSchools.mockReturnValue(ready(schools))
+        const { getByTestId } = await render(<SchoolPickerScreen />)
+        await fireEvent.press(getByTestId(`onboarding-school-${choice}`))
+        expect(mockSetMissingSubscriptionId.mock.lastCall).toEqual([replaced])
+        expect(mockPush.mock.lastCall).toEqual([route])
+      },
+    )
+
+    it.each([
       ["the school is not in the list any more", "s9"],
       ["the calendar has no school", undefined],
     ])("shows the list when %s", async (_, school) => {

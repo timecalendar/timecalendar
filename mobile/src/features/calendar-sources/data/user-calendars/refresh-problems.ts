@@ -1,3 +1,5 @@
+import { isValid, parseISO } from "date-fns"
+
 import {
   getString,
   remove,
@@ -34,7 +36,7 @@ export function readRefreshProblem(value: unknown): RefreshProblem | null {
   if (!isObject(value)) return null
   const { state, since, isEmpty, needsNewLink } = value
   if (state !== "link_dead" && state !== "school_silent") return null
-  if (typeof since !== "string" || Number.isNaN(Date.parse(since))) return null
+  if (typeof since !== "string" || !isValid(parseISO(since))) return null
   return {
     state,
     since,
@@ -105,11 +107,12 @@ export function saveRefreshProblems(
 export function markRefreshProblemsRead(calendarIds: readonly string[]): void {
   const problems = readRefreshProblems()
   if (!calendarIds.some((id) => problems.get(id)?.isRead === false)) return
+  const read = new Set(calendarIds)
   writeProblems(
     new Map(
       [...problems].map(([id, problem]) => [
         id,
-        calendarIds.includes(id) ? { ...problem, isRead: true } : problem,
+        read.has(id) ? { ...problem, isRead: true } : problem,
       ]),
     ),
   )
@@ -127,12 +130,19 @@ export const hasRefreshProblem = (calendarId: string): boolean =>
 export const useRefreshProblems = (): RefreshProblems =>
   useParsedStoredString(STORAGE_KEYS.calendarRefreshProblems, parseProblems)
 
+/** A calendar without new classes for longer can have stopped too, even unsaid. */
+const WORKING_DAYS = 5
+
+/** Whether the school gave its classes lately. Each opening of the app asks for them. */
+export const hasRecentClasses = (lastUpdatedAt: Date): boolean =>
+  lastUpdatedAt.getTime() > Date.now() - WORKING_DAYS * 24 * 60 * 60 * 1000
+
 const schoolOf = ({ schoolId, schoolName }: UserCalendar) =>
   schoolId ?? schoolName?.trim().toLowerCase() ?? ""
 
 /**
- * Another calendar of the same school that still gave classes after this one stopped.
- * Then this one is probably of an earlier year.
+ * Another calendar of the same school that still gets its classes, and did after this one
+ * stopped. Then this one is probably of an earlier year.
  */
 export function findWorkingCalendar(
   stopped: UserCalendar,
@@ -148,6 +158,7 @@ export function findWorkingCalendar(
       schoolOf(other) === school &&
       !other.unavailableSince &&
       !problems.has(other.id) &&
+      hasRecentClasses(other.lastUpdatedAt) &&
       other.lastUpdatedAt.getTime() > Date.parse(problem.since),
   )
 }

@@ -14,7 +14,11 @@ import {
 } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
-import { forgetRefreshProblem, hasRefreshProblem } from "./refresh-problems"
+import {
+  forgetRefreshProblem,
+  hasRecentClasses,
+  hasRefreshProblem,
+} from "./refresh-problems"
 import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -175,10 +179,18 @@ function addCalendar(
   )
 }
 
-/** Whether the server has it and can refresh it, or it was added again already. */
+/**
+ * Whether the server has it and can refresh it, or it was added again already. A refresh
+ * can say nothing of a dead link, so its date must be recent too.
+ */
 const isAvailable = (
-  row: Pick<CalendarRow, "id" | "unavailableSince"> | undefined,
-): boolean => row?.unavailableSince === null && !hasRefreshProblem(row.id)
+  row:
+    | Pick<CalendarRow, "id" | "unavailableSince" | "lastUpdatedAt">
+    | undefined,
+): boolean =>
+  row?.unavailableSince === null &&
+  !hasRefreshProblem(row.id) &&
+  hasRecentClasses(new Date(row.lastUpdatedAt))
 
 /** Read before the import: then the server does not make a calendar for nothing. */
 export async function isAvailableAgain(
@@ -217,9 +229,9 @@ const readSubscription = (tx: Transaction, subscriptionId: string) =>
  * Puts a calendar that was imported again in the place of the one the server no longer
  * has, or can no longer refresh. The subscription, its colour and the student's own name
  * stay, and the old classes too until the new ones come. It is added as a new one when
- * the student removed the first one meanwhile. A calendar that works again (the server has it, its link gives
- * classes, or it was added again already) is never replaced: the answer is
- * "availableAgain".
+ * the student removed the first one meanwhile. A calendar that works again (the server
+ * has it and its link gives classes, or it was added again already) is never replaced:
+ * the answer is "availableAgain".
  */
 export async function addAgain(
   subscriptionId: string,

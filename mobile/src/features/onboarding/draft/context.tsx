@@ -28,7 +28,9 @@ export interface ImportDraftValue {
   readonly clearDraft: () => void
   /** The subscription that takes the new link, when this journey adds a calendar again. */
   readonly missingSubscriptionId?: string | undefined
-  readonly setMissingSubscriptionId: (subscriptionId: string) => void
+  readonly setMissingSubscriptionId: (
+    subscriptionId: string | undefined,
+  ) => void
   readonly seedDevelopmentCompletion: (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -57,7 +59,7 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     undefined,
     initialImportJourneyState,
   )
-  // Set by the first screen, for as long as this journey lasts.
+  // Set by the school list: another school than that of the calendar takes it away.
   const [missingSubscriptionId, setMissingSubscriptionId] = useState<string>()
   const setListedInstitution = (school: SchoolListItem) =>
     dispatch({ type: "set-listed", school })

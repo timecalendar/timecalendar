@@ -34,7 +34,7 @@ import {
   HomeAccountLines,
   useHomeAccountLines,
 } from "@/features/account/ui/trouble"
-import { HomeStoppedCalendars } from "@/features/calendar-sources/ui/stopped"
+import { HomeStoppedCalendars } from "@/features/calendar-sources/ui/stopped/home-line"
 import { formatClockTime } from "@/features/calendar/data"
 import {
   formatHomeDayName,

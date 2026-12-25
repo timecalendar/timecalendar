@@ -4,17 +4,16 @@ import { ListRow, type ListRowPosition, Thumbnail } from "@/design"
 import { type SchoolListItem } from "@/features/school-selection/data"
 import { ThumbnailSize } from "@/theme"
 
-import { useStartImport } from "./use-start-import"
-
 export function SchoolRow({
   school,
   position,
+  onChoose,
 }: {
   school: SchoolListItem
   position: ListRowPosition
+  onChoose: (school: SchoolListItem) => void
 }) {
   const { t } = useTranslation()
-  const startImport = useStartImport()
 
   return (
     <ListRow
@@ -37,7 +36,7 @@ export function SchoolRow({
       }}
       position={position}
       trailing="chevron"
-      onPress={() => startImport(school)}
+      onPress={() => onChoose(school)}
     />
   )
 }
