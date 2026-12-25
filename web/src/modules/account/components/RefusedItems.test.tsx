@@ -3,6 +3,7 @@ import type { RefusedItem } from "@timecalendar/client-core/sync"
 import { STATES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
 import { TaskRow } from "@/modules/calendar/components/Tasks/TaskRow"
+import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { renderWithProviders } from "@/test/render"
 import { AccountPlaces } from "../testing/AccountPlaces"
 import { dialog, open, openSheet, press } from "../testing/accountTests"
@@ -48,6 +49,46 @@ describe("the items that the account refused", () => {
       "invalidNon synchronisé. Modifiez-le pour réessayer.",
     ])
   })
+
+  it.each([
+    [
+      "missing here too",
+      "2026-03-12T08:00:00.000Z",
+      "Ce calendrier n’est plus disponible",
+    ],
+    [
+      "not missing here",
+      undefined,
+      "Non synchronisé. Modifiez-le pour réessayer.",
+    ],
+  ])(
+    "says of a calendar that the account did not find, %s",
+    async (_, missingAt, text) => {
+      const calendar = {
+        id: "l3",
+        token: "l3-token",
+        name: "L3 Info",
+        color: "#2F6FED",
+        visible: true,
+        missingAt,
+      }
+      const before = useWorkspaceStore.getState()
+      useWorkspaceStore.setState({ calendars: [calendar] })
+      const item = {
+        ...refusedFor("calendar_not_found", "L3 Info"),
+        kind: "calendar" as const,
+        record: calendar.id,
+      }
+      open(stateOf([item]))
+      await openSheet()
+      await press("Voir")
+      const list = await dialog(/pas synchronisé/)
+      expect(within(list).getByRole("listitem")).toHaveTextContent(
+        `L3 Info${text}`,
+      )
+      useWorkspaceStore.setState(before)
+    },
+  )
 
   it("still says that they are too long when all of them are", async () => {
     open(stateOf([refusedFor("too_long")]))
