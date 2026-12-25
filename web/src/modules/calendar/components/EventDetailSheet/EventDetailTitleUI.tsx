@@ -9,7 +9,12 @@ import type { WorkspaceEvent } from "../../types"
 export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
   const feedTitle = event.originalTitle && cutTitle(event.originalTitle)
   return (
-    <Stack direction="row" spacing={3} sx={{ alignItems: "stretch" }}>
+    <Stack
+      direction="row"
+      spacing={3}
+      useFlexGap
+      sx={{ alignItems: "stretch" }}
+    >
       <Box
         aria-hidden
         style={eventColorVars(event.color)}
@@ -17,6 +22,8 @@ export function EventDetailTitleUI({ event }: { event: WorkspaceEvent }) {
           eventVarsSx,
           {
             width: 5,
+            // In the middle of the column of the icons under it.
+            marginInline: "7.5px",
             flexShrink: 0,
             borderRadius: 999,
             backgroundColor: "var(--ev-accent)",

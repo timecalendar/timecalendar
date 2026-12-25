@@ -8,6 +8,7 @@ const meta = {
   args: {
     open: true,
     title: "Marquer comme examen",
+    confirmLabel: "Marquer",
     onCancel: fn(),
     onConfirm: fn(),
   },
@@ -22,4 +23,10 @@ type Story = StoryObj<typeof meta>
 
 export const MarkAsExam: Story = {}
 
-export const NotAnExam: Story = { args: { title: "Pas un examen" } }
+export const MarkAsExamInDark: Story = { globals: { scheme: "dark" } }
+
+export const NotAnExam: Story = {
+  args: { title: "Pas un examen", confirmLabel: "Retirer" },
+}
+
+export const OnPhone: Story = { globals: { viewport: { value: "phone" } } }

@@ -95,23 +95,6 @@ function readOffersOf(
     })
 }
 
-/**
- * A repair has no time: nobody typed it, so it never wins over an edit. When it
- * replaces an edit that still waits, that one was typed, and gives its time.
- */
-function toRepair(
-  operation: SyncOperation,
-  rows: readonly QueueRow[],
-): SyncOperation {
-  if (operation.do !== "queue") return operation
-  const { row } = operation
-  const ids = new Set(row.replaces)
-  const replaced = rows.filter(
-    ({ id, accepted }) => accepted === null && ids.has(id),
-  )
-  return { do: "queue", row: { ...row, at: replaced.at(-1)?.at ?? null } }
-}
-
 /** What a deletion took from the queue and from the offers, for its undo. */
 function toDeletion(
   memory: SyncMemory,
@@ -135,6 +118,9 @@ function toDeletion(
       }),
   }
 }
+
+const isSameAccount = (a: SyncMemory | null, b: SyncMemory | null) =>
+  a?.account === b?.account
 
 export function createAccountHooks({
   queueEdit,
@@ -171,6 +157,7 @@ export function createAccountHooks({
           ...(action !== "delete" && {
             // What an undo brings back is already in the words of the account.
             fields: { ...toAccountFields(edit.fields), ...edit.unknown },
+            isRepair,
           }),
           ...(action === "create" && calendar !== undefined && { calendar }),
         } as Edit,
@@ -183,12 +170,7 @@ export function createAccountHooks({
           newId,
         },
       )
-      writeOperations(
-        tx,
-        isRepair ? operations.map((one) => toRepair(one, rows)) : operations,
-        new Date(now),
-        statements,
-      )
+      writeOperations(tx, operations, new Date(now), statements)
       return action === "delete"
         ? toDeletion(memory, operations, rows, offers)
         : undefined
@@ -204,11 +186,10 @@ export function createAccountHooks({
       const { memory, isRecorded, offers } = deletion
       const rows = deletion.rows.filter(isIn([{ kind, record }]))
       const present = readMemory(context)
-      const isSameAccount = present?.account === memory?.account
       const isAsBefore =
         !isNew &&
         !isRecorded &&
-        isSameAccount &&
+        isSameAccount(present, memory) &&
         present?.status === memory?.status &&
         // Each sign-in gives it another time.
         present?.lastSyncAt === memory?.lastSyncAt
@@ -219,11 +200,10 @@ export function createAccountHooks({
           new Date(context.now),
           context.statements,
         )
-      return {
-        record: isAsBefore ? record : newId(),
-        isAsBefore,
-        isSameAccount,
-      }
+      return { record: isAsBefore ? record : newId(), isAsBefore }
     },
+
+    isSameAccount: ({ memory }, context) =>
+      isSameAccount(readMemory(context), memory),
   }
 }

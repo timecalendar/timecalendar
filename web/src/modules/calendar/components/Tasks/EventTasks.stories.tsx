@@ -56,6 +56,26 @@ export const WithoutTasks: Story = {
   play: () => openEvent("Développement web 15"),
 }
 
+export const WithoutTasksInDark: Story = {
+  ...WithoutTasks,
+  globals: { scheme: "dark" },
+}
+
+/** The button opens the field, ready to type. */
+export const FirstTask: Story = {
+  play: async () => {
+    await openEvent("Développement web 15")
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ajouter une tâche" }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: "Nouvelle tâche" }),
+      ).toHaveFocus(),
+    )
+  },
+}
+
 /** Quiet in each row, and red for the task that it would delete. */
 export const RemoveFocused: Story = {
   play: async () => {

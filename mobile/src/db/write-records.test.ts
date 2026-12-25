@@ -1314,6 +1314,75 @@ describe("positions spread by the device", () => {
   })
 })
 
+describe("an item that the device makes by itself", () => {
+  const copyOf = (fields: Partial<RecordFields["personalEvent"]> = {}) =>
+    ({
+      do: "create",
+      kind: "personalEvent",
+      record: "pers-1",
+      fields: { ...eventFields, ...fields },
+      isRepair: true,
+    }) satisfies StudentEdit
+  const type = (
+    fields: Partial<RecordFields["personalEvent"]>,
+  ): StudentEdit => ({
+    do: "change",
+    kind: "personalEvent",
+    record: "pers-1",
+    fields,
+  })
+
+  it("stays when the student takes back what they typed in it", () => {
+    const { undo } = student(copyOf(), type({ title: "Autre titre" }))
+    expect(undo).toEqual([
+      expect.objectContaining({ fields: { title: eventFields.title } }),
+    ])
+    student(...undo)
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+
+  it("only gets the fields that it never had when it is here", () => {
+    student(newEvent("pers-1", { description: "À lire" }))
+    student(type({ title: "Autre titre", description: null }))
+    const { records, undo } = student(
+      copyOf({ description: "Copie", location: "Centre" }),
+    )
+    expect(records).toEqual([{ record: "pers-1", outcome: "saved" }])
+    expect(undo).toEqual([])
+    expect(readRecord("personalEvent", "pers-1")).toEqual({
+      ...eventFields,
+      title: "Autre titre",
+      description: null,
+      location: "Centre",
+    })
+    expect(student(copyOf({ location: "Copie" })).records).toEqual([
+      { record: "pers-1", outcome: "unchanged" },
+    ])
+  })
+
+  // Without an account, an id may come back. What was typed in the first item is gone.
+  it("is made whole under the id of one that was typed in and deleted", () => {
+    student(newEvent("pers-1"))
+    student(
+      type({ title: "Autre titre" }),
+      { do: "delete", kind: "personalEvent", record: "pers-1" },
+      copyOf(),
+    )
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+
+  it("keeps the date of the item that it fills", () => {
+    const readDate = () =>
+      db.select({ at: personalEvents.exportedAt }).from(personalEvents).get()
+    student(newEvent("pers-1"))
+    const before = readDate()
+    const details = { exportedAt: "2020-01-01T00:00:00.000Z" }
+    student({ ...copyOf({ location: "Centre" }), details })
+    expect(readRecord("personalEvent", "pers-1")?.location).toBe("Centre")
+    expect(readDate()).toEqual(before)
+  })
+})
+
 describe("what an account adds to an edit", () => {
   // The order of the calls, and what each one is given.
   const calls: unknown[] = []
@@ -1371,7 +1440,6 @@ describe("taking back a deletion the account already has", () => {
       bringBack: ({ record }) => ({
         record: `${record}-again`,
         isAsBefore: false,
-        isSameAccount: true,
       }),
     })
     save([newEvent("pers-1"), newTask("task-1")], { now })
@@ -1505,7 +1573,6 @@ describe("second review", () => {
       bringBack: ({ record }) => ({
         record: `${record}-again`,
         isAsBefore: false,
-        isSameAccount: true,
       }),
     })
     student(newEvent("pers-1"), newEvent("pers-2"))

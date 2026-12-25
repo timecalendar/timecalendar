@@ -63,6 +63,17 @@ export type SimulatedServer = {
   read: (person: string) => readonly AnyRecord[]
   /** `kind/record` of the items whose deletion the account remembers. */
   readDeleted: (person: string) => readonly string[]
+  /** The real server does not tell it. */
+  readEdits?: (person: string) => EditsOfAccount | null
+}
+
+/** For `EditRules`. */
+export type EditsOfAccount = {
+  readonly epoch: string
+  /** By `kind/record.field`. `typed` is a time on the clock of the server. */
+  readonly fields: ReadonlyMap<string, Omit<Field, "value">>
+  /** What the account remembers of the changes that it received, by id. */
+  readonly known: ReadonlyMap<string, Known>
 }
 
 type Answer<T> = { answer: T } | { error: ErrorCode }
@@ -863,6 +874,19 @@ export function createModel({
       [...(accounts.get(person)?.records ?? [])].flatMap(([key, stored]) =>
         isLive(stored) ? [] : [key],
       ),
+    readEdits(person) {
+      const account = accounts.get(person)
+      if (!account) return null
+      const { epoch, records, known } = account
+      const fields = [...records].flatMap(([key, stored]) =>
+        isLive(stored)
+          ? Object.entries(stored.fields).map(
+              ([name, field]) => [`${key}.${name}`, field] as const,
+            )
+          : [],
+      )
+      return { epoch, fields: new Map(fields), known: new Map(known) }
+    },
     read: (person) =>
       [...(accounts.get(person)?.records.values() ?? [])]
         .filter(isLive)

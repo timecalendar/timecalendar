@@ -1,36 +1,37 @@
-import Dialog from "@mui/material/Dialog"
-import DialogActions from "@mui/material/DialogActions"
-import DialogContent from "@mui/material/DialogContent"
-import DialogTitle from "@mui/material/DialogTitle"
-import FormControlLabel from "@mui/material/FormControlLabel"
-import Radio from "@mui/material/Radio"
-import RadioGroup from "@mui/material/RadioGroup"
+import Box from "@mui/material/Box"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ChoiceRows,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import type { SessionScope } from "../store/workspaceEdits"
 
 export type SessionScopeDialogUIProps = {
   open: boolean
   /** The action being applied, e.g. "Marquer comme examen". */
   title: string
+  /** What the button does, in one verb. */
+  confirmLabel: string
   onCancel: () => void
   onConfirm: (scope: SessionScope) => void
 }
 
 /**
  * Asks whether an action applies to one session or to every session of the
- * subject, in the style of a recurring-event prompt. Enter confirms, Escape
- * cancels.
+ * subject. Enter confirms, Escape cancels.
  */
 export function SessionScopeDialogUI({
   open,
   title,
+  confirmLabel,
   onCancel,
   onConfirm,
 }: SessionScopeDialogUIProps) {
   const { t } = useTranslation("calendar")
-  const titleId = useId()
+  const id = useId()
   const [scope, setScope] = useState<SessionScope>("occurrence")
   // "Cette séance" is selected again on every opening.
   const [wasOpen, setWasOpen] = useState(open)
@@ -40,60 +41,46 @@ export function SessionScopeDialogUI({
   }
 
   return (
-    <Dialog
+    <ResponsiveSheet
       open={open}
       onClose={onCancel}
-      aria-labelledby={titleId}
-      maxWidth="xs"
-      fullWidth
+      width={420}
+      title={<span id={`${id}-title`}>{title}</span>}
+      actions={
+        <SheetAnswers
+          cancel={
+            <AppButton variant="text" onClick={onCancel}>
+              {t("sessionScope.cancel")}
+            </AppButton>
+          }
+        >
+          <AppButton type="submit" form={id}>
+            {confirmLabel}
+          </AppButton>
+        </SheetAnswers>
+      }
     >
-      <form
+      <Box
+        component="form"
+        id={id}
         onSubmit={(event) => {
           event.preventDefault()
           onConfirm(scope)
         }}
+        sx={{ pt: 3, pb: 2 }}
       >
-        <DialogTitle id={titleId}>{title}</DialogTitle>
-        <DialogContent>
-          <RadioGroup
-            aria-labelledby={titleId}
-            name="session-scope"
-            value={scope}
-            onChange={(_, value) => setScope(value as SessionScope)}
-            onKeyDown={(event) => {
-              // Radios do not submit on Enter in every browser.
-              if (event.key !== "Enter") return
-              event.preventDefault()
-              onConfirm(scope)
-            }}
-          >
-            <FormControlLabel
-              value="occurrence"
-              control={<Radio autoFocus />}
-              label={t("sessionScope.occurrence")}
-            />
-            <FormControlLabel
-              value="subject"
-              control={<Radio />}
-              label={t("sessionScope.subject")}
-            />
-          </RadioGroup>
-        </DialogContent>
-        <DialogActions>
-          <AppButton variant="text" onClick={onCancel}>
-            {t("sessionScope.cancel")}
-          </AppButton>
-          <AppButton
-            type="submit"
-            sx={(theme) => ({
-              minWidth: 72,
-              borderRadius: `${theme.design.radius.full}px`,
-            })}
-          >
-            {t("sessionScope.confirm")}
-          </AppButton>
-        </DialogActions>
-      </form>
-    </Dialog>
+        <ChoiceRows
+          labelledBy={`${id}-title`}
+          value={scope}
+          onChange={setScope}
+          choices={[
+            { value: "occurrence", label: t("sessionScope.occurrence") },
+            { value: "subject", label: t("sessionScope.subject") },
+          ]}
+          autoFocus
+          onEnter={() => onConfirm(scope)}
+        />
+      </Box>
+    </ResponsiveSheet>
   )
 }

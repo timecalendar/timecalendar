@@ -40,7 +40,7 @@ export const PRINT_CSS = `
 .tc-print-header p { margin: 2pt 0 0; font-size: 10.5pt; color: #333; }
 .tc-print-day { margin-top: 10pt; }
 .tc-print-day h2 { font-size: 11.5pt; font-weight: 750; margin: 0 0 4pt; padding-bottom: 2pt; border-bottom: 1px solid #999; break-after: avoid; page-break-after: avoid; }
-.tc-print-event { display: grid; grid-template-columns: 26mm 1fr; gap: 3mm; padding: 4pt 6pt; margin-bottom: 4pt; border: 1px solid #bbb; border-inline-start: 4pt solid #000; border-radius: 3pt; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tc-print-event { display: grid; grid-template-columns: 29mm 1fr; gap: 3mm; padding: 4pt 6pt; margin-bottom: 4pt; border: 1px solid #bbb; border-inline-start: 4pt solid #000; border-radius: 3pt; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .tc-print-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 .tc-print-title { display: flex; align-items: baseline; gap: 5pt; font-weight: 700; }
 .tc-print-name { flex: 1; min-width: 0; }
