@@ -1424,8 +1424,9 @@ describe("joining an account", () => {
               restores: [],
               records: [live(record, index + 1)],
               position: index + 1,
-              ...(index === 0 && { more: true, count: null }),
-              ...(index === 1 && { count: 2 }),
+              ...(index === 0
+                ? ({ more: true, count: null } as const)
+                : { count: 2 }),
             }),
           ),
         )
