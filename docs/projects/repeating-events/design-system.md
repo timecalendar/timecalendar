@@ -50,7 +50,7 @@ These changes correct faults that the new screens make visible. They reach every
 | Details of a class and of an event | Android | One plain page: the title with its color, the date, the time and the rule together, then one line per fact with its icon, without cards. The same for the loading and "not found" states | The details of every class |
 | Dialogs with one choice | Android | A tint behind the picked row, the circle on the first line of its answer. "Annuler" is grey and the tint is the same in every dialog, the one that deletes too | Appearance, notifications, reminders |
 | Date and time fields | Android | 40 dp high | Every form with a date |
-| Letter spacing and weight of the labels | Android | Those of Material 3 | Every text, slightly |
+| Letter spacing and weight of the labels | Android | Letters as close as in the apps of Google (0 to 0.1), where the values of Material 3 look loose, and labels in medium weight | Every text, slightly |
 | Details of an event | iPhone | The time in the color of the text, its length in grey, the pin `mappin.and.ellipse` | The details of every class |
 
 ## Phone: what comes with the feature

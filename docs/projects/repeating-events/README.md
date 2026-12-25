@@ -25,8 +25,8 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T02 (#888), T11 first part (#900)
-- In review: T01 first part (#906), T11 second part (#928), T12 details and tasks (#903)
+- On `main`: T02 (#888), T11 first part (#900), T12 details and tasks (#903)
+- In review: T01 first part (#906), T11 second part (#928)
 - Next: their merges as the [roadmap](roadmap.md#what-may-be-merged-when) allows, then T03
 
 ## Approval log
