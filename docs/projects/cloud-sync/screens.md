@@ -120,7 +120,8 @@ device, and nothing in the account changes, before this is settled.**
 
 | Situation | What the student sees |
 | --- | --- |
-| The account exists, and the device holds nothing that it lacks | No question |
+| The account exists, and the device holds nothing that it lacks | No question, except in the next row |
+| Values differ, and an older copy is already set aside | The sheet below, with the values that no copy will hold |
 | The device was already using this account (session ended, sign-out with "keep", restored phone) | No question. Sync resumes |
 | The device holds a calendar or anything typed that the account lacks | The sheet below |
 | The device is empty, and the account does not exist yet | The sheet, without the "add" question |
@@ -154,6 +155,22 @@ device, and nothing in the account changes, before this is settled.**
 | The student was still signed in ([Reprendre la synchronisation] / [Resume syncing]) | Under [Annuler] / [Cancel]: "Rien ne change ici et vous serez déconnecté." / "Nothing changes here and you will be signed out." |
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
+| Website, the page keeps nothing (box unticked, or a browser without storage), and our server lost the account | Under [Ne pas ajouter]: "Rien n'est gardé dans ce navigateur : ces données seront effacées." / Under [Do not add]: "Nothing is kept in this browser: this data will be deleted." No question counts them after that |
+| Website, first sign-in in a browser without storage that still has the calendar of the old version | Under [Ne pas ajouter]: "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion." / Under [Do not add]: "It stays in this browser. You get it back after you sign out." |
+
+**Values that no copy will hold.** When an older copy is already set aside and values differ, the sheet also says:
+
+| Where | FR | EN |
+| --- | --- | --- |
+| Under the two counts, subjects only | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
+| Same place, other items | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
+| Next to it | [Comparer] | [Compare] |
+| Under [Ajouter], in place of "Rien n'est supprimé." | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
+| Title when there is nothing to add, same person | "Votre compte a d'autres valeurs" | "Your account has other values" |
+| Buttons when there is nothing to add | [Continuer] [Mettre de côté] | [Continue] [Set aside] |
+
+Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
+[Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
@@ -227,6 +244,8 @@ The screen always shows the method and address, then one of these lines.
 
 [Se reconnecter] opens the method used last time. When the phone does not know it, the three buttons are there instead.
 Closing the sign-in page, or [Annuler] / [Cancel] while joining, shows no message: the ended session is shown again as it was.
+On the website, the box stays ticked for the same student only: whoever else signs in with it gets a session with the box
+unticked.
 
 | On the phone | FR | EN |
 | --- | --- | --- |
@@ -325,6 +344,7 @@ the network failed or because the account refused it:
 | Keep | "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez." / "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again." |
 | Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même] [Annuler]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway] [Cancel]" |
 | Remove, when nothing waits to be sent | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the refused items and the texts thrown away, by name |
+| Website, the session has ended | [Se reconnecter] / [Sign in again] replaces [Réessayer] / [Try again], or the three ways to sign in when the last one is not known |
 
 "Keep" counts only what waits or was refused. A text thrown away stays offered on the phone.
 
@@ -499,19 +519,20 @@ its first line is the address that was just used.
 > **Supprimer votre compte ?**
 > Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sauvegarde
 > disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et
-> tablettes gardent les leurs. Les navigateurs retirent leur copie.
+> tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert,
+> avec une connexion à Internet.
 > [Supprimer mon compte] [Annuler]
 
 > **Delete your account?**
 > Your account and everything in it will be erased from our servers. Backup copies disappear within 30
 > days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers
-> remove their copy.
+> remove their copy when your calendar is opened there, with an internet connection.
 > [Delete my account] [Cancel]
 
 | Moment | FR | EN |
 | --- | --- | --- |
 | Done | Compte supprimé. Vos données restent sur ce téléphone. | Account deleted. Your data stays on this phone. |
-| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple. |
+| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple. |
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Apple confirmed, on the website | Apple a confirmé. Votre compte n'est pas encore supprimé. | Apple confirmed. Your account is not deleted yet. |
 | Apple answered for another account, on the website | Apple a répondu pour un autre compte. Rien n'a été supprimé. Réessayez avec l'identifiant Apple de ce compte, ou supprimez sans cette étape. | Apple answered for another account. Nothing was deleted. Try again with the Apple Account of this account, or delete without this step. |

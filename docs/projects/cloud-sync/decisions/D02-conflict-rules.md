@@ -146,11 +146,12 @@ all. A task deleted for itself is offered alone.
    backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
    earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
-5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
-   is also true after [Ne pas ajouter], when the sheet did not name that older copy
-   ([D04](D04-joining-and-leaving.md)). In one case the student is not told. What a device brings when it joins has no
-   time, so it only fills. If another device writes the same field in the account without having read the value that was
+5. When a device joins an account and both have a value for the same field, the account's value is kept. The
+   device's data stays set aside for 30 days, and the last screen says what differed. When an older copy is already there,
+   the sheet shows these values before the answer: [Ajouter] erases them, and [Ne pas ajouter] sets them aside in place of
+   the older copy ([D04](D04-joining-and-leaving.md)). When the app closes before the last screen is read, nothing says it
+   later. The values are then in the copy, or they were on the sheet. In one case the student is not told. What a device
+   brings when it joins has no time, so it only fills. If another device writes the same field in the account without having read the value that was
    brought, the value of the other device is kept, even when it was typed earlier. This happens when two devices join one
    after the other and the first has not sent yet, or when an edit was still waiting on a device of the account. It
    concerns a phone and its copy, and also any two devices with the same school timetable, for their subjects, class marks
@@ -290,6 +291,9 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (a field that an app does not know, in the third and the fifth loss): approved by advisor (Claude Opus
   5.6 xhigh, task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied;
   mandate: "hey can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- D02, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
 - D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`

@@ -111,6 +111,7 @@ const FULL: JoiningSheet = {
   inAccount: ACCOUNT,
   added: { ...DEVICE, calendars: [] },
   replaces: null,
+  notKept: [],
 }
 
 /** The variants of the sheet that joins an account. */

@@ -21,7 +21,12 @@ export const NEW_APP: App = {
   shows: () => true,
 }
 
-/** An older version stores these fields and shows none of them. */
+/**
+ * An older version stores these fields and shows none of them. Its storage hands to
+ * the engine also what this one does not know, and the real phone hides that from its
+ * engine: these scripts prove nothing about a return to an older version of the phone.
+ * Such a return only happens between versions with the same data (D11).
+ */
 const NOT_SHOWN = new Set(["personalEvent.description", "subject.emoji"])
 /** Those of format 2. */
 const OF_SERIES = new Set(["personalEvent.repeat", "personalEvent.partOf"])

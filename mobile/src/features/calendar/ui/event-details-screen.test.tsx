@@ -28,6 +28,7 @@ import {
   resolveEventAppearance,
   resolveResponsiveLayout,
   Spacing,
+  TypeRamp,
 } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
@@ -382,6 +383,15 @@ describe("EventDetailsScreen", () => {
     await render(<EventDetailsScreen />)
     expect(screen.getByText("Tuesday, June 16th, 2026")).toBeTruthy()
     expect(screen.getByText("09:00 – 10:30 (1 h 30 min)")).toBeTruthy()
+  })
+
+  it("keeps the length in one piece when large text breaks the line", async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByText("(1\u00A0h\u00A030\u00A0min)", {
+        normalizer: (text) => text,
+      }),
+    ).toBeTruthy()
   })
 
   it.each([
@@ -787,6 +797,64 @@ describe.each([
     expect(
       screen.getByTestId("event-details-content").props.keyboardDismissMode,
     ).toBe(mode)
+  })
+})
+
+describe("EventDetailsScreen on Android", () => {
+  usePlatform("android")
+
+  it("is one plain page, in every state", async () => {
+    await render(<EventDetailsScreen />)
+    expect(screen.getByTestId("event-details-responsive-owner")).toHaveStyle({
+      backgroundColor: Colors.light.background,
+    })
+    mockUseEventDetails.mockReturnValue({ event: null, loading: false })
+    await screen.rerender(<EventDetailsScreen />)
+    expect(
+      screen.getByTestId("event-details-status-responsive-owner"),
+    ).toHaveStyle({ backgroundColor: Colors.light.background })
+  })
+
+  it("names each value beside its icon, and separates the tasks", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ location: "Room 101", teachers: ["Ada", "Alan"] }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(screen.getByLabelText("Location, Room 101")).toBeOnTheScreen()
+    expect(screen.getByText("Room 101").props.selectable).toBe(true)
+    expect(screen.getByText("Ada\nAlan")).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("event-details-tasks-separator", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+  })
+
+  it("gives the note its heading, and leaves its links to be read alone", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ description: "Join https://example.org/room now" }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByRole("header", { name: "Description" }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("link", { name: "https://example.org/room" }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("event-details-notes").props.accessible,
+    ).toBeUndefined()
+  })
+
+  it("makes the time stronger than the day and the length", async () => {
+    await render(<EventDetailsScreen />)
+    const time = screen.getByText(/^09:00 – 10:30/)
+    expect(time).toHaveStyle(TypeRamp.headline.style)
+    expect(screen.getByText("(1\u00A0h\u00A030\u00A0min)")).toHaveStyle(
+      TypeRamp.body.style,
+    )
   })
 })
 

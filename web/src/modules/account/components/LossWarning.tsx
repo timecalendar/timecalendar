@@ -61,13 +61,12 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
                   {text && `\n${text}`}
                 </Typography>
               ))}
-              {others > 0 && (
-                <Typography component="li">
-                  {t("signOut.others", { count: others })}
-                </Typography>
-              )}
             </Stack>
           </Box>
+          {/* Never under the end of the list, where nobody would look for it. */}
+          {others > 0 && (
+            <Typography>{t("signOut.others", { count: others })}</Typography>
+          )}
           <AppButton
             variant="text"
             onClick={() =>

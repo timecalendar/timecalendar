@@ -37,7 +37,7 @@ export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
   )
 
 /** The same on every device that offers this text, like a restored id. */
-const getEarlierId = (item: LocalRecord): string =>
+export const getEarlierId = (item: LocalRecord): string =>
   getDerivedId(
     "earlier",
     item.kind,

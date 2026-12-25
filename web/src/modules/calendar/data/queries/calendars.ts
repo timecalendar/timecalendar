@@ -94,6 +94,19 @@ export function useCalendarSyncQuery(
   })
 }
 
+/**
+ * Reads the server's id of the calendar behind a token, from the last refresh.
+ * The id of a `SavedCalendar` is one of this browser, that the server ignores.
+ */
+export function useReadServerCalendarId() {
+  const queryClient = useQueryClient()
+  return (token: string): string | undefined =>
+    queryClient
+      .getQueriesData<SyncQueryData>({ queryKey: calendarKeys.syncRoot() })
+      .flatMap(([, data]) => data?.calendars ?? [])
+      .find(({ calendar }) => calendar.token === token)?.calendar.id
+}
+
 /** The visible schools, for the add-calendar dialog. Suspends. */
 export function useSchoolOptionsQuery() {
   return useSuspenseQuery({

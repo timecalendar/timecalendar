@@ -32,6 +32,7 @@ const [first, second, third] = [CALENDAR, OTHER_CALENDAR, THIRD_CALENDAR].map(
 
 /** After the time of the edits of `row`. */
 const LATER = "2026-09-29T10:00:00.000Z"
+const SOONER = "2026-09-29T09:00:00.000Z"
 const FIELDS = { name: "L3 Info", visible: true }
 const here = (
   record: string,
@@ -325,7 +326,7 @@ describe("a calendar that the account merged", () => {
     const repair = { at: null, fields: ["name", "visible"], replaces: [] }
     const { after, sent } = await renameBoth(repair)
     expect(after.queue).toEqual([
-      row(second, "before", ["name", "visible"], { at: null }),
+      row(second, "before", ["visible"], { at: null }),
       row(second, after.queue[1]?.id ?? "", ["name"], {
         at: LATER,
         replaces: ["creation", "former"],
@@ -341,6 +342,13 @@ describe("a calendar that the account merged", () => {
       row(second, "before", ["name"], { replaces: ["sent"] }),
     ])
     expect(nameOf(after.records)).toBe("Premier")
+  })
+
+  it("keeps the valid edit when the one that stays has a refused one", async () => {
+    const refused = [{ field: "name", reason: "too_long" }] as const
+    const { after } = await renameBoth({ at: LATER, refused }, { at: SOONER })
+    expect(nameOf(after.records)).toBe("Dernier")
+    expect(after.queue).toMatchObject([{ record: OTHER_CALENDAR, refused: [] }])
   })
 
   it("stays when only one of the two was deleted here", async () => {

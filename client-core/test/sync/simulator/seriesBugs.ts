@@ -253,11 +253,12 @@ import { KINDS } from "../contract"
       ],
       [
         `${ENGINE}/answer.ts`,
-        "Object.entries(fields).filter(([name]) => !own.has(name)),",
-        `Object.entries(fields).filter(
-        ([name]) =>
-          !own.has(name) && (KINDS[kind]?.fields.includes(name) ?? true),
-      ),`,
+        "fields: withoutFieldsOf(later, fields),",
+        `fields: Object.fromEntries(
+      Object.entries(withoutFieldsOf(later, fields)).filter(
+        ([name]) => KINDS[kind]?.fields.includes(name) ?? true,
+      ),
+    ),`,
       ],
     ],
   },
