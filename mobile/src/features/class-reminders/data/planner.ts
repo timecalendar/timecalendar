@@ -8,6 +8,8 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
+  type EventDate,
+  eventKey,
   formatTime,
   startOfDayInZone,
   type TimedCalendarEventV1,
@@ -54,7 +56,7 @@ export type ClassReminderKind =
 
 /** Where a tap on the notification goes. */
 export type ClassReminderTarget =
-  | { kind: "event"; uid: string }
+  | ({ kind: "event" } & EventDate)
   | { kind: "home" }
 
 export interface PlannedClassReminder {
@@ -78,7 +80,7 @@ export interface PlanClassRemindersInput {
   events: readonly CalendarEvent[]
   /** Synced event uids the student hid ("this event"). */
   hiddenUids: ReadonlySet<string>
-  /** Checklist items per event uid, in display order. */
+  /** Checklist items by the `eventKey` of the date that shows them, in display order. */
   checklistsByEventUid: ReadonlyMap<string, readonly ChecklistItemSummary[]>
   /** Synced event uids whose server-side type is `exam`. */
   examUids?: ReadonlySet<string> | undefined
@@ -107,6 +109,10 @@ interface Trigger {
 }
 
 const MINUTE_MS = 60_000
+
+/** The two values that open an event. A day that is not there is not in the payload. */
+const dateOf = ({ identity: { uid, day } }: CalendarEvent): EventDate =>
+  day === undefined ? { uid } : { uid, day }
 
 function hashString(value: string): string {
   // djb2 — a content fingerprint for the id, not a security hash.
@@ -162,7 +168,7 @@ function uncheckedItems(
   checklists: PlanClassRemindersInput["checklistsByEventUid"],
 ): string[] {
   const items: string[] = []
-  for (const item of checklists.get(event.identity.uid) ?? []) {
+  for (const item of checklists.get(eventKey(event.identity)) ?? []) {
     const content = item.content.trim()
     if (!item.isChecked && content.length > 0) items.push(content)
   }
@@ -308,7 +314,7 @@ export function planClassReminders(
       ])
       planned.push({
         id: reminderId(
-          `${kind}:${event.identity.uid}`,
+          `${kind}:${eventKey(event.identity)}`,
           fireAt,
           notificationTitle,
           body,
@@ -317,7 +323,7 @@ export function planClassReminders(
         fireAt,
         title: notificationTitle,
         body,
-        target: { kind: "event", uid: event.identity.uid },
+        target: { kind: "event", ...dateOf(event) },
       })
     })
   }
@@ -421,7 +427,7 @@ function planBriefing({
   // Every event of the day counts once: its classes AND its all-day exams.
   const checklistOwners = new Map<string, CalendarEvent>()
   for (const event of [...classes, ...exams]) {
-    checklistOwners.set(event.identity.uid, event)
+    checklistOwners.set(eventKey(event.identity), event)
   }
   const checklistCount = prefs.examsAndChecklistsEnabled
     ? [...checklistOwners.values()].reduce(

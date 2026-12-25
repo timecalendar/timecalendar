@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Alert, Platform } from "react-native"
 
 import { haptics } from "@/design"
+import type { EventDate } from "@/features/calendar/data"
 import { useDeleteEvent } from "@/features/personal-events/form"
 
 /**
@@ -20,7 +21,7 @@ export function leaveAfterDelete(openedFromEventDetails: boolean) {
 }
 
 export function usePersonalEventDeleteConfirmation(
-  uid?: string,
+  date?: EventDate,
   {
     openedFromEventDetails = false,
     beforeLeave,
@@ -37,7 +38,7 @@ export function usePersonalEventDeleteConfirmation(
   const promptGeneration = useRef(0)
 
   function requestDelete() {
-    if (uid === undefined || phase.current !== "idle") {
+    if (date === undefined || phase.current !== "idle") {
       return
     }
     phase.current = "prompting"
@@ -77,7 +78,7 @@ export function usePersonalEventDeleteConfirmation(
             haptics.warning()
             setIsDeleting(true)
 
-            const removed = await deletion.remove(uid)
+            const removed = await deletion.remove(date)
             if (removed) {
               haptics.success()
               beforeLeave?.()

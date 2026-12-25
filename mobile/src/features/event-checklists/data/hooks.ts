@@ -1,3 +1,4 @@
+import { eventKey } from "@/features/calendar/data/event-date"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -12,10 +13,17 @@ import type { ChecklistItem } from "./types"
 
 const NO_ITEMS: ChecklistItem[] = []
 
-/** The tasks of a class or an event, in the order the student gave them. */
-export function useChecklist(eventUid: string): ChecklistItem[] {
-  const { byEvent } = useTasks()
-  return byEvent.get(eventUid.trim())?.map(({ item }) => item) ?? NO_ITEMS
+/**
+ * The tasks that a class or an event shows, in the order the student gave them. For a
+ * date of a series, `day` is the day in its name.
+ */
+export function useChecklist(eventUid: string, day?: string): ChecklistItem[] {
+  const { byDate } = useTasks()
+  return (
+    byDate
+      .get(eventKey({ uid: eventUid.trim(), day }))
+      ?.map(({ item }) => item) ?? NO_ITEMS
+  )
 }
 
 export interface ChecklistActions {
@@ -63,13 +71,19 @@ export function useChecklistActions(
     run("setChecked", () => void setTaskDone(uuid, isChecked))
   }
 
+  // A changed date can also show the tasks of its series: each event keeps its own order.
+  const saveOrder = (order: readonly string[]) => {
+    for (const owner of new Set(items.map((item) => item.eventUid)))
+      reorderTasks(owner, order)
+  }
+
   const move = (uuid: string, delta: number) => {
     const order = items.map((item) => item.uuid)
     const from = order.indexOf(uuid)
     const to = from + delta
     if (from === -1 || to < 0 || to >= order.length) return
     order.splice(to, 0, ...order.splice(from, 1))
-    run("reorder", () => reorderTasks(eventUid, order))
+    run("reorder", () => saveOrder(order))
   }
 
   return {
@@ -78,8 +92,7 @@ export function useChecklistActions(
     setChecked,
     moveUp: (uuid) => move(uuid, -1),
     moveDown: (uuid) => move(uuid, 1),
-    reorder: (order) =>
-      run("reorder", async () => reorderTasks(eventUid, order)),
+    reorder: (order) => run("reorder", async () => saveOrder(order)),
     remove: (uuid) => {
       run("remove", () => void removeTask(uuid))
     },

@@ -34,6 +34,8 @@ import {
 import {
   type CalendarEvent,
   displayEventTitle,
+  type EventDate,
+  eventKey,
   eventUidFromParam,
   resolveLocale,
 } from "@/features/calendar/data"
@@ -88,9 +90,10 @@ export function QuickAddTaskScreen() {
   }>()
   const isEdit = params.task !== undefined
   const edited = useTask(params.task)
-  const [selected, setSelected] = useState<string | undefined>(() =>
-    eventUidFromParam(params.eventUid),
-  )
+  const [selected, setSelected] = useState<EventDate | undefined>(() => {
+    const uid = eventUidFromParam(params.eventUid)
+    return uid === undefined ? undefined : { uid }
+  })
   // The preselected event stays pickable even past the picker's cap.
   const { pickerEvents, now, zone } = useTasksHub({
     pinnedEventUid: eventUidFromParam(params.eventUid),
@@ -107,8 +110,13 @@ export function QuickAddTaskScreen() {
   // Without a word on a long text that was already there: it is never cut, and the
   // task can still go to a class.
   const isTooLong = hasNewText && problem === "textTooLong"
-  const hasEvent =
-    selected !== undefined && pickerEvents.some(({ id }) => id === selected)
+  // Opened for an event that repeats, without a day: its next date is the one ticked.
+  const event = pickerEvents.find(
+    ({ identity: { uid, day } }) =>
+      uid === selected?.uid &&
+      (selected.day === undefined || selected.day === day),
+  )
+  const hasEvent = event !== undefined
   // A task that never had a text can still be attached.
   const ready = isEdit
     ? edited !== undefined &&
@@ -117,11 +125,10 @@ export function QuickAddTaskScreen() {
     : !problem && hasEvent
 
   const write = async (): Promise<boolean> => {
-    const event = hasEvent ? selected : undefined
-    if (!edited) return event !== undefined && addTask(event, content)
+    if (!edited) return event !== undefined && addTask(event.id, content)
     const undo = await changeTask(edited.uuid, {
       content: hasNewText ? content : undefined,
-      eventUid: event,
+      eventUid: event?.id,
     })
     if (undo && event !== undefined)
       announceAttachedTask({ uuid: edited.uuid, undo })
@@ -186,8 +193,8 @@ export function QuickAddTaskScreen() {
             renderScrollComponent={renderKeyboardAwareScroll}
             {...headerScrollProps(true)}
             sections={days}
-            keyExtractor={(event) => event.id}
-            extraData={{ selected, saving }}
+            keyExtractor={({ identity }) => eventKey(identity)}
+            extraData={{ event, saving }}
             stickySectionHeadersEnabled={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={
@@ -266,31 +273,31 @@ export function QuickAddTaskScreen() {
                 />
               </View>
             )}
-            renderItem={({ item: event, index, section }) => {
-              const when = eventWhen(event, now, locale, zone, uses24HourClock)
+            renderItem={({ item, index, section }) => {
+              const when = eventWhen(item, now, locale, zone, uses24HourClock)
               return (
                 <ListRow
-                  testID={`task-add-event-${event.id}`}
+                  testID={`task-add-event-${eventKey(item.identity)}`}
                   position={listRowPosition(index, section.data.length)}
                   label={displayEventTitle(
-                    event.title,
+                    item.title,
                     t("calendar.event.noTitle"),
                   )}
                   // The day is the section header; the row adds time and room.
                   subtitle={joinParts([
                     when.time ?? t("calendar.allDay"),
-                    event.location,
+                    item.location,
                   ])}
                   leading={{
-                    element: <ColorDot color={event.color} size="large" />,
+                    element: <ColorDot color={item.color} size="large" />,
                     width: ColorDotSize.large,
                   }}
-                  selected={event.id === selected}
+                  selected={item === event}
                   hint={t("tasksHub.quickAdd.picker.hint")}
                   disabled={saving}
                   onPress={() => {
                     haptics.selection()
-                    setSelected(event.id)
+                    setSelected(item.identity)
                   }}
                 />
               )

@@ -1,4 +1,4 @@
-import { calendarEvents, db, personalEvents, useLiveQuery } from "@/db"
+import { calendarEvents, db, useLiveQuery } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   encodeExamOverrides,
@@ -11,6 +11,7 @@ import {
   parseHiddenEvents,
   useHiddenEvents,
 } from "@/features/hidden-events/data"
+import { usePersonalEventRows } from "@/features/personal-events/data"
 import { useSubjectOverrideSnapshot } from "@/features/subject-customization/data"
 
 import { buildSearchDocuments, type SearchDocument } from "./documents"
@@ -25,14 +26,15 @@ export interface SearchIndex {
 /**
  * The offline search index: every synced and personal event, its checklist,
  * the hidden-event set, calendar visibility and the subject overrides (custom
- * name, emoji, color, note), decoded and folded once per data change. Whole-table reads are deliberate and bounded by one student's
- * timetable; they are mounted only while the search screen is (storage.md →
- * whole-table consumers). Each keystroke then searches the folded index in
- * memory, with no SQL on the typing path.
+ * name, emoji, color, note), decoded and folded once per data change. An event that
+ * repeats is there once, at its next date after `now`. Whole-table reads are deliberate
+ * and bounded by one student's timetable; they are mounted only while the search screen
+ * is (storage.md → whole-table consumers). Each keystroke then searches the folded index
+ * in memory, with no SQL on the typing path.
  */
-export function useSearchIndex(): SearchIndex {
+export function useSearchIndex(now: Date): SearchIndex {
   const synced = useLiveQuery(db.select().from(calendarEvents))
-  const personal = useLiveQuery(db.select().from(personalEvents))
+  const personal = usePersonalEventRows(now)
   const tasks = useTasks()
   // The hidden set is re-parsed on every render; its encoded form is the
   // stable value the index depends on.
@@ -54,7 +56,7 @@ export function useSearchIndex(): SearchIndex {
   // identities), the two value keys above and the override map.
   const documents = buildSearchDocuments({
     syncedRows: synced.data,
-    personalRows: personal.data,
+    personalRows: personal.rows,
     checklistRows: [...tasks.byEvent.values()].flat().map(({ item }) => item),
     hidden: parseHiddenEvents(hiddenKey),
     visibleCalendarIds: new Set(
@@ -68,7 +70,7 @@ export function useSearchIndex(): SearchIndex {
     documents,
     ready:
       synced.updatedAt !== undefined &&
-      personal.updatedAt !== undefined &&
+      personal.ready &&
       tasks.ready &&
       calendars.ready &&
       // Not ready until the overrides are read, so a renamed subject never

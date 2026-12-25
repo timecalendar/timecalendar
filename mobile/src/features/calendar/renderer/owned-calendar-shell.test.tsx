@@ -27,6 +27,7 @@ import {
   buildPagePresentation,
   type CalendarTimelineMode,
   DEFAULT_PIXELS_PER_HOUR,
+  eventKey,
   HOURS_COLUMN_WIDTH,
   MAX_PIXELS_PER_HOUR,
   MIN_PIXELS_PER_HOUR,
@@ -82,6 +83,21 @@ jest.mock("./owned-calendar-canvas", () => {
     OwnedCalendarCanvas: (props: Record<string, unknown>) => {
       mockCanvasProps.push(props)
       return createElement(actual.OwnedCalendarCanvas, props)
+    },
+  }
+})
+
+// The handlers that each drawn page got, passed through to the real page.
+const mockPageHandlers = new Set<unknown>()
+jest.mock("./owned-calendar-page", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createElement } = require("react") as typeof import("react")
+  const actual = jest.requireActual("./owned-calendar-page")
+  return {
+    ...actual,
+    CalendarPage: (props: Record<string, unknown>) => {
+      mockPageHandlers.add(props.handlers)
+      return createElement(actual.CalendarPage, props)
     },
   }
 })
@@ -529,7 +545,9 @@ describe("OwnedCalendarShell", () => {
       await fireEvent.press(
         screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
       )
-      expect(onEventPress).toHaveBeenLastCalledWith("original-42")
+      expect(onEventPress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ uid: "original-42" }),
+      )
       expect(
         screen.getAllByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
       ).toHaveLength(1)
@@ -541,7 +559,9 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getByText("Maths", HIDDEN)).toBeOnTheScreen()
     expect(screen.getByText("B12", HIDDEN)).toBeOnTheScreen()
     await fireEvent.press(tile)
-    expect(onEventPress).toHaveBeenCalledWith("original-42")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "original-42" }),
+    )
   })
 
   it("crosses out and empties a cancelled class", async () => {
@@ -571,7 +591,32 @@ describe("OwnedCalendarShell", () => {
         name: "Cancelled, Maths, 10:00 – 11:00 B12",
       }),
     )
-    expect(onEventPress).toHaveBeenCalledWith("off")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "off" }),
+    )
+  })
+
+  it("draws two dates of one series, and opens the one that was pressed", async () => {
+    const practice = (day: string, hour: number): TimedCalendarEventV1 => ({
+      ...timedEvent(
+        "practice",
+        `2026-06-15T${hour}:00:00.000Z`,
+        `2026-06-15T${hour + 1}:00:00.000Z`,
+      ),
+      identity: { source: "personal", uid: "practice", day },
+    })
+    const events = [practice("2026-06-14", 10), practice("2026-06-15", 12)]
+    const onEventPress = jest.fn()
+    await renderPlaced(
+      shell({ presentPage: presenter({ events }), onEventPress }),
+    )
+    for (const { identity } of events)
+      expect(
+        screen.getByTestId(`owned-calendar-event-${eventKey(identity)}`),
+      ).toBeOnTheScreen()
+    const [, second] = screen.getAllByRole("button")
+    await fireEvent.press(second!)
+    expect(onEventPress.mock.calls).toEqual([[events[1]?.identity]])
   })
 
   it("wraps compact title and location text inside a rounded full-column tile", async () => {
@@ -870,8 +915,8 @@ describe("OwnedCalendarShell", () => {
       expect(screen.getAllByRole("button")).toHaveLength(count)
       for (const button of screen.getAllByRole("button"))
         await fireEvent.press(button)
-      expect(onEventPress.mock.calls.map(([uid]) => uid)).toEqual(
-        events.map(({ identity }) => identity.uid),
+      expect(onEventPress.mock.calls.map(([date]) => date)).toEqual(
+        events.map(({ identity }) => identity),
       )
 
       if (count === 3) {
@@ -922,7 +967,9 @@ describe("OwnedCalendarShell", () => {
         expected.map((uid) => expect.stringContaining(`Fixture ${uid}`)),
       )
       for (const button of buttons) await fireEvent.press(button)
-      expect(onEventPress.mock.calls.map(([uid]) => uid)).toEqual(expected)
+      expect(onEventPress.mock.calls.map(([date]) => date.uid)).toEqual(
+        expected,
+      )
       expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
         "removeClippedSubviews",
         false,
@@ -1160,7 +1207,9 @@ describe("OwnedCalendarShell", () => {
     expect(pointerOverlay.props.accessibilityLabel).toBeUndefined()
 
     await fireEvent.press(secondTile)
-    expect(onEventPress).toHaveBeenLastCalledWith("tiny-b")
+    expect(onEventPress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: "tiny-b" }),
+    )
     onEventPress.mockClear()
 
     await fireEvent(
@@ -1184,7 +1233,9 @@ describe("OwnedCalendarShell", () => {
     const second = within(chooser).getByRole("button", { name: /Tiny B/ })
     await fireEvent.press(second)
     expect(onEventPress).toHaveBeenCalledTimes(1)
-    expect(onEventPress).toHaveBeenCalledWith("tiny-b")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "tiny-b" }),
+    )
 
     await fireEvent.press(pointerOverlay)
     await fireEvent.press(screen.getByRole("button", { name: "Close" }))
@@ -1247,7 +1298,9 @@ describe("OwnedCalendarShell", () => {
       name: "(No title), 12:00 – 12:00 B12",
     })
     await fireEvent.press(pointButton)
-    expect(onEventPress).toHaveBeenLastCalledWith("noon-point")
+    expect(onEventPress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: "noon-point" }),
+    )
 
     const tinyAnchor = screen.getByTestId("owned-calendar-event-two-minutes")
     expect(StyleSheet.flatten(tinyAnchor.props.style)).toMatchObject({
@@ -1315,7 +1368,9 @@ describe("OwnedCalendarShell", () => {
       pinch.handlers.onFinalize({}, false)
     })
     await fireEvent.press(tile)
-    expect(onEventPress).toHaveBeenCalledWith("movement-event")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "movement-event" }),
+    )
   })
 
   it("shows the current time on today's column with one shaped accessible cue", async () => {
@@ -1337,6 +1392,16 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getAllByTestId(/^owned-calendar-now-/, HIDDEN)).toHaveLength(
       2,
     )
+  })
+
+  it("gives every page the same handlers at each draw, or all its tiles draw again", async () => {
+    mockPageHandlers.clear()
+    const presentPage = presenter()
+    const { view } = await renderPlaced(shell({ presentPage }))
+    const onEventPress = jest.fn()
+    await view.rerender(shell({ presentPage, onEventPress }))
+    await view.rerender(shell({ presentPage, initialPixelsPerHour: 120 }))
+    expect(mockPageHandlers.size).toBe(1)
   })
 
   it("tracks the settled zoom scale without changing the shared time-grid defaults", async () => {
@@ -2461,7 +2526,9 @@ describe("OwnedCalendarShell", () => {
       await fireEvent(canvas, "layout", timedViewportLayout(300, 600))
       await press()
 
-      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+      expect(onEventPress).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "movement-event" }),
+      )
     })
 
     it("releases a drag's movement claim when Today seeks the current minute", async () => {
@@ -2470,7 +2537,9 @@ describe("OwnedCalendarShell", () => {
       await act(async () => shellRef.current?.scrollToNow())
       await press()
 
-      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+      expect(onEventPress).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "movement-event" }),
+      )
     })
 
     it("unlocks scrolling when the app leaves the foreground mid-touch", async () => {
@@ -2687,7 +2756,9 @@ describe("OwnedCalendarShell", () => {
 
         await fireEvent(canvas, "momentumScrollEnd", scrollEvent(20))
         await fireEvent.press(pill)
-        expect(onEventPress).toHaveBeenCalledWith("exams")
+        expect(onEventPress).toHaveBeenCalledWith(
+          expect.objectContaining({ uid: "exams" }),
+        )
       })
 
       it("opens no overflow chooser while the timeline is moving", async () => {
@@ -3055,7 +3126,9 @@ describe("OwnedCalendarShell", () => {
         await fireEvent.press(
           screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
         )
-        expect(onEventPress).toHaveBeenCalledWith("momentum-event")
+        expect(onEventPress).toHaveBeenCalledWith(
+          expect.objectContaining({ uid: "momentum-event" }),
+        )
       } finally {
         raf.mockRestore()
         Object.defineProperty(Platform, "OS", {

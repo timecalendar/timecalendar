@@ -92,10 +92,13 @@ type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({
   eventUid,
+  day,
   eventColor,
   onReorderActiveChange,
 }: {
   eventUid: string
+  /** The day in the name of a date of a series. */
+  day?: string | undefined
   /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
   eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
@@ -103,7 +106,7 @@ export function EventChecklist({
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
-  const items = useChecklist(eventUid)
+  const items = useChecklist(eventUid, day)
   const {
     add,
     setContent,

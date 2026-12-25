@@ -332,7 +332,9 @@ describe("OwnedCalendarDateHeader", () => {
       const pills = screen.getAllByRole("button", { name: /Event exams/ })
       expect(pills).toHaveLength(1)
       await fireEvent.press(bar)
-      expect(onAllDayPress).toHaveBeenCalledWith("exams")
+      expect(onAllDayPress).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "exams" }),
+      )
       expect(screen.getByText("Event exams")).toHaveProp(
         "maxFontSizeMultiplier",
         1.25,

@@ -7,6 +7,7 @@ import {
 
 import { dayKey, minuteOfDayInZone, zoneOffsetMinutes } from "./day-key"
 import { epochDayKey, epochDayOfInstant, epochDayStart } from "./epoch-day"
+import { eventKey } from "./event-date"
 import { displayEventTitle } from "./event-title"
 import { layoutOverlaps, overlapIdentityKey } from "./overlap-layout"
 import { classifyTimedEventSupport } from "./timed-support"
@@ -259,7 +260,7 @@ export function bucketTimedTiles(
     if (!support.supported || support.placement !== "timeline") continue
     const supported = support.event
     const segments = timedSegments(supported, support.shape, displayZone)
-    const baseKey = `${supported.identity.source}:${supported.identity.uid}`
+    const baseKey = `${supported.identity.source}:${eventKey(supported.identity)}`
     const title = displayEventTitle(
       supported.title,
       options.localizedNoTitle ?? "(No title)",
@@ -285,7 +286,7 @@ export function bucketTimedTiles(
         endMinute: segment.endMinute,
         continuesBefore: segment.continuesBefore,
         continuesAfter: segment.continuesAfter,
-        checklist: options.checklistProgress?.get(supported.identity.uid),
+        checklist: options.checklistProgress?.get(eventKey(supported.identity)),
         column: 0,
         columns: 1,
         startX: 0,
