@@ -252,6 +252,9 @@ type RowModel = {
   leadingBox: number | undefined
 }
 
+/** Its place in the card, and whether the list draws no card at all. */
+type RowPlace = { position: ListRowPosition | undefined; plain: boolean }
+
 /**
  * On iPhone the words of an action that is alone in its card are centered, whether
  * it deletes or not, as in the lists of the system. They keep their place at the
@@ -259,10 +262,11 @@ type RowModel = {
  * label: a symbol, a second line, a value, a state or a page that it opens.
  * NativeListRow follows the same rule.
  */
-function isLoneAction(props: ListRowProps, aloneInCard: boolean): boolean {
+function isLoneAction(props: ListRowProps, { position, plain }: RowPlace) {
   return (
     Platform.OS === "ios" &&
-    aloneInCard &&
+    position === "single" &&
+    !plain &&
     props.onPress !== undefined &&
     [
       props.leading,
@@ -277,10 +281,8 @@ function isLoneAction(props: ListRowProps, aloneInCard: boolean): boolean {
   )
 }
 
-function useRowModel(
-  props: ListRowProps,
-  { grouped, aloneInCard }: { grouped: boolean; aloneInCard: boolean },
-): RowModel {
+function useRowModel(props: ListRowProps, place: RowPlace): RowModel {
+  const grouped = place.position !== undefined
   const theme = useTheme()
   const palette = useListPalette()
   const accessibilitySize = useIsAccessibilityTextSize()
@@ -300,7 +302,7 @@ function useRowModel(
     stacked:
       accessibilitySize &&
       (Boolean(props.value) || selected || accessory !== null),
-    centered: isLoneAction(props, aloneInCard),
+    centered: isLoneAction(props, place),
     accessory,
     name:
       props.accessibilityLabel ??
@@ -612,10 +614,7 @@ export function ListRow(props: ListRowProps) {
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? props.position
   const plain = useContext(ListPlainContext)
-  const model = useRowModel(props, {
-    grouped: position !== undefined,
-    aloneInCard: position === "single" && !plain,
-  })
+  const model = useRowModel(props, { position, plain })
   const swipeActions = useSwipeAccessibilityActions()
   const ios = Platform.OS === "ios"
   const geometry = ios ? ListGeometry.ios : ListGeometry.android
