@@ -7,6 +7,7 @@ import {
 import {
   checklistItems,
   db,
+  placeLearned,
   setTaskOrder,
   sql,
   type StudentEdit,
@@ -103,6 +104,7 @@ const hasOlderOrder = (tx: Transaction): boolean =>
 export function saveTaskPositions(): void {
   try {
     db.transaction((tx) => {
+      placeLearned(tx)
       if (!wasDone(tx) || hasOlderOrder(tx)) placeEveryList(tx)
     })
     setTaskOrder("position")

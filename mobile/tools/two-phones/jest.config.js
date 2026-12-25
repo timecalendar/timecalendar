@@ -1,6 +1,12 @@
-// The normal run matches `.test.ts` only: this one needs a real server.
+const config = require("../../jest.config")
+
+// The normal run matches `.test.ts` only: these need a real server.
 module.exports = {
-  ...require("../../jest.config"),
+  ...config,
   rootDir: "../..",
   testMatch: ["**/tools/two-phones/*.e2e-spec.ts"],
+  setupFilesAfterEnv: [
+    ...config.setupFilesAfterEnv,
+    "<rootDir>/tools/two-phones/mocks.ts",
+  ],
 }

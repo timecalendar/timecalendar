@@ -560,7 +560,7 @@ account reference.
 | 3 | Sync down | Above 50% for 10 minutes, 20 requests at least | page |
 | 4 | Account deletion stuck | Oldest above 1 hour | ticket |
 | 5 | Backup too old | Above 26 hours | ticket |
-| 6 | Records refused, or full downloads | Above a small floor for 30 minutes | ticket |
+| 6 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 

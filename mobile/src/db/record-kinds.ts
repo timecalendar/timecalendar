@@ -95,6 +95,8 @@ export type Fields = Record<string, unknown>
 type HasEvent = (uid: string) => boolean
 
 interface FieldColumns {
+  /** Whether a value of an account, other than null, can be kept in the columns. */
+  accepts: (value: unknown) => boolean
   read: (row: Row, hasEvent: HasEvent) => unknown
   write: (value: unknown) => Row
 }
@@ -119,7 +121,16 @@ export const ID_PADDING =
 export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
   sql<string>`trim(${column}, ${ID_PADDING})`
 
-const column = (name: string): FieldColumns => ({
+const isText = (value: unknown) => typeof value === "string"
+const isYesOrNo = (value: unknown) => typeof value === "boolean"
+const isExamMark = (value: unknown) =>
+  value === "forced" || value === "dismissed"
+
+const column = (
+  name: string,
+  accepts: FieldColumns["accepts"] = isText,
+): FieldColumns => ({
+  accepts,
   read: (row) => row[name] ?? null,
   write: (value) => ({ [name]: value }),
 })
@@ -177,9 +188,10 @@ function isTaskOwner(saved: Row): boolean {
     (variant) => variant in saved,
   )
   if (name === undefined || another !== undefined) return false
-  return name === "class"
-    ? isClassCopy(saved.class)
-    : typeof saved[name] === "string"
+  if (name === "class") return isClassCopy(saved.class)
+  const id = saved[name]
+  // An event always has an id. A class can be without one, and its task shows none.
+  return typeof id === "string" && (name === "classId" || id.trim() !== "")
 }
 
 /**
@@ -218,7 +230,15 @@ function toStoredInstant(value: unknown): unknown {
   return Number.isNaN(date.getTime()) ? value : date.toISOString()
 }
 
+const isInstant = (value: unknown) =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value))
+
+const isObject = (value: unknown): value is Row =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+
 const time: FieldColumns = {
+  accepts: (value) =>
+    isObject(value) && isInstant(value.startsAt) && isInstant(value.endsAt),
   read: ({ startsAt, endsAt }) => ({
     startsAt: toStoredInstant(startsAt),
     endsAt: toStoredInstant(endsAt),
@@ -233,6 +253,7 @@ const time: FieldColumns = {
 }
 
 const classCopy: FieldColumns = {
+  accepts: isClassCopy,
   read: (row) => {
     const saved = readClassCopy(row.class)
     return saved === "damaged" ? null : saved
@@ -241,6 +262,7 @@ const classCopy: FieldColumns = {
 }
 
 const owner: FieldColumns = {
+  accepts: (value) => isObject(value) && isTaskOwner(value),
   read: (row, hasEvent) => {
     const saved = readTaskOwner(row.owner)
     if (saved && saved !== "damaged") return saved
@@ -272,7 +294,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     idColumn: "subscriptionId",
     fields: {
       name: column("name"),
-      visible: column("visible"),
+      visible: column("visible", isYesOrNo),
       color: column("color"),
     },
     neverCleared: new Set(["name", "visible"]),
@@ -288,8 +310,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       color: column("customColor"),
       emoji: column("emoji"),
       note: column("note"),
-      exam: column("exam"),
-      hidden: column("hidden"),
+      exam: column("exam", isExamMark),
+      hidden: column("hidden", isYesOrNo),
     },
     standIns: { rawTitle: (row) => row.normalizedKey },
     neverCleared: new Set(["rawTitle"]),
@@ -301,8 +323,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     idColumn: "key",
     fields: {
       class: classCopy,
-      hidden: column("hidden"),
-      exam: column("exam"),
+      hidden: column("hidden", isYesOrNo),
+      exam: column("exam", isExamMark),
     },
     neverCleared: new Set(["class"]),
     details: ["classUid"],
@@ -317,7 +339,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       time,
       location: column("location"),
       description: column("description"),
-      exam: column("exam"),
+      exam: column("exam", isExamMark),
     },
     neverCleared: new Set(["title", "color", "time"]),
     details: ["exportedAt"],
@@ -329,7 +351,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     fields: {
       owner,
       text: column("content"),
-      done: column("isChecked"),
+      done: column("isChecked", isYesOrNo),
       position: column("position"),
     },
     standIns: { done: () => false },

@@ -25,7 +25,7 @@ The address typed in the contact form so the developer can reply. Shared: see "S
 
 ### Messages → Other in-app messages
 
-The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. That link stays on our server; the feedback tool receives only the site name. The tool receives the message as it was written, so also a link pasted in it, with a name made from the address. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
+The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. That link stays on our server; the feedback tool receives only the site name. The tool receives the message, so also a link pasted in it, with the address and a name made from it. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
 
 ### App activity → Other user-generated content
 

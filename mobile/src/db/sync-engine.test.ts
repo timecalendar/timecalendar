@@ -16,6 +16,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { withoutKnowing } from "@/test-support/older-version"
 import {
   applyToPhone,
   readQueue,
@@ -25,11 +26,13 @@ import {
 
 import {
   newId,
+  readRecord,
   type StudentEdit,
   syncStorage,
   writeDeviceData,
   writeStudentEdits,
 } from "./index"
+import { runMigrations } from "./migrate"
 
 // The engine on the storage of this phone, with a server that has one account.
 
@@ -186,6 +189,63 @@ it("sends an edit with the value that the phone has now, then empties the queue"
     expect.objectContaining({ record: "event-1", set: { exam: "yes" } }),
   ])
   expect(await readQueue()).toEqual([])
+})
+
+it("sends an edit of a field that the version before did not know", async () => {
+  await signIn()
+  const { kind, record, fields } = event("event-1")
+  const account = openAccount([
+    {
+      kind,
+      record,
+      fields: { ...fields, location: "B12" },
+      version: SIGNED_IN.position + 1,
+    } as LiveRecord,
+  ])
+  await withoutKnowing("personalEvent", "location", async () => {
+    await (await account.open()).syncNow()
+  })
+  await runMigrations()
+  const client = await account.open()
+  await client.syncNow()
+  // The start itself was no edit.
+  expect(account.changes()).toEqual([])
+
+  writeStudentEdits([
+    { do: "change", kind, record, fields: { location: "Typed" } },
+  ])
+  await client.syncNow()
+  expect(account.changes()).toEqual([
+    expect.objectContaining({ record, set: { location: "Typed" } }),
+  ])
+  expect((await syncStorage.read("all")).records[0]?.fields).toMatchObject({
+    location: "Typed",
+  })
+})
+
+it("keeps the last value of the account when it is the one of a column left behind", async () => {
+  await signIn()
+  const { kind, record, fields } = event("event-1")
+  const receive = async (location: string) => {
+    const version = SIGNED_IN.position + 1
+    const item = { kind, record, fields: { ...fields, location }, version }
+    await (await openAccount([item as LiveRecord]).open()).syncNow()
+  }
+  await receive("B12")
+  await withoutKnowing("personalEvent", "location", () => receive("C3"))
+  database.onExecute = (source) => {
+    if (source.startsWith('update "personal_events"'))
+      throw new Error("database or disk is full")
+  }
+  await runMigrations()
+  database.onExecute = undefined
+
+  await receive("B12")
+  await runMigrations()
+  expect((await syncStorage.read("all")).records[0]?.fields).toMatchObject({
+    location: "B12",
+  })
+  expect(readRecord("personalEvent", record)).toMatchObject({ location: "B12" })
 })
 
 it("downloads everything when the tables were emptied by accident, and deletes nothing elsewhere", async () => {

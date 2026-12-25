@@ -1,7 +1,7 @@
 {
   "layout": {
     "title": "Privacy policy",
-    "updated": "Last updated: December 24, 2026",
+    "updated": "Last updated: December 25, 2026",
     "updatedOn": "Last updated: {date}",
     "switchLanguage": "Lire en français"
   },
@@ -51,7 +51,7 @@
     },
     "contactForm": {
       "title": "Contact form",
-      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link, the school and the programme are sent too. We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. This tool receives your message as you wrote it, your email address and a name made from that address. For an import that fails, it receives the name of the calendar’s site and a reference, not the full link. It has an AI analyse the text of the message and the attached information, to group similar requests. Your email address is not given to the AI, unless you write it in the message. Please do not write health or other sensitive details there. A link that you paste in the message reaches this tool in full: do not paste a private calendar link."
+      "body": "The contact form is optional. If you use it, we receive your message, the email address you enter so we can reply, your calendar identifiers and a technical description of the device (model, operating system, app version). When you report an import that fails, the calendar link, the school and the programme are sent too. We keep these messages in a feedback tracking tool, published by a separate company that belongs to the publisher of TimeCalendar. This tool receives your message, the attached information, your email address and a name made from that address. For an import that fails, it receives the name of the calendar’s site and a reference, not the full link. It has an AI analyse the text of the message and the attached information, to group similar requests. Your email address is not given to the AI, unless you write it in the message. Please do not write health or other sensitive details there. A link that you paste in the message can reach this tool in full: do not paste a private calendar link."
     },
     "migration": {
       "title": "Version 4 migration report",
@@ -70,11 +70,11 @@
     "intro": "This section applies to you only if you sign in or create a TimeCalendar account.",
     "content": {
       "title": "What the account holds",
-      "body": "The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. We add a random identifier, the creation date and the date of last use. Notifications, reminders, theme and display stay set on each device. The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account."
+      "body": "The account stores your calendars, the names, colours and notes of your subjects, your hidden events, your personal events, your tasks and your marked exams, so you also have them on your other devices. We add a random identifier, the identifier of your sign-in, the size of the content and dates: when the account was created and last used, changes, deletions, and any inactivity email or block. Notifications, reminders, theme and display stay set on each device. The notification token, the messages you send us and the migration report carry the identifiers of the same calendars: they can therefore be linked to your account."
     },
     "signIn": {
       "title": "Your sign-in",
-      "body": "You sign in with Apple, with Google, or with an email address and a password. Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. On your phone, the app also keeps your email address and your sign-in method, to show which account you use, and your phone’s backup (iCloud or Google) may hold a copy. We do not ask for your name, a photo or your date of birth. With Apple, you can hide your address."
+      "body": "You sign in with Apple, with Google, or with an email address and a password. Our sign-in service keeps your email address, the identifier given by Apple or Google, and a hash of your password if you chose one. On your phone, the app keeps the account’s content. It also keeps your email address and your sign-in method, to show which account you use. Your phone’s backup (iCloud or Google) may hold a copy of all this. We do not ask for your name, a photo or your date of birth. With Apple, you can hide your address."
     },
     "reading": {
       "title": "Who can read this data",
@@ -82,11 +82,11 @@
     },
     "browser": {
       "title": "In a browser",
-      "body": "On the website, the account’s data is removed from the browser when you sign out. If you do not tick “Stay signed in on this computer”, it is not saved there. If you tick it, the browser also keeps your email address and your sign-in method, to show which account you use, until you sign out."
+      "body": "On the website, the account’s data is removed from the browser when you sign out. It is saved there only if you ticked “Stay signed in on this computer”. It then stays until you choose “Sign out”, even if your session ends before that. Until then, the browser also keeps your email address and your sign-in method, to show which account you use."
     },
     "deletion": {
       "title": "Deleting your account",
-      "body": "You can delete your account in the app, from <strong>Settings → Account and sync</strong>, or at <deletion>timecalendar.app/account-deletion</deletion>. The account and everything in it are then erased from our servers, and backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy. If you can no longer sign in, write to <contact/>."
+      "body": "You can delete your account in the app, from <strong>Settings → Account and sync</strong>, or at <deletion>timecalendar.app/account-deletion</deletion>. The account and everything in it are then erased from our servers, and backup copies disappear within 30 days at most. However, our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, or on request. Your phones and tablets keep their data, browsers remove their copy. If you can no longer sign in, write to <contact/>."
     }
   },
   "diagnostics": {
@@ -149,14 +149,14 @@
       "crashReports": "Crash reports: 90 days, as set by Firebase Crashlytics.",
       "identifiersWithAccount": "Calendars, change logs and notification tokens: removing a calendar in the app takes it off this device, or off all your devices if you are signed in to an account. Our copy is deleted automatically after 1 year without use, or on request. While a calendar is in an account, this copy is kept. Change logs are deleted after 1 year. Import failure diagnostics, with the calendar link, and inactive notification tokens are deleted after 90 days; dead notification tokens are deleted immediately. The hash of a token you turned off is kept for 1 day. A notification that could not be sent is kept with its token for 24 hours, then deleted at the next cleanup. Version 4 migration reports are deleted after 180 days.",
       "logs": "Server logs: 15 days.",
-      "account": "Account and content: until you delete the account, or 24 months after its last use. In that case we write to you 30 days before.",
+      "account": "Account and content: until you delete the account, or 24 months after its last use. In that case we write to you 30 days before, if we have an address that works.",
       "deletedItems": "Text of a deleted item: 30 days, so that a mistake can be repaired. Its identifier, without text, stays while the account exists.",
       "acceptedChanges": "Technical list of the changes received, without their text: 180 days.",
       "backups": "Encrypted backup copies: 30 days.",
       "deletionProof": "Proof that an account was deleted, stored apart from the backup copies: 40 days. It holds a hash of your sign-in identifier, the account’s random identifier and the date. If we have to restore a copy, it lets us delete the account again.",
       "closedAccount": "Random identifier of a deleted account, and the date: 400 days, so that a device switched off for a long time learns of the deletion. The sign-in identifier is removed from it 1 day after the sign-in is deleted. Only the proof above can then still link this number to you, until it is deleted too.",
       "unusedSignIn": "Sign-in never used to create an account: 30 days.",
-      "setAside": "Data set aside on your device when you join an account: 30 days, on this device only.",
+      "setAside": "Data set aside on your device when you join an account: 30 days, on this device. It is erased the first time TimeCalendar opens after that. Your phone’s backup (iCloud or Google) may hold a copy.",
       "sessions": "Open sign-in on a phone or tablet: 400 days without use. In a browser: 30 days without use if you tick “Stay signed in on this computer”, otherwise 12 hours at most."
     }
   },
