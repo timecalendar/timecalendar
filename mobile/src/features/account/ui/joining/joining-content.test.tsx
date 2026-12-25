@@ -355,6 +355,33 @@ describe("after the answer", () => {
   })
 })
 
+it("closes when the student of its end leaves, also with the name kept", async () => {
+  const { client } = await open()
+  await act(() => getJoining(client).answer("add"))
+  await settle()
+  expect(screen.getByTestId("joining-end")).toBeOnTheScreen()
+  await act(() => client.show({ state: STATES.sessionEnded }))
+  expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+})
+
+it("stays for the student whose sign-in takes the place of the end", async () => {
+  const { client, view } = await open()
+  await act(() => getJoining(client).answer("add"))
+  await settle()
+  await act(async () => {
+    client.show({ state: STATES.joining })
+    await view.rerender(
+      <JoiningContent client={client} identity={IDENTITIES.google} />,
+    )
+  })
+  await settle()
+  expect(getJoining(client).getState()).toMatchObject({
+    step: "ask",
+    identity: IDENTITIES.google,
+  })
+  expect(mockRouter.dismiss).not.toHaveBeenCalled()
+})
+
 it("tries again after a failure, also when the session was dropped", async () => {
   const client = createStandInClient({
     joinStep: { step: "failed", reason: "noSpace" },

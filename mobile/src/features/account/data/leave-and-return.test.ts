@@ -535,3 +535,73 @@ describe("the server was restored to a day before the account", () => {
     }
   })
 })
+
+describe("the end of a joining that nobody has read", () => {
+  const note = (text: string) =>
+    ({
+      do: "change",
+      kind: "subject",
+      record: "maths",
+      fields: { rawTitle: "Maths", note: text },
+    }) as const satisfies StudentEdit
+
+  /**
+   * The data of the phone went to the account of Tom after his sheet was closed. Its
+   * end holds two notes: the one of Léa, still on the phone, and his own.
+   */
+  async function joinTomAfterLea(app: AppUnderTest) {
+    writeStudentEdits([event("judo", "Judo", { hour: 18 })])
+    expect(await openSheet(app, lea)).not.toBeNull()
+    await answerSheet(app, "doNotAdd")
+    await leave(app, "keep")
+    expect(await openSheet(app, tom)).not.toBeNull()
+    app.joining.answer("add")
+    app.joining.leave()
+    await settle()
+    expect(app.joining.getState()).toMatchObject({
+      step: "done",
+      isAfterClose: true,
+      result: {
+        differences: [{ onDevice: "Note de Léa", inAccount: "Note de Tom" }],
+      },
+    })
+  }
+
+  it.each<[string, (app: AppUnderTest) => Promise<unknown>]>([
+    ["signs out and keeps the data", (app) => leave(app, "keep")],
+    [
+      // The sheet also restarts the app.
+      "signs out and removes the data",
+      async ({ account: { client } }) => {
+        const { revision } = await client.prepareSignOut()
+        expect(await client.signOut("remove", revision)).toEqual({
+          step: "done",
+        })
+      },
+    ],
+    ["puts the copy set aside back", (app) => leave(app, "putBack")],
+    [
+      "loses the session",
+      async (app) => {
+        jest.setSystemTime(new Date("2026-12-26T09:00:00Z"))
+        servers.endSessionsOf(tom)
+        expect(await sync(app)).toBe("sessionEnded")
+      },
+    ],
+    [
+      "deletes the account on another device",
+      async (app) => {
+        servers.deleteAccount(tom)
+        expect(await sync(app)).toBe("accountDeleted")
+      },
+    ],
+  ])("is gone once the student %s", async (_, end) => {
+    await filledPhone(lea, note("Note de Léa"), event("dentist", "Dentiste"))
+    await filledPhone(tom, note("Note de Tom"))
+    await newPhone().use(async (app) => {
+      await joinTomAfterLea(app)
+      await end(app)
+      expect(app.joining.getState()).toEqual({ step: "idle" })
+    })
+  })
+})

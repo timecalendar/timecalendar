@@ -358,6 +358,46 @@ describe("values that differ, after the sheet was closed", () => {
   })
 })
 
+describe("an end whose student has left", () => {
+  it.each([
+    "signedOut",
+    "accountDeleted",
+    "sessionEnded",
+    "notStarted",
+    "joining",
+  ] as const)("is forgotten at once: %s", async (status) => {
+    const { client, joining } = setUp()
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    joining.answer("add")
+    await settle()
+    client.show({ state: STATES.upToDate })
+    expect(joining.getState().step).toBe("done")
+    client.show({ state: STATES[status] })
+    expect(joining.getState()).toEqual({ step: "idle" })
+  })
+
+  it.each(["signedOut", "sessionEnded", "joining"] as const)(
+    "is never shown when it comes after: %s",
+    async (status) => {
+      const { client, joining } = setUp()
+      joining.begin(IDENTITIES.apple)
+      await settle()
+      let finish = (_: JoinStep) => {}
+      jest
+        .spyOn(client, "answerJoin")
+        .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      joining.answer("add")
+      client.show({ state: STATES.joining })
+      client.show({ state: STATES.upToDate })
+      client.show({ state: STATES[status] })
+      finish(DONE)
+      await settle()
+      expect(joining.getState()).toEqual({ step: "idle" })
+    },
+  )
+})
+
 describe("somebody who signs in during the joining of the student before", () => {
   it.each(["reading", "ask", "answering"])(
     "has a joining of their own, begun at the step %s",

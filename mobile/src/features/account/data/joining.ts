@@ -116,11 +116,27 @@ export function createJoining(
   let resuming = Promise.resolve(false)
   let isOpen = false
   let turn = 0
+  /** The account was left since the last answer was asked for. */
+  let isLeft = false
   const listeners = new Set<() => void>()
 
   const show = (next: JoiningState) => {
     state = next
     for (const listener of listeners) listener()
+  }
+
+  // The end of a joining has values of the student and of their account. It goes with the
+  // sign-in, or with the data it was made from: nobody else may read it.
+  client.subscribe(() => {
+    const { status } = client.getState()
+    isLeft = status !== "joining" && WITHOUT_ACCOUNT.includes(status)
+    if (state.step === "done" && WITHOUT_ACCOUNT.includes(status)) forget()
+  })
+
+  function forget(): void {
+    identity = null
+    resuming = Promise.resolve(false)
+    show(IDLE)
   }
 
   /** Somebody signed in during the joining of the student before. */
@@ -161,6 +177,7 @@ export function createJoining(
   ): Promise<void> {
     turn += 1
     const own = turn
+    isLeft = false
     let answer: JoinStep
     try {
       answer = await ask()
@@ -170,6 +187,9 @@ export function createJoining(
     }
     const isResuming = await resuming
     if (own !== turn) return
+    // An answer that is applied can end after its student has left.
+    const isOver = isLeft || client.getState().status === "joining"
+    if (answer.step === "done" && isOver) return forget()
     if (answer.step === "ask") resuming = Promise.resolve(false)
     show(toState(answer, person, isResuming))
   }
