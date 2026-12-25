@@ -1145,7 +1145,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/client.ts`,
-        "const offered = nameOffers(snapshot.offers)",
+        "const offered = nameOffers(getReadable(snapshot))",
         "const offered = nameOffers([])",
       ],
     ],
@@ -1157,8 +1157,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/client.ts`,
-        "const offered = nameOffers(snapshot.offers)",
-        "const offered = nameOffers(snapshot.offers.filter((offer) => !offer.closed))",
+        "const offered = nameOffers(getReadable(snapshot))",
+        "const offered = nameOffers(snapshot.offers.filter((one) => !one.closed))",
       ],
     ],
   },
@@ -2306,11 +2306,11 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  const items = getItems(offer)\n  const missing",
+        "  const items = getItems(offer)\n  /** Closes",
         `  for (const one of draft.offers)
     if (one.closed && keyOf(one) !== keyOf(offer)) draft.dropOffer(one)
   const items = getItems(offer)
-  const missing`,
+  /** Closes`,
       ],
     ],
   },
