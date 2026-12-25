@@ -778,45 +778,56 @@ describe("the text of a row on Android", () => {
 })
 
 // Only a phone shows a keyboard. These tests check who asks for it: the field
-// itself, when it arrives, and only the field of the item just added.
+// itself when it arrives, or a focus call. Both together lose the keyboard.
 describe("the keyboard of an added item", () => {
   const os = Platform.OS
+  const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus
+  beforeEach(() => focus.mockClear())
   afterEach(() => {
     Platform.OS = os
   })
 
-  const addItem = async () => {
-    mockUseChecklist.mockReturnValue([item({ uuid: "other", order: 1 })])
+  const other = item({ uuid: "other", order: 1 })
+  const added = item({ uuid: "new-uuid", content: "", order: 2 })
+  const addItem = async (before: ChecklistItem[]) => {
+    mockUseChecklist.mockReturnValue(before)
     const { rerender } = await renderChecklist()
     await userEvent.setup().press(screen.getByLabelText("Add a checklist item"))
-    mockUseChecklist.mockReturnValue([
-      item({ uuid: "other", order: 1 }),
-      item({ uuid: "new-uuid", content: "", order: 2 }),
-    ])
+    mockUseChecklist.mockReturnValue([other, added])
     await rerender(<EventChecklist eventUid="ev-1" />)
   }
   const asks = (uuid: string) =>
     screen.getByTestId(`checklist-input-${uuid}`).props.autoFocus
 
-  it("is asked by the new field on Android, never by another row", async () => {
+  it("is asked by the new field alone on Android", async () => {
     Platform.OS = "android"
-    await addItem()
+    await addItem([other])
     expect(asks("new-uuid")).toBe(true)
     expect(asks("other")).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it("is asked by one focus call when Android already drew the row", async () => {
+    Platform.OS = "android"
+    await addItem([other, added])
+    expect(asks("new-uuid")).toBe(false)
+    expect(focus).toHaveBeenCalledTimes(1)
   })
 
   it("is not asked again by a row that a drag drew again", async () => {
     Platform.OS = "android"
-    await addItem()
+    await addItem([other])
     await layoutRows({ other: ROW_HEIGHT, "new-uuid": ROW_HEIGHT })
     await dragRow("new-uuid", [-50])
     expect(renderedOrder()).toEqual(["new-uuid", "other"])
     expect(asks("new-uuid")).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
   })
 
-  it("stays with the focus call alone on iOS", async () => {
-    await addItem()
+  it("is asked by one focus call on iOS", async () => {
+    await addItem([other])
     expect(asks("new-uuid")).toBe(false)
+    expect(focus).toHaveBeenCalledTimes(1)
   })
 })
 

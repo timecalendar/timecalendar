@@ -256,20 +256,21 @@ function ChecklistRow({
   const [editing, setEditing] = useState(false)
   const canLift = canReorder && !editing
 
+  // On Android a focus call can run before the new field is on the screen: the
+  // system then refuses the keyboard, and the page does not scroll to the field.
+  // So a field drawn for the new item asks by itself, once, when it arrives.
+  // Kept from the first render, because the request below is cleared at once.
+  const [arrivesFocused] = useState(Platform.OS === "android" && autoFocus)
+
   // Auto-focus the newly-added item (D6) — focus once the live read renders the
   // new row, then hand the one-shot request back so the parent clears it. A
   // callback ref here re-focused on EVERY render while autoFocus stayed true,
   // ripping focus back from any other row and reopening the keyboard (G3-C5).
   useEffect(() => {
     if (!autoFocus) return
-    inputRef.current?.focus()
+    if (!arrivesFocused) inputRef.current?.focus()
     onAutoFocused()
-  }, [autoFocus, onAutoFocused])
-  // Android can run that focus before the new field is on the screen: the field
-  // gets the focus, but the system refuses the keyboard. Its own `autoFocus`
-  // asks once, when the field arrives. Kept from the first render, because the
-  // request above is already cleared when the field is drawn.
-  const [arrivesFocused] = useState(autoFocus)
+  }, [autoFocus, arrivesFocused, onAutoFocused])
 
   const labels: Record<RowCommand, string> = {
     "move-up": t("eventChecklist.item.moveUpLabel"),
@@ -349,7 +350,7 @@ function ChecklistRow({
 
             <TextInput
               ref={inputRef}
-              autoFocus={Platform.OS === "android" && arrivesFocused}
+              autoFocus={arrivesFocused}
               accessibilityLabel={t("eventChecklist.item.contentLabel")}
               accessibilityActions={accessibilityActions}
               onAccessibilityAction={(event: AccessibilityActionEvent) =>
