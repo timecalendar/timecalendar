@@ -279,7 +279,7 @@ describe("RepairLinkScreen", () => {
   it("offers what is left when only the school can repair its links", async () => {
     const share = jest
       .spyOn(Share, "share")
-      .mockResolvedValue({ action: "sharedAction" })
+      .mockResolvedValue({ action: "sharedAction", activityType: undefined })
     const view = await open(failure({ reason: "school_only" }))
     expect(view.queryByTestId("repair-link-input")).toBeNull()
     await press(view, "repair-link-by-hand")

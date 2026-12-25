@@ -1,6 +1,7 @@
 import {
   type ImportFailure,
   isLoginCode,
+  isSecret,
   LOGIN_CODE_FAILURE,
 } from "@timecalendar/client-core/import-recovery"
 import type { BarcodeScanningResult } from "expo-camera"
@@ -163,7 +164,12 @@ export function useQrImportController({
 
         const failure = failureOf(error)
         if (failure) {
-          openRepair(attempt.url, attempt.url, failure)
+          // The server can know more login codes than this version of the app.
+          openRepair(
+            attempt.url,
+            isSecret(failure.reason) ? LOGIN_CODE : attempt.url,
+            failure,
+          )
           return
         }
         recordError(error, "calendar-sources/qr-scan")
@@ -188,11 +194,11 @@ export function useQrImportController({
     scanClaimedRef.current = true
     const source = parseScannedSource(result.data)
     // It opens the account of the student: it is not sent, only explained.
-    const isSecret = isLoginCode(result.data)
-    const code = isSecret ? LOGIN_CODE : source?.url
+    const isLogin = isLoginCode(result.data)
+    const code = isLogin ? LOGIN_CODE : source?.url
     if (code !== undefined && refusedCodesRef.current.includes(code))
       return refuse("sameCode")
-    if (isSecret) {
+    if (isLogin) {
       haptics.warning()
       return openRepair("", LOGIN_CODE, LOGIN_CODE_FAILURE)
     }

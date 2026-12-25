@@ -157,6 +157,29 @@ describe("useAddCalendar", () => {
     },
   )
 
+  it("does not send again a login code that was the name of the calendar", async () => {
+    jest.spyOn(repository, "isAvailableAgain").mockResolvedValue(false)
+    jest
+      .spyOn(repository, "nameToShare")
+      .mockResolvedValue("moodlemobile://token=invented")
+    jest.spyOn(repository, "addAgain").mockResolvedValue("added")
+    mockFetch
+      .mockResolvedValueOnce({ token: "tok_123" })
+      .mockResolvedValueOnce(dto)
+    const { result } = await renderHook(() => useAddCalendar("sub-1"), {
+      wrapper,
+    })
+    await act(async () => {
+      await result.current.addCalendarFromUrl("https://example.com/cal.ics", {
+        name: "",
+        schoolId: "school-1",
+      })
+    })
+    expect(
+      JSON.parse(mockFetch.mock.calls[0]?.[1].body as string),
+    ).toMatchObject({ name: "" })
+  })
+
   it("asks nothing of the server when the calendar is no longer missing", async () => {
     const isAvailableAgain = jest
       .spyOn(repository, "isAvailableAgain")

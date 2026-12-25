@@ -72,6 +72,7 @@ function Side({
           android={isRight ? "check" : "close"}
           size={IconSize.small}
           color={isRight ? theme.positive : theme.destructive}
+          scaling="fixed"
         />
       </View>
       <View accessible style={styles.text}>

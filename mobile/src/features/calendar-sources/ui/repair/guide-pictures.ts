@@ -25,14 +25,10 @@ import screenYpareoDark from "@timecalendar/client-core/pictures/screen-ypareo-d
 import screenYpareo from "@timecalendar/client-core/pictures/screen-ypareo.png"
 import ypareoDark from "@timecalendar/client-core/pictures/ypareo-dark.png"
 import ypareo from "@timecalendar/client-core/pictures/ypareo.png"
-import type { ImageSourcePropType } from "react-native"
 
 /** The files of the pictures, one per scheme. */
 export const GUIDE_PICTURES: Readonly<
-  Record<
-    GuidePicture,
-    { light: ImageSourcePropType; dark: ImageSourcePropType }
-  >
+  Record<GuidePicture, { light: number; dark: number }>
 > = {
   "ade-copy": { light: adeCopy, dark: adeCopyDark },
   "ade-export": { light: adeExport, dark: adeExportDark },

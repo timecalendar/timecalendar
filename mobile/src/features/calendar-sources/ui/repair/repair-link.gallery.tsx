@@ -49,7 +49,7 @@ const failedImport = (
 })
 
 const story = (
-  name: GalleryStory["name"],
+  name: Story["name"],
   failed: FailedImport,
   over: Partial<RepairLinkViewProps> = {},
 ): Story => ({
