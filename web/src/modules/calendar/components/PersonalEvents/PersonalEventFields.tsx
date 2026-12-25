@@ -7,7 +7,6 @@ import { EventColorPickerUI } from "./EventColorPickerUI"
 
 export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
-  initialColor: string
   /** The start moves the end with it, so the form sets both. */
   onChangeTime: (field: "startsAt" | "endsAt", value: Date) => void
 }
@@ -15,7 +14,6 @@ export type PersonalEventFieldsProps = {
 /** The fields of a personal event. */
 export function PersonalEventFields({
   control,
-  initialColor,
   onChangeTime,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
@@ -83,11 +81,7 @@ export function PersonalEventFields({
         control={control}
         name="color"
         render={({ field }) => (
-          <EventColorPickerUI
-            value={field.value}
-            initialColor={initialColor}
-            onChange={field.onChange}
-          />
+          <EventColorPickerUI value={field.value} onChange={field.onChange} />
         )}
       />
       <Controller

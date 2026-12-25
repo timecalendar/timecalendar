@@ -1,3 +1,5 @@
+import Box from "@mui/material/Box"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
 import { useAccountScreens } from "@/modules/account/data/accountContext"
@@ -21,18 +23,25 @@ export function SubjectEditorSheet({
 }: SubjectEditorSheetProps) {
   const { t } = useTranslation("calendar")
   const account = useAccountScreens()
+  const [answersBar, setAnswersBar] = useState<HTMLElement | null>(null)
   return (
     <ResponsiveSheet
       open={open && subject !== null}
       onClose={onClose}
       width={480}
       title={t("subjects.editor.title")}
+      actions={<Box ref={setAnswersBar} sx={{ width: "100%" }} />}
     >
       {account && subject && (
         <account.AccountItemNotice kind="subject" subject={subject.key} />
       )}
       {subject && (
-        <SubjectEditor key={subject.key} subject={subject} onClose={onClose} />
+        <SubjectEditor
+          key={subject.key}
+          subject={subject}
+          onClose={onClose}
+          answersBar={answersBar}
+        />
       )}
     </ResponsiveSheet>
   )

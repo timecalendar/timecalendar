@@ -170,7 +170,10 @@ const FORMS: [string, () => Promise<void>, string, string][] = [
   ],
   [
     "of a new task",
-    () => click(/Réseaux/),
+    async () => {
+      await click(/Réseaux/)
+      await click("Ajouter une tâche")
+    },
     "Nouvelle tâche",
     "Ajouter la tâche",
   ],

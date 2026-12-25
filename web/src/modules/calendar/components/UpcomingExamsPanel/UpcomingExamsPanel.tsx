@@ -108,6 +108,7 @@ export function UpcomingExamsPanel({
       <SessionScopeDialogUI
         open={scopeTarget !== null && countOf(scopeTarget) > 1}
         title={t("examMenu.notAnExam")}
+        confirmLabel={t("examMenu.confirmNotAnExam")}
         onCancel={() => setAskingKey(null)}
         onConfirm={(scope) => {
           if (scopeTarget) void dismissWithUndo(scopeTarget, scope)

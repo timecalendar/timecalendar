@@ -179,7 +179,7 @@ test.describe("Interactive student web calendar: customization", () => {
     })
     await expect(editorDialog).toBeVisible()
     await editorDialog.getByLabel("Nom affiché").fill("Algo L3")
-    await editorDialog.getByRole("button", { name: "Vert" }).click()
+    await editorDialog.getByRole("radio", { name: "Vert" }).click()
     await editorDialog.getByRole("button", { name: "Informatique" }).click()
     await editorDialog.getByRole("button", { name: "Enregistrer" }).click()
     await expect(editorDialog).toBeHidden()

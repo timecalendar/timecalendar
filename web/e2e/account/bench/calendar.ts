@@ -45,7 +45,12 @@ export const createEvent = async (page: Page, title: string) => {
 /** On a class or an event that the page shows. */
 export const addTask = async (page: Page, title: string, text: string) => {
   await tile(page, title).click()
-  await page.getByRole("textbox", { name: "Nouvelle tâche" }).fill(text)
+  // The field is behind a button while there is no task.
+  const first = page.getByRole("button", { name: "Ajouter une tâche" })
+  const field = page.getByRole("textbox", { name: "Nouvelle tâche" })
+  await expect(first.or(field)).toBeVisible()
+  if (await first.isVisible()) await first.click()
+  await field.fill(text)
   await page.keyboard.press("Enter")
   await expect(
     page.getByRole("button", { name: `Modifier : ${text}` }),
@@ -76,7 +81,7 @@ export const renameSubject = async (
   await openOptions(page, title, "Personnaliser la matière")
   const editor = page.getByRole("dialog", { name: "Personnaliser la matière" })
   await editor.getByLabel("Nom affiché").fill(to)
-  await editor.getByRole("button", { name: color, exact: true }).click()
+  await editor.getByRole("radio", { name: color, exact: true }).click()
   await editor.getByRole("button", { name: "Enregistrer" }).click()
   await expect(editor).toBeHidden()
   await closeDialog(page)
@@ -84,18 +89,22 @@ export const renameSubject = async (
 }
 
 /** This session alone, or each class of the subject. */
-const chooseScope = async (page: Page, title: string, isAll: boolean) => {
+const chooseScope = async (
+  page: Page,
+  title: string,
+  { isAll, answer }: { isAll: boolean; answer: string },
+) => {
   const scope = page.getByRole("dialog", { name: title })
   if (isAll)
     await scope.getByRole("radio", { name: "Toutes les séances" }).check()
-  await scope.getByRole("button", { name: "OK" }).click()
+  await scope.getByRole("button", { name: answer }).click()
   await expect(scope).toBeHidden()
 }
 
 /** Hides the first class of this name that the page shows. */
 export const hideClass = async (page: Page, title: string) => {
   await openOptions(page, title, "Masquer")
-  await chooseScope(page, "Masquer", false)
+  await chooseScope(page, "Masquer", { isAll: false, answer: "Masquer" })
 }
 
 export const expectHidden = (page: Page, count: number) =>
@@ -105,7 +114,10 @@ export const expectHidden = (page: Page, count: number) =>
 
 export const markSubjectAsExam = async (page: Page, title: string) => {
   await openOptions(page, title, "Marquer comme examen")
-  await chooseScope(page, "Marquer comme examen", true)
+  await chooseScope(page, "Marquer comme examen", {
+    isAll: true,
+    answer: "Marquer",
+  })
   await closeDialog(page)
 }
 
