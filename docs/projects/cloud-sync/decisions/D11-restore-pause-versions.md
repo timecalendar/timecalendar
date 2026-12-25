@@ -43,9 +43,9 @@ and each device keeps the last one it received. When it meets another epoch, the
    set to the common point, so the server refuses them on any field written since;
 4. takes the server's value for everything else. A device that had not gone past the common point does only this.
 
-Changes still waiting on the device keep their id and their time. When their `seen` is above the common point, it
-becomes the common point, because
-versions above it no longer mean the same thing.
+Changes still waiting on the device keep their id and their time, so they win over a value given back, even one typed
+later (D02, loss 3). When their `seen` is above the common point, it becomes the common point, because versions above
+it no longer mean the same thing.
 
 A device learns about a restore at its next request, even when it has nothing to send. A student sees nothing. If a
 device presents a counter higher than the server's, with the same epoch, the server

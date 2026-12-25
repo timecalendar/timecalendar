@@ -14,11 +14,11 @@ import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 /** Each exception, with the case of D02 or D04 that allows it. */
 export const EXCEPTIONS = {
   clock:
-    "D02, 2: the earlier change stays when a clock was changed between typing and sending",
+    "D02, 2: the earlier change stays when a clock was changed between typing and sending, from its creation for a new item or a calendar added again, or when a copy of the phone with another clock sends it",
   delay:
     "D02, 2: the earlier change stays when the two are closer than the delay of the network",
   restore:
-    "D02, 3: after a restore of the server, devices that hold different values: the first one to sync decides",
+    "D02, 3: after a restore of the server, devices that hold different values: a change that still waits wins, else the first one to sync decides",
   wrongOrder:
     "D02, 3: restored a second time from a newer backup, after the devices synced: the value of that backup stays",
   unheard:
@@ -43,7 +43,7 @@ export const EXCEPTIONS = {
   duplicate:
     "D05: the student removed one of the two copies of a calendar, and the other one stays",
   forgotten:
-    "D02, 2 (a): a change whose answer was lost goes again after the server forgot its id (180 days), and replaces one that had seen it",
+    "D02, 2 (a): a device without the answer sends a change again after the server forgot its id (180 days), and it replaces one that had seen it",
   damaged:
     "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
   taskAlone:

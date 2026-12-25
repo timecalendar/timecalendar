@@ -44,7 +44,7 @@ request is built, so ten edits of a note send one change, and what is sent is wh
   the title never touches the row of the description.
 - **A second edit of the same field** before the first is accepted replaces that row, and lists its id and the ids it
   had itself replaced. The
-  server then recognises the older edit if a copy of the phone sends it later.
+  server then recognises the older edit if a copy of the phone sends it within 180 days.
 - **A new item** is one row that names all its fields. An edit made before it is accepted adds its own row, and the
   row of the new item stays.
 - **An accepted row stays** until the device has downloaded past it. If the server is restored in between, it is
