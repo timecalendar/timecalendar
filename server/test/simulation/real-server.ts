@@ -51,10 +51,10 @@ const { liveRecords } = SYNC_LIMITS
  * other items of a deletion still come later.
  */
 function growForOneChange(): void {
-  const addWhatFits = Reflect.get(
+  const addWhatFits: SyncPage["addWhatFits"] = Reflect.get(
     SyncPage.prototype,
     "addWhatFits",
-  ) as () => void
+  )
   jest.spyOn(SyncPage.prototype, "addWhatFits").mockImplementation(function (
     this: SyncPage,
     items,
@@ -67,7 +67,7 @@ function growForOneChange(): void {
     for (const item of needed)
       while (!this.tryAdd(item)) SYNC_LIMITS.messageBytes += 1
     SYNC_LIMITS.messageBytes += sizeOfResult
-    return Reflect.apply(addWhatFits, this, [items, result]) as number
+    return Reflect.apply(addWhatFits, this, [items, result])
   })
 }
 

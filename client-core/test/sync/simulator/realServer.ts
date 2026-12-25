@@ -58,9 +58,11 @@ const keyOf = ({ kind, record }: AnyRecord) => `${kind}/${record}`
 
 /**
  * What a page of the server must hold when more follows. The two do not cut at the
- * same place. So: each record of the page, and each one up to its position.
+ * same place. So: each record of the page, and each one up to its position. An answer
+ * that asks the device to begin again holds none.
  */
 function getPart(all: SyncAnswer, page: SyncAnswer): SyncAnswer {
+  if (all.restart) return all
   const shown = new Set(page.records.map(keyOf))
   const { position } = page
   const records = all.records.filter(
