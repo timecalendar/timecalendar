@@ -63,6 +63,7 @@ import {
 import { addOfSeries, ruleOf, SERIES_CHOICES } from "./series"
 import { SeriesRules } from "./seriesRules"
 import { createModel, type SimulatedServer } from "./server"
+import { toText } from "./toText"
 
 // Several devices, one server and one judge, on a clock of their own. Only the
 // judge and the server know the real time.
@@ -138,6 +139,8 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
   )
 const isDeletion = (edit: Edit) => edit.do === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
+const rowsIn = (operations: readonly SyncOperation[]): readonly QueueRow[] =>
+  operations.flatMap((one) => (one.do === "queue" ? [one.row] : []))
 const knowsNow =
   ({ app, comparedWith }: Pick<Device, "app" | "comparedWith">): App["knows"] =>
   (kind, field) =>
@@ -175,8 +178,7 @@ const isAlreadyHere = (edit: Edit, records: readonly LocalRecord[]) => {
     edit.do === "change" &&
     present !== undefined &&
     Object.entries(edit.fields).every(
-      ([field, value]) =>
-        JSON.stringify(present.fields[field]) === JSON.stringify(value),
+      ([field, value]) => toText(present.fields[field]) === toText(value),
     )
   )
 }
@@ -502,6 +504,11 @@ export class World {
       (one) => one.do === "remember" && one.memory.status === "deleted",
     )
     const held = isEnd ? await this.#read(device) : null
+    if (process.isStudent)
+      this.series.mayCreate(
+        rowsIn(operations),
+        operations.filter((one) => one.do === "put"),
+      )
     const result = await this.#commit(device.disk, operations, revision)
     if (result !== "applied") return result
     const after = await this.#dump(device)
@@ -768,6 +775,10 @@ export class World {
       // The other tab brought this value since the tap: nothing is written.
       if (isTap && edits.every((one) => isAlreadyHere(one, records))) return
       const operations = this.#toOperations(device, snapshot, edits)
+      this.series.mayCreate(
+        rowsIn(operations),
+        edits.filter((one) => one.do === "create"),
+      )
       const result = await this.#inTurn(device.disk, async () => {
         const saved = await this.#commit(device.disk, operations, revision)
         if (saved !== "applied") return saved
@@ -1028,7 +1039,7 @@ export class World {
     const now = item.fields[field]
     const next =
       value === undefined ? this.#next(choice.kind, field, now) : value
-    if (JSON.stringify(next) === JSON.stringify(now ?? null)) return
+    if (toText(next) === toText(now ?? null)) return
     await this.#save(
       device,
       [{ do: "change", kind, record, fields: { [field]: next } }],
@@ -1072,7 +1083,6 @@ export class World {
     const event = ownerEventOf(item)
     if (event && !records.some(({ record }) => record === event)) return
     const record = this.#newId()
-    this.series.mayCreate(device.id, [{ kind: item.kind, record }])
     await this.#save(device, [
       { ...item, do: "create", record },
       ...tasks.map((task): Edit => ({
@@ -1105,8 +1115,7 @@ export class World {
     const all: Fields = mode === "all" ? { ...form.fields, ...typed } : typed
     const fields = Object.fromEntries(
       Object.entries(all).filter(
-        ([name, value]) =>
-          JSON.stringify(value) !== JSON.stringify(present.fields[name]),
+        ([name, value]) => toText(value) !== toText(present.fields[name]),
       ),
     )
     await this.#save(device, [
@@ -1629,7 +1638,6 @@ export class World {
     if (from) {
       const dump = await this.#dump(device)
       this.judge.copied(device, from.id, from.pending, dump)
-      this.series.copied(from.id, device.id)
       const { session, account } = device
       if (account !== null && session === account)
         this.judge.returned(account, await this.#readGiver(device, account))
@@ -1851,11 +1859,6 @@ export class World {
       (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
     )
     const after = await this.#dump(device)
-    const restored = [...after].filter(([key]) => !before.has(key))
-    this.series.mayCreate(
-      device.id,
-      restored.map(([, item]) => item),
-    )
     const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
     if (run !== "killed" && isStillThere && isSame)
       throw new Violation(
@@ -2078,7 +2081,7 @@ export class World {
         const others = await this.#others(device)
         this.judge.takenBack({ dump, waiting, knows: app.knows }, others)
         const { queue } = await device.disk.storage.read([])
-        this.series.mayCreate(device.id, queue.filter(isCreation))
+        this.series.takenBack(queue)
         this.#restart(device, { app })
         return
       }
@@ -2276,21 +2279,21 @@ export class World {
     )
     const mine = toDump(records)
     for (const row of queue) this.#checkRefusal(device, mine, row)
-    const toText = (dump: Dump, key: string) => {
+    const describe = (dump: Dump, key: string) => {
       const found = dump.get(key)
       if (!found) return "nothing"
       const fields = Object.entries(found.fields)
         .filter(([field]) => !refused.has(`${key}.${field}`))
         .toSorted(([a], [b]) => (a < b ? -1 : 1))
       const isLost = this.#isMissing(found)
-      return JSON.stringify([fields, isLost ? null : found.calendar?.token])
+      return toText([fields, isLost ? null : found.calendar?.token])
     }
     const theirs = this.#readAccount(account)
     for (const key of new Set([...mine.keys(), ...theirs.keys()]))
-      if (!refused.has(key) && toText(mine, key) !== toText(theirs, key))
+      if (!refused.has(key) && describe(mine, key) !== describe(theirs, key))
         throw new Violation(
           "AGREE",
-          `${key} is ${toText(mine, key)} on device ${device.id} and ${toText(theirs, key)} in the account`,
+          `${key} is ${describe(mine, key)} on device ${device.id} and ${describe(theirs, key)} in the account`,
         )
   }
 }

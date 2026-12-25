@@ -30,6 +30,7 @@ import {
   REPEATS_CHANGED_DATE,
   SERIES,
 } from "./series"
+import { toText } from "./toText"
 import type { End } from "./world"
 
 // Repeating events, as plain records: a series, the events that replace some of its
@@ -45,6 +46,9 @@ const shownTitle = 0
 const hidden = 0
 /** The number of `add` that picks each of the `DAYS`. */
 const [first, second] = [0, 2]
+const dayOf = (n: number) => DAYS[n / 2] ?? ""
+/** For a series, the number that cuts it from this date: one more adds another. */
+const cutAt = (n: number) => (n === first ? 0 : 3)
 
 /** Every device has a series, and the event that replaces its first date. */
 const both = 2
@@ -105,6 +109,25 @@ const saysNothing =
     const said = changesOf(end, device)
     demand(said.length === 0, `nothing sent by device ${device}`, said)
   }
+/** Each part begins on its date, and has the rule and the end of the first one (D03). */
+const areParts =
+  (...days: readonly string[]) =>
+  (end: End): void => {
+    const all = itemsOf(end, "personalEvent").filter(({ fields }) =>
+      isSet(fields.repeat),
+    )
+    const first = all.find(({ fields }) => !isSet(fields.partOf))
+    const parts = all
+      .filter((one) => one !== first)
+      .map(({ fields: { partOf, repeat } }) => ({ partOf, repeat }))
+    const wanted = days.map((day) => ({
+      partOf: { event: first?.record, day },
+      repeat: { ...(first?.fields.repeat as object), from: day },
+    }))
+    const inOrder = (some: readonly object[]) =>
+      toText(some.map(toText).toSorted())
+    demand(inOrder(parts) === inOrder(wanted), toText(wanted), parts)
+  }
 /** What device 1 kept went back to the account, and as a repair. */
 const isGivenBack = (end: End): void => {
   const given = changesOf(end, 1).filter(names)
@@ -124,7 +147,7 @@ const endsAsTyped =
       .at(-1)
     const [found] = itemsOf(end, kind).map((one) => one.fields[field])
     demand(
-      typed !== undefined && JSON.stringify(found) === JSON.stringify(typed),
+      typed !== undefined && toText(found) === toText(typed),
       `${field} as device ${device} typed it, ${JSON.stringify(typed)}`,
       found,
     )
@@ -237,10 +260,21 @@ const TOGETHER: readonly Case[] = [
     ]),
     { check: every(counts(1, 1, 1), hasEvents({ title: "typed" })) },
   ),
-  define(
-    "series: this event and the following ones, on two devices",
-    devices([add(0, series, 0), sync(0), add(1, series, 0), sync(1), sync(0)]),
-    { check: counts(3, 3, 1) },
+  ...[
+    { when: "from two dates", days: [first, second] },
+    { when: "from the same date", days: [first, first] },
+  ].map(({ when, days: [here = 0, there = 0] }) =>
+    define(
+      `series: this event and the following ones, on two devices, ${when}`,
+      devices([
+        add(0, series, cutAt(here)),
+        add(1, series, cutAt(there)),
+        ...syncAll,
+      ]),
+      {
+        check: every(counts(3, 3, 1), areParts(dayOf(here), dayOf(there))),
+      },
+    ),
   ),
   define(
     "series: a changed date starts to repeat, and leaves its family",
@@ -362,6 +396,15 @@ const OLDER_APPS: readonly Case[] = [
     define(
       `series: ${app} deletes a series and takes it back, with its rule`,
       devices([...to, remove(1), sync(1), undo(1), sync(1)], both, isOld),
+      { check: counts(1, 1, 1) },
+    ),
+    define(
+      `series: ${app} deletes a changed date and takes it back, in the place of its date`,
+      devices(
+        [...to, remove(1, changed), sync(1), undo(1), sync(1)],
+        both,
+        isOld,
+      ),
       { check: counts(1, 1, 1) },
     ),
     define(
@@ -636,12 +679,14 @@ const oneMarkMore = (...actions: readonly Action[]) =>
  * Device 1 has a series of the first account, and joins the second one. The version
  * from before sends its events without their rule, and keeps the rule.
  */
-const toSecond = (...more: readonly Action[]) =>
-  devices(
-    [{ a: "signOut", d: 1, mode: "ended" }, signIn(1, 1), sync(1), ...more],
-    both,
-    { ...isOld, accounts: 2 },
-  )
+const inBoth = (...actions: readonly Action[]) =>
+  devices(actions, both, { ...isOld, accounts: 2 })
+const joinSecond: readonly Action[] = [
+  { a: "signOut", d: 1, mode: "ended" },
+  signIn(1, 1),
+  sync(1),
+]
+const toSecond = (...more: readonly Action[]) => inBoth(...joinSecond, ...more)
 const inSecond =
   (check: (end: End) => void) =>
   (end: End): void => {
@@ -714,11 +759,49 @@ const JOINING: readonly Case[] = [
   ),
 ]
 
+/**
+ * The version from before creates a whole item, with a rule that it does not know. In a
+ * second account it gives the same item back as a repair, and may not name the rule.
+ */
+const CREATED_THEN_GIVEN: readonly Case[] = [
+  {
+    how: "an undo",
+    actions: [remove(1), sync(1), undo(1), sync(1)],
+  },
+  {
+    how: "a series brought back",
+    actions: [
+      type(1, "typed", shownTitle, series),
+      remove(0),
+      sync(0),
+      sync(1),
+      bringBack(1),
+      sync(1),
+    ],
+  },
+  {
+    how: "a creation that waited when the app was taken back",
+    actions: [toFirst, remove(1), sync(1), undo(1), downgrade(1), sync(1)],
+  },
+].map(({ how, actions }) =>
+  define(
+    `series: after ${how}, the version from before joins another account, and does not name the rule there`,
+    inBoth(...actions, ...joinSecond),
+    { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
+  ),
+)
+/** Another script finds this bug too: these have to find it. */
+export const SERIES_SPOTS = CREATED_THEN_GIVEN.map((one) => ({
+  bug: "unknownInCreation",
+  one,
+}))
+
 export const SERIES_CASES: readonly Case[] = [
   ...TOGETHER,
   ...OLDER_APPS,
   ...REPAIRS,
   ...JOINING,
+  ...CREATED_THEN_GIVEN,
 ]
 
 /** Each of these is in one of the events of the account. */
@@ -728,8 +811,7 @@ function hasEvents(...expected: readonly Fields[]) {
       const events = itemsOf(end, "personalEvent")
       const isFound = events.some((one) =>
         Object.entries(fields).every(
-          ([name, value]) =>
-            JSON.stringify(one.fields[name]) === JSON.stringify(value),
+          ([name, value]) => toText(one.fields[name]) === toText(value),
         ),
       )
       demand(isFound, JSON.stringify(fields), events)

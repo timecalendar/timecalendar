@@ -39,7 +39,7 @@ export const DAYS = ["2026-10-08", "2026-10-09", "2026-10-10"] as const
 export const REPEATS_CHANGED_DATE = 5
 
 const DAY = 24 * 60 * 60 * 1000
-/** Every day, until a day that no other rule has. */
+/** Every day, until a day that no other rule has, but for the parts of a series cut in two. */
 export const ruleOf = (n: number): Repeat => ({
   from: "2026-10-01",
   shift: 0,
@@ -109,10 +109,16 @@ export function addOfSeries(
     return [{ do: "create", kind, record: newId(), fields }]
   }
   if (!series) return []
-  const date = nameOf(series, DAYS[Math.floor(n / 2) % DAYS.length] ?? DAYS[0])
-  // "This event and the following ones": the first series is not touched (D03).
+  const day = DAYS[Math.floor(n / 2) % DAYS.length] ?? DAYS[0]
+  const date = nameOf(series, day)
+  // "This event and the following ones": the first series is not touched. The new one has
+  // its rule from this date on, so it ends with it (D03).
   if (having === "repeat") {
-    const fields = { ...own(), repeat: value("repeat"), partOf: date }
+    const rule = series.fields.repeat as Repeat
+    // The first date of a part cut earlier may come after this one.
+    const from = rule.from > day ? rule.from : day
+    const partOf = { ...date, day: from }
+    const fields = { ...own(), repeat: { ...rule, from }, partOf }
     return [{ do: "create", kind, record: newId(), fields }]
   }
   if (kind === "dateMark") return hide(records, date)

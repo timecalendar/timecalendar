@@ -9,6 +9,16 @@ const SERVER = "test/sync/simulator/server.ts"
 const COMPARISON = "src/sync/comparison"
 const KINDS = "src/sync/contract/kinds.ts"
 
+/** The update of the app repairs it: only the request shows it. */
+const leftOut = (field: string): Bug["patches"][number] => [
+  `${ENGINE}/request.ts`,
+  "    const change = toChange(row, values, link)\n",
+  `    const isOlder = !KINDS.personalEvent.fields.includes("repeat")
+    if (isOlder && row.action === "create") delete values.${field}
+    const change = toChange(row, values, link)
+`,
+]
+
 export const SERIES_BUGS: readonly Bug[] = [
   {
     name: "nameNotStored",
@@ -177,6 +187,18 @@ export const SERIES_BUGS: readonly Bug[] = [
         "const own = Object.keys(item.fields)",
       ],
     ],
+  },
+  {
+    name: "ruleNotSaid",
+    what: "an older version creates a series again without its rule, and does not say so",
+    research: [],
+    patches: [leftOut("repeat")],
+  },
+  {
+    name: "nameNotSaid",
+    what: "an older version creates a changed date again, and does not say which date it replaces",
+    research: [],
+    patches: [leftOut("partOf")],
   },
   {
     name: "unknownKindDropped",

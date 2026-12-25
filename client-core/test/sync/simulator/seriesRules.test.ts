@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AnyChange, Fields } from "../../../src/sync/contract"
+import type { AnyChange, Fields, QueueRow } from "../../../src/sync/contract"
 import { getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { type Dump, Violation } from "./judge"
 import { markOf } from "./series"
@@ -28,6 +28,19 @@ const change = (
   set: Fields,
   at: string | null = null,
 ) => ({ id: "change", kind, record, at, set }) as unknown as AnyChange
+/** What waits on the device for this change, when it creates its item. */
+const rowOf = ({ id, kind, record, set = {} }: AnyChange): QueueRow => ({
+  id,
+  kind,
+  record,
+  action: "create",
+  fields: Object.keys(set),
+  at: null,
+  seen: 0,
+  replaces: [],
+  accepted: null,
+  refused: [],
+})
 const breaks = (test: () => void) => expect(test).toThrow(Violation)
 
 describe("what a device or an account holds", () => {
@@ -44,6 +57,19 @@ describe("what a device or an account holds", () => {
     rules.typed([{ kind: "dateMark", fields: { date, hidden: true } }])
     // The date of a mark is not the name in a changed date.
     breaks(holds("personalEvent", { partOf: date }))
+  })
+
+  // PostgreSQL gives the parts of a rule back in an order of its own.
+  it("is the same rule whatever the order of its parts, but for its days", () => {
+    const rules = new SeriesRules()
+    const holds = (repeat: Fields[string]) => () => {
+      const fields = { ...whole, repeat }
+      rules.holds("device 0", dumpOf("personalEvent", "event", fields))
+    }
+    const typed = { ...rule, weekdays: [1, 4] }
+    rules.typed([{ kind: "personalEvent", fields: { repeat: typed } }])
+    holds(Object.fromEntries(Object.entries(typed).toReversed()))()
+    breaks(holds({ ...typed, weekdays: [4, 1] }))
   })
 
   it.each(["repeat", "partOf"])("may be %s cleared, once it was", (field) => {
@@ -83,8 +109,8 @@ describe("what an app says", () => {
     async (one) => {
       const rules = new SeriesRules()
       const oldApp = await getOldApp()
-      // Also when the student brought the item back: only its creation is whole.
-      rules.mayCreate(0, [one])
+      // Also as part of the change that creates an item: only the whole item may go.
+      rules.mayCreate([rowOf(one)], [])
       breaks(() => rules.sent(0, oldApp, [one]))
       rules.sent(0, STORING_APP, [one])
       rules.sent(0, NEW_APP, [one])
@@ -103,24 +129,80 @@ describe("what an app says", () => {
     rules.sent(0, NEW_APP, [typed])
   })
 
-  it("is a whole item with its rule only when the device may create it", async () => {
+  const series = { ...whole, repeat: rule }
+  const item = { kind: "personalEvent", record: "event", fields: series }
+  const creation = change("personalEvent", "event", series)
+
+  it("is a whole item with its rule only in the change that created it", async () => {
     const rules = new SeriesRules()
     const oldApp = await getOldApp()
-    const creation = change("personalEvent", "event", {
-      ...whole,
-      repeat: rule,
-    })
-    const says = (device: number) => () => {
-      rules.sent(device, oldApp, [creation])
+    const says = (one: AnyChange) => () => {
+      rules.sent(0, oldApp, [one])
     }
-    rules.sent(0, oldApp, [change("personalEvent", "event", whole)])
-    breaks(says(0))
-    rules.mayCreate(0, [{ kind: "personalEvent", record: "another" }])
-    breaks(says(0))
-    rules.mayCreate(0, [{ kind: "personalEvent", record: "event" }])
-    says(0)()
-    breaks(says(1))
-    rules.copied(0, 1)
-    says(1)()
+    says(change("personalEvent", "event", whole))()
+    breaks(says(creation))
+    rules.mayCreate([rowOf({ ...creation, id: "another" })], [item])
+    breaks(says(creation))
+    rules.mayCreate([rowOf(creation)], [item])
+    says(creation)()
+    // The answer was lost, or a copy of the device sends it too.
+    says(creation)()
+    // Sent again after a refusal, then once more.
+    says({ ...creation, id: "second", replaces: ["change"] })()
+    says({ ...creation, id: "third", replaces: ["second"] })()
+    // A repair of the same item, later or in another account.
+    breaks(says({ ...creation, id: "repair" }))
+  })
+
+  it.each(["title", "color", "time"])(
+    "is no creation without its %s",
+    async (name) => {
+      const rules = new SeriesRules()
+      const oldApp = await getOldApp()
+      rules.mayCreate([rowOf(creation)], [item])
+      const { [name]: _, ...set } = series as Fields
+      breaks(() => rules.sent(0, oldApp, [{ ...creation, set }]))
+    },
+  )
+
+  it("is all that a creation has of a series, the first time that it leaves", async () => {
+    const oldApp = await getOldApp()
+    const changedDate = { ...item, fields: { ...whole, partOf: date } }
+    for (const app of [oldApp, STORING_APP, NEW_APP])
+      for (const one of [item, changedDate]) {
+        const rules = new SeriesRules()
+        rules.mayCreate([rowOf(creation)], [one])
+        const says =
+          (set: Fields, id = "change") =>
+          () => {
+            rules.sent(0, app, [{ ...creation, id, set, replaces: ["change"] }])
+          }
+        breaks(says(whole))
+        breaks(says(whole, "again"))
+        says(one.fields)()
+        // The account has it by now, whatever a later one says.
+        says(whole)()
+      }
+  })
+
+  it("is what waited when a newer app was taken back, and no more", async () => {
+    const oldApp = await getOldApp()
+    const rules = new SeriesRules()
+    rules.takenBack([rowOf(creation)])
+    breaks(() => rules.sent(0, oldApp, [{ ...creation, set: whole }]))
+    rules.sent(0, oldApp, [creation])
+    // The older app queued this one itself, when it joined an account.
+    const joined = { ...creation, id: "joined" }
+    rules.takenBack([rowOf({ ...joined, set: whole })])
+    breaks(() => rules.sent(0, oldApp, [joined]))
+    rules.sent(0, oldApp, [{ ...joined, set: whole }])
+  })
+
+  it("is not asked of a creation when an edit of its own has it", () => {
+    const rules = new SeriesRules()
+    const row = { ...rowOf(creation), fields: Object.keys(whole) }
+    const edit = { ...row, id: "edit", action: "set", fields: ["repeat"] }
+    rules.mayCreate([row, edit as QueueRow], [item])
+    rules.sent(0, STORING_APP, [{ ...creation, set: whole }])
   })
 })

@@ -3,6 +3,7 @@ import { BLIND_SPOTS } from "./blindSpotCases"
 import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { runCase } from "./runCase"
+import { SERIES_SPOTS } from "./seriesCases"
 
 describe("the bugs planted in the engine and in the model", () => {
   it("are the 54 of the research, and those of newer rules", () => {
@@ -23,7 +24,8 @@ describe("the bugs planted in the engine and in the model", () => {
   }, 60_000)
 
   // Another script may find the same bug: this one must find it too.
-  it.each(BLIND_SPOTS)("$one.name: finds $bug", async (spot) => {
+  const spots = [...BLIND_SPOTS, ...SERIES_SPOTS]
+  it.each(spots)("$one.name: finds $bug", async (spot) => {
     const planted = [...RESEARCH_BUGS, ...NEW_BUGS].find(
       ({ name }) => name === spot.bug,
     )
