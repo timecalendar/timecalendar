@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process"
+import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
 import { API_URL, DATABASE_URL, runSql, send, until } from "./phones"
+import type { Report } from "./rehearsal"
 
 // A real copy of the database of this checkout, and its restore as D11 asks: the copy fills
 // a new database, which then takes the place of the old one.
@@ -85,44 +87,124 @@ function giveNewEpochs(database: string): string {
   return support("--confirm", sentence)
 }
 
+type History = {
+  epoch: string
+  version: number
+  restores: { epoch: string; position: number }[]
+}
+
+const readHistories = (database: string) =>
+  JSON.parse(
+    run("psql", [
+      addressOf(database),
+      "-qAt",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      `SELECT coalesce(json_object_agg(id, json_build_object(
+         'epoch', epoch, 'version', version, 'restores', restores)), '{}') FROM account`,
+    ]),
+  ) as Record<string, History>
+
+const UNCHANGED = "nothing changed"
+const NEW_EPOCH = "a new epoch, and the old one in the list with its counter"
+
+function compareHistories(copied: History, now: History | undefined): string {
+  if (JSON.stringify(now) === JSON.stringify(copied)) return UNCHANGED
+  const { epoch, version, restores } = copied
+  const isNew =
+    now !== undefined &&
+    now.epoch !== epoch &&
+    now.version === version &&
+    JSON.stringify(now.restores.map((one) => [one.epoch, one.position])) ===
+      JSON.stringify(
+        [...restores, { epoch, position: version }].map((one) => [
+          one.epoch,
+          one.position,
+        ]),
+      )
+  return isNew ? NEW_EPOCH : `something else: ${JSON.stringify(now)}`
+}
+
+/** Drops what this very run made, and nothing it finds. */
+const drop = (database: string) =>
+  administer(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`)
+
+/**
+ * One transaction: stopped at any moment, it leaves the old database in its place and open.
+ * The rename keeps new connections out, but one can come just before it. Then it fails,
+ * and is tried again.
+ */
+function swap(name: string, restored: string, before: string) {
+  for (let tries = 5; ; tries -= 1)
+    try {
+      administer(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}';
+         ALTER DATABASE "${name}" RENAME TO "${before}";
+         ALTER DATABASE "${restored}" RENAME TO "${name}";
+         COMMENT ON DATABASE "${name}" IS '${owner.replaceAll("'", "''")}'`,
+      )
+      return
+    } catch (error) {
+      if (tries === 1) throw error
+    }
+}
+
+/** Every phone is closed: what the accounts say now is the work of the command alone. */
+function checkHistories(
+  { check }: Pick<Report, "check">,
+  before: Record<string, History>,
+  hasRun: boolean,
+) {
+  const now = readHistories(requireOwnDatabase())
+  const found = Object.entries(before).map(([id, was]) =>
+    compareHistories(was, now[id]),
+  )
+  check(
+    `epoch, counter and restores of the ${found.length} accounts, before a phone opens`,
+    hasRun ? NEW_EPOCH : UNCHANGED,
+    [...new Set(found)].join("; "),
+  )
+}
+
 /** The command, on the database that already serves the students. */
-export const giveNewEpochsLate = () => giveNewEpochs(requireOwnDatabase())
+export function giveNewEpochsLate(report: Pick<Report, "check">) {
+  const name = requireOwnDatabase()
+  const before = readHistories(name)
+  giveNewEpochs(name)
+  checkHistories(report, before, true)
+}
 
 /**
  * The server is not stopped: its connections are cut, and it finds the new database at its
- * next request. Returns what the command of support said, null when it was forgotten.
+ * next request.
  */
 export async function restore(
+  report: Pick<Report, "check">,
   copy: string,
   command: "with the command" | "command forgotten",
-): Promise<string | null> {
+): Promise<void> {
   const name = requireOwnDatabase()
-  const [restored, before] = [`${name}_restored`, `${name}_before`]
-  administer(`DROP DATABASE IF EXISTS "${restored}" WITH (FORCE)`)
+  const id = randomBytes(4).toString("hex")
+  const [restored, before] = [`${name}_restored_${id}`, `${name}_before_${id}`]
   administer(`CREATE DATABASE "${restored}"`)
-  run("pg_restore", [
-    "--no-owner",
-    "--single-transaction",
-    "-d",
-    addressOf(restored),
-    copy,
-  ])
-  const said = command === "with the command" ? giveNewEpochs(restored) : null
-
-  administer(`ALTER DATABASE "${name}" WITH ALLOW_CONNECTIONS false`)
+  let mine = restored
+  let copied: Record<string, History>
   try {
-    administer(
-      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${name}'`,
-    )
-    administer(
-      `ALTER DATABASE "${name}" RENAME TO "${before}";
-       ALTER DATABASE "${restored}" RENAME TO "${name}";
-       COMMENT ON DATABASE "${name}" IS '${owner.replaceAll("'", "''")}'`,
-    )
+    run("pg_restore", [
+      "--no-owner",
+      "--single-transaction",
+      "-d",
+      addressOf(restored),
+      copy,
+    ])
+    copied = readHistories(restored)
+    if (command === "with the command") giveNewEpochs(restored)
+    swap(name, restored, before)
+    mine = before
   } finally {
-    administer(`ALTER DATABASE "${name}" WITH ALLOW_CONNECTIONS true`)
+    drop(mine)
   }
-  administer(`DROP DATABASE IF EXISTS "${before}" WITH (FORCE)`)
   await until("the server answers again", async () => {
     try {
       return (await send(`${API_URL}/health`)).status === 200
@@ -130,7 +212,7 @@ export async function restore(
       return false
     }
   })
-  return said
+  checkHistories(report, copied, command === "with the command")
 }
 
 /** The live items that the server holds for this login, read in its database. */
@@ -142,3 +224,14 @@ export const readServer = (subject: string) =>
        WHERE subject = '${subject.replaceAll("'", "")}' AND "deletedAt" IS NULL`,
     ),
   ) as Record<string, Record<string, unknown>>
+
+/** The link of each calendar that the server follows for this login. */
+export const readLinks = (subject: string) =>
+  JSON.parse(
+    runSql(
+      `SELECT coalesce(json_object_agg("subscriptionId", token), '{}')
+       FROM account_calendar JOIN account ON account.id = "accountId"
+       JOIN calendar ON calendar.id = "calendarId"
+       WHERE subject = '${subject.replaceAll("'", "")}' AND account_calendar."deletedAt" IS NULL`,
+    ),
+  ) as Record<string, string>

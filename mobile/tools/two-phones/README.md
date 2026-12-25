@@ -29,12 +29,17 @@ rehearsal ran is gone. The script refuses any other database.
 
 Each one takes a copy with `pg_dump`, types on the phones, restores the copy, runs
 `support new-epoch` as `server/README.md` says (not in `forgotten`), and opens the phones
-again. It then looks for every text that was typed, compares the phones and the server, and
-prints what it expected and what it found. A difference is a `RED` line, and the command
-ends with an error.
+again. It prints what it expected and what it found, and a difference is a `RED` line that
+ends the command with an error. It checks that:
+
+- the server had each edit before the restore, or the edit waited on its phone;
+- the command, and nothing else, gave every account its new epoch;
+- both phones and the server hold the items of one table, field by field, and no other;
+- every text that was typed is there, or is offered back, or has a line that says why not.
 
 If the backend restarts in the middle (`.worker/backend.log` says so), a phone waits in
-vain: run it again.
+vain: run it again. A run that was killed can leave a database whose name ends with
+`_restored_` or `_before_` and 8 characters: drop it by hand.
 
 ## What is lost, and accepted
 
@@ -49,4 +54,4 @@ The scripts expect these, with the reason on the line. Decisions
 - Without the command, a value written since the restore can be replaced.
 - Without the command, once the server has written as much as it lost, a phone notices
   nothing. It says that all is up to date and keeps showing texts that the account does not
-  have. They leave the phone later, without an offer.
+  have. They leave the phone later, without an offer (D02, loss 14).
