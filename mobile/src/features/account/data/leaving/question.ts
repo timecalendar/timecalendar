@@ -14,9 +14,12 @@ export type Question = {
   readonly hasNewcomer: () => boolean
   /**
    * Does what was asked, once a sign-in that is being kept has ended. Null, and nothing
-   * done, when the question is about something else than what is here now.
+   * done, when the question is about something else than what is here now. Also null when
+   * the answer comes late, to somebody else.
    */
   readonly ifStill: <T>(act: () => Promise<T>) => Promise<T | null>
+  /** The same, with an answer that comes late: what it changed has to be followed. */
+  readonly ifStillWithLateAnswer: Question["ifStill"]
 }
 
 /** Undefined during a joining: nothing can be said about a copy then. */
@@ -31,20 +34,26 @@ export function openQuestion(client?: Pick<SyncClient, "getState">): Question {
   const isStill = () => getSignIn() === signIn && readCopy() === copy
   const hasNewcomer = () => isOtherSignIn(signIn)
 
+  const ifStillWithLateAnswer: Question["ifStill"] = async (act) => {
+    await whenNobodySignsIn()
+    // Nothing waits between this and the work: no sign-in can come in between.
+    if (!isStill()) return null
+    try {
+      return await act()
+    } catch (error) {
+      // Refused by the storage: a sign-in was kept before the write.
+      if (hasNewcomer()) return null
+      throw error
+    }
+  }
+
   return {
     isStill,
     hasNewcomer,
     ifStill: async (act) => {
-      await whenNobodySignsIn()
-      // Nothing waits between this and the work: no sign-in can come in between.
-      if (!isStill()) return null
-      try {
-        return await act()
-      } catch (error) {
-        // Refused by the storage: a sign-in was kept before the write.
-        if (hasNewcomer()) return null
-        throw error
-      }
+      const answer = await ifStillWithLateAnswer(act)
+      return hasNewcomer() ? null : answer
     },
+    ifStillWithLateAnswer,
   }
 }

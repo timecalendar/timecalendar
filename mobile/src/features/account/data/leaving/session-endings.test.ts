@@ -5,7 +5,11 @@ import { SECURE_KEYS } from "@/storage/secure"
 import { secrets } from "@/test-support/phone-stores"
 
 import { endPhoneSession } from "./phone-session"
-import { endSessions, rememberSessionToEnd } from "./session-endings"
+import {
+  endSessions,
+  holdSessionToEnd,
+  rememberSessionToEnd,
+} from "./session-endings"
 
 jest.mock(
   "expo-secure-store",
@@ -31,6 +35,8 @@ const waiting = () =>
       refreshToken: string
     }[]
   ).map(({ refreshToken }) => refreshToken)
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 beforeEach(() => {
   secrets.clear()
@@ -70,4 +76,83 @@ it("keeps a session added while another one ends", async () => {
   expect(waiting()).toEqual(["b"])
   await endSessions()
   expect(waiting()).toEqual([])
+})
+
+describe("a call during a pass that has read its list", () => {
+  /** The login server answers for the first session when the test says so. */
+  async function startPass() {
+    let answer = (_: number) => {}
+    server.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await rememberSessionToEnd(session("a"))
+    const pass = endSessions()
+    await settle()
+    expect(server.mock.calls).toEqual([[session("a")]])
+    return { pass, answer }
+  }
+
+  it("ends the session that was let go meanwhile", async () => {
+    const release = await holdSessionToEnd(session("held"))
+    const { pass, answer } = await startPass()
+    release()
+    answer(200)
+    await pass
+    await settle()
+    expect(server.mock.calls.at(-1)).toEqual([session("held")])
+    expect(waiting()).toEqual([])
+  })
+
+  it("ends the session of a student who signs out meanwhile", async () => {
+    const { answer } = await startPass()
+    await rememberSessionToEnd(session("b"))
+    const second = endSessions()
+    const third = endSessions()
+    answer(200)
+    await Promise.all([second, third])
+    expect(server.mock.calls).toEqual([[session("a")], [session("b")]])
+    expect(waiting()).toEqual([])
+  })
+
+  it("asks once more and no longer, when the answer is always later", async () => {
+    server.mockResolvedValue(null)
+    const { answer } = await startPass()
+    const second = endSessions()
+    answer(503)
+    await second
+    await settle()
+    expect(server).toHaveBeenCalledTimes(2)
+    expect(waiting()).toEqual(["a"])
+  })
+})
+
+describe("a session that our server still uses", () => {
+  it("waits until it is let go, whatever ends the others", async () => {
+    const release = await holdSessionToEnd(session("held"))
+    await rememberSessionToEnd(session("a"))
+    await endSessions()
+    expect(server.mock.calls).toEqual([[session("a")]])
+    expect(waiting()).toEqual(["held"])
+
+    release()
+    await endSessions()
+    expect(waiting()).toEqual([])
+    release()
+    await endSessions()
+    expect(server).toHaveBeenCalledTimes(2)
+  })
+
+  it("ends at the next start when the app was killed meanwhile", async () => {
+    await holdSessionToEnd(session("held"))
+    // The module of the next start: nothing in memory comes with it.
+    let nextStart = { endSessions }
+    jest.isolateModules(() => {
+      nextStart =
+        jest.requireActual<typeof import("./session-endings")>(
+          "./session-endings",
+        )
+    })
+    expect(nextStart.endSessions).not.toBe(endSessions)
+    await nextStart.endSessions()
+    expect(server).toHaveBeenCalledWith(session("held"))
+    expect(waiting()).toEqual([])
+  })
 })
