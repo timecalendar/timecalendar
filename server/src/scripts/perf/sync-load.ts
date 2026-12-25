@@ -16,6 +16,9 @@
  * Some say that enough was measured: 60 imports on each side, so at least 300
  * seconds, and a connection open for each device that returns.
  *
+ * `--memory 768` holds each server to this many MiB, as in production, without swap.
+ * It needs Linux with systemd. A server that stops is a limit that is not met.
+ *
  * `--return-without-imports` tells what the imports cost the devices that come back.
  * Its limits about these imports are not met, because nobody measured them.
  */
@@ -34,8 +37,11 @@ import { Client } from "pg"
 import { assertLocalPerfDatabaseUrl } from "./db-fixture-seeder"
 import { startIcalFixtureServer } from "./ical-fixture-server"
 import {
+  assertCanHoldTo,
+  holdTo,
+  howItEnded,
   readCores,
-  readPeakMemoryMb,
+  readMemoryMiB,
   waitForCalmDisk,
   watchMachine,
 } from "./machine-watch"
@@ -68,6 +74,8 @@ const { values } = parseArgs({
     /** Seconds in which they return, before they all do in the same instant. */
     over: { type: "string", default: "5" },
     servers: { type: "string", default: "3" },
+    /** In MiB, for each server. Without it, a server takes what it wants. */
+    memory: { type: "string" },
     "return-without-imports": { type: "boolean", default: false },
     output: { type: "string" },
   },
@@ -78,6 +86,7 @@ const ACCOUNTS = Number(values.accounts)
 const RETURNING = Number(values.returning)
 const OVER = Number(values.over)
 const SERVERS = Number(values.servers)
+const MEMORY = values.memory === undefined ? null : Number(values.memory)
 const IMPORTS_IN_RETURN = values["return-without-imports"] ? 0 : 20
 
 interface Device {
@@ -127,11 +136,23 @@ const startLogin = async () => {
   return { issuer, makeToken, close: () => server.close() }
 }
 
+/** Node chooses its heap from the memory that it sees: the server says it at its start. */
+const SAY_HEAP_LIMIT = `data:text/javascript,import{getHeapStatistics}from"node:v8";import{writeSync}from"node:fs";writeSync(3,String(getHeapStatistics().heap_size_limit))`
+const heapLimitsMiB: number[] = []
+
 const startServer = async (
   port: number,
   env: Record<string, string>,
 ): Promise<ChildProcess> => {
-  const child = spawn(process.execPath, ["dist/main"], {
+  const [program, ...args] = [
+    // It becomes the server, so the number of the process stays the same.
+    ...(MEMORY === null ? [] : holdTo(MEMORY)),
+    process.execPath,
+    "--import",
+    SAY_HEAP_LIMIT,
+    "dist/main",
+  ]
+  const child = spawn(program, args, {
     cwd: SERVER_ROOT,
     // `test` is the environment that may import a calendar from this machine.
     env: {
@@ -142,10 +163,13 @@ const startServer = async (
       ...env,
       PORT: String(port),
     },
-    stdio: ["ignore", "ignore", "inherit"],
+    stdio: ["ignore", "ignore", "inherit", "pipe"],
   })
+  child.stdio[3]?.once("data", (bytes: Buffer) =>
+    heapLimitsMiB.push(Math.round(Number(bytes) / 1024 ** 2)),
+  )
   for (let second = 0; second < 60; second++) {
-    if (child.exitCode !== null) break
+    if (howItEnded(child)) break
     const isReady = await fetch(`http://127.0.0.1:${port}/health`).then(
       ({ ok }) => ok,
       () => false,
@@ -240,6 +264,7 @@ const makeChange = (seen: number) => {
 const main = async () => {
   const base = process.env.DATABASE_URL ?? "postgres://postgres@localhost:37291"
   assertLocalPerfDatabaseUrl(base)
+  if (MEMORY !== null) assertCanHoldTo(MEMORY)
   const name = `timecalendar_sync_load_${process.pid}`
   const databaseUrl = new URL(base)
   const admin = new Client({ connectionString: base })
@@ -455,6 +480,9 @@ const main = async () => {
       return { tookMs: Math.round(performance.now() - start), ...machine }
     }
 
+    const memoryBeforeReturnsMiB = pids.map((pid) =>
+      readMemoryMiB(pid, "VmRSS"),
+    )
     const returns: Durations[] = []
     const eachReturn: object[] = []
     for (const [n, spread] of spreads.entries()) {
@@ -487,6 +515,7 @@ const main = async () => {
     clearInterval(countingDatabase)
     own.destroy()
 
+    const ended = servers.map(howItEnded)
     const wrong = [...errors.values()].reduce((sum, one) => sum + one, 0)
     const report = {
       machine: `${cpus().length} CPUs, load ${startLoad.toFixed(1)} before, ${loadavg()[0].toFixed(1)} after`,
@@ -495,7 +524,11 @@ const main = async () => {
       servers: SERVERS,
       databaseConnections: `${databaseConnections} at most, all servers together`,
       calmDiskAfterSeconds,
-      peakMemoryMb: pids.map(readPeakMemoryMb),
+      serversEnded: ended,
+      memoryLimitMiB: MEMORY ?? "none",
+      heapLimitsMiB,
+      memoryBeforeReturnsMiB,
+      peakMemoryMiB: pids.map((pid) => readMemoryMiB(pid, "VmHWM")),
       alone: {
         ...aloneMachine,
         imports: summarize(alone.imports),
@@ -528,6 +561,7 @@ const main = async () => {
       connections,
       returning: RETURNING,
       errors: wrong,
+      stopped: ended.filter(Boolean).length,
     })
     const result = JSON.stringify({ ...report, limits }, null, 2)
     process.stdout.write(`${result}\n`)
