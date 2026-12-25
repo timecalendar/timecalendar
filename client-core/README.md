@@ -501,6 +501,56 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
 - `src/events/zones.ts` is the only place that converts a time zone. It asks the
   `clock` it is given, so a test can give one of its own.
 
+### Changing an event that repeats
+
+Two functions turn what the student did into the records to write, by the rules of
+[D03](../docs/projects/repeating-events/decisions/D03-this-following-all.md). They read no
+storage and no clock.
+
+```ts
+import {
+  intlClock,
+  planSeriesEdit,
+  questionOfSeriesEdit,
+} from "@timecalendar/client-core/events"
+
+// `content` is what `datesBetween` is given, with the `tasks` of these events. `open` is
+// the date on screen: `{ event: event.id, day }`.
+const input = { content, open, edit, clock: intlClock }
+const question = questionOfSeriesEdit(input)
+// Then, with the answer of the student, or `question.answer` when there is no choice:
+const plan = planSeriesEdit({ ...input, answer, ids })
+// { writes, undo, event }
+```
+
+- **`edit` holds only what the student changed:** `texts`, the `time` that the form showed
+  `before` and `after`, and the parts of the rule in `repeat`, or null for "Jamais". The
+  other edits are `delete`, and `own` for a date that gets a task or an exam mark.
+- **`question` is a kind and not a text.** `nothing` has the answer to apply, and
+  `onlyThisDate` when the form must say why. `confirm` has a sentence, and `choose` the
+  answers in the order of the screen. `hasDatesThatStay` says that some dates the student
+  changed, or that have tasks, stay after a new rule. Null: this edit cannot be written.
+- **Ask again when `plan` is null.** The content can change while the question is open, and
+  the answer then says something else.
+- **Save `writes` in their order, in one transaction.** The other devices can receive them
+  in several messages, and no date is then missing or shown twice. The order of the fields
+  in a change counts too.
+- **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair` is
+  sent without one (`at: null`): it copies the series or follows it, and what a student
+  typed on another device wins over it.
+- **An event with a `partOf` always says its `repeat` too**, null when it does not repeat.
+  With only one of the two in the account, a joining could take the other from a device,
+  and a changed date would end its series.
+- `ids` gives the computed ids (`getDerivedId`) and the new ones. Tasks go with their
+  event: `tasks` of a deletion names those to delete in the same edit.
+- `event` is where a new task goes: a series never holds a new task itself, so ask for
+  `own` first and give the task to that event.
+- `undo` gives back the calendar, and not the same records. A date that became an event of
+  its own stays one with the values of the series, and follows it again. What was deleted
+  comes back under new ids.
+
+### The examples
+
 `examples/repeats.json` holds one list for each function. An example has a `name`, and:
 
 | List        | What it says                                                                                               |
@@ -510,10 +560,23 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
 | `next`      | What `nextDate` gives for each event at `now`                                                              |
+| `edits`     | What `questionOfSeriesEdit` asks and `planSeriesEdit` writes, in one or more `steps`                       |
 
-`events` holds the events that `dates` and `next` name, by id. Their expected values were
-worked out by hand: never copy them from what the code answers. Edits of a series will
-have a list of their own beside these.
+`events` holds the events that `dates` and `next` name, by id, and `edited` the events
+and tasks that `edits` names. Their expected values were worked out by hand: never copy
+them from what the code answers.
+
+Each step of `edits` starts from the content that the one before it left. It has the date
+that is `open`, the `edit`, the `question` with the `answer` that the student gives, the
+`writes` in order, the `event` that then holds the open date, and the `calendar` that every
+device shows between `from` and `to`. A line of the calendar is one date: its start and its
+end, the title, the place, its tasks between brackets, then the id of its event and the day
+in its name. `writes` is null when nothing can be written. `undo` is there where it says
+more than the test, which plays every undo. New ids are `new 1`, `new 2` and so on, and a
+computed id is written `date of basket 2026-10-22` or `mark of basket 2026-10-22`.
+
+`test/randomSeriesEdits.test.ts` draws families of series and edits from fixed seeds, and
+checks what must hold for all of them.
 
 `test/repeatsAndRrule.test.ts` draws 2,000 rules from a seed and compares their days with
 those of the `rrule` package, which the apps do not have. `pnpm run speed:dates`

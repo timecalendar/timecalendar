@@ -1,0 +1,332 @@
+import examples from "../examples/repeats.json"
+import * as events from "../src/events"
+import { openContent } from "../src/events/families"
+
+// What a student and the other devices see of an edit, for the tests of `planSeriesEdit`.
+
+export const clock = events.intlClock
+
+type Stored = Omit<events.SeriesEvent, "id" | "time"> & { time: StoredTime }
+type StoredTime = { startsAt: string; endsAt: string }
+
+const { edited, edits } = examples
+const storedEvents = edited.events as Record<string, Stored>
+const storedTasks = edited.tasks as Record<
+  string,
+  Omit<events.SeriesTask, "id">
+>
+
+const readTime = ({ startsAt, endsAt }: StoredTime): events.EventTime => ({
+  startsAt: new Date(startsAt),
+  endsAt: new Date(endsAt),
+})
+
+type StoredEdit =
+  | (Omit<Extract<events.SeriesEdit, { do: "change" }>, "time"> & {
+      time?: { before: StoredTime; after: StoredTime }
+    })
+  | Exclude<events.SeriesEdit, { do: "change" }>
+
+export type Step = {
+  open: events.OpenDate
+  edit: StoredEdit
+  question: events.SeriesQuestion | null
+  answer: events.SeriesAnswer
+  event: string | null
+  writes: unknown[] | null
+  calendar: string[] | null
+  undo?: unknown[]
+}
+
+export type Example = {
+  name: string
+  events: string[]
+  marks: events.DateMark[]
+  tasks: string[]
+  from: string
+  to: string
+  steps: Step[]
+}
+
+export const EXAMPLES = edits as unknown as Example[]
+
+export function contentOf(example: Example): events.SeriesContent {
+  return {
+    events: example.events.map((id) => {
+      const event = storedEvents[id]
+      if (!event) throw new Error(`Unknown event ${id}`)
+      return { ...event, id, time: readTime(event.time) }
+    }),
+    marks: example.marks,
+    tasks: example.tasks.map((id) => {
+      const task = storedTasks[id]
+      if (!task) throw new Error(`Unknown task ${id}`)
+      return { ...task, id }
+    }),
+  }
+}
+
+export const editOf = ({ edit }: Step): events.SeriesEdit => {
+  if (edit.do !== "change") return edit
+  const { time, ...others } = edit
+  return {
+    ...others,
+    ...(time && {
+      time: { before: readTime(time.before), after: readTime(time.after) },
+    }),
+  }
+}
+
+/** Ids that say what they are for. */
+export function createIds(): events.SeriesIds {
+  let count = 0
+  return {
+    dateMark: ({ event, day }) => `mark of ${event} ${day}`,
+    changedDate: ({ event, day }) => `date of ${event} ${day}`,
+    newId: () => `new ${(count += 1)}`,
+  }
+}
+
+/** The marks have no id in what the apps give. */
+const isMark =
+  (record: string) =>
+  ({ date }: events.DateMark) =>
+    record === createIds().dateMark(date)
+
+/**
+ * The content once another device received a record. `refused` holds the ids that the
+ * account does not have, because it refused to create them.
+ */
+export function receive(
+  { events: all, marks, tasks }: events.SeriesContent,
+  write: events.SeriesWrite,
+  refused: ReadonlySet<string> = new Set(),
+): events.SeriesContent {
+  const { kind, record } = write
+  if (refused.has(record)) return { events: all, marks, tasks }
+  const has = {
+    personalEvent: all.some(({ id }) => id === record),
+    dateMark: marks.some(isMark(record)),
+    task: tasks.some(({ id }) => id === record),
+  }[kind]
+  if (has === (write.do === "create"))
+    throw new Error(`Cannot ${write.do} ${kind} ${record}`)
+  if (write.kind === "personalEvent") {
+    const others = all.filter(({ id }) => id !== record)
+    if (write.do === "delete") {
+      const owned = tasks.filter(
+        ({ owner }) =>
+          "personalEvent" in owner && owner.personalEvent === record,
+      )
+      if (owned.map(({ id }) => id).join() !== write.tasks.join())
+        throw new Error(`Other tasks than those of ${record}`)
+      return {
+        events: others,
+        marks,
+        tasks: tasks.filter((task) => !owned.includes(task)),
+      }
+    }
+    const event =
+      write.do === "create"
+        ? { id: record, ...write.fields }
+        : { ...all.find(({ id }) => id === record), ...write.fields }
+    return { events: [...others, event as events.SeriesEvent], marks, tasks }
+  }
+  if (write.kind === "dateMark")
+    return {
+      events: all,
+      marks:
+        write.do === "create"
+          ? [...marks, write.fields]
+          : marks.map((mark) =>
+              isMark(record)(mark) ? { ...mark, ...write.fields } : mark,
+            ),
+      tasks,
+    }
+  if (write.do === "delete")
+    return {
+      events: all,
+      marks,
+      tasks: tasks.filter(({ id }) => id !== record),
+    }
+  return {
+    events: all,
+    marks,
+    tasks:
+      write.do === "create"
+        ? [...tasks, { id: record, ...write.fields }]
+        : tasks.map((task) =>
+            task.id === record ? { ...task, ...write.fields } : task,
+          ),
+  }
+}
+
+export const receiveAll = (
+  content: events.SeriesContent,
+  writes: readonly events.SeriesWrite[],
+  refused?: ReadonlySet<string>,
+) => writes.reduce((before, write) => receive(before, write, refused), content)
+
+/** A message can also end between two fields of one change. */
+export const piecesOf = (
+  writes: readonly events.SeriesWrite[],
+): events.SeriesWrite[] =>
+  writes.flatMap((write) =>
+    write.do === "change" && write.kind === "personalEvent"
+      ? Object.entries(write.fields).map(([name, value]) => ({
+          ...write,
+          fields: { [name]: value },
+        }))
+      : [write],
+  )
+
+export type Range = { from: Date; to: Date }
+
+export type Row = {
+  date: events.ShownDate<events.SeriesEvent>
+  tasks: string[]
+}
+
+/** The event that shows the tasks of a series is the one of its first date. */
+function holderOf(
+  owner: string,
+  rows: readonly Row[],
+  all: ReturnType<typeof openContent<events.SeriesEvent>>["series"],
+): Row | undefined {
+  const series = all.find(({ event }) => event.id === owner)
+  if (!series) return rows.find(({ date }) => date.event.id === owner)
+  const ids = new Set([owner, ...series.changed.map(({ event }) => event.id)])
+  return rows
+    .filter(({ date }) => date.day !== null && ids.has(date.event.id))
+    .sort((a, b) => ((a.date.day ?? "") < (b.date.day ?? "") ? -1 : 1))[0]
+}
+
+/**
+ * The dates of a range that holds the first one of every series, with their tasks.
+ * `refused` holds what the account does not have.
+ */
+export function calendarOf(
+  content: events.SeriesContent,
+  range: Range,
+  refused: ReadonlySet<string> = new Set(),
+): Row[] {
+  const rows = events
+    .datesBetween(content, range, clock)
+    .map((date): Row => ({ date, tasks: [] }))
+  const { series } = openContent(content, clock)
+  for (const { owner, text } of content.tasks) {
+    const id = "personalEvent" in owner ? owner.personalEvent : ""
+    if (!refused.has(id) && !content.events.some((event) => event.id === id))
+      throw new Error(`${text} belongs to an event that is gone`)
+    holderOf(id, rows, series)?.tasks.push(text)
+  }
+  return rows
+}
+
+const minute = (date: Date) => `${date.toISOString().slice(0, 16)}Z`
+
+/** What the student reads of a date. */
+export const textOf = ({ date, tasks }: Row): string => {
+  const { title, location } = date.event
+  const held = tasks.length > 0 ? ` [${[...tasks].sort().join(", ")}]` : ""
+  return `${minute(date.startsAt)} to ${minute(date.endsAt)}: ${title}, ${location ?? "no place"}${held}`
+}
+
+/** The same with the event that holds it, and the name of the date. */
+export const lineOf = (row: Row): string => {
+  const { event, day } = row.date
+  return `${textOf(row)} (${event.id}${day ? ` ${day}` : ""})`
+}
+
+const countOf = (values: readonly string[]) => {
+  const count = new Map<string, number>()
+  for (const value of values) count.set(value, (count.get(value) ?? 0) + 1)
+  return count
+}
+
+const inZone = new Map<string, Intl.DateTimeFormat>()
+
+/** The day and the hour on the clock of the rule. */
+export const wallOf = (
+  date: Date,
+  zone: string,
+): [day: string, hour: string] => {
+  let format = inZone.get(zone)
+  if (!format) {
+    format = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: zone,
+      dateStyle: "short",
+      timeStyle: "short",
+    })
+    inZone.set(zone, format)
+  }
+  const [day = "", hour = ""] = format.format(date).split(" ")
+  return [day, hour]
+}
+
+/** The name of a date, whatever event holds it. Null for an ordinary event. */
+function nameOf({ date }: Row): string | null {
+  const { event, day } = date
+  const partOf = event.partOf as { event: string; day: string } | null
+  if (event.repeat) return `${partOf?.event ?? event.id} ${day}`
+  return partOf ? `${partOf.event} ${partOf.day}` : null
+}
+
+type Calendars = { before: Row[]; now: Row[]; after: Row[] }
+
+/**
+ * What is wrong in a calendar in between: a date is missing, comes back or shows twice.
+ * The day and the hour can come in two messages, so each is read alone.
+ */
+export function faultsBetween(
+  { before, now, after }: Calendars,
+  { zone = "Europe/Paris", missing = 0 }: { zone?: string; missing?: number },
+): string[] {
+  const faults: string[] = []
+  const compare = (
+    what: string,
+    read: (rows: Row[]) => string[],
+    most = missing,
+  ) => {
+    const old = countOf(read(before))
+    const present = countOf(read(now))
+    const next = countOf(read(after))
+    let lost = 0
+    for (const value of new Set([...old.keys(), ...present.keys()])) {
+      const counts = [old.get(value) ?? 0, next.get(value) ?? 0]
+      const count = present.get(value) ?? 0
+      if (count > Math.max(...counts))
+        faults.push(`${what} ${value} shows ${count} times`)
+      lost += Math.max(0, Math.min(...counts) - count)
+    }
+    if (lost > most) faults.push(`${lost} of ${what} missing`)
+  }
+  compare("date", (rows) => rows.flatMap((one) => nameOf(one) ?? []))
+  // A changed date that follows can come one message after its series.
+  const dayOf = ({ date }: Row) => wallOf(date.startsAt, zone)[0]
+  const days = new Set(
+    [...before, ...after].flatMap((one) => [
+      `${nameOf(one)} on ${dayOf(one)}`,
+      `an event on ${dayOf(one)}`,
+    ]),
+  )
+  for (const one of now) {
+    const name = one.date.day === null ? "an event" : nameOf(one)
+    const day = `${name} on ${dayOf(one)}`
+    if (!days.has(day)) faults.push(`nothing shows ${day}`)
+  }
+  // Tasks go with their date.
+  compare(
+    "task",
+    (rows) => rows.flatMap(({ tasks }) => tasks),
+    missing > 0 ? Number.POSITIVE_INFINITY : 0,
+  )
+  // An event that repeats no more has another name, and must not show under both.
+  compare("calendar", (rows) => rows.map(() => "dates"))
+  const hoursOf = (rows: Row[]) =>
+    rows.map(({ date }) => wallOf(date.startsAt, zone)[1])
+  const known = new Set(hoursOf([...before, ...after]))
+  for (const hour of new Set(hoursOf(now)))
+    if (!known.has(hour)) faults.push(`nothing starts at ${hour}`)
+  return faults
+}

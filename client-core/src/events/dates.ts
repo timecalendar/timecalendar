@@ -20,32 +20,37 @@ const byStart = <E extends DatedEvent>(a: ShownDate<E>, b: ShownDate<E>) =>
   a.startsAt.getTime() - b.startsAt.getTime() ||
   (a.event.id < b.event.id ? -1 : 1)
 
+/** The date that a series gives on a day on screen. Whether it gives one is not asked. */
+export function dateOn<E extends DatedEvent>(
+  { event, repeat, clock, start, end, length }: Series<E>,
+  number: number,
+): ShownDate<E> {
+  const startsAt = clock.instantOf(number * DAY_MS + start)
+  const endsAt = clock.instantOf(number * DAY_MS + end)
+  return {
+    event,
+    day: nameOf(repeat, number),
+    startsAt: new Date(startsAt),
+    // An hour that the clock skips or shows twice can bring the end before the start.
+    endsAt: new Date(endsAt > startsAt ? endsAt : startsAt + length),
+  }
+}
+
 /** The dates of a series between two days on screen, those of other events left out. */
-function* datesOf<E extends DatedEvent>(
+export function* datesOf<E extends DatedEvent>(
   series: Series<E>,
   first: number,
   last: number,
   order: "forwards" | "backwards" = "forwards",
 ): Generator<ShownDate<E>, void> {
-  const { event, repeat, clock, hidden, start, end, length } = series
+  const { repeat, hidden } = series
   for (const number of daysOfRule(
     repeat,
     Math.max(first, series.first),
     Math.min(last, series.last),
     order,
-  )) {
-    const day = nameOf(repeat, number)
-    if (hidden.has(day)) continue
-    const startsAt = clock.instantOf(number * DAY_MS + start)
-    const endsAt = clock.instantOf(number * DAY_MS + end)
-    yield {
-      event,
-      day,
-      startsAt: new Date(startsAt),
-      // An hour that the clock skips or shows twice can bring the end before the start.
-      endsAt: new Date(endsAt > startsAt ? endsAt : startsAt + length),
-    }
-  }
+  ))
+    if (!hidden.has(nameOf(repeat, number))) yield dateOn(series, number)
 }
 
 /** The first day whose date can still be going on. A clock never jumps by more than a day. */

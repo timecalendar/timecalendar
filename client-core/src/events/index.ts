@@ -26,5 +26,23 @@ export {
   REPEAT_LIMITS,
   untilAfterTimes,
 } from "./repeat"
+export type {
+  EventTime,
+  OpenDate,
+  RuleChange,
+  SeriesAnswer,
+  SeriesContent,
+  SeriesEdit,
+  SeriesEditInput,
+  SeriesEvent,
+  SeriesEventFields,
+  SeriesIds,
+  SeriesPlan,
+  SeriesTask,
+  SeriesWrite,
+  WrittenBy,
+} from "./seriesEdit"
+export { planSeriesEdit } from "./seriesPlan"
+export { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
 export { type RepeatSummary, summaryOfRepeat } from "./summary"
 export { intlClock, type ZoneClock } from "./zones"
