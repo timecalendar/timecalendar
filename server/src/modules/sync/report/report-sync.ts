@@ -9,6 +9,7 @@ import {
   parseClient,
 } from "config/observability/client-requests"
 import meter from "config/observability/meter"
+import { inSeconds } from "config/observability/in-seconds"
 import type {
   SyncAnswer,
   SyncRequest,
@@ -56,10 +57,10 @@ export const reportSync = () => {
     description: "Sync requests, by outcome, platform and version",
     unit: "{requests}",
   })
-  const duration = meter.createHistogram(ACCOUNT_METRICS.syncDuration, {
-    description: "Duration of the sync requests, by outcome",
-    unit: "s",
-  })
+  const duration = meter.createHistogram(
+    ACCOUNT_METRICS.syncDuration,
+    inSeconds("Duration of the sync requests, by outcome"),
+  )
   const boundedVersion = boundVersions()
 
   return (req: Request, res: Response, next: NextFunction) => {
