@@ -12,7 +12,7 @@ import { daysOfRule } from "./repeat"
 import type { ZoneClock } from "./zones"
 
 /** An event without a length counts when it starts. */
-const isOver = <E extends DatedEvent>(
+export const isOver = <E extends DatedEvent>(
   { startsAt, endsAt }: ShownDate<E>,
   instant: Date,
 ) => endsAt <= instant && startsAt < instant
@@ -25,7 +25,10 @@ const isStarted = <E extends DatedEvent>(
 const compareTexts = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
 /** At the same minute by name, then by id: an undo gives new ids and the same names. */
-const byStart = <E extends DatedEvent>(a: ShownDate<E>, b: ShownDate<E>) =>
+export const byStart = <E extends DatedEvent>(
+  a: ShownDate<E>,
+  b: ShownDate<E>,
+) =>
   a.startsAt.getTime() - b.startsAt.getTime() ||
   compareTexts(a.day ?? "", b.day ?? "") ||
   compareTexts(a.event.id, b.event.id)

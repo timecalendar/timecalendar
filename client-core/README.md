@@ -608,7 +608,10 @@ for (const write of plan.writes) save(write)
   or because the new rule leaves no date.
 - **Each answer says how much it is about:** `dates` is a number of dates, or null when the
   series has no end, and `tasks` is how many tasks a deletion takes. Say these numbers, and
-  not some that the app counts by itself.
+  not some that the app counts by itself. `datesOfAnswer({ ...input, content, now }, answer)`
+  gives the `first` and the `last` of these dates on screen (`last` is null without an end)
+  and how many are `past`. Ask it with the content of the question, and again when the
+  question is asked again: `planSeriesEdit` does not compare them.
 - **The answer goes with its question.** The content can change while the question is open,
   and "the following ones" can then delete dates or tasks that nobody spoke of.
   `planSeriesEdit` answers null when the question would say something else now: ask again.
