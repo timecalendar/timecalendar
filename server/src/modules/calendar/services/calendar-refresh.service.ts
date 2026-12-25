@@ -11,6 +11,7 @@ import {
 import { CalendarFetchClassification } from "modules/fetch/models/calendar-fetch-failure"
 import { toErrorType } from "modules/shared/utils/to-error-type"
 
+/** The database gives up before: this is for when all its connections are busy. */
 const TIME_LIMIT_MS = 2_000
 
 class TrackingTimeoutError extends Error {

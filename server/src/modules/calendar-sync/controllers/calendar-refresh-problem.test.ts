@@ -369,6 +369,33 @@ describe("a calendar that no longer refreshes", () => {
       expect(await open(mine)).toBeUndefined()
     })
 
+    it("frees the connections that a locked table held", async () => {
+      jest.restoreAllMocks()
+      const mine = await createCalendar(linkOf("mine"))
+      goToDay(1)
+      const holder = dataSource.createQueryRunner()
+      await holder.startTransaction()
+      try {
+        await holder.query(
+          `LOCK TABLE "calendar_refresh" IN ACCESS EXCLUSIVE MODE`,
+        )
+        const { body } = await request(app)
+          .post("/v1/calendars/sync")
+          .send({ tokens: [mine.token] })
+          .expect(200)
+        expect(body.calendars[0].events).toHaveLength(1)
+        expect(
+          await holder.query(
+            `SELECT "query" FROM pg_stat_activity
+             WHERE "datname" = current_database() AND "wait_event_type" = 'Lock'`,
+          ),
+        ).toEqual([])
+      } finally {
+        await holder.rollbackTransaction()
+        await holder.release()
+      }
+    })
+
     it("still adds a calendar", async () => {
       await request(app)
         .post("/calendars")

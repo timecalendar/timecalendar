@@ -9,7 +9,7 @@ import {
 import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { CalendarFetchClassification } from "modules/fetch/models/calendar-fetch-failure"
 import { createHash } from "node:crypto"
-import { Repository } from "typeorm"
+import { EntityManager, Repository } from "typeorm"
 
 /**
  * The newest successes of a host that are read to find other links. A busy host has
@@ -18,6 +18,9 @@ import { Repository } from "typeorm"
  */
 const HOST_SAMPLE = 200
 const HOST_SAMPLE_OF_COPIES = 5_000
+
+/** Under the time that `CalendarRefreshService` waits. */
+const QUERY_TIME_LIMIT_MS = 1_500
 
 const linkColumns = (url: string) => {
   const link = url.trim()
@@ -43,19 +46,35 @@ export class CalendarRefreshRepository {
     private readonly repository: Repository<CalendarRefresh>,
   ) {}
 
+  /**
+   * The database itself gives up in time. A query that only its caller gives up on keeps
+   * its connection, and a locked table would then take them all.
+   */
+  private inTime<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.repository.manager.transaction(async (manager) => {
+      await manager.query(
+        `SET LOCAL statement_timeout = ${QUERY_TIME_LIMIT_MS}`,
+      )
+      return work(manager)
+    })
+  }
+
   /** A success ends the series of failures. */
   async recordSuccess(calendarId: string, url: string): Promise<void> {
-    await this.repository.upsert(
-      {
-        calendarId,
-        ...linkColumns(url),
-        workedAt: new Date(),
-        failingSince: null,
-        failedDays: 0,
-        lastFailedOn: null,
-        lastFailure: null,
-      },
-      ["calendarId"],
+    await this.inTime((manager) =>
+      manager.upsert(
+        CalendarRefresh,
+        {
+          calendarId,
+          ...linkColumns(url),
+          workedAt: new Date(),
+          failingSince: null,
+          failedDays: 0,
+          lastFailedOn: null,
+          lastFailure: null,
+        },
+        ["calendarId"],
+      ),
     )
   }
 
@@ -74,8 +93,9 @@ export class CalendarRefreshRepository {
   ): Promise<void> {
     const now = new Date()
     const { host, linkHash } = linkColumns(url)
-    await this.repository.query(
-      `INSERT INTO "calendar_refresh" AS r
+    await this.inTime((manager) =>
+      manager.query(
+        `INSERT INTO "calendar_refresh" AS r
            ("calendarId", "host", "linkHash", "workedAt", "failingSince",
             "failedDays", "lastFailedOn", "lastFailure")
          SELECT $1, $2, $3,
@@ -101,15 +121,16 @@ export class CalendarRefreshRepository {
              (r."lastFailedOn" IS DISTINCT FROM excluded."lastFailedOn")::int END,
            "lastFailedOn" = excluded."lastFailedOn",
            "lastFailure" = excluded."lastFailure"`,
-      [
-        calendarId,
-        host,
-        linkHash,
-        now.toISOString(),
-        now.toISOString().slice(0, 10),
-        failure,
-        lastUpdatedAt?.toISOString() ?? null,
-      ],
+        [
+          calendarId,
+          host,
+          linkHash,
+          now.toISOString(),
+          now.toISOString().slice(0, 10),
+          failure,
+          lastUpdatedAt?.toISOString() ?? null,
+        ],
+      ),
     )
   }
 
@@ -122,8 +143,9 @@ export class CalendarRefreshRepository {
     const rows: (RefreshEvidence & {
       calendarId: string
       lastUpdatedAt: Date
-    })[] = await this.repository.query(
-      `SELECT r."calendarId", r."failingSince", r."failedDays", r."lastFailure",
+    })[] = await this.inTime((manager) =>
+      manager.query(
+        `SELECT r."calendarId", r."failingSince", r."failedDays", r."lastFailure",
                 r."workedAt", c."lastUpdatedAt",
                 CASE WHEN newest."isFull" AND newest."links" < $5 THEN
                   -- Never 0: a host with this many successes is not silent.
@@ -147,13 +169,14 @@ export class CalendarRefreshRepository {
          WHERE r."calendarId" = ANY($1::uuid[])
            AND r."failingSince" <= $2
            AND r."failedDays" >= $4`,
-      [
-        calendarIds,
-        subDays(now, REFRESH_PROBLEM_RULE.failingDays),
-        workingLinksSince(now),
-        REFRESH_PROBLEM_RULE.failedDays,
-        REFRESH_PROBLEM_RULE.workingLinks,
-      ],
+        [
+          calendarIds,
+          subDays(now, REFRESH_PROBLEM_RULE.failingDays),
+          workingLinksSince(now),
+          REFRESH_PROBLEM_RULE.failedDays,
+          REFRESH_PROBLEM_RULE.workingLinks,
+        ],
+      ),
     )
     const failing = rows.filter(
       ({ lastUpdatedAt, failingSince }) => lastUpdatedAt < failingSince,
