@@ -10,6 +10,7 @@ import {
   findAccount,
   type SupportCommand,
 } from "modules/support/support-command"
+import { describePlace } from "modules/support/series"
 import { SyncRepository } from "modules/sync/repositories/sync.repository"
 import type { EntityManager } from "typeorm"
 
@@ -96,6 +97,7 @@ export const deletedItems: SupportCommand = {
       const words = [
         referenceOf(id, item),
         kindNameOf(item),
+        ...describePlace(id, item),
         `deleted ${item.deletedAt.toISOString()}`,
         ...(along.length > 0 ? [`${along.length} tasks went with it`] : []),
         ...(apart > 0 ? [`${apart} tasks of it were deleted apart`] : []),
