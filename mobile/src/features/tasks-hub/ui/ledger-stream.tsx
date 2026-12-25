@@ -43,9 +43,9 @@ import {
   LedgerTaskWithoutClassRow,
 } from "./ledger-rows"
 
-// The hub body. Loading and State D stand alone in it: the list is the page's one
-// scroll view from the first image on, so the iOS large title keeps following it.
-// Once there is something to show (states A, B, C, C′): optional filter, then Upcoming exams in its own card (distinct from tasks so
+// The hub body, in the page's one scroll view, so the iOS large title keeps
+// following it. Loading and State D take the place of the stream. Otherwise:
+// optional filter, then Upcoming exams in its own card (distinct from tasks so
 // checkboxes can actually reach zero), the exams whose class is gone, then each
 // non-empty task bucket card, the tasks without a class, then the folded
 // Completed row, then State B's one-line exam fact.

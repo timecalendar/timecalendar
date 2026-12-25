@@ -1003,6 +1003,19 @@ describe("TasksHubScreen", () => {
       await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-partiel"))
       expect(getExams().dismissedUids).toEqual([])
     })
+
+    it("keeps the Ignored exams drawer on the empty page, not while it loads", async () => {
+      const ignored = { dismissedExams: [examOf(partiel)] }
+      const view = await renderHub({ ...hub([], [], false), ...ignored })
+      expect(view.getByTestId("tasks-hub-loading")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-ignored-exams")).toBeNull()
+
+      mockUseTasksHub.mockReturnValue({ ...hub([]), ...ignored })
+      await view.rerender(<TasksHubScreen />)
+      expect(view.getByTestId("tasks-hub-empty")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-ignored-exams")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
+    })
   })
 
   describe("workspace pane composition", () => {
