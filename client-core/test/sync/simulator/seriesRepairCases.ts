@@ -140,6 +140,13 @@ const copies =
     )
   }
 
+/**
+ * For the model only: a change is accepted, and the page with its record is still to
+ * come. The real server sends the two together, or leaves the change for the next
+ * request. There these scripts show that the date ends in the same way.
+ */
+const SPREAD = { isSpread: true }
+
 // --- The scripts ---------------------------------------------------------------
 
 const TWO_CHANGES = inBothOrders(
@@ -214,13 +221,15 @@ const TWICE = define(
       forget,
       sync(0),
     ],
-    { page: 2 },
+    { ...SPREAD, page: 2 },
   ),
   { check: every(counts(1, 1, 2), follows("title")) },
 )
+const bothKept = every(counts(1, 1, 1), keeps(1, "title"), keeps(0, "time"))
 /**
  * Device 0 heard that the other title stays, and still shows its own: the page with the
- * date has not come. It never showed the title that it would replace.
+ * date has not come. It never showed the title that it would replace. The real server
+ * sends the title of the other device with that answer: nothing follows the series.
  */
 const FOLLOWS_BETWEEN_PAGES = define(
   "series: a changed date follows its series between two pages, and its title was answered older",
@@ -238,15 +247,11 @@ const FOLLOWS_BETWEEN_PAGES = define(
       sync(0),
       sync(1),
     ],
-    { page: 1 },
+    { ...SPREAD, page: 1 },
   ),
   {
-    check: every(
-      counts(1, 1, 1),
-      copies(0, "Wide"),
-      keeps(1, "title"),
-      keeps(0, "time"),
-    ),
+    check: every(bothKept, copies(0, "Wide")),
+    checkOnServer: bothKept,
   },
 )
 /**
@@ -280,7 +285,7 @@ const SEEN_AND_DELETED = define(
       sync(1),
       sync(0),
     ],
-    { page: 1 },
+    { ...SPREAD, page: 1 },
   ),
   { check: hasNoLine(0) },
 )

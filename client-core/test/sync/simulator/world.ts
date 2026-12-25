@@ -428,6 +428,8 @@ export class World {
   readonly #getOldApp: () => Promise<App>
   readonly #apps: NonNullable<WorldOptions["apps"]>
   readonly #random: Random
+  /** Only the model spreads the records of a change over two pages. */
+  readonly #isSpread: boolean
   readonly #addresses = new Map<string, string>()
   /** The address of each subscription, also when its calendar is lost. */
   readonly #subscriptions = new Map<string, string>()
@@ -469,6 +471,7 @@ export class World {
     this.#trace = options.trace ?? (() => {})
     this.#getOldApp = options.getOldApp ?? getOldApp
     this.#apps = options.apps ?? { newest: NEW_APP, storing: STORING_APP }
+    this.#isSpread = script.isSpread === true && !options.createServer
     this.judge = new Judge(
       () => this.#now,
       (token) => this.#addresses.get(token) ?? token,
@@ -934,7 +937,7 @@ export class World {
       })
     const { epoch, results } = answer
     const known = this.#answered.get(epoch) ?? new Set()
-    if (!this.#script.isSpread)
+    if (!this.#isSpread)
       checkRecords(request, answer, {
         known,
         readStored: () =>

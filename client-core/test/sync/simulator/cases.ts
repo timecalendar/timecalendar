@@ -26,6 +26,8 @@ export type Case = {
   readonly acceptsOnServer?: readonly Exception[] | undefined
   /** What must be true at the end, beyond the rules of the judge. */
   readonly check: ((end: End) => void) | null
+  /** The same on the real server, for a script whose situation it never brings. */
+  readonly checkOnServer?: ((end: End) => void) | undefined
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
   readonly breaks: string | null
   /** For what happens at once, when only some orders show the end. */
