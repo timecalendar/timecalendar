@@ -396,6 +396,13 @@ work as follows.
   dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
+- So a text that is brought back may lose too: another device brought back another text of the item first. With an account,
+  [Restaurer] therefore closes the line, and the line goes only when the account has every text of it, the event and its
+  tasks. When one of them lost, the line stays closed for its 30 days, and the student finds the text on the account screen.
+  It does not open again: nothing says whether the student closed it, and a new field for that is not worth its cost.
+- A closed line whose texts are all back on the screen is in no list, neither `listOffers` nor the one of signing out: its
+  item is what waits, and counts once. When the item is deleted or rewritten before the account answers, the line is
+  listed again, one too many. Without an account nobody answers, and [Restaurer] ends the line at once.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
@@ -421,8 +428,8 @@ work as follows.
   text is sent again later, whole or one field at a time, and may lose then. So the line stays its 30 days, or until the
   student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the line. After these
   30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent already, the line
-  closes, and ends with the answer or after its 30 days. A line that the student closed stays closed, whatever the account
-  answers, also when the line moves to another event.
+  closes like any other. A line that the student closed stays closed, whatever the account answers, also when the line moves
+  to another event.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open line whose own text is waiting to be sent stays longer: when this text loses, the line

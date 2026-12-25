@@ -369,6 +369,24 @@ function endOffer(
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
 }
 
+/**
+ * The lines that a student reads. The line of a text that was brought back is
+ * closed until the account answers. The text is on the screen meanwhile, and its
+ * item is what waits, so this line says nothing and counts for nothing.
+ */
+export function getReadable({
+  offers,
+  records,
+}: Pick<Snapshot, "offers" | "records">): readonly OfferedText[] {
+  const present = new Map(records.map((one) => [keyOf(one), one.fields]))
+  const isBack = (item: LocalRecord) =>
+    [restoredRef, besideRef].some((getRef) => {
+      const fields = present.get(keyOf(getRef(item)))
+      return fields !== undefined && !isOtherText(item, fields)
+    })
+  return offers.filter((one) => !one.closed || !getItems(one).every(isBack))
+}
+
 /** What this device held before this page or download. */
 type Before = Pick<Snapshot, "offers" | "records" | "queue"> & {
   readonly now: Instant
@@ -566,6 +584,10 @@ export function closeRestored(
  * needs its event. When that one is gone too, both come back. When nothing is
  * left of it, the task comes back alone, like one whose class is gone: the
  * student sees it and may attach it again.
+ *
+ * Another device may have given the account another text of it first, and that one
+ * stays. So the line is closed until the account answers, see `closeRestored`.
+ * Without an account nobody answers, and the line goes at once.
  */
 export function restoreOffer(target: Target, offer: OfferedText): void {
   const { draft } = target
@@ -598,10 +620,17 @@ export function restoreOffer(target: Target, offer: OfferedText): void {
   const findRestored = (item: RecordRef) => find(restoredRef(item))
 
   const items = getItems(offer)
+  /** Closes the line, and returns true, while the account may have another text. */
+  const isWaitingHere = (): boolean => {
+    const sending = getSendingFields(draft.queue, find)
+    const isSent = items.some((item) => isSending(item, sending))
+    if (isSent && !offer.closed) draft.offer({ ...offer, closed: true })
+    return isSent
+  }
   const missing = items.filter((item) => !findRestored(item))
   if (missing.length > 0) {
     for (const item of missing) restore(item, getRestoredId(item))
-    endOffer(draft, offer, find)
+    if (!isWaitingHere()) endOffer(draft, offer, find)
     return
   }
   // Everything was brought back already, and some of it holds another text now.
@@ -614,10 +643,5 @@ export function restoreOffer(target: Target, offer: OfferedText): void {
     if (!beside) restore(item, record)
     else if (isOtherText(item, beside)) restore(item, target.newId())
   }
-  // The screen shows this text already, and the account may still have another
-  // one of the item: then the student finds it on the account screen.
-  const sending = getSendingFields(draft.queue, find)
-  if (items.some((item) => isSending(item, sending)))
-    draft.offer({ ...offer, closed: true })
-  else draft.dropOffer(offer)
+  if (!isWaitingHere()) draft.dropOffer(offer)
 }

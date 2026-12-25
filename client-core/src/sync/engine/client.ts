@@ -36,6 +36,7 @@ import { getContents, getName, getOwnerEvent } from "./items"
 import {
   eventRef,
   getExpiredOffers,
+  getReadable,
   getRefsToExpire,
   getRestoredRefs,
   isExpired,
@@ -119,11 +120,12 @@ const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
 /**
  * What leaving would lose: what is not in the account, and every text thrown away
  * that is still offered. A closed one too, because the engine closes some by
- * itself and the student can still bring them back.
+ * itself and the student can still bring them back. A text that was brought back
+ * counts once, as its item.
  */
 function getLeft(snapshot: Snapshot): SignOutList {
   const { waiting, refused } = getUnsent(snapshot)
-  const offered = nameOffers(snapshot.offers)
+  const offered = nameOffers(getReadable(snapshot))
   return {
     waiting,
     refused,
@@ -1304,8 +1306,10 @@ class Engine {
   }
 
   listOffers = async (): Promise<readonly NamedOffer[]> => {
-    const { offers } = await this.#read(NO_REFS)
-    return nameOffers(offers)
+    const snapshot = await this.#read(({ offers }) =>
+      getRestoredRefs(offers.filter(({ closed }) => closed)),
+    )
+    return nameOffers(getReadable(snapshot))
   }
 
   restoreOffer = async (ref: RecordRef): Promise<void> => {

@@ -503,6 +503,13 @@ export class World {
       this.judge.closedDeletions(device.id, closed, { before, after })
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers)
+        // Joining another account ends the lines: see `leaves`.
+        if (device.account !== null)
+          this.judge.keepsAsked(
+            device.id,
+            { dump: before, offers },
+            await this.#holdingOf(device),
+          )
         const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
         this.judge.received(device.id, device.account, before, after, heard)

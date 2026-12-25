@@ -245,6 +245,15 @@ type Told = {
   /** The fields whose two values are on it. Null: the app was killed before it. */
   readonly told: JoinResult["differences"] | null
 }
+/** A text that the student asked back, with an account. */
+type Asked = {
+  readonly device: number
+  readonly account: number
+  readonly kind: string
+  readonly name: string
+  readonly value: string
+  readonly offeredAt: string
+}
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
   readonly isDamaged: boolean
@@ -415,6 +424,8 @@ export class Judge {
   readonly #merged = new Map<string, Merge>()
   /** The offers that the student took on each device. */
   readonly #taken = new Map<number, readonly OfferedText[]>()
+  /** Those texts, until the account has each of them. */
+  #asked: readonly Asked[] = []
   /** The devices whose items were erased, until they have them all again. */
   readonly #damaged = new Set<number>()
   /** The device that a copy was made from. */
@@ -738,6 +749,41 @@ export class Judge {
     if (account !== null) this.#side(account).givenBack += JSON.stringify(offer)
     this.stillOffers([offer])
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), offer])
+    if (account === null) return
+    const { offeredAt } = offer
+    const texts = [offer, ...offer.tasks].flatMap(({ kind, fields }) =>
+      (isKnownKind(kind) ? KINDS[kind].offeredBack : []).map((name) => {
+        const value = encode(fields[name])
+        return { device, account, kind, name, value, offeredAt }
+      }),
+    )
+    const isText = ({ value }: Asked) => value !== NOTHING
+    this.#asked = [...this.#asked, ...texts.filter(isText)]
+  }
+
+  /**
+   * Another text of the same item may be in the account already, and that one
+   * stays. Then this device still has the text that the student asked for, on the
+   * screen or in a line: for the 30 days of that line, or until the account had it.
+   */
+  keepsAsked(device: number, before: Holding, after: Holding): void {
+    const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
+      [
+        ...dump.values(),
+        ...offers.flatMap((offer) => [offer, ...offer.tasks]),
+      ].some((one) => one.kind === kind && encode(one.fields[name]) === value)
+    const lost = this.#asked.find(
+      (one) =>
+        one.device === device &&
+        this.#now() - Date.parse(one.offeredAt) <= 30 * DAY &&
+        isIn(before, one) &&
+        !isIn(after, one),
+    )
+    if (lost)
+      throw new Violation(
+        "ASKED",
+        `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
+      )
   }
 
   /** They may be about another account: the offers follow the data (D02). */
@@ -1290,6 +1336,14 @@ export class Judge {
       }
     }
     side.live = dump
+    this.#asked = this.#asked.filter(
+      (one) =>
+        one.account !== account ||
+        ![...dump.values()].some(
+          ({ kind, fields }) =>
+            kind === one.kind && encode(fields[one.name]) === one.value,
+        ),
+    )
   }
 
   // --- What happens to the devices -------------------------------------------
@@ -1704,8 +1758,20 @@ export class Judge {
           `device ${device} knows of the restore, and says nothing of ${missing.what}, which only it holds`,
         )
     }
+    // The student asked for this text back: its item is what the list names.
+    const isItemTold = ({ kind, fields }: LocalRecord) =>
+      [...dump].some(
+        ([key, one]) =>
+          one.kind === kind &&
+          said?.told.has(key) &&
+          (isKnownKind(kind) ? KINDS[kind].offeredBack : []).every(
+            (name) => encode(one.fields[name]) === encode(fields[name]),
+          ),
+      )
     const isListed = (offer: OfferedText) =>
-      !said || said.told.has(`${offer.kind}/${offer.record}`)
+      !said ||
+      said.told.has(`${offer.kind}/${offer.record}`) ||
+      (offer.closed && [offer, ...offer.tasks].every(isItemTold))
     const unsaid = offers.find(
       (one) =>
         this.#now() - Date.parse(one.offeredAt) <= 30 * DAY && !isListed(one),

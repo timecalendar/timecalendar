@@ -1779,8 +1779,20 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "    draft.offer({ ...offer, closed: true })\n  else draft.dropOffer(offer)",
-        "    draft.dropOffer(offer)\n  else draft.dropOffer(offer)",
+        "  if (!isWaitingHere()) draft.dropOffer(offer)",
+        "  draft.dropOffer(offer)",
+      ],
+    ],
+  },
+  {
+    name: "restoredTextLost",
+    what: "the line goes as soon as its text is brought back, and another text wins",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    if (!isWaitingHere()) endOffer(draft, offer, find)",
+        "    endOffer(draft, offer, find)",
       ],
     ],
   },

@@ -220,7 +220,7 @@ export const holds =
     )
   }
 /** One of several items of a kind has this text in its first field. */
-const hasTitle =
+export const hasTitle =
   (kind: string, value: string) =>
   ({ accounts: [account = []] }: End): void => {
     const found = ofKind(account, kind).map(({ fields }) => fields["title"])

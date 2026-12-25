@@ -9,6 +9,7 @@ import {
   demand,
   edit,
   EVENT,
+  hasTitle,
   offers,
   offersNothing,
   remove,
@@ -168,6 +169,53 @@ const ASKED: readonly Case[] = [
   ),
 ]
 
+/**
+ * Each device threw another text of the event away. Device 1 brings its one back
+ * first, and device 0 has not heard of it.
+ */
+const bothBringBack = (...last: readonly Action[]) =>
+  script([EVENT], 2, [
+    type(0, "v1"),
+    sync(0),
+    remove(1),
+    sync(1),
+    type(0, "typed"),
+    sync(0),
+    bringBack(1),
+    sync(1),
+    ...last,
+  ])
+const TWO_TEXTS: readonly Case[] = [
+  define(
+    "line end: two devices bring back two texts of one event, and the second stays readable",
+    bothBringBack(bringBack(0), sync(0)),
+    {
+      check: all(
+        offersNothing(0),
+        canRead(0, "typed"),
+        hasTitle("personalEvent", "v1"),
+      ),
+    },
+  ),
+  define(
+    "line end: the student asks for the text that lost again, and it stands beside the other",
+    bothBringBack(
+      bringBack(0),
+      sync(0),
+      { a: "restoreOffer", d: 0, n: 0, closed: true },
+      sync(0),
+      sync(1),
+    ),
+    {
+      check: all(
+        hasNoLine(0),
+        hasTitle("personalEvent", "v1"),
+        hasTitle("personalEvent", "typed"),
+      ),
+    },
+  ),
+]
+
 const WITHOUT_ACCOUNT: readonly Case[] = [
   define(
     "line end: an event is brought back without an account, and nothing waits",
@@ -279,6 +327,7 @@ export const LINE_END_CASES: readonly Case[] = [
   ...THIRTY_DAYS,
   ...REFUSED,
   ...ASKED,
+  ...TWO_TEXTS,
   ...WITHOUT_ACCOUNT,
   OWNER,
   MOVED,

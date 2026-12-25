@@ -772,6 +772,45 @@ describe("signing out with a text that a deletion threw away", () => {
     expect(device.requests[0]?.changes).toMatchObject([{ set: fields }])
   })
 
+  it("counts and names a text that was brought back once, as the item that waits", async () => {
+    const device = await withOffer()
+    await device.client.restoreOffer(offer())
+    expect((await device.read()).offers).toEqual([offer({ closed: true })])
+    const list = await device.client.prepareSignOut()
+    expect(list).toMatchObject({
+      waiting: [{ kind: "personalEvent", record: RESTORED }],
+      refused: [],
+      offered: [],
+      count: 1,
+    })
+    expect(list.waiting).toHaveLength(1)
+    expect(await device.client.listOffers()).toEqual([])
+  })
+
+  it("names the text again once another one won, and counts it once", async () => {
+    const device = await withOffer()
+    await device.client.restoreOffer(offer())
+    device.answer(({ changes }) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({
+            id,
+            status: "ok",
+            version: 42,
+            older: ["title"],
+          })),
+          records: [live(event({ title: "Theirs" }, RESTORED), 42)],
+          position: 42,
+        }),
+      ),
+    )
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, {
+      ...OFFERED,
+      offered: [{ record: EVENT, name: "Thrown away", closed: true }],
+    })
+  })
+
   it("asks nothing once the text is restored and in the account", async () => {
     const device = await withOffer()
     await device.client.restoreOffer(offer())
