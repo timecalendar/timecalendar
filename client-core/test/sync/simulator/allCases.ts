@@ -1,3 +1,4 @@
+import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
@@ -18,6 +19,7 @@ import { SERIES_CASES } from "./seriesCases"
 
 /** Every script written by hand. */
 export const ALL_CASES = [
+  ...BETWEEN_PAGES,
   ...BLIND_SPOT_CASES,
   ...CASES,
   ...CLOSED_LINE_CASES,

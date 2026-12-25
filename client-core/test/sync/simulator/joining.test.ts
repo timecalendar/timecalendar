@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { LocalRecord, OfferedText } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { checkOffers, type GoneBy, type Joining } from "./joining"
 import type { Dump } from "./judge"
 
@@ -34,12 +35,18 @@ const endLine =
     {
       areKept = true,
       isAdded = true,
+      line = LINE,
       offers = [],
-    }: { areKept?: boolean; isAdded?: boolean; offers?: OfferedText[] } = {},
+    }: {
+      areKept?: boolean
+      isAdded?: boolean
+      line?: OfferedText
+      offers?: OfferedText[]
+    } = {},
   ) =>
   () => {
     const joining: Joining = {
-      before: { dump: before, queue: [], offers: [LINE] },
+      before: { dump: before, queue: [], offers: [line] },
       after: { dump: after, queue: [], offers },
       account,
       deleted: new Set(),
@@ -111,6 +118,61 @@ it("refuses it when the item was gone before it could meet that event", () => {
   expect(endLine({ account: twin, after: twin })).toThrow(
     "is no longer offered",
   )
+})
+
+const MOVED = { ...LINE, record: getEarlierId(LINE), restored: false }
+
+it("finds a line that moved, when it has the same text", () => {
+  for (const closed of [true, false])
+    expect(
+      endLine({}, undefined, { offers: [{ ...MOVED, closed }] }),
+    ).not.toThrow()
+  const another = { ...MOVED, fields: { title: "Dentist" } }
+  expect(endLine({}, undefined, { offers: [another] })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("refuses a line that moved where the student cannot see it", () => {
+  const offers = [{ ...MOVED, restored: true }]
+  expect(endLine({}, undefined, { offers })).toThrow("is no longer offered")
+})
+
+it("refuses a line that moved, and that is not as the student left it", () => {
+  for (const closed of [true, false]) {
+    const line = { ...LINE, restored: false, closed }
+    const endWith = (after: OfferedText) =>
+      endLine({}, undefined, { line, offers: [after] })
+    expect(endWith({ ...MOVED, closed })).not.toThrow()
+    expect(endWith({ ...MOVED, closed: !closed })).toThrow(
+      "is no longer offered",
+    )
+  }
+  // Closed, then hidden: it is in no list any more.
+  const line = { ...LINE, restored: false }
+  expect(endLine({}, undefined, { line, offers: [LINE] })).toThrow(
+    "is no longer offered",
+  )
+})
+
+it("lets a task that moved follow its event, when that one is back", () => {
+  const event = { kind: "personalEvent", record: EVENT.record }
+  const toTask = (owner: string): OfferedText => ({
+    ...LINE,
+    kind: "task",
+    fields: { text: "typed", owner: { personalEvent: owner } },
+  })
+  const line = toTask(event.record)
+  const endWith = (owner: string, ...shown: readonly LocalRecord[]) => {
+    const record = getEarlierId(line)
+    const offers = [{ ...toTask(owner), record, restored: false }]
+    return endLine({ after: toDump(...shown) }, undefined, { line, offers })
+  }
+  expect(endWith(BACK.record, BACK)).not.toThrow()
+  // The event is not back, it never went, or the task goes to another one.
+  expect(endWith(BACK.record)).toThrow("is no longer offered")
+  expect(endWith(BACK.record, BACK, EVENT)).toThrow("is no longer offered")
+  expect(endWith(TWIN.record, BACK, TWIN)).toThrow("is no longer offered")
 })
 
 it("never lets a line go on to another student, whatever the reason", () => {
