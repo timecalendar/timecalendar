@@ -65,7 +65,8 @@ next part would end the new repetition.
 **When two devices cut the same series** on 15 and on 22 October, the first part shows until the 14th, the second until the 21st, and the third goes on.
 
 **When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
-is cleared. It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
+is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
+It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
 touch the other. A date that was already an event of its own in both goes with the part that is changed. After a deletion it stays with the other part, unless it is the open date. An undo does not put
 the two parts together again.
 
@@ -126,5 +127,5 @@ asks before it deletes, as today.
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `af83b9d77569` (without this section)
 - D03, amendment (a changed date moved onto a date of the new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e89da1e33ea2` (without this section)
-- D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
-  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `82310dab8eea` (without this section)
+- D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-t03-twins and repeat-gate-t03-first-leaves, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `68b462f51f40` (without this section)
