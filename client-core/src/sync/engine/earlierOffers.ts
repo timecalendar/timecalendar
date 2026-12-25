@@ -119,7 +119,8 @@ type NewLine = {
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
  * lines. A line that was brought back is an ordinary one again: a text that
- * joins it, or the id that it moves to, is on no screen.
+ * joins it, or the id that it moves to, is on no screen. Only a closed one that
+ * joins a line that waits for the account waits with it.
  */
 export function offerOver(
   lines: Lines,
@@ -160,14 +161,15 @@ export function offerOver(
       restored: false,
     }
     const isClosed = present.closed && closed
-    lines.offer({
+    const moved = {
       ...present,
       record,
       tasks,
       offeredAt: getLater(present.offeredAt, offeredAt),
       closed: isClosed,
       restored: isClosed && restored,
-    })
+    }
+    lines.offer(moved)
   }
   for (const item of held.filter(isOf(next))) {
     const record = getEarlierId(item)

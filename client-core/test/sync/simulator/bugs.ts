@@ -1380,11 +1380,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a text of the account takes the place of one that only an offer holds",
     research: [],
     patches: [
-      [
-        `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...moved, restored: false })",
-        "void moved",
-      ],
+      [`${ENGINE}/earlierOffers.ts`, "lines.offer(moved)", "void moved"],
     ],
   },
   {
@@ -1418,8 +1414,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...moved, restored: false })",
-        "lines.offer({ ...moved, restored: false, offeredAt: now })",
+        "lines.offer(moved)",
+        "lines.offer({ ...moved, offeredAt: now })",
       ],
     ],
   },
