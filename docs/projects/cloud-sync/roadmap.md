@@ -253,10 +253,16 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
    answers the forms of App Store Connect and the Play Console. Then one pull request sets the date in the constant of
    T35.
 3. **Google brand verification,** so that Google shows our name. Two to three working days.
-4. **Account for the store reviewers,** on production, with sample data.
+4. **Account for the store reviewers,** on production, with sample data. It waits for the two repairs named in step 5,
+   like every account in production, also one for a short test by the team.
 5. **The 4.0.0 candidate** is built from a commit that contains T56, and checked with the "v4 cutover" section of
    [mobile/RELEASES.md](../../../mobile/RELEASES.md), the update from the live Flutter app included,
-   and after one night where the three journeys passed on Android and iPhone, on a `main` that contains T55.
+   and after one night where the three journeys passed on Android and iPhone, on a `main` that contains T55. The
+   candidate also contains two repairs about what an app keeps without knowing it. The first is the sign-out list: what
+   the account lacks counts as not in the account, at a joining and after a restore, and is sent after the update. The
+   second is the undo of a deletion on the phone, which must not drop it. The first one changes the engine, so the quiet
+   nights count from its merge. Both hold every production candidate, the first one given to the team included, and no
+   account opens in production before them, on the website either. They do not hold the merge of #906.
 6. **Opening in stages.** Each stage starts only when the previous one is quiet.
 
    | Stage | Who | Lasts | Ends when |
@@ -306,3 +312,7 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   nightly journeys hold the public builds, not the merge of #825): approved by advisor (Claude Opus 5.6, task
   `cloud-sync-phone-1-advisor-T55-r1`, round 1), 2026-12-25, verdict `approve_with_edits` on both questions, all edits
   applied; mandate: "auto until the end"; evidence: #825 at `d150355f`
+- Roadmap, amendment (the 4.0.0 candidate and every account in production wait for two repairs, and T54 plays the
+  scripts of repeating events): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-oldApp-r1 and
+  repeat-gate-oldApp-r2, rounds 1 and 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate:
+  "hey can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`

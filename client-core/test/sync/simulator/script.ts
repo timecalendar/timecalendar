@@ -2,6 +2,8 @@
 // so any part of a script still runs. That is what makes a script short after a
 // failure.
 
+import { makeRefused } from "./judge"
+
 export type Fate = "ok" | "loseRequest" | "loseAnswer" | "twice"
 
 /** The student types while the engine works, before its nth write. */
@@ -118,7 +120,8 @@ export type Action =
   | { a: "clone"; d: number }
   | { a: "backUp"; d: number }
   | { a: "fromBackup"; d: number; lost?: boolean }
-  | { a: "upgrade"; d: number }
+  /** To the newest version, or to the first one that stores repeating events. */
+  | { a: "upgrade"; d: number; first?: true }
   | { a: "downgrade"; d: number }
   /**
    * A version from before the queue, then back. D11 keeps such a version from
@@ -448,7 +451,104 @@ export function drawScript(
   }
 }
 
-const drawOne = (random: Random, names: readonly ActionName[]): Action => {
+/**
+ * A calendar that the server lost is added again while the account fills several
+ * pages, and the server is restored. Chance alone almost never draws these steps
+ * in this order: it chooses the values, what is left out and what comes between.
+ */
+export function drawCalendars(seed: number): Script {
+  const random = createRandom(seed)
+  const [mine, other] = random.isTrue() ? [0, 1] : [1, 0]
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const step = (): Action => ({
+    a: "step",
+    d: mine,
+    fate: random.isTrue(0.9) ? "ok" : random.pick(FATES),
+  })
+  /** The name, the visibility or the colour. */
+  const edit = (d: number): Action => ({
+    a: "edit",
+    d,
+    kind: 0,
+    n: 0,
+    field: random.upTo(2),
+  })
+  const again = (d: number): Action => ({ a: "addAgain", d, n: 0 })
+  const lose: Action = { a: "loseCalendar", n: 0, several: true }
+  const backUp: Action = { a: "backUpServer" }
+  /** One more page for the other device, whose size is one item. */
+  const fillPage = (): Action[] => [
+    { a: "add", d: other, kind: 0, n: 1 },
+    sync(other),
+  ]
+  const between = (): Action[] =>
+    random.isTrue(0.15)
+      ? [
+          random.pick([
+            again(mine),
+            again(other),
+            edit(mine),
+            edit(other),
+            sync(mine),
+            sync(other),
+            step(),
+            lose,
+          ]),
+        ]
+      : []
+  /** The edit of the other device wins, and the link comes with a later page. */
+  const acceptLink = (): Action[][] => [
+    [again(mine)],
+    [edit(other), sync(other)],
+    fillPage(),
+    [step()],
+    random.isTrue(0.8) ? [step()] : [],
+  ]
+  /** An edit is accepted with a later page, then the link waits behind it. */
+  const acceptEdit = (): Action[][] => [
+    fillPage(),
+    [edit(mine)],
+    [step()],
+    [edit(other)],
+    [again(mine)],
+  ]
+  const isBackedUpFirst = random.isTrue(0.4)
+  const isTooLong = random.isTrue(0.25)
+  const blocks: Action[][] = [
+    isBackedUpFirst ? [backUp] : [],
+    [{ a: "add", d: mine, kind: 0, n: 0 }, sync(mine), sync(other)],
+    [lose, sync(mine), sync(other)],
+    isBackedUpFirst ? [] : [backUp],
+    // The account refuses this name.
+    isTooLong
+      ? [
+          { ...edit(mine), field: 0, value: makeRefused(1) } as Action,
+          sync(mine),
+        ]
+      : [],
+    ...(random.isTrue() ? acceptLink() : acceptEdit()),
+    random.isTrue(0.4) ? [edit(other), sync(other)] : [],
+    random.isTrue(0.2) ? acceptLink().flat() : [],
+    [{ a: "restoreServer" }, sync(mine)],
+    random.isTrue(0.4) ? [edit(mine), sync(mine)] : [],
+    [sync(other), sync(mine)],
+  ]
+  return {
+    devices: 2,
+    signedIn: true,
+    oldApp: false,
+    accounts: 1,
+    kinds: [0],
+    shared: 0,
+    page: 1,
+    actions: blocks.flatMap((block) => [...block, ...between()]),
+  }
+}
+
+export const drawOne = (
+  random: Random,
+  names: readonly ActionName[],
+): Action => {
   const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
   let left = random.next() * total
   const name =

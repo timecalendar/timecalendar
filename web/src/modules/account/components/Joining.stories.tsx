@@ -83,6 +83,20 @@ export const ReplacesCopy: Story = arriving(ask("replacesCopy"))
 export const ReplacesCopyEnglishDark = inEnglishDark(ReplacesCopy)
 export const ReplacesCopyPhone = onPhone(ReplacesCopy)
 
+/** Values differ too, and no copy will hold the ones of this browser. */
+const notKept = { ...SHEETS.replacesCopy, notKept: DIFFERENCES }
+export const ValuesNotKept: Story = arriving({ step: "ask", sheet: notKept })
+export const ValuesNotKeptPhone = onPhone(ValuesNotKept)
+
+/** The same, with nothing to add. */
+export const OnlyValues: Story = arriving({
+  step: "ask",
+  sheet: { ...notKept, added: SHEETS.bothEmpty.onDevice },
+})
+export const OnlyValuesEnglishDark = inEnglishDark(OnlyValues)
+export const OnlyValuesPhone = onPhone(OnlyValues)
+export const OnlyValuesEnglishPhone = onPhone(OnlyValuesEnglishDark)
+
 export const HiddenAddress: Story = arriving(ask("full"), [], {
   identity: IDENTITIES.appleHidden,
 })

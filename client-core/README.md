@@ -61,9 +61,16 @@ engine that both apps ship. No app uses any of it yet.
 | `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
 | `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
-| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT` alone, which the store build of the phone app reads                                      | T50       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, and the format of each app, which the store build of the phone app reads                | T50       |
 
 A change of the contract is a pull request of its own.
+
+**An app says its own format**, and not the highest one that this package knows.
+`SYNC_FORMAT` is 2 since repeating events. Both apps still say 1 (`PHONE_SYNC_FORMAT`,
+`WEBSITE_SYNC_FORMAT`): they keep the new fields and the new kind `dateMark` as they
+came, show nothing of them and say nothing of them. An app says 2 once it shows them.
+`format.test.ts` holds the names, types and required fields of each format. Those of a
+format that an app already says never change.
 
 ### A storage
 
@@ -127,6 +134,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
+  format: WEBSITE_SYNC_FORMAT, // the one of this app, never SYNC_FORMAT
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()
@@ -135,6 +143,10 @@ const { retryAfterMs } = await client.syncNow()
 `compare` is the comparison of `sync/comparison`. The engine reads the queue and the
 items it is about to send, never every item, but for the comparison and for one count
 after each start.
+
+`getUnsent` says which items the account does not have, for an app that counts them
+by itself. It needs every record, not only those of the queue: after a restore of the
+server, an item that does not wait may be missing too.
 
 What an app has to know:
 
@@ -192,12 +204,23 @@ same as the account, and a judge looks for each text a student typed. It accepts
 decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
 finding to report, never an exception to add so that a script passes.
 
+One of the names, `oldApp`, is about a version from before repeating events, and covers
+two things. The first is in D02, loss 3. The second is a fault, not an accepted loss:
+such a version can keep a rule or a mark that the account lacks, and say at sign-out
+that everything is there. Its update goes on saying so, until the account is compared
+again: with another format number, or at the next sign-in. The engine is repaired
+before the 4.0.0 candidate ([roadmap](../docs/projects/cloud-sync/roadmap.md), "After
+delivery", step 5). The name then keeps the first only. A device that never ran such a
+version is held to the whole rule.
+
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time
 pnpm simulate --from 1             # those of the pull requests
 pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
+pnpm simulate --series             # about repeating events, with an app from before them
+pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
@@ -205,13 +228,25 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   about joining, merged calendars and several restores. `allCases.ts` lists them all.
   Each one names the exceptions it needs.
 - `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
-  find each of them. A new rule comes with its script and its bug.
+  find each of them. A new rule comes with its script and its bug. `bugs1.test.ts`
+  to `bugs4.test.ts` share them, because the files run side by side.
 - `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
-- `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
+- `series.ts` and the files named after it are about repeating events: what a student
+  does with them, the scripts, the rules of the judge and the planted bugs.
+  `series.test.ts` plays 400 scripts of `--series`.
+- `apps.ts` holds the versions of an app that a device can have. The one from before
+  repeating events has the kinds and fields of its time, copied and never edited, and
+  not only an older number. A new format adds one there.
+- `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
+  account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
+- `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
+  `--calendars`, and opens an issue with the
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+- **The storage of an app** takes the place of the one in memory through
+  `createStorage`: one new and empty storage at each call, that keeps its data.
 
 ### The comparison
 
@@ -222,13 +257,22 @@ and what to ask. It has two ways, chosen from what the device remembers:
   no question. After a restore, a device that went further than the common point
   sends back each value that differs, and every device sends what the account lacks.
 - **The data joins the account:** the account's values stay, the values that differ
-  are listed, and a sheet is needed when the device holds something the account lacks.
+  are listed, and a sheet is needed when the device holds something the account lacks,
+  or a value that no copy will keep.
 
 | Row                                        | `id`, `at`                            | `seen`                                                      |
 | ------------------------------------------ | ------------------------------------- | ----------------------------------------------------------- |
 | What a device sends again by itself        | New id, `at: null`: it never replaces | The common point, else the position of the download         |
 | An edit that waits, or that a restore lost | Its own id and time                   | Lowered to the common point after a restore, else unchanged |
 | An edit of a calendar that was merged      | New id, its own time                  | As above. `replaces` also names the finished creation       |
+
+A calendar that was merged follows one rule, in a page and in a full download
+(`moveEdits` of `engine/calendars.ts`): a repair only fills, and a typed edit carries
+only what it replaced. The later of two edits stays, but one that the account refuses,
+or a name too long for it, never takes the place of a valid one. The edit that stays
+names the earlier ones, never a later one, and takes its field out of a waiting repair.
+An edit that was refused only with its lost calendar is sent again. A value that is only
+sent again goes where there is no value and no edit, and says that it replaces nothing.
 
 The result is the difference between what the device holds and what it must hold, so
 a second comparison has nothing to do. To the operations that the contract names, it
@@ -430,9 +474,12 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
   is the first one. An end that would come before the start keeps the usual length.
 - **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
   device does not know, and it answers null: the event shows its first date alone, and
-  must not be changed. Ask it before opening the form of a rule. The server has to refuse
-  the same rules, except for a zone that it does not know: it accepts any name written
-  like one. The list `rules` of the examples is written for both.
+  must not be changed. Ask it before opening the form of a rule. The server refuses the
+  same rules, but for the zone: it computes no date, so it looks at how the name is
+  written and not at whether it knows it. A name begins with a capital in each of its
+  parts, holds 64 characters at most, and has only letters, digits, `_`, `+` and `-`
+  between its slashes. `readRepeat` asks the same before it asks the device. So the
+  server accepts exactly what `readRepeat(value, () => ({}))` reads.
 - **Which zones exist depends on the machine**, and new ones appear. America/Coyhaique
   came with version 2025b of the zone data (`process.versions.tz` in Node): Node 22.14
   has 2024b and refuses it. Two machines agree on which rules they understand, for the
@@ -458,7 +505,7 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
 
 | List        | What it says                                                                                               |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `rules`     | Whether a `value` of `repeat` is `understood`. Null is not in it: such an event does not repeat            |
+| `rules`     | Whether a `value` of `repeat` is `understood`, and `accepted` by the server when the two differ. No null   |
 | `summaries` | The `summary` of `rule` with these `parts`                                                                 |
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |

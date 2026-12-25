@@ -112,6 +112,10 @@ jobs:
       # own build when E2E_SERVER_IMAGE is set (ci/e2e-server.sh).
       E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:${{ needs.prepare.outputs.target_sha }}
     steps:
+      # The runner gives these ports to its own connections too, by chance.
+      - name: Keep the ports of our services free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
       - name: Checkout selected target
         uses: actions/checkout@v7
         with:

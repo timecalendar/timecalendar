@@ -34,14 +34,23 @@ export type JoiningSheet = {
    * 12 March". Null when there is none, or when the device holds nothing.
    */
   readonly replaces: SetAside | null
+  /**
+   * Typed here, with another value in the account, and in no copy after [Add]:
+   * an older copy is already there, and a second one is never made. Empty when a
+   * copy will hold them.
+   */
+  readonly notKept: readonly FieldDifference[]
 }
 
 /** Both sides had a value. The one of the account was kept. */
 export type FieldDifference = {
   readonly kind: KindName
   readonly record: string
-  /** What the student calls the item: a subject, an event, a calendar. */
-  readonly name: string
+  /**
+   * What the student calls the item: a subject, an event, a calendar. Null for a date
+   * of an event that is not here: each app has its own words for it.
+   */
+  readonly name: string | null
   readonly field: string
   readonly onDevice: Json
   readonly inAccount: Json

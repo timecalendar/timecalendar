@@ -3,10 +3,15 @@ import {
   all,
   backUpServer,
   bringBack,
+  canRead,
   type Case,
   clock,
+  clone,
+  color,
   define,
   demand,
+  downgrade,
+  edit,
   EVENT,
   holds,
   note,
@@ -317,7 +322,7 @@ const SEEN: readonly Case[] = [
   ),
 ]
 
-/** The checks of `joining.ts` read the last screen: see `checkSaid`. */
+/** Where the refused values went: `joining.ts` checks it. */
 const refusedLate = (under: readonly Action[], after: readonly Action[] = []) =>
   script(
     [EVENT, SUBJECT],
@@ -358,7 +363,7 @@ const typeMine = [add(1, 1), { ...type(1, "mine"), kind: 1 }]
 
 const REFUSED: readonly Case[] = [
   define(
-    "joining: refused, a value was typed under the sheet, and an older copy stays",
+    "joining: refused, a value was typed under the sheet, so it asks again and replaces the copy",
     refusedLate(typeMine),
     { check: afterwards },
   ),
@@ -371,12 +376,419 @@ const REFUSED: readonly Case[] = [
     { check: afterwards },
   ),
   define(
-    "joining: refused, and the older copy can still be put back",
+    "joining: refused, and the value typed under the sheet can be put back",
     refusedLate(typeMine, [signOut(1), { a: "putBack", d: 1 }]),
     {
       check: ({ devices }) => {
         const found = devices[1]?.records.map(({ fields }) => fields.title)
-        demand(JSON.stringify(found) === '["older"]', "the older copy", found)
+        demand(JSON.stringify(found) === '["mine"]', "the refused data", found)
+      },
+    },
+  ),
+]
+
+/**
+ * The student deleted the event on device 1 and brought it back, with its task.
+ * Then a restore of the server brings the first ones back.
+ */
+const broughtBack = (...last: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+      restoreServer,
+      sync(0),
+      ...last,
+    ],
+    { page: 1 },
+  )
+/** Then the task gets another text on device 0, and device 1 deletes the event. */
+const typesOther = [typeTask(0, "v2"), sync(0)]
+const deletesAgain = [remove(1, 0, 1), edit(1, color)]
+const restoredTwice = (...last: readonly Action[]) =>
+  broughtBack(sync(1), ...typesOther, ...deletesAgain, ...last)
+/** The task that was brought back has a change of its own that waits. */
+const tickTask = edit(1, 1, 1)
+/** Both texts are in the account, each once and in the same event. */
+const hasBoth = ({ accounts: [account = []] }: End): void => {
+  const tasks = account.filter(({ kind }) => kind === "task")
+  const events = account.filter(({ kind }) => kind === "personalEvent")
+  const found = tasks.map(({ fields }) => fields.text)
+  demand(
+    found.length === 2 && found.includes("v1") && found.includes("v2"),
+    "both texts in the account",
+    found,
+  )
+  const owners = new Set(
+    tasks.map(({ fields }) => JSON.stringify(fields.owner)),
+  )
+  const isThere = events.some(({ record }) =>
+    owners.has(JSON.stringify({ personalEvent: record })),
+  )
+  demand(owners.size === 1 && isThere, "both tasks in one event", [...owners])
+}
+const AGAIN: readonly Case[] = [
+  define(
+    "line: nothing waits on the task that was brought back, and its other text comes",
+    restoredTwice(sync(1)),
+    { check: offers(1, "task", 0, "v2") },
+  ),
+  define(
+    "line: a later page has another text of a task that was brought back already",
+    restoredTwice(tickTask, sync(1)),
+    { check: offers(1, "task", 0, "v2") },
+  ),
+  define(
+    "line: the other text of a task that was brought back comes back beside it",
+    restoredTwice(tickTask, sync(1), bringBack(1), sync(1)),
+    {
+      check: all(offersNothing(1), hasBoth),
+    },
+  ),
+]
+
+/** Device 1 gets an open line of its own from a page, device 2 a closed one. */
+const onTwoDevices = (...last: readonly Action[]) =>
+  broughtBack(
+    sync(1),
+    clone(1),
+    ...typesOther,
+    ...deletesAgain,
+    tickTask,
+    sync(1),
+    downgrade(2),
+    sync(2),
+    bringBack(1),
+    ...last,
+    sync(1),
+    sync(2),
+  )
+/** What waits on the task or on its event asks for a page more. */
+const BESIDE: readonly Case[] = [
+  define(
+    "line: the task that was brought back comes with the deletion of the first one",
+    broughtBack(
+      step(1),
+      step(1),
+      step(1),
+      step(1),
+      sync(0),
+      clone(0),
+      typeTask(2, "temporary"),
+      typeTask(2, "v1"),
+      sync(2),
+      remove(0),
+      edit(0, color),
+      step(0),
+      sync(1),
+      sync(0),
+    ),
+    { check: offersNothing(0) },
+  ),
+  define(
+    "line: the event that was brought back is deleted here, and takes the line of its task",
+    restoredTwice(tickTask, sync(1), remove(1), sync(1), bringBack(1), sync(1)),
+    { check: all(offersNothing(1), hasBoth) },
+  ),
+  define(
+    "line: the event that was brought back is deleted and has two lines, both restored",
+    restoredTwice(
+      tickTask,
+      sync(1),
+      sync(0),
+      type(0, "Renamed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      bringBack(1),
+      sync(1),
+    ),
+    { check: all(offersNothing(1), hasBoth) },
+  ),
+  define(
+    "line: two devices restore the other text, one from a page and one from a download",
+    onTwoDevices({ a: "restoreOffer", d: 2, n: 0, closed: true }),
+    { check: hasBoth },
+  ),
+  define(
+    "line: one device restores the other text, and the closed line of another one ends",
+    onTwoDevices(),
+    {
+      check: all(hasBoth, ({ devices }) => {
+        const lines = devices[2]?.offers ?? []
+        demand(lines.length === 0, "no line on device 2, open or closed", lines)
+      }),
+    },
+  ),
+  define(
+    "line: the other text was restored before, and a second restore deletes it again",
+    restoredTwice(
+      tickTask,
+      sync(1),
+      bringBack(1),
+      sync(1),
+      restoreServer,
+      sync(1),
+      sync(0),
+      typeTask(0, "temporary"),
+      typeTask(0, "v2"),
+      sync(0),
+      ...deletesAgain,
+      tickTask,
+      step(1),
+      step(1),
+      { a: "signOut", mode: "keep", d: 1 },
+    ),
+    { accepts: ["notSentYet"], check: offersNothing(1) },
+  ),
+]
+
+/**
+ * Devices 1 and 2 have read "v1" in a line. Device 0 brings the event back and
+ * types another text, so both lines close by themselves.
+ */
+const CLOSED_TWICE = define(
+  "line: two devices restore the text of a line that closed by itself",
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      ...everybody,
+      bringBack(0),
+      typeTask(0, "v2"),
+      ...everybody,
+      { a: "restoreOffer", d: 1, n: 0, closed: true },
+      { a: "restoreOffer", d: 2, n: 0, closed: true },
+      ...everybody,
+      ...everybody,
+    ],
+    { devices: 3 },
+  ),
+  { check: hasBoth },
+)
+
+/** The title of the event that was brought back has another text too. */
+const renamedTwice = (...more: readonly Action[]) =>
+  broughtBack(
+    sync(1),
+    ...more,
+    type(0, "Renamed"),
+    sync(0),
+    ...deletesAgain,
+    sync(1),
+  )
+const RENAMED: readonly Case[] = [
+  define(
+    "line: the event that was brought back has another title, which nobody read",
+    renamedTwice(),
+    { check: shows(1, { title: "Renamed" }) },
+  ),
+  define(
+    "line: the event that was brought back has another title, and its task another text",
+    renamedTwice(...typesOther),
+    {
+      check: (end) => {
+        const texts = (end.devices[1]?.offers ?? [])
+          .filter(({ closed }) => !closed)
+          .flatMap((one) => [one, ...one.tasks])
+          .map(({ fields }) => fields.title ?? fields.text)
+        demand(
+          texts.includes("Renamed") && texts.includes("v2"),
+          "both texts in open lines on device 1",
+          texts,
+        )
+      },
+    },
+  ),
+]
+
+const erase = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+/**
+ * Device 1 brought the event back, and has not sent its task yet. Device 0 has
+ * the event only. It deletes the first one, whose task got another text on
+ * device 2, so this task joins the event that is back.
+ */
+const joinsEventAfter = (
+  before: readonly Action[],
+  ...last: readonly Action[]
+) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      backUpServer,
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      step(1),
+      erase(0),
+      signIn(0),
+      restoreServer,
+      sync(0),
+      clone(0),
+      typeTask(2, "v2"),
+      sync(2),
+      ...before,
+      erase(2),
+      remove(0, 0, 1),
+      edit(0, color),
+      step(0),
+      step(0),
+      ...last,
+    ],
+    { page: 1 },
+  )
+const joinsEvent = (...last: readonly Action[]) => joinsEventAfter([], ...last)
+const JOINS: readonly Case[] = [
+  define(
+    "line: the task that was brought back keeps its text, and the session ends before the answer",
+    restoredTwice(step(1), step(1), signOut(1)),
+    {
+      check: all(offers(1, "task", 0, "v2"), ({ devices }) => {
+        const tasks = (devices[1]?.records ?? [])
+          .filter(({ kind }) => kind === "task")
+          .map(({ fields }) => fields.text)
+        demand(
+          tasks.length === 1 && tasks[0] === "v1",
+          "the task as it was brought back",
+          tasks,
+        )
+      }),
+    },
+  ),
+  define(
+    "line: a task is deleted alone, and it was brought back before with another text",
+    broughtBack(sync(1), ...typesOther, remove(1, 1, 1), step(1), signOut(1)),
+    { accepts: ["restoredItem"], check: offers(1, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and the account has another text there",
+    joinsEvent(sync(1), erase(1), sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and a full download has another text there",
+    joinsEvent(sync(1), erase(1), downgrade(0), sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: a task joins the event that is back, and the account takes it",
+    joinsEvent(sync(0), sync(1), sync(0)),
+    { check: offersNothing(0) },
+  ),
+  define(
+    "line: a task joins the event that is back, and its text is changed there",
+    joinsEvent(typeTask(0, "v3"), sync(0), sync(1), sync(0)),
+    { check: offersNothing(0) },
+  ),
+]
+
+/** The student does nothing on device 0 for 31 days, and opens the app then. */
+const opensLate: readonly Action[] = [
+  wait(31 * 24),
+  { a: "closeMessage", d: 0 },
+]
+/** Review r10: a line that waits for an answer, and one that was read. */
+const WAITING: readonly Case[] = [
+  define(
+    "line: the 30 days of a text that is sent begin when it leaves the screen",
+    joinsEvent(sync(1), erase(1), ...opensLate, sync(0)),
+    { check: offers(0, "task", 0, "v2") },
+  ),
+  define(
+    "line: the student closes the line of a text that is sent, and the text loses",
+    joinsEvent(closeLine(0), sync(1), erase(1), sync(0)),
+    { check: all(offersNothing(0), canRead(0, "v2")) },
+  ),
+  define(
+    "line: two devices bring the event back, and the task has another text on one",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        type(0, "earlier"),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        type(0, "later"),
+        typeTask(0, "v2"),
+        step(0),
+        sync(1),
+        bringBack(1),
+        sync(0),
+        sync(1),
+      ],
+      { page: 1 },
+    ),
+    { check: all(offersNothing(1), canRead(1, "v1")) },
+  ),
+  define(
+    "line: a closed line has the text of a task that joins the event, and the text loses",
+    joinsEventAfter(
+      [
+        remove(0, 1),
+        sync(0),
+        closeLine(0),
+        restoreServer,
+        sync(0),
+        sync(2),
+        typeTask(2, "temporary"),
+        typeTask(2, "v2"),
+        sync(2),
+      ],
+      sync(1),
+      erase(1),
+      sync(0),
+    ),
+    { check: canRead(0, "v2") },
+  ),
+  define(
+    "line: a task is deleted alone, and goes back to its own event",
+    broughtBack(
+      sync(1),
+      ...typesOther,
+      remove(1, 1, 1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+    ),
+    {
+      accepts: ["restoredItem"],
+      check: ({ accounts: [account = []] }) => {
+        const events = account.filter(({ kind }) => kind === "personalEvent")
+        const task = account.find(({ fields }) => fields.text === "v2")
+        demand(
+          events.length === 2 &&
+            JSON.stringify(task?.fields.owner) ===
+              JSON.stringify({ personalEvent: events[0]?.record }),
+          "the other text in the first event",
+          account,
+        )
       },
     },
   ),
@@ -511,6 +923,12 @@ export const LINE_CASES: readonly Case[] = [
   ...MORE_VALUES,
   ...SEEN,
   ...REFUSED,
+  ...AGAIN,
+  ...BESIDE,
+  CLOSED_TWICE,
+  ...RENAMED,
+  ...JOINS,
+  ...WAITING,
   ...OVER,
   ...CLOCK,
   ...TWICE,

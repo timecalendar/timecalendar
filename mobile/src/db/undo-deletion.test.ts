@@ -1,9 +1,10 @@
 /** @jest-environment ./jest/node-environment.js */
-import type {
-  AnyRecord,
-  Fields,
-  SyncClient,
-  SyncNetwork,
+import {
+  type AnyRecord,
+  type Fields,
+  PHONE_SYNC_FORMAT,
+  type SyncClient,
+  type SyncNetwork,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
@@ -88,6 +89,7 @@ async function openPhone() {
     },
     server: "https://api.example.org",
     whenDeleted: "keepData",
+    format: PHONE_SYNC_FORMAT,
     compare,
   })
   await client.start()

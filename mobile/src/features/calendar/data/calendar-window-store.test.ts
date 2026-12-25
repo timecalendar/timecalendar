@@ -509,7 +509,7 @@ describe("selectPageEvents", () => {
     return harness
   }
 
-  it("applies cancellation, hidden and calendar-visibility filters", async () => {
+  it("applies the hidden and calendar-visibility filters, and keeps a cancelled class", async () => {
     const at = "2026-10-01T08:00:00.000Z"
     const { page } = await readyWith([
       event("kept", at),
@@ -530,6 +530,7 @@ describe("selectPageEvents", () => {
     })
     expect(filtered.events.map((e) => e.identity.uid)).toEqual([
       "kept",
+      "canceled",
       "untitled",
       "personal",
     ])

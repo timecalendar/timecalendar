@@ -20,6 +20,7 @@ import {
 } from "./returnPath"
 import { fingerprint, seal, unseal } from "./sealing.server"
 import type { SessionServices } from "./services.server"
+import { isPerson } from "./signedIn"
 import { UnavailableError } from "./unavailable"
 
 // The two addresses of a sign-in, `/auth/sign-in` and `/auth/callback`. Both
@@ -30,6 +31,8 @@ interface Pending extends PendingSignIn {
   until: number
   returnTo: string
   isLong: boolean
+  /** The long session is for this person alone. `null`: for whoever signs in. */
+  longFor: string | null
   /** The button that the student pressed. `null`: an email address. */
   provider: Provider | null
   /** The session that asks for the step with Apple. `null` for a sign-in. */
@@ -55,17 +58,23 @@ const orBack = (back: Back, work: () => Promise<Response>) =>
     return back("unavailable")
   })
 
-/**
- * Only a link of this site can ask for the long session. A link in a mail or a
- * chat says `none`, and an old browser says nothing: both get the short one.
- */
-const isLongAsked = (request: Request, query: URLSearchParams) =>
-  query.get("stay") === "1" &&
-  request.headers.get("sec-fetch-site") === "same-origin"
+const NOT_LONG = { isLong: false, longFor: null }
 
 /**
- * `?to=` the page to return to, `&lang=`, `&stay=1`, and `&method=google` or
- * `apple` to go to them without the login page. `&with=apple&session=`
+ * `1` when the student ticked the box, or the person who ticked it before: the
+ * next one at this computer did not. Only a link of this site can ask for it. A
+ * link in a mail or a chat says `none`, and an old browser says nothing.
+ */
+const readStay = (request: Request, query: URLSearchParams) => {
+  const stay = query.get("stay") ?? ""
+  if (request.headers.get("sec-fetch-site") !== "same-origin") return NOT_LONG
+  if (stay === "1") return { isLong: true, longFor: null }
+  return isPerson(stay) ? { isLong: true, longFor: stay } : NOT_LONG
+}
+
+/**
+ * `?to=` the page to return to, `&lang=`, `&stay=1` or `&stay=<person>`, and
+ * `&method=google` or `apple` to go to them without the login page. `&with=apple&session=`
  * confirms with Apple the student of that session, the one the page shows.
  */
 export function beginSignIn(
@@ -96,8 +105,9 @@ export function beginSignIn(
       until: now() + PENDING_TIME * 1000,
       returnTo: withNotice(returnTo),
       // Deleting an account never leaves a long session behind.
-      isLong:
-        isLongAsked(request, query) && !returnTo.startsWith(DELETION_PATH),
+      ...(returnTo.startsWith(DELETION_PATH)
+        ? NOT_LONG
+        : readStay(request, query)),
       provider,
       session,
     }
@@ -117,13 +127,14 @@ export function beginSignIn(
 function finishUnknown(
   sessions: SessionServices["sessions"],
   id: string | null,
+  hasGivenUp: boolean,
   returnTo = defaultReturnPath(),
 ) {
   const back: Back = (notice) => redirectTo(withNotice(returnTo, notice))
   return orBack(back, async () =>
     isAccountOffered() && id && (await sessions.read(id))
       ? redirectTo(defaultReturnPath())
-      : back("failed"),
+      : back(hasGivenUp ? undefined : "failed"),
   )
 }
 
@@ -151,8 +162,11 @@ export function finishSignIn(
   // When the next student signs in during the step with Apple, the login server
   // sends the first one back with the `state` of the next one.
   const pending = answered ?? waiting.find(({ isLost }) => isLost)
+  // The student gave up. Nothing went wrong, so the page says nothing.
+  const hasGivenUp = searchParams.get("error") === "access_denied"
   // What waits belongs to another tab: its cookie stays.
-  if (!pending) return finishUnknown(sessions, id, begun[0]?.returnTo)
+  if (!pending)
+    return finishUnknown(sessions, id, hasGivenUp, begun[0]?.returnTo)
   const back: Back = (notice, ...cookies) =>
     redirectTo(
       withNotice(pending.returnTo, notice),
@@ -163,8 +177,7 @@ export function finishSignIn(
 
   return orBack(back, async () => {
     const lost = answered.isLost ? "changed" : undefined
-    // The student gave up. Nothing went wrong, so the page says nothing.
-    if (searchParams.get("error") === "access_denied") return back(lost)
+    if (hasGivenUp) return back(lost)
     const signedIn = await loginServer.finish(search, answered)
     if (!signedIn) return back(lost ?? "failed")
 
@@ -175,14 +188,14 @@ export function finishSignIn(
       )
       return back(answer === "confirmed" ? undefined : answer)
     }
+    const isLong =
+      answered.isLong &&
+      (!answered.longFor || answered.longFor === signedIn.person)
     const newId = await sessions.start(
       { ...signedIn, method: signedIn.method ?? answered.provider },
-      answered.isLong,
+      isLong,
       id,
     )
-    return back(
-      undefined,
-      ...sessionCookies(newId, signedIn.person, answered.isLong),
-    )
+    return back(undefined, ...sessionCookies(newId, signedIn.person, isLong))
   })
 }

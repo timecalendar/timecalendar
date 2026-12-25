@@ -87,7 +87,7 @@ An item that is offered can live again, after a restore of the server or because
 be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
 last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
 two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
-the same item.
+the same item. A text that was brought back and lost to another one is offered again.
 
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
@@ -141,18 +141,23 @@ all. A task deleted for itself is offered alone.
    ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
    the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
    back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
-   this device had a later one. A restore that this device had not heard of does not count.
+   this device had a later one. A restore that this device had not heard of does not count. An app that was not updated
+   cannot send a field or a kind that came after it for an item that the account has: it only keeps it. So when the
+   backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
+   earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
-5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
-   is also true after [Ne pas ajouter], when the sheet did not name that older copy
-   ([D04](D04-joining-and-leaving.md)). In one case the student is not told. What a device brings when it joins has no
-   time, so it only fills. If another device writes the same field in the account without having read the value that was
+5. When a device joins an account and both have a value for the same field, the account's value is kept. The
+   device's data stays set aside for 30 days, and the last screen says what differed. When an older copy is already there,
+   the sheet shows these values before the answer: [Ajouter] erases them, and [Ne pas ajouter] sets them aside in place of
+   the older copy ([D04](D04-joining-and-leaving.md)). When the app closes before the last screen is read, nothing says it
+   later. The values are then in the copy, or they were on the sheet. In one case the student is not told. What a device
+   brings when it joins has no time, so it only fills. If another device writes the same field in the account without having read the value that was
    brought, the value of the other device is kept, even when it was typed earlier. This happens when two devices join one
    after the other and the first has not sent yet, or when an edit was still waiting on a device of the account. It
    concerns a phone and its copy, and also any two devices with the same school timetable, for their subjects, class marks
    and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
-   is not concerned.
+   is not concerned. The student is not told either when the app does not know the field: the account's value is kept,
+   and only the data set aside, when there is some, holds the other one.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again, or one that stopped gets a new link, and the account already has
    a calendar that works there when the change arrives. Another device did it first, the same phone did before it was put
@@ -283,6 +288,15 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
   change that still waits after a restore): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-second-loss-words-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `e99c9d156`
+- D02, amendment (a field that an app does not know, in the third and the fifth loss): approved by advisor (Claude Opus
+  5.6 xhigh, task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- D02, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
 - D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`
+- D02, amendment (a text that was brought back and lost to another one is offered again, and the line remembers that it was
+  restored): approved by advisor (Claude Opus 5.6 xhigh, task advisor-restored-marker-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence #926 at `d9c6a87b3`

@@ -5,6 +5,7 @@ import { EXCEPTIONS, type Exception } from "../sync/simulator/judge"
 import {
   type ActionName,
   describeScript,
+  drawCalendars,
   drawOffers,
   drawScript,
   type Script,
@@ -12,6 +13,7 @@ import {
 } from "../sync/simulator/script"
 import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import { runCase } from "../sync/simulator/runCase"
+import { drawSeries } from "../sync/simulator/seriesScript"
 import { runScript } from "../sync/simulator/world"
 
 // Random scripts of the account sync, or one of them again:
@@ -20,6 +22,8 @@ import { runScript } from "../sync/simulator/world"
 //   pnpm simulate --seed 1234             this one, shortened, step by step
 //   pnpm simulate --from 1 --scripts 500  these ones
 //   pnpm simulate --offers                about offers when the account changes
+//   pnpm simulate --series                about events that repeat
+//   pnpm simulate --calendars             about calendars that are added again
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
 //   pnpm simulate --minutes 60 --failures folder
@@ -35,6 +39,8 @@ const { values } = parseArgs({
     minutes: { type: "string", default: "2" },
     /** Goes with `--seed` too: the seeds of these scripts are their own. */
     offers: { type: "boolean", default: false },
+    series: { type: "boolean", default: false },
+    calendars: { type: "boolean", default: false },
     without: { type: "string", default: "" },
     /** Numbers of `KIND_CHOICES`: "0" for scripts with calendars only. */
     kinds: { type: "string" },
@@ -53,14 +59,19 @@ const print = (text: string) => {
 const options = {
   without: values.without.split(",").filter(Boolean) as ActionName[],
 }
+const drawAny = (seed: number): Script => {
+  if (values.series) return drawSeries(seed)
+  if (values.calendars) return drawCalendars(seed)
+  return values.offers ? drawOffers(seed) : drawScript(seed, options)
+}
 const drawSeed = (seed: number): Script => {
-  const drawn = values.offers ? drawOffers(seed) : drawScript(seed, options)
+  const drawn = drawAny(seed)
   return values.kinds === undefined
     ? drawn
     : { ...drawn, kinds: values.kinds.split(",").map(Number) }
 }
 /** The options that change what a seed draws. */
-const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.calendars ? " --calendars" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
 /** The first words of a violation name its rule. */
 const ruleOf = (error: Error) => error.message.split(":")[0] ?? ""
 

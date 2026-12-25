@@ -28,7 +28,8 @@ export type VariantFeatureFlag<Variant extends string = string> = Readonly<{
   defaultValue: Variant
 }>
 
-const accountSwitch = (key: string): BooleanFeatureFlag => ({
+/** On in local work, off everywhere else. */
+const localSwitch = (key: string): BooleanFeatureFlag => ({
   key,
   defaultValue: ACCOUNT_SWITCHES_DEFAULT,
 })
@@ -45,13 +46,18 @@ const accountSwitch = (key: string): BooleanFeatureFlag => ({
 export const FEATURE_FLAGS = {
   // Accounts and sync. Read them with `AccountSwitches` only.
   /** Off: every route of accounts and sync pauses, except leaving. */
-  accountSync: accountSwitch("account-sync"),
+  accountSync: localSwitch("account-sync"),
   /** Off: a phone that is signed out does not show the account. */
-  accountSignInPhone: accountSwitch("account-sign-in-phone"),
+  accountSignInPhone: localSwitch("account-sign-in-phone"),
   /** Off: the same, on the website. */
-  accountSignInWeb: accountSwitch("account-sign-in-web"),
+  accountSignInWeb: localSwitch("account-sign-in-web"),
   /** Off: existing accounts work, and nobody can start one. */
-  accountCreation: accountSwitch("account-creation"),
+  accountCreation: localSwitch("account-creation"),
+  // Events that repeat. Read them with `RepeatSwitches` only.
+  /** Off: the phone does not offer to repeat an event. A series shows anyway. */
+  repeatPhone: localSwitch("repeat-phone"),
+  /** Off: the same, on the website. */
+  repeatWeb: localSwitch("repeat-web"),
 } as const satisfies Record<string, BooleanFeatureFlag | VariantFeatureFlag>
 
 export const REGISTERED_FLAGS: readonly (

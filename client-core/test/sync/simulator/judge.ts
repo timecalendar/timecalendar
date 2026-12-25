@@ -7,6 +7,7 @@ import type {
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { toText } from "./toText"
 
 // The judge knows what each student did and saw, and nothing of the messages. It
 // accepts the losses that D02 lists, each one by name, and no other.
@@ -19,6 +20,8 @@ export const EXCEPTIONS = {
     "D02, 2: the earlier change stays when the two are closer than the delay of the network",
   restore:
     "D02, 3: after a restore of the server, devices that hold different values: a change that still waits wins, else the first one to sync decides",
+  oldApp:
+    "D02, 3, on a version that does not know the field. Until the repair that the 4.0.0 candidate waits for, also what such a version keeps, the account lacks, and a sign-out does not name, before or after its update",
   wrongOrder:
     "D02, 3: restored a second time from a newer backup, after the devices synced: the value of that backup stays",
   unheard:
@@ -127,6 +130,8 @@ type Write = {
   excuse: Exception | null
   /** The link came when the account had a living calendar there, which stayed (D05). */
   isIgnored?: boolean
+  /** The link came with a creation that the account refused for another value. */
+  isTurnedAway?: boolean
 }
 /** How far a device, or the account itself, was at some moment. */
 export type Heard = { readonly epoch: string; readonly position: number }
@@ -202,10 +207,17 @@ export type Giver = {
   readonly waiting: ReadonlySet<string>
   /** Those of the creations among them. */
   readonly creations: ReadonlySet<string>
+  /** Whether its version can say this field at all. */
+  readonly knows: (kind: string, field: string) => boolean
 }
 
 const canGive = ({ fields }: Giver, write: Pick<Write, "key" | "what">) =>
   fields === "all" || fields.has(`${write.key}.${fieldOf(write)}`)
+/** Otherwise only an update of this device may give it. */
+const canSay = (
+  { knows }: Pick<Giver, "knows">,
+  write: Pick<Write, "key" | "what">,
+) => knows(kindOf(write.key), fieldOf(write))
 
 type Holding = {
   readonly dump: Dump
@@ -216,7 +228,10 @@ export type Witness = Holding & {
   readonly id: number
   /** It learns nothing about what was deleted before. */
   readonly joinedAt: number
-  /** What is typed in them waits behind a creation that was refused. */
+  /**
+   * What is typed in them waits behind a creation that was refused, unless the
+   * account has the item: only the refused value waits then.
+   */
   readonly refusedItems: ReadonlySet<string>
 }
 
@@ -261,7 +276,7 @@ const NOTHING = "null"
 const LINK = "link"
 /** A field never set and a field cleared look the same to a student. */
 const encode = (value: Fields[string] | undefined) =>
-  JSON.stringify(value ?? null).normalize("NFC")
+  toText(value ?? null).normalize("NFC")
 const fieldOf = ({ what }: { what: string }) =>
   what.slice(what.lastIndexOf(".") + 1)
 const kindOf = (name: string) => name.slice(0, name.indexOf("/"))
@@ -711,6 +726,27 @@ export class Judge {
       }
   }
 
+  /**
+   * This device goes back to a version that does not know some fields. After a
+   * restore, that one sends none of them, but for what already waits in the queue.
+   */
+  takenBack(
+    giver: Pick<Giver, "dump" | "waiting" | "knows">,
+    others: readonly { dump: Dump }[],
+  ): void {
+    const lost = [...this.#writes.values()]
+      .flat()
+      .filter(
+        (write) =>
+          write.isTakenAway &&
+          this.#holds(giver.dump, write) &&
+          !canSay(giver, write) &&
+          !giver.waiting.has(`${write.key}.${fieldOf(write)}`) &&
+          !others.some((one) => this.#holds(one.dump, write)),
+      )
+    this.#excuse(lost, "oldApp")
+  }
+
   /** The items were erased. What the device remembers and has to send was not. */
   damaged(device: number, { unheard }: Pick<Pending, "unheard">): void {
     this.#damaged.add(device)
@@ -730,14 +766,14 @@ export class Judge {
   }
 
   gaveBack(device: number, account: number | null, offer: OfferedText): void {
-    if (account !== null) this.#side(account).givenBack += JSON.stringify(offer)
+    if (account !== null) this.#side(account).givenBack += toText(offer)
     this.stillOffers([offer])
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), offer])
   }
 
   /** They may be about another account: the offers follow the data (D02). */
   stillOffers(offers: readonly OfferedText[]): void {
-    for (const side of this.#sides) side.offeredOut += JSON.stringify(offers)
+    for (const side of this.#sides) side.offeredOut += toText(offers)
   }
 
   /**
@@ -745,6 +781,7 @@ export class Judge {
    * no account. It stays, word for word, until the student ends the line, its
    * item comes back with it, or 30 days pass. A newer text of the same item does
    * not take its place.
+   * A text comes in an open line: a closed one gives no notice.
    */
   keepsOffering(
     device: number,
@@ -764,7 +801,7 @@ export class Judge {
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
-      for (const side of this.#sides) side.givenBack += JSON.stringify(over)
+      for (const side of this.#sides) side.givenBack += toText(over)
     for (const { kind, record, fields } of itemsOf(open)) {
       const names: readonly string[] = isKnownKind(kind)
         ? KINDS[kind].offeredBack
@@ -781,6 +818,23 @@ export class Judge {
           )
       }
     }
+    const known: readonly Omit<LocalRecord, "record">[] = [
+      ...itemsOf(before),
+      ...dump.values(),
+    ]
+    for (const line of offers.filter(({ closed }) => closed))
+      for (const { kind, record, fields } of itemsOf([line]))
+        for (const name of isKnownKind(kind) ? KINDS[kind].offeredBack : []) {
+          const value = encode(fields[name])
+          const isKnown = known.some(
+            (one) => one.kind === kind && encode(one.fields[name]) === value,
+          )
+          if (value !== NOTHING && !isKnown)
+            throw new Violation(
+              "OFFER",
+              `device ${device} has ${value} of ${kind}/${record} in a closed line, and never offered it`,
+            )
+        }
   }
 
   /** `waiting`: the fields that this device has not finished sending. */
@@ -1212,15 +1266,23 @@ export class Judge {
       (write) =>
         write.account === account && sent.get(write.what) === write.value,
     )
+    // Read from the server after the request: a dead calendar has no link.
+    const linkIn = (one: Dump, { key }: Write) => {
+      const record = one.get(key)
+      return record ? linkOf(record) : null
+    }
     for (const write of settled) {
       write.isCompared ||= dump.has(write.key) || isLink(write)
-      // Read from the server after the request: a dead calendar has no link.
-      const [had, has] = [side.live, dump].map((one) => {
-        const record = one.get(write.key)
-        return record ? linkOf(record) : null
-      })
+      const [had, has] = [side.live, dump].map((one) => linkIn(one, write))
       if (isLink(write) && has && has === had && encode(has) !== write.value)
         write.isIgnored = true
+      if (isLink(write) && !dump.has(write.key)) write.isTurnedAway = true
+    }
+    // Another device gave the calendar since then, and the first to arrive stays.
+    for (const write of [...this.#writes.values()].flat()) {
+      if (!write.isTurnedAway || write.account !== account) continue
+      const has = side.live.has(write.key) ? null : linkIn(dump, write)
+      if (has && encode(has) !== write.value) write.isIgnored = true
     }
     const accepted = new Set(
       settled.filter(
@@ -1272,10 +1334,12 @@ export class Judge {
   /** Emptied subjects and marks go up without a question: nobody typed them. */
   allowsEmptied(account: number, dump: Dump): void {
     const isEmptied = ({ kind, fields }: LocalRecord) =>
-      (kind === "subject" || kind === "classMark") &&
+      ["subject", "classMark", "dateMark"].includes(kind) &&
       Object.entries(fields).every(
         ([name, value]) =>
-          ["rawTitle", "class"].includes(name) || value === null || !value,
+          ["rawTitle", "class", "date"].includes(name) ||
+          value === null ||
+          !value,
       )
     this.allows(
       account,
@@ -1623,7 +1687,8 @@ export class Judge {
    * student read before removing the data. `hasHeard`: the device could ask the
    * server first, or had compared its data with the account since the last
    * restore. Then nothing goes without a word (D02, 9). `isGone`: it was told that
-   * a restore erased the account, so no deletion waits for it any more.
+   * a restore erased the account, so no deletion waits for it any more. `knows`:
+   * its version cannot tell what it does not know.
    */
   leaves(
     device: number,
@@ -1635,6 +1700,7 @@ export class Judge {
       told: ReadonlySet<string>
       hasHeard: boolean
       isGone: boolean
+      knows: Giver["knows"]
     } | null = null,
   ): void {
     const { writes, deletions } = this.#pendingOf(device)
@@ -1644,9 +1710,18 @@ export class Judge {
     )
     const isSaid = ({ what }: Write) =>
       !said || told.has(what.slice(0, what.lastIndexOf(".")))
+    /** It names items, and no field that its version does not know. */
+    const excuseUnknown = (lost: readonly Write[]) => {
+      const isUnknown = (one: Write) => said !== null && !canSay(said, one)
+      this.#excuse(
+        lost.filter((one) => !isSaid(one) && isUnknown(one)),
+        "oldApp",
+      )
+    }
     /** What a restore took, and only this device could give back. */
     const excuseTaken = (taken: readonly Write[]) => {
       this.#excuse(taken.filter(isSaid), reason)
+      excuseUnknown(taken)
       const unsaid = taken.filter((one) => !isSaid(one) && !one.excuse)
       if (!said?.hasHeard) return this.#excuse(unsaid, "unheard")
       // Whatever the account lacks was listed, unless it has a later value, or
@@ -1729,6 +1804,7 @@ export class Judge {
     const waiting = [...writes.values()].filter(
       (write) => !isElsewhere(write) && !isOver(write),
     )
+    excuseUnknown(waiting)
     const silent = waiting.find((one) => said && !isSaid(one) && !one.excuse)
     if (silent)
       throw new Violation(
@@ -1767,8 +1843,16 @@ export class Judge {
     this.#pending.delete(device)
   }
 
-  /** Whether the account has all that this device shows, after a last sync. */
-  isEverythingSent(device: number, account: number, dump: Dump): boolean {
+  /**
+   * Whether the account has all that this device shows, after a last sync. What its
+   * version does not know is not in question: only its update can send it.
+   */
+  isEverythingSent(
+    device: number,
+    account: number,
+    dump: Dump,
+    giver: Pick<Giver, "knows">,
+  ): boolean {
     const { writes, deletions } = this.#pendingOf(device)
     const { live, dead } = this.#side(account)
     // It had lost already when another device deleted the item.
@@ -1779,7 +1863,8 @@ export class Judge {
       [...writes].every(
         ([what, write]) =>
           this.#valueIn(dump, what) === this.#valueIn(live, what) ||
-          isOver(write),
+          isOver(write) ||
+          !canSay(giver, write),
       )
     )
   }
@@ -1928,13 +2013,17 @@ export class Judge {
           // No device gives a link back by itself.
           (!isLink(write) &&
             [...givers, ...out.filter((one) => canGive(one, write))].some(
-              ({ dump: one }) => this.#holds(one, write),
+              (one) => canSay(one, write) && this.#holds(one.dump, write),
             ) &&
             isAgreed)
         isTaken ||= !isKept && wasThere(write)
         // With what it had replaced before it was sent, which nobody compared.
-        if (!isKept && (isTaken || lostToLater(write, writes)))
-          this.#excuse([write], "restore")
+        if (!isKept && (isTaken || lostToLater(write, writes))) {
+          const isOnOldApp = [...ahead, ...out].some(
+            (one) => !canSay(one, write) && this.#holds(one.dump, write),
+          )
+          this.#excuse([write], isOnOldApp ? "oldApp" : "restore")
+        }
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
         // The account had it until now, and the backup does not.
@@ -2058,7 +2147,7 @@ export class Judge {
         ...[...this.#writes.values()].flat().filter(isStillThere),
       ]
       this.#excuse(
-        waiting.filter(({ key }) => refusedItems.has(key)),
+        waiting.filter(({ key }) => refusedItems.has(key) && !live.has(key)),
         "refused",
       )
     }
@@ -2772,7 +2861,7 @@ export class Judge {
       const [kind = "", record = ""] = last.key.split("/")
       const restored = `${kind}/${getRestoredId({ kind, record })}`
       const hasIt = ({ dump, offers }: Holding) =>
-        JSON.stringify(offers).includes(value) ||
+        toText(offers).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||

@@ -79,6 +79,11 @@ export type AccountSession = {
    * site. `stay` is the box "Stay signed in on this computer".
    */
   readonly signInHref: (method: SignInMethod, stay: boolean) => string
+  /**
+   * For the student whose account this browser keeps, who ticked the box once.
+   * Somebody else who uses this link gets a short session: nothing is saved.
+   */
+  readonly signInAgainHref: (method: SignInMethod) => string
   /** The link that confirms with Apple before a deletion. */
   readonly appleHref: string
   /** This page without an account, open on the ways to sign in. */
