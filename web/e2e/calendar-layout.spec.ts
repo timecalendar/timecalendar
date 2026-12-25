@@ -262,56 +262,21 @@ test("on a phone, a message on two lines leaves the close button of a high sheet
   await expect(sheet).toBeHidden()
 })
 
-test("a phone that is turned keeps the field being typed in over its keyboard", async ({
+test("a phone that is turned keeps the open form and what is typed in it", async ({
   page,
 }) => {
-  // The browser of the tests has no keyboard: only what it would tell the page.
-  await page.addInitScript(() => {
-    let height = 0
-    const viewport = window.visualViewport!
-    Object.defineProperty(viewport, "height", {
-      get: () => window.innerHeight - height,
-    })
-    window.addEventListener("test:keyboard", (event) => {
-      height = (event as CustomEvent<number>).detail
-      viewport.dispatchEvent(new Event("resize"))
-    })
-  })
-  const openKeyboard = (height: number) =>
-    page.evaluate(
-      (detail) =>
-        window.dispatchEvent(new CustomEvent("test:keyboard", { detail })),
-      height,
-    )
-
   await page.setViewportSize({ width: 390, height: 760 })
   await page.goto("/app")
   await page.getByRole("button", { name: /Importer un lien iCal/ }).click()
   const sheet = page.getByRole("dialog")
   const name = sheet.getByLabel("Nom du calendrier")
   await name.pressSequentially("L3 Info")
-  // Already as high as it is on its side, so that only the turn changes the room.
-  await openKeyboard(180)
-  await fontsAreLoaded(page)
-  await expect
-    .poll(async () => {
-      const box = (await sheet.boundingBox())!
-      return box.y + box.height
-    })
-    .toBe(580)
 
   await page.setViewportSize({ width: 760, height: 390 })
+  // Now a dialog in the middle of the page.
   await expect
-    .poll(async () => {
-      const box = (await name.boundingBox())!
-      const view = (await sheet.boundingBox())!
-      return (
-        box.y >= view.y &&
-        box.y + box.height <= view.y + view.height &&
-        view.y + view.height <= 390 - 180
-      )
-    })
-    .toBe(true)
+    .poll(async () => (await sheet.boundingBox())!.width)
+    .toBeLessThan(700)
   await expect(name).toBeFocused()
   await expect(name).toHaveValue("L3 Info")
 })

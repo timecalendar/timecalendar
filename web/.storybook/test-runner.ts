@@ -10,10 +10,14 @@ const PHONES: Partial<Record<string, typeof DESKTOP>> = {
 /** Opens a story at the size of its viewport, as Storybook itself shows it. */
 const config: TestRunnerConfig = {
   async preVisit(page, story) {
-    const context: { storyGlobals?: { viewport?: { value?: string } } } =
-      await getStoryContext(page, story)
-    const viewport = context.storyGlobals?.viewport?.value ?? ""
-    await page.setViewportSize(PHONES[viewport] ?? DESKTOP)
+    const context: {
+      storyGlobals?: { viewport?: { value?: string; isRotated?: boolean } }
+    } = await getStoryContext(page, story)
+    const { value = "", isRotated } = context.storyGlobals?.viewport ?? {}
+    const { width, height } = PHONES[value] ?? DESKTOP
+    await page.setViewportSize(
+      isRotated ? { width: height, height: width } : { width, height },
+    )
   },
 }
 

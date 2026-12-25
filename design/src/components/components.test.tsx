@@ -272,21 +272,11 @@ describe("SheetAnswers", () => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-  vi.useRealTimers()
 })
 
-/** jsdom has neither media queries nor a visual viewport. */
+/** jsdom has no media queries. */
 const onPhone = () => {
   const queries = new Set<EventTarget & { matches: boolean }>()
-  const viewport = Object.assign(new EventTarget(), {
-    height: 800,
-    offsetTop: 0,
-    pageTop: 0,
-    scale: 1,
-  })
-  vi.stubGlobal("innerHeight", 800)
-  vi.stubGlobal("visualViewport", viewport)
   let isPhone = true
   vi.stubGlobal("matchMedia", (media: string) => {
     const isWidth = media.includes("max-width")
@@ -300,11 +290,6 @@ const onPhone = () => {
     return query
   })
   return {
-    resize: (change: Partial<typeof viewport>) =>
-      act(() => {
-        Object.assign(viewport, change)
-        viewport.dispatchEvent(new Event("resize"))
-      }),
     turn: () =>
       act(() => {
         isPhone = !isPhone
@@ -349,155 +334,5 @@ describe("ResponsiveSheet on a phone", () => {
       </ResponsiveSheet>,
     )
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Algèbre")
-  })
-})
-
-describe("ResponsiveSheet over the keyboard of a phone", () => {
-  /**
-   * What a phone says of its keyboard, as read on real ones: the height of what
-   * still shows of the page, and how far down the browser moved it. Safari then
-   * scrolls the window, which says it is less high. Chrome does neither.
-   */
-  const withKeyboard = (browser: "safari" | "chrome", pageHeight: number) => {
-    vi.useFakeTimers()
-    const { resize, turn } = onPhone()
-    const page = vi.spyOn(Element.prototype, "clientHeight", "get")
-    let height = pageHeight
-    page.mockImplementation(() => height)
-    const movePage = (to: number) => {
-      if (browser === "chrome") return
-      vi.stubGlobal("innerHeight", height - to)
-      vi.stubGlobal("scrollY", to)
-    }
-    const say = (shown: number, movedBy = 0) => {
-      movePage(movedBy)
-      resize({ height: shown, offsetTop: movedBy, pageTop: movedBy })
-    }
-    vi.stubGlobal("innerHeight", height)
-    vi.stubGlobal("scrollY", 0)
-    say(height)
-    renderWithTheme(
-      <ResponsiveSheet open onClose={vi.fn()} title="Renommer">
-        Contenu
-      </ResponsiveSheet>,
-    )
-    const sheet = () =>
-      getComputedStyle(screen.getByRole("dialog", { name: "Renommer" }))
-    return {
-      say,
-      movePage,
-      wait: (time = 1000) => {
-        act(() => {
-          vi.advanceTimersByTime(time)
-        })
-      },
-      bottom: () => sheet().bottom,
-      maxHeight: () => sheet().maxHeight,
-      turnTo: (newHeight: number) => {
-        height = newHeight
-        vi.stubGlobal("innerHeight", height)
-        turn()
-      },
-    }
-  }
-
-  it("goes over the keyboard, and back down", () => {
-    const { say, wait, bottom, maxHeight } = withKeyboard("safari", 714)
-    const whole = maxHeight()
-    expect(bottom()).toBe("0px")
-    say(384)
-    wait()
-    expect(bottom()).toBe("330px")
-    expect(maxHeight()).toBe("336px")
-    say(714)
-    expect(bottom()).toBe("0px")
-    expect(maxHeight()).toBe(whole)
-    // A bar of the browser that comes.
-    say(650)
-    wait()
-    expect(bottom()).toBe("0px")
-  })
-
-  it("does not take a page that is zoomed in for a keyboard", () => {
-    const { resize } = onPhone()
-    vi.useFakeTimers()
-    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(800)
-    renderWithTheme(
-      <ResponsiveSheet open onClose={vi.fn()} title="Renommer">
-        Contenu
-      </ResponsiveSheet>,
-    )
-    resize({ height: 400, scale: 2 })
-    act(() => {
-      vi.advanceTimersByTime(1000)
-    })
-    expect(screen.getByRole("dialog")).toHaveStyle({ bottom: "0px" })
-  })
-
-  it.each([
-    { browser: "safari", portrait: 714, over: 384, side: 338, left: 14 },
-    { browser: "chrome", portrait: 786, over: 426.3, side: 308, left: 71.2 },
-  ] as const)(
-    "stays whole on a turned phone whose keyboard leaves nothing, in $browser",
-    ({ browser, portrait, over, side, left }) => {
-      const keyboard = withKeyboard(browser, portrait)
-      keyboard.say(over)
-      keyboard.wait()
-      keyboard.turnTo(side)
-      keyboard.say(side)
-      keyboard.wait()
-      const whole = keyboard.maxHeight()
-      keyboard.say(left)
-      keyboard.wait()
-      expect(keyboard.bottom()).toBe("0px")
-      expect(keyboard.maxHeight()).toBe(whole)
-    },
-  )
-
-  it.each([
-    { browser: "safari", page: 714, shown: 384, moves: [17, 62, 233, 330] },
-    { browser: "chrome", page: 786, shown: 426, moves: [3, 234, 269, 360] },
-  ] as const)(
-    "stands on the keyboard, as high, when a swipe moves the page, in $browser",
-    ({ browser, page, shown, moves }) => {
-      const { say, wait, bottom, maxHeight } = withKeyboard(browser, page)
-      say(shown)
-      wait()
-      const height = maxHeight()
-      for (const move of moves) {
-        say(shown, move)
-        expect(bottom()).toBe(`${page - shown - move}px`)
-        expect(maxHeight()).toBe(height)
-      }
-    },
-  )
-
-  it("waits for Safari to have moved the page to the field", () => {
-    const { say, movePage, wait, bottom, maxHeight } = withKeyboard(
-      "safari",
-      714,
-    )
-    say(384)
-    wait(115)
-    expect(bottom()).toBe("0px")
-    // The page is on its way, which Safari tells 300 ms later.
-    movePage(330)
-    wait(300)
-    expect(bottom()).toBe("0px")
-    say(384, 330)
-    wait()
-    expect(bottom()).toBe("0px")
-    expect(maxHeight()).toBe("336px")
-  })
-
-  it("stays over the keyboard when Chrome moves the page to the field", () => {
-    const { say, wait, bottom, maxHeight } = withKeyboard("chrome", 786)
-    say(738)
-    say(426, 102)
-    wait()
-    expect(bottom()).toBe("258px")
-    say(426, 305)
-    expect(bottom()).toBe("55px")
-    expect(maxHeight()).toBe("378px")
   })
 })

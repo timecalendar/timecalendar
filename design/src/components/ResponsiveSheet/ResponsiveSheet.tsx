@@ -19,8 +19,7 @@ import {
   sheetMaxHeight,
   wideSheet,
 } from "./sheetStyles"
-import { useKeyboardRoom } from "./useKeyboardRoom"
-import { useSheetScroll } from "./useSheetScroll"
+import { useKeptInView } from "./useKeptInView"
 
 export type ResponsiveSheetProps = {
   open: boolean
@@ -75,11 +74,10 @@ export const ResponsiveSheet = ({
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
-  const room = useKeyboardRoom(sheet)
   const messageHeight = useMessageHeight()
   const slides = useSlides(open, phone)
-  const maxHeight = sheetMaxHeight({ phone, room, messageHeight })
-  const { head, foot } = useSheetScroll(sheet)
+  const maxHeight = sheetMaxHeight({ phone, messageHeight })
+  const { head, foot } = useKeptInView(sheet)
   const titleId = useId()
   const subtitleId = subtitle ? `${titleId}-subtitle` : undefined
   const handleClose = dismissDisabled ? undefined : onClose
@@ -104,11 +102,8 @@ export const ResponsiveSheet = ({
               // For what stays in view inside the body too, over the answers.
               "--sheet-foot": `${foot}px`,
               scrollPaddingBlock: `${head}px ${foot}px`,
-              // All of it is over the keyboard: a swipe past the end of the
-              // form has nothing to show by moving the page behind.
-              overscrollBehavior: room ? "contain" : undefined,
             },
-            phone ? phoneSheet(room) : wideSheet({ width, room }),
+            phone ? phoneSheet : wideSheet(width),
           ],
         },
       }}
