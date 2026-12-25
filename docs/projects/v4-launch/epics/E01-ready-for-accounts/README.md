@@ -39,9 +39,10 @@ emulator and the website, against a local server.
   stopped app.
 - On the phone and on the website, with a school and with a link alone: import, a refresh that removes a class the school
   cancelled, and removal.
-- Demonstration 1 is proven on a local server that exports to a receiver of ours: `client_requests_total` counts
-  `web` `0.1.0` and `android` `4.0.0`, and an older app as `unknown`. Preprod accepts the header, also from a browser. The
-  look at the preprod metrics stays with the owner.
+- Demonstration 1: the local server recorded the expected metrics, exported to a receiver of ours. `client_requests_total`
+  counts `web` `0.1.0` and `android` `4.0.0`, and an older app as `unknown`. Preprod accepts the header, also from a browser.
+  The preprod metrics have not been looked at yet: this stays with the owner.
+- Demonstration 2 is done on Android. The iPhone part waits for the check of the candidate.
 - Not covered here: an iPhone, a real phone, and a push sent by the server to a stopped app.
 
 ## Definition of done

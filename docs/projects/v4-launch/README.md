@@ -26,8 +26,8 @@ both are ready.
 
 - Run: `v4-launch-1`, generation 1, on T3 Code. Mandate: `auto until the end` (see the approval log). **Finished on
   2026-12-25**
-- E01: T01 (#718) and T02 (#720) are merged. Integrated QA passed on 2026-12-24
-  ([result](epics/E01-ready-for-accounts/README.md#integrated-qa))
+- E01: T01 (#718) and T02 (#720) are merged. Integrated QA passed on 2026-12-24, on an Android emulator
+  and the website, with a local server ([result](epics/E01-ready-for-accounts/README.md#integrated-qa))
 - E02: T03 (#719) and T04 (#724) are merged. Integrated QA passed on 2026-12-25
   ([result](epics/E02-safe-launch/README.md#integrated-qa))
 - T05 of Cloud sync: merged, the website with #729 and the phone with #730
@@ -35,7 +35,7 @@ both are ready.
   (#717), an unstable calendar test (#721), the import of a link without a school on the website (#722), the Android
   widget that stayed on its loading icon in release builds (#723), links lost when Android had stopped the app (#731), the
   start of the Android app that could freeze (#736), its slow start (#843), and the Java of the iPhone journeys (#855)
-- Last verified commit of `main`: `4a9524c77`
+- Last verified commit of `main`: `11677ad56`
 - Left to the owner, in the thread that prepares sign-in: one look at the preprod metrics of T01
 - Left for the check of the 4.0.0 candidate: an iPhone, a real Android phone, and a push to a stopped app
 
@@ -118,8 +118,8 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
   passed on by the agent of the planning thread
 - Delivery blocker, a text typed by the iPhone journeys that arrives damaged: approve_with_edits by advisor (Claude Opus 5.6
   xhigh, task `v4-launch-1-T04-typing-advisor-1`, round 1), 2026-12-24; mandate: "auto until the end". One helper types,
-  checks the exact text and types again at most twice. Each repair leaves a line in the log, and a text that stays wrong
-  fails the journey. The app is not changed
+  checks the exact text and types again at most twice. The job logs `RETYPE` when the helper types again, and a text that
+  stays wrong fails the journey. The app is not changed
 - Delivery blocker, the server that gives Java to the iPhone journeys is closed after a security incident: decided by the
   agent of the planning thread, which the owner asked to decide small repairs, 2026-12-25. The iPhone journeys use the Java of
   GitHub's image (#855), and #843 is merged before #724
@@ -129,8 +129,9 @@ The launch itself (screenshots, store pages, candidate, staged release) stays de
 - **A text typed by the iPhone journeys arrived damaged twice.** The cause is unknown. The helper repairs the symptom, and
   its repair was proven on Android only: the three counted runs did not need it.
 - **The iPhone journeys can still be red without a fault of the app.** The driver of Maestro stops when the keyboard of iOS
-  goes away at a bad moment (mobile-dev-inc/Maestro#3538, open). It happened once in the runs of 2026-12-24. A job can also
-  wait for a Mac until it is cancelled.
+  goes away at a bad moment (mobile-dev-inc/Maestro#3538, open). It happened in
+  [one run](https://github.com/timecalendar/timecalendar/actions/runs/51686384388). A job can also wait for a Mac until it is
+  cancelled.
 - **Android no longer samples memory errors** of the app (#736).
 - The start times of #843 come from an emulator, not from a real phone.
 - The daily cleaning job deletes the production calendars that nobody opened for a year. It works oldest first with a

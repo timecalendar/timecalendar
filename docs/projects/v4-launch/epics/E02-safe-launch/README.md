@@ -34,15 +34,16 @@ iCal tab without a school.
 - Links, on preprod with the website, 2026-12-24: a direct link, one with a redirect and one that begins with `webcal`, all
   through the iCal tab without a school. Each was imported, stayed after a reload, came back in full after a refresh, and was
   removed. A link to a private address is refused with the usual message.
-- The new student, on an Android emulator against preprod with the app of `main` at `20d769499`: choose a school, follow its
+- The new student, on an Android emulator against preprod with the app of `d01898ef4`, which is `main` at `20d769499` with test
+  files and a workflow change only: choose a school, follow its
   guide, import a link, add an event, stop the app and open it again. The two imported classes and the event are still
   there ([run](https://github.com/timecalendar/timecalendar/actions/runs/51747838195))
 - Demonstration 2: three runs in a row pass on iOS and Android, started by hand
   ([1](https://github.com/timecalendar/timecalendar/actions/runs/51700527172),
   [2](https://github.com/timecalendar/timecalendar/actions/runs/51715177923),
-  [3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956)). The first night with the correction
-  ([run](https://github.com/timecalendar/timecalendar/actions/runs/51771918265), `4a9524c77`) passes on Android. Its iPhone
-  half waited for a Mac and is not in this result
+  [3](https://github.com/timecalendar/timecalendar/actions/runs/51730764956)). The first night with the correction passes on
+  both too, each journey at its first attempt
+  ([run](https://github.com/timecalendar/timecalendar/actions/runs/51771918265), `11677ad56`)
 - Not covered here: a real phone, and the student journey against preprod on an iPhone.
 
 ## Definition of done

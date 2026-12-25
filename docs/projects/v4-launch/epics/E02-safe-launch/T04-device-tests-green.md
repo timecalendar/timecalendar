@@ -60,6 +60,7 @@ first attempt: [1](https://github.com/timecalendar/timecalendar/actions/runs/517
 - They were also out of date about two deliberate changes, "Up next" in front of the next event (#617) and the import card in
   the place of the add button (#677).
 - The app could freeze at start on the emulator. #736 repairs it.
-- A typed text that arrives damaged on iPhone is repaired by the journeys. Its cause is unknown (see the residual risks of the
+- A typed text arrived damaged twice on iPhone. The journeys now type it again. This was verified on Android, and the three
+  counted runs did not need it. The cause is unknown (see the residual risks of the
   [project](../../README.md#residual-risks-and-caveats)).
 - The failed runs before the correction are linked in #724. The workflow keeps screenshots and logs for 7 days, and no video.

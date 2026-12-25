@@ -50,6 +50,6 @@ One rule on each side and texts.
 
 ## Result
 
-Merged: the website with #729 (`33eeb5ebd`, 2026-12-23) and the phone with #730 (`40dec371c`, 2026-12-24). Checked on the
-website and on an Android emulator with real waits: nothing is sent after 14 minutes, one request after 15. An iPhone was not
-tested.
+Merged: the website with #729 (`33eeb5ebd`, 2026-12-23) and the phone with #730 (`40dec371c`, 2026-12-24). The website was
+checked in a browser whose clock was moved by a script (`a409fa74`). The phone was checked on an Android emulator, with a moved
+clock and with real waits (`b15a00d3`). Both send nothing after 14 minutes and one request after 15. An iPhone was not tested.
