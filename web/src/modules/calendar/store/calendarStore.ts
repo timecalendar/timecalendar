@@ -666,15 +666,7 @@ async function editSeries(
   )
   if (!saved || saved.value.status === "changed") return saved && saved.value
   const { undo: takeBack, ...result } = saved.value
-  let undone: Promise<unknown> | null = null
-  const undo = async () => {
-    // Once: a second one would find what the first one changed, and be refused.
-    undone ??= saveEdit(takeBack).then((done) => {
-      if (!done) undone = null
-    })
-    await undone
-  }
-  return { ...result, undo }
+  return { ...result, undo: undoOnce(takeBack) }
 }
 
 /** The workspace actions; a stable object, safe in effect dependencies. */
