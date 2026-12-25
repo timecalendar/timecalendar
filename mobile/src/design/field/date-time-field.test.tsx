@@ -330,7 +330,17 @@ describe.each([DEVICE_ZONE, NOUMEA])(
           `Starts, ${pills.formatDate(INITIAL)}`,
         )
         expect(time.props.accessibilityRole).toBe("button")
-        expect(date.props.hitSlop).toEqual({ top: 6, bottom: 6 })
+      })
+
+      it("draws pills of 40 dp that the finger finds over 48", async () => {
+        const { getByTestId } = await renderField(pills)
+        for (const id of ["field-date", "field-time"]) {
+          const pill = getByTestId(id)
+          const { minHeight } = StyleSheet.flatten(pill.props.style)
+          const { top, bottom } = pill.props.hitSlop
+          expect(minHeight).toBe(40)
+          expect(minHeight + top + bottom).toBeGreaterThanOrEqual(48)
+        }
       })
 
       it("changes only the time through the time dialog", async () => {

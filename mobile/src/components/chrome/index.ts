@@ -119,7 +119,6 @@ export {
   NativeList,
   NativeListAlert,
   NativeListChoiceRow,
-  NativeListRadioDialog,
   NativeListRow,
   type NativeListRowAccessory,
   type NativeListRowProps,
@@ -134,3 +133,4 @@ export {
   type NativeListNumericEditorProps,
   type NativeListNumericEditorRange,
 } from "@/components/chrome/native-list-numeric-editor"
+export { NativeListRadioDialog } from "@/components/chrome/native-list-radio-dialog"

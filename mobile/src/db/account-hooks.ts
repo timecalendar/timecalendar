@@ -37,12 +37,9 @@ interface Call {
   statements: Statements
 }
 
+/** Once for each call: no edit changes it. */
 const readMemory = ({ tx, statements }: Call) =>
-  toMemory(
-    statements
-      .reuse("read memory", () => tx.select().from(syncState).prepare())
-      .get(),
-  )
+  statements.reuse("memory", () => toMemory(tx.select().from(syncState).get()))
 
 const readQueueOf = (
   { tx, statements }: Call,
@@ -201,6 +198,12 @@ export function createAccountHooks({
           context.statements,
         )
       return { record: isAsBefore ? record : newId(), isAsBefore }
+    },
+
+    readPerson: (context) => {
+      const memory = readMemory(context)
+      // The data of a deleted account is left to the phone, for whoever joins next.
+      return memory && memory.status !== "deleted" ? memory.person : null
     },
 
     isSameAccount: ({ memory }, context) =>

@@ -10,7 +10,8 @@ import {
   type RefusalReason,
   type Snapshot,
 } from "../contract"
-import { isWaiting, keyOf } from "./rows"
+import { getOwnerEvent } from "./items"
+import { isMove, isWaiting, keyOf } from "./rows"
 
 /** A little under the limit of the server, for the rest of the message. */
 export const MOST_BYTES = Math.floor(ACCOUNT_LIMITS.messageBytes * 0.95)
@@ -100,6 +101,37 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   return [...sendable]
 }
 
+const isEventDeletion = ({ kind, action }: QueueRow) =>
+  kind === "personalEvent" && action === "delete"
+
+/**
+ * The account deletes the tasks that it has on a deleted event. The queue holds the
+ * latest move of a task only, often behind the deletion of the event that it left: a
+ * move to what stays goes before the deletions. Nothing else changes place. A deletion
+ * further up could take a text that another deletion had not seen.
+ */
+function placeMoves(
+  rows: readonly QueueRow[],
+  getEvent: (row: QueueRow) => string | null,
+): readonly QueueRow[] {
+  const first = rows.findIndex(isEventDeletion)
+  if (first < 0) return rows
+  const isDeleted = new Set(
+    rows.filter(isEventDeletion).map(({ record }) => record),
+  )
+  const isNew = new Set(
+    rows.filter(({ action }) => action === "create").map(keyOf),
+  )
+  const isFirst = (row: QueueRow) =>
+    isMove(row) && !isNew.has(keyOf(row)) && !isDeleted.has(getEvent(row) ?? "")
+  const rest = rows.slice(first)
+  return [
+    ...rows.slice(0, first),
+    ...rest.filter(isFirst),
+    ...rest.filter((row) => !isFirst(row)),
+  ]
+}
+
 export type Outgoing = {
   readonly changes: readonly AnyChange[]
   /** The value is no longer on this device: there is nothing to send. */
@@ -137,9 +169,9 @@ function toChange(
 }
 
 /**
- * The changes of one request, in the order of `getSendable`, up to `mostBytes`. The
- * snapshot holds the records of every row to send. A value that cannot be read
- * is never sent as an empty one.
+ * The changes of one request, in the order of `getSendable` and `placeMoves`, up to
+ * `mostBytes`. The snapshot holds the records of every row to send. A value that
+ * cannot be read is never sent as an empty one.
  */
 export function getOutgoing(
   { queue, records }: Pick<Snapshot, "queue" | "records">,
@@ -152,7 +184,9 @@ export function getOutgoing(
     refused: [] as { row: QueueRow; reason: RefusalReason }[],
   }
   let bytes = 0
-  for (const row of getSendable(queue)) {
+  const getEvent = (row: QueueRow) =>
+    getOwnerEvent(byKey.get(keyOf(row))?.fields ?? {})
+  for (const row of placeMoves(getSendable(queue), getEvent)) {
     const record = byKey.get(keyOf(row))
     const values = record ? getValues(row, record) : {}
     if (row.action !== "delete" && Object.keys(values).length === 0) {
