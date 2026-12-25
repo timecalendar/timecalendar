@@ -1,0 +1,54 @@
+# Temporary proof of the learned fields, on its own branch. Never merged, publishes nothing, reads no secret.
+name: Learned fields proof
+on:
+  push:
+    branches: [proof/learned-fields]
+permissions: { contents: read, actions: read }
+concurrency: { group: learned-fields-proof, cancel-in-progress: false }
+env:
+  # A run that already built the apps, to play the scenario again without a build.
+  APK_RUN: ""
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: before, ref: 20d7694995570a1c9bda16712060407536434125 }
+          - { app: after, ref: 16710d26948f482ed57384187e279f236dcb6ac2 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - if: env.APK_RUN == ''
+        uses: actions/checkout@v7
+        with: { ref: "${{ matrix.ref }}", fetch-depth: 0 }
+      - if: env.APK_RUN == ''
+        uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - if: env.APK_RUN == ''
+        uses: pnpm/action-setup@v6
+      - if: env.APK_RUN == ''
+        uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - if: env.APK_RUN == ''
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+      - name: Build
+        if: env.APK_RUN == ''
+        working-directory: mobile
+        env:
+          APP_VARIANT: development
+          BACKEND_ENVIRONMENT_CAPABILITY: development
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:37365
+        run: |
+          pnpm exec expo prebuild --platform android --clean
+          cd android
+          ./gradlew help --no-daemon > /dev/null || sleep 60 # the plugin site fails at times
+          ./gradlew --no-daemon --max-workers=4 -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleRelease
+          mkdir -p ../../apks && cp app/build/outputs/apk/release/app-release.apk ../../apks/${{ matrix.app }}.apk
+      - name: Reuse
+        if: env.APK_RUN != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download "$APK_RUN" -R "$GITHUB_REPOSITORY" -n "app-${{ matrix.app }}" -D apks
+      - uses: actions/upload-artifact@v7
+        with: { name: "app-${{ matrix.app }}", path: apks, retention-days: 3 }
