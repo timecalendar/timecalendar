@@ -19,6 +19,7 @@ import {
   EXAMPLES,
   faultsBetween,
   isLoss,
+  leavingWrites,
   lineOf,
   piecesOf,
   type Range,
@@ -132,9 +133,10 @@ describe("the undo of an edit", () => {
     const { example, content, plan } = played
     const range = rangeOf(example)
     const undone = receiveAll(content, [...plan.writes, ...plan.undo])
-    expect(calendarOf(undone, range).map(detailsOf)).toEqual(
-      calendarOf(content, range).map(detailsOf),
-    )
+    // Two dates at the same time come in the order of their events, which an undo changes.
+    const read = (from: SeriesContent) =>
+      calendarOf(from, range).map(detailsOf).toSorted()
+    expect(read(undone)).toEqual(read(content))
   })
 })
 
@@ -144,18 +146,11 @@ const zoneOf = ({ events }: SeriesContent): string => {
   return rules.find((rule) => rule?.zone)?.zone ?? "Europe/Paris"
 }
 
-/**
- * Two series that start on the same day share the names of their dates, so an event that
- * takes the date of one hides the date of the other until its own event arrives.
- */
-const hasTwins = ({ events }: Example) => events.includes("twin22")
-
 /** The other devices receive the records one by one, or field by field. */
 function faultsOfMessages(
   content: SeriesContent,
   writes: SeriesWrite[],
   range: Range,
-  missing: number,
 ) {
   const zone = zoneOf(content)
   const before = calendarOf(content, range)
@@ -165,20 +160,40 @@ function faultsOfMessages(
     now = receive(now, piece)
     const faults = faultsBetween(
       { before, now: calendarOf(now, range), after },
-      { zone, missing },
+      { zone },
     )
     return faults.map((fault) => `after ${rank + 1}: ${fault}`)
   })
 }
 
+describe("a part that leaves its family", () => {
+  const LEAVING = WRITTEN.filter(
+    ([, { plan }]) => leavingWrites(plan.writes).length > 0,
+  )
+  it.each(LEAVING)("changes nothing on screen: %s", (_, played) => {
+    const { example, content, plan } = played
+    const read = (present: SeriesContent) =>
+      calendarOf(present, rangeOf(example))
+        .map((row) => `${detailsOf(row)} ${row.date.event.id}`)
+        .toSorted()
+    let present = content
+    for (const piece of piecesOf(leavingWrites(plan.writes))) {
+      present = receive(present, piece)
+      expect(read(present), JSON.stringify(piece)).toEqual(read(content))
+    }
+  })
+})
+
 describe("an edit that arrives in several messages", () => {
   it.each(WRITTEN)("loses no date in between: %s", (_, played) => {
     const { example, content, plan } = played
     const range = rangeOf(example)
-    const missing = hasTwins(example) ? 1 : 0
-    expect(faultsOfMessages(content, plan.writes, range, missing)).toEqual([])
-    const edited = receiveAll(content, plan.writes)
-    expect(faultsOfMessages(edited, plan.undo, range, missing)).toEqual([])
+    const leaving = leavingWrites(plan.writes)
+    const writes = plan.writes.slice(leaving.length)
+    const apart = receiveAll(content, leaving)
+    expect(faultsOfMessages(apart, writes, range)).toEqual([])
+    const edited = receiveAll(apart, writes)
+    expect(faultsOfMessages(edited, plan.undo, range)).toEqual([])
   })
 })
 
@@ -199,7 +214,7 @@ describe("a creation that a full account refuses", () => {
           { before, now, after },
           {
             zone: zoneOf(content),
-            missing: isDate || hasTwins(example) ? 1 : 0,
+            missing: isDate ? 1 : 0,
           },
         ).filter((fault) => isLoss(write, fault)),
         `without ${write.record}`,

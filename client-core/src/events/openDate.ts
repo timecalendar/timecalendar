@@ -97,48 +97,9 @@ export const hasAfter = ({ series, day }: DateOfSeries): boolean =>
 export const givenBySeries = ({ series, day }: DateOfSeries) =>
   dateOn(series, numberOf(series, day))
 
-/** Two devices can each start a part on the same day. */
-export const isStartShared = <E extends DatedEvent>(
-  { starts }: Series<E>,
-  start: Day,
-) => starts.filter((day) => day === start).length > 1
-
-/**
- * The other series that show the same dates, because two devices each started a part on
- * the same day. A mark or a later part hides the dates of both, so theirs are kept apart.
- */
-export const othersOn = (
-  series: Series<SeriesEvent>,
-  all: readonly Series<SeriesEvent>[],
-) =>
-  all.filter(
-    (other) =>
-      other !== series &&
-      other.family === series.family &&
-      startOf(other) === startOf(series),
-  )
-
-/** Whether hiding this date would hide the one of another series. */
-export const isDateShared = (
-  { series }: DateOfSeries,
-  day: Day,
-  all: readonly Series<SeriesEvent>[],
-): boolean => othersOn(series, all).some((other) => gives(other, day))
-
-/** Its changed dates, but for those that another series still holds. */
-export const changedOf = (
-  series: Series<SeriesEvent>,
-  all: readonly Series<SeriesEvent>[],
-) =>
-  series.changed.flatMap(({ event, day }) =>
-    day !== null &&
-    !all.some(
-      (other) =>
-        other !== series && other.changed.some((date) => date.event === event),
-    )
-      ? [{ event, day }]
-      : [],
-  )
+/** Its dates that are events of their own. */
+export const changedOf = (series: Series<SeriesEvent>) =>
+  series.changed.flatMap(({ event, day }) => (day ? [{ event, day }] : []))
 
 /**
  * Whether the tasks that name the series show on this date, and on no other of the same
@@ -150,6 +111,12 @@ export const holdsTasksOfSeries = (opened: DateOfSeries): boolean =>
     ({ event, day }) => day === opened.day && event !== opened.own,
   )
 
+/** The changed date that shows the tasks of the series, when its first date is one. */
+export const firstChangedOf = (series: Series<SeriesEvent>) =>
+  changedOf(series).find(
+    ({ event, day }) => !hasBefore({ series, day, own: event }),
+  )
+
 /** Those that would show the dates of the part that starts here, once it is gone. */
 export const previousOf = (
   family: string,
@@ -159,7 +126,6 @@ export const previousOf = (
   all.filter(
     (series) =>
       series.family === family &&
-      !isStartShared(series, start) &&
       series.starts.find((day) => day > startOf(series)) === start,
   )
 

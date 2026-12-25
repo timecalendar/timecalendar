@@ -1,10 +1,10 @@
 import { datesOf } from "./dates"
 import { gives, readDateOf, type Series } from "./families"
+import { openForEdit } from "./leavingPart"
 import {
   canEndBefore,
   changedOf,
   type DateOfSeries,
-  findOpenDate,
   type Found,
   hasAfter,
   hasBefore,
@@ -71,7 +71,7 @@ type Several = Exclude<SeriesAnswer, "this">
 type ScopeOf = (answer: SeriesAnswer) => SeriesScope
 
 function scopeOf(
-  { opened, all, content }: Found,
+  { opened, content }: Found,
   edit: SeriesEdit,
   answer: SeriesAnswer,
 ): SeriesScope {
@@ -92,9 +92,7 @@ function scopeOf(
   }
   const isAll = answer === "all"
   const from = isAll ? Number.NEGATIVE_INFINITY : numberOf(series, day)
-  const changed = changedOf(series, all).filter(
-    (date) => isAll || date.day >= day,
-  )
+  const changed = changedOf(series).filter((date) => isAll || date.day >= day)
   const isEndless =
     series.repeat.until === null && series.last === Number.POSITIVE_INFINITY
   return {
@@ -128,7 +126,7 @@ function askWhichDates(
 }
 
 function askWhichRule(
-  { opened, all }: { opened: DateOfSeries; all: Found["all"] },
+  opened: DateOfSeries,
   change: SeriesChange,
   offered: readonly Several[],
   scope: ScopeOf,
@@ -137,7 +135,7 @@ function askWhichRule(
   if (!answer) return null
   const hasDatesThatStay = offered.some((one) => {
     const next = change[one] as Series<SeriesEvent>
-    const isRenamed = newNameOf(opened, change, { next, all }) !== null
+    const isRenamed = newNameOf(opened, change, next) !== null
     return opened.series.changed.some(
       ({ event, day }) =>
         day !== null &&
@@ -183,7 +181,7 @@ function askAbout(
   if (change) {
     const offered = offeredOf(change)
     if (change.isRuleChanged)
-      return askWhichRule({ opened, all }, change, offered, scope)
+      return askWhichRule(opened, change, offered, scope)
     return change.isTimeLeft
       ? nothing(scope("this"), "onlyThisDate")
       : askWhichDates(opened, offered, scope)
@@ -249,12 +247,9 @@ export function considerEdit(
  * be written: the date shows no more, its rule is not understood, or the new rule leaves
  * no date.
  */
-export function questionOfSeriesEdit({
-  content,
-  open,
-  edit,
-  clock,
-}: SeriesEditInput): SeriesQuestion | null {
-  const found = findOpenDate(content, open, clock)
-  return found && considerEdit(found, edit, clock).question
+export function questionOfSeriesEdit(
+  input: SeriesEditInput,
+): SeriesQuestion | null {
+  const opened = openForEdit(input)
+  return opened && considerEdit(opened.found, input.edit, input.clock).question
 }

@@ -591,8 +591,12 @@ for (const write of plan.writes) save(write)
   and the day that it leaves is free again.
 - **Save `writes` in their order, in one transaction.** The other devices can receive them
   in several messages, and no date is then missing or shown twice. The order of the fields
-  in a change counts too. One exception: when two devices had each started a part on the
-  same day, a change of one can hide the dates of the other until the next message.
+  in a change counts too.
+- **Two devices can each start a part of a series on the same day.** Nothing then says
+  which part a mark or a changed date is about. So the first edit of one of them starts
+  with the records that make it a series of its own. They change nothing on screen, and an
+  undo leaves them there. The first series gives its id to the family and cannot leave:
+  when it is the one that is edited, the other part leaves.
 - **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair`
   copies the series or follows it, and what a student typed on another device wins over
   it. Give it to the write function of the app as an edit that the app makes by itself,

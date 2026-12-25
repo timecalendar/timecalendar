@@ -195,6 +195,20 @@ export const piecesOf = (
       : [write],
   )
 
+/** Up to the record that gives a part of the same day as another one a family of its own. */
+export const leavingWrites = (writes: readonly events.SeriesWrite[]) =>
+  writes.slice(
+    0,
+    1 +
+      writes.findLastIndex(
+        (write) =>
+          write.do === "change" &&
+          write.kind === "personalEvent" &&
+          Object.keys(write.fields).join() === "partOf" &&
+          write.fields.partOf === null,
+      ),
+  )
+
 export type Range = { from: Date; to: Date }
 
 export type Row = {

@@ -13,7 +13,6 @@ import {
   type DateOfSeries,
   givenBySeries,
   hasBefore,
-  isDateShared,
   numberOf,
 } from "./openDate"
 import { changedEventFields } from "./form"
@@ -262,16 +261,10 @@ export function isShownBy(
 export function newNameOf(
   opened: DateOfSeries,
   { onForm, day }: SeriesChange,
-  {
-    next,
-    all,
-  }: { next: Series<SeriesEvent>; all: readonly Series<SeriesEvent>[] },
+  next: Series<SeriesEvent>,
 ): Day | null {
   const name = nameOf(next.repeat, day)
-  return opened.own &&
-    name !== opened.day &&
-    isShownBy(next, onForm, name) &&
-    !isDateShared(opened, name, all)
+  return opened.own && name !== opened.day && isShownBy(next, onForm, name)
     ? name
     : null
 }

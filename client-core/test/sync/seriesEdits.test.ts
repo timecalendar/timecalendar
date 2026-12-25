@@ -396,6 +396,199 @@ describe("two devices that change a series before they sync", () => {
   })
 })
 
+const PART_A = id("b", 90)
+const PART_B = id("c", 90)
+const at = (day: number) => ({
+  startsAt: practiceOn(day).startsAt.toISOString(),
+  endsAt: practiceOn(day).endsAt.toISOString(),
+})
+const ruleFrom = (from: string, weekdays: number[]) => ({
+  ...RULE,
+  from,
+  weekdays,
+  until: "2026-10-19",
+})
+const partFrom12 = (record: string, location: string, weekdays: number[]) =>
+  item(kind, record, {
+    ...PRACTICE,
+    location,
+    time: at(12),
+    repeat: ruleFrom("2026-10-12", weekdays),
+    partOf: { event: EVENT, day: "2026-10-12" },
+  })
+const change = (typed: Partial<EventFormValues>, day: number): SeriesEdit => ({
+  do: "change",
+  form: formOf(practiceOn(day), typed),
+})
+const DELETE: SeriesEdit = { do: "delete" }
+
+// Mondays and Thursdays, and each device started its own part on the 12th.
+const cutTwice = [
+  item(kind, EVENT, {
+    ...PRACTICE,
+    time: at(5),
+    repeat: ruleFrom("2026-10-05", [1, 4]),
+  }),
+  partFrom12(PART_A, "Salle A", [1, 4]),
+  partFrom12(PART_B, "Salle B", [1, 4]),
+]
+// One device moved the first series to the 12th, where the other started a part.
+const first = item(kind, EVENT, {
+  ...PRACTICE,
+  time: at(12),
+  repeat: ruleFrom("2026-10-12", [1, 5]),
+})
+const moved = [first, partFrom12(PART_A, "Salle A", [1, 4])]
+const PART = [
+  "10-12 18:30 Basket, Salle A",
+  "10-15 18:30 Basket, Salle A",
+  "10-19 18:30 Basket, Salle A",
+]
+
+type Edit = {
+  event: string
+  day: number
+  edit: SeriesEdit
+  answer: SeriesAnswer
+  /** What this device had received. */
+  from?: LocalRecord[]
+}
+const CASES: {
+  name: string
+  records: LocalRecord[]
+  edits: Edit[]
+  now: string[]
+}[] = [
+  {
+    name: "each part is deleted on one device, and nothing comes back",
+    records: cutTwice,
+    edits: [
+      { event: PART_A, day: 12, edit: DELETE, answer: "all" },
+      { event: PART_B, day: 12, edit: DELETE, answer: "all" },
+    ],
+    now: ["10-05 18:30 Basket, Gymnase", "10-08 18:30 Basket, Gymnase"],
+  },
+  {
+    name: "each device removes another date of the first series",
+    records: moved,
+    edits: [
+      { event: EVENT, day: 16, edit: DELETE, answer: "this" },
+      { event: EVENT, day: 19, edit: DELETE, answer: "this" },
+    ],
+    now: ["10-12 18:30 Basket, Gymnase", ...PART],
+  },
+  {
+    name: "a device that did not have the part yet removes a date",
+    records: moved,
+    edits: [
+      {
+        event: EVENT,
+        day: 16,
+        edit: change({ title: "Match" }, 16),
+        answer: "this",
+      },
+      { event: EVENT, day: 19, edit: DELETE, answer: "this", from: [first] },
+    ],
+    now: ["10-12 18:30 Basket, Gymnase", "10-16 18:30 Match, Gymnase", ...PART],
+  },
+  {
+    name: "each part takes its own title, and one is the first series",
+    records: moved,
+    edits: [
+      {
+        event: EVENT,
+        day: 12,
+        edit: change({ title: "Volley" }, 12),
+        answer: "all",
+      },
+      {
+        event: PART_A,
+        day: 15,
+        edit: {
+          ...change({ title: "Handball" }, 15),
+          repeat: { until: "2026-10-26" },
+        },
+        answer: "all",
+      },
+    ],
+    now: [
+      "10-12 18:30 Volley, Gymnase",
+      "10-16 18:30 Volley, Gymnase",
+      "10-19 18:30 Volley, Gymnase",
+      "10-12 18:30 Handball, Salle A",
+      "10-15 18:30 Handball, Salle A",
+      "10-19 18:30 Handball, Salle A",
+      "10-22 18:30 Handball, Salle A",
+      "10-26 18:30 Handball, Salle A",
+    ],
+  },
+]
+
+describe("two devices that change a series with two parts of the same day", () => {
+  it.each(CASES)("$name", ({ records, edits, now }) => {
+    const [one, two] = edits.map(({ event, day, edit, answer, from }, rank) => {
+      const letter = rank === 0 ? "b" : "c"
+      const open = { event, day: `2026-10-${day}` }
+      const content = contentOf(from ?? records)
+      return {
+        letter,
+        at: rank === 0 ? AT : MEANWHILE,
+        writes: edited(content, open, edit, answer, letter),
+      }
+    }) as [Sent, Sent]
+    for (const { edits: sent } of inBothOrders(one, two))
+      expect(calendarOf(receiveInTurn(records, sent)).toSorted()).toEqual(
+        now.toSorted(),
+      )
+  })
+
+  // The part that leaves ends the day before a later one, and nobody typed this end.
+  it.each(["first", "last"])(
+    "keeps a rule typed on one device while the part leaves on the other, typed %s",
+    (turn) => {
+      const later = item(kind, id("d", 90), {
+        ...PRACTICE,
+        title: "Match",
+        time: at(19),
+        repeat: { ...RULE, from: "2026-10-19", until: "2026-10-19" },
+        partOf: { event: EVENT, day: "2026-10-19" },
+      })
+      const records = [...cutTwice, later]
+      const content = contentOf(records)
+      const typed = {
+        letter: "b",
+        at: turn === "first" ? AT : MEANWHILE,
+        writes: edited(
+          content,
+          { event: PART_A, day: "2026-10-12" },
+          { ...change({}, 12), repeat: { weekdays: [1, 3] } },
+          "all",
+        ),
+      }
+      const removed = {
+        letter: "c",
+        at: turn === "first" ? MEANWHILE : AT,
+        writes: edited(
+          content,
+          { event: PART_A, day: "2026-10-12" },
+          DELETE,
+          "this",
+          "c",
+        ),
+      }
+      for (const { edits } of inBothOrders(typed, removed))
+        expect(calendarOf(receiveInTurn(records, edits)).toSorted()).toEqual([
+          "10-05 18:30 Basket, Gymnase",
+          "10-08 18:30 Basket, Gymnase",
+          "10-12 18:30 Basket, Salle B",
+          "10-14 18:30 Basket, Salle A",
+          "10-15 18:30 Basket, Salle B",
+          "10-19 18:30 Match, Gymnase",
+        ])
+    },
+  )
+})
+
 // An event saved by an app that knew no repetition has neither `repeat` nor `partOf`. Its
 // id is the one that a changed date of the 15th would have.
 describe("an old event that starts to repeat, and a device where it is a changed date", () => {

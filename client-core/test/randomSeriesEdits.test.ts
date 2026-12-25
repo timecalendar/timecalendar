@@ -26,6 +26,7 @@ import {
   detailsOf,
   faultsBetween,
   isLoss,
+  leavingWrites,
   piecesOf,
   type Range,
   receive,
@@ -55,8 +56,6 @@ type World = {
   ids: SeriesIds
   zone: string
   content: SeriesContent
-  /** Two devices cut a series on the same day: see `hasTwins` in the examples. */
-  hasTwins: boolean
   /** An id is never used again once it is deleted. */
   deleted: Set<string>
   /** For titles, places and tasks that show nowhere else. */
@@ -159,7 +158,6 @@ function drawWorld(random: Random): World {
     ids: createIds(),
     zone,
     content: { events: [event], marks: [], tasks },
-    hasTwins: false,
     deleted: new Set(),
     count: 0,
   }
@@ -282,9 +280,11 @@ function drawEdit(world: World, row: Row): Typed {
 }
 
 /** An edit of one date on screen, with an answer that is offered. */
-function drawInput(world: World): Input | null {
+function drawInput(
+  world: World,
+  rows = calendarOf(world.content, RANGE),
+): Input | null {
   const { content, random } = world
-  const rows = calendarOf(content, RANGE)
   if (rows.length === 0) return null
   const row = random.pick(random.isTrue(0.3) ? rows.slice(0, 3) : rows)
   const open = { event: row.date.event.id, day: row.date.day }
@@ -370,11 +370,8 @@ type Edited = Input & {
 
 /** The dates that the edit must not touch show exactly as before. */
 function checkOthers(edited: Edited) {
-  const { content, before, rows, row, answer, plan, world } = edited
+  const { content, before, rows, row, answer, plan } = edited
   const { series } = before
-  // Of two dates of the same name, the one that is left takes the tasks of the series.
-  const linesOf = (all: readonly Row[]) =>
-    linesIn(world.hasTwins ? all.map(({ date }) => ({ date, tasks: [] })) : all)
   const { day } = row.date
   const own = (one: Row) => one.date.event.id === plan.event
   if (!series || !day || answer === "this") {
@@ -382,11 +379,11 @@ function checkOthers(edited: Edited) {
     const others = before.rows.filter((one) => one !== row)
     const isLeft = (one: Row) =>
       !own(one) || (one.date.event === row.date.event && one.date.day !== day)
-    return without(linesOf(others), linesOf(rows.filter(isLeft)))
+    return without(linesIn(others), linesIn(rows.filter(isLeft)))
       .concat(
         plan.event === series?.id
           ? []
-          : without(linesOf(rows.filter((one) => !own(one))), linesOf(others)),
+          : without(linesIn(rows.filter((one) => !own(one))), linesIn(others)),
       )
       .map((line) => `another date changed: ${line}`)
   }
@@ -402,8 +399,8 @@ function checkOthers(edited: Edited) {
     isInFamily(family)(one) &&
     ((one.date.day ?? "") < first ||
       (next !== undefined && (one.date.day ?? "") >= next))
-  const old = linesOf(before.rows.filter(isLeft))
-  const now = linesOf(rows.filter((one) => isLeft(one)))
+  const old = linesIn(before.rows.filter(isLeft))
+  const now = linesIn(rows.filter((one) => isLeft(one)))
   return [...without(old, now), ...without(now, old)].map(
     (line) => `an earlier date or another part changed: ${line}`,
   )
@@ -514,7 +511,7 @@ function checkFollowing(edited: Edited) {
   const { series } = before
   const { day } = row.date
   if (edit.do !== "change" || edit.repeat !== undefined) return []
-  if (!series || !day || answer === "this" || world.hasTwins) return []
+  if (!series || !day || answer === "this") return []
   const family = familyOf(series)
   const scope = before.rows.filter(({ date }) => {
     const own = seriesOf(content, { date, tasks: [] })
@@ -627,22 +624,20 @@ function checkMessages({
   before,
   after,
 }: Edited) {
-  const { zone, hasTwins } = world
+  const { zone } = world
   // The hour can come before the rule, which may then leave out every date that takes it.
   const time = edit.do === "change" && edit.time
   const typedHour = time && wallOf(time.after.startsAt, zone)[1]
-  // The dates of the other one can come with the next record.
-  const missing = hasTwins ? Number.POSITIVE_INFINITY : 0
   const faultsOf = (
     [old, now, next]: [Row[], Row[], Row[]],
-    most: number,
+    missing = 0,
   ): string[] => {
     const [first = [], second = [], third = []] = [old, now, next].map((all) =>
       all.filter((one) => !isNearEnd(one)),
     )
     return faultsBetween(
       { before: first, now: second, after: third },
-      { zone, missing: most },
+      { zone, missing },
     )
   }
   const inBetween = (
@@ -654,7 +649,7 @@ function checkMessages({
     return piecesOf(writes).flatMap((piece, rank) => {
       present = receive(present, piece)
       const now = calendarOf(present, RANGE)
-      return faultsOf([old, now, next], missing).map(
+      return faultsOf([old, now, next]).map(
         (fault) => `after ${rank + 1} of ${writes.length}: ${fault}`,
       )
     })
@@ -675,7 +670,7 @@ function checkMessages({
     )
     const isDate = write.kind === "personalEvent" && !write.fields.repeat
     faults.push(
-      ...faultsOf([before.rows, now, rows], isDate && !hasTwins ? 1 : missing)
+      ...faultsOf([before.rows, now, rows], isDate ? 1 : 0)
         .filter((fault) => isLoss(write, fault))
         .map((fault) => `without ${write.record}: ${fault}`),
     )
@@ -689,13 +684,9 @@ function checkMessages({
 function checkUndo({ world, content, plan, before }: Edited) {
   const undone = receiveAll(content, [...plan.writes, ...plan.undo])
   const rows = calendarOf(undone, RANGE)
-  // Two dates of the same name can both be the first one, which shows the tasks.
-  const read = (all: Row[]) =>
-    linesIn(
-      world.hasTwins ? all.map(({ date }) => ({ date, tasks: [] })) : all,
-      detailsOf,
-    )
-  const [now, wanted] = [read(rows), read(before.rows)]
+  const [now, wanted] = [rows, before.rows].map((all) =>
+    linesIn(all, detailsOf),
+  ) as [string[], string[]]
   if (now.join("\n") !== wanted.join("\n"))
     return [
       "an undo gives another calendar",
@@ -712,8 +703,8 @@ function checkUndo({ world, content, plan, before }: Edited) {
     return next && linesIn(calendarOf(receiveAll(from, next.writes), RANGE))
   }
   const text = world.random.pick(wanted)
-  // Of two dates that read the same, or of one that two series hold, nothing says which.
-  if (world.hasTwins || without(wanted, [text]).includes(text)) return []
+  // Of two dates that read the same, nothing says which.
+  if (without(wanted, [text]).includes(text)) return []
   return later(content, before.rows, text)?.join("\n") ===
     later(undone, rows, text)?.join("\n")
     ? []
@@ -725,8 +716,6 @@ function checkOwnDate(edited: Edited) {
   const { world, content, edit, open, shown, answer, before, rows, row } =
     edited
   if (edit.do !== "change" || !edit.repeat || !before.series) return []
-  // A date of its own belongs to both parts that start on the same day, and not to one.
-  if (world.hasTwins) return []
   if (answer === "this" || row.date.event !== before.series) return []
   const own = planOf(world, content, {
     open,
@@ -753,8 +742,7 @@ function checkOwnDate(edited: Edited) {
 
 /** The same dates and names once a series is moved by some days, then back. */
 function checkReturn({ world, content, before, row }: Edited) {
-  // A date that two series hold can have the time of one and not of the other.
-  if (!before.series || world.hasTwins) return []
+  if (!before.series) return []
   const { date } = row
   const days = 1 + world.random.upTo(5)
   const [day, hour] = wallOf(date.startsAt, world.zone)
@@ -813,7 +801,7 @@ function checkReturn({ world, content, before, row }: Edited) {
 
 /** The question says how many dates an answer is about, and how many tasks it deletes. */
 function checkScope(edited: Edited) {
-  const { world, content, question, answer, plan, before, row, edit } = edited
+  const { content, question, answer, plan, before, row, edit } = edited
   const scope = scopesOf(question).find((one) => one.answer === answer)
   const deleted = plan.writes.reduce((count, write) => {
     if (write.do !== "delete") return count
@@ -825,8 +813,7 @@ function checkScope(edited: Edited) {
       : [`${deleted} tasks are deleted, and not ${scope?.tasks}`]
   const { series, rows } = before
   const end = (series?.repeat as { until: string | null } | null)?.until
-  if (scope?.dates === null || world.hasTwins || (end && end > "2027-04-30"))
-    return faults
+  if (scope?.dates === null || (end && end > "2027-04-30")) return faults
   const { day } = row.date
   const count = rows.filter(
     ({ date }) =>
@@ -857,8 +844,7 @@ function checkIds({ world, plan }: Edited) {
 /** The same save, when a change from elsewhere came while the form was open. */
 function checkElsewhere(edited: Edited) {
   const { world, content, edit, open, shown, before } = edited
-  // Of two dates of the same name, nothing says which one the form showed.
-  if (edit.do !== "change" || world.hasTwins) return []
+  if (edit.do !== "change") return []
   const other = drawInput(world)
   const sent = other && planOf(world, content, other)
   if (!sent) return []
@@ -936,34 +922,371 @@ const CHECKS = [
   checkElsewhere,
 ]
 
-/** Two devices each cut the series on the same day, then both sync. */
-function cutTwice(world: World) {
-  const { content } = world
-  const row = calendarOf(content, RANGE)[1]
-  if (!row?.date.day || row.date.event.id !== "series") return
-  const open = { event: "series", day: row.date.day }
-  const plans = ["Device A", "Device B"].map((title) =>
-    planOf(world, content, {
-      open,
-      edit: { do: "change", texts: { title } },
-      shown: row.date,
-      answer: "following",
-    }),
+/** The other parts that start on the same day as this one. */
+function twinsOf(content: SeriesContent, series: SeriesEvent | null) {
+  if (!series?.repeat) return []
+  return content.events.filter(
+    (event) =>
+      event !== series &&
+      event.repeat &&
+      familyOf(event) === familyOf(series) &&
+      startOf(event) === startOf(series),
   )
-  world.content = receiveAll(
-    content,
-    plans.flatMap((plan) => plan?.writes ?? []),
+}
+
+const isIn = (events: readonly SeriesEvent[]) => {
+  const ids = new Set(events.map(({ id }) => id))
+  return ({ date }: Row) => ids.has(date.event.id)
+}
+
+/** The changed dates that two parts both give: nothing says whose they are. */
+const sharedDates = (content: SeriesContent) =>
+  content.events.filter(
+    (event) =>
+      partOf(event) && !event.repeat && allGivenFor(content, event).length > 1,
   )
-  world.hasTwins = true
+
+/** All that shows of an event, whatever family it belongs to. */
+const shownBy = (row: Row) => `${detailsOf(row)} ${row.date.event.id}`
+
+type Leaving = Input & {
+  world: World
+  content: SeriesContent
+  plan: SeriesPlan
+  /** The series of the open date, and the other parts of the same day. */
+  part: SeriesEvent
+  twins: SeriesEvent[]
+  /** This part, or the other ones when it is the first series, which names the family. */
+  leavers: SeriesEvent[]
+}
+
+/** A part leaves its family and nothing changes on screen, record by record. */
+function checkLeaving(leaving: Leaving) {
+  const { content, plan, leavers } = leaving
+  const writes = leavingWrites(plan.writes)
+  if (writes.length === 0) return ["the part does not leave its family"]
+  const wanted = linesIn(calendarOf(content, RANGE), shownBy)
+  let present = content
+  const faults = piecesOf(writes).flatMap((piece, rank) => {
+    present = receive(present, piece)
+    const now = linesIn(calendarOf(present, RANGE), shownBy)
+    return [...without(wanted, now), ...without(now, wanted)].map(
+      (line) => `leaving, ${rank + 1} of ${writes.length}: ${line}`,
+    )
+  })
+  for (const { id } of leavers) {
+    const left = present.events.find((event) => event.id === id) ?? null
+    if (twinsOf(present, left).length > 0) faults.push(`${id} has not left`)
+  }
+  return faults
+}
+
+/** What a student has who never received the other parts. */
+const withoutTwins = ({ content, twins }: Leaving): SeriesContent => ({
+  ...content,
+  events: content.events.filter((event) => !twins.includes(event)),
+  tasks: content.tasks.filter(
+    ({ owner }) =>
+      !("personalEvent" in owner) ||
+      twins.every(({ id }) => id !== owner.personalEvent),
+  ),
+})
+
+/** Only the first records arrived of a part that leaves. */
+const isLeavingAlready = ({ content, leavers }: Leaving) =>
+  leavers.some(({ id }) =>
+    content.events.some((event) => partOf(event)?.event === id),
+  )
+
+/** Where an edit of a series of its own is not the one of a part. */
+function isReadOtherwise({ world, content, part }: Leaving, edit: Typed) {
+  // A date that both parts hold stays with the one that is not deleted.
+  if (edit.do === "delete") return sharedDates(content).length > 0
+  if (edit.do !== "change" || !edit.repeat) return false
+  const { from, shift } = part.repeat as Rule
+  const start = dayAfter(startOf(part), shift)
+  const isBeforeAnother = content.events.some(
+    (event) =>
+      event.repeat &&
+      familyOf(event) === familyOf(part) &&
+      startOf(event) > startOf(part),
+  )
+  // A new repetition of a series of its own can start before the parts did, or go on
+  // after the next one, and "all" counts from the first date that showed.
+  const to = edit.time && wallOf(edit.time.after.startsAt, world.zone)[0]
+  return (
+    (to !== undefined && to < start) ||
+    (isBeforeAnother && edit.repeat.until !== undefined) ||
+    from < start
+  )
+}
+
+/** The question and the dates are those of a student who has this part only. */
+function checkAsAlone(leaving: Leaving) {
+  const { world, content, plan, edit, open, shown, answer, twins } = leaving
+  if (isLeavingAlready(leaving) || isReadOtherwise(leaving, edit)) return []
+  const isTwin = isIn(twins)
+  const alone = withoutTwins(leaving)
+  const input = { open, edit: editOf(edit, shown), clock }
+  const [asked, wanted] = [content, alone].map((one) =>
+    JSON.stringify(questionOfSeriesEdit({ ...input, content: one })),
+  )
+  if (asked !== wanted) return [`it asks ${asked}, and alone ${wanted}`]
+  const other = planOf(world, alone, { open, edit, shown, answer })
+  if (!other) return ["alone, it writes nothing"]
+  // Without the tasks of the other parts, which can show on a date that both hold.
+  const kept = new Set(alone.tasks.map(({ id }) => id))
+  const writes = plan.writes.filter(
+    ({ do: action, kind, record }) =>
+      kind !== "task" || action === "create" || kept.has(record),
+  )
+  const rows = calendarOf(
+    receiveAll({ ...content, tasks: alone.tasks }, writes),
+    RANGE,
+  ).filter((row) => !isTwin(row))
+  const now = linesIn(rows)
+  const then = linesIn(calendarOf(receiveAll(alone, other.writes), RANGE))
+  return [
+    ...without(then, now).map((line) => `only alone: ${line}`),
+    ...without(now, then).map((line) => `only with the other part: ${line}`),
+  ]
+}
+
+/** The dates of the other parts stay as they were. */
+function checkTwins({ content, plan, twins }: Leaving) {
+  const read = (from: SeriesContent) =>
+    linesIn(calendarOf(from, RANGE).filter(isIn(twins)), shownBy)
+  const [old, now] = [read(content), read(receiveAll(content, plan.writes))]
+  return [...without(old, now), ...without(now, old)].map(
+    (line) => `the other part changed: ${line}`,
+  )
+}
+
+type Both = readonly [SeriesWrite[], SeriesWrite[]]
+
+const inBothOrders = (...[one, two]: Both): Both[] => [
+  [one, two],
+  [two, one],
+]
+
+/** What the account holds once two devices wrote without having seen each other. */
+function receiveBoth(content: SeriesContent, [first, second]: Both) {
+  const typed = new Set(
+    first.flatMap((write) =>
+      write.do === "change" && write.by === "student"
+        ? Object.keys(write.fields).map((name) => `${write.record} ${name}`)
+        : [],
+    ),
+  )
+  return second.reduce(
+    (present, write) => {
+      const { do: action, kind, record } = write
+      const { events, tasks, marks } = present
+      const has =
+        kind === "dateMark"
+          ? marks.some(({ date }) => createIds().dateMark(date) === record)
+          : [...events, ...tasks].some(({ id }) => id === record)
+      if (action !== "create" && !has) return present
+      if (kind === "dateMark" && has) {
+        const { hidden } = write.fields
+        return receive(present, { ...write, do: "change", fields: { hidden } })
+      }
+      // Both made the same date an event of its own: the copies are the same.
+      if (action === "create" && has) return present
+      if (kind !== "personalEvent" || action === "create")
+        return receive(present, write)
+      if (action === "change") {
+        // What was typed on the other device wins over a repair.
+        const fields = Object.fromEntries(
+          Object.entries(write.fields).filter(
+            ([name]) =>
+              write.by === "student" || !typed.has(`${record} ${name}`),
+          ),
+        )
+        return receive(present, { ...write, fields })
+      }
+      const owned = tasks.filter(
+        ({ owner }) =>
+          "personalEvent" in owner && owner.personalEvent === record,
+      )
+      return receive(present, { ...write, tasks: owned.map(({ id }) => id) })
+    },
+    receiveAll(content, first),
+  )
+}
+
+/** Two devices each edit one of the parts: both edits hold, and no date comes back. */
+function checkBothAtOnce({ world, content, plan, twins }: Leaving) {
+  const rows = calendarOf(content, RANGE)
+  const row = rows.find(isIn(twins))
+  const other = row && drawInput(world, [row])
+  const sent = other && planOf(world, content, other)
+  if (!sent) return []
+  // Two devices can both write such a date: the last one wins.
+  const shared = sharedDates(content)
+  const read = (from: SeriesContent) =>
+    linesIn(calendarOf(from, RANGE).filter((one) => !isIn(shared)(one)))
+  const before = read(content)
+  const [one, two] = [plan, sent].map(({ writes }) =>
+    read(receiveAll(content, writes)),
+  ) as [string[], string[]]
+  const wanted = [
+    ...without(two, without(before, one)),
+    ...without(one, before),
+  ]
+  return inBothOrders(plan.writes, sent.writes).flatMap((writes) => {
+    const now = read(receiveBoth(content, writes))
+    return [
+      ...without(wanted, now).map((line) => `both at once, without ${line}`),
+      ...without(now, wanted).map((line) => `both at once, with ${line}`),
+    ].map((fault) => `${fault} (${other.answer} ${JSON.stringify(other.edit)})`)
+  })
 }
 
 /**
- * Now and then, the next edit is made where only the first records arrived. Not with two
- * parts of the same day: until the copy of the other one comes, its date can show early.
+ * Two devices edit the same part: they give what they would once the parts are apart. The
+ * second device may not have received the other parts yet.
  */
+function checkSameAtOnce(leaving: Leaving) {
+  const { world, content, plan, part } = leaving
+  if (isLeavingAlready(leaving)) return []
+  const rows = calendarOf(content, RANGE)
+  const next = drawInput(
+    world,
+    rows.filter((row) => seriesOf(content, row) === part),
+  )
+  if (!next) return []
+  const inputs = [leaving, next]
+  // Who takes a date that both parts hold depends on the edit.
+  if (
+    sharedDates(content).length > 0 &&
+    inputs.some(({ edit }) => edit.do === "delete")
+  )
+    return []
+  // "All" can bring the dates back that the other device deletes, but for its changed ones.
+  const hasChanged = content.events.some(
+    (event) =>
+      partOf(event) &&
+      !event.repeat &&
+      givenFor(content, event)?.event === part,
+  )
+  const isGone = ({ edit, answer }: Input) =>
+    edit.do === "delete" && answer !== "this"
+  if (hasChanged && inputs.some(isGone)) return []
+  const writesIn = (from: SeriesContent, input: Input) =>
+    planIfOffered({ ...world, content: from }, input)?.writes ?? []
+  // The one that has not received them names the family, and only the first series does.
+  const isUnseen = !partOf(part) && world.random.isTrue()
+  const apart = receiveAll(content, leavingWrites(plan.writes))
+  const one = writesIn(content, leaving)
+  const two = writesIn(isUnseen ? withoutTwins(leaving) : content, next)
+  if (one.length === 0 || two.length === 0) return []
+  played.same += 1
+  const read = (from: SeriesContent, writes: Both) =>
+    linesIn(calendarOf(receiveBoth(from, writes), RANGE))
+  const later = inBothOrders(writesIn(apart, leaving), writesIn(apart, next))
+  return inBothOrders(one, two).flatMap((writes, turn) => {
+    const now = read(content, writes)
+    const wanted = read(apart, later[turn] as Both)
+    return [
+      ...without(wanted, now).map((line) => `without ${line}`),
+      ...without(now, wanted).map((line) => `with ${line}`),
+    ].map(
+      (fault) =>
+        `same part at once, ${turn}${isUnseen ? ", unseen" : ""}: ${fault} (${next.answer} ${JSON.stringify(next.edit)})`,
+    )
+  })
+}
+
+const LEAVING_CHECKS = [
+  checkLeaving,
+  checkAsAlone,
+  checkTwins,
+  checkBothAtOnce,
+  checkSameAtOnce,
+]
+
+/** The edit of a device, when the answer is one that is offered. */
+function planIfOffered(
+  world: World,
+  input: Omit<Input, "row" | "question">,
+): SeriesPlan | null {
+  const { content } = world
+  const { open, edit, shown, answer } = input
+  const question = questionOfSeriesEdit({
+    content,
+    open,
+    edit: editOf(edit, shown),
+    clock,
+  })
+  const isOffered =
+    question && scopesOf(question).some((one) => one.answer === answer)
+  return isOffered ? planOf(world, content, input) : null
+}
+
+/** The whole first series moved to the day where another device cuts it. */
+function moveFirstTo(world: World, rows: Row[], { date: cut }: Row) {
+  const { random, zone } = world
+  const row = rows.find(({ date }) => date.event.id === cut.event.id)
+  if (!row || partOf(row.date.event)) return null
+  const { startsAt, endsAt, event, day } = row.date
+  const [to] = wallOf(cut.startsAt, zone)
+  const weekdays = [...new Set([weekdayOf(to), ...pickWeekdays(random)])]
+  const edit: Change = {
+    do: "change",
+    time: { before: { startsAt, endsAt }, after: timeOf(to, HOURS[0], zone) },
+    repeat: { unit: "week", weekdays },
+  }
+  const open = { event: event.id, day }
+  return planIfOffered(world, { open, edit, shown: row.date, answer: "all" })
+}
+
+function giveTask(world: World, event: string) {
+  const { content, random } = world
+  world.count += 1
+  const { count } = world
+  const task = {
+    id: `task ${count}`,
+    owner: { personalEvent: event },
+    text: `Task ${count}`,
+    done: random.isTrue(),
+    position: "V",
+  }
+  world.content = { ...content, tasks: [...content.tasks, task] }
+}
+
+/** Two devices each start a part on the same day, then both sync. */
+function cutTwice(world: World) {
+  const { content, random } = world
+  const rows = calendarOf(content, RANGE).filter(({ date }) => date.day)
+  if (rows.length === 0) return
+  const row = random.pick(random.isTrue() ? rows.slice(0, 4) : rows)
+  const open = { event: row.date.event.id, day: row.date.day }
+  const cut = (title: string) => {
+    const edit: Change = { do: "change", texts: { title } }
+    if (random.isTrue(0.4)) edit.repeat = drawRule(world, row)
+    const time = random.isTrue(0.3) ? drawTime(world, row) : undefined
+    if (time) edit.time = time
+    Object.assign(edit, withPickedDay(world, row, edit))
+    const input = { open, edit, shown: row.date }
+    return planIfOffered(world, { ...input, answer: "following" })
+  }
+  const one = cut("Device A")
+  const two = random.isTrue(0.4)
+    ? moveFirstTo(world, rows, row)
+    : cut("Device B")
+  if (!one || !two) return
+  world.content = receiveBoth(content, [one.writes, two.writes])
+  // A part keeps tasks of its own once it was deleted and brought back.
+  const parts = world.content.events.filter(({ repeat }) => repeat)
+  if (random.isTrue(0.3)) giveTask(world, random.pick(parts).id)
+  played.twins += 1
+}
+
+/** Now and then, the next edit is made where only the first records arrived. */
 function receiveSome(world: World, { writes }: SeriesPlan) {
   const pieces = piecesOf(writes)
-  const isCut = !world.hasTwins && world.random.isTrue(0.15)
+  const isCut = world.random.isTrue(0.15)
   const count = isCut ? world.random.upTo(pieces.length) : pieces.length
   const received = pieces.slice(0, count)
   world.content = receiveAll(world.content, received)
@@ -971,38 +1294,62 @@ function receiveSome(world: World, { writes }: SeriesPlan) {
     if (action === "delete") world.deleted.add(record)
 }
 
-/** Now and then, the date that was just edited gets a task. */
+/** Now and then, the date that was just edited gets a task. A series never gets one. */
 function addTask(world: World, event: string | null) {
   const { content } = world
-  if (!content.events.some(({ id }) => id === event)) return
-  if (!event || !world.random.isTrue(0.4)) return
-  world.count += 1
-  const { count } = world
-  const task = {
-    id: `task ${count}`,
-    owner: { personalEvent: event },
-    text: `Task ${count}`,
-    done: world.random.isTrue(),
-    position: "V",
-  }
-  world.content = { ...content, tasks: [...content.tasks, task] }
+  if (!content.events.some(({ id, repeat }) => id === event && !repeat)) return
+  if (event && world.random.isTrue(0.4)) giveTask(world, event)
 }
 
-const played = { edits: 0, answers: new Map<string, number>() }
+const played = {
+  edits: 0,
+  twins: 0,
+  leaving: 0,
+  first: 0,
+  same: 0,
+  answers: new Map<string, number>(),
+}
+
+const isShownIn =
+  ({ row }: Input) =>
+  (one: Row) =>
+    textOf(one) === textOf(row) &&
+    one.date.event.id === row.date.event.id &&
+    one.date.day === row.date.day
 
 function playFamily(seed: number): string[] {
   const world = drawWorld(createRandom(seed))
-  if (world.random.isTrue(0.08)) cutTwice(world)
+  const cutAt = world.random.isTrue(0.3) ? 1 + world.random.upTo(EDITS) : 0
   for (let step = 1; step <= EDITS; step += 1) {
+    if (step === cutAt) cutTwice(world)
     const input = drawInput(world)
     if (!input) continue
-    const { content } = world
-    const plan = planOf(world, content, input)
-    if (!plan)
+    let { content } = world
+    const planned = planOf(world, content, input)
+    if (!planned)
       return [
         `${step}: ${input.answer} was offered and writes nothing`,
         JSON.stringify(input),
       ]
+    const rows = calendarOf(content, RANGE)
+    const row = rows.find(isShownIn(input)) as Row
+    const part = seriesOf(content, row)
+    const twins = twinsOf(content, part)
+    // Nothing was typed: the parts stay as they are.
+    if (twins.length > 0 && planned.writes.length === 0) continue
+    let plan = planned
+    const left: string[] = []
+    if (part && twins.length > 0) {
+      played.leaving += 1
+      if (!partOf(part)) played.first += 1
+      const leavers = part.id === familyOf(part) ? twins : [part]
+      const leaving = { ...input, world, content, plan, part, twins, leavers }
+      left.push(...LEAVING_CHECKS.flatMap((check) => check(leaving)))
+      // The rest is an edit of a series of its own.
+      const { length } = leavingWrites(plan.writes)
+      content = receiveAll(content, plan.writes.slice(0, length))
+      plan = { ...plan, writes: plan.writes.slice(length) }
+    }
     const after = receiveAll(content, plan.writes)
     const edited: Edited = {
       ...input,
@@ -1012,18 +1359,14 @@ function playFamily(seed: number): string[] {
       after,
       before: {
         rows: calendarOf(content, RANGE),
-        series: seriesOf(content, input.row),
+        series: null,
       },
       rows: calendarOf(after, RANGE),
     }
     // The same row as in `before`, and not only an equal one.
-    edited.row = edited.before.rows.find(
-      (one) =>
-        textOf(one) === textOf(input.row) &&
-        one.date.event === input.row.date.event &&
-        one.date.day === input.row.date.day,
-    ) as Row
-    const faults = CHECKS.flatMap((check) => check(edited))
+    edited.row = edited.before.rows.find(isShownIn(input)) as Row
+    edited.before.series = seriesOf(content, edited.row)
+    const faults = [...left, ...CHECKS.flatMap((check) => check(edited))]
     if (faults.length > 0)
       return [
         `edit ${step}, ${input.answer}, ${textOf(input.row)} (${input.open.event} ${input.open.day}): ${JSON.stringify(input.edit)}`,
@@ -1032,7 +1375,7 @@ function playFamily(seed: number): string[] {
     played.edits += 1
     const kind = `${input.edit.do} ${input.answer}`
     played.answers.set(kind, (played.answers.get(kind) ?? 0) + 1)
-    receiveSome(world, plan)
+    receiveSome(world, planned)
     addTask(world, plan.event)
   }
   return []

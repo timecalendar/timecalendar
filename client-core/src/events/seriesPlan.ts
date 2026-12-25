@@ -1,30 +1,30 @@
-import { type Day, dayOfNumber } from "./days"
+import type { Day } from "./days"
 import { gives, readDateOf, type Series } from "./families"
+import { type LeavingStep, openForEdit } from "./leavingPart"
 import {
   changedOf,
   type DateOfSeries,
   dayBefore,
-  findOpenDate,
+  firstChangedOf,
   type Found,
   givenBySeries,
   hasBefore,
   holdsTasksOfSeries,
-  isDateShared,
-  isStartShared,
   numberOf,
-  othersOn,
   previousOf,
   startOf,
 } from "./openDate"
-import { type DateOf, daysOfRule } from "./repeat"
+import type { DateOf } from "./repeat"
 import type {
   SeriesAnswer,
+  SeriesContent,
   SeriesEdit,
   SeriesEditInput,
   SeriesEvent,
   SeriesEventFields,
   SeriesIds,
   SeriesPlan,
+  SeriesWrite,
 } from "./seriesEdit"
 import { considerEdit, type SeriesQuestion } from "./seriesQuestion"
 import { fieldsOf, isSame, SeriesWrites } from "./seriesWrites"
@@ -60,36 +60,6 @@ const nameIn = ({ family }: Series<SeriesEvent>, day: Day): DateOf => ({
   day,
 })
 
-function keepDateOfOthers({ series, day }: DateOfSeries, context: Context) {
-  const { writes } = context
-  for (const other of othersOn(series, context.all)) {
-    const date = dateIn(other, day)
-    if (!date) continue
-    const id = writes.createChangedDate(
-      nameIn(other, day),
-      { ...other.event, time: timeOf(date) },
-      {},
-    )
-    if (!hasBefore({ series: other, day, own: null }))
-      writes.moveTasks(other.event.id, id)
-  }
-}
-
-function cutOthers(opened: DateOfSeries, context: Context) {
-  for (const other of othersOn(opened.series, context.all)) {
-    const first = numberOf(other, opened.day)
-    const from = daysOfRule(other.repeat, first, other.last).next().value
-    if (from === undefined) continue
-    const repeat = { ...other.repeat, from: dayOfNumber(from) }
-    context.writes.createSeries({
-      ...fieldsOf(other.event),
-      repeat,
-      time: timeOfSeries({ ...other, repeat, first }),
-      partOf: nameIn(other, opened.day),
-    })
-  }
-}
-
 const deleteSeries = (
   series: Series<SeriesEvent>,
   { writes }: Context,
@@ -123,7 +93,6 @@ function endPrevious(family: string, start: Day, context: Context) {
 
 /** The marks of the dates that a series covers, once nothing else covers them. */
 function showHiddenDates(series: Series<SeriesEvent>, { writes }: Context) {
-  if (isStartShared(series, startOf(series))) return
   writes.showDates(series.family, (day) => {
     const number = numberOf(series, day)
     return number >= series.first && number <= series.last
@@ -193,10 +162,8 @@ function keepTasksOfFirst(
   next: Series<SeriesEvent> | null,
   { writes }: Context,
 ) {
-  const first = series.changed.find(
-    ({ event, day }) => day && !hasBefore({ series, day, own: event }),
-  )
-  if (first?.day && !(next && gives(next, first.day)))
+  const first = firstChangedOf(series)
+  if (first && !(next && gives(next, first.day)))
     writes.moveTasks(series.event.id, first.event.id)
 }
 
@@ -218,7 +185,6 @@ function changeThis(
     { ...series.event, time: timeOf(givenBySeries(opened)) },
     typed,
   )
-  keepDateOfOthers(opened, context)
   // The tasks that name the series show on its first date.
   if (!hasBefore(opened)) writes.moveTasks(series.event.id, id)
   return id
@@ -233,20 +199,12 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   if (own) {
     writes.hideDate(date)
     writes.deleteEvent(own)
-  } else if (isDateShared(opened, day, context.all)) {
-    keepDateOfOthers(opened, context)
-    writes.undoWithEvent(date, {
-      ...series.event,
-      time: timeOf(givenBySeries(opened)),
-    })
   } else writes.hideDate(date)
 }
 
 function deleteFollowing({ series, day }: DateOfSeries, context: Context) {
   const { writes } = context
-  const changed = changedOf(series, context.all).filter(
-    (date) => date.day >= day,
-  )
+  const changed = changedOf(series).filter((date) => date.day >= day)
   endBefore(series, day, context)
   const days = new Set(changed.map((date) => date.day))
   writes.showDates(series.family, (name) => days.has(name))
@@ -255,7 +213,7 @@ function deleteFollowing({ series, day }: DateOfSeries, context: Context) {
 
 function deleteAll({ series }: DateOfSeries, context: Context) {
   const { writes } = context
-  const changed = changedOf(series, context.all)
+  const changed = changedOf(series)
   endPrevious(series.family, startOf(series), context)
   // The series before it can be made longer one day, and must show these dates then.
   const days = new Set(changed.map(({ day }) => day))
@@ -278,14 +236,8 @@ function stopRepeating(
     endBefore(series, day, context)
     return id
   }
-  // A series that lost its rule still hides the date that its `partOf` names, which is not
-  // always the open one: another series can show it.
   const start = startOf(series)
-  if (
-    own ||
-    isDateShared(opened, day, context.all) ||
-    isDateShared(opened, start, context.all)
-  ) {
+  if (own) {
     const id = changeThis(opened, typed, context)
     endPrevious(series.family, start, context)
     deleteSeries(series, context, true)
@@ -330,7 +282,7 @@ function changeSeveral(
       ? null
       : changeThis(opened, { ...texts, time: onForm }, context)
   if (own) {
-    const name = newNameOf(opened, change, { next, all: context.all })
+    const name = newNameOf(opened, change, next)
     if (name) writes.freeDate(own)
     const partOf = name && nameIn(series, name)
     writes.changeEvent(
@@ -342,7 +294,6 @@ function changeSeveral(
 
   let { id } = series.event
   if (answer === "following") {
-    cutOthers(opened, context)
     id = writes.createSeries({
       ...fieldsOf(next.event),
       time: timeOfSeries(next),
@@ -411,28 +362,15 @@ const isOffered = (question: SeriesQuestion, answer: SeriesAnswer) =>
     ? question.answers.some((one) => one.answer === answer)
     : question.answer === answer
 
-/**
- * What an edit writes, with the question that `questionOfSeriesEdit` gave and the answer
- * of the student, or the one of the question when there is nothing to choose. Null when
- * nothing can be written, or when the content changed and the question is another one
- * now: ask it again.
- */
-export function planSeriesEdit({
-  content,
-  open,
-  edit,
-  question: asked,
-  answer,
-  clock,
-  ids,
-}: SeriesEditInput & {
-  question: SeriesQuestion
-  answer: SeriesAnswer
-  ids: SeriesIds
-}): SeriesPlan | null {
-  const found = findOpenDate(content, open, clock)
-  if (!found) return null
-  const { opened, all } = found
+type Answered = { question: SeriesQuestion; answer: SeriesAnswer }
+
+function planOpenDate(
+  found: Found,
+  { edit, clock }: Pick<SeriesEditInput, "edit" | "clock">,
+  { question: asked, answer }: Answered,
+  ids: SeriesIds,
+): SeriesPlan | null {
+  const { opened, all, content } = found
   const { question, change } = considerEdit(found, edit, clock)
   if (!question || !isSame(question, asked) || !isOffered(question, answer))
     return null
@@ -460,4 +398,39 @@ export function planSeriesEdit({
   }
   const event = changeSeveral(opened, change, { answer, texts }, context)
   return event === null ? null : writes.finish(event)
+}
+
+function leave(
+  steps: readonly LeavingStep[],
+  content: SeriesContent,
+  ids: SeriesIds,
+): SeriesWrite[] {
+  const writes = new SeriesWrites(content, ids)
+  for (const step of steps)
+    if ("hide" in step) writes.hideDate(step.hide)
+    else if ("tasksOf" in step) writes.moveTasks(step.tasksOf, step.to)
+    // Nobody typed this: a rule typed on another device wins over it.
+    else writes.changeEvent(step.event, step.fields, "repair")
+  return writes.finish(null).writes
+}
+
+/**
+ * What an edit writes, with the question that `questionOfSeriesEdit` gave and the answer
+ * of the student, or the one of the question when there is nothing to choose. Null when
+ * nothing can be written, or when the content changed and the question is another one
+ * now: ask it again.
+ */
+export function planSeriesEdit({
+  question,
+  answer,
+  ids,
+  ...input
+}: SeriesEditInput & Answered & { ids: SeriesIds }): SeriesPlan | null {
+  const opened = openForEdit(input)
+  const plan =
+    opened && planOpenDate(opened.found, input, { question, answer }, ids)
+  if (!plan || plan.writes.length === 0) return plan
+  // Not in the undo: a part that left its family shows the same dates.
+  const left = leave(opened.steps, input.content, ids)
+  return { ...plan, writes: [...left, ...plan.writes] }
 }

@@ -206,19 +206,6 @@ export class SeriesWrites {
     this.keepIdOf(event)
   }
 
-  /** An undo can only give this date back as an event of its own. */
-  undoWithEvent(date: DateOf, copy: SeriesEvent) {
-    this.#undos.push(() => [
-      {
-        do: "create",
-        kind: "personalEvent",
-        record: this.#ids.newId(),
-        by: "student",
-        fields: { ...fieldsOf(copy), partOf: date, repeat: null },
-      },
-    ])
-  }
-
   /** The dates of this family that a mark hides, set back to visible. */
   showDates(family: string, isShown: (day: Day) => boolean) {
     for (const { date, hidden } of this.#content.marks)
