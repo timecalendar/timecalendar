@@ -227,7 +227,12 @@ describe("support and an event that repeats", () => {
     const { records } = await device.read()
     expect(records.map(({ record }) => record).sort()).toEqual(
       [
-        ...["d1", "d2", "s1", "s2", "t1", "t2"],
+        "d1",
+        "d2",
+        "s1",
+        "s2",
+        "t1",
+        "t2",
         ...["2026-10-27", "2026-11-03", "2026-11-10"].map(markId),
       ].sort(),
     )
