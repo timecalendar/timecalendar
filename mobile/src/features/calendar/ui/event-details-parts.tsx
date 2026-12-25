@@ -147,7 +147,10 @@ function eventWhenLines(
   return {
     day: formatFullDay(startsAt, locale, zone),
     time: formatTimeRange(startsAt, endsAt, locale, zone, uses24HourClock),
-    ...(duration.length > 0 && { duration: `(${duration})` }),
+    // One piece: large text would otherwise break it into "(1 h" and "30)".
+    ...(duration.length > 0 && {
+      duration: `(${duration.replaceAll(" ", "\u00A0")})`,
+    }),
   }
 }
 

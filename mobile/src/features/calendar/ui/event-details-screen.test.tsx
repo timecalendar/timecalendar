@@ -384,6 +384,15 @@ describe("EventDetailsScreen", () => {
     expect(screen.getByText("09:00 – 10:30 (1 h 30 min)")).toBeTruthy()
   })
 
+  it("keeps the length in one piece when large text breaks the line", async () => {
+    await render(<EventDetailsScreen />)
+    expect(
+      screen.getByText("(1\u00A0h\u00A030\u00A0min)", {
+        normalizer: (text) => text,
+      }),
+    ).toBeTruthy()
+  })
+
   it.each([
     [45, "09:00 – 09:45 (45 min)"],
     [120, "09:00 – 11:00 (2 h)"],
