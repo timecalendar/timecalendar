@@ -51,7 +51,8 @@ never by a sync. **That call names the person of the sheet,** by a fingerprint o
 meanwhile, in another tab for example, nothing is read or created, joining stops, and the device keeps its data. The same
 holds when the account exists already: the two answers about the account, reading it and starting it, name their person. The device looks at its own
 storage too. A joining remembers whose data the device held when it began. When another tab gave the storage to somebody
-else, or signed out, joining stops the same way: nothing is written and nothing is erased. When the other tab joined for the
+else, or signed out, joining stops the same way: nothing is written, and nothing is erased but the pages that this
+joining had downloaded itself. When the other tab joined for the
 same person, joining begins again, and ends without a question if the account is the same. [Annuler] ends the session and
 leaves both sides unchanged. A sign-in never confirmed is erased from Keycloak after 30 days.
 
