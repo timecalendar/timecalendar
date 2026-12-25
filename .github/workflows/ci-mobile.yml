@@ -196,6 +196,18 @@ jobs:
           TZ: UTC
         run: pnpm test --coverage --shard=${{ matrix.shard }}/2 --coverageThreshold='{}' --coverageReporters=json
 
+      # The sync simulator on the SQLite of the phone (mobile/tools/simulator) is too
+      # long for a pull request. A few of its scripts say that it still loads, with the
+      # older version of the app too. They are in this job for its Jest
+      # cache, and in this shard because it is the shorter one.
+      - name: Play a few scripts of the sync simulator
+        if: matrix.shard == 2
+        working-directory: ./mobile
+        env:
+          PARTS: "100"
+          SCRIPTS: "5"
+        run: pnpm exec jest --ci --config tools/simulator/jest.config.js --runInBand tools/simulator/simulator.e2e-spec.ts
+
       - name: Upload shard coverage
         uses: actions/upload-artifact@v7
         with:
