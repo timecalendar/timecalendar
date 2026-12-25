@@ -37,10 +37,7 @@ import type { End } from "./world"
 // joins another one, and a line holds the values of one text only.
 
 /** The first task of an event. */
-export const typeTask = (d: number, value: string): Action => ({
-  ...type(d, value),
-  kind: 1,
-})
+export const typeTask = (d: number, value: string) => type(d, value, title, 1)
 export const closeLine = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
 const everybody = [sync(0), sync(1), sync(2)]
 
