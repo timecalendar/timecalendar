@@ -47,6 +47,7 @@
     "doNotAddHint": "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.",
     "replaces": "Elles y remplacent vos données d’avant le {date}, qui seront effacées tout de suite.",
     "cancelHint": "Rien ne change et vous restez déconnecté.",
+    "nothingChanges": "Rien ne change.",
     "useAccount": "Utiliser ce compte",
     "tryAnother": "Essayer une autre connexion",
     "running": "Vos données arrivent",

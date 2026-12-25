@@ -1,5 +1,6 @@
 import type { JoinStep } from "@timecalendar/client-core/sync"
 import { useState } from "react"
+import { isSignedIn } from "./accountState"
 import { useAccount, useAccountSheet } from "../data/accountContext"
 
 export type JoinView =
@@ -16,6 +17,7 @@ export function useJoin() {
   const sheet = useAccountSheet()
   const [view, setView] = useState<JoinView>(null)
   const [isCancelling, setIsCancelling] = useState(false)
+  const [isJoinedBefore, setIsJoinedBefore] = useState(false)
   // It names calendars and a person: it goes when joining stops elsewhere.
   const isAsking = state.status === "joining" || isCancelling
 
@@ -38,10 +40,14 @@ export function useJoin() {
   return {
     view,
     question: view?.step === "ask" && isAsking ? view.sheet : null,
-    begin: (options?: { isQuiet: boolean }) =>
-      follow(session.join(), options?.isQuiet),
+    /** The account was already here: [Cancel] goes back to it, signed in. */
+    isJoinedBefore,
+    begin: (options?: { isQuiet: boolean }) => {
+      if (state.status !== "joining") setIsJoinedBefore(isSignedIn(state))
+      return follow(session.join(), options?.isQuiet)
+    },
     answer: (choice: "add" | "doNotAdd") => follow(client.answerJoin(choice)),
-    /** Both sides stay as they were, and the student is signed out. */
+    /** Both sides stay as they were. Ends a first sign-in. */
     cancel: async () => {
       setIsCancelling(true)
       try {

@@ -545,6 +545,12 @@ describe("an answer about an earlier sign-in", () => {
   })
 })
 
+/** What [Cancel] does, as in `useJoin`. */
+const cancel = async ({ client, account }: Page) => {
+  await client.cancelJoin()
+  await account.session.end()
+}
+
 describe("a question open in two tabs", () => {
   const openTwo = async () => {
     const before = await openPage()
@@ -556,12 +562,6 @@ describe("a question open in two tabs", () => {
       expect(await page.account.session.join()).toMatchObject({ step: "ask" })
     return [first, second] as const
   }
-  /** What the button does, as in `useJoin`. */
-  const cancel = async ({ client, account }: Page) => {
-    await client.cancelJoin()
-    await account.session.end()
-  }
-
   it.each([
     ["add", "cancel"],
     ["add", "doNotAdd"],
@@ -670,6 +670,33 @@ describe("after our server lost the account", () => {
       await vi.waitFor(() => expect(notesOf("A")).toEqual(["Only here"]), soon)
     },
   )
+
+  it("asks again when another tab set something aside since the question", async () => {
+    world.model.backUp()
+    const page = await openJoined("A")
+    await page.note("Réseaux", "Only here")
+    await page.client.syncNow()
+    const other = await openPage()
+    const { session } = page.account
+    const { count, revision } = await page.client.prepareSignOut()
+    const rest = await session.readRest()
+    expect([count, rest.unsent, rest.aside]).toEqual([0, 0, 0])
+
+    expect(world.model.restore(0)).toBe(true)
+    await other.client.syncNow()
+    await refuse(other)
+
+    const now = await session.endRest(rest)
+    expect(now).toMatchObject({ aside: 1 })
+    expect(await readBrowserStorage()).toContain("Only here")
+    // Once the student knows, it goes.
+    expect(await session.endRest(now!)).toBeNull()
+    const step = await page.client.signOut("remove", revision)
+    if (step.step === "ask")
+      await page.client.signOut("remove", step.list.revision)
+    await session.end()
+    expect(await readBrowserStorage()).not.toContain("Only here")
+  })
 
   it("tells the next student what they remove, as a sign-out does", async () => {
     const page = await openLost({ before: true })
@@ -875,6 +902,28 @@ describe("signing out", () => {
     expect(await readBrowserStorage()).not.toContain("Of A")
     // It was sent first.
     expect(notesOf("A")).toEqual(["Of A"])
+  })
+
+  it("signs out of a cancelled sign-in when the browser opens no database", async () => {
+    const before = await openPage()
+    await before.note("Algo", "Of before")
+    await before.close()
+    const page = await signIn("A")
+    expect(await page.account.session.join()).toMatchObject({ step: "ask" })
+    const opening = vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new Error("No database")
+    })
+    await cancel(page)
+    expect(page.account.session.left.get()).toMatchObject({
+      because: "signedOut",
+      lost: 0,
+    })
+    opening.mockRestore()
+    await page.close()
+    // The next person is nobody, and has the calendar of before.
+    const next = await openPage()
+    const identity = next.found?.session.identity ?? null
+    expect([identity, next.notes()]).toEqual([null, ["Of before"]])
   })
 
   it("is finished at the next opening when our server did not hear", async () => {

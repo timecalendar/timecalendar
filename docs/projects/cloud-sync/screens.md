@@ -142,6 +142,7 @@ device, and nothing in the account changes, before this is settled.**
 
 | Variant | Change |
 | --- | --- |
+| The browser already had this account, and our server lost it | [Annuler] "Rien ne change." / [Cancel] "Nothing changes.": the student stays signed in |
 | The account is empty | "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation." / "Your account is empty. Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync." |
 | The account does not exist yet and the device is empty | Title "Ce compte est vide" / "This account is empty". Buttons [Utiliser ce compte] [Essayer une autre connexion] / [Use this account] [Try another sign-in] |
 | This device's data belongs to another account | Title "Ces données viennent d'un autre compte" / "This data comes from another account" |
