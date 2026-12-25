@@ -105,40 +105,31 @@ const isEventDeletion = ({ kind, action }: QueueRow) =>
   kind === "personalEvent" && action === "delete"
 
 /**
- * The account deletes the tasks that it has on a deleted event. So a task leaves its
- * event before the deletion of that event, and goes to a deleted event after its
- * deletion. The queue holds the latest move only, often behind all the deletions.
- *
- * Which event a task leaves, only the account knows: a move goes before every deletion
- * but the one of its own event. Two tasks that cross between two deleted events cannot
- * both stay, so these deletions keep their order. A task whose creation waits moves
- * right behind it: then no deletion goes further up, it could take this task.
+ * The account deletes the tasks that it has on a deleted event. The queue holds the
+ * latest move of a task only, often behind the deletion of the event that it left: a
+ * move to what stays goes before the deletions. Nothing else changes place. A deletion
+ * further up could take a text that another deletion had not seen.
  */
 function placeMoves(
   rows: readonly QueueRow[],
   getEvent: (row: QueueRow) => string | null,
 ): readonly QueueRow[] {
-  /** Each deletion, then the moves to its event. */
-  const groups = new Map(
-    rows.filter(isEventDeletion).map((row) => [row.record, [row]]),
+  const first = rows.findIndex(isEventDeletion)
+  if (first < 0) return rows
+  const isDeleted = new Set(
+    rows.filter(isEventDeletion).map(({ record }) => record),
   )
-  if (groups.size === 0) return rows
   const isNew = new Set(
     rows.filter(({ action }) => action === "create").map(keyOf),
   )
-  const moves = rows.filter(isMove)
-  const isNewMoving = moves.some((row) => isNew.has(keyOf(row)))
-  const before = rows.slice(0, rows.findIndex(isEventDeletion))
-  for (const row of moves)
-    if (!isNew.has(keyOf(row)))
-      (groups.get(getEvent(row) ?? "") ?? before).push(row)
-  const first = [...groups.values()].filter(
-    (group) => group.length > 1 && !isNewMoving,
-  )
-  const others = rows.flatMap((row) =>
-    isEventDeletion(row) ? [row, ...(groups.get(row.record) ?? [])] : row,
-  )
-  return [...new Set([...before, ...first.flat(), ...others])]
+  const isFirst = (row: QueueRow) =>
+    isMove(row) && !isNew.has(keyOf(row)) && !isDeleted.has(getEvent(row) ?? "")
+  const rest = rows.slice(first)
+  return [
+    ...rows.slice(0, first),
+    ...rest.filter(isFirst),
+    ...rest.filter((row) => !isFirst(row)),
+  ]
 }
 
 export type Outgoing = {
@@ -218,15 +209,7 @@ export function getOutgoing(
       outgoing.refused.push({ row, reason: "record_too_large" })
       continue
     }
-    if (bytes + size > mostBytes) {
-      // The answer to a deletion takes away the tasks shown on this event, and their
-      // moves: they go in one message.
-      const deletion = outgoing.changes.findIndex(
-        (one) => "delete" in one && one.record === getEvent(row),
-      )
-      if (isMove(row) && deletion > 0) outgoing.changes.splice(deletion)
-      break
-    }
+    if (bytes + size > mostBytes) break
     bytes += size
     outgoing.changes.push(change)
   }

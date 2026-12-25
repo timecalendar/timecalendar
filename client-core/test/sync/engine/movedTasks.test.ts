@@ -35,11 +35,22 @@ const remove = (event: string): Edit => ({
   kind: "personalEvent",
   record: event,
 })
+const removeTask = (record: string): Edit => ({
+  do: "delete",
+  kind: "task",
+  record,
+})
 const move = (record: string, owner: Json): Edit => ({
   do: "change",
   kind: "task",
   record,
   fields: { owner },
+})
+const type = (record: string, text: string): Edit => ({
+  do: "change",
+  kind: "task",
+  record,
+  fields: { text },
 })
 
 /** Both know the events A to D, and a task on A. A minute between two edits. */
@@ -58,6 +69,7 @@ async function createDevices(pageSize: number) {
 
   const createDevice = async () => {
     let isAnswerLost = false
+    let requestsLeft = Number.POSITIVE_INFINITY
     let onTheWay: readonly Edit[] = []
     const storage = createMemoryStorage({
       keeps: "device",
@@ -75,6 +87,8 @@ async function createDevices(pageSize: number) {
       storage,
       network: {
         sync: async (request): Promise<NetworkAnswer<SyncAnswer>> => {
+          if (requestsLeft === 0) return OFFLINE
+          requestsLeft -= 1
           const answer = structuredClone(read(model.sync(person, request)))
           const edits = onTheWay
           onTheWay = []
@@ -105,6 +119,13 @@ async function createDevices(pageSize: number) {
         onTheWay = edits
         await client.syncNow()
       },
+      /** The same, and the network goes after this answer. */
+      syncOnce: async (...edits: readonly Edit[]) => {
+        onTheWay = edits
+        requestsLeft = 1
+        await client.syncNow()
+        requestsLeft = Number.POSITIVE_INFINITY
+      },
       loseAnswer: async () => {
         isAnswerLost = true
         await client.syncNow()
@@ -115,6 +136,11 @@ async function createDevices(pageSize: number) {
         (await storage.read("all")).records.find(
           ({ record }) => record === task,
         )?.fields.owner,
+      /** The texts of the tasks that this device offers, alone or with their event. */
+      readOfferedTexts: async () =>
+        (await storage.read("all")).offers
+          .flatMap((offer) => [offer, ...offer.tasks])
+          .flatMap(({ fields }) => fields.text ?? []),
     }
   }
 
@@ -189,23 +215,18 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     }
   })
 
-  it("stays when it went from one deleted event to another", async () => {
-    const { first, readOwners } = await createDevices(pageSize)
-    await first.save(move("task", on("C")), remove("A"), remove("B"))
-    await first.save(move("task", on("B")))
-    expect(await readOwners("task")).toEqual([on("B"), on("B"), on("B")])
-  })
-
-  // No order keeps both: one of the two events is deleted while a task is on it.
-  it("is one of the two that stays, when they cross between deleted events", async () => {
-    const { first, readOwners } = await createDevices(pageSize)
-    await first.save(createTask("other", "B"))
+  // The deletion of the task had not seen this text, and the later one of its event had.
+  it("leaves the deletions in their order: a text typed elsewhere is still offered", async () => {
+    const { first, second } = await createDevices(pageSize)
+    await first.save(createTask("other", "D"))
     await first.sync()
-    await first.save(move("task", on("C")), move("other", on("C")))
-    await first.save(remove("A"), remove("B"))
-    await first.save(move("task", on("B")), move("other", on("A")))
-    expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
-    expect(await readOwners("other")).toEqual([on("A"), on("A"), on("A")])
+    await second.sync()
+    await second.save(type("task", "important"))
+    await second.sync()
+    await first.syncOnce(remove("B"), removeTask("task"))
+    await first.save(remove("A"), move("other", on("A")))
+    for (const device of [first, second, first, second]) await device.sync()
+    expect(await second.readOfferedTexts()).toEqual(["important"])
   })
 
   it("is deleted with the event it is on, wherever the account has it", async () => {
