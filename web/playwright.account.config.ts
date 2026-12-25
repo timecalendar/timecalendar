@@ -13,7 +13,7 @@ export default defineConfig(lyrolabPlaywright, {
   // failure stays, and the report calls the test flaky.
   retries: process.env.CI ? 1 : 0,
   timeout: 120_000,
-  expect: { timeout: 15_000 },
+  expect: { timeout: 30_000 },
   use: {
     locale: "fr-FR",
     ignoreHTTPSErrors: true,

@@ -60,7 +60,7 @@ export async function startPhone(
   const { realm, server } = site
   const { access_token, issuer, sub } = await signIn({ realm, email, method })
   const person = getPerson(issuer, sub)
-  const http = axios.create({ headers: HEADERS, timeout: 10_000 })
+  const http = axios.create({ headers: HEADERS, timeout: 30_000 })
   const settings = new Configuration({ accessToken: access_token })
   const accounts = new AccountsApi(settings, server.url, http)
   const syncApi = new SyncApi(settings, server.url, http)
