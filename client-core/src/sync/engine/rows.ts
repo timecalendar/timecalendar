@@ -40,6 +40,10 @@ export const timeOf = ({ at }: QueueRow): number =>
 export const isDeleting = (row: QueueRow): boolean =>
   row.action === "delete" && row.refused.length === 0
 
+/** A task goes to another event, or to a class. */
+export const isMove = ({ kind, action, fields }: QueueRow): boolean =>
+  kind === "task" && action === "set" && fields.includes("owner")
+
 /**
  * These lists as one, each with its oldest id first. The server reads 500 ids.
  * Past that, each list forgets its middle. Only an id that was sent matters:

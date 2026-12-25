@@ -289,6 +289,48 @@ const SEEN_AND_DELETED = define(
   ),
   { check: hasNoLine(0) },
 )
+/** The first answer was lost: the copy is in the account, and goes again before "Wide". */
+const FOLLOWS_SENT_AGAIN = define(
+  "series: a changed date follows its series when its copy goes again, and has a title elsewhere",
+  devices(1, [
+    add(0, changed, withHour),
+    step(0, "loseAnswer"),
+    sync(1),
+    type(1, "Other", title, changed),
+    sync(1),
+    type(0, "Wide", seriesTitle, series),
+    sync(0),
+    sync(1),
+  ]),
+  { check: every(counts(1, 1, 1), copies(0, "Wide"), titled("Other")) },
+)
+/** Both bring the same date back. Device 0 does not hear of the title before it is sent. */
+const FOLLOWS_BROUGHT_BACK = define(
+  "series: a changed date brought back on two devices follows its series on one, and has a title on the other",
+  devices(
+    1,
+    [
+      add(0, changed, withHour),
+      sync(0),
+      sync(1),
+      type(0, "Room 1", place, changed),
+      sync(0),
+      remove(1, changed),
+      sync(1),
+      type(0, "Room 2", place, changed),
+      sync(0),
+      bringBack(1),
+      type(1, "Other", title, changed),
+      sync(1),
+      bringBack(0),
+      type(0, "Wide", seriesTitle, series),
+      sync(0),
+      sync(1),
+    ],
+    { page: 1 },
+  ),
+  { check: every(counts(1, 1, 1), copies(0, "Wide"), titled("Other")) },
+)
 const REFUSED = define(
   "series: the title of a changed date is refused, and corrected after another device changed it",
   devices(1, [
@@ -395,6 +437,8 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   TWICE,
   FOLLOWS_BETWEEN_PAGES,
   SEEN_AND_DELETED,
+  FOLLOWS_SENT_AGAIN,
+  FOLLOWS_BROUGHT_BACK,
   REFUSED,
 ]
 
@@ -410,4 +454,6 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followTakesHeld", one: AFTER_UPDATE[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
+  { bug: "followTypedAfterCopy", one: FOLLOWS_SENT_AGAIN },
+  { bug: "followTypedAfterCopy", one: FOLLOWS_BROUGHT_BACK },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))
