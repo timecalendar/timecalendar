@@ -64,7 +64,7 @@ export const SignOutLosesOffers: Story = {
 }
 export const SignOutLosesOffersEnglishDark = inEnglishDark(SignOutLosesOffers)
 
-/** A long list scrolls in the dialog, down to its buttons. */
+/** A long list scrolls on its own: the buttons stay on the screen. */
 const SignOutLosesMany: Story = {
   ...SignOutLosesEdits,
   args: {
@@ -81,10 +81,8 @@ const SignOutLosesMany: Story = {
     await playPath(context)
     await screen.findByText(/^27 /)
     await checkLayout()
-    const content = [...document.querySelectorAll(".MuiDialogContent-root")].at(
-      -1,
-    )!
-    await expect(content.scrollHeight).toBeGreaterThan(content.clientHeight)
+    const list = screen.getByRole("region", { name: /^27 / })
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
     await expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(
       window.innerHeight,
     )
