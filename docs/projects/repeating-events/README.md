@@ -108,3 +108,7 @@ every date, on the phone and on the website. Today they type it again every week
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `90c06b1fab34`
 - `screens.md` (the end counts from the day on the form) and `design-system.md` (the height of a sheet on a phone), amendments: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `b5fb8ffe27e4` and `a0e6bc4e4e75`
+- D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `82310dab8eea`
+- Design, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `6bd2a551dae0`

@@ -162,7 +162,8 @@ in the same three. A series is read whatever its first day, and its marks are re
 - The server checks every part of the new fields. It never computes a date.
 - **On the device,** an edit is one transaction with the queue of the sync, so it is never half applied.
 - **Between devices,** the changes of one edit can arrive in several messages. `planSeriesEdit` orders them: what is created, then what changes, then what is deleted.
-  - A cut is one new record, or two when another part starts on the same day. Without it, the other devices show the series as before.
+  - A cut is one new record. Without it, the other devices show the series as before.
+  - A part that leaves another one of the same day writes its hidden days first, then the end of the series before, then its changed dates, then itself. Every step shows the same calendar.
   - A changed date is the new event, then the mark. The event is enough.
   - A deleted later series first ends the one before it, so its dates never come back in between.
   - "All" with changed dates can show the old hour on one of them until the next message.
@@ -222,6 +223,7 @@ code on newer data. An older website would leave the browsers already updated re
 - **Two devices that change one series before they sync** can leave a date to correct by hand:
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end.
   - Both cut it from the same date: both new series show, and the student deletes one.
+  - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
   - One chooses "Jamais" on the first date, and the other changes that date for the first time or adds a task to it: the date shows twice, as the event that was kept and as the changed one,
     each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
@@ -251,3 +253,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6fc4fcfdf890` (without this section)
 - Design, amendment (when a name changes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `90c06b1fab34` (without this section)
+- Design, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6bd2a551dae0` (without this section)
