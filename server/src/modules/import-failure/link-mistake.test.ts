@@ -33,6 +33,10 @@ describe("findLinkMistake", () => {
     ["not_a_link", "BEGIN:VCALENDAR"],
     ["not_a_link", "https://localhost/a.ics"],
     ["not_a_link", `https://ade.example.fr/${"a".repeat(LINK_MAX_LENGTH)}`],
+    [
+      "two_links",
+      "https://ade.example.fr/portal/ https://b.example.fr/private/key",
+    ],
     ["two_links", "https://a.example.fr/1.ics https://b.example.fr/2.ics"],
     ["ade_link_too_early", `${PLANNINGS}/.shu`],
     ["cut_link", `${PLANNINGS}/anonymous_cal.jsp?data=${TOKEN.slice(3)}`],
@@ -61,6 +65,8 @@ describe("findLinkMistake", () => {
     "https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics",
     "https://mail.example.fr/?url=https://edt.example.fr/a.ics",
     "https://calendar.google.com/calendar/ical/abc/public/basic.ics?metadata=null",
+    "https://calendar.google.com/calendar/ical/abc/public/basic.ics#https://docs.google.com/document/d/abc",
+    `${PLANNINGS}/anonymous_cal.jsp?resources=1&projectId=6&calType=ical#&resources=`,
     "https://drive.google.com/uc?export=download&id=abc",
     // The example of our guide is only known once it failed.
     "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6",
@@ -91,8 +97,13 @@ describe("findLinkMistake", () => {
       "https://ade.example.fr/portal/",
     ],
     [
-      "another link",
-      "https://ade.example.fr/portal/?encryptedUrl=abc https://example.fr/private.ics",
+      "a site read in the path",
+      "https://ade.example.fr//Fall term/jsp/standard/gui/interface.jsp",
+      "https://ade.example.fr//Fall%20term/jsp/standard/gui/interface.jsp",
+    ],
+    [
+      "another text",
+      "https://ade.example.fr/portal/?encryptedUrl=abc and my name",
       "https://ade.example.fr/portal/",
     ],
   ])("keeps %s out of the page to open", (_, text, page) => {

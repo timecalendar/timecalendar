@@ -75,6 +75,9 @@ describe("readImportFailure", () => {
     const link =
       "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6"
     expect(reasonOf("no_events", link)).toBe("guide_example")
+    expect(reasonOf("unknown", link, answered(500, "unknown"))).toBe(
+      "school_not_answering",
+    )
     expect(reasonOf("timeout", link)).toBe("school_not_answering")
   })
 })

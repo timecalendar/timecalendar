@@ -550,13 +550,19 @@ export type ImportFailureReason = typeof ImportFailureReason[keyof typeof Import
 
 export interface ImportFailureRep {
     'statusCode': number;
-    'message': string;
+    'message': ImportFailureRepMessage;
     'error'?: string;
     /**
      * Missing when the request itself is not valid.
      */
     'importFailure'?: ImportFailure;
 }
+/**
+ * @type ImportFailureRepMessage
+ * For developers. A list when the request itself is not valid.
+ */
+export type ImportFailureRepMessage = Array<string> | string;
+
 export interface NewAccountsConfiguration {
     /**
      * False: existing accounts work, and nobody can start one.

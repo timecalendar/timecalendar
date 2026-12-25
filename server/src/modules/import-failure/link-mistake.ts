@@ -88,20 +88,24 @@ const pageOf = (url: URL): Reason | undefined => {
   return undefined
 }
 
-/** How many different links a text holds. A link inside another one is not counted. */
+/** How many different links a text holds. A link inside another one is not one more. */
 const countLinks = (text: string) =>
   new Set(
     text
-      .split(/(?<![=/_])(?=(?:https?|webcal):\/\/)/i)
+      .split(/(?<![=/_#?&])(?=(?:https?|webcal):\/\/)/i)
       .map((part) => part.trim())
       .filter((part) => /^(?:https?|webcal):\/\//i.test(part)),
   ).size
 
-const reasonOf = (text: string): Reason | undefined => {
-  if (isLoginCode(text)) return Reason.LoginCode
-  if (!text) return Reason.Empty
-  if (text.length > LINK_MAX_LENGTH || /^begin:vcal/i.test(text))
+const reasonOf = (pasted: string): Reason | undefined => {
+  if (isLoginCode(pasted)) return Reason.LoginCode
+  if (!pasted) return Reason.Empty
+  if (pasted.length > LINK_MAX_LENGTH || /^begin:vcal/i.test(pasted))
     return Reason.NotALink
+  if (countLinks(pasted) > 1) return Reason.TwoLinks
+
+  // The school never receives what follows a "#".
+  const text = pasted.replace(/#[^]*$/, "")
   if (/\/plannings\/\.shu/i.test(text)) return Reason.AdeLinkTooEarly
 
   const url = parseLink(text)
@@ -129,7 +133,6 @@ const reasonOf = (text: string): Reason | undefined => {
   // The makers of QR codes, whose own code was scanned.
   if (/\/\/(?:esc\.gg|qrto\.org\/\w\w-unready|scan(?:ned)?\.page)/i.test(text))
     return Reason.NotACalendar
-  if (countLinks(text) > 1) return Reason.TwoLinks
   if (!url?.hostname.includes(".")) return Reason.NotALink
   return undefined
 }
@@ -143,7 +146,8 @@ const PAGE_PARAMETERS = ["encryptedUrl", "data", "resources", "projectId"]
  */
 const reopen = (url: URL) => {
   if (!/^https?:$/.test(url.protocol)) return null
-  const page = new URL(url.pathname, url.origin)
+  const page = new URL(url.origin)
+  page.pathname = url.pathname
   for (const name of PAGE_PARAMETERS) {
     const value = url.searchParams.get(name)
     if (value && /^[\w,.=+/-]+$/.test(value)) page.searchParams.set(name, value)

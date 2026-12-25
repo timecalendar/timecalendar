@@ -78,8 +78,11 @@ export class ImportFailureRep {
   @ApiProperty()
   statusCode: number
 
-  @ApiProperty()
-  message: string
+  @ApiProperty({
+    oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+    description: "For developers. A list when the request itself is not valid.",
+  })
+  message: string | string[]
 
   @ApiProperty({ required: false })
   error?: string

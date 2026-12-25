@@ -2983,7 +2983,18 @@
             "type": "number"
           },
           "message": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "For developers. A list when the request itself is not valid."
           },
           "error": {
             "type": "string"

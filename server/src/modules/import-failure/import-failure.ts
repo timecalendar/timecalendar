@@ -57,17 +57,17 @@ export const readImportFailure = (
   if (mistake) return mistake
 
   // A slow day at the school tells nothing about the link.
+  const status = statusOf(error)
+  if (status !== undefined && status >= 500 && classification === "unknown")
+    return describeFailure(Reason.SchoolNotAnswering, url)
   if (dispositionOf(classification) === "terminal") {
     if (isGuideExample(url)) return describeFailure(Reason.GuideExample, url)
     if (schoolSiteOf(url)?.schoolOnly)
       return describeFailure(Reason.SchoolOnly, url)
   }
 
-  const status = statusOf(error)
   if (status === 403 && CLOSES_WITH_403.test(url.trim()))
     return describeFailure(Reason.SchoolClosed, url)
-  if (status !== undefined && status >= 500 && classification === "unknown")
-    return describeFailure(Reason.SchoolNotAnswering, url)
   return describeFailure(REASONS[classification], url)
 }
 

@@ -476,7 +476,8 @@ export interface ImportFailure {
 
 export interface ImportFailureRep {
   statusCode: number
-  message: string
+  /** For developers. A list when the request itself is not valid. */
+  message: string | string[]
   error?: string
   /** Missing when the request itself is not valid. */
   importFailure?: ImportFailure
