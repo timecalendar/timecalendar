@@ -1475,6 +1475,7 @@
   "userCalendars.deleted": "{{name}} deleted",
   "userCalendars.delete.title": "Delete “{{name}}”?",
   "userCalendars.delete.message": "“{{name}}” will disappear from this device. You can add it again later with its link.",
+  "userCalendars.delete.deadLink": "“{{name}}” will disappear from this device. To add it again, you will need a new link.",
   "userCalendars.delete.everywhere": "It will be deleted from all your devices signed in to this account.",
   "userCalendars.delete.tasks_one": "{{count}} task linked to its classes will stay in “Tasks without a class”.",
   "userCalendars.delete.tasks_other": "{{count}} tasks linked to its classes will stay in “Tasks without a class”.",

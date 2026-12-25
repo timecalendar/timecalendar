@@ -69,7 +69,12 @@ export function UserCalendarDetailScreen() {
     const sentences = [
       isSignedIn(account)
         ? t("userCalendars.delete.everywhere")
-        : t("userCalendars.delete.message", { name }),
+        : t(
+            needsNewLink
+              ? "userCalendars.delete.deadLink"
+              : "userCalendars.delete.message",
+            { name },
+          ),
       ...(tasks > 0 ? [t("userCalendars.delete.tasks", { count: tasks })] : []),
     ]
     const hide = {

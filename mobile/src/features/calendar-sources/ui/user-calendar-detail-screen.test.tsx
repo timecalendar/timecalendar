@@ -921,6 +921,22 @@ describe("UserCalendarDetailScreen", () => {
       expect(screen.queryByText("This calendar looks old")).toBeNull()
     })
 
+    it.each([
+      [true, "To add it again, you will need a new link."],
+      [false, "You can add it again later with its link."],
+    ])(
+      "before a deletion, says how to add it again: new link %s",
+      async (needsNewLink, sentence) => {
+        stop({ needsNewLink })
+        const alertSpy = jest.spyOn(Alert, "alert")
+        await render(<UserCalendarDetailScreen />)
+        await fireEvent.press(screen.getByTestId("user-calendar-delete"))
+        expect(alertSpy.mock.lastCall?.[1]).toBe(
+          `“ENSEEIHT” will disappear from this device. ${sentence}`,
+        )
+      },
+    )
+
     it("says only that it is gone when the server no longer has it", async () => {
       stop()
       mockUseUserCalendars.mockReturnValue([

@@ -1475,6 +1475,7 @@
   "userCalendars.deleted": "{{name}} supprimé",
   "userCalendars.delete.title": "Supprimer « {{name}} » ?",
   "userCalendars.delete.message": "« {{name}} » disparaîtra de cet appareil. Vous pourrez l’ajouter à nouveau plus tard avec son lien.",
+  "userCalendars.delete.deadLink": "« {{name}} » disparaîtra de cet appareil. Pour l’ajouter à nouveau, il vous faudra un nouveau lien.",
   "userCalendars.delete.everywhere": "Il sera supprimé de tous vos appareils connectés à ce compte.",
   "userCalendars.delete.tasks_one": "{{count}} tâche liée à ses cours restera dans « Tâches sans cours ».",
   "userCalendars.delete.tasks_other": "{{count}} tâches liées à ses cours resteront dans « Tâches sans cours ».",
