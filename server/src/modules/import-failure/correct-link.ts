@@ -83,24 +83,30 @@ const linksOf = (text: string) => {
     .map(({ index }) => index)
     .sort((a, b) => a - b)
     // An address in a parameter (url=https://...) or after a "#" is not one more.
-    .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
+    .filter(
+      (at) =>
+        at === 0 ||
+        !/[?&][\w-]+=$|(?:^|\s)[^\s#]*#\S*$/.test(text.slice(0, at)),
+    )
   return starts
     .map((at, i) => text.slice(at, starts[i + 1]).replace(/[\s.,;()[\]]+$/, ""))
     .filter((link) => link.length > 12)
 }
 
 /**
- * Words after a link that is whole: "https://... merci". What follows may only
- * be words, since a digit or a sign can be the rest of a link cut by a space.
+ * Words after a file or a token that is whole: "https://... merci". Never after a
+ * group, since the words can be the rest of its name. A digit, a sign or a second
+ * file in what follows can be the rest of a link cut by a space.
  */
 const WORDS_AFTER =
-  /(\S\.ics|_cal\.jsp\?data=(?:[\da-f]{32}){2,},1|_cal\.jsp\?(?!\S*data=)\S*=(?:[iv]cal|\d+))[.,;!)]*\s(?=[^]*\p{L}{2})(?![^]*(?:[\d=&/?%_]|\.\p{L}))[^]*$/iu
+  /(\S\.ics|_cal\.jsp\?data=(?:[\da-f]{32}){2,},1)[.,;!)]*\s(?=[^]*\p{L}{2})(?![^]*(?:[\p{N}=&/?%_]|\.\p{L}|\.\s*ics))[^]*$/iu
 
 /**
- * What comes before an address without "https://" is a sentence. A dot, a slash
- * or a dash in the last word can be the start of the same address: "ade. univ.fr".
+ * What comes before an address without "https://" is a sentence. A dot, a slash,
+ * a dash or a digit in the last word can be the start of the same address:
+ * "ade. univ.fr".
  */
-const SENTENCE_BEFORE = /(?:^|\s)[^\s./]*[^\s./-][\s([<]+$/
+const SENTENCE_BEFORE = /^(?![^]*\/\/)(?:[^]*\s)?[^\s./]*[^\s./\d-][\s([<]+$/
 
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (pasted) => {
@@ -133,7 +139,7 @@ const takeOutOfText: Rule = (pasted) => {
 const repairScheme: Rule = (link) => {
   const fixed = link
     .replace(
-      /^(?:https?|webcals?)[:;]?\/{0,3}\s*(?=(?:https?|webcal):\/\/)/i,
+      /^(?:https?|webcals?)[:;]?\/{0,3}\s*(?=(?:https?|webcals?):\/\/)/i,
       "",
     )
     .replace(/^webcals:\/\//i, "https://")

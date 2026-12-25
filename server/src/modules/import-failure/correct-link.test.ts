@@ -39,8 +39,8 @@ describe("correctLink", () => {
     ["text", `${ADE}?data=${TOKEN},1 | Emploi temps`, `${ADE}?data=${TOKEN},1`],
     [
       "text",
-      `Bonjour,\n${ADE}?resources=12&calType=ical.\nMerci à vous !`,
-      `${ADE}?resources=12&calType=ical`,
+      "Bonjour,\nhttps://ade.example.fr/a.ics.\nMerci à vous !",
+      "https://ade.example.fr/a.ics",
     ],
     [
       "text",
@@ -142,6 +142,7 @@ describe("correctLink", () => {
       "two different links",
       `${ADE}?data=${TOKEN},1 ${ADE}?data=${"f".repeat(64)},1`,
     ],
+    ["a name of a site cut in two", "ade-1 2.example.fr/a.ics"],
     ["a list of groups", `${ADE}?resources=1, 12 34&projectId=1`],
     ["a group in the path", "https://edt.univ-nantes.fr/invented/g12 34.ics"],
     [
@@ -222,10 +223,14 @@ describe("correctLink", () => {
     expect(correct(pasted, false)).toBe(pasted)
   })
 
-  it("does not take a second group for words after the link", () => {
-    expect(correct(`${ADE}?resources=12, puis 34`)).not.toBe(
-      `${ADE}?resources=12`,
-    )
+  it.each([
+    `${ADE}?resources=12, puis 34`,
+    `${ADE}?resources=12, lO`,
+    `${ADE}?resources=12\n,treize`,
+    `${ADE}?projectId=3&code=1 GEA`,
+    "https://example.fr/arts.ics science. ics",
+  ])("never drops what can be the rest of the link: %s", (pasted) => {
+    expect(correct(pasted).replace(/\s/g, "")).toBe(pasted.replace(/\s/g, ""))
   })
 
   it("answers fast on a long hostile text", () => {
@@ -236,6 +241,7 @@ describe("correctLink", () => {
       "https://".repeat(500),
       "htp:// ".repeat(570),
       "a.".repeat(2_000),
+      `${"#".repeat(2_660)} ${"a.fr/(".repeat(223)}`,
       `https://a.fr/a.ics${" ".repeat(3_900)}1`,
       `a${"\n".repeat(3_900)}b`,
       `https://a.fr/direct${" \t".repeat(1_900)}x`,
