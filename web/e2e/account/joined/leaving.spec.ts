@@ -64,10 +64,17 @@ test.describe("from the public page", () => {
       "1 modification n’est pas dans votre compte.",
     )
     expect(await cookieOf(context, PERSON_COOKIE)).toBeDefined()
-    await signOutQuestion(page)
-      .getByRole("button", { name: "Retirer quand même" })
-      .click()
-    await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible()
+    // A try to send that fails between the question and the press makes the page
+    // ask again: the student then presses a second time.
+    const remove = signOutQuestion(page).getByRole("button", {
+      name: "Retirer quand même",
+    })
+    await expect(async () => {
+      if (await remove.isVisible()) await remove.click({ timeout: 1000 })
+      await expect(page.getByRole("heading", { name: SIGNED_OUT })).toBeVisible(
+        { timeout: 3000 },
+      )
+    }).toPass()
     await expect(other.getByText("Révisions")).toHaveCount(0)
 
     await openCalendar(page)
