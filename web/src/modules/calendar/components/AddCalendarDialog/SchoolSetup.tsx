@@ -7,7 +7,7 @@ import { LoadingSpinnerUI } from "./LoadingSpinnerUI"
 import { SchoolGroups } from "./SchoolGroups"
 import { SchoolHeaderUI } from "./SchoolHeaderUI"
 
-/** A picked school: its groups, or the export assistant and an iCal link. */
+/** A picked school: its groups, or the steps to an iCal link. */
 export function SchoolSetup({
   school,
   onBack,

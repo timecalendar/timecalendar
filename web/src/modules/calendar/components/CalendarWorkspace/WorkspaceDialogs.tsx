@@ -29,6 +29,7 @@ export type WorkspaceDialogsProps = {
   now: Date
   showCalendarNames: boolean
   onAdded: (calendar: SavedCalendar, synced: SyncedCalendar | null) => void
+  onNewEvent: () => void
   /** The event of the open details was hidden. */
   onHidden: () => void
 }
@@ -47,6 +48,7 @@ export function WorkspaceDialogs({
   now,
   showCalendarNames,
   onAdded,
+  onNewEvent,
   onHidden,
 }: WorkspaceDialogsProps) {
   const { addDialog } = dialogs
@@ -114,6 +116,7 @@ export function WorkspaceDialogs({
         replaces={addDialog.replaces}
         onClose={dialogs.closeAddDialog}
         onAdded={onAdded}
+        onNewEvent={onNewEvent}
       />
       <CourseSearchDialog
         open={dialogs.searchOpen}

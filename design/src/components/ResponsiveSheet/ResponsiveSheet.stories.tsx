@@ -165,6 +165,25 @@ export const LongOnPhone: Story = {
   },
 }
 
+/** A step reached inside the sheet, with the way back. Lines show what is left. */
+export const WithBack: Story = {
+  args: { ...long, onBack: fn() },
+  globals: { viewport: { value: "phone" } },
+  play: async ({ args }) => {
+    const sheet = await screen.findByRole("dialog")
+    const lines = () =>
+      [sheet.firstElementChild!, sheet.lastElementChild!].map(
+        (part) => getComputedStyle(part).boxShadow !== "none",
+      )
+    await waitFor(() => expect(lines()).toEqual([false, true]))
+    sheet.scrollTop = sheet.scrollHeight
+    await waitFor(() => expect(lines()).toEqual([true, false]))
+    await userEvent.click(screen.getByRole("button", { name: "Retour" }))
+    await expect(args.onBack).toHaveBeenCalled()
+    sheet.scrollTop = 0
+  },
+}
+
 /** The focus goes in, goes round, and comes back to what opened the sheet. */
 export const WithTheKeyboard: Story = {
   args: { ...WithActions.args, open: false },

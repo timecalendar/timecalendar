@@ -168,6 +168,7 @@ export function OpenedWorkspace() {
           now={now}
           showCalendarNames={showCalendarNames}
           onAdded={onAdded}
+          onNewEvent={newEvent}
           onHidden={onHidden}
         />
         <PersonalEventDialogs

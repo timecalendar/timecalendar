@@ -38,15 +38,17 @@ const syncedCalendar = (
 const renderDialog = (initialTab: AddCalendarTab) => {
   const onAdded = vi.fn()
   const onClose = vi.fn()
+  const onNewEvent = vi.fn()
   renderWithProviders(
     <AddCalendarDialog
       open
       initialTab={initialTab}
       onAdded={onAdded}
       onClose={onClose}
+      onNewEvent={onNewEvent}
     />,
   )
-  return { onAdded, onClose, user: userEvent.setup() }
+  return { onAdded, onClose, onNewEvent, user: userEvent.setup() }
 }
 
 const openTestAccount = () =>
@@ -61,26 +63,19 @@ beforeEach(async () => {
 })
 
 describe("AddCalendarDialog — iCal link", () => {
-  it("rejects an invalid link without calling the API", async () => {
+  it("asks for a link before calling the API", async () => {
     const create = vi.fn()
     server.use(http.post(`${TEST_API_URL}/calendars`, create))
-    const { user, onAdded } = renderDialog("ical")
+    const { user } = renderDialog("ical")
 
-    await user.type(
-      screen.getByRole("textbox", { name: /Lien iCal/ }),
-      "pas un lien",
-    )
     await user.click(
       screen.getByRole("button", { name: "Importer le calendrier" }),
     )
 
     expect(
-      await screen.findByText(
-        "Entrez un lien commençant par https://, http:// ou webcal://",
-      ),
+      await screen.findByText("Collez d’abord votre lien."),
     ).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
-    expect(onAdded).not.toHaveBeenCalled()
   })
 
   it("imports a valid link and saves it in the workspace", async () => {
@@ -259,7 +254,7 @@ describe("AddCalendarDialog tabs", () => {
 })
 
 describe("AddCalendarDialog — school", () => {
-  const importGroup = async (text: string) => {
+  const pickGroup = async (text: string) => {
     const sent = { ical: null as unknown, calendar: null as unknown }
     server.use(
       http.get(`${TEST_API_URL}/schools`, () =>
@@ -313,8 +308,12 @@ describe("AddCalendarDialog — school", () => {
     await user.click(
       within(groups).getByRole("checkbox", { name: new RegExp(text, "u") }),
     )
-    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    return { user, onAdded, sent }
+  }
 
+  const importGroup = async (text: string) => {
+    const { user, onAdded, sent } = await pickGroup(text)
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
     return sent
   }
@@ -328,6 +327,38 @@ describe("AddCalendarDialog — school", () => {
       schoolId: "univ-x",
       schoolName: "Université X",
     })
+  })
+
+  it("offers other groups when the picked ones have no classes", async () => {
+    const { user, onAdded } = await pickGroup("TD 1")
+    server.use(
+      http.post(
+        `${TEST_API_URL}/calendars`,
+        () =>
+          HttpResponse.json(
+            {
+              message: "failed",
+              importFailure: {
+                reason: "no_classes",
+                software: "ade",
+                linkPage: null,
+              },
+            },
+            { status: 422 },
+          ),
+        { once: true },
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    await screen.findByRole("dialog", {
+      name: "Nous n’avons trouvé aucun cours pour ce choix",
+    })
+    expect(screen.queryByText("Vous avez collé")).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Changer de groupes" }))
+    expect(screen.getByRole("checkbox", { name: /TD 1/ })).toBeChecked()
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
   })
 
   it("keeps the name out of the shared calendar, in an account", async () => {

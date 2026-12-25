@@ -1,5 +1,12 @@
 // iCal links pasted by students: `webcal://` is the same feed over HTTPS.
 
+/**
+ * What a student pasted, ready to send. The API repairs a link with spaces or
+ * without "https", so it receives the text as it is.
+ */
+export const cleanPastedLink = (pasted: string) =>
+  pasted.trim().replace(/^webcals?:\/\//i, "https://")
+
 /** An http(s) iCal URL; `webcal://` is read as `https://`. */
 export function normalizeIcalUrl(input: string): string | null {
   const trimmed = input.trim()
