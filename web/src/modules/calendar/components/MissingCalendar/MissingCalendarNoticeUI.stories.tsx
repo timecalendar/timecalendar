@@ -65,6 +65,8 @@ export const Default: Story = {
     await expect(args.onAddAgain).toHaveBeenCalledOnce()
     await userEvent.tab()
     await expect(remove).toHaveFocus()
+    await expect(remove).toHaveAccessibleName("Supprimer L2 Informatique")
+    await expect(remove!.querySelector("svg")).toBeVisible()
     await userEvent.keyboard("{Enter}")
     await expect(args.onRemove).toHaveBeenCalledOnce()
   },

@@ -52,7 +52,8 @@ export function WeekStripDayUI({
         sx={{
           fontSize: "0.6875rem",
           fontWeight: 600,
-          opacity: 0.85,
+          // On the main colour it needs all of its white.
+          opacity: selected ? 1 : 0.85,
           textTransform: "capitalize",
         }}
       >

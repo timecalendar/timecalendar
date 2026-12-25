@@ -85,6 +85,9 @@ describe("signing out", () => {
     await question.findByText(/^3 modifications/)
     account.client.show({ notInAccount: tooMany(3) })
 
+    // What removes edits for good carries a bin.
+    const anyway = question.getByRole("button", { name: "Retirer quand même" })
+    expect(within(anyway).getByTestId("DeleteOutlineRoundedIcon")).toBeVisible()
     await press("Retirer quand même")
     await question.findByText(/^4 modifications/)
     // The same key pressed twice does not confirm the new number.
