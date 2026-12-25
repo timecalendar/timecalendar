@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import { describe, expect, it } from "vitest"
 import { i18n } from "@/lib/i18n"
 import { askToConfirm, askWhich, datesFrom } from "../testing/seriesQuestions"
@@ -9,12 +10,8 @@ import {
 } from "./scopeWords"
 
 const LANGUAGES = ["fr", "en"] as const
-const inBoth = (
-  say: (
-    t: ReturnType<typeof i18n.getFixedT<"calendar">>,
-    language: string,
-  ) => string,
-) => LANGUAGES.map((name) => say(i18n.getFixedT(name, "calendar"), name))
+const inBoth = (say: (t: TFunction<"calendar">, language: string) => string) =>
+  LANGUAGES.map((name) => say(i18n.getFixedT(name, "calendar"), name))
 
 describe("the dates of an answer in words", () => {
   it.each([
