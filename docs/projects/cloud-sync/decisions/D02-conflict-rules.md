@@ -89,8 +89,11 @@ last, so the device offers each of them, in a line of its own with its own 30 da
 two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
 the same item.
 
-Signing out with "remove", or putting back the copy set aside, ends the offers of that device. The student is told first
-([D04](D04-joining-and-leaving.md)).
+A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
+after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
+somebody else joins, the offers stay only with [Ajouter]. Nothing of an offer enters an account before [Restaurer].
+Signing out with "remove", or putting back the copy set aside, ends the offers of that device, and the student is told
+first ([D04](D04-joining-and-leaving.md)). A browser that removes its copy ends them too.
 
 **An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
 all. A task deleted for itself is offered alone.
@@ -139,6 +142,9 @@ all. A task deleted for itself is offered alone.
 10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
     out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
     place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
+11. The texts that a device still offers, when somebody else joins an account on it and does not answer [Ajouter]: they
+    answer [Ne pas ajouter], or no sheet appears because the account lacks nothing. A student who deleted their account
+    and comes back with a new login counts as somebody else. The copy set aside does not hold these texts.
 
 An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
 or deleted after the backup that the server was restored from.
@@ -202,3 +208,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (one line for each text of an item, and a tenth loss, the text of a closed line): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-two-lines-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824 at `f8d567f3`
+- D02, amendment (the offers follow the data of the device, and an eleventh loss): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

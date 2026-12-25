@@ -33,7 +33,9 @@ import { getCommonPoint } from "./commonPoint"
 import {
   checkAdded,
   checkCopyKept,
+  checkEnded,
   checkNotAdded,
+  checkOffers,
   checkQuestion,
   checkUntouched,
   type Copy,
@@ -232,6 +234,10 @@ export class World {
   #isForgetful = false
   /** The accounts that a restore erased, or replaced by an earlier one. */
   readonly #erased = new Set<number>()
+  /** The accounts that a student deleted: nobody signs in to them again. */
+  readonly #ended = new Set<number>()
+  /** The offers that a device held when it joined an account. */
+  readonly offersMet = { kept: 0, ended: 0 }
   #sent: { person: string; request: Request }[] = []
   readonly #requested: { device: number; request: Request }[] = []
   #now = START
@@ -367,6 +373,10 @@ export class World {
         const before = await this.#dump(device)
         const { offers } = await device.disk.storage.read([])
         const dropped = await this.#droppedBefore(device, operations)
+        const isEnd = operations.some(
+          (one) => one.do === "remember" && one.memory.status === "deleted",
+        )
+        const held = isEnd ? await this.#read(device) : null
         const result = await this.#commit(device.disk, operations, revision)
         const after = await this.#dump(device)
         // Otherwise the student wrote in the other tab between the two.
@@ -379,17 +389,29 @@ export class World {
         if (isAlone && !process.isStudent)
           this.judge.droppedBefore(device.id, dropped)
         if (isAlone && !process.isStudent && !isErased)
-          try {
+          await this.#checkWrite(async () => {
             await this.#checkOffering(device, offers)
             this.judge.received(device.id, device.account, before, after)
-          } catch (error) {
-            // The engine takes it for a storage that failed, and may go on.
-            if (error instanceof Violation) this.violation ??= error
-            throw error
-          }
+          })
+        if (held && result === "applied") {
+          // The app signs out by itself (D10).
+          device.session = null
+          const holds = await this.#read(device)
+          if (isAlone) await this.#checkWrite(() => checkEnded(held, holds))
+        }
         await this.#step(device, process)
         return result
       },
+    }
+  }
+
+  /** The engine takes it for a storage that failed, and may go on. */
+  async #checkWrite(check: () => void | Promise<void>): Promise<void> {
+    try {
+      await check()
+    } catch (error) {
+      if (error instanceof Violation) this.violation ??= error
+      throw error
     }
   }
 
@@ -540,10 +562,12 @@ export class World {
   ): void {
     const sent = this.judge.toSent(settled)
     for (let account = 0; account < this.#script.accounts; account += 1)
-      this.judge.served(account, this.#readAccount(account), {
-        device,
-        sent,
-      })
+      // With an account go all its items, and nobody deleted one of them.
+      if (!this.#ended.has(account))
+        this.judge.served(account, this.#readAccount(account), {
+          device,
+          sent,
+        })
   }
 
   // --- What a student writes -------------------------------------------------
@@ -936,7 +960,11 @@ export class World {
     if (account === null) return () => undefined
     const holding = await this.#holdingOf(device)
     const others = await this.#others(device)
-    return () => this.judge.leaves(id, account, holding, others, reason)
+    return ({ areOffersKept = false } = {}) => {
+      // Those that stay are not lost: the judge looks for them at the end.
+      const lost = areOffersKept ? { ...holding, offers: [] } : holding
+      this.judge.leaves(id, account, lost, others, reason)
+    }
   }
 
   async #leave(device: Device, reason: LeavingReason): Promise<void> {
@@ -954,8 +982,13 @@ export class World {
     { account, choice, under, fates = [] }: Omit<SignIn, "a" | "d">,
   ): Promise<void> {
     if (device.isWithoutQueue || account >= this.#script.accounts) return
+    if (this.#ended.has(account)) return
     const { account: old, session: was } = device
     const { memory } = await device.disk.storage.read([])
+    const isToldOfEnd =
+      old !== null &&
+      this.#ended.has(old) &&
+      (memory === null || memory.status === "deleted")
     const isOurs = old === account && memory?.account === this.#idOf(account)
     // A restore erased the account. Its student starts it again.
     const isAgain = old === account && !isOurs
@@ -988,7 +1021,7 @@ export class World {
       said = tried.step.sheet.replaces?.savedAt
       checkQuestion(tried.step.sheet, tried.joining, {
         isOpen: this.#idOf(account) !== undefined,
-        isOther: old !== null && old !== account,
+        isOther: old !== null && old !== account && !isToldOfEnd,
       })
       if (asked === 0 && under) await this.#actUnder(device, was, under)
       if (choice === "cancel") {
@@ -1007,6 +1040,15 @@ export class World {
       return
     }
     device.account = account
+    const areOffersKept = old === account || (asked > 0 && choice === "add")
+    const met = checkOffers(tried.joining, { areKept: areOffersKept })
+    if (areOffersKept)
+      this.judge.keepsOffering(
+        device.id,
+        tried.joining.before.offers,
+        tried.joining.after,
+      )
+    this.offersMet[areOffersKept ? "kept" : "ended"] += met
     if (isOurs) return
     // A restore under the sheet brought its own account back: it goes on.
     if (old === account && memory?.account === this.#idOf(account)) {
@@ -1027,7 +1069,7 @@ export class World {
     const isCopySaid =
       !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
     const isRefused = hasAnswered && choice === "doNotAdd"
-    if (isRefused || !isAgain) tried.leave()
+    if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
     if (joining.setAside) device.copy = joining.setAside.dump
     const result =
@@ -1131,7 +1173,7 @@ export class World {
   ): Promise<void> {
     this.#trace(`  under the sheet: ${JSON.stringify(under)}`)
     if (under.a === "session") {
-      device.session = under.account
+      if (!this.#ended.has(under.account)) device.session = under.account
       return
     }
     const { session, fates } = device
@@ -1160,6 +1202,8 @@ export class World {
     const { memory } = await device.disk.storage.read([])
     // It was told that the account is gone, and with it all that it had.
     const isGone =
+      memory?.status === "deleted" ||
+      (memory === null && this.#ended.has(account)) ||
       memory?.stopped?.reason === "notStarted" ||
       memory?.lastError === "ACCOUNT_NOT_STARTED"
     // It was told of a restore, and has not compared since. The log says so even
@@ -1230,6 +1274,8 @@ export class World {
     const left = await this.#run(device, 0, (client) => client.prepareSignOut())
     device.rest = "ok"
     if (left === "killed") return
+    // It heard that the account is deleted, and signed out by itself.
+    if (device.session === null) return
     // The server knows, whatever the device believes.
     const isAccountGone =
       isOnline &&
@@ -1384,7 +1430,11 @@ export class World {
     const ids = this.#describeAccounts().map(({ id }) => id)
     const holders = await this.#listHolders()
     if (!this.server.restore(back)) return
+    // The deletions are done again before the server opens (D10).
+    for (const account of this.#ended)
+      this.server.deleteAccount(String(account))
     for (let account = 0; account < this.#script.accounts; account += 1) {
+      if (this.#ended.has(account)) continue
       const signedIn = this.devices.filter(
         (one) => one.session === account && !one.isGone,
       )
@@ -1664,6 +1714,21 @@ export class World {
         }
         return this.#syncWith(device, [], { tab: 1 })
       }
+      case "endAccount": {
+        const { session } = device
+        if (session === null || this.#idOf(session) === undefined) return
+        this.server.deleteAccount(String(session))
+        this.#erased.add(session)
+        this.#ended.add(session)
+        await this.#run(device, 0, (client) => client.accountDeleted())
+        return
+      }
+      case "closeMessage":
+        await this.#run(device, 0, async (client) => {
+          await client.start()
+          await client.closeAccountDeleted()
+        })
+        return
       case "kill":
         device.killAfter = action.after
         return
@@ -1759,13 +1824,13 @@ export class World {
     for (let round = 0; round < 3; round += 1)
       for (const device of signedIn) await this.#syncWith(device, [])
 
-    for (const device of this.devices)
-      if (device.session === null && !device.isGone)
-        this.judge.stillOut(
-          device.id,
-          device.account,
-          await this.#holdingOf(device),
-        )
+    for (const device of this.devices) {
+      if (device.isGone) continue
+      const holding = await this.#holdingOf(device)
+      this.judge.stillOffers(holding.offers)
+      if (device.session === null)
+        this.judge.stillOut(device.id, device.account, holding)
+    }
     for (let account = 0; account < this.#script.accounts; account += 1) {
       const own = signedIn.filter(({ session }) => session === account)
       if (own.length === 0) continue
@@ -1846,6 +1911,8 @@ export type Outcome = {
   /** Null when the judge has nothing to say. */
   readonly failure: Error | null
   readonly used: Judge["used"]
+  /** The offers that a device held when it joined, and what became of them. */
+  readonly offersMet: World["offersMet"]
   /** Null when the script did not get there. */
   readonly end: End | null
 }
@@ -1856,15 +1923,17 @@ export async function runScript(
   options: WorldOptions = {},
 ): Promise<Outcome> {
   const world = new World(script, options)
+  const { offersMet } = world
   try {
     await world.run()
     const end = await world.getEnd()
-    return { failure: world.violation, used: world.judge.used, end }
+    return { failure: world.violation, used: world.judge.used, offersMet, end }
   } catch (error) {
     if (!(error instanceof Error)) throw error
     return {
       failure: world.violation ?? error,
       used: world.judge.used,
+      offersMet,
       end: null,
     }
   }

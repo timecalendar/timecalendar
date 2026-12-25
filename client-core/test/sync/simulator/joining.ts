@@ -7,6 +7,7 @@ import type {
   OfferedText,
   QueueRow,
 } from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { type Dump, Violation } from "./judge"
 
 // What D04 promises to a device that joins an account, checked at each joining of
@@ -180,6 +181,67 @@ export function checkUntouched(before: Holding, after: Holding): void {
   const rest = ({ queue, offers }: Holding) => JSON.stringify([queue, offers])
   if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
     fail("it did not end, and the device changed")
+}
+
+/** The account was deleted: the device keeps what it shows, and what it offers. */
+export function checkEnded(before: Holding, after: Holding): void {
+  const offersOf = ({ offers }: Holding) => JSON.stringify(offers)
+  if (!isSameDump(before.dump, after.dump))
+    fail("the account ended, and the data of the device changed")
+  if (offersOf(before) !== offersOf(after))
+    fail("the account ended, and the offers of the device changed")
+  if (after.queue.length > 0)
+    fail("the account ended, and something still waits to be sent")
+}
+
+/**
+ * The offers follow the data of the device (D02): they stay for the same person and
+ * with [Ajouter], and end with the join otherwise. Returns how many were there.
+ */
+export function checkOffers(
+  { before, after, account }: Joining,
+  { areKept }: { areKept: boolean },
+): number {
+  const list = (offers: readonly OfferedText[]) =>
+    offers
+      .flatMap((offer) => [offer, ...offer.tasks])
+      .map(({ kind, record, fields }) => ({
+        key: `${kind}/${record}`,
+        // Another device may have brought it back.
+        restored: `${kind}/${getRestoredId({ kind, record })}`,
+        text: encode(fields),
+      }))
+  // A task may be in a line that is closed, and in the offer of its event too.
+  const now = list(after.offers)
+  // A live item has an offer of its own when the account deleted it.
+  const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
+  for (const { key, restored, text } of earlier) {
+    const found = now.filter((one) => one.key === key)
+    if (!areKept) {
+      if (found.length > 0)
+        fail(`${key} is still offered to somebody who did not add it`)
+      continue
+    }
+    if (account.has(key) || account.has(restored)) continue
+    if (!found.some((one) => one.text === text))
+      fail(`${key} is no longer offered`)
+  }
+  // Another device brought all of it back: the line closes by itself (D02).
+  const isBack = (offer: OfferedText) =>
+    [offer, ...offer.tasks].every(({ kind, record }) =>
+      account.has(`${kind}/${getRestoredId({ kind, record })}`),
+    )
+  for (const was of before.offers) {
+    const line = after.offers.find(
+      ({ kind, record }) => kind === was.kind && record === was.record,
+    )
+    if (!areKept || !line || line.closed === was.closed) continue
+    if (!line.closed || !isBack(was))
+      fail(
+        `the line of ${was.kind}/${was.record} is no longer as the student left it`,
+      )
+  }
+  return earlier.length
 }
 
 function checkSetAside({ before, setAside }: Joining): void {

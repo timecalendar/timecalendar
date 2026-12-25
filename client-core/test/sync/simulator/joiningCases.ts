@@ -29,6 +29,7 @@ import {
   title,
   type,
   undo,
+  wait,
 } from "./cases"
 import type { Action, Script, SignIn } from "./script"
 import type { End } from "./world"
@@ -865,6 +866,404 @@ const ERASED: readonly Case[] = [
   ),
 ]
 
+// --- The offers of a device whose account ends or changes (D02, D04) ----------
+
+const endAccount = (d: number): Action => ({ a: "endAccount", d })
+const closeMessage = (d: number): Action => ({ a: "closeMessage", d })
+const close = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
+/** Typed on one phone, not sent, and thrown away by a deletion on the other. */
+const offerOn = (d: number, value: string): readonly Action[] => {
+  const other = 1 - d
+  return [type(d, value), remove(other), sync(other), sync(d)]
+}
+/** A line, then one that the student closed. What is left asks for a sheet. */
+const twoOffers: readonly Action[] = [
+  ...offerOn(0, "closed"),
+  close(0),
+  ...offerOn(0, "open"),
+]
+const withOffers = (actions: readonly Action[], more: Partial<Script> = {}) =>
+  script([EVENT], 3, actions, { accounts: 2, ...more })
+/** All that a device still offers, closed lines too. */
+const offersOnly =
+  (d: number, ...texts: readonly string[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.offers ?? []).map(({ fields }) => fields.title)
+    demand(
+      found.length === texts.length &&
+        texts.every((text) => found.includes(text)),
+      `device ${d} to offer ${texts.join(", ") || "nothing"}`,
+      found,
+    )
+  }
+/** What a check of the first account says about this one. */
+const inAccount =
+  (account: number, check: (end: End) => void) =>
+  (end: End): void => {
+    check({ ...end, accounts: [end.accounts[account] ?? []] })
+  }
+/** Another person has an account already, with nothing in it. */
+const othersAccount: readonly Action[] = [
+  leaveWith(2, "remove"),
+  signIn(2, 1),
+  sync(2),
+]
+/** The account is erased with one event left on the phone. */
+const offersThenErased: readonly Action[] = [
+  add(0),
+  type(0, "left"),
+  add(0),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  sync(1),
+  { a: "edit", d: 0, kind: 0, n: 1, field: title, value: "open" },
+  remove(1, 0, 1),
+  sync(1),
+  sync(0),
+  restoreServer,
+  sync(0),
+]
+/** The account is erased, and a phone has nothing left but the text it offers. */
+const onlyAnOffer: readonly Action[] = [
+  add(0),
+  type(0, "v1"),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  sync(1),
+  type(1, "only in the offer"),
+  remove(0),
+  sync(0),
+  sync(1),
+  restoreServer,
+  sync(1),
+]
+
+/** Two texts of one event were thrown away: the earlier one has its own line. */
+const twoTexts: readonly Action[] = [
+  type(0, "first"),
+  remove(1),
+  sync(1),
+  sync(0),
+  // The event is back on both phones, and is deleted with another text.
+  restoreServer,
+  sync(1),
+  sync(0),
+  wait(1),
+  ...offerOn(0, "second"),
+]
+/** Of one event too: the line of the first text is closed. */
+const twoTextsOneClosed: readonly Action[] = [...twoTexts, close(0)]
+/** Each line of a device, "closed: " before the text of a closed one. */
+const linesOf =
+  (d: number, ...texts: readonly string[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.offers ?? []).map(({ closed, fields }) => {
+      const text = typeof fields.title === "string" ? fields.title : "no title"
+      return closed ? `closed: ${text}` : text
+    })
+    demand(
+      JSON.stringify(found.toSorted()) === JSON.stringify(texts.toSorted()),
+      `device ${d} to have the lines ${texts.join(", ") || "of nothing"}`,
+      found,
+    )
+  }
+const isCopy =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const found = devices[d]?.records.map(({ fields }) => fields.title)
+    demand(JSON.stringify(found) === JSON.stringify([text]), text, found)
+  }
+/**
+ * Phone 1 has a copy set aside, offers a text and shows nothing. So the sheet
+ * names no copy. Then both phones have the same subject, under two names: there
+ * is nothing left to ask about, and the refusal of the first sheet counts.
+ */
+const SUBJECT_KIND = 1
+const refusedUnderSheet = (account: 0 | 1): Script => {
+  const other = account === 0 ? 0 : 2
+  return apart(
+    [EVENT, SUBJECT],
+    [
+      add(1),
+      type(1, "older"),
+      add(0),
+      type(0, "v1"),
+      join(0, "add"),
+      sync(0),
+      join(1, "doNotAdd"),
+      sync(1),
+      type(1, "only in the offer"),
+      remove(0),
+      sync(0),
+      sync(1),
+      ...(account === 0 ? [restoreServer, sync(1)] : [leaveWith(1, "keep")]),
+      {
+        a: "signIn",
+        d: 1,
+        account,
+        choice: "doNotAdd",
+        under: {
+          a: "all",
+          actions: [
+            signIn(other, account),
+            add(other, 1, SUBJECT_KIND),
+            { ...type(other, "theirs"), kind: SUBJECT_KIND },
+            sync(other),
+            add(1, 1, SUBJECT_KIND),
+            { ...type(1, "mine"), kind: SUBJECT_KIND },
+          ],
+        },
+      },
+      sync(1),
+    ],
+    { accounts: 2, devices: 3 },
+  )
+}
+
+export const OFFERS: readonly Case[] = [
+  define(
+    "offers: the account is deleted from this phone",
+    withOffers([...twoOffers, endAccount(0), closeMessage(0)]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: the account is deleted from another phone",
+    withOffers([...twoOffers, endAccount(1), sync(0)]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: the server is restored after a deletion of the account",
+    withOffers([...twoOffers, endAccount(1), restoreServer, sync(0)]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: one is brought back without an account, then added to a new one",
+    withOffers([
+      ...twoOffers,
+      endAccount(0),
+      closeMessage(0),
+      bringBack(0),
+      signIn(0, 1),
+      sync(0),
+    ]),
+    {
+      check: all(offersOnly(0, "closed"), ({ accounts }) => {
+        const found = accounts[1]?.filter(
+          ({ fields }) => fields.title === "open",
+        )
+        demand(found?.length === 1, "one event brought back", found)
+      }),
+    },
+  ),
+  define(
+    "offers: the same student starts the account again and adds the data",
+    apart([EVENT], [...offersThenErased, join(0, "add")]),
+    {
+      accepts: ["restore"],
+      check: all(ends("personalEvent", "left"), offersOnly(0, "open")),
+    },
+  ),
+  define(
+    "offers: the same student starts the account again and does not add the data",
+    apart([EVENT], [...offersThenErased, join(0, "doNotAdd")]),
+    {
+      accepts: ["restore"],
+      // The other phone, which was not asked, gives its event back.
+      check: all(ends("personalEvent", "left"), offersOnly(0, "open")),
+    },
+  ),
+  define(
+    "offers: the same student is back, and the account lacks nothing",
+    apart(
+      [EVENT],
+      [...offersThenErased, sync(1), join(1, "add"), sync(1), join(0, "add")],
+    ),
+    {
+      accepts: ["restore"],
+      check: all(ends("personalEvent", "left"), offersOnly(0, "open")),
+    },
+  ),
+  define(
+    "offers: a phone with nothing but an offer starts the erased account again",
+    apart([EVENT], [...onlyAnOffer, join(1, "add"), sync(1)]),
+    {
+      accepts: ["restore"],
+      check: all(isEmpty(0), offersOnly(1, "only in the offer")),
+    },
+  ),
+  define(
+    "offers: a phone with nothing but an offer joins the account started again",
+    apart([EVENT], [...onlyAnOffer, join(0, "add"), join(1, "add"), sync(1)]),
+    {
+      accepts: ["restore"],
+      check: all(isEmpty(0), offersOnly(1, "only in the offer")),
+    },
+  ),
+  define(
+    "offers: signed out with the data, then the same student is back",
+    withOffers([...twoOffers, leaveWith(0, "keep"), signIn(0, 0)]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: another student adds the data",
+    withOffers([...twoOffers, leaveWith(0, "keep"), signIn(0, 1)]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: another student does not add the data",
+    withOffers([...twoOffers, leaveWith(0, "keep"), signIn(0, 1, "doNotAdd")]),
+    { accepts: ["joined"], check: offersOnly(0) },
+  ),
+  define(
+    "offers: another student joins, and their account lacks nothing",
+    script(
+      [EVENT],
+      1,
+      [
+        ...othersAccount,
+        ...offerOn(0, "open"),
+        leaveWith(0, "keep"),
+        signIn(0, 1),
+      ],
+      { accounts: 2, devices: 3 },
+    ),
+    { accepts: ["joined"], check: offersOnly(0) },
+  ),
+  define(
+    "offers: after a deletion of the account, somebody does not add the data",
+    withOffers([...twoOffers, endAccount(0), signIn(0, 1, "doNotAdd")]),
+    { check: all(inAccount(1, isEmpty(0)), offersOnly(0)) },
+  ),
+  define(
+    "offers: a sheet that is cancelled leaves them, and [Ajouter] then keeps them",
+    withOffers([
+      ...twoOffers,
+      endAccount(0),
+      closeMessage(0),
+      { ...join(0, "cancel"), account: 1 },
+      signIn(0, 1),
+    ]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+]
+
+/** The offers of one item may have several lines, some of them closed. */
+const OFFERS_OF_LINES: readonly Case[] = [
+  define(
+    "offers: an earlier text stays when the account is deleted and somebody adds",
+    withOffers([...twoTexts, endAccount(0), signIn(0, 1), sync(0)]),
+    { check: linesOf(0, "first", "second") },
+  ),
+  define(
+    "offers: an earlier text stays when the same student is back",
+    withOffers([...twoTexts, leaveWith(0, "keep"), signIn(0, 0), sync(0)]),
+    {
+      accepts: ["restore", "restoredItem"],
+      check: linesOf(0, "first", "second"),
+    },
+  ),
+  define(
+    "offers: an earlier text ends with the others when somebody does not add",
+    withOffers([
+      ...twoTextsOneClosed,
+      leaveWith(0, "keep"),
+      signIn(0, 1, "doNotAdd"),
+    ]),
+    { accepts: ["joined", "restore", "restoredItem"], check: linesOf(0) },
+  ),
+  define(
+    "offers: a closed line of an earlier text stays closed in another account",
+    withOffers([
+      ...twoTextsOneClosed,
+      endAccount(0),
+      closeMessage(0),
+      signIn(0, 1),
+      sync(0),
+    ]),
+    { check: linesOf(0, "closed: first", "second") },
+  ),
+  define(
+    "offers: refused by the same student, and an older copy stays: they stay",
+    refusedUnderSheet(0),
+    { accepts: ["joined", "restore"], check: linesOf(1, "only in the offer") },
+  ),
+  define(
+    "offers: refused by somebody else, and an older copy stays: they end",
+    {
+      ...refusedUnderSheet(1),
+      actions: [
+        ...refusedUnderSheet(1).actions,
+        leaveWith(1, "keep"),
+        putBack(1),
+      ],
+    },
+    { accepts: ["joined"], check: all(linesOf(1), isCopy(1, "older")) },
+  ),
+]
+
+/** Another device brought the event back, and this one joins after that. */
+const OFFERS_BROUGHT_BACK: readonly Case[] = [
+  define(
+    "offers: the event is back with another text, so its line closes and keeps the text",
+    apart(
+      [EVENT],
+      [
+        add(1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        type(1, "first"),
+        sync(1),
+        type(1, "second"),
+        remove(0),
+        sync(0),
+        sync(1),
+        restoreServer,
+        join(1, "add"),
+        bringBack(1),
+        sync(1),
+        join(0, "add"),
+      ],
+    ),
+    {
+      check: all(
+        ends("personalEvent", "second"),
+        linesOf(0, "closed: first"),
+        linesOf(1),
+      ),
+    },
+  ),
+  define(
+    "offers: the event is back without one of its tasks, so its line stays open",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        type(1, "not sent"),
+        add(0, 1),
+        { ...type(0, "only here"), kind: 1 },
+        remove(2),
+        sync(2),
+        sync(1),
+        sync(0),
+        leaveWith(0, "keep"),
+        bringBack(1),
+        sync(1),
+        signIn(0),
+      ],
+      { devices: 3 },
+    ),
+    {
+      check: all(
+        ends("personalEvent", "not sent"),
+        offers(0, "personalEvent", 1, "only here"),
+      ),
+    },
+  ),
+]
+
 /** The scripts about several accounts and several restores. */
 export const JOINING_CASES: readonly Case[] = [
   ...RESTORES,
@@ -872,4 +1271,7 @@ export const JOINING_CASES: readonly Case[] = [
   ...CALENDARS,
   ...JOINING,
   ...ERASED,
+  ...OFFERS,
+  ...OFFERS_OF_LINES,
+  ...OFFERS_BROUGHT_BACK,
 ]
