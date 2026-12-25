@@ -295,6 +295,7 @@ def signed_out_by_the_other():
 
 def switched_off():
     sql("INSERT INTO feature_flag (key, name, enabled) VALUES ('account-sync', 'account-sync', false)")
+    time.sleep(6)  # The server reads its switches every five seconds.
     try:
         B.create("Paused B")
         B.account()
@@ -302,6 +303,7 @@ def switched_off():
         B.shot("13-switch-off")
     finally:
         sql("DELETE FROM feature_flag WHERE key = 'account-sync'")
+        time.sleep(6)
     B.restart()
     B.events("Paused B")
     A.restart()

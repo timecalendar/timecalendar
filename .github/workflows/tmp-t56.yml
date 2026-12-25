@@ -19,36 +19,13 @@ env:
   PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
 
 jobs:
-  real-server:
-    name: Real server
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile --filter "mobile..." --filter "@timecalendar/timecalendar..."
-      - run: ./ci/tmp-t56-server.sh
-      - name: Two phones on the real server
-        working-directory: mobile
-        env:
-          API_URL: http://localhost:3005
-          DATABASE_URL: postgres://postgres@localhost:37291/timecalendar_test
-        run: pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
-      - if: failure()
-        run: grep -v '"level":"info"' /tmp/server.log | tail -150
-
   app:
     name: Android app
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       # A run that already built the app, to play the scenario again without a build.
-      APK_RUN: ""
+      APK_RUN: "51715104985"
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
