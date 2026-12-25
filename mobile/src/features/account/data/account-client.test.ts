@@ -504,6 +504,67 @@ describe("The first joining of a phone, killed", () => {
   })
 })
 
+// Case 9 of docs/projects/cloud-sync/edge-cases.md, when both sides hold data.
+describe("A phone with data joins an account with data, killed at any moment", () => {
+  const HERE = ["Dentiste", "Oral"]
+
+  it.each(["add", "doNotAdd"] as const)(
+    "has changed nothing, or has joined whole, with the answer %s",
+    async (choice) => {
+      const ends = new Set<string>()
+      for (let at = 1, isKilled = true; isKilled; at += 1) {
+        reset()
+        // More than one page of 50 comes down.
+        fillAccountOfTom(60)
+        const JUDOS = titlesOf(tom)
+        const all = [...JUDOS, ...HERE].sort()
+        writeStudentEdits(HERE.map((title) => event(`here-${title}`, title)))
+        const app = await openApp()
+        begin(at)
+        await app.signIn(tom)
+        await settle()
+        if (!killed) {
+          expect(app.joining.getState().step).toBe("ask")
+          app.joining.answer(choice)
+        }
+        await settle()
+        isKilled = killed !== null
+
+        const next = await restart(app)
+        // Nothing half joined: what was here, or what the answer asks for.
+        const joined = choice === "add" ? all : JUDOS
+        const { status } = next.session.getState()
+        const { step } = next.joining.getState()
+        ends.add(`${status} ${step}`)
+        const isWaiting = status !== "signedIn" || step === "ask"
+        expect(await titlesHere()).toEqual(isWaiting ? HERE : joined)
+        if (isWaiting) expect(titlesOf(tom)).toEqual(JUDOS)
+
+        if (status !== "signedIn") await next.signIn(tom)
+        await settle()
+        if (next.joining.getState().step === "ask") next.joining.answer(choice)
+        await settle()
+        await sync(next)
+        expect(await titlesHere()).toEqual(joined)
+        expect(titlesOf(tom)).toEqual(joined)
+        if (choice === "doNotAdd") {
+          const { revision } = await next.account.client.prepareSignOut()
+          await next.account.client.putBack(revision)
+          expect(await titlesHere()).toEqual(HERE)
+          expect(titlesOf(tom)).toEqual(JUDOS)
+        }
+        next.stop()
+      }
+      // The kills did reach each of these moments.
+      expect([...ends].sort()).toEqual([
+        "signedIn ask",
+        "signedIn idle",
+        "signedOut idle",
+      ])
+    },
+  )
+})
+
 it("says that the account was deleted elsewhere until the student closes it, killed at any moment", async () => {
   for (let at = 1, isKilled = true; isKilled; at += 1) {
     reset()
@@ -535,6 +596,7 @@ describe("[Cancel], at each moment until the sheet says how it ended", () => {
   it.each([
     ["an empty phone and an account with data", 0, 120],
     ["a phone with data and an empty account", 3, 0],
+    ["data on both sides", 3, 120],
   ])("changes nothing, or shows the end: %s", async (_n, here, there) => {
     const seen = new Set<string>()
     for (let at = 1, isTouched = true; isTouched; at += 1) {
@@ -586,7 +648,7 @@ describe("[Cancel], at each moment until the sheet says how it ended", () => {
       app.stop()
     }
     expect(seen).toContain("cancelled")
-    if (there > 0) expect(seen).toContain("end")
+    if (here === 0) expect(seen).toContain("end")
   })
 })
 

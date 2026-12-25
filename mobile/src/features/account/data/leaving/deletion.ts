@@ -120,14 +120,14 @@ export function createDeletion({
         recordUnknownError(error, "account/confirm-with-apple")
         return { status: "failed" } as const
       })
-    const isStillWanted = await isWanted()
-    if (confirmation.status === "confirmed") {
-      if (isStillWanted)
-        await deleteAccount(confirmation.token, confirmation.end)
-      else confirmation.end()
+    if (!(await isWanted())) {
+      if (confirmation.status === "confirmed") confirmation.end()
       return
     }
-    if (!isStillWanted) return
+    if (confirmation.status === "confirmed") {
+      await deleteAccount(confirmation.token, confirmation.end)
+      return
+    }
     askAgain(
       confirmation.status === "refused" ? "appleRefused" : confirmation.status,
     )
