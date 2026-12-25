@@ -33,7 +33,12 @@ const wrote = (version: number) => ({
 })
 
 /** The student changes the title, or as said here. */
-type By = { readonly isCreation?: true; readonly isRepair?: true }
+type By = {
+  readonly isCreation?: true
+  readonly isRepair?: true
+  /** The device lost the item. */
+  readonly isLost?: true
+}
 
 /** A device that had read version 5 of the account. */
 function device() {
@@ -43,10 +48,12 @@ function device() {
   const writes = (
     id: string,
     at: number,
-    { isCreation, isRepair }: By = {},
+    { isCreation, isRepair, isLost }: By = {},
   ) => {
+    const records = rows.length > 0 && !isLost ? [item] : []
     const replaced = rows.filter(
-      ({ action, accepted }) => accepted === null && action !== "create",
+      ({ action, accepted }) =>
+        accepted === null && (isCreation || action !== "create"),
     )
     const row: QueueRow = {
       ...item,
@@ -66,7 +73,7 @@ function device() {
       ...(isRepair && { isRepair }),
     } as Edit
     const memory = { epoch: "one", position: 5 }
-    const context = { memory, rows, now: clock(at) }
+    const context = { memory, rows, records, now: clock(at) }
     rules.wrote(edit, context as unknown as Parameters<QueueEdit>[1], [
       { do: "queue", row },
     ])
@@ -212,6 +219,32 @@ describe("an edit and the creation of its item", () => {
     const before = { title: at(10), known: new Map([["created", wrote(6)]]) }
     sends(before, { title: { version: 7, typed: minute(10) + 1 } })()
     breaks(sends(before, before))
+  })
+})
+
+describe("a creation that waits, and the same item added again", () => {
+  const addedAgain = (by: By = {}) => {
+    const one = device()
+    one.writes("first", 10, { isCreation: true })
+    one.writes("again", 20, { ...by, isCreation: true })
+    return one
+  }
+  const between = { title: at(15) }
+
+  it("is typed now when the device had lost the item", () => {
+    const { sends } = addedAgain({ isLost: true })
+    sends({}, { title: at(20, 1) })()
+    breaks(sends({}, { title: at(10, 1) }))
+    sends(between, { title: at(20, 7) })()
+    breaks(sends(between, between))
+  })
+
+  it("goes again with its own time when the item is here", () => {
+    const { sends } = addedAgain()
+    sends({}, { title: at(10, 1) })()
+    breaks(sends({}, { title: at(20, 1) }))
+    sends(between, between)()
+    breaks(sends(between, { title: at(20, 7) }))
   })
 })
 

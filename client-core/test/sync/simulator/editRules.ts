@@ -55,24 +55,30 @@ export class EditRules {
    */
   wrote(
     edit: Edit,
-    {
-      memory,
-      rows,
-      now,
-    }: Pick<Parameters<QueueEdit>[1], "memory" | "rows" | "now">,
+    context: Pick<
+      Parameters<QueueEdit>[1],
+      "memory" | "rows" | "records" | "now"
+    >,
     added: ReturnType<QueueEdit>,
   ): void {
+    const { memory, rows, records } = context
     // A calendar can be merged into another one, and its edits with it.
     if (!memory || edit.do === "delete" || edit.kind === "calendar") return
+    // The creation of an item that is here goes again with the time that it had. When the
+    // device lost the item, nobody sees that creation any more: all is typed now.
+    const isHere = records.some(
+      ({ kind, record }) => kind === edit.kind && record === edit.record,
+    )
     const isNew =
       edit.do === "create" &&
-      !rows.some((row) => row.action === "create" && waits(row))
+      !(isHere && rows.some((row) => row.action === "create" && waits(row)))
     for (const one of added) {
       if (one.do !== "queue" || (one.row.action === "create" && !isNew))
         continue
       for (const field of one.row.fields) {
         const own =
-          field in edit.fields && this.#read(edit, field, memory, rows, now)
+          field in edit.fields &&
+          this.#read(edit, field, { ...context, memory }, one.row.replaces)
         if (own) this.#owns.set(`${one.row.id}.${field}`, own)
       }
     }
@@ -86,9 +92,14 @@ export class EditRules {
   #read(
     { isRepair }: Extract<Edit, { do: "create" | "change" }>,
     field: string,
-    { position, epoch }: NonNullable<Parameters<QueueEdit>[1]["memory"]>,
-    rows: readonly QueueRow[],
-    now: string,
+    {
+      memory: { position, epoch },
+      rows,
+      now,
+    }: Pick<Parameters<QueueEdit>[1], "rows" | "now"> & {
+      memory: NonNullable<Parameters<QueueEdit>[1]["memory"]>
+    },
+    replaces: readonly string[],
   ): Own | null {
     const about = rows.filter(
       ({ action, fields }) => action !== "delete" && fields.includes(field),
@@ -96,11 +107,13 @@ export class EditRules {
     const written = Math.max(0, ...about.map(({ accepted }) => accepted ?? 0))
     const waiting = about.filter(waits)
     const creation = waiting.find(({ action }) => action === "create")
+    const beside =
+      creation && !replaces.includes(creation.id) ? creation.id : null
     if (!isRepair)
       return {
         at: Date.parse(now),
         seen: Math.max(position, written),
-        creation: creation?.id ?? null,
+        creation: beside,
         epoch,
       }
     const owns = waiting.map((row) => this.#find(row, field))
@@ -112,8 +125,7 @@ export class EditRules {
     return {
       at: typed?.at ?? null,
       seen: Math.max(hidden, written),
-      creation:
-        creation?.id ?? owns.find((own) => own?.creation)?.creation ?? null,
+      creation: beside ?? owns.find((own) => own?.creation)?.creation ?? null,
       epoch,
     }
   }
