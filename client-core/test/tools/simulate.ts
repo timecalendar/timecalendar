@@ -164,11 +164,9 @@ async function replayCase(name: string) {
  * The real server cuts by bytes, so a page of one item may have room for a second
  * one that is short, or none for a longer one, which then comes a request later.
  * Such a script may miss its own end there and break no rule: it has to reach it
- * with one of these sizes, and a broken rule is a failure with each of them. The
- * smallest is the last one: a long record has no room there beside its result, which
- * cannot happen in the pages of 1 MB.
+ * with one of these sizes, and a broken rule is a failure with each of them.
  */
-const SIZES_OF_ONE = [1, 0.4, 0.5, 2, 0]
+const SIZES_OF_ONE = [1, 0, 0.4, 0.5, 2]
 
 /** Also when it needs other exceptions than those it is written for. */
 async function runWritten(

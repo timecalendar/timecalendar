@@ -5,6 +5,8 @@ import { subDays } from "date-fns"
 import { AccountModule } from "modules/account/account.module"
 import { getPerson } from "modules/account/person"
 import { startNewEpochs } from "modules/support/new-epoch"
+import { sizeOf } from "modules/sync/engine/sync-item"
+import { SyncPage } from "modules/sync/engine/sync-page"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import { SyncCleanupRepository } from "modules/sync/repositories/sync-cleanup.repository"
 import { SyncModule } from "modules/sync/sync.module"
@@ -41,6 +43,33 @@ const isEmptyPage = ({ more, results, records }: Page) =>
   more === true && results?.length === 0 && records?.length === 0
 
 const { liveRecords } = SYNC_LIMITS
+
+/**
+ * A change that is alone in a page always has room there for its own item, or for the
+ * two of a merge: only a deletion of many items is larger than the real 1 MB. So the
+ * tiny page of a script grows here too, by the bytes that miss and not one more: the
+ * other items of a deletion still come later.
+ */
+function growForOneChange(): void {
+  const addWhatFits = Reflect.get(
+    SyncPage.prototype,
+    "addWhatFits",
+  ) as () => void
+  jest.spyOn(SyncPage.prototype, "addWhatFits").mockImplementation(function (
+    this: SyncPage,
+    items,
+    result,
+  ) {
+    const inOrder = [...items].sort((a, b) => a.version - b.version)
+    const needed = result.status === "merged" ? inOrder : inOrder.slice(0, 1)
+    const sizeOfResult = sizeOf(result) + 1
+    SYNC_LIMITS.messageBytes -= sizeOfResult
+    for (const item of needed)
+      while (!this.tryAdd(item)) SYNC_LIMITS.messageBytes += 1
+    SYNC_LIMITS.messageBytes += sizeOfResult
+    return Reflect.apply(addWhatFits, this, [items, result]) as number
+  })
+}
 
 /** Only `Date` is the one of the world. */
 const REAL_TIMERS = [
@@ -87,6 +116,7 @@ export class RealServer {
       this.ids += 1
       return idOf(1, this.ids) as crypto.UUID
     })
+    growForOneChange()
     await this.outside.start()
     this.app = await createTestApp(
       { imports: [AccountModule, SyncModule] },
