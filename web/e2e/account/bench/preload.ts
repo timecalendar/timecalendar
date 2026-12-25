@@ -28,5 +28,8 @@ process.on("message", (message: World) => {
   world = { ...world, ...message }
   process.send?.(world)
 })
+// A worker that Playwright stops cannot stop its servers, and the next one takes
+// the same database.
+process.on("disconnect", () => process.exit())
 // The message channel alone must not keep the server alive.
 process.channel?.unref()
