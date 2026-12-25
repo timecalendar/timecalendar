@@ -15,6 +15,7 @@ import {
 import { haptics, usePaneContext } from "@/design"
 import {
   displayEventTitle,
+  type EventDate,
   type EventDetails,
   formatEventDateRange,
   personalEventFormRoute,
@@ -27,6 +28,8 @@ import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 import type { SessionScopeRequest } from "./event-details-scope"
+
+const dateOf = ({ id, day }: EventDetails): EventDate => ({ uid: id, day })
 
 export type EventDetailsFailure = "hide" | "delete"
 
@@ -128,7 +131,9 @@ export function useEventDetailsToolbar(
           testID: "event-details-edit",
           onPress: () =>
             router.push(
-              personalEventFormRoute(event.id, { origin: "event-details" }),
+              personalEventFormRoute(dateOf(event), {
+                origin: "event-details",
+              }),
             ),
         },
       ],
@@ -269,7 +274,7 @@ function useDeleteMenu(
           text: t("personalEvents.form.deleteConfirmation.confirm"),
           style: "destructive",
           onPress: async () => {
-            const removed = await deletion.remove(event.id)
+            const removed = await deletion.remove(dateOf(event))
             release()
             if (!removed) {
               haptics.error()

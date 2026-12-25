@@ -1,6 +1,7 @@
 import type { EventFields } from "@timecalendar/client-core/events"
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 
+import type { EventDate } from "@/features/calendar/data"
 import {
   change as changeEvent,
   create as createEvent,
@@ -18,9 +19,16 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 // @/firebase observability seam (never swallowed) and surfaced to the screen as
 // a failure flag.
 
+// Nothing can write one date of an event that repeats yet. A write that names one fails,
+// and says so: it must never change or delete the other dates.
+function wholeEvent({ uid, day }: EventDate): string {
+  if (day !== undefined) throw new Error("One date cannot be written alone")
+  return uid
+}
+
 interface SaveEvent {
   create: (event: PersonalEvent) => Promise<boolean>
-  change: (uid: string, fields: Partial<EventFields>) => Promise<boolean>
+  change: (date: EventDate, fields: Partial<EventFields>) => Promise<boolean>
   failed: boolean
 }
 
@@ -31,14 +39,16 @@ export function useSaveEvent(): SaveEvent {
 
   const create = (event: PersonalEvent) =>
     run("Failed to save personal event", () => createEvent(event))
-  const change = (uid: string, fields: Partial<EventFields>) =>
-    run("Failed to save personal event", () => changeEvent(uid, fields))
+  const change = (date: EventDate, fields: Partial<EventFields>) =>
+    run("Failed to save personal event", async () =>
+      changeEvent(wholeEvent(date), fields),
+    )
 
   return { create, change, failed }
 }
 
 interface DeleteEvent {
-  remove: (uid: string) => Promise<boolean>
+  remove: (date: EventDate) => Promise<boolean>
   failed: boolean
 }
 
@@ -46,11 +56,10 @@ interface DeleteEvent {
 export function useDeleteEvent(): DeleteEvent {
   const { run, failed } = useRecordedAction()
 
-  const remove = useCallback(
-    (uid: string): Promise<boolean> =>
-      run("Failed to delete personal event", () => removeEvent(uid)),
-    [run],
-  )
+  const remove = (date: EventDate) =>
+    run("Failed to delete personal event", async () =>
+      removeEvent(wholeEvent(date)),
+    )
 
   return { remove, failed }
 }
@@ -65,7 +74,8 @@ export function useDeleteEvent(): DeleteEvent {
 //   found     the event exists
 //   not-found the uid matches no event (deleted, or a stale link)
 //   error     the read rejected — recorded through @/firebase, never swallowed
-// The settled result is stored WITH its uid, so a uid change reads as `loading`
+// The event has the hours of the date that is asked. The settled result is stored WITH
+// its uid and day, so a change of either reads as `loading`
 // immediately (no frame of the previous event), and setState happens only inside
 // the async resolution (never synchronously in the effect body —
 // react-hooks/set-state-in-effect), guarded by `active` so a stale fetch is
@@ -74,11 +84,13 @@ export type EventToEdit =
   | { status: "idle" | "loading" | "not-found" | "error"; event?: undefined }
   | { status: "found"; event: PersonalEvent }
 
-type Settled =
-  | { uid: string; status: "not-found" | "error"; event?: undefined }
-  | { uid: string; status: "found"; event: PersonalEvent }
+type Settled = EventDate &
+  (
+    | { status: "not-found" | "error"; event?: undefined }
+    | { status: "found"; event: PersonalEvent }
+  )
 
-export function useEventToEdit(uid?: string): EventToEdit {
+export function useEventToEdit(uid?: string, day?: string): EventToEdit {
   const [settled, setSettled] = useState<Settled | undefined>(undefined)
 
   useEffect(() => {
@@ -86,26 +98,26 @@ export function useEventToEdit(uid?: string): EventToEdit {
       return
     }
     let active = true
-    getById(uid)
+    getById(uid, day)
       .then((loaded) => {
         if (!active) return
         setSettled(
           loaded === undefined
-            ? { uid, status: "not-found" }
-            : { uid, status: "found", event: loaded },
+            ? { uid, day, status: "not-found" }
+            : { uid, day, status: "found", event: loaded },
         )
       })
       .catch((error: unknown) => {
         recordUnknownError(error, "personal-events/loadEventToEdit")
-        if (active) setSettled({ uid, status: "error" })
+        if (active) setSettled({ uid, day, status: "error" })
       })
     return () => {
       active = false
     }
-  }, [uid])
+  }, [uid, day])
 
   if (uid === undefined) return { status: "idle" }
-  if (settled?.uid !== uid) return { status: "loading" }
+  if (settled?.uid !== uid || settled.day !== day) return { status: "loading" }
   return settled.status === "found"
     ? { status: "found", event: settled.event }
     : { status: settled.status }

@@ -135,7 +135,7 @@ describe("EventChooser", () => {
   it("chooses an event by uid with a selection haptic", async () => {
     const { onChoose } = await renderChooser([tile("a"), tile("b")])
     await fireEvent.press(screen.getByRole("button", { name: "Event b" }))
-    expect(onChoose).toHaveBeenCalledWith("b")
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ uid: "b" }))
     expect(haptics.selection).toHaveBeenCalledTimes(1)
   })
 

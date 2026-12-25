@@ -341,7 +341,7 @@ export function ActivityRow({
       onOpenEvent(model.event.uid, model.eventDayKey)
       return
     }
-    router.push(eventRoute(model.event.uid))
+    router.push(eventRoute({ uid: model.event.uid }))
   }
 
   const content = (

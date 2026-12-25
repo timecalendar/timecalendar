@@ -389,7 +389,10 @@ export function ActivityView({
                   onOpenEvent={
                     openEventInWorkspace
                       ? (uid, eventDayKey) =>
-                          workspaceNav.openEvent(uid, { dayKey: eventDayKey })
+                          workspaceNav.openEvent(
+                            { uid },
+                            { dayKey: eventDayKey },
+                          )
                       : undefined
                   }
                 />
