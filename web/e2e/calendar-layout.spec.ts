@@ -215,3 +215,43 @@ test("on a phone, a message leaves the button of a sheet free, and Tab reaches i
   await expect(reset).toBeVisible()
   await expect(page.getByRole("dialog", { name: "Matières" })).toBeFocused()
 })
+
+test("on a phone, a message on two lines leaves the close button of a high sheet free", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  // The longest message: the edit lasts for this visit.
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "indexedDB", {
+      get: () => {
+        throw new DOMException("denied", "SecurityError")
+      },
+    }),
+  )
+  await importCalendar(page, "many-subjects")
+  await page
+    .getByRole("button", { name: "Afficher le panneau latéral" })
+    .click()
+  await page.getByRole("button", { name: /Couleurs & matières/ }).click()
+  await page.getByRole("button", { name: /^Cours 1 / }).click()
+  await page.getByLabel("Nom affiché").fill("Algo L3")
+  await page.getByRole("button", { name: "Enregistrer" }).click()
+  await page.getByRole("button", { name: "Tout réinitialiser" }).click()
+
+  const undo = page.getByRole("region").getByRole("button", { name: "Annuler" })
+  await expect(undo).toBeVisible()
+  const message = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Annuler" }) })
+  const sheet = page.getByRole("dialog", { name: "Matières" })
+  const close = sheet.getByRole("button", { name: "Fermer" })
+  await expect
+    .poll(async () => {
+      const box = (await message.boundingBox())!
+      return (await close.boundingBox())!.y - (box.y + box.height)
+    })
+    .toBeGreaterThan(0)
+  // Less than the time the message stays.
+  await close.click({ timeout: 2000 })
+  await expect(sheet).toBeHidden()
+})

@@ -66,6 +66,8 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 const click = async (name: string | RegExp) =>
   userEvent.click(await button(name))
 const field = (name = "Tâche") => screen.findByRole("textbox", { name })
+/** Seen without a press: a text that was typed must not hide behind a button. */
+const keptField = () => field("Nouvelle tâche")
 /** Behind a button while there is no task. */
 const newField = async () => {
   await screen.findByRole("region", { name: "Tâches" })
@@ -122,8 +124,8 @@ describe("the tasks of a class", () => {
       expect(saved().map(({ text }) => text)).toEqual(["Lire", "Un\ndeux"]),
     )
     expect(textsOf("Tâches")).toEqual(["Lire", "Un\ndeux"])
-    expect(await newField()).toHaveValue("")
-    expect(await newField()).toHaveFocus()
+    expect(await keptField()).toHaveValue("")
+    expect(await keptField()).toHaveFocus()
   })
 
   it("are ticked, and counted in words", async () => {
@@ -220,14 +222,14 @@ describe("the tasks of a class", () => {
     await userEvent.paste(text)
     await userEvent.keyboard("{Enter}")
     expect(await screen.findByText(/2.000 caractères au maximum/)).toBeVisible()
-    expect(await newField()).toHaveValue(text)
+    expect(await keptField()).toHaveValue(text)
     expect(saved()).toEqual([])
 
     // Closed and opened again, the text is still there.
     await click("sheet.close")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await click("Algo TD 14")
-    expect(await newField()).toHaveValue(text)
+    expect(await keptField()).toHaveValue(text)
   })
 })
 
@@ -291,8 +293,8 @@ describe("a text being typed", () => {
     await inOtherTab(
       taskEdits.addTask({ ...maths, calendarId: "none" }, "Exercice 4"),
     )
-    expect(await newField()).toHaveValue("Lire")
-    await userEvent.type(await newField(), " le TP{Enter}")
+    expect(await keptField()).toHaveValue("Lire")
+    await userEvent.type(await keptField(), " le TP{Enter}")
     await waitFor(() => expect(textsOf("Tâches")).toEqual(["Lire le TP"]))
   })
 
@@ -306,11 +308,11 @@ describe("a text being typed", () => {
     // With Enter, when the field is left, then for the new task.
     await waitFor(() => expect(write).toHaveBeenCalledTimes(3))
     expect(await field()).toHaveValue("Lire le chapitre 3")
-    await waitFor(async () => expect(await newField()).toHaveValue("Réviser"))
+    await waitFor(async () => expect(await keptField()).toHaveValue("Réviser"))
     write.mockRestore()
     reported.mockRestore()
 
-    await userEvent.type(await newField(), "{Enter}")
+    await userEvent.type(await keptField(), "{Enter}")
     await userEvent.type(await field(), "{Enter}")
     await waitFor(() =>
       expect(saved().map(({ text }) => text)).toEqual([

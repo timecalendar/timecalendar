@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
-import type { KeyboardEvent } from "react"
+import { useState, type KeyboardEvent } from "react"
+import { useTranslation } from "react-i18next"
 import { ColorSwatch } from "./ColorSwatch"
 
 const ARROW_STEPS: Partial<Record<string, number>> = {
@@ -13,6 +14,23 @@ const ARROW_STEPS: Partial<Record<string, number>> = {
 const isSameColor = (a: string, b: string) =>
   a.toUpperCase() === b.toUpperCase()
 
+type NamedColor = { value: string; label: string }
+
+/**
+ * The colours to choose from, and first the one that was there when it is not
+ * one of them. It stays among them, so another can be tried and undone.
+ */
+const useOffered = (colors: readonly NamedColor[], value: string) => {
+  const { t } = useTranslation("design")
+  const [own, setOwn] = useState("")
+  const isIn = (color: string) =>
+    colors.some((offered) => isSameColor(offered.value, color))
+  if (value && !isIn(value) && !isSameColor(value, own)) setOwn(value)
+  return own && !isIn(own)
+    ? [{ value: own, label: t("colorSwatches.current") }, ...colors]
+    : colors
+}
+
 export type ColorSwatchesProps = {
   /** Names the group for screen readers. */
   label: string
@@ -21,8 +39,8 @@ export type ColorSwatchesProps = {
   /** A hexadecimal value, in capitals or not. */
   value: string
   onChange: (color: string) => void
-  /** Each with its name. */
-  colors: readonly { value: string; label: string }[]
+  /** Each with its name. The value can be another one: it is offered too. */
+  colors: readonly NamedColor[]
   disabled?: boolean
 }
 
@@ -35,9 +53,10 @@ export const ColorSwatches = ({
   title,
   value,
   onChange,
-  colors,
+  colors: choices,
   disabled = false,
 }: ColorSwatchesProps) => {
+  const colors = useOffered(choices, value)
   const picked = colors.findIndex((color) => isSameColor(color.value, value))
 
   const moveWithArrows = (event: KeyboardEvent<HTMLElement>, index: number) => {

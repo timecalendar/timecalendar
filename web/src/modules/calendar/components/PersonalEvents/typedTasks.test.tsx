@@ -71,6 +71,8 @@ const texts = () =>
 const button = (name: string) => screen.findByRole("button", { name })
 const click = async (name: string) => userEvent.click(await button(name))
 const field = (name: string) => screen.findByRole("textbox", { name })
+/** Seen without a press: a text that was typed must not hide behind a button. */
+const keptField = () => field("Nouvelle tâche")
 /** Behind a button while there is no task. */
 const newField = async () => {
   await screen.findByRole("region", { name: "Tâches" })
@@ -214,7 +216,7 @@ describe("the removal of an event", () => {
     await userEvent.type(await newField(), "Écrire")
     await click("Supprimer")
     // Nothing more can be typed in what is on its way out.
-    expect((await newField()).closest("[inert]")).not.toBeNull()
+    expect((await keptField()).closest("[inert]")).not.toBeNull()
     await release()
     await isGone()
     await undoRemoval()
@@ -227,8 +229,8 @@ describe("the removal of an event", () => {
     await click("Supprimer")
     await waitFor(() => expect(state().failure).not.toBeNull())
     accept()
-    await waitFor(async () => expect(await newField()).toHaveValue("Écrire"))
-    expect((await newField()).closest("[inert]")).toBeNull()
+    await waitFor(async () => expect(await keptField()).toHaveValue("Écrire"))
+    expect((await keptField()).closest("[inert]")).toBeNull()
     expect(state().personalEvents).toHaveLength(1)
     expect(texts()).toEqual(["Lire"])
     await click("Supprimer")
@@ -241,6 +243,6 @@ describe("the removal of an event", () => {
     await click("Supprimer")
     await screen.findByText(/^Une tâche est trop longue/)
     expect(state().personalEvents).toHaveLength(1)
-    expect(await newField()).toHaveValue("é".repeat(2001))
+    expect(await keptField()).toHaveValue("é".repeat(2001))
   })
 })

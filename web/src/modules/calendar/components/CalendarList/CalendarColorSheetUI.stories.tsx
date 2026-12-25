@@ -43,4 +43,14 @@ export const Default: Story = {
 /** The school's own colour is not one of the palette. */
 export const ColorOutsideThePalette: Story = {
   args: { initial: { ...calendar, color: "#123456" } },
+  play: async ({ userEvent }) => {
+    const [own, first] = await screen.findAllByRole("radio")
+    await expect(own).toHaveAccessibleName("Couleur actuelle")
+    await expect(own).toBeChecked()
+    await userEvent.click(own!)
+    await userEvent.keyboard("{ArrowRight}")
+    await expect(first).toBeChecked()
+    await userEvent.keyboard("{ArrowLeft}")
+    await expect(own).toBeChecked()
+  },
 }

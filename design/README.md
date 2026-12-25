@@ -87,7 +87,12 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - `subtitle` holds the facts under the title (the date of a class). `quietTitle` is
   for a sheet whose content already starts with its own large name.
 - The title and the answers stay in view and only the content scrolls. When the
-  keyboard of a phone opens, the sheet stands on top of it.
+  keyboard of a phone opens, the sheet stands on top of it, and the field with the
+  focus stays in view. When the title and the answers leave too little room for the
+  content (a small phone, large text), the whole sheet scrolls.
+- A sheet leaves room for the messages over it, so a message never covers its close
+  button.
+- Turning the phone keeps the content of an open sheet, with what is typed in it.
 - `SheetAnswers` holds the answers, in the `actions` of the sheet: the way out
   first, as `text`, then the answer. The answer is a verb that says what happens
   (`Masquer`, `Supprimer le compte`), never `OK`. Two answers that do not fit on a
@@ -109,6 +114,8 @@ for text and 3:1 for shapes. Stories: `Components/*` and
   and the arrows pick. In `SegmentedControl` they move, and Space or Enter picks.
 - Every color has a name (`label`), which is what a screen reader says. The check
   mark is white, or in ink on a color too light for white (under 3:1).
+- `ColorSwatches` puts a color that is not in its choices first, and keeps it as
+  long as the sheet is open: the caller has nothing to add.
 - `SegmentedControl` has two shapes: `bar` in a toolbar, `field` over the whole
   width of a form.
 - The line around a row is `border.control`: quiet in the light theme, where the

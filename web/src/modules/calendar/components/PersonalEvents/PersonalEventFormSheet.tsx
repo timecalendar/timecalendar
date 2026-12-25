@@ -115,11 +115,7 @@ export function PersonalEventFormSheet({
               {t("personalEvents.form.goneHelp")}
             </Alert>
           )}
-          <PersonalEventFields
-            control={control}
-            initialColor={initial.color}
-            onChangeTime={changeTime}
-          />
+          <PersonalEventFields control={control} onChangeTime={changeTime} />
         </Stack>
       </ResponsiveSheet>
       <DiscardChangesSheetUI

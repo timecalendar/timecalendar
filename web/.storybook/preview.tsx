@@ -41,6 +41,11 @@ const preview: Preview = {
           styles: { width: "390px", height: "844px" },
           type: "mobile",
         },
+        smallPhone: {
+          name: "Small phone 320",
+          styles: { width: "320px", height: "568px" },
+          type: "mobile",
+        },
       },
     },
   },

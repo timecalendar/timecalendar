@@ -1,5 +1,5 @@
 import { type CssVarsTheme, ThemeProvider } from "@mui/material/styles"
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { type ComponentProps, type ReactNode, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -116,12 +116,15 @@ const COLORS = [
 ]
 
 describe("ColorSwatches", () => {
-  const renderColors = (
-    props?: Partial<ComponentProps<typeof ColorSwatches>>,
-  ) => {
+  const renderColors = ({
+    first = "#2e7d32",
+    ...props
+  }: Partial<ComponentProps<typeof ColorSwatches>> & {
+    first?: string
+  } = {}) => {
     const onChange = vi.fn()
     function Controlled() {
-      const [value, setValue] = useState("#2e7d32")
+      const [value, setValue] = useState(first)
       return (
         <ColorSwatches
           label="Couleur"
@@ -159,6 +162,18 @@ describe("ColorSwatches", () => {
     expect(onChange).toHaveBeenLastCalledWith("#C62828")
     await userEvent.tab()
     expect(document.body).toHaveFocus()
+  })
+
+  it("keeps the first colour when it is not one of them", async () => {
+    const onChange = renderColors({ first: "#123456" })
+    expect(color("Couleur actuelle")).toBeChecked()
+    await userEvent.tab()
+    expect(color("Couleur actuelle")).toHaveFocus()
+    await userEvent.keyboard("{ArrowRight}")
+    expect(color("Rouge")).toBeChecked()
+    await userEvent.keyboard("{ArrowLeft}")
+    expect(color("Couleur actuelle")).toBeChecked()
+    expect(onChange).toHaveBeenLastCalledWith("#123456")
   })
 
   it("can be reached when no colour is picked", async () => {
@@ -262,6 +277,7 @@ describe("ResponsiveSheet on a phone", () => {
 
   /** jsdom has neither media queries nor a visual viewport. */
   const onPhone = () => {
+    const queries = new Set<EventTarget & { matches: boolean }>()
     const viewport = Object.assign(new EventTarget(), {
       height: 800,
       offsetTop: 0,
@@ -269,23 +285,61 @@ describe("ResponsiveSheet on a phone", () => {
     })
     vi.stubGlobal("innerHeight", 800)
     vi.stubGlobal("visualViewport", viewport)
-    vi.stubGlobal("matchMedia", (media: string) =>
-      Object.assign(new EventTarget(), {
+    let isPhone = true
+    vi.stubGlobal("matchMedia", (media: string) => {
+      const isWidth = media.includes("max-width")
+      const query = Object.assign(new EventTarget(), {
         media,
-        matches: media.includes("max-width"),
+        matches: isWidth && isPhone,
         addListener: vi.fn(),
         removeListener: vi.fn(),
-      }),
-    )
-    return (change: Partial<typeof viewport>) =>
-      act(() => {
-        Object.assign(viewport, change)
-        viewport.dispatchEvent(new Event("resize"))
       })
+      if (isWidth) queries.add(query)
+      return query
+    })
+    return {
+      resize: (change: Partial<typeof viewport>) =>
+        act(() => {
+          Object.assign(viewport, change)
+          viewport.dispatchEvent(new Event("resize"))
+        }),
+      turn: () =>
+        act(() => {
+          isPhone = !isPhone
+          for (const query of queries) {
+            query.matches = isPhone
+            query.dispatchEvent(new Event("change"))
+          }
+        }),
+    }
   }
 
+  it("keeps what is typed, and the focus, when the phone is turned", async () => {
+    const { turn } = onPhone()
+    const sheet = (open: boolean) => (
+      <ThemeProvider theme={theme}>
+        <ResponsiveSheet open={open} onClose={vi.fn()} title="Matière">
+          <input aria-label="Nom" />
+        </ResponsiveSheet>
+      </ThemeProvider>
+    )
+    const { rerender } = render(sheet(true))
+    await userEvent.type(screen.getByRole("textbox"), "Maths L3")
+    expect(screen.getByTestId("sheet-handle")).toBeInTheDocument()
+    turn()
+    expect(screen.queryByTestId("sheet-handle")).toBeNull()
+    expect(screen.getByRole("textbox")).toHaveValue("Maths L3")
+    expect(screen.getByRole("textbox")).toHaveFocus()
+    turn()
+    expect(screen.getByRole("textbox")).toHaveValue("Maths L3")
+    turn()
+    // It came as a sheet of a phone, and leaves as a dialog.
+    rerender(sheet(false))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
   it("goes over the keyboard, and back down", () => {
-    const resize = onPhone()
+    const { resize } = onPhone()
     renderWithTheme(
       <ResponsiveSheet open onClose={vi.fn()} title="Renommer">
         Contenu

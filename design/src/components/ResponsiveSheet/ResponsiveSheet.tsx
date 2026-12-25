@@ -1,17 +1,21 @@
 import CloseRounded from "@mui/icons-material/CloseRounded"
 import Box from "@mui/material/Box"
-import Dialog from "@mui/material/Dialog"
 import DialogActions from "@mui/material/DialogActions"
 import DialogContent from "@mui/material/DialogContent"
 import DialogTitle from "@mui/material/DialogTitle"
 import Drawer from "@mui/material/Drawer"
 import IconButton from "@mui/material/IconButton"
+import Slide from "@mui/material/Slide"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { DialogFade } from "./DialogFade"
+import { phoneSheet, sheetMaxHeight, wideSheet } from "./sheetStyles"
 import { useKeyboardInset } from "./useKeyboardInset"
+import { useMessageRoom } from "./useMessageRoom"
+import { useSheetScroll } from "./useSheetScroll"
 
 export type ResponsiveSheetProps = {
   open: boolean
@@ -33,7 +37,22 @@ export type ResponsiveSheetProps = {
   dismissDisabled?: boolean
 }
 
-/** A centred dialog from the `sm` breakpoint up, a bottom sheet on phones. */
+/** The way a sheet comes, and leaves: turning the phone meanwhile changes nothing. */
+const useSlides = (open: boolean, phone: boolean) => {
+  const [wasOpen, setWasOpen] = useState(open)
+  const [slides, setSlides] = useState(phone)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setSlides(phone)
+  }
+  return slides
+}
+
+/**
+ * A centred dialog from the `sm` breakpoint up, a bottom sheet on phones. Both
+ * are the same elements with other styles, so what is typed stays when the phone
+ * is turned.
+ */
 export const ResponsiveSheet = ({
   open,
   onClose,
@@ -50,13 +69,39 @@ export const ResponsiveSheet = ({
   const { t } = useTranslation("design")
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
-  const keyboardInset = useKeyboardInset(phone && open)
+  const keyboardInset = useKeyboardInset(open)
+  const messageRoom = useMessageRoom(open)
+  const slides = useSlides(open, phone)
+  const maxHeight = sheetMaxHeight({ phone, keyboardInset, messageRoom })
+  const { bodyRef, isWhole } = useSheetScroll(
+    [phone, !!subtitle, !!actions].join(),
+  )
   const titleId = useId()
   const subtitleId = subtitle ? `${titleId}-subtitle` : undefined
   const handleClose = dismissDisabled ? undefined : onClose
 
-  const content = (
-    <>
+  return (
+    <Drawer
+      anchor="bottom"
+      open={open}
+      onClose={handleClose}
+      sx={phone ? undefined : { zIndex: "modal" }}
+      slots={{ transition: slides ? Slide : DialogFade }}
+      slotProps={{
+        paper: {
+          role: "dialog",
+          "aria-modal": true,
+          "aria-labelledby": titleId,
+          "aria-describedby": subtitleId,
+          sx: [
+            { maxHeight },
+            phone
+              ? phoneSheet(keyboardInset)
+              : wideSheet({ width, keyboardInset }),
+          ],
+        },
+      }}
+    >
       {phone && (
         <Box
           aria-hidden
@@ -113,49 +158,17 @@ export const ResponsiveSheet = ({
           {subtitle}
         </Typography>
       )}
-      <DialogContent>{children}</DialogContent>
-      {actions && <DialogActions>{actions}</DialogActions>}
-    </>
-  )
-
-  if (phone)
-    return (
-      <Drawer
-        anchor="bottom"
-        open={open}
-        onClose={handleClose}
-        slotProps={{
-          paper: {
-            role: "dialog",
-            "aria-modal": true,
-            "aria-labelledby": titleId,
-            "aria-describedby": subtitleId,
-            sx: {
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              // Over the keyboard, with its answers in view.
-              bottom: keyboardInset,
-              // The page behind still shows, and a form has the room it needs.
-              maxHeight: `calc(100dvh - 48px - ${keyboardInset}px)`,
-              paddingBottom: "env(safe-area-inset-bottom, 0px)",
-            },
-          },
+      <DialogContent
+        ref={bodyRef}
+        // Texts for screen readers alone are placed in it, not beside it.
+        sx={{
+          position: "relative",
+          ...(isWhole && { flexShrink: 0, overflowY: "visible" }),
         }}
       >
-        {content}
-      </Drawer>
-    )
-
-  return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      aria-labelledby={titleId}
-      aria-describedby={subtitleId}
-      fullWidth
-      slotProps={{ paper: { sx: { maxWidth: width } } }}
-    >
-      {content}
-    </Dialog>
+        {children}
+      </DialogContent>
+      {actions && <DialogActions>{actions}</DialogActions>}
+    </Drawer>
   )
 }

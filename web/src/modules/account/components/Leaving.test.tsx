@@ -795,14 +795,14 @@ describe("deleting the account", () => {
     const answer = Promise.withResolvers<{ apple: "skipped" }>()
     open({ state: STATES.upToDate }, { deleteAccount: () => answer.promise })
     const question = await askToDelete()
-    const layer = question.closest<HTMLElement>(".MuiDialog-root")!
+    const layer = question.closest<HTMLElement>(".MuiModal-root")!
     await press("Supprimer mon compte")
     for (const key of ["{Escape}", "{Tab}{Escape}", "{Tab}{Enter}"]) {
       await userEvent.keyboard(key)
       expect(layer).toContainElement(document.activeElement as HTMLElement)
     }
     // Around the dialog.
-    await userEvent.click(question.parentElement!)
+    await userEvent.click(layer.querySelector(".MuiBackdrop-root")!)
     expect(question).toBeVisible()
     expect(
       within(question).queryByRole("button", { name: "Fermer" }),
