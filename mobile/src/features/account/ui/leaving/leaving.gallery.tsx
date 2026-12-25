@@ -19,6 +19,7 @@ import type {
 } from "@/features/account/data/leaving"
 import { Spacing } from "@/theme"
 
+import { CopySetAsideRow } from "./copy-set-aside-row"
 import { DataRemovalScreen } from "./data-removal-gate"
 import { DeleteSteps } from "./delete-steps"
 import {
@@ -42,6 +43,7 @@ const meta: GalleryMeta<Props> = {
     "SignOut",
     "SignOutTablet",
     "PutBack",
+    "CopyRow",
     "KeepWarning",
     "RemoveWarning",
     "RemoveRefused",
@@ -75,6 +77,8 @@ const args: Props = {
   },
 }
 
+const SET_ASIDE = { savedAt: "2026-03-12T07:30:00Z" }
+
 const list = { ...NOT_IN_ACCOUNT, offered: [], revision: 1 }
 const refusedList = {
   waiting: [],
@@ -96,7 +100,7 @@ export const SignOutTablet: Story = {
 
 export const PutBack: Story = {
   name: "gallery.account.leaving.story.putBack",
-  args: { ...args, setAside: { savedAt: "2026-03-12T07:30:00Z" } },
+  args: { ...args, setAside: SET_ASIDE },
 }
 
 export const KeepWarning: Story = {
@@ -283,6 +287,35 @@ function RowsFixture() {
       )}
     </Variants>
   )
+}
+
+/** Its question is the alert of the system. */
+function CopyRowFixture() {
+  const [client] = useState(() =>
+    createStandInClient({
+      state: { ...STATES.signedOut, setAside: SET_ASIDE },
+      notInAccount: NOT_IN_ACCOUNT,
+    }),
+  )
+  return (
+    <Variants names={["idle", "failed"]}>
+      {(step) => (
+        <ScrollView contentContainerStyle={styles.rows}>
+          <CopySetAsideRow
+            key={step}
+            client={client}
+            setAside={SET_ASIDE}
+            initialStep={step}
+          />
+        </ScrollView>
+      )}
+    </Variants>
+  )
+}
+
+export const CopyRow: Story = {
+  name: "gallery.account.leaving.story.copyRow",
+  render: () => <CopyRowFixture />,
 }
 
 export const Rows: Story = {

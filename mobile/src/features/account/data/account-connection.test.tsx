@@ -152,12 +152,13 @@ it("forgets the session of an account that was deleted, and still says so", asyn
 it("gives leaving the page of Apple, and our server", async () => {
   await show()
   expect(server.confirmWithApple).toBe(signIn.confirmWithApple)
-  // There is no account here. Without a server it would be "NOT_OFFERED".
-  for (const ask of [
-    server.signOutOthers(),
-    server.deleteAccount({ appleConfirmation: null }),
-  ])
-    expect(await ask).toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
+  // Nobody is signed in. Without a server it would be "NOT_OFFERED".
+  expect(await server.signOutOthers()).toMatchObject({
+    code: "ACCOUNT_NOT_STARTED",
+  })
+  expect(
+    await server.deleteAccount({ account: "any", appleConfirmation: null }),
+  ).toMatchObject({ code: "UNAUTHENTICATED" })
   expect(asked).toEqual([])
 })
 

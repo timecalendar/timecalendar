@@ -1,0 +1,46 @@
+---
+kind: ticket
+id: T08
+epic: E01
+status: planned
+traces-to: [P02, P03, D02, D03, D05]
+depends-on: [T03, T07]
+size: M
+confidence: medium
+---
+
+# T08: One date, the following ones or all, on the website
+
+## Outcome
+
+On the website, a student corrects or removes one date, the following ones or all, and one "Annuler" takes the whole action back.
+
+## Scope
+
+- The question on saving and deleting (`scope-delete`, [R5](../../screens.md#r5-this-event-the-following-ones-all)), as a page of the panel, with the `ChoiceRows` of T11.
+- What `planSeriesEdit` returns, written in one transaction, and one undo for all of it, references included.
+- Tasks on one date. The website has no exam mark on a personal event: it shows and keeps the one set on the phone.
+
+## Definition of done
+
+- The answers offered are those of [D03](../../decisions/D03-this-following-all.md), from the shared function.
+- Undo after each answer gives back the same calendar, tasks included.
+
+## Acceptance and verification
+
+- The examples of T03 through the store of the website.
+- Delete a series with a changed date and its task, undo, then change all: the changed date follows as before the deletion.
+- The event changes in another tab while the question is open: the answer applies to the event as it is now.
+- Playwright: change one date, all, delete the following ones, undo.
+
+## Product QA
+
+QA: required, before the merge. With the keyboard only, and at 390 pixels.
+
+## Likely work sites and reading
+
+- `web/src/modules/calendar/components/PersonalEvents/`, `components/SessionScopeDialogUI.tsx`, `store/{workspaceEdits,workspaceWriter,taskEdits}.ts`
+
+## Size and confidence drivers
+
+The undo of an action that touches several records.

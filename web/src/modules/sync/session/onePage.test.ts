@@ -450,6 +450,20 @@ describe("a sign-out", () => {
     expect(await kept.note("Maths", "Late")).toBeNull()
   })
 
+  it("does not ask again about the same edits of that account after a send that failed", async () => {
+    const [inMemory, kept] = [await openJoined("A", false), await open()]
+    await kept.signIn("A")
+    await kept.join()
+    await kept.note("Maths", "One")
+    const { readRest, endRest } = inMemory.account()!
+    const read = await readRest()
+    expect(read).toMatchObject({ unsent: 1 })
+    // As the engine does: it writes down why.
+    const { memory } = await kept.storage().read([])
+    await kept.apply({ do: "remember", memory: memory! })
+    expect(await endRest(read)).toBeNull()
+  })
+
   it("counts a text that the kept account still offers", async () => {
     const [inMemory, kept] = [await openJoined("A", false), await open()]
     await kept.signIn("A")

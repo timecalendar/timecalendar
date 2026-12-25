@@ -151,6 +151,7 @@
     "unfinished": "Sign-out is not finished",
     "unfinishedHint": "Your data was removed from this browser. On a shared computer, try again before you leave.",
     "notCleaned": "Some data may still be in this browser. Try again.",
+    "noSpace": "This browser’s storage is full: the earlier data has not been put back yet, but it is kept. Free up some space, then try again.",
     "otherTabs": "TimeCalendar is open in other tabs. They will be emptied too, and anything they have not sent yet will be lost.",
     "lostHere": "{count, plural, one {# change had not been sent. It is lost.} other {# changes had not been sent. They are lost.}}"
   },

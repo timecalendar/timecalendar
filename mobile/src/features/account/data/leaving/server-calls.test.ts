@@ -60,6 +60,12 @@ const readAccount = async () => {
   return memory?.status === "on" ? memory.account : null
 }
 
+/** What the sheet of the deletion sends. */
+const toDelete = async () => ({
+  account: (await readAccount()) ?? "",
+  appleConfirmation: null,
+})
+
 beforeAll(async () => {
   database = await migrateAppDatabase()
 })
@@ -130,9 +136,7 @@ describe("signing out the other devices", () => {
       .mockImplementation(async () => toResponse(200, { login: "/wifi" }))
     const answer = { status: "none", isOffline: false }
     expect(await calls.signOutOthers()).toEqual(answer)
-    expect(await calls.deleteAccount({ appleConfirmation: null })).toEqual(
-      answer,
-    )
+    expect(await calls.deleteAccount(await toDelete())).toEqual(answer)
   })
 })
 
@@ -173,9 +177,10 @@ describe("deleting the account", () => {
     const calls = await join()
     servers.endSession((await app.session.read())!.refreshToken)
     await jest.advanceTimersByTimeAsync(600_000)
-    expect(
-      await calls.deleteAccount({ appleConfirmation: null }),
-    ).toMatchObject({ status: "error", code: "UNAUTHENTICATED" })
+    expect(await calls.deleteAccount(await toDelete())).toMatchObject({
+      status: "error",
+      code: "UNAUTHENTICATED",
+    })
     expect(ofLeaving()).toEqual([])
   })
 
@@ -185,7 +190,7 @@ describe("deleting the account", () => {
     jest
       .mocked(globalThis.fetch)
       .mockRejectedValue(new TypeError("Network request failed"))
-    expect(await calls.deleteAccount({ appleConfirmation: null })).toEqual({
+    expect(await calls.deleteAccount(await toDelete())).toEqual({
       status: "none",
       isOffline: true,
     })
@@ -200,7 +205,7 @@ describe("deleting the account", () => {
     servers.model.startAccount(tom.identity.person, {
       person: tom.identity.person,
     })
-    const answer = await calls.deleteAccount({ appleConfirmation: null })
+    const answer = await calls.deleteAccount(await toDelete())
     expect(answer).toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
     for (const { identity } of [lea, tom])
       expect(servers.model.readAccount(identity.person)).toMatchObject({
@@ -208,11 +213,78 @@ describe("deleting the account", () => {
       })
   })
 
-  it("asks nothing on a phone that has no account", async () => {
+  it("signs nobody out for a phone that has no account", async () => {
     const calls = createServerCalls(app.session)
-    expect(
-      await calls.deleteAccount({ appleConfirmation: null }),
-    ).toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
+    expect(await calls.signOutOthers()).toMatchObject({
+      code: "ACCOUNT_NOT_STARTED",
+    })
     expect(ofLeaving()).toEqual([])
+  })
+
+  /** Our server deletes the account of Léa at once, and its answer comes with `arrive`. */
+  async function askLate() {
+    const server = {
+      ...(await join()),
+      confirmWithApple: () => Promise.resolve({ status: "failed" } as const),
+    }
+    let arrive = () => {}
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const answer = await serve(url, init)
+      if (init?.method === "DELETE") await held
+      return answer
+    })
+    const { client } = app.account
+    const deletion = createDeletion({ client, server, method: "google" })
+    deletion.confirm()
+    await settle()
+    expect(deletion.getState().step).toBe("deleting")
+    expect(servers.model.readAccount(lea.identity.person)).toMatchObject({
+      answer: { status: "closed" },
+    })
+    return {
+      deletion,
+      arrive: async () => {
+        arrive()
+        await settle()
+      },
+    }
+  }
+
+  const titlesHere = async () =>
+    (await syncStorage.read("all")).records.map(({ fields }) => fields.title)
+
+  it("answers late, while Tom is asked: his question goes on, and [Cancel] says it", async () => {
+    const { deletion, arrive } = await askLate()
+    await app.signIn(tom)
+    await settle()
+    await arrive()
+    expect(deletion.getState().step).toBe("over")
+    expect(app.session.getState()).toMatchObject({ status: "signedIn" })
+    expect(app.joining.getState().step).toBe("ask")
+    app.joining.cancel()
+    await settle()
+    expect(app.account.client.getState().status).toBe("accountDeleted")
+    expect(await titlesHere()).toEqual(["Dentiste"])
+  })
+
+  it("answers late, after Tom joined: nothing of his changes", async () => {
+    const { deletion, arrive } = await askLate()
+    await app.signIn(tom)
+    await settle()
+    app.joining.answer("add")
+    await settle()
+    const account = await readAccount()
+    await arrive()
+    expect(deletion.getState().step).toBe("over")
+    expect(app.session.getState()).toMatchObject({ status: "signedIn" })
+    expect(app.account.client.getState().status).toBe("upToDate")
+    expect(await readAccount()).toBe(account)
+    expect(servers.model.readAccount(tom.identity.person)).toMatchObject({
+      answer: { status: "open", account: { id: account } },
+    })
+    expect(await titlesHere()).toEqual(["Dentiste"])
   })
 })

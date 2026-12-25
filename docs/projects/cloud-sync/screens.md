@@ -353,7 +353,7 @@ its first line is the address that was just used.
 | Their number is not known. Same button | Nous ne savons pas si toutes ses modifications sont dans l'autre compte. Si vous continuez, certaines seront peut-être perdues. | We do not know whether all its changes are in the other account. If you continue, some may be lost. |
 | A button did nothing | Cela n'a pas abouti. Rien n'a changé. Réessayez. | That did not go through. Nothing changed. Try again. |
 | The removal stopped halfway, here or at a sign-out | Des données sont peut-être encore dans ce navigateur. Réessayez. | Some data may still be in this browser. Try again. |
-| In a tab that another one emptied | 1 modification faite dans cet onglet n'avait pas été envoyée. Elle est perdue. | 1 change made in this tab had not been sent. It is lost. |
+| In a tab that another one emptied | 1 modification n'avait pas été envoyée. Elle est perdue. | 1 change had not been sent. It is lost. |
 
 **Other moments on the web**
 
@@ -371,6 +371,7 @@ its first line is the address that was just used.
 | Another account took its place in another tab | **Un autre compte est connecté** Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte. [Ouvrir le calendrier] | **Another account is signed in** This page no longer shows the previous account. To get it back, sign in with that account again. [Open the calendar] |
 | The session is over, box unticked | **Vous êtes déconnecté.** Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte. | **You are signed out.** Without "Stay signed in", a session lasts 12 hours at most. Your data stays in your account. |
 | After a sign-out, when the browser held a calendar before | Le calendrier affichera ce que ce navigateur contenait avant votre connexion. | The calendar will show what this browser held before you signed in. |
+| The data from before cannot come back, the storage is full | Le stockage de ce navigateur est plein : les données d'avant n'ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez. [Réessayer] | This browser's storage is full: the earlier data has not been put back yet, but it is kept. Free up some space, then try again. [Try again] |
 | First line of the account, once the sign-in has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
 | A deletion without an answer | Nous ne savons pas si votre compte a été supprimé. Réessayez. | We do not know whether your account was deleted. Try again. |
 | A deletion, while the browser is cleaned | Compte supprimé. Nous retirons vos données de ce navigateur. | Account deleted. Your data is being removed from this browser. |

@@ -32,8 +32,8 @@ const isSignOut = ({ currentSessionKept }: Readonly<Record<string, unknown>>) =>
   currentSessionKept === true
 
 /**
- * What leaving asks of our server. Each request names the account whose data is on this
- * phone, so that a session of somebody else can never end it.
+ * What leaving asks of our server. Each request names an account, so that a session of
+ * somebody else can never end it.
  */
 export function createServerCalls(
   session: Pick<PhoneSession, "withAccessToken" | "getState">,
@@ -43,12 +43,10 @@ export function createServerCalls(
     isOnline: () => onlineManager.isOnline(),
   })
 
-  async function about<T>(
-    call: (account: string) => Promise<NetworkAnswer<T>>,
+  async function askSignedIn<T>(
+    ...asked: Parameters<typeof ask<T>>
   ): Promise<NetworkAnswer<T>> {
-    const { memory } = await syncStorage.read([])
-    if (memory?.status !== "on") return NOT_STARTED
-    const answer = await call(memory.account)
+    const answer = await ask(...asked)
     // Also when the login server ended the session during this call.
     return answer.status === "none" && session.getState().status !== "signedIn"
       ? SIGN_IN_FIRST
@@ -57,23 +55,19 @@ export function createServerCalls(
 
   return {
     deleteAccount: (request) =>
-      about((account) =>
-        ask<DeleteAccountAnswer>(
-          (options) =>
-            accountDeletionControllerDeleteAccount(
-              { ...request, account },
-              options,
-            ),
-          isDeletion,
-        ),
+      askSignedIn<DeleteAccountAnswer>(
+        (options) => accountDeletionControllerDeleteAccount(request, options),
+        isDeletion,
       ),
-    signOutOthers: () =>
-      about((account) =>
-        ask<SignOutOthersAnswer>(
-          (options) =>
-            accountSessionsControllerSignOutOthers({ account }, options),
-          isSignOut,
-        ),
-      ),
+    signOutOthers: async () => {
+      const { memory } = await syncStorage.read([])
+      if (memory?.status !== "on") return NOT_STARTED
+      const { account } = memory
+      return askSignedIn<SignOutOthersAnswer>(
+        (options) =>
+          accountSessionsControllerSignOutOthers({ account }, options),
+        isSignOut,
+      )
+    },
   }
 }

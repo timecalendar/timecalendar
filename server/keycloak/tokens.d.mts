@@ -18,3 +18,16 @@ export function createStudent(options?: {
   realm?: string
   email?: string
 }): Promise<{ id: string; email: string }>
+/** Signs in through the real pages, as the apps do. */
+export function signIn(options?: {
+  realm?: string
+  email?: string
+  password?: string
+  method?: "password" | "google" | "apple"
+  client?: "phone" | "web"
+}): Promise<{
+  access_token: string
+  refresh_token: string
+  issuer: string
+  sub: string
+}>

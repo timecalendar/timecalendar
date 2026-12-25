@@ -5,6 +5,7 @@ import {
 
 import { type StudentEdit, syncStorage } from "@/db"
 import { eraseIdentity } from "@/features/account/data/session/identity"
+import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
 import { remove, STORAGE_KEYS } from "@/storage"
 
 import {
@@ -39,6 +40,8 @@ export function createPhone(database: NodeExpoDatabase): Phone {
       eraseIdentity()
       remove(STORAGE_KEYS.accountLeaving)
       if (disk) writeDisk(database, disk)
+      // As the app does before its first screen.
+      saveTaskPositionsAtStart()
       const app = await openApp()
       await settle()
       try {
@@ -168,5 +171,6 @@ export const task = (record: string, text: string, personalEvent: string) =>
     do: "create",
     kind: "task",
     record,
-    fields: { owner: { personalEvent }, text },
+    // The app gives one to each task that is typed.
+    fields: { owner: { personalEvent }, text, position: "V0V" },
   }) as const satisfies StudentEdit

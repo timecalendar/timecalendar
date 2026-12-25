@@ -51,13 +51,14 @@ The messages and the rules are in
 package gives them types, examples, the interfaces between the parts, and the
 engine that both apps ship. No app uses any of it yet.
 
-| Folder               | Import               | What it holds                                                                                          | Filled by |
-| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
-| `sync/contract`      | `sync`               | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
-| `sync/testing`       | `sync/testing`       | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
-| `sync/engine`        | `sync/engine`        | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
-| `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
-| `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+| Folder               | Import                | What it holds                                                                                          | Filled by |
+| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| `sync/contract`      | `sync`                | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
+| `sync/testing`       | `sync/testing`        | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
+| `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
+| `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
+| `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT` alone, which the store build of the phone app reads                                      | T50       |
 
 A change of the contract is a pull request of its own.
 

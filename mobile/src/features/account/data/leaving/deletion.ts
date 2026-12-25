@@ -8,8 +8,9 @@ import { recordUnknownError } from "@/firebase"
 
 import type { AccountServer } from "./account-server"
 import { createFlow, type Flow } from "./flow"
-import { leaveData } from "./leaving"
-import { endPhoneSession } from "./phone-session"
+import { getAccountHere, leaveData } from "./leaving"
+import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
+import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
 
 /** Each one has its sentence. The account still exists, except after the first two. */
@@ -37,6 +38,8 @@ export type DeletionState =
   | { readonly step: "deleting" }
   /** Apple still lists the app: the student is told how to remove it. */
   | { readonly step: "done"; readonly needsAppleSteps: boolean }
+  /** Somebody else signed in: nothing more is done, and the sheet closes. */
+  | { readonly step: "over" }
 
 export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
   readonly confirm: () => void
@@ -44,6 +47,8 @@ export type Deletion = Pick<Flow<DeletionState>, "getState" | "subscribe"> & {
   readonly skipApple: () => void
   readonly exits: SheetExits
   readonly isTooLate: () => boolean
+  /** Whether the sheet closes by itself: it is about a student who is not here now. */
+  readonly isOver: () => boolean
   /** The sheet is gone. */
   readonly leave: () => void
 }
@@ -66,6 +71,18 @@ export function toProblem(
   }
 }
 
+/** The phone cannot say which account: our server was not asked. */
+const UNNAMED = { status: "none", isOffline: false } as const
+
+/** The next change of the state, which ends a joining. */
+const whenChanged = (client: SyncClient) =>
+  new Promise<void>((resolve) => {
+    const stop = client.subscribe(() => {
+      stop()
+      resolve()
+    })
+  })
+
 export function createDeletion({
   client,
   server,
@@ -78,12 +95,25 @@ export function createDeletion({
   const flow = createFlow<DeletionState>({ step: "confirm", problem: null })
   const usesApple = method === "apple"
   const waiting = createWaiting()
+  const question = openQuestion()
 
   const askAgain = (problem: DeletionProblem) =>
     flow.show({ step: usesApple ? "apple" : "confirm", problem })
 
-  /** The account is gone. Whatever fails here, the student is told so. */
-  async function forgetAccount() {
+  /**
+   * `account` is gone. The data here is marked when it is of that account, whoever is
+   * signed in, and stays as it is when somebody else has joined: false then. Whatever
+   * fails here, the student is told that the account is deleted.
+   */
+  async function forgetAccount(account: string): Promise<boolean> {
+    await whenNobodySignsIn()
+    // The question of a newcomer goes on: its end says whose data this is. After a kill
+    // meanwhile, a session that ended asks our server again (`explainEnding`).
+    if (client.getState().status === "joining") {
+      await whenChanged(client)
+      return forgetAccount(account)
+    }
+    if (getAccountHere()?.account !== account) return false
     try {
       await leaveData(async () => {
         await client.accountDeleted()
@@ -93,6 +123,7 @@ export function createDeletion({
       // The next sync is told that the account is closed, and does it.
       recordUnknownError(error, "account/deleted")
     }
+    return true
   }
 
   async function deleteAccount(
@@ -101,19 +132,34 @@ export function createDeletion({
   ) {
     flow.show({ step: "deleting" })
     try {
-      const answer = await server
-        .deleteAccount({ appleConfirmation })
+      let account = ""
+      const answer = await question
+        .ifStill(async () => {
+          const here = getAccountHere()
+          if (here?.status !== "on" || !here.account) return UNNAMED
+          account = here.account
+          return server.deleteAccount({ account, appleConfirmation })
+        })
         // A function in every case: the engine of the phone calls it without a look.
         .finally(() => endConfirmation?.())
+      await whenNobodySignsIn()
+      const isOver = answer === null || question.hasNewcomer()
+      // At once: the question of a newcomer can stay open for long.
+      if (isOver) flow.show({ step: "over" })
+      if (answer === null) return
       const isGone =
         answer.status === "ok" ||
         // A first request arrived, and its answer was lost.
         (answer.status === "error" && answer.code === "ACCOUNT_DELETED")
       if (!isGone) {
-        askAgain(toProblem(answer))
+        if (!isOver) askAgain(toProblem(answer))
         return
       }
-      await forgetAccount()
+      const isItsData = await forgetAccount(account)
+      if (isOver || !isItsData) {
+        flow.show({ step: "over" })
+        return
+      }
       flow.show({
         step: "done",
         needsAppleSteps:
@@ -152,7 +198,12 @@ export function createDeletion({
     getState: flow.getState,
     subscribe: flow.subscribe,
     exits: waiting,
-    isTooLate: () => flow.getState().step === "deleting",
+    isTooLate: () => ["deleting", "over"].includes(flow.getState().step),
+    isOver: () => {
+      const { step } = flow.getState()
+      if (step === "over" || step === "deleting") return step === "over"
+      return step === "done" ? question.hasNewcomer() : !question.isStill()
+    },
     confirm: () => {
       if (waiting.isStopped() || flow.getState().step !== "confirm") return
       if (usesApple) flow.show({ step: "apple", problem: null })

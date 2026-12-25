@@ -434,7 +434,7 @@ before, so every item of the device is listed too: a restore erased the account,
 not done, or the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is
 listed too, unless there is no account left where its item could come back.
 
-Step 5 is the only repair. It runs after a first sign-in, an update, a return to an older version, another
+Step 5 is the only repair. It runs after a first sign-in, an update that raises the sync format, another
 `epoch`, a position above the account's counter, and a `count` that differs. A difference that is still there
 after one comparison is reported in the metrics and is not tried again until something changes.
 
@@ -444,7 +444,8 @@ Migrations only add. Four things move, once, at the first start of the version t
 need no account. Students of the Flutter app go through them once, inside the update to 4.0.0:
 
 1. Hidden classes and exam marks go from blocks of text to rows. The import remembers the source text
-   and applies only differences, so a phone that returns to an older version and comes back loses nothing.
+   and applies only differences, so a phone that returns to an older version with the
+   same data ([Rollout and rollback](#rollout-and-rollback)) and comes back loses nothing.
    The old text is never written or deleted.
 2. Every task, hidden class and exam mark receives a copy of its class ([D06](decisions/D06-class-identity.md)).
 3. Task positions become values that allow an insertion between two tasks without renumbering the others.
@@ -573,7 +574,11 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 **Rollback:**
 
 - *Server:* the previous image runs on the new tables, because migrations only add.
-- *Phone, by update:* every public version contains the same queue, from 4.0.0 on. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
+- *Phone, by update:* a version that adds a migration or raises the sync format goes out through the stores, with a runtime version of
+  its own: both numbers are part of it. So no update, no rollback and no restored phone runs older code on newer data, and the
+  repair is always a new update forward ([D11](decisions/D11-restore-pause-versions.md)). Between versions with the same data, the
+  older code keeps remembering edits and sends them: every public version contains the same queue, from 4.0.0 on, and a test
+  in CI refuses an update that removes it.
 - *Phone, by store:* impossible. The switches and the minimum version do that job.
 - *Whole feature:* removal is announced. The server refuses new changes and keeps answering downloads for
   60 days, so that each device can hold a full copy. Signing out and deleting still work. Then the tables
@@ -583,7 +588,8 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 
 **The simulator is the main proof.** Several devices and a server run thousands of random scripts: edits on
 two sides, lost answers, kills, restores of the server and of a phone, copied phones, app updates and
-returns to an older version. After each script, all devices must hold the same data and no edit may have
+returns to an older version. It also plays a return to an older sync format, which the runtime version prevents
+on a phone. After each script, all devices must hold the same data and no edit may have
 disappeared without a listed reason. It runs the shipped client code. On a pull request the server is an
 in-memory model. Every night it is the real server on Postgres.
 
@@ -597,7 +603,7 @@ in-memory model. Every night it is the real server on Postgres.
 | Shared rules | One table of examples run by phone and web tests |
 | Server on real Postgres | Two devices at the same moment, a sync during a deletion, one account against another, everything switched off |
 | Phone data layer on real SQLite | Same transaction for an edit and its place in the queue. Every write to a synced table seen by test triggers has its row in the queue |
-| Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version |
+| Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version with the same data |
 | Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
 | Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
 | Load | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower |

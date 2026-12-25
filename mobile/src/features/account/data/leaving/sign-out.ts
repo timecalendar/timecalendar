@@ -9,7 +9,8 @@ import { recordUnknownError } from "@/firebase"
 
 import { createFlow, type Flow } from "./flow"
 import { leaveData, removeData } from "./leaving"
-import { countLeft, hasUnshown } from "./left"
+import { countLeft, leaveAsShown } from "./left"
+import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
 
 /** "putBack" is the copy set aside, which takes the place of what the phone shows. */
@@ -34,6 +35,8 @@ export type SignOutState =
   /** Too late to cancel. */
   | { readonly step: "leaving" }
   | { readonly step: "done" }
+  /** Somebody else signed in: nothing was done, and the sheet closes. */
+  | { readonly step: "over" }
 
 export type SignOut = Pick<Flow<SignOutState>, "getState" | "subscribe"> & {
   /** Also [Try again]: it sends once more, and goes on when nothing is left. */
@@ -44,23 +47,26 @@ export type SignOut = Pick<Flow<SignOutState>, "getState" | "subscribe"> & {
   readonly closeRefused: () => void
   readonly exits: SheetExits
   readonly isTooLate: () => boolean
+  /** Whether the sheet is still about who is here, and the copy that it names. */
+  readonly isStill: () => boolean
 }
-
-/** Each try fails only when the phone writes at the same moment. */
-const MAX_TRIES = 3
 
 export function createSignOut(client: SyncClient): SignOut {
   const flow = createFlow<SignOutState>({ step: "choose", hasFailed: false })
   const waiting = createWaiting()
+  const question = openQuestion(client)
+
+  const show = (next: SignOutState) =>
+    flow.show(question.isStill() ? next : { step: "over" })
 
   const fail = (error: unknown) => {
     recordUnknownError(error, "account/sign-out")
-    flow.show({ step: "choose", hasFailed: true })
+    show({ step: "choose", hasFailed: true })
   }
 
   const ask = (
     choice: SignOutChoice,
-    { revision }: SignOutList,
+    revision: SignOutList["revision"],
   ): Promise<SignOutStep> => {
     if (choice === "keep") return leaveData(() => client.signOut("keep"))
     if (choice === "remove")
@@ -68,17 +74,15 @@ export function createSignOut(client: SyncClient): SignOut {
     return leaveData(() => client.putBack(revision))
   }
 
-  async function goOn(choice: SignOutChoice, list: SignOutList, tries = 1) {
+  async function goOn(choice: SignOutChoice, list: SignOutList) {
     flow.show({ step: "leaving" })
     try {
-      const answer = await ask(choice, list)
-      if (answer.step === "done") flow.show({ step: "done" })
-      // Something was written since the list was read. The student is asked again
-      // only about an item that they were not told of.
-      else if (hasUnshown(choice, answer.list, list))
-        flow.show({ step: "warn", choice, list: answer.list })
-      else if (tries < MAX_TRIES) await goOn(choice, answer.list, tries + 1)
-      else fail(new Error("The phone writes at each try of a sign-out"))
+      const answer = await leaveAsShown(choice, list, (revision) =>
+        question.ifStill(() => ask(choice, revision)),
+      )
+      if (answer?.step === "ask")
+        show({ step: "warn", choice, list: answer.list })
+      else flow.show({ step: answer ? "done" : "over" })
     } catch (error) {
       fail(error)
     }
@@ -90,7 +94,7 @@ export function createSignOut(client: SyncClient): SignOut {
     try {
       const list = await client.prepareSignOut()
       if (!(await isWanted())) return
-      if (countLeft(choice, list) > 0) flow.show({ step: "warn", choice, list })
+      if (countLeft(choice, list) > 0) show({ step: "warn", choice, list })
       else await goOn(choice, list)
     } catch (error) {
       if (await isWanted()) fail(error)
@@ -112,7 +116,8 @@ export function createSignOut(client: SyncClient): SignOut {
     getState: flow.getState,
     subscribe: flow.subscribe,
     exits: waiting,
-    isTooLate: () => ["leaving", "done"].includes(flow.getState().step),
+    isTooLate: () => ["leaving", "done", "over"].includes(flow.getState().step),
+    isStill: question.isStill,
     choose: (choice) => {
       if (waiting.isStopped()) return
       const { step } = flow.getState()
