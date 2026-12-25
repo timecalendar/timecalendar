@@ -347,7 +347,8 @@ export async function openTab() {
       const { network, run } = sender.createSender(
         {
           sync: async (request) => {
-            const said = await answer(request as unknown as unknown[])
+            const { notes } = request as unknown as { notes: unknown[] }
+            const said = await answer(notes)
             // The stand-in for the engine reads no more in it.
             const answered = {
               status: "ok",
@@ -362,10 +363,11 @@ export async function openTab() {
         sending,
       )
       await run(async () => {
-        const { queue } = await sending.storage.read([])
+        const { queue, memory: own } = await sending.storage.read([])
         const { records } = await sending.storage.read(queue)
         const notes = records.map(({ fields }) => fields.note)
-        const { status } = await network.sync(notes as never)
+        const request = { account: own?.account, notes }
+        const { status } = await network.sync(request as never)
         if (status !== "ok") return
         // An edit made meanwhile is sent next time.
         const { revision, queue: now, memory } = await sending.storage.read([])

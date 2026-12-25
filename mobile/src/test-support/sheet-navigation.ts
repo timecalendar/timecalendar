@@ -31,6 +31,7 @@ const emit = (name: string, closing: boolean) => {
 /** Another screen opens above the sheet, or closes. */
 export function setSheetFocused(focused: boolean): void {
   isFocused = focused
+  if (focused) emit("focus", false)
 }
 
 /** iOS: the finger pulls the sheet down. It may still let it go. */

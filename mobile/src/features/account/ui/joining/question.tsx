@@ -8,6 +8,7 @@ import { StyleSheet, View } from "react-native"
 import { ListCell, ListSection, ThemedText } from "@/design"
 import { isEmpty } from "@/features/account/data/joining"
 import { Choice } from "@/features/account/ui/shared/choice"
+import { useFormatDay } from "@/features/account/ui/shared/day"
 import {
   type DeviceKind,
   useDeviceName,
@@ -38,7 +39,8 @@ export function JoiningQuestion({
   onCancel: () => void
 }) {
   const { t } = useTranslation()
-  const { account, isFromOtherAccount, onDevice, inAccount } = sheet
+  const { account, isFromOtherAccount, onDevice, inAccount, replaces } = sheet
+  const formatDay = useFormatDay()
   const deviceName = useDeviceName(device)
   const isAccountEmpty = account !== "full"
   const signedIn = (
@@ -115,9 +117,16 @@ export function JoiningQuestion({
         <Choice
           variant="outlined"
           label={t("account.joining.doNotAdd")}
-          consequence={t("account.joining.doNotAddResult", {
-            device: deviceName,
-          })}
+          consequence={[
+            t("account.joining.doNotAddResult", { device: deviceName }),
+            ...(replaces
+              ? [
+                  t("account.joining.replacesCopy", {
+                    date: formatDay(replaces.savedAt),
+                  }),
+                ]
+              : []),
+          ].join(" ")}
           onPress={() => onAnswer("doNotAdd")}
           testID={`${ID}-do-not-add`}
         />

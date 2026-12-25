@@ -246,6 +246,9 @@ it("offline, the session ends on the server at the next connection, without the 
       session = null
       return rememberSessionToEnd(SESSION)
     },
+    getSignIn: () => null,
+    isSaving: () => false,
+    whenSaved: () => Promise.resolve(),
   })
   await eraseEverything()
   expect(session).toBeNull()
