@@ -1,4 +1,5 @@
 import type { ClassCopy } from "@timecalendar/client-core/classes"
+import type { Day } from "@timecalendar/client-core/events"
 import {
   type MatchedTasks,
   matchTasks,
@@ -14,6 +15,7 @@ import {
   readTimetable,
   type SchoolClass,
 } from "./classMarks"
+import { keyOfDate } from "./personalEvents"
 
 // The student's tasks, given to their class or their event with the shared
 // rules: a task follows its class when the school moves it.
@@ -22,7 +24,7 @@ import {
 export type Task = OwnedTask & Pick<TaskRow, "done" | "text">
 
 /** What a task can belong to: a class, or an event of the student's own. */
-export type TaskTarget = MarkableClass & { personalId?: string }
+export type TaskTarget = MarkableClass & { personalId?: string; day?: Day }
 
 const taskOf = ({ owner, ...row }: TaskRow): Task => ({
   ...row,
@@ -96,6 +98,36 @@ export function matchWorkspaceTasks(
       event.personalId === undefined
         ? tasksOfClass(asSchoolGives(event))
         : (matched.personalEvents.get(event.personalId) ?? []),
+  }
+}
+
+/**
+ * The tasks of an event that repeats are on its first date, and on no other. When a
+ * changed date is the first, its own tasks come before those of its series. `firstDates`
+ * has each event of a series, by its id.
+ */
+export function tasksByDate(
+  tasks: WorkspaceTasks,
+  firstDates: ReadonlyMap<string, WorkspaceEvent>,
+): WorkspaceTasks {
+  if (firstDates.size === 0) return tasks
+  const byKey = new Map<string, readonly Task[]>()
+  for (const [id, date] of firstDates) {
+    const own = tasks.personalEvents.get(id) ?? []
+    const others = byKey.get(date.key) ?? []
+    byKey.set(
+      date.key,
+      date.personalId === id ? [...own, ...others] : [...others, ...own],
+    )
+  }
+  return {
+    ...tasks,
+    tasksOf: (event) => {
+      const { personalId: id, day } = event
+      return id !== undefined && firstDates.has(id)
+        ? (byKey.get(keyOfDate({ id, day })) ?? [])
+        : tasks.tasksOf(event)
+    },
   }
 }
 

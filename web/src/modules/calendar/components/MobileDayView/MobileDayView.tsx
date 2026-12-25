@@ -1,11 +1,7 @@
 import Box from "@mui/material/Box"
 import { addDays, isSameDay } from "date-fns"
 import { useMemo } from "react"
-import {
-  busyDayKeys,
-  findWeekWithEvents,
-  startOfCalendarWeek,
-} from "../../business/dateHelpers"
+import { busyDayKeys, startOfCalendarWeek } from "../../business/dateHelpers"
 import type { WorkspaceEvent } from "../../types"
 import { DayAgendaUI } from "./DayAgendaUI"
 import { collectDayItems, nowMarkerIndex } from "./dayItems"
@@ -13,7 +9,10 @@ import { useDaySwipe } from "./useDaySwipe"
 import { WeekStripUI } from "./WeekStripUI"
 
 export type MobileDayViewProps = {
+  /** What the week of `anchorDate` shows. */
   events: readonly WorkspaceEvent[]
+  /** Another week that has events, when this day has none. */
+  jumpTarget: Date | null
   anchorDate: Date
   now: Date
   onSelectDate: (date: Date) => void
@@ -24,6 +23,7 @@ export type MobileDayViewProps = {
 /** The phone layout: a Monday–Sunday strip over the selected day's timeline. */
 export function MobileDayView({
   events,
+  jumpTarget,
   anchorDate,
   now,
   onSelectDate,
@@ -49,9 +49,6 @@ export function MobileDayView({
   )
 
   const weekStart = new Date(weekStartTime)
-  const target =
-    items.length === 0 ? findWeekWithEvents(events, anchorDate) : null
-  const jumpTarget = target && !isSameDay(target, weekStart) ? target : null
 
   return (
     <Box

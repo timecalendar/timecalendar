@@ -1,3 +1,9 @@
+import { useMemo } from "react"
+import {
+  hasOtherTexts,
+  nextDates,
+  type TimetableEvents,
+} from "../../business/eventDates"
 import type { HiddenClasses } from "../../business/hiddenClasses"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { WorkspaceTasks } from "../../business/tasks"
@@ -22,7 +28,7 @@ export type WorkspaceDialogsProps = {
   subjects: WorkspaceSubjects
   distinctSubjects: readonly DistinctSubject[]
   hidden: HiddenClasses
-  events: readonly WorkspaceEvent[]
+  events: TimetableEvents
   tasks: WorkspaceTasks
   taskEvents: readonly WorkspaceEvent[]
   taskEditing: TaskEditing
@@ -53,6 +59,10 @@ export function WorkspaceDialogs({
   const selectedClass = selection.selectedEvent?.personalId
     ? null
     : selection.selectedEvent
+  const searchable = useMemo(
+    () => nextDates(events, now, hasOtherTexts),
+    [events, now],
+  )
   return (
     <>
       <EventDetailSheet
@@ -78,7 +88,7 @@ export function WorkspaceDialogs({
         onClose={dialogs.closeTasks}
         tasks={tasks}
         taskEvents={taskEvents}
-        events={events}
+        events={events.once}
         now={now}
         showCalendarNames={showCalendarNames}
         editing={taskEditing}
@@ -118,7 +128,7 @@ export function WorkspaceDialogs({
       <CourseSearchDialog
         open={dialogs.searchOpen}
         onClose={dialogs.closeSearch}
-        events={events}
+        events={searchable}
         now={now}
         onPick={selection.revealEvent}
         showCalendar={showCalendarNames}

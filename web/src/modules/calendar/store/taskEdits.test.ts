@@ -118,7 +118,9 @@ const addEvent = async () => {
 }
 /** An event as the timetable shows it. */
 const personalEvent = (id: string) => {
-  const event = workspace().events.find(({ personalId }) => personalId === id)
+  const event = workspace().events.once.find(
+    ({ personalId }) => personalId === id,
+  )
   if (!event) throw new Error(`No event ${id}`)
   return event
 }
@@ -319,9 +321,9 @@ describe("the tasks of a class", () => {
     await inOtherTab(taskEdits.addTask(target, "Quatre"))
     await workspaceActions.moveTask(target, first, "down")
     expect(textsOf(target)).toEqual(["Trois", "Un", "Deux", "Quatre"])
-    expect(workspace().events.map(({ taskCount }) => taskCount)).toContainEqual(
-      { done: 1, total: 4 },
-    )
+    expect(
+      workspace().events.once.map(({ taskCount }) => taskCount),
+    ).toContainEqual({ done: 1, total: 4 })
   })
 
   it("take a text of any allowed length, and refuse the others", async () => {

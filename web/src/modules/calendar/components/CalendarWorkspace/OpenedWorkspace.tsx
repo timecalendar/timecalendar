@@ -52,7 +52,7 @@ export function OpenedWorkspace() {
   const dialogs = useWorkspaceDialogs()
   const personalEventForm = usePersonalEventForm()
   const { onAdded } = useWorkspaceOnboarding(navigation)
-  const { timetableRef, onHidden } = useFocusAfterHiding(events, selection)
+  const { timetableRef, onHidden } = useFocusAfterHiding(events.once, selection)
   useFocusFallback(timetableRef, dialogs.addDialog.open)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
@@ -136,6 +136,7 @@ export function OpenedWorkspace() {
           >
             {hasTimetable ? (
               <CalendarViewportUI
+                weekEvents={navigation.weekEvents}
                 events={events}
                 view={navigation.timelineView}
                 anchorDate={navigation.anchor}
@@ -182,7 +183,7 @@ export function OpenedWorkspace() {
       {hasTimetable && (
         <PrintScheduleViewUI
           title={workspace.workspaceName}
-          events={events}
+          events={navigation.weekEvents}
           view={navigation.timelineView}
           anchorDate={navigation.anchor}
           showCalendar={showCalendarNames}

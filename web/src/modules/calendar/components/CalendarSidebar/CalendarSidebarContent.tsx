@@ -11,6 +11,11 @@ import type { SavedCalendar, WorkspaceEvent } from "../../types"
 import { CalendarList } from "../CalendarList/CalendarList"
 import { HiddenClassesButtonUI } from "../HiddenClasses/HiddenClassesButtonUI"
 import { MiniMonthCalendar } from "../MiniMonthCalendar/MiniMonthCalendar"
+import {
+  isExamApart,
+  nextDates,
+  type TimetableEvents,
+} from "../../business/eventDates"
 import { findNextCourse } from "../../business/nextCourse"
 import { NextCourseCardUI } from "../NextCourseCardUI"
 import { TasksButtonUI } from "../Tasks/TasksButtonUI"
@@ -24,7 +29,7 @@ export type CalendarSidebarContentProps = {
   onClose: () => void
   anchorDate: Date
   now: Date
-  events: readonly WorkspaceEvent[]
+  events: TimetableEvents
   calendars: readonly SavedCalendar[]
   goneExams: readonly ClassCopy[]
   customizedSubjectCount: number
@@ -62,6 +67,10 @@ export function CalendarSidebarContent({
 }: CalendarSidebarContentProps) {
   const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
+  const examDates = useMemo(
+    () => nextDates(events, now, isExamApart),
+    [events, now],
+  )
 
   /** Runs `action`, closing the phone drawer first. */
   const closing =
@@ -113,7 +122,7 @@ export function CalendarSidebarContent({
       />
       <TasksButtonUI count={taskCount} onOpen={closing(onOpenTasks)} />
       <UpcomingExamsPanel
-        events={events}
+        events={examDates}
         goneExams={goneExams}
         now={now}
         onOpenEvent={closing(onOpenEvent)}

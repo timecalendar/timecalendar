@@ -13,7 +13,7 @@ export type TaskGroup = {
   end: string | null
   allDay: boolean
   color?: string
-  /** What the page opens; null while the timetable is not there yet. */
+  /** What the page opens; null when there are no details to open. */
   event: WorkspaceEvent | null
   tasks: readonly Task[]
 }
@@ -57,7 +57,8 @@ const groupOfEvent = (
   end: event.end,
   allDay: event.allDay,
   color: event.color,
-  event,
+  // An event of the student with no date left has no details to open.
+  event: event.personalId !== undefined && event.isHidden ? null : event,
   tasks,
 })
 

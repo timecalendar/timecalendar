@@ -1,7 +1,13 @@
 import { startOfDay } from "date-fns"
 import { useCallback, useMemo, useState } from "react"
 import type { CalendarViewMode, WorkspaceEvent } from "../types"
-import { formatToolbarTitle, shiftAnchor } from "./dateHelpers"
+import {
+  formatToolbarTitle,
+  shiftAnchor,
+  startOfCalendarWeek,
+  weekRange,
+} from "./dateHelpers"
+import { datesInRange, type TimetableEvents } from "./eventDates"
 
 export type TimetableNavigation = {
   /** The day the visible period is built around. */
@@ -10,6 +16,8 @@ export type TimetableNavigation = {
   timelineView: CalendarViewMode
   /** The toolbar title for the visible period. */
   title: string
+  /** What the week of the anchor shows, whatever the view. */
+  weekEvents: readonly WorkspaceEvent[]
   goTo: (date: Date) => void
   previous: () => void
   next: () => void
@@ -23,7 +31,7 @@ export function useTimetableNavigation({
   mobile,
   initialAnchor = () => startOfDay(new Date()),
 }: {
-  events: readonly WorkspaceEvent[]
+  events: TimetableEvents
   view: CalendarViewMode
   mobile: boolean
   initialAnchor?: () => Date
@@ -31,9 +39,14 @@ export function useTimetableNavigation({
   const [anchor, setAnchor] = useState(initialAnchor)
   const timelineView: CalendarViewMode =
     mobile && view !== "agenda" ? "day" : view
+  const weekTime = startOfCalendarWeek(anchor).getTime()
+  const weekEvents = useMemo(
+    () => datesInRange(events, weekRange(new Date(weekTime))),
+    [events, weekTime],
+  )
   const title = useMemo(
-    () => formatToolbarTitle(view, anchor, events, mobile),
-    [view, anchor, events, mobile],
+    () => formatToolbarTitle(view, anchor, weekEvents, mobile),
+    [view, anchor, weekEvents, mobile],
   )
   const goTo = useCallback((date: Date) => setAnchor(startOfDay(date)), [])
   const shift = (direction: -1 | 1) =>
@@ -43,6 +56,7 @@ export function useTimetableNavigation({
     anchor,
     timelineView,
     title,
+    weekEvents,
     goTo,
     previous: () => shift(-1),
     next: () => shift(1),

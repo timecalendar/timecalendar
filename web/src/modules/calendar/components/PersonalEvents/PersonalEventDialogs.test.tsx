@@ -34,7 +34,7 @@ function Page() {
   return (
     <main ref={mainRef} tabIndex={-1}>
       <button onClick={() => form.openNew(new Date(2027, 0, 11))}>new</button>
-      {events.map((event) => (
+      {events.once.map((event) => (
         <button key={event.key} onClick={() => selection.openEvent(event)}>
           {`open ${event.title}`}
         </button>

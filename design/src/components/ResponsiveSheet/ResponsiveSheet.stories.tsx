@@ -147,7 +147,10 @@ export const LongOnPhone: Story = {
         window.innerHeight,
       ),
     )
-    await expect(sheet.getBoundingClientRect().top).toBeGreaterThanOrEqual(47)
+    // 90 % of the screen, and half a pixel for the rounding.
+    await expect(boxOf(sheet).height).toBeLessThanOrEqual(
+      window.innerHeight * 0.9 + 0.5,
+    )
     await expect(scrollersOf(sheet)).toEqual([sheet])
     const title = screen.getByRole("heading", { name: "Erreur d’importation" })
     const places = () =>

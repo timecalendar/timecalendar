@@ -1,4 +1,5 @@
 import {
+  type Day,
   DEFAULT_EVENT_START_HOUR,
   roundUpToHalfHour,
   type EventFields,
@@ -7,6 +8,17 @@ import { hasExamKeyword } from "@timecalendar/client-core/exams"
 import { isSameDay, setHours } from "date-fns"
 import type { PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
+
+/** An event of the student, and the day in the name of the date when it repeats. */
+export type EventDate = { id: string; day?: Day | undefined }
+
+/**
+ * The key of an event of the student in a list. It is without the start, so that the
+ * details stay on an event that moves. An id can be any text: the day comes before it,
+ * so no id looks like the date of another one. Never read an event back from a key.
+ */
+export const keyOfDate = ({ id, day }: EventDate) =>
+  day === undefined ? `personal:${id}` : `personal ${day}:${id}`
 
 /** An event of the student's own, as the form reads it. */
 export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({
@@ -32,8 +44,7 @@ export const toPersonalWorkspaceEvent = (
   row: PersonalEventRow,
   groupName: string,
 ): WorkspaceEvent => ({
-  // Without the start: the details stay on an event that moves.
-  key: `personal:${row.id}`,
+  key: keyOfDate({ id: row.id }),
   personalId: row.id,
   uid: row.id,
   title: row.title,
@@ -51,17 +62,6 @@ export const toPersonalWorkspaceEvent = (
   calendarName: groupName,
   calendarColor: row.color,
 })
-
-/** The classes and the student's own events, by start. */
-export const withPersonalEvents = (
-  classes: readonly WorkspaceEvent[],
-  rows: readonly PersonalEventRow[],
-  groupName: string,
-): WorkspaceEvent[] =>
-  [
-    ...classes,
-    ...rows.map((row) => toPersonalWorkspaceEvent(row, groupName)),
-  ].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
 
 /**
  * When a new event starts: today at the next half hour, another day at 9:00.

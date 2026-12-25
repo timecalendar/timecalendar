@@ -21,7 +21,7 @@ export function HiddenClassesStory({
   return (
     <Box component="main" sx={{ p: 4, maxWidth: 320 }}>
       <ul>
-        {events.map((event) => (
+        {events.once.map((event) => (
           <li key={event.key}>
             <button type="button" onClick={() => setSelected(event)}>
               {event.title} {event.start.slice(8, 10)}
@@ -41,7 +41,7 @@ export function HiddenClassesStory({
           distinctSubjects.find(
             ({ rawTitle }) => rawTitle === selected?.originalTitle,
           )?.occurrences ??
-          events.filter(({ title }) => title === selected?.title).length
+          events.once.filter(({ title }) => title === selected?.title).length
         }
         onClose={() => setSelected(null)}
         onHidden={() => setSelected(null)}

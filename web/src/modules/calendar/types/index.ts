@@ -1,3 +1,4 @@
+import type { Day } from "@timecalendar/client-core/events"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
 
@@ -111,6 +112,8 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarColor: string
   /** The row of an event of the student's own; absent on a class. */
   personalId?: string
+  /** The day in the name of this date, when the event repeats. */
+  day?: Day
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */
