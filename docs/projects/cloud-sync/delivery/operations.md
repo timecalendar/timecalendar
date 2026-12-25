@@ -32,7 +32,13 @@ only copy of the data (#806), and a start of the app during a sign-in could show
 (#807). The rest is in the briefs of T55 (before the real sync) and T56 (before the real deletion), each reviewed before its merge.
 
 R8 has read T02, T35, T36 and T37. What had to be fixed in T36 is in #844 and lyrolab/platform#541, and the setup thread ran the
-support commands on preprod after it: 23 runs, all as expected. T40 is read when it is built.
+support commands on preprod after it: 23 runs, all as expected.
+
+R8 is finished: T40 is read too, in three parts, on 2026-12-25. The rehearsals of a restore (#923), the published texts (#929, #937)
+and the nightly run with two phones (#918) are accepted. Three runs in a row passed, with their videos. Not seen at that time: the first
+planned run of the night on `main`, and a sign-in on an iPhone. Two small points are with the phone thread: a raw title for about one
+second when a link opens the account page and the app leaves it for Welcome, and a queue of its own for the planned run, which a run
+started by hand can cancel today.
 
 ## The first restore test
 
@@ -62,4 +68,4 @@ Once a phone release with #810 is out, production never goes back to a server wi
 
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 
-Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: read T40 for R8 when it is built.
+Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: read the result of the first planned run with two phones.

@@ -1,0 +1,62 @@
+import { usePlatform } from "@/test-support/platform"
+
+import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
+
+describe("drawnPlace", () => {
+  it("lets a name go on after its hyphen, and keeps the number of a room whole", () => {
+    expect(drawnPlace("Bâtiment Paul-Langevin, amphi A")).toBe(
+      "Bâtiment Paul-\u200BLangevin, amphi A",
+    )
+    expect(drawnPlace("Saint-Étienne-du-Mont")).toBe(
+      "Saint-\u200BÉtienne-\u200Bdu-\u200BMont",
+    )
+    for (const place of ["Salle B-123", "2-14", "- Salle 12 -", "A--B", ""]) {
+      expect(drawnPlace(place)).toBe(place)
+    }
+  })
+
+  it("leaves out the empty lines, which would take the room of the title", () => {
+    expect(drawnPlace("B3\n\nB4")).toBe("B3\nB4")
+    expect(drawnPlace("\r\nB3 \r\n \r\n B4\n")).toBe("B3\nB4")
+  })
+})
+
+describe("roughLineCount", () => {
+  // Nine letters to a line.
+  const count = (text: string) => roughLineCount(text, 58, 11)
+
+  it("counts the lines word by word, and the lines of the text itself", () => {
+    expect(count("")).toBe(0)
+    expect(count("Labo C210")).toBe(1)
+    expect(count("Salle B105")).toBe(2)
+    expect(count("B 1\nB 2")).toBe(2)
+    expect(count("Paul-\u200BLangevin,")).toBe(2)
+  })
+
+  it("lets a word wider than the line go on below", () => {
+    expect(count("Amphithéâtre A")).toBe(2)
+    expect(count("Amphithéâtre Descartes")).toBe(3)
+    expect(roughLineCount("AB", 1, 11)).toBe(2)
+  })
+})
+
+describe("cappedLineHeight", () => {
+  describe("on Android", () => {
+    usePlatform("android")
+
+    it("takes back what the phone adds over the limit of the letters", () => {
+      expect(cappedLineHeight(13, 2, 1.25) * 2).toBeCloseTo(13 * 1.25)
+      expect(cappedLineHeight(24, 2, 1) * 2).toBe(24)
+      expect(cappedLineHeight(13, 1.25, 1.25)).toBe(13)
+      expect(cappedLineHeight(13, 0.85, 1.25)).toBe(13)
+    })
+  })
+
+  describe("on iPhone", () => {
+    usePlatform("ios")
+
+    it("leaves the line height, which the system limits itself", () => {
+      expect(cappedLineHeight(13, 3.1, 1.25)).toBe(13)
+    })
+  })
+})

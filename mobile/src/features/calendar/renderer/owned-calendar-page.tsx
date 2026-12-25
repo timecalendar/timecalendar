@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { type ComponentRef, memo, useEffect, useState } from "react"
+import { type ComponentRef, useEffect, useState } from "react"
 import {
   type LayoutChangeEvent,
   PixelRatio,
@@ -36,6 +36,7 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
+import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -46,6 +47,15 @@ const TILE_PADDING_VERTICAL = Spacing.half
 /** Tile text grows with Dynamic Type, capped so a 30-minute class keeps a line. */
 const TILE_MAX_FONT_SCALE = 1.25
 const TILE_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
+const TILE_FONT_SIZE = Number(TypeRamp.captionSmall.style.fontSize)
+/** The text lines a tile needs before its place gets two lines, then three. */
+const TWO_LINE_PLACE_ROOM = 5
+const THREE_LINE_PLACE_ROOM = 7
+/**
+ * The width, at the normal text size, under which the place keeps one line: a column too
+ * narrow for a word like "Bâtiment" would only cut it in two.
+ */
+const WRAPPED_PLACE_MIN_WIDTH = 48
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -115,9 +125,9 @@ function liveEventInteractionGeometry(
  * One timeline page. Its presentation is frozen per page key and its props are
  * stable while it stays in the window (its handlers included), so a page
  * crossing renders only the page that enters the window and the pages whose
- * `committed` flips.
+ * `committed` flips. React Compiler keeps what a page drew; no `memo` is needed.
  */
-export const CalendarPage = memo(function CalendarPage({
+export function CalendarPage({
   presentation,
   left,
   width,
@@ -148,8 +158,6 @@ export const CalendarPage = memo(function CalendarPage({
   const { fontScale } = useWindowDimensions()
   const { pageKey } = presentation
   const columnWidth = width / Math.max(presentation.columns.length, 1)
-  const textLineHeight =
-    TILE_LINE_HEIGHT * Math.min(fontScale, TILE_MAX_FONT_SCALE)
   useEffect(() => {
     pagingLog.mount(pageKey)
   }, [pageKey])
@@ -192,7 +200,7 @@ export const CalendarPage = memo(function CalendarPage({
             tiles={column.tiles}
             committed={committed}
             columnWidth={columnWidth}
-            textLineHeight={textLineHeight}
+            fontScale={fontScale}
             pixelsPerHour={pixelsPerHour}
             settledPixelsPerHour={settledPixelsPerHour}
             handlers={handlers}
@@ -230,7 +238,7 @@ export const CalendarPage = memo(function CalendarPage({
       </View>
     </View>
   )
-})
+}
 
 function TileColumn({
   pageKey,
@@ -238,7 +246,7 @@ function TileColumn({
   tiles,
   committed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -249,7 +257,7 @@ function TileColumn({
   tiles: readonly PageTileV1[]
   committed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
@@ -283,7 +291,7 @@ function TileColumn({
           dateKey={dateKey}
           committed={committed}
           columnWidth={columnWidth}
-          textLineHeight={textLineHeight}
+          fontScale={fontScale}
           pixelsPerHour={pixelsPerHour}
           settledPixelsPerHour={settledPixelsPerHour}
           handlers={handlers}
@@ -368,6 +376,105 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
   )
 }
 
+/**
+ * The lines of the place in a tile of `lines` text lines; the title has the others. Both
+ * limits together are the height of the tile, so the system ends a text that is cut with
+ * "…", even when the rough counts are wrong. The place has the lines it needs, and those
+ * that a short title leaves.
+ */
+function placeLineCount(
+  tile: PageTileV1,
+  place: string,
+  width: number,
+  lines: number,
+  textScale: number,
+) {
+  if (lines < TWO_LINE_PLACE_ROOM) return 1
+  const textWidth =
+    width -
+    2 * TILE_PADDING_HORIZONTAL -
+    TILE_STRIPE_WIDTH -
+    2 * tileBorderWidth(tile)
+  if (textWidth < WRAPPED_PLACE_MIN_WIDTH * textScale) return 1
+  const fontSize = TILE_FONT_SIZE * textScale
+  return Math.min(
+    lines >= THREE_LINE_PLACE_ROOM ? 3 : 2,
+    Math.max(
+      1,
+      roughLineCount(place, textWidth, fontSize),
+      lines - roughLineCount(tile.title, textWidth, fontSize),
+    ),
+  )
+}
+
+/** The title of a tile, then its place when `width` and `lines` leave room for it. */
+function TileTexts({
+  tile,
+  width,
+  lines,
+  showsPlace,
+  fontScale,
+}: {
+  tile: PageTileV1
+  width: number
+  lines: number
+  showsPlace: boolean
+  fontScale: number
+}) {
+  const lineHeight = cappedLineHeight(
+    TILE_LINE_HEIGHT,
+    fontScale,
+    TILE_MAX_FONT_SCALE,
+  )
+  const place = showsPlace && tile.location ? drawnPlace(tile.location) : ""
+  const placeLines =
+    place === ""
+      ? 0
+      : placeLineCount(
+          tile,
+          place,
+          width,
+          lines,
+          Math.min(fontScale, TILE_MAX_FONT_SCALE),
+        )
+  return (
+    <>
+      <ThemedText
+        accessible={false}
+        type="captionSmall"
+        numberOfLines={lines - placeLines}
+        ellipsizeMode="tail"
+        maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
+        style={[
+          styles.tileText,
+          styles.tileTitle,
+          tile.canceled && styles.tileTitleCanceled,
+          { color: tile.appearance.foreground, lineHeight },
+        ]}
+      >
+        {tile.title}
+      </ThemedText>
+      {placeLines > 0 && (
+        <ThemedText
+          accessible={false}
+          type="captionSmall"
+          numberOfLines={placeLines}
+          ellipsizeMode="tail"
+          android_hyphenationFrequency="none"
+          textBreakStrategy="simple"
+          maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
+          style={[
+            styles.tileText,
+            { color: tile.appearance.secondaryForeground, lineHeight },
+          ]}
+        >
+          {placeLines > 1 ? place : tile.location}
+        </ThemedText>
+      )}
+    </>
+  )
+}
+
 /** How many text lines fit in the settled tile at the capped Dynamic Type size. */
 function tileLineCount(
   tile: PageTileV1,
@@ -387,17 +494,19 @@ function TileContent({
   tile,
   settledPixelsPerHour,
   columnWidth,
-  textLineHeight,
+  fontScale,
 }: {
   tile: PageTileV1
   settledPixelsPerHour: number
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
 }) {
   if (tile.shape !== "interval") return null
   // A sliver narrower than a glyph shows its colour only.
   const width = tileWidth(tile, columnWidth)
   if (width < MIN_TILE_WIDTH) return null
+  const textScale = Math.min(fontScale, TILE_MAX_FONT_SCALE)
+  const textLineHeight = TILE_LINE_HEIGHT * textScale
   const settledHeight =
     ((tile.endMinute - tile.startMinute) / 60) * settledPixelsPerHour
   const allLines = tileLineCount(tile, settledHeight, textLineHeight)
@@ -429,43 +538,15 @@ function TileContent({
         ),
       )
     : allLines
-  const showsLocation = !narrow && tile.location !== undefined && lines >= 2
-  const titleLines = narrow
-    ? Math.min(lines, 2)
-    : showsLocation
-      ? lines - 1
-      : lines
-  const titleStyle = { color: tile.appearance.foreground }
-  const secondaryTextStyle = { color: tile.appearance.secondaryForeground }
   return (
     <>
-      <ThemedText
-        accessible={false}
-        type="captionSmall"
-        numberOfLines={titleLines}
-        ellipsizeMode="tail"
-        maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-        style={[
-          styles.tileText,
-          styles.tileTitle,
-          tile.canceled && styles.tileTitleCanceled,
-          titleStyle,
-        ]}
-      >
-        {tile.title}
-      </ThemedText>
-      {showsLocation && (
-        <ThemedText
-          accessible={false}
-          type="captionSmall"
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-          style={[styles.tileText, secondaryTextStyle]}
-        >
-          {tile.location}
-        </ThemedText>
-      )}
+      <TileTexts
+        tile={tile}
+        width={width}
+        lines={narrow ? Math.min(lines, 2) : lines}
+        showsPlace={!narrow && lines >= 2}
+        fontScale={fontScale}
+      />
       {showsChecklist && (
         <View pointerEvents="none" style={styles.tileChecklistBadge}>
           <EventSurfaceContext value={tile.appearance}>
@@ -493,7 +574,7 @@ function CalendarTile({
   dateKey,
   committed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
   handlers,
@@ -504,7 +585,7 @@ function CalendarTile({
   dateKey: string
   committed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
   handlers: PageEventHandlers
@@ -531,7 +612,7 @@ function CalendarTile({
         live={committed}
         pressed={committed && pressed}
         columnWidth={columnWidth}
-        textLineHeight={textLineHeight}
+        fontScale={fontScale}
         pixelsPerHour={pixelsPerHour}
         settledPixelsPerHour={settledPixelsPerHour}
       />
@@ -599,7 +680,7 @@ function CalendarTileVisual({
   live,
   pressed,
   columnWidth,
-  textLineHeight,
+  fontScale,
   pixelsPerHour,
   settledPixelsPerHour,
 }: {
@@ -607,7 +688,7 @@ function CalendarTileVisual({
   live: boolean
   pressed: boolean
   columnWidth: number
-  textLineHeight: number
+  fontScale: number
   pixelsPerHour: SharedValue<number>
   settledPixelsPerHour: number
 }) {
@@ -662,7 +743,7 @@ function CalendarTileVisual({
         tile={tile}
         settledPixelsPerHour={settledPixelsPerHour}
         columnWidth={columnWidth}
-        textLineHeight={textLineHeight}
+        fontScale={fontScale}
       />
     </Animated.View>
   )

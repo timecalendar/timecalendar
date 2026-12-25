@@ -1,0 +1,22 @@
+# From a cold start to the question of signing out.
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://account
+- runFlow: confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-identity"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "account-sign-out"
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- tapOn:
+    id: "account-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "sign-out-choose"
+    timeout: 30000

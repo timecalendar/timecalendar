@@ -108,7 +108,6 @@ function chrome({
         pages={pages}
         slotSource={slotSource}
         heading="Monday, June 15th, 2026"
-        controlSymbol="‹ ›"
         previousPageLabel="Previous week"
         nextPageLabel="Next week"
         onAccessiblePageRequest={jest.fn()}
