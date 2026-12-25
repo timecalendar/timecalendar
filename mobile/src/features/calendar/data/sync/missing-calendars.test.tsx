@@ -19,11 +19,13 @@ import {
   addAgain,
   findAll,
   isAvailableAgain,
+  markRefreshProblemsRead,
   nameToShare,
   remove,
   setVisible,
   updateName,
   upsert,
+  useRefreshProblems,
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
 import {
@@ -570,6 +572,114 @@ describe("a missing calendar added again", () => {
     await remove("a")
     expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
     expect(classes()).toEqual({ b: ["b-new"] })
+  })
+})
+
+describe("a calendar that the server can no longer refresh", () => {
+  const dead = {
+    state: "link_dead",
+    since: "2026-12-10T07:00:00.000Z",
+    isEmpty: false,
+    needsNewLink: true,
+  }
+  const silent = { ...dead, state: "school_silent", needsNewLink: false }
+
+  /** The server still gives the last classes it read. */
+  const refreshWith = (problem: unknown) =>
+    refresh(
+      refreshAnswer([sent("a", ["a-old"])], {
+        problems: { "token-a": problem },
+      }),
+    )
+
+  const problems = async () => {
+    const { result, unmount } = await renderHook(() => useRefreshProblems())
+    const found = Object.fromEntries(result.current)
+    await unmount()
+    return found
+  }
+
+  beforeEach(async () => {
+    await hold("a")
+  })
+
+  it("is known by its reason until it works again", async () => {
+    await expect(refreshWith(dead)).resolves.toMatchObject(READY)
+    expect(await problems()).toEqual({ a: { ...dead, isRead: false } })
+    expect(classes()).toEqual({ a: ["a-old"] })
+
+    await refresh(refreshAnswer([sent("a", ["a-new"])]))
+    expect(await problems()).toEqual({})
+  })
+
+  it("keeps what is known when a refresh fails", async () => {
+    await refreshWith(dead)
+    await refresh(new Error("offline"))
+    expect(await problems()).toEqual({ a: { ...dead, isRead: false } })
+  })
+
+  it("stays read, until the student has something else to do", async () => {
+    await refreshWith(silent)
+    markRefreshProblemsRead(["a"])
+    await refreshWith({ ...silent, since: "2026-12-11T07:00:00.000Z" })
+    expect(await problems()).toMatchObject({ a: { isRead: true } })
+    await refreshWith({ ...silent, needsNewLink: true })
+    expect(await problems()).toMatchObject({ a: { isRead: false } })
+    markRefreshProblemsRead(["a"])
+    await refreshWith(dead)
+    expect(await problems()).toMatchObject({ a: { isRead: false } })
+  })
+
+  it.each([
+    ["a reason of a later version", { ...dead, state: "paused" }],
+    ["a date that is none", { ...dead, since: "soon" }],
+    ["a text", "link_dead"],
+    ["null", null],
+  ])("says nothing of %s, and gets its classes", async (_, problem) => {
+    await expect(refreshWith(problem)).resolves.toMatchObject(READY)
+    expect(await problems()).toEqual({})
+  })
+
+  it("takes a new link, and keeps all that the student made", async () => {
+    db.update(userCalendars).set({ color: "#AA0000" }).run()
+    insertOldTask("task-1", "a-old")
+    insertPersonalEvent("dentist")
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "classMark",
+        record: "mark-1",
+        fields: { class: { uid: "a-old" }, hidden: true },
+        details: { classUid: "a-old" },
+      },
+    ])
+    await refreshWith(dead)
+    const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
+    await expect(addAgain(subscriptionId, calendar("new"))).resolves.toBe(
+      "added",
+    )
+
+    expect((await findAll()).map(({ id }) => id)).toEqual(["new"])
+    expect(rowOf("new")).toMatchObject({ subscriptionId, color: "#AA0000" })
+    expect(classes()).toEqual({ new: ["a-old"] })
+    expect(await problems()).toEqual({})
+    await refresh(refreshAnswer([sent("new", ["a-new"])]))
+    expect(ownerOf("task-1")).toMatchObject({ class: { title: "Class a-old" } })
+    expect(db.select().from(checklistItems).all()).toHaveLength(1)
+    expect(db.select().from(classMarks).all()).toMatchObject([
+      { key: "mark-1", hidden: true, class: expect.stringContaining("a-old") },
+    ])
+    expect(db.select().from(personalEvents).all()).toHaveLength(1)
+  })
+
+  it("replaces nothing when its link works again meanwhile", async () => {
+    await refreshWith(dead)
+    await refresh(refreshAnswer([sent("a", ["a-new"])]))
+    await expect(addAgain(subscriptionOf("a"), calendar("new"))).resolves.toBe(
+      "availableAgain",
+    )
+    expect(classes()).toEqual({ a: ["a-new"] })
   })
 })
 

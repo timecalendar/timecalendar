@@ -26,7 +26,7 @@ export interface ImportDraftValue {
   readonly setUnlistedInstitution: (schoolName: string) => void
   readonly setCalendarName: (name: string) => void
   readonly clearDraft: () => void
-  /** The subscription of a calendar that the server no longer has, when this journey adds it again. */
+  /** The subscription that takes the new link, when this journey adds a calendar again. */
   readonly missingSubscriptionId?: string | undefined
   readonly setMissingSubscriptionId: (subscriptionId: string) => void
   readonly seedDevelopmentCompletion: (

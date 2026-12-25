@@ -16,6 +16,7 @@ import { Platform, Share, StyleSheet } from "react-native"
 import { useIsOnline } from "@/api/query-managers"
 import { PaneProvider } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 import {
   type CalendarEvent,
   useCalendarEventsSnapshot,
@@ -288,6 +289,34 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
       pathname: "/onboarding/school",
       params: { source: "home" },
     })
+  })
+
+  it("says that a calendar is no longer updated", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [{ ...heldCalendars.calendars[0], name: "L3", visible: true }],
+    })
+    saveRefreshProblems(
+      new Map([
+        [
+          "cal-1",
+          {
+            state: "school_silent",
+            since: new Date(2026, 11, 4, 9).toISOString(),
+            isEmpty: false,
+            needsNewLink: false,
+          },
+        ],
+      ]),
+    )
+    await render(<HomeScreen />)
+    expect(
+      screen.getByText(
+        "“L3” is no longer updated: your school has not answered since 4 December.",
+      ),
+    ).toBeTruthy()
+    await act(() => saveRefreshProblems(new Map()))
+    expect(screen.queryByTestId("home-stopped-calendars")).toBeNull()
   })
 
   it("renders Rest of today timeline, stripeless event tiles, split exams/tasks, and Next school day", async () => {

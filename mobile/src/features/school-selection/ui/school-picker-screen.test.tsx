@@ -244,6 +244,49 @@ describe("SchoolPickerScreen", () => {
     expect(mockSetMissingSubscriptionId).toHaveBeenCalledWith("sub-1")
   })
 
+  describe("for a new link of a calendar that is already here", () => {
+    const guide = { requireConnect: false, requireProgramme: true, steps: [] }
+    const schools = [
+      { id: "s1", name: "First", imageUrl: "", exportGuide: guide },
+      { id: "s2", name: "Second", imageUrl: "", exportGuide: guide },
+    ]
+    const openFor = (school: string | undefined) =>
+      mockUseLocalSearchParams.mockReturnValue({
+        source: "calendar-management",
+        missingSubscription: "sub-1",
+        school,
+      })
+
+    it("opens the guide of its school once, without asking for a name", async () => {
+      openFor("s2")
+      mockUseSchools.mockReturnValue({ ...ready([]), isLoading: true })
+      const { rerender, getByTestId } = await render(<SchoolPickerScreen />)
+      expect(mockPush).not.toHaveBeenCalled()
+
+      mockUseSchools.mockReturnValue(ready(schools))
+      await rerender(<SchoolPickerScreen />)
+      mockUseSchools.mockReturnValue(ready(schools))
+      await rerender(<SchoolPickerScreen />)
+      expect(mockSetListedInstitution).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "s2" }),
+      )
+      expect(mockPush.mock.calls).toEqual([["/onboarding/export-guide/0"]])
+      // Behind it, for a student who changed school.
+      expect(getByTestId("onboarding-school-row-s1")).toBeTruthy()
+    })
+
+    it.each([
+      ["the school is not in the list any more", "s9"],
+      ["the calendar has no school", undefined],
+    ])("shows the list when %s", async (_, school) => {
+      openFor(school)
+      mockUseSchools.mockReturnValue(ready(schools))
+      const { getByTestId } = await render(<SchoolPickerScreen />)
+      expect(mockPush).not.toHaveBeenCalled()
+      expect(getByTestId("onboarding-school-row-s1")).toBeTruthy()
+    })
+  })
+
   it("renders a row per school with the subtitle context line", async () => {
     mockUseSchools.mockReturnValue(
       ready([

@@ -34,6 +34,7 @@ import {
   HomeAccountLines,
   useHomeAccountLines,
 } from "@/features/account/ui/trouble"
+import { HomeStoppedCalendars } from "@/features/calendar-sources/ui/stopped"
 import { formatClockTime } from "@/features/calendar/data"
 import {
   formatHomeDayName,
@@ -583,6 +584,7 @@ function HomeAgendaPage({
               onRetry={home.sync}
             />
             <HomeAccountLines lines={accountLines} updatedText={updatedText} />
+            <HomeStoppedCalendars calendars={home.calendars} />
             {home.hideFailed ? (
               <ErrorNotice
                 compact

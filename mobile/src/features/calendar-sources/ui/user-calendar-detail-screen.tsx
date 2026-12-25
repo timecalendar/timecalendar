@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AccessibilityInfo, Alert } from "react-native"
 
@@ -15,12 +15,15 @@ import { useAccount } from "@/features/account/data/account-context"
 import { isSignedIn } from "@/features/account/data/is-signed-in"
 import {
   effectiveCalendarName,
+  markRefreshProblemsRead,
+  useRefreshProblems,
   useUserCalendarActions,
   useUserCalendars,
 } from "@/features/calendar-sources/data"
 import { countTasksOnlyOn } from "@/features/event-checklists/data"
 
 import { RenameCalendarDialog } from "./rename-calendar-dialog"
+import { useStoppedCalendarTexts } from "./stopped"
 import {
   useVisibilityController,
   visibleFromOperation,
@@ -37,6 +40,14 @@ export function UserCalendarDetailScreen() {
   const [renaming, setRenaming] = useState(false)
   const calendar = calendars.find((candidate) => candidate.id === id)
   const isMissing = calendar?.unavailableSince !== undefined
+  const problems = useRefreshProblems()
+  const getStoppedTexts = useStoppedCalendarTexts()
+  const problem = calendar && !isMissing ? problems.get(calendar.id) : undefined
+  // Opened: Home does not say it again.
+  const unreadId = problem?.isRead === false ? calendar?.id : undefined
+  useEffect(() => {
+    if (unreadId) markRefreshProblemsRead([unreadId])
+  }, [unreadId])
   // A rename goes through the server: the open dialog closes, and stays closed.
   if (isMissing && renaming) setRenaming(false)
 
@@ -104,8 +115,11 @@ export function UserCalendarDetailScreen() {
       params: {
         source: "calendar-management",
         missingSubscription: calendar.subscriptionId,
+        school: calendar.schoolId,
       },
     })
+  const stopped = getStoppedTexts(calendar, calendars, problems)
+  const needsNewLink = stopped !== null && problem?.needsNewLink === true
   const deleteRow = (
     <NativeListRow
       kind="action"
@@ -152,6 +166,29 @@ export function UserCalendarDetailScreen() {
             </NativeListSection>
           </>
         ) : null}
+        {stopped ? (
+          <NativeListAlert
+            tone="notice"
+            title={stopped.title}
+            message={stopped.message}
+            testID="user-calendar-stopped"
+            messageTestID="user-calendar-stopped-message"
+          />
+        ) : null}
+        {needsNewLink ? (
+          <NativeListSection footer={t("userCalendars.stopped.footer")}>
+            <NativeListRow
+              kind="action"
+              label={t("userCalendars.stopped.newLink")}
+              accessibilityLabel={t("userCalendars.stopped.newLinkLabel", {
+                name,
+              })}
+              onPress={addAgain}
+              testID="user-calendar-new-link"
+            />
+            {deleteRow}
+          </NativeListSection>
+        ) : null}
         <NativeListSection testID="user-calendar-details">
           {isMissing ? (
             // A rename goes through the server, which no longer has it.
@@ -192,7 +229,9 @@ export function UserCalendarDetailScreen() {
             switchTestID={`user-calendar-visibility-${calendar.id}`}
           />
         </NativeListSection>
-        {isMissing ? null : <NativeListSection>{deleteRow}</NativeListSection>}
+        {isMissing || needsNewLink ? null : (
+          <NativeListSection>{deleteRow}</NativeListSection>
+        )}
       </NativeList>
       {renaming ? (
         <RenameCalendarDialog

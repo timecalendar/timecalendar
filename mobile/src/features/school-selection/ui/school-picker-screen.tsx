@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
@@ -19,10 +19,15 @@ import {
 } from "@/design"
 import { useOffersFirstLaunchSignIn } from "@/features/account"
 import { useImportDraft } from "@/features/onboarding"
-import { schoolMatches, useSchools } from "@/features/school-selection/data"
+import {
+  type SchoolListItem,
+  schoolMatches,
+  useSchools,
+} from "@/features/school-selection/data"
 import { useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
+import { useStartImport } from "./use-start-import"
 
 const openUnlistedInstitution = () =>
   // The unlisted-institution step (TIM-391): jumping straight to the URL route
@@ -40,6 +45,24 @@ function useMissingSchoolAction(): StatusAction {
   }
 }
 
+/**
+ * A new link for a calendar that is already here: its school is known, so its guide
+ * opens at once. Going back shows the list, for a student who changed school.
+ */
+function useOpenGuideOf(
+  schoolId: string | undefined,
+  schools: readonly SchoolListItem[],
+) {
+  const startImport = useStartImport()
+  const opened = useRef<string>(undefined)
+  const school = schools.find(({ id }) => id === schoolId)
+  useEffect(() => {
+    if (!school || opened.current === school.id) return
+    opened.current = school.id
+    startImport(school, { hasName: true })
+  }, [school, startImport])
+}
+
 // Onboarding school step (TIM-134): a grouped list over useSchools() with the
 // native header search field, pull-to-refresh, and centered a11y states. The
 // way out for an unlisted school sits in its own card ABOVE the list, so it is
@@ -47,9 +70,10 @@ function useMissingSchoolAction(): StatusAction {
 export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { source, missingSubscription } = useLocalSearchParams<{
+  const { source, missingSubscription, school } = useLocalSearchParams<{
     source?: string
     missingSubscription?: string
+    school?: string
   }>()
   const { setMissingSubscriptionId } = useImportDraft()
   useEffect(() => {
@@ -65,6 +89,7 @@ export default function SchoolPickerScreen() {
     source === "calendar"
   const { height: windowHeight } = useWindowDimensions()
   const { schools, isLoading, isError, isRefetching, refetch } = useSchools()
+  useOpenGuideOf(school, schools)
   const [filter, setFilter] = useState("")
   const missingSchool = useMissingSchoolAction()
   const offersSignIn = useOffersFirstLaunchSignIn() && !opensJourneyDirectly

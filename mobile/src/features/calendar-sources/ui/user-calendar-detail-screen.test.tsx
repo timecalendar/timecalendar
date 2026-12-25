@@ -9,10 +9,15 @@ import { STATES } from "@timecalendar/client-core/sync/testing"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import {
+  type RefreshProblem,
   useRenameCalendar,
   useUserCalendarActions,
   useUserCalendars,
 } from "@/features/calendar-sources/data"
+import {
+  readRefreshProblems,
+  saveRefreshProblems,
+} from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 import { countTasksOnlyOn } from "@/features/event-checklists/data"
 import i18n from "@/i18n"
 import { inAccount } from "@/test-support/in-account"
@@ -32,6 +37,9 @@ jest.mock("@/features/event-checklists/data", () => ({
 jest.mock("@/features/calendar-sources/data", () => ({
   ...jest.requireActual<object>(
     "@/features/calendar-sources/data/effective-name",
+  ),
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
   ),
   useUserCalendars: jest.fn(),
   useUserCalendarActions: jest.fn(),
@@ -110,6 +118,7 @@ async function pressDeleteAndChoose(label: string) {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  saveRefreshProblems(new Map())
   mockCountTasks.mockReturnValue(0)
   mockUseUserCalendars.mockReturnValue([calendar()])
   actions.setVisible.mockResolvedValue(true)
@@ -729,6 +738,7 @@ describe("UserCalendarDetailScreen", () => {
         params: {
           source: "calendar-management",
           missingSubscription: "sub-1",
+          school: "sch-1",
         },
       })
     })
@@ -770,6 +780,137 @@ describe("UserCalendarDetailScreen", () => {
     await render(<UserCalendarDetailScreen />)
     expect(screen.queryByTestId("user-calendar-missing-message")).toBeNull()
     expect(screen.queryByTestId("user-calendar-add-again")).toBeNull()
+  })
+
+  describe("of a calendar that can no longer be refreshed", () => {
+    /** Two weeks ago, in the middle of the day. */
+    const since = new Date(2026, 11, 1, 12)
+    const stop = (problem: Partial<RefreshProblem> = {}) => {
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ subscriptionId: "sub-1" }),
+      ])
+      saveRefreshProblems(
+        new Map([
+          [
+            "cal-1",
+            {
+              state: "link_dead",
+              since: since.toISOString(),
+              isEmpty: false,
+              needsNewLink: true,
+              ...problem,
+            },
+          ],
+        ]),
+      )
+    }
+    const silent = { state: "school_silent", needsNewLink: false } as const
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date(2026, 11, 15, 12) })
+    })
+    afterEach(async () => {
+      jest.useRealTimers()
+      await act(() => i18n.changeLanguage("en"))
+    })
+
+    it.each([
+      [
+        "a dead link",
+        {},
+        "Ses cours ne sont plus mis à jour depuis le 1er décembre. Récupérez un nouveau lien auprès de votre école.",
+        true,
+      ],
+      [
+        "a calendar that is empty now",
+        { isEmpty: true },
+        "Nous n’y trouvons plus aucun cours depuis le 1er décembre. Si vos cours sont terminés, vous n’avez rien à faire. Sinon, récupérez un nouveau lien auprès de votre école.",
+        true,
+      ],
+      [
+        "a silent school",
+        silent,
+        "Ses cours ne sont plus mis à jour depuis le 1er décembre. Vos derniers cours restent affichés, et ils se mettront à jour dès que votre école répondra. Vous n’avez rien à faire.",
+        false,
+      ],
+      [
+        "a school silent for long",
+        { ...silent, since: "2025-03-08T12:00:00.000Z", needsNewLink: true },
+        "Ses cours ne sont plus mis à jour depuis le 8 mars 2025. L’adresse a peut-être changé : récupérez un nouveau lien auprès de votre école.",
+        true,
+      ],
+    ])("says what to do for %s", async (_, problem, message, hasNewLink) => {
+      await i18n.changeLanguage("fr")
+      stop(problem)
+      await render(<UserCalendarDetailScreen />)
+      expect(
+        screen.getByTestId("user-calendar-stopped-message").props.children,
+      ).toBe(message)
+      expect(screen.queryByTestId("user-calendar-new-link") !== null).toBe(
+        hasNewLink,
+      )
+      expect(screen.getAllByTestId("user-calendar-delete")).toHaveLength(1)
+    })
+
+    it("opens the guide of its school, for the same calendar", async () => {
+      stop()
+      await render(<UserCalendarDetailScreen />)
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Get a new link for ENSEEIHT" }),
+      )
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: "/onboarding/school",
+        params: {
+          source: "calendar-management",
+          missingSubscription: "sub-1",
+          school: "sch-1",
+        },
+      })
+    })
+
+    it("can still be renamed, and does not interrupt", async () => {
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+      stop()
+      await render(<UserCalendarDetailScreen />)
+      expect(announce).not.toHaveBeenCalled()
+      await fireEvent.press(screen.getByTestId("user-calendar-rename"))
+      expect(screen.getByTestId("user-calendar-rename-dialog")).toBeTruthy()
+    })
+
+    it("is read once its page was opened", async () => {
+      stop()
+      await render(<UserCalendarDetailScreen />)
+      expect(readRefreshProblems().get("cal-1")?.isRead).toBe(true)
+      expect(screen.getByTestId("user-calendar-stopped-message")).toBeTruthy()
+    })
+
+    it("looks old beside a working one of its school, and is only deleted by the student", async () => {
+      stop()
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ subscriptionId: "sub-1" }),
+        calendar({ id: "cal-2", name: "L3", lastUpdatedAt: new Date() }),
+      ])
+      await render(<UserCalendarDetailScreen />)
+      expect(screen.getByText("This calendar looks old")).toBeTruthy()
+      expect(
+        screen.getByTestId("user-calendar-stopped-message").props.children,
+      ).toBe(
+        "Its classes have not been updated since 1 December, but “L3” works. If you no longer need this one, you can delete it.",
+      )
+      expect(actions.remove).not.toHaveBeenCalled()
+      await pressDeleteAndChoose("Delete")
+      expect(actions.remove).toHaveBeenCalledWith("cal-1")
+    })
+
+    it("says only that it is gone when the server no longer has it", async () => {
+      stop()
+      mockUseUserCalendars.mockReturnValue([
+        calendar({ unavailableSince: "2026-12-14T08:00:00.000Z" }),
+      ])
+      await render(<UserCalendarDetailScreen />)
+      expect(screen.getByTestId("user-calendar-missing-message")).toBeTruthy()
+      expect(screen.queryByTestId("user-calendar-stopped-message")).toBeNull()
+    })
   })
 
   it("in French, says that the deletion is for this device only", async () => {

@@ -32,6 +32,9 @@ jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 // path: a full-row write would carry fromCalendarForPublic's hard-coded
 // `visible: true` and unhide a hidden calendar on every sync (design D1).
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
+  ),
   findAll: jest.fn(),
   updateNames: jest.fn(),
   upsert: jest.fn(),
