@@ -91,7 +91,8 @@ the same item.
 
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
-somebody else joins, the offers stay only with [Ajouter]. Nothing of an offer enters an account before [Restaurer].
+somebody else joins, the offers end, whatever the answer. A text that should come along is restored before the sign-in: the
+item is then one that the sheet counts. Nothing of an offer enters an account before [Restaurer].
 Signing out with "remove", or putting back the copy set aside, ends the offers of that device, and the student is told
 first ([D04](D04-joining-and-leaving.md)). A browser that removes its copy ends them too.
 
@@ -151,9 +152,10 @@ all. A task deleted for itself is offered alone.
 10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
     out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
     place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
-11. The texts that a device still offers, when somebody else joins an account on it and does not answer [Ajouter]: they
-    answer [Ne pas ajouter], or no sheet appears because the account lacks nothing. A student who deleted their account
-    and comes back with a new login counts as somebody else. The copy set aside does not hold these texts.
+11. The texts that a device still offers, when somebody else joins an account on it, whatever they answer: the sheet does
+    not count these texts. A student who signs in with another login, or who deleted their account and comes back, counts
+    as somebody else. So does everybody when the device no longer remembers whose data it holds. The copy set aside does
+    not hold these texts.
 12. After a restore, a calendar that was removed and added again since the backup becomes the old one again, with the
     name, the colour and the visibility that the old one had in the backup. What was chosen for the new one before the
     restore is lost. If another device removes the old one too, before it has received the new one, loss 13 applies, also
@@ -242,3 +244,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
+- D02, amendment (only the same person keeps the offers at a joining): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`

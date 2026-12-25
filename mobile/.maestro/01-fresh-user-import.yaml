@@ -23,14 +23,12 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "onboarding-programme-input"
     timeout: 60000
-- tapOn:
-    id: "onboarding-programme-input"
-- inputText: "E2E Programme"
-- extendedWaitUntil:
-    visible:
-      id: "onboarding-programme-input"
-      text: "E2E Programme"
-    timeout: 15000
+- runFlow:
+    label: "Type the programme"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "onboarding-programme-input"
+      TEXT: "E2E Programme"
 - pressKey: Enter
 # The seeded school has no intranet URL, so the journey skips Connect and
 # walks the export guide; the loop tolerates any catalogue page count.
@@ -62,9 +60,12 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "ical-url-input"
     timeout: 60000
-- tapOn:
-    id: "ical-url-input"
-- inputText: "http://127.0.0.1:3005/__e2e/ical/import.ics"
+- runFlow:
+    label: "Type the calendar link"
+    file: helpers/type-text.yaml
+    env:
+      FIELD: "ical-url-input"
+      TEXT: "http://127.0.0.1:3005/__e2e/ical/import.ics"
 - tapOn:
     id: "ical-url-submit"
 # Import only turns the URL form busy; only the result screen's
@@ -90,11 +91,11 @@ appId: fr.samuelprak.timecalendar.dev
       - tapOn:
           id: "calendar-empty-refresh"
 - extendedWaitUntil:
-    visible: "E2E Imported Lecture(,.*)?"
+    visible: "(Up next, )?E2E Imported Lecture(,.*)?"
     timeout: 60000
-- tapOn: "E2E Imported Lecture(,.*)?"
+- tapOn: "(Up next, )?E2E Imported Lecture(,.*)?"
 - extendedWaitUntil:
-    visible: "E2E Imported Lecture(,.*)?"
+    visible: "(Up next, )?E2E Imported Lecture(,.*)?"
     timeout: 60000
 - assertVisible: "Room E2E Import"
 - assertVisible: "Server-backed import fixture."

@@ -230,8 +230,8 @@ export function checkEnded(before: Holding, after: Holding): void {
 }
 
 /**
- * The offers follow the data of the device (D02): they stay for the same person and
- * with [Ajouter], and end with the join otherwise. Returns how many were there.
+ * The offers stay for the same person, and end with the join of anybody else (D02).
+ * Returns how many were there.
  */
 export function checkOffers(
   { before, after, account }: Joining,
@@ -253,8 +253,7 @@ export function checkOffers(
   for (const { key, restored, text } of earlier) {
     const found = now.filter((one) => one.key === key)
     if (!areKept) {
-      if (found.length > 0)
-        fail(`${key} is still offered to somebody who did not add it`)
+      if (found.length > 0) fail(`${key} is still offered to somebody else`)
       continue
     }
     if (account.has(key) || account.has(restored)) continue
