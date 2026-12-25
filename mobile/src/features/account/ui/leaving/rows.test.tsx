@@ -101,7 +101,7 @@ describe("an account deleted on another device", () => {
   it.each([
     [null, /this data back\.$/],
     [
-      { savedAt: "2026-03-12T07:30:00Z" },
+      { savedAt: new Date(2026, 2, 12, 12).toISOString() },
       /this data back\. The data from before 12 March will be erased\.$/,
     ],
   ])("says that the copy set aside goes too: %j", async (setAside, text) => {
