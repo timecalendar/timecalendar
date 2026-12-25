@@ -8,6 +8,7 @@ import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
+import { recordUnknownError } from "@/firebase"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -178,8 +179,22 @@ async function play(seed: number): Promise<Set<string>> {
     await client.start()
   }
 
-  /** One of the writes fails. SQLite can then undo the transaction by itself. */
-  async function withFullDisk(work: () => unknown, after = 0): Promise<void> {
+  let isDiskFull = false
+  // The second one: the driver undoes a transaction that SQLite has undone already.
+  const isOfFullDisk = (error: unknown): boolean =>
+    isDiskFull &&
+    error instanceof Error &&
+    (/disk is full|run the query 'rollback'/iu.test(error.message) ||
+      isOfFullDisk(error.cause))
+
+  /**
+   * One of the writes fails. SQLite can then undo the transaction by itself. Whether the
+   * work failed: for this reason only, any other error is a mistake of the app.
+   */
+  async function failsOnFullDisk(
+    work: () => unknown,
+    after = 0,
+  ): Promise<boolean> {
     let left = after + random(4)
     const isUndone = random(2) === 0
     database.onExecute = (source) => {
@@ -188,10 +203,15 @@ async function play(seed: number): Promise<Set<string>> {
       if (left !== -1) return
       if (isUndone && database.sqlite.isTransaction)
         database.sqlite.exec("ROLLBACK")
+      isDiskFull = true
       throw new Error("database or disk is full")
     }
     try {
       await work()
+      return false
+    } catch (error) {
+      if (!isOfFullDisk(error)) throw error
+      return true
     } finally {
       database.onExecute = undefined
     }
@@ -294,10 +314,9 @@ async function play(seed: number): Promise<Set<string>> {
         if (FIELDS[field].isLearned) receive(field, pick(VALUES))
     },
     types: type,
-    "types on a full disk": () =>
-      withFullDisk(type).catch(() => {
-        seen.add("cannot type")
-      }),
+    "types on a full disk": async () => {
+      if (await failsOnFullDisk(type)) seen.add("cannot type")
+    },
     "resets the subject": () => {
       // The version before knows no note, and leaves it.
       const known: { title: null; note?: null } = isUpdated
@@ -351,7 +370,7 @@ async function play(seed: number): Promise<Set<string>> {
       expectPlaced(NAMES)
     },
     "opens the app on a full disk": async () => {
-      await withFullDisk(runMigrations)
+      await failsOnFullDisk(runMigrations)
       await open()
       if (readWaiting().length > 0) seen.add("cannot place a copy")
     },
@@ -396,11 +415,8 @@ async function play(seed: number): Promise<Set<string>> {
       const { revision } = await client.prepareSignOut()
       meet()
       const putBack = () => client.putBack(revision)
-      try {
-        await (random(2) === 0
-          ? putBack()
-          : withFullDisk(putBack, pick([0, WRITES_TO_PUT_BACK])))
-      } catch {
+      if (random(2) === 0) await putBack()
+      else if (await failsOnFullDisk(putBack, pick([0, WRITES_TO_PUT_BACK]))) {
         seen.add("cannot put the copy back")
         await open()
         return
@@ -456,7 +472,11 @@ async function play(seed: number): Promise<Set<string>> {
     now += MINUTE
     jest.setSystemTime(now)
     history.push(name)
+    isDiskFull = false
     await steps[name]!()
+    // The start of the app tells its errors, and goes on.
+    const reported = jest.mocked(recordUnknownError).mock.calls.splice(0)
+    expect(reported.filter(([error]) => !isOfFullDisk(error))).toEqual([])
     await check()
   }
   const live = async (count: number) => {

@@ -6,6 +6,7 @@ import {
   classMarks,
   db,
   personalEvents,
+  placeLearned,
   type StudentEdit,
   subjectOverrides,
   subscribeToTableChanges,
@@ -161,6 +162,7 @@ export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
 export function editMarks(
   plan: (rows: MarkRows, placed: PlacedMarks) => readonly StudentEdit[],
 ): MarkUndo {
+  db.transaction(placeLearned)
   const { rows, placed } = read()
   const edits = plan(rows, placed ?? placeMarks(rows, readTimetable()))
   if (edits.length === 0) return []

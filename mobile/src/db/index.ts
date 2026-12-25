@@ -60,6 +60,7 @@ export const {
   writeDeviceData,
   readRecord,
   syncStorage,
+  placeLearned,
   placeLearnedFields,
 } = writers
 

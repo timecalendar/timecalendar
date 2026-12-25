@@ -532,6 +532,17 @@ describe("a value that its column refuses, for the sync", () => {
     expect(tables().sync_unknown).toEqual([])
   })
 
+  it("comes back with its event, over the older value of the column", async () => {
+    await applyToPhone({ ...event(), fields: { location: "Column" } })
+    await applyToPhone({ ...event(), fields: { location: refused } })
+    const { undo } = writeStudentEdits([
+      { do: "delete", kind: "personalEvent", record: "event-1" },
+    ])
+    const { record } = writeStudentEdits(undo).records[0]!
+    await start()
+    expect(await fieldsOf("personalEvent", record)).toEqual(withRefused.fields)
+  })
+
   it("leaves the copy when the account has the value of the column again", async () => {
     await applyToPhone({ ...event(), fields: { location: null } })
     expect(await fieldsOf("personalEvent", "event-1")).toEqual(

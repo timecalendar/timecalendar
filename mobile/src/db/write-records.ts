@@ -695,9 +695,10 @@ function save(context: Context, edit: Save): Outcome {
       announce(context, { ...reduce(edit.do, id, before), unknown }, [])
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
+    // Before the copy of an undo: what a column refused stays in it.
+    takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     if (unknown) keepUnknown(context, { kind, record: id }, unknown, false)
     if (kind === "personalEvent") rekeyTasks(context, id)
-    takeFromUnknown(context, { kind, record: id }, Object.keys(before))
     return {
       record: id,
       outcome: "saved",
@@ -1007,6 +1008,8 @@ function place(context: Context, ref: RecordRef): void {
     kind !== "calendar" && REQUIRED[kind].every((name) => known[name] != null)
   if (names.length === 0 || !(isHere || canCreate)) return
   takeFromUnknown(context, ref, names)
+  // Its order is the one of the account, also while the older ones are not saved.
+  if (names.includes("position")) context.hasPositions = true
   // An account names the events by the ids that they have there, not those of an undo.
   save({ ...context, byStudent: false, restored: new Map() }, {
     do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
