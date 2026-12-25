@@ -1,7 +1,11 @@
+import type {
+  EventFormErrors,
+  EventFormValues,
+} from "@timecalendar/client-core/events"
 import { formatInTimeZone } from "date-fns-tz"
 import { enUS, fr } from "date-fns/locale"
 import type { TFunction } from "i18next"
-import { useRef } from "react"
+import { type ReactNode, useRef } from "react"
 import { StyleSheet } from "react-native"
 
 import {
@@ -19,10 +23,6 @@ import {
   formatClockTime,
   formatShortDateTime,
 } from "@/features/calendar/data"
-import type {
-  EventFormErrors,
-  EventFormValues,
-} from "@/features/personal-events/form"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Spacing } from "@/theme"
 
@@ -38,6 +38,8 @@ type PersonalEventFieldsProps = {
   errors: EventFormErrors
   /** A save or delete failure, shown above the form. */
   failure: string | undefined
+  /** What the account says of this event, shown above the form. */
+  notice?: ReactNode
   autoFocusTitle: boolean
   locale: AppLocale
   displayZone: string
@@ -58,6 +60,7 @@ export function PersonalEventFields({
   values,
   errors,
   failure,
+  notice,
   autoFocusTitle,
   locale,
   displayZone,
@@ -90,6 +93,7 @@ export function PersonalEventFields({
           style={styles.notice}
         />
       ) : null}
+      {notice}
 
       <ListSection testID="personal-event-section-details">
         <ListCell testID="personal-event-title-cell">
@@ -98,7 +102,9 @@ export function PersonalEventFields({
             variant="grouped"
             label=""
             accessibilityLabel={t("personalEvents.form.titleLabel")}
-            error={errors.title && t(errors.title)}
+            error={
+              errors.title && t(`personalEvents.form.error.${errors.title}`)
+            }
             placeholder={t("personalEvents.form.titlePlaceholder")}
             value={values.title}
             onChangeText={(text) => update("title", text)}
@@ -146,7 +152,9 @@ export function PersonalEventFields({
             value={values.endsAt}
             zone={displayZone}
             {...formats}
-            error={errors.range && t(errors.range)}
+            error={
+              errors.range && t(`personalEvents.form.error.${errors.range}`)
+            }
             onChange={(date) => update("endsAt", date)}
           />
         </ListCell>

@@ -20,6 +20,7 @@ jest.mock("expo-router", () => ({
 jest.mock("expo-linking", () => ({ openURL: jest.fn() }))
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }))
 jest.mock("@/features/about/data", () => ({
+  ...jest.requireActual<object>("@/features/about/data/privacy-url"),
   readApplicationInfo: () => ({
     kind: "versionAndBuild",
     version: "4.0.0",

@@ -18,7 +18,8 @@ This need stands alone. It would be worth doing if accounts were never built.
 
 ## Demonstration
 
-1. The school moves a class to another day and recreates its id. The task and the exam mark follow it.
+1. The school moves a class to another day, and gives another class a new id. The task and the exam mark of each one
+   follow it.
 2. The class is cancelled. Its task appears under "Tâches sans cours" with the old name and date, and can
    be attached to another class.
 3. The app stays open in the background for 20 minutes. It shows new classes when it comes back.
@@ -30,7 +31,7 @@ QA: required, on this epic, after all its tickets and repairs are merged.
 
 | Journey | Covered by |
 | --- | --- |
-| A class moved, retitled, recreated, cancelled, then back, with a task, an exam mark and a hidden mark on it | T09, T10, T02 |
+| Classes moved, retitled, recreated, or cancelled then back, one change for each class, with a task, an exam mark and a hidden mark. Then one class changed twice: its task is under "Tâches sans cours", its exam under "Examens sans cours", and nothing else is hidden | T09, T10, T02 |
 | An update from the previous version with real data, a return to it, and the update again | T52, T09, T10 |
 | One calendar gone among five | T49 |
 | One calendar on a phone and on the website: remove on one, refresh on the other, both ways | T49 |

@@ -1,4 +1,11 @@
-import { Controller, HttpCode, Post } from "@nestjs/common"
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Res,
+  UseFilters,
+} from "@nestjs/common"
 import {
   ApiBody,
   ApiExtraModels,
@@ -8,23 +15,34 @@ import {
   ApiTags,
 } from "@nestjs/swagger"
 import { CLIENT_HEADER } from "config/observability/client-requests"
+import {
+  NamedAccount,
+  NamedAccountRoute,
+} from "modules/account/access/named-account"
+import { RequiresSync } from "modules/account/access/requires-sync"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import { AccountException } from "modules/account/errors/account.exception"
-import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
-import { NotOffered } from "modules/account/not-offered.guard"
+import type { Account } from "modules/account/models/account.entity"
+import { SyncService } from "modules/sync/engine/sync.service"
 import { SyncFieldsByKind } from "modules/sync/kinds/sync-kinds.model"
 import { SyncAnswer, SyncRequest } from "modules/sync/models/sync-message.model"
+import { describeSync } from "modules/sync/report/report-sync"
+import {
+  SYNC_RATE_LIMIT,
+  TooManySyncsFilter,
+} from "modules/sync/sync-rate-limit"
+import type { Response } from "express"
 
 @Controller("v1/sync")
 @ApiTags("Sync")
 @ApiExtraModels(SyncFieldsByKind)
-@NotOffered()
+@RequiresSync()
 export class SyncController {
-  // Take the body as `unknown`: with a class, the global pipe would refuse the
-  // field of a newer app. The route checks each change by itself.
+  constructor(private readonly service: SyncService) {}
+
   @Post()
   @HttpCode(200)
-  @SignedInRoute()
+  @UseFilters(TooManySyncsFilter)
+  @NamedAccountRoute(SYNC_RATE_LIMIT)
   @ApiOperation({
     summary: "Send changes and receive what is new",
     description:
@@ -51,7 +69,15 @@ export class SyncController {
     "SYNC_PAUSED",
     "NOT_OFFERED",
   )
-  sync(): Promise<SyncAnswer> {
-    throw new AccountException("NOT_OFFERED")
+  async sync(
+    @NamedAccount() account: Account,
+    // `unknown`: with a class, the global pipe would refuse the field of a newer
+    // app. The service checks each change by itself.
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SyncAnswer> {
+    const answer = await this.service.sync(account, body)
+    describeSync(res, body as SyncRequest, answer)
+    return answer
   }
 }

@@ -42,6 +42,12 @@ With Flipt:
 - When Flipt fails (unreachable, timeout, 5xx, rejected token, rate limited), each flag keeps its last known value; one it never evaluated falls back to its default. The server logs one warning when the outage starts, with the HTTP status when there is one (a 404 there usually means FLIPT_ENVIRONMENT names no Flipt environment), and one line when Flipt answers again.
 - Startup never waits for Flipt. Right after it, the server evaluates every registered flag once and logs each one the environment does not define (`... does not define new-home-screen ...`).
 
+### The switches of the accounts
+
+`account-sync`, `account-sign-in-phone`, `account-sign-in-web` and `account-creation` take their default from the setting `ACCOUNT_SWITCHES_DEFAULT`: `true` in local work, absent everywhere else, which means off. Read them with `AccountSwitches` of `modules/client-configuration`, never by themselves.
+
+**Create the four flags in the Flipt environment before enabling Flipt there.** From that moment the table is not read any more, and a flag that Flipt does not define takes its default: a switch that a row had turned on goes off, and sync stops for everybody. The minimum versions stay in the table `client_version_limit`, with Flipt or without it.
+
 The `feature_flag` table and `DatabaseFeatureFlagProvider` are the fallback for environments without Flipt. Once production and preprod run on Flipt, they can be removed.
 
 ## Adding a flag
@@ -71,18 +77,21 @@ The order matters: the moment the server sees FLIPT_*, the table stops counting.
          enabled: true # the value of the environment's feature_flag row
    ```
 
-3. **TimeCalendar side** (the environment's deployment values for the `k8s/timecalendar` chart): add `FLIPT_TOKEN` (the token from step 1) to the server's environment secret (`timecalendar-env-secret`), then turn the chart on in the values:
+3. **TimeCalendar side**: preprod and production are deployed with the company chart, and their values are in the platform repository, not in `k8s/timecalendar`. Add `FLIPT_TOKEN` (the token from step 1) to the environment's server secret, then set the two other variables in the environment's values:
 
    ```yaml
-   featureFlags:
-     enabled: true
+   components:
+     backend:
+       env:
+         FLIPT_URL: # the in-cluster address of Flipt
+         FLIPT_ENVIRONMENT: timecalendar-<stage>
    ```
 
-   The chart then renders `FLIPT_URL` (its in-cluster Flipt default, `featureFlags.url`) and `FLIPT_ENVIRONMENT=timecalendar-<stage>` into the server ConfigMap, and the ConfigMap checksum (`server.configMapChecksumEnabled`, set in both environments' values) rolls the server pods. Without it, restart them (`server.podAnnotations`): the variables are read once at startup. A change to `FLIPT_TOKEN` alone, such as a rotation, leaves the ConfigMap unchanged and always needs that restart. Override `featureFlags.url` or `featureFlags.environment` only to point elsewhere.
+   The variables are read once at startup: make sure the server pods restart, also after a change of `FLIPT_TOKEN` alone, such as a rotation.
 
 4. **Check** the new pods log `Feature flags served by Flipt at ..., environment timecalendar-<stage>`, then neither `does not define` nor `cannot evaluate flags`, and that `GET /feature-flags/evaluate?keys=<key>` answers as it did on the table.
 
-Do preprod first. To roll back, set `featureFlags.enabled: false` (and restart the pods if the checksum is off): the server returns to the table.
+Do preprod first. To roll back, remove the three variables and restart the pods: the server returns to the table.
 
 ## Locally against Flipt
 

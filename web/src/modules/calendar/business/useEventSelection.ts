@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
+import { useWorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
+import { hasTwin } from "./classMarks"
 import { eventInterval } from "./dateHelpers"
 
 /**
@@ -19,11 +21,17 @@ export function useEventSelection(
   const selectedEvent = useMemo(() => {
     const { event } = selected
     if (!event) return null
-    return events.find((item) => item.key === event.key) ?? event
+    const latest = events.find((item) => item.key === event.key)
+    return latest ? { ...latest, hadTwin: event.hadTwin } : event
   }, [events, selected])
 
   const openEvent = useCallback((event: WorkspaceEvent) => {
-    setSelected({ event, open: true })
+    const { calendars, eventCache } = useWorkspaceStore.getState()
+    const opened =
+      event.personalId === undefined
+        ? { ...event, hadTwin: hasTwin(event, calendars, eventCache) }
+        : event
+    setSelected({ event: opened, open: true })
   }, [])
   const closeEvent = useCallback(
     () => setSelected((current) => ({ ...current, open: false })),

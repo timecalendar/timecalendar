@@ -28,7 +28,8 @@ case: a deletion not sent before signing out, which stays in the queue until the
 
 Two other facts:
 
-- An update of the app can be withdrawn. The older code then runs on the newer database.
+- An update of the app can be withdrawn. The older code then runs on what the newer one wrote, in the same tables and the
+  same sync format: another shape has another runtime version ([D11](D11-restore-pause-versions.md)).
 - A capture by database triggers works in the real app, and an older app that empties its tables then queues the
   deletion of everything ([X05](../research/X05-mobile-capture-spike.md)).
 
@@ -63,7 +64,7 @@ the test fails when a write has no row in the queue. The shipped app has no trig
 **Never signed in: nothing is recorded.**
 
 **The device downloads everything and compares** ([D04](D04-joining-and-leaving.md), [D11](D11-restore-pause-versions.md))
-at the first sign-in, after an update or a return to an older version, when the server announces a restore, and
+at the first sign-in, after an update that raises the sync format, when the server announces a restore, and
 **when its number of items differs from the number given by the server.** That last check repairs tables emptied by
 accident. It runs once per difference.
 
@@ -71,8 +72,10 @@ accident. It runs once per difference.
 for one sign-in before it sends anything. The queue belongs to one account and one server address: a preview build
 that changes server never sends it elsewhere.
 
-**Unknown is kept.** Fields and kinds from a newer version stay in the database untouched. Rows that name them
-wait.
+**Unknown is kept.** Fields and kinds that the account sends from a newer version stay in the database untouched.
+Changes that name them wait. This says nothing about an edit made on this phone and not sent yet: older code could lose
+it, so no older code runs on newer data ([D11](D11-restore-pause-versions.md)). What a device keeps for an item goes
+away with it, and comes back with it when the deletion is undone in the same account.
 
 **On the website** the same queue lives in IndexedDB on a trusted computer, in memory otherwise
 ([D08](D08-web-session-and-storage.md)). The code that decides is the same package, `client-core`.
@@ -108,3 +111,6 @@ wait.
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- D03, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`

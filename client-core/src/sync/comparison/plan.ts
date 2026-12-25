@@ -12,6 +12,8 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import { getDerivedId } from "../engine/derivedIds"
+import { sendRefused } from "../engine/rows"
 import {
   getEventOf,
   has,
@@ -98,9 +100,19 @@ export class Plan {
     }
   }
 
-  /** The same edit, for the calendar that stays after a merge. */
+  /**
+   * The same edit, for the calendar that stays after a merge. Every copy of this
+   * device gives it the same id, as when the merge comes in a page.
+   */
   readdress(row: QueueRow, record: string, replaces: readonly string[]) {
-    this.addRow({ ...row, id: this.#newId(), record, replaces })
+    const id = getDerivedId("moved", row.id, record)
+    this.addRow({ ...row, id, record, replaces })
+  }
+
+  /** The account has this calendar by now: nothing holds its rows back. */
+  sendRefused(key: string) {
+    const rows = sendRefused(this.rowsOf(key), this.#newId)
+    if (rows) this.rows.set(key, rows)
   }
 
   put(record: LocalRecord) {
@@ -121,6 +133,13 @@ export class Plan {
     const key = keyOf({ kind: from.kind, record: to })
     if (this.#present.has(key)) return
     this.#present.set(key, { ...from, record: to })
+  }
+
+  get offers(): readonly OfferedText[] {
+    const present = this.#device.offers.filter(
+      (offer) => !this.#offers.has(keyOf(offer)),
+    )
+    return [...present, ...[...this.#offers.values()].filter((one) => !!one)]
   }
 
   offer(offer: OfferedText) {
@@ -216,7 +235,7 @@ const KIND_ORDER = Object.keys(KINDS)
 
 /** Calendars first and events before their tasks, else in the order found. */
 const sortForSending = (rows: readonly QueueRow[]) =>
-  rows.toSorted(
+  [...rows].sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
   )
 

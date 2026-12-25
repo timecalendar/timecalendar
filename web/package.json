@@ -17,6 +17,8 @@
     "test:watch": "vitest",
     "pree2e": "pnpm run build",
     "e2e": "playwright test",
+    "pree2e:account": "pnpm run build && pnpm --filter @timecalendar/timecalendar run build",
+    "e2e:account": "playwright test --config playwright.account.config.ts",
     "storybook": "storybook dev -p 6006 --no-open",
     "build-storybook": "storybook build",
     "test-storybook": "test-storybook"
@@ -54,6 +56,8 @@
     "i18next": "^26.7.2",
     "i18next-icu": "^2.7.1",
     "intl-messageformat": "^12.2.1",
+    "ioredis": "^5.11.1",
+    "openid-client": "^6.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-error-boundary": "^6.1.7",

@@ -46,6 +46,21 @@ describe("the student's own events on the timetable", () => {
     expect(shown({ title: "Partiel de maths" }).type).toBe("exam")
   })
 
+  it.each([
+    ["forced", "Révisions", "exam"],
+    ["dismissed", "Partiel de maths", "personal"],
+    [null, "Partiel de maths", "exam"],
+    [null, "Révisions", "personal"],
+  ] as const)(
+    "follow their mark before the title: %s, %s",
+    (exam, title, type) => {
+      const event = shown({ exam, title })
+      expect(event.type).toBe(type)
+      // It would open the menu of the marks, which the website does not offer here.
+      expect(event).not.toHaveProperty("examResolution")
+    },
+  )
+
   it("are found by title and place", () => {
     const events = [...courses, shown({ location: "Bibliothèque" })]
     for (const query of ["révi", "biblio"])

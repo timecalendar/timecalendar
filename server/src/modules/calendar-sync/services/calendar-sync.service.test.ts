@@ -71,6 +71,30 @@ describe("CalendarSyncService", () => {
       .findBy({ calendar: { id: calendarId } })
 
   describe("createCalendar", () => {
+    it("refuses the code that opens an account without keeping it", async () => {
+      icalFetcher.fetch.mockClear()
+      await assertChanges(
+        dataSource,
+        [
+          [Calendar, 0],
+          [CalendarFailure, 0],
+        ],
+        async () => {
+          await expect(
+            service.createCalendar({
+              url: '{"jeton":"ABC","login":"DEF","url":"https://school.example"}',
+              schoolName: "",
+              customData: null,
+            }),
+          ).rejects.toMatchObject({
+            status: 400,
+            response: { message: "Unsupported calendar URL" },
+          })
+        },
+      )
+      expect(icalFetcher.fetch).not.toHaveBeenCalled()
+    })
+
     it("records the full rejected source without creating a calendar or fetching", async () => {
       const url = "https://edt.univ-tlse3.fr/calendar?data=private#selection"
       icalFetcher.fetch.mockClear()
@@ -438,6 +462,27 @@ describe("CalendarSyncService", () => {
       expect(logs[0].calendarChange.oldItems[0].title).toBe("Initial Event")
     })
 
+    it("writes no CalendarLog for the first classes of a calendar that has none saved", async () => {
+      await dataSource
+        .getRepository(CalendarContent)
+        .delete({ calendar: { id: calendar.id } })
+      icalFetcher.fetch.mockImplementation(async () => [
+        fetcherCalendarEventFactory.build({
+          uid: "first-event",
+          start: new Date("2022-01-02T07:00:00.000Z"),
+          end: new Date("2022-01-02T08:00:00.000Z"),
+        }),
+      ])
+
+      await service.sync(calendar)
+
+      const content = await dataSource
+        .getRepository(CalendarContent)
+        .findOneByOrFail({ calendar: { id: calendar.id } })
+      expect(content.events).toHaveLength(1)
+      expect(await findCalendarLogs(calendar.id)).toHaveLength(0)
+    })
+
     it("writes no CalendarLog when an update produces identical events", async () => {
       const sameEvents = [
         fetcherCalendarEventFactory.build({
@@ -557,7 +602,7 @@ describe("CalendarSyncService", () => {
       },
     )
 
-    it("updates the calendar lastUpdatedAt when there is an error", async () => {
+    it("keeps the date of the last classes when there is an error, and waits", async () => {
       jest.useFakeTimers({
         doNotFake: ["nextTick", "setImmediate"],
         now: new Date("2022-01-01T00:00:01.000Z"),
@@ -576,7 +621,10 @@ describe("CalendarSyncService", () => {
         .getRepository(Calendar)
         .findOneByOrFail({ id: calendar.id })
 
-      expect(updatedCalendar.lastUpdatedAt).not.toEqual(calendar.lastUpdatedAt)
+      expect(updatedCalendar.lastUpdatedAt).toEqual(calendar.lastUpdatedAt)
+      expect(updatedCalendar.syncPlannedAt.getTime()).toBeGreaterThan(
+        Date.now(),
+      )
 
       // A failed fetch never reaches the content+log transaction
       expect(await findCalendarLogs(calendar.id)).toHaveLength(0)
@@ -606,6 +654,11 @@ describe("CalendarSyncService", () => {
       })
       await makeDue(calendar.id)
 
+      const lastUpdatedAt = new Date("2021-12-01T08:00:00.000Z")
+      await dataSource
+        .getRepository(Calendar)
+        .update({ id: calendar.id }, { lastUpdatedAt })
+
       // Attempt to sync again - this should fail but preserve existing events
       await assertChanges(
         dataSource,
@@ -628,11 +681,11 @@ describe("CalendarSyncService", () => {
       expect(contentAfterError.events[0].uid).toBe("existing-event")
       expect(contentAfterError.events[0].title).toBe("Existing Event")
 
-      // Verify lastUpdatedAt was still updated despite the error
+      // Verify lastUpdatedAt still is the date of these events
       const updatedCalendar = await dataSource
         .getRepository(Calendar)
         .findOneByOrFail({ id: calendar.id })
-      expect(updatedCalendar.lastUpdatedAt).not.toEqual(calendar.lastUpdatedAt)
+      expect(updatedCalendar.lastUpdatedAt).toEqual(lastUpdatedAt)
 
       // A failed fetch never reaches the content+log transaction
       expect(await findCalendarLogs(calendar.id)).toHaveLength(0)

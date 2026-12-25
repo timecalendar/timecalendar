@@ -27,6 +27,8 @@ function msToNextMinute(): number {
   return MINUTE_MS + BOUNDARY_GUARD_MS - (Date.now() % MINUTE_MS)
 }
 
+const minuteOf = (time: Date) => Math.floor(time.getTime() / MINUTE_MS)
+
 const systemNow = () => getScreenshotClockOverride() ?? new Date()
 
 export function useCalendarClock({
@@ -44,7 +46,9 @@ export function useCalendarClock({
       timer = undefined
     }
     const tick = () => {
-      setValue(now())
+      const next = now()
+      // Going back to a tab in the same minute would draw the same screen again.
+      setValue((last) => (minuteOf(last) === minuteOf(next) ? last : next))
       timer = setTimeout(tick, msToNextMinute())
     }
     // Focus and every foreground return recompute the clock immediately, then

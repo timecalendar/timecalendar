@@ -5,10 +5,10 @@ import {
 
 import {
   buildSubjectOverride,
+  cleanSubjectFields,
   hasCustomization,
   rowToSubjectOverride,
   type SubjectOverrideRow,
-  subjectOverrideToRow,
 } from "./types"
 
 const NOW = new Date("2026-12-11T08:00:00.000Z")
@@ -26,8 +26,8 @@ function row(partial: Partial<SubjectOverrideRow> = {}): SubjectOverrideRow {
   }
 }
 
-describe("row mappers", () => {
-  it("decodes a row and encodes it back", () => {
+describe("row mapper", () => {
+  it("decodes a row", () => {
     const decoded = rowToSubjectOverride(row())
     expect(decoded).toEqual({
       normalizedKey: "inf3042",
@@ -38,9 +38,6 @@ describe("row mappers", () => {
       note: "Apporter PC",
       updatedAt: NOW,
     })
-    expect(subjectOverrideToRow(decoded)).toEqual(
-      row({ customColor: "#1565C0" }),
-    )
   })
 
   it("decodes a lower-case stored color to the canonical spelling", () => {
@@ -71,28 +68,6 @@ describe("row mappers", () => {
       emoji: undefined,
       note: undefined,
       updatedAt: new Date(0),
-    })
-  })
-
-  it("encodes undefined fields as NULL", () => {
-    expect(
-      subjectOverrideToRow({
-        normalizedKey: "k",
-        rawTitle: "K",
-        customTitle: undefined,
-        customColor: undefined,
-        emoji: undefined,
-        note: "n",
-        updatedAt: NOW,
-      }),
-    ).toEqual({
-      normalizedKey: "k",
-      rawTitle: "K",
-      customTitle: null,
-      customColor: null,
-      emoji: null,
-      note: "n",
-      updatedAt: "2026-12-11T08:00:00.000Z",
     })
   })
 })
@@ -181,6 +156,27 @@ describe("buildSubjectOverride", () => {
     expect(
       buildSubjectOverride({ rawTitle: "  ", emoji: "📚" }, NOW),
     ).toBeNull()
+  })
+})
+
+describe("cleanSubjectFields", () => {
+  it("names only the fields the edit names", () => {
+    expect(cleanSubjectFields({ rawTitle: "MAT101" })).toEqual({})
+    expect(cleanSubjectFields({ rawTitle: "MAT101", note: " n " })).toEqual({
+      note: "n",
+    })
+  })
+
+  it("empties a field that has nothing left", () => {
+    expect(
+      cleanSubjectFields({
+        rawTitle: "MAT101",
+        customTitle: "MAT101",
+        customColor: undefined,
+        emoji: "",
+        note: "  ",
+      }),
+    ).toEqual({ title: null, color: null, emoji: null, note: null })
   })
 })
 

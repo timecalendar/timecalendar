@@ -132,7 +132,7 @@ export const states = {
     pageId: "login-update-password.ftl",
     context: { hasPassword: true, isAppInitiatedAction: true },
     fieldErrors: {
-      password: [["invalidPasswordMinLengthMessage", "12"]],
+      password: [["invalidPasswordMinLengthMessage", "8"]],
       "password-confirm": [["notMatchPasswordMessage"]],
     },
   },
@@ -233,10 +233,25 @@ export const states = {
       text: ["identityProviderAlreadyLinkedMessage", "Google"],
     },
   },
+  otherStudent: {
+    pageId: "error.ftl",
+    message: {
+      type: "error",
+      text: ["differentUserAuthenticated", ADDRESS],
+    },
+  },
   failed: {
     pageId: "error.ftl",
     context: { traceId: "4bf92f3577b34da6a3ce929d0e0e4736" },
     message: { type: "error", text: ["internalServerError"] },
+  },
+  failedAtProvider: {
+    pageId: "error.ftl",
+    context: { client: { baseUrl: "https://timecalendar.app" } },
+    message: {
+      type: "error",
+      text: ["identityProviderUnexpectedErrorMessage"],
+    },
   },
   signOut: { pageId: "logout-confirm.ftl" },
   signedOut: {

@@ -127,6 +127,11 @@ const storageBackendImportPatterns = [
     message: "Use the @/db seam — expo-sqlite is imported only inside src/db/.",
   },
   {
+    regex: "^expo-secure-store($|/)",
+    message:
+      "Use the @/storage/secure seam: it says what happens to each secret when the student removes the data of the phone.",
+  },
+  {
     regex: "^drizzle-orm($|/)",
     message: "Use the @/db seam — drizzle-orm is imported only inside src/db/.",
   },
@@ -341,6 +346,12 @@ const activityFeatureImportPattern = {
     "calendar-sources is a leaf: it must not import @/features/activity — the Activity data layer imports calendar-sources, so the reverse edge closes a module cycle whose failure mode is an `undefined` binding at Metro module init, invisible to tsc (TIM-399). Observe the removal from the Activity side (useActivityOwnershipPrune).",
 }
 
+const accountTroubleImportPattern = {
+  regex: "^@/features/account/ui/trouble(/index)?$",
+  message:
+    "Import @/features/account/ui/trouble/item-notice: this index also gives the Home lines, which read the session, which reads the calendar, which reads the tasks. That cycle gives an `undefined` binding when the app starts, and tsc does not see it.",
+}
+
 // False options belong only to the exact seam dirs/files that legitimately import
 // the backends or wrapped APIs kept out of the rest of the app.
 const restrictedImports = (
@@ -397,7 +408,7 @@ const restrictedGlobals = [
   {
     name: "fetch",
     message:
-      "All HTTP goes through the generated client; only src/api/mutator.ts may call fetch.",
+      "All HTTP goes through the generated client; only src/api/mutator.ts, and src/api/login-server.ts for the login server, may call fetch.",
   },
 ]
 
@@ -733,9 +744,9 @@ export default defineConfig({
       ["src/design/gallery/**", "**/*.gallery.tsx", "**/*.test.{ts,tsx}"],
     ),
     {
-      // "off" exempts mutator.ts from EVERY restricted global, not just fetch.
+      // "off" exempts these files from EVERY restricted global, not just fetch.
       // If restrictedGlobals ever grows past fetch, re-list the others here.
-      files: ["src/api/mutator.ts"],
+      files: ["src/api/mutator.ts", "src/api/login-server.ts"],
       rules: { "no-restricted-globals": "off" },
     },
     {
@@ -852,6 +863,19 @@ export default defineConfig({
         routeEntrypointImportPattern,
         activityFeatureImportPattern,
       ]),
+    ),
+    // The editors sit below the session of the account in the module graph.
+    importsBlock(
+      [
+        "src/features/event-checklists/**",
+        "src/features/personal-events/**",
+        "src/features/subject-customization/**",
+      ],
+      restrictedImports([
+        routeEntrypointImportPattern,
+        accountTroubleImportPattern,
+      ]),
+      ["**/*.gallery.tsx", "**/*.gallery.test.tsx"],
     ),
     {
       // Feature-module boundaries B-1, B-2, B-3, B-7; the rule file
@@ -999,6 +1023,21 @@ export default defineConfig({
       files: ["src/features/**/*.tsx", "src/app/**/*.tsx"],
       excludeFiles: ["**/*.test.tsx"],
       rules: { "local/no-raw-radio-group": "error" },
+    },
+    {
+      // Node has it, so no test sees that it is missing on the phone.
+      files: ["src/**"],
+      excludeFiles: [...testFiles, "src/test-support/**"],
+      rules: {
+        "no-restricted-properties": [
+          "error",
+          {
+            property: "toSorted",
+            message:
+              "The JavaScript engine of the phone (Hermes) does not have it. Sort a copy.",
+          },
+        ],
+      },
     },
     {
       // Colocated tests assert against literal UI strings on purpose.

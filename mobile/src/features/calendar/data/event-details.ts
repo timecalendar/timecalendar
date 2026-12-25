@@ -12,6 +12,7 @@ import {
   or,
   personalEvents,
   sql,
+  trimmedId,
   useLiveQuery,
 } from "@/db"
 import { parseJsonArray } from "@/storage"
@@ -189,10 +190,6 @@ export interface UseEventDetails {
 // (a uid is unique to one table). loading clears only once BOTH queries have
 // resolved, so a personal event isn't briefly shown as not-found while the synced
 // query is still pending.
-// The characters JS `String.prototype.trim` strips that a legacy uid could
-// carry; SQLite's one-argument trim() strips only spaces.
-const UID_PADDING = " \t\n\r"
-
 export function useEventDetails(uid: string | undefined): UseEventDetails {
   // Tiles route by the decoder's TRIMMED uid. A legacy personal row stored
   // whitespace-padded (before uids were trimmed on write) is still found by
@@ -214,7 +211,7 @@ export function useEventDetails(uid: string | undefined): UseEventDetails {
       .where(
         or(
           eq(personalEvents.uid, trimmedUid),
-          sql`trim(${personalEvents.uid}, ${UID_PADDING}) = ${trimmedUid}`,
+          eq(trimmedId(personalEvents.uid), trimmedUid),
         ),
       ),
     [uid],

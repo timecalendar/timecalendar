@@ -1,0 +1,40 @@
+import {
+  createCsrfMiddleware,
+  createMiddleware,
+  createStart,
+} from "@tanstack/react-start"
+import { readServerPublicEnv } from "@/lib/env"
+import { answerWithoutLeftSession } from "@/lib/session/leftSession.server"
+import { getSessionServices } from "@/lib/session/services.server"
+
+/**
+ * For the browsers that do not send `Sec-Fetch-Site`. Our own address is a
+ * setting: behind the proxy, the request says `http`.
+ */
+const isOurOrigin = (
+  origin: string,
+  { request }: { request: Request },
+): boolean => {
+  const site = readServerPublicEnv().VITE_FRONTEND_URL
+  return origin === new URL(URL.canParse(site) ? site : request.url).origin
+}
+
+// TanStack Start protects the server functions against other sites by itself
+// only while this file does not exist: without this middleware, a page of
+// another site could delete the account of a signed-in student.
+const refuseOtherSites = createCsrfMiddleware({
+  filter: ({ handlerType }) => handlerType === "serverFn",
+  origin: isOurOrigin,
+})
+
+const endLeftSession = createMiddleware().server(({ request, next }) =>
+  answerWithoutLeftSession(
+    request,
+    getSessionServices,
+    async () => (await next()).response,
+  ),
+)
+
+export const startInstance = createStart(() => ({
+  requestMiddleware: [refuseOtherSites, endLeftSession],
+}))

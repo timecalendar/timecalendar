@@ -23,6 +23,7 @@ export type LocalPart = {
   /** Of a calendar. */
   position?: number
   lastSyncedAt?: string
+  missingAt?: string | null
   token?: string
   schoolId?: string | null
   schoolName?: string | null
@@ -51,7 +52,24 @@ export type AccountRows = RecordTables & {
   timetables: TimetableRow
   meta: MetaRow
 }
-export type StateKey = "revision" | "memory" | "download" | "setAside"
+export type StateKey =
+  | "revision"
+  | "memory"
+  | "download"
+  | "setAside"
+  | "status"
+  | "notAdded"
+  | "ownCopy"
+
+/**
+ * How an account is in this browser. `joining` until the student said what to do
+ * with the calendar of before: the screens show it and cannot edit it. Then
+ * `open`. At its end, `erase` when that calendar went to the account, and
+ * `putBack` when it did not: the student has it again. With `copyBack` a copy of the
+ * account itself takes its place.
+ */
+export type Ending = "erase" | "putBack" | "copyBack"
+export type AccountStatus = "joining" | "open" | Ending
 export type AccountTable = keyof AccountRows
 
 const KIND_TABLES = {
@@ -96,7 +114,7 @@ export const tableOf = (kind: string): RecordTable =>
 export const recordKey = ({ kind, record }: RecordRef) =>
   JSON.stringify([kind, record])
 
-/** Whether an item is never sent, nor shown to the engine. */
+/** Whether an item is never sent: no account can take its key. */
 export const isOfThisBrowser = ({ kind, record }: RecordRef) =>
   kind === "classMark" && staysInBrowser(record)
 

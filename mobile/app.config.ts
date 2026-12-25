@@ -1,5 +1,8 @@
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import fs from "node:fs"
+import path from "node:path"
 
 import { PERF_APPLICATION_ID, withPerfBuild } from "./perf/with-perf-build"
 
@@ -68,18 +71,22 @@ type CollectedDataType = [
   linked?: "linked",
 ]
 
-// What TimeCalendar v4 collects without an account: nothing is linked to an
-// identity, nothing is used for tracking, and Firebase Analytics is not bundled.
+// What TimeCalendar v4 collects without an account. A contact message carries
+// the address of the student and the ids of their calendars, so all that carries
+// these ids is linked too. Only crash data is not. Nothing is used for tracking,
+// and Firebase Analytics is not bundled.
 const COLLECTED_DATA_TYPES: CollectedDataType[] = [
   // FCM registration token (schedule-change push, only after notification consent).
-  ["DeviceID", ["AppFunctionality"]],
+  ["DeviceID", ["AppFunctionality"], "linked"],
   // Firebase Crashlytics.
   ["CrashData", ["AppFunctionality"]],
   // Optional feedback form: a reply-to email and the message itself.
-  ["EmailAddress", ["AppFunctionality"]],
-  ["CustomerSupport", ["AppFunctionality"]],
-  // Anonymous v3 → v4 migration report.
-  ["OtherDiagnosticData", ["AppFunctionality"]],
+  ["EmailAddress", ["AppFunctionality"], "linked"],
+  ["CustomerSupport", ["AppFunctionality"], "linked"],
+  // The link, the name and the school of each calendar.
+  ["OtherUserContent", ["AppFunctionality"], "linked"],
+  // v3 → v4 migration report.
+  ["OtherDiagnosticData", ["AppFunctionality"], "linked"],
 ]
 
 // The optional account adds an identity: its address, its id, and what the
@@ -157,6 +164,24 @@ const getOtaChannel = (isDev: boolean): ReleaseOtaChannel | undefined => {
   throw new Error(
     `OTA_CHANNEL must be one of preview, production for release builds; received ${channel ?? "an unset value"}`,
   )
+}
+
+const MIGRATIONS = "src/db/migrations/meta/_journal.json"
+
+/**
+ * The shape of the data that this version writes. It is a part of the runtime version,
+ * so no update, rollback or restored phone runs older code on newer data (RELEASES.md).
+ * A throw here stops the build, the publish and the rollback. In `fingerprint.config.js`
+ * it would not: the library goes on without a word. The journal is read, because an
+ * import would be hashed for the development app too.
+ */
+const readStoredData = () => {
+  const journal = JSON.parse(
+    fs.readFileSync(path.join(__dirname, MIGRATIONS), "utf8"),
+  ) as { entries?: { tag?: string }[] }
+  const migration = journal.entries?.at(-1)?.tag
+  if (!migration) throw new Error(`No last migration in ${MIGRATIONS}`)
+  return { syncFormat: SYNC_FORMAT, migration }
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
@@ -352,10 +377,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // useFrameworks "static" set below — no new expo-build-properties (D8).
       // MMKV v4 autolinks with no plugin entry.
       "expo-sqlite",
-      // Secure storage for a later sign-in: no code uses it yet, but a native part
-      // has to be in the store build. ./plugins/with-android-backup.js keeps the
-      // backup rules (its allowlist leaves secure storage out), and no Face ID
-      // text is declared because nothing asks for biometrics.
+      // Secure storage of the sign-in (src/storage/secure.ts).
+      // ./plugins/with-android-backup.js keeps the backup rules (its allowlist
+      // leaves secure storage out), and no Face ID text is declared because nothing
+      // asks for biometrics.
       [
         "expo-secure-store",
         { configureAndroidBackup: false, faceIDPermission: false },
@@ -456,12 +481,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // file ships in the prod bundle (Expo Router bundles every src/app/*.tsx), so
       // an explicit named field — not __DEV__ (false in the release-config dev-
       // variant e2e build) nor scheme-sniffing — is the security boundary that keeps
-      // the import inert in production. Pure JS config; no fingerprint bump.
+      // the import inert in production. All of `extra` is in the fingerprint: another
+      // field or value is another runtime version.
       appVariant: isDev ? "development" : "production",
       // Perf-harness instrumentation (`CALENDAR_PAGING` logcat lines read by
       // mobile/perf/) is emitted only when this is true (src/config/variant.ts).
       perfVariant: isPerf,
       backendEnvironmentCapability,
+      ...(!isDev && { storedData: readStoredData() }),
     },
     updates:
       isDev || otaChannel === undefined

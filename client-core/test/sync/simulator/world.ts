@@ -1,0 +1,2161 @@
+import type { ClassCopy } from "../../../src/classes"
+import { compare } from "../../../src/sync/comparison"
+import {
+  type AnyChange,
+  type AnyRecord,
+  type CalendarOnServer,
+  type Edit,
+  type ErrorCode,
+  type Fields,
+  getSubjectRecordId,
+  type JoinStep,
+  KINDS,
+  type KindName,
+  type LocalRecord,
+  type NetworkAnswer,
+  type OfferedText,
+  type QueueEdit,
+  type QueueRow,
+  type RecordRef,
+  type SignOutList,
+  type Snapshot,
+  SYNC_FORMAT,
+  type SyncAnswer,
+  type SyncClient,
+  type SyncNetwork,
+  type SyncOperation,
+  type SyncStorage,
+} from "../../../src/sync/contract"
+import { createSyncClient, queueEdit } from "../../../src/sync/engine"
+import { isExpired } from "../../../src/sync/engine/offers"
+import { normalizeSubjectKey } from "../../../src/subjects"
+import { createMemoryStorage } from "../../../src/sync/testing"
+import { getCommonPoint } from "./commonPoint"
+import {
+  checkAdded,
+  checkCopyKept,
+  checkEnded,
+  checkNotAdded,
+  checkOffers,
+  checkQuestion,
+  checkUntouched,
+  type Copy,
+  isSameDump,
+  type Joining,
+} from "./joining"
+import {
+  type Dump,
+  type Giver,
+  Judge,
+  isRefused,
+  makeRefused,
+  Violation,
+} from "./judge"
+import {
+  type Action,
+  type Busy,
+  createRandom,
+  type Fate,
+  type Script,
+  type SignIn,
+  type Under,
+} from "./script"
+import { createModel, type SimulatedServer } from "./server"
+
+// Several devices, one server and one judge, on a clock of their own. Only the
+// judge and the server know the real time.
+
+const START = Date.UTC(2026, 9, 1, 8)
+const MINUTE = 60 * 1000
+/** Between two actions of the students. */
+const PACE = MINUTE
+/** For a request to reach the server. */
+const TRANSIT = 200
+const MOST_REQUESTS = 80
+const MOST_DEVICES = 5
+
+const ADDRESSES = ["group-a", "group-b"] as const
+const TITLES = ["Algebra", "History", "Chemistry"] as const
+
+/** The student deleted it, or a restore came from a backup older than it. */
+const OF_AN_ERASED_ACCOUNT: ReadonlySet<string> = new Set([
+  "ACCOUNT_DELETED",
+  "ACCOUNT_NOT_STARTED",
+  "OTHER_ACCOUNT",
+])
+
+/** What the actions of a script are about: a kind, and the fields they edit. */
+export const KIND_CHOICES: readonly {
+  readonly kind: KindName
+  readonly fields: readonly string[]
+}[] = [
+  { kind: "calendar", fields: ["name", "visible", "color"] },
+  {
+    kind: "personalEvent",
+    fields: ["title", "color", "time", "description", "exam"],
+  },
+  { kind: "task", fields: ["text", "done"] },
+  { kind: "classMark", fields: ["hidden"] },
+  { kind: "classMark", fields: ["exam"] },
+  { kind: "subject", fields: ["title", "color", "emoji", "note"] },
+]
+type KindChoice = (typeof KIND_CHOICES)[number]
+/** An older version stores these fields and shows none of them. */
+const UNKNOWN_BEFORE = new Set(["personalEvent.description", "subject.emoji"])
+
+const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
+  (title, index) => ({
+    uid: `class-${index}`,
+    title,
+    titleKey: normalizeSubjectKey(title),
+    start: `2026-10-0${index + 5}T08:00:00Z`,
+    end: null,
+    location: null,
+    calendarId: null,
+    hadTwin: false,
+  }),
+)
+
+const keyOf = ({ kind, record }: RecordRef) => `${kind}/${record}`
+/** What the student was told before the data left the device. */
+const getTold = ({ waiting, refused, offered }: SignOutList) => {
+  const tasks = offered.flatMap((offer) => offer.tasks)
+  return new Set([...waiting, ...refused, ...offered, ...tasks].map(keyOf))
+}
+const toHeard = (memory: Snapshot["memory"]) =>
+  memory?.epoch ? { epoch: memory.epoch, position: memory.position } : null
+const isRefusedCreation = ({ action, refused }: QueueRow) =>
+  action === "create" && refused.length > 0
+/** The fields that the device has not finished sending. */
+const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
+  new Set(
+    queue
+      .filter(({ accepted }) => accepted === null)
+      .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
+  )
+const isCreation = ({ action }: QueueRow) => action === "create"
+const toDump = (records: readonly LocalRecord[]): Dump =>
+  new Map(records.map((record) => [keyOf(record), record]))
+/** The screen after an edit, which only writes and removes items. */
+function edited(before: Dump, operations: readonly SyncOperation[]): Dump {
+  const after = new Map(before)
+  for (const one of operations)
+    if (one.do === "remove") after.delete(keyOf(one))
+    else if (one.do === "put") {
+      const { do: _, ...record } = one
+      const old = after.get(keyOf(one))
+      const fields = { ...old?.fields, ...record.fields }
+      after.set(keyOf(one), { ...old, ...record, fields })
+    }
+  return after
+}
+const ownerEventOf = ({ fields }: Pick<LocalRecord, "fields">) =>
+  (fields.owner as { personalEvent?: string } | undefined)?.personalEvent
+
+const isAlreadyHere = (edit: Edit, records: readonly LocalRecord[]) => {
+  const present = records.find((one) => keyOf(one) === keyOf(edit))
+  return (
+    edit.do === "change" &&
+    present !== undefined &&
+    Object.entries(edit.fields).every(
+      ([field, value]) =>
+        JSON.stringify(present.fields[field]) === JSON.stringify(value),
+    )
+  )
+}
+
+type Course = Parameters<typeof getCommonPoint>[0]
+/** The device went further than the restore that this page belongs to. */
+function isAhead(memory: Course, page: Course): boolean {
+  const commonPoint = getCommonPoint(memory, page)
+  return (
+    page.epoch !== memory.epoch &&
+    commonPoint > 0 &&
+    memory.position > commonPoint
+  )
+}
+/**
+ * What a device shows once it has compared its data with a whole download. A
+ * field that waits, or that the device sends back, keeps its own value.
+ */
+function showPage(
+  dump: Dump,
+  page: readonly AnyRecord[],
+  { waiting, isSentBack }: { waiting: readonly string[]; isSentBack: boolean },
+): { shown: Dump; sentBack: readonly string[] } {
+  const shown = new Map(dump)
+  const sentBack: string[] = []
+  for (const one of page) {
+    const key = keyOf(one)
+    const isWaiting = waiting.some((what) => what.startsWith(`${key}.`))
+    const here = dump.get(key)
+    if (one.fields === undefined) {
+      if (!isWaiting) shown.delete(key)
+      continue
+    }
+    const fields: Record<string, Fields[string]> = { ...here?.fields }
+    for (const [name, value] of Object.entries(one.fields)) {
+      const isHere = here !== undefined && name in here.fields
+      if (isHere && waiting.includes(`${key}.${name}`)) continue
+      if (isHere && isSentBack) sentBack.push(`${key}.${name}`)
+      else fields[name] = value
+    }
+    const { kind, record, calendar } = one
+    shown.set(key, {
+      ...(here ?? { kind, record }),
+      fields,
+      ...(calendar !== undefined && !here && { calendar }),
+    })
+  }
+  return { shown, sentBack }
+}
+
+type LeavingReason = Parameters<Judge["leaves"]>[4]
+
+/** One running app, or one tab. It dies between two steps, never inside one. */
+type Process = {
+  client: SyncClient
+  /** The student gives back a deleted item: not a download. */
+  isStudent: boolean
+  isDead: boolean
+  died: Promise<"killed">
+  kill: () => void
+}
+
+/** The storage, and all that was ever written in it, to copy a device. */
+type Disk = {
+  storage: SyncStorage
+  log: (readonly SyncOperation[])[]
+  /** The end of the last write. */
+  written: Promise<unknown>
+}
+
+type Device = {
+  readonly id: number
+  disk: Disk
+  tabs: (Process | null)[]
+  /** Whose session it has. */
+  session: number | null
+  /** Whose data it holds, signed in or not. */
+  account: number | null
+  joinedAt: number
+  /** Minutes of difference with the real time. */
+  clock: number
+  isOld: boolean
+  /** A version from before the queue. */
+  isWithoutQueue: boolean
+  isGone: boolean
+  killAfter: number | null
+  undo: readonly LocalRecord[] | null
+  form: LocalRecord | null
+  /** What it held before it joined, while the copy set aside is there. */
+  copy: Dump | null
+  /** What happens to the next requests. Then `rest`. */
+  fates: Fate[]
+  rest: "ok" | "offline"
+  onTheWay: (() => Promise<void>) | null
+  busy: Busy | null
+}
+
+type Kept = Pick<
+  Device,
+  | "id"
+  | "session"
+  | "account"
+  | "joinedAt"
+  | "clock"
+  | "isOld"
+  | "undo"
+  | "copy"
+> & {
+  log: Disk["log"]
+  pending: ReturnType<Judge["remember"]>
+}
+
+export type WorldOptions = {
+  readonly trace?: (line: string) => void
+  /** T54 connects the real server here. */
+  readonly createServer?: (options: {
+    now: () => number
+    newId: () => string
+    pageSize: number
+  }) => SimulatedServer
+}
+
+type Request = Parameters<SyncNetwork["sync"]>[0]
+
+export class World {
+  readonly judge: Judge
+  /** What the judge said in the middle of a write. */
+  violation: Violation | null = null
+  readonly server: SimulatedServer
+  readonly devices: Device[] = []
+  readonly #script: Script
+  readonly #trace: (line: string) => void
+  readonly #random = createRandom(7)
+  readonly #addresses = new Map<string, string>()
+  /** The address of each subscription, also when its calendar is lost. */
+  readonly #subscriptions = new Map<string, string>()
+  /** Nobody adds these as a new subscription: two of them would merge. */
+  readonly #lostAddresses = new Set<string>()
+  readonly #kept = new Map<number, Kept>()
+  /** The server erased the ids of the changes. */
+  #isForgetful = false
+  /** The accounts that a restore erased, or replaced by an earlier one. */
+  readonly #erased = new Set<number>()
+  /** The accounts that a student deleted: nobody signs in to them again. */
+  readonly #ended = new Set<number>()
+  /** The offers that a device held when it joined an account. */
+  readonly offersMet = { kept: 0, ended: 0 }
+  #sent: { person: string; request: Request }[] = []
+  readonly #requested: { device: number; request: Request }[] = []
+  #now = START
+  #ids = 0
+  #values = 0
+  #requests = 0
+
+  constructor(script: Script, options: WorldOptions = {}) {
+    this.#script = script
+    this.#trace = options.trace ?? (() => {})
+    this.judge = new Judge(
+      () => this.#now,
+      (token) => this.#addresses.get(token) ?? token,
+    )
+    this.server = (options.createServer ?? createModel)({
+      now: () => this.#now,
+      newId: this.#newId,
+      pageSize: script.page,
+    })
+  }
+
+  #newId = (): string => {
+    this.#ids += 1
+    return `00000000-0000-4000-8000-${String(this.#ids).padStart(12, "0")}`
+  }
+
+  // --- The disk of a device --------------------------------------------------
+
+  async #openDisk(log: Disk["log"] = []): Promise<Disk> {
+    const storage = createMemoryStorage({ keeps: "device" })
+    for (const operations of log) {
+      const { revision } = await storage.read([])
+      await storage.apply(operations, revision)
+    }
+    return { storage, log: [...log], written: Promise.resolve() }
+  }
+
+  async #commit(
+    { storage, log }: Disk,
+    operations: readonly SyncOperation[],
+    revision: Snapshot["revision"],
+  ) {
+    const result = await storage.apply(operations, revision)
+    if (result === "applied") log.push(operations)
+    return result
+  }
+
+  /**
+   * One write after the other, whichever tab asks, so that the judge hears of
+   * each one with what the device held just before it and just after.
+   */
+  #inTurn<T>(disk: Disk, write: () => Promise<T>): Promise<T> {
+    const turn = disk.written.then(write)
+    disk.written = turn.catch(() => {})
+    return turn
+  }
+
+  async #dump({ disk }: Device): Promise<Dump> {
+    return toDump((await disk.storage.read("all")).records)
+  }
+
+  async #holdingOf(device: Device) {
+    const { queue, records, offers } = await device.disk.storage.read("all")
+    const refusedItems = new Set(
+      queue.filter(isRefusedCreation).map((row) => keyOf(row)),
+    )
+    return { dump: toDump(records), offers, refusedItems }
+  }
+
+  // --- An app that runs ------------------------------------------------------
+
+  #start(device: Device): Process {
+    let kill = () => {}
+    const died = new Promise<"killed">((resolve) => {
+      kill = () => {
+        resolve("killed")
+      }
+    })
+    const process: Process = {
+      isStudent: false,
+      isDead: false,
+      died,
+      kill: () => {
+        process.isDead = true
+        this.#trace(`    device ${device.id} is killed`)
+        kill()
+      },
+      client: createSyncClient({
+        storage: this.#watch(device, () => process),
+        network: this.#connect(device, () => process),
+        platform: {
+          now: () => this.#now + device.clock * MINUTE,
+          newId: this.#newId,
+          random: () => this.#random.next(),
+        },
+        server: "https://api.example",
+        whenDeleted: "keepData",
+        compare,
+        format: device.isOld ? SYNC_FORMAT - 1 : SYNC_FORMAT,
+      }),
+    }
+    return process
+  }
+
+  /** A moment where the app may be killed. A dead one waits for ever. */
+  async #step(device: Device, process: Process): Promise<void> {
+    if (!process.isDead && device.killAfter !== null) {
+      if (device.killAfter === 0) {
+        device.killAfter = null
+        process.kill()
+      } else device.killAfter -= 1
+    }
+    if (process.isDead) await new Promise(() => {})
+    // The other tab, or the other device, may go first.
+    for (let turns = this.#random.upTo(3); turns > 0; turns -= 1)
+      await Promise.resolve()
+  }
+
+  #watch(device: Device, getProcess: () => Process): SyncStorage {
+    let writes = 0
+    return {
+      keeps: "device",
+      read: async (records) => {
+        await this.#step(device, getProcess())
+        return device.disk.storage.read(records)
+      },
+      readDownload: async () => {
+        await this.#step(device, getProcess())
+        return device.disk.storage.readDownload()
+      },
+      apply: async (operations, revision) => {
+        const process = getProcess()
+        const { busy } = device
+        if (busy && !process.isStudent && writes++ >= busy.before) {
+          device.busy = null
+          writes = 0
+          const { kind, n, field, value } = busy
+          await this.#edit(device, this.#kindOf(kind), n, field, value)
+        }
+        await this.#step(device, process)
+        const result = await this.#inTurn(device.disk, () =>
+          this.#applyOf(device, process, operations, revision),
+        )
+        await this.#step(device, process)
+        return result
+      },
+    }
+  }
+
+  /** What a running app writes. The judge hears of it. */
+  async #applyOf(
+    device: Device,
+    process: Process,
+    operations: readonly SyncOperation[],
+    revision: Snapshot["revision"],
+  ) {
+    const before = await this.#dump(device)
+    const { offers } = await device.disk.storage.read([])
+    const dropped = await this.#droppedBefore(device, operations)
+    const closed = await this.#closedDeletions(device, operations)
+    const isEnd = operations.some(
+      (one) => one.do === "remember" && one.memory.status === "deleted",
+    )
+    const held = isEnd ? await this.#read(device) : null
+    const result = await this.#commit(device.disk, operations, revision)
+    if (result !== "applied") return result
+    const after = await this.#dump(device)
+    const isErased = operations.some(
+      (one) =>
+        one.do === "putBack" ||
+        (one.do === "erase" && one.parts.includes("records")),
+    )
+    if (!process.isStudent) this.judge.droppedBefore(device.id, dropped)
+    if (!process.isStudent && !isErased) {
+      this.judge.closedDeletions(device.id, closed, after)
+      await this.#checkWrite(async () => {
+        await this.#checkOffering(device, offers)
+        const { memory } = await device.disk.storage.read([])
+        const heard = toHeard(memory)
+        this.judge.received(device.id, device.account, before, after, heard)
+      })
+    }
+    if (held) {
+      // The app signs out by itself (D10).
+      device.session = null
+      const holds = await this.#read(device)
+      await this.#checkWrite(() => checkEnded(held, holds))
+    }
+    return result
+  }
+
+  /** The items whose deletion waits no more after these operations. */
+  async #closedDeletions(
+    { disk }: Pick<Device, "disk">,
+    operations: readonly SyncOperation[],
+  ): Promise<ReadonlySet<string>> {
+    const ids = new Set(
+      operations.flatMap((one) => (one.do === "unqueue" ? one.ids : [])),
+    )
+    const { queue } = await disk.storage.read([])
+    return new Set(
+      queue
+        .filter(({ id, action }) => action === "delete" && ids.has(id))
+        .map((row) => keyOf(row)),
+    )
+  }
+
+  /** The engine takes it for a storage that failed, and may go on. */
+  async #checkWrite(check: () => void | Promise<void>): Promise<void> {
+    try {
+      await check()
+    } catch (error) {
+      if (error instanceof Violation) this.violation ??= error
+      throw error
+    }
+  }
+
+  /** Joining another account ends the offers of the first: see `leaves`. */
+  async #checkOffering(device: Device, before: readonly OfferedText[]) {
+    if (before.length > 0 && device.account !== null)
+      this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
+  }
+
+  /** The deletions that a download of before a restore says are done. */
+  async #droppedBefore(
+    { account, disk }: Device,
+    operations: readonly SyncOperation[],
+  ): Promise<ReadonlySet<string>> {
+    const course =
+      account === null ? null : this.server.getCourse(String(account))
+    const isOld = operations.some(
+      (one) => one.do === "remember" && one.memory.epoch !== course?.epoch,
+    )
+    if (!course || !isOld) return new Set()
+    const deleted = new Set(
+      (await disk.storage.readDownload())
+        .filter((one) => "deleted" in one)
+        .map((one) => keyOf(one)),
+    )
+    const closed = await this.#closedDeletions({ disk }, operations)
+    return new Set([...closed].filter((key) => deleted.has(key)))
+  }
+
+  /** Runs what an app does until it ends or is killed. */
+  async #run<T>(
+    device: Device,
+    tab: number,
+    work: (client: SyncClient) => Promise<T>,
+  ): Promise<T | "killed"> {
+    let process = device.tabs[tab]
+    if (!process || process.isDead) {
+      process = this.#start(device)
+      device.tabs[tab] = process
+    }
+    const { client, died } = process
+    return Promise.race([work(client), died])
+  }
+
+  // --- The network -----------------------------------------------------------
+
+  #connect(device: Device, getProcess: () => Process): SyncNetwork {
+    const offline = { status: "none", isOffline: true } as const
+    const send = async <T>(
+      serve: (person: string) => { answer: T } | { error: ErrorCode },
+      what: unknown,
+      sync?: {
+        readonly changes: readonly AnyChange[]
+        readonly toPage: (answer: T) => SyncAnswer
+      },
+    ): Promise<NetworkAnswer<T>> => {
+      const process = getProcess()
+      await this.#step(device, process)
+      const fate = device.fates.shift() ?? device.rest
+      if (fate === "offline" || device.session === null) return offline
+      this.#requests += 1
+      if (this.#requests > MOST_REQUESTS)
+        throw new Violation(
+          "END",
+          `device ${device.id} still has work after ${MOST_REQUESTS} requests`,
+        )
+      const person = String(device.session)
+      const { onTheWay } = device
+      device.onTheWay = null
+      const leftAt = this.#now
+      await onTheWay?.()
+      this.#now = Math.max(this.#now, leftAt + TRANSIT)
+      const delay = this.#now - leftAt
+      const lost = { status: "none", isOffline: false } as const
+      this.#trace(`    device ${device.id}, ${fate}: ${JSON.stringify(what)}`)
+      if (fate === "loseRequest") return lost
+      // What travels is text.
+      const read = () => structuredClone(serve(person))
+      let served = read()
+      if (fate === "twice") {
+        const second = read()
+        if (this.#random.isTrue()) served = second
+      }
+      const page = "answer" in served ? sync?.toPage(served.answer) : undefined
+      const isSettled = new Set(page?.results.map(({ id }) => id))
+      // A page may be cut before the result, and hold the deletion.
+      const isDeleted = new Set(
+        page?.records.filter(({ deleted }) => deleted).map(keyOf),
+      )
+      this.#observe(
+        device.id,
+        sync?.changes.filter(
+          (one) =>
+            isSettled.has(one.id) || (one.delete && isDeleted.has(keyOf(one))),
+        ),
+        delay,
+      )
+      this.#trace(`      -> ${JSON.stringify(served)}`)
+      await this.#step(device, process)
+      if (fate === "loseAnswer") return lost
+      if ("error" in served) {
+        const { error: code } = served
+        const isErased = this.#erased.has(Number(person))
+        if (!isErased || !OF_AN_ERASED_ACCOUNT.has(code))
+          throw new Error(`The server answers ${code}`)
+        return { status: "error", code, retryAfter: null }
+      }
+      return { status: "ok", answer: served.answer }
+    }
+    return {
+      sync: (request) =>
+        send(
+          (person) => {
+            this.#sent.push({ person, request })
+            this.#requested.push({ device: device.id, request })
+            return this.server.sync(person, request)
+          },
+          request,
+          { changes: request.changes, toPage: (answer) => answer },
+        ),
+      readAccount: () =>
+        send((person) => this.server.readAccount(person), "read the account"),
+      startAccount: (request) =>
+        send((person) => this.server.startAccount(person, request), request),
+      matchCalendars: (request) =>
+        send((person) => this.server.matchCalendars(person, request), request),
+    }
+  }
+
+  #readAccount(account: number): Dump {
+    return toDump(
+      this.server
+        .read(String(account))
+        .map(({ fields = {}, ...record }) => ({ ...record, fields })),
+    )
+  }
+
+  #observe(
+    device: number | null = null,
+    settled: readonly AnyChange[] = [],
+    delay = 0,
+  ): void {
+    const sent = this.judge.toSent(settled)
+    const added = settled
+      .filter((one) => one.link !== undefined && !one.delete)
+      .map(keyOf)
+    for (let account = 0; account < this.#script.accounts; account += 1)
+      // With an account go all its items, and nobody deleted one of them.
+      if (!this.#ended.has(account))
+        this.judge.served(account, this.#readAccount(account), {
+          device,
+          sent,
+          added:
+            device !== null && this.devices[device]?.session === account
+              ? added
+              : [],
+          course: this.server.getCourse(String(account)),
+          delay,
+        })
+  }
+
+  // --- What a student writes -------------------------------------------------
+
+  /** The write function of an app: the items and their rows at once. */
+  async #save(
+    device: Device,
+    edits: readonly Edit[],
+    { isFill = false, isTap = false } = {},
+  ): Promise<void> {
+    if (edits.length === 0) return
+    this.#now += PACE
+    const { storage } = device.disk
+    for (;;) {
+      const snapshot = await storage.read("all")
+      const { memory, queue, records, revision, offers } = snapshot
+      // The other tab brought this value since the tap: nothing is written.
+      if (isTap && edits.every((one) => isAlreadyHere(one, records))) return
+      const operations = this.#toOperations(device, snapshot, edits)
+      const result = await this.#inTurn(device.disk, async () => {
+        const saved = await this.#commit(device.disk, operations, revision)
+        if (saved !== "applied") return saved
+        const before = toDump(records)
+        this.judge.typed(
+          device.id,
+          device.account,
+          before,
+          edited(before, operations),
+          {
+            isSignedIn: memory?.status === "on",
+            isFill,
+            heard: toHeard(memory),
+            creations: toWaiting(queue.filter(isCreation)),
+          },
+        )
+        await this.#checkOffering(device, offers)
+        return saved
+      })
+      if (result === "applied") return
+    }
+  }
+
+  #toOperations(
+    device: Device,
+    { memory, queue, records, offers }: Snapshot,
+    edits: readonly Edit[],
+  ): SyncOperation[] {
+    const now = new Date(this.#now + device.clock * MINUTE).toISOString()
+    const operations: SyncOperation[] = []
+    let rows: readonly QueueRow[] = queue
+    for (const edit of edits) {
+      const isEventDeleted =
+        edit.do === "delete" && edit.kind === "personalEvent"
+      const isAbout = (one: LocalRecord) =>
+        keyOf(one) === keyOf(edit) ||
+        (isEventDeleted &&
+          one.kind === "task" &&
+          ownerEventOf(one) === edit.record)
+      const concerned = records.filter(isAbout)
+      // It left between the tap and the save: an app says so, and writes nothing.
+      if (edit.do === "change" && concerned.length === 0) continue
+      const about = new Set([edit, ...concerned].map(keyOf))
+      const added: ReturnType<QueueEdit> = device.isWithoutQueue
+        ? []
+        : queueEdit(edit, {
+            memory,
+            rows: rows.filter((row) => about.has(keyOf(row))),
+            records: concerned,
+            offers: offers.filter((offer) => !offer.closed && isAbout(offer)),
+            now,
+            newId: this.#newId,
+          })
+      for (const one of added)
+        if (one.do === "queue") rows = [...rows, one.row]
+        else if (one.do === "unqueue")
+          rows = rows.filter(({ id }) => !one.ids.includes(id))
+      operations.push(...added)
+      if (edit.do === "delete")
+        for (const { kind, record } of concerned)
+          operations.push({ do: "remove", kind, record })
+      else operations.push({ ...edit, do: "put" })
+    }
+    return operations
+  }
+
+  #value(kind: KindName, field: string): Fields[string] {
+    this.#values += 1
+    const n = this.#values
+    if (field === "color") return `#${n.toString(16).padStart(6, "0")}`
+    if (field === "time") {
+      const start = START + n * 60 * MINUTE
+      return {
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(start + 90 * MINUTE).toISOString(),
+      }
+    }
+    return `${kind} ${field} ${n}`
+  }
+
+  #kindOf(choice: number): KindChoice {
+    const { kinds } = this.#script
+    const chosen = KIND_CHOICES[kinds[choice % kinds.length] ?? 1]
+    if (!chosen) throw new Error(`No kind ${choice}`)
+    return chosen
+  }
+
+  /** The items of one kind on a device, always in the same order. */
+  async #listItems(
+    device: Device,
+    { kind, fields }: KindChoice,
+  ): Promise<LocalRecord[]> {
+    const { records } = await device.disk.storage.read("all")
+    return records.filter(
+      (one) =>
+        one.kind === kind &&
+        // A mark is either hidden or an exam in the scripts.
+        (kind !== "classMark" || (fields[0] ?? "") in one.fields),
+    )
+  }
+
+  async #pick(device: Device, choice: KindChoice, n: number) {
+    const items = await this.#listItems(device, choice)
+    return items[n % items.length]
+  }
+
+  #canEdit = (device: Device, kind: string, field: string) =>
+    !(device.isOld && UNKNOWN_BEFORE.has(`${kind}.${field}`))
+
+  async #add(device: Device, choice: KindChoice, n: number): Promise<void> {
+    const { kind } = choice
+    const { records } = await device.disk.storage.read("all")
+    const text = (field: string) => this.#value(kind, field)
+    const create = (
+      record: string | null,
+      fields: Fields,
+      more: Partial<LocalRecord> = {},
+    ) => {
+      if (
+        record === null ||
+        records.some((r) => keyOf(r) === `${kind}/${record}`)
+      )
+        return
+      return this.#save(device, [
+        { do: "create", kind, record, fields, ...more },
+      ])
+    }
+    switch (kind) {
+      case "calendar":
+        return this.#addCalendar(device, records, n)
+      case "personalEvent":
+        return create(this.#newId(), {
+          title: text("title"),
+          color: text("color"),
+          time: text("time"),
+        })
+      case "task": {
+        const owners = [
+          ...records
+            .filter((one) => one.kind === "personalEvent")
+            .map(({ record }) => ({ personalEvent: record })),
+          ...CLASSES.map((copy) => ({ class: copy })),
+        ]
+        return create(this.#newId(), {
+          owner: owners[n % owners.length] ?? null,
+          text: text("text"),
+          done: false,
+          position: `a${++this.#values}`,
+        })
+      }
+      case "classMark": {
+        const copy = CLASSES[n % CLASSES.length]
+        const [field = "hidden"] = choice.fields
+        return create(`${field}:${copy?.uid}`, {
+          class: copy ?? null,
+          [field]: field === "exam" ? "yes" : true,
+        })
+      }
+      default: {
+        const rawTitle = TITLES[n % TITLES.length] ?? TITLES[0]
+        return create(getSubjectRecordId(normalizeSubjectKey(rawTitle)), {
+          rawTitle,
+          title: text("title"),
+        })
+      }
+    }
+  }
+
+  async #addCalendar(
+    device: Device,
+    records: readonly LocalRecord[],
+    n: number,
+  ): Promise<void> {
+    const address = ADDRESSES[n % ADDRESSES.length] ?? ADDRESSES[0]
+    const isHere = records.some(
+      (one) =>
+        one.kind === "calendar" &&
+        this.#subscriptions.get(one.record) === address &&
+        !this.#isMissing(one),
+    )
+    if (isHere || this.#lostAddresses.has(address)) return
+    const calendar = this.#importCalendar(address)
+    const fields = {
+      name: this.#value("calendar", "name"),
+      visible: true,
+      ...(n >= ADDRESSES.length && { color: this.#value("calendar", "color") }),
+    }
+    const kind = "calendar"
+    const record = this.#newId()
+    this.#subscriptions.set(record, address)
+    await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
+  }
+
+  #importCalendar(address: string): CalendarOnServer {
+    const token = `token-${++this.#ids}`
+    const createdAt = new Date(this.#now).toISOString()
+    const calendar = {
+      id: this.#newId(),
+      token,
+      name: address,
+      schoolName: null,
+      lastUpdatedAt: createdAt,
+      createdAt,
+    }
+    this.#addresses.set(token, address)
+    this.server.addCalendar(address, calendar)
+    return calendar
+  }
+
+  /** The app knows it: a request about that calendar finds nothing. */
+  #isMissing = ({ calendar }: LocalRecord) =>
+    !calendar || !this.server.hasCalendar(calendar.id)
+
+  /** The app sends no name: an old one must not get the time of now. */
+  async #addAgain(device: Device, n: number): Promise<void> {
+    const { records } = await device.disk.storage.read("all")
+    const missing = records.filter(
+      (one) => one.kind === "calendar" && this.#isMissing(one),
+    )
+    const found = missing[n % missing.length]
+    const address = this.#subscriptions.get(found?.record ?? "")
+    if (!found || address === undefined) return
+    const { kind, record } = found
+    const calendar = this.#importCalendar(address)
+    const fields = { visible: true }
+    await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
+  }
+
+  #loseCalendar(n: number, isSeveral: boolean): void {
+    const address = ADDRESSES[n % ADDRESSES.length] ?? ADDRESSES[0]
+    const known = [...this.#subscriptions.values()].filter(
+      (one) => one === address,
+    )
+    if (known.length > 1 && !isSeveral) return
+    if (!isSeveral) this.#lostAddresses.add(address)
+    this.judge.calendarsLost(this.server.loseCalendars(address))
+  }
+
+  async #edit(
+    device: Device,
+    choice: KindChoice,
+    n: number,
+    fieldNumber: number,
+    value?: Fields[string],
+  ): Promise<void> {
+    const item = await this.#pick(device, choice, n)
+    if (!item) return
+    const { kind, record } = item
+    const known = choice.fields.filter((name) =>
+      this.#canEdit(device, kind, name),
+    )
+    const field = known[fieldNumber % known.length] ?? ""
+    const now = item.fields[field]
+    const next =
+      value === undefined ? this.#next(choice.kind, field, now) : value
+    if (JSON.stringify(next) === JSON.stringify(now ?? null)) return
+    await this.#save(
+      device,
+      [{ do: "change", kind, record, fields: { [field]: next } }],
+      { isTap: true },
+    )
+  }
+
+  #next(
+    kind: KindName,
+    field: string,
+    now: Fields[string] | undefined,
+  ): Fields[string] {
+    if (typeof now === "boolean") return !now
+    if (field === "hidden") return true
+    if (field === "exam") return now === "yes" ? "no" : "yes"
+    return this.#value(kind, field)
+  }
+
+  async #delete(device: Device, choice: KindChoice, n: number): Promise<void> {
+    if (!KINDS[choice.kind].deletable) return
+    const item = await this.#pick(device, choice, n)
+    if (!item) return
+    const { kind, record } = item
+    const { records } = await device.disk.storage.read("all")
+    const tasks = records.filter(
+      (one) =>
+        kind === "personalEvent" &&
+        one.kind === "task" &&
+        ownerEventOf(one) === record,
+    )
+    await this.#save(device, [{ do: "delete", kind, record }])
+    if (kind !== "calendar") device.undo = [item, ...tasks]
+  }
+
+  /** Under new ids: the account has already told every device to delete. */
+  async #undo(device: Device): Promise<void> {
+    const [item, ...tasks] = device.undo ?? []
+    device.undo = null
+    if (!item) return
+    const { records } = await device.disk.storage.read("all")
+    const event = ownerEventOf(item)
+    if (event && !records.some(({ record }) => record === event)) return
+    const record = this.#newId()
+    await this.#save(device, [
+      { ...item, do: "create", record },
+      ...tasks.map((task): Edit => ({
+        ...task,
+        do: "create",
+        record: this.#newId(),
+        fields: { ...task.fields, owner: { personalEvent: record } },
+      })),
+    ])
+  }
+
+  async #saveForm(
+    device: Device,
+    fieldNumber: number,
+    mode: "all" | "changed",
+  ): Promise<void> {
+    const { form } = device
+    device.form = null
+    const { records } = await device.disk.storage.read("all")
+    const present = form && records.find((one) => keyOf(one) === keyOf(form))
+    if (!form || !present) return
+    const choice = KIND_CHOICES.find(({ kind }) => kind === form.kind)
+    const known = (choice?.fields ?? []).filter((name) =>
+      this.#canEdit(device, form.kind, name),
+    )
+    const field = known[fieldNumber % known.length] ?? ""
+    const kind = form.kind as KindName
+    const typed = { [field]: this.#next(kind, field, form.fields[field]) }
+    const all: Fields = mode === "all" ? { ...form.fields, ...typed } : typed
+    const fields = Object.fromEntries(
+      Object.entries(all).filter(
+        ([name, value]) =>
+          JSON.stringify(value) !== JSON.stringify(present.fields[name]),
+      ),
+    )
+    await this.#save(device, [
+      { do: "change", kind, record: form.record, fields },
+    ])
+  }
+
+  // --- Syncing ---------------------------------------------------------------
+
+  /** The app starts and syncs, again after each failure that it should retry. */
+  async #sync(device: Device, tab = 0): Promise<void> {
+    if (device.isWithoutQueue || device.session === null) return
+    this.#requests = 0
+    await this.#run(device, tab, (client) => client.start())
+    for (let failures = 0; failures < 3; failures += 1) {
+      const run = await this.#run(device, tab, (client) => client.syncNow())
+      if (run === "killed" || run.retryAfterMs === null) return
+      if (device.rest === "offline" && device.fates.length === 0) return
+    }
+  }
+
+  async #syncWith(
+    device: Device,
+    fates: readonly Fate[],
+    { rest = "ok", busy = null as Busy | null, tab = 0 } = {},
+  ): Promise<void> {
+    Object.assign(device, { fates: [...fates], rest, busy })
+    await this.#sync(device, tab)
+    Object.assign(device, { fates: [], rest: "ok", busy: null, onTheWay: null })
+  }
+
+  // --- Accounts --------------------------------------------------------------
+
+  async #others({ id, account }: Device) {
+    const others = this.devices.filter(
+      (one) => one.id !== id && one.account === account && !one.isGone,
+    )
+    return Promise.all(
+      others.map(async (one) => ({ id: one.id, dump: await this.#dump(one) })),
+    )
+  }
+
+  /** What the judge must know if the data of this device goes. */
+  async #prepareLeaving(device: Device, reason: LeavingReason) {
+    const { id, account } = device
+    if (account === null) return () => undefined
+    const holding = await this.#holdingOf(device)
+    const others = await this.#others(device)
+    return ({ areOffersKept = false } = {}) => {
+      // Those that stay are not lost: the judge looks for them at the end.
+      const lost = areOffersKept ? { ...holding, offers: [] } : holding
+      this.judge.leaves(id, account, lost, others, reason)
+    }
+  }
+
+  async #leave(device: Device, reason: LeavingReason): Promise<void> {
+    const leave = await this.#prepareLeaving(device, reason)
+    leave()
+    device.account = null
+  }
+
+  /**
+   * What the student sees until the account is joined, or is not. D04 is checked
+   * at each step: see `joining.ts`.
+   */
+  async #signIn(
+    device: Device,
+    { account, choice, under, fates = [] }: Omit<SignIn, "a" | "d">,
+  ): Promise<void> {
+    if (device.isWithoutQueue || account >= this.#script.accounts) return
+    if (this.#ended.has(account)) return
+    const { account: old, session: was } = device
+    const { memory } = await device.disk.storage.read([])
+    const isToldOfEnd =
+      old !== null &&
+      this.#ended.has(old) &&
+      (memory === null || memory.status === "deleted")
+    const isOurs = old === account && memory?.account === this.#idOf(account)
+    // A restore erased the account. Its student starts it again.
+    const isAgain = old === account && !isOurs
+    if (was !== null && !(was === account && isAgain)) return
+    this.#now += PACE
+    if (isOurs) {
+      this.judge.allows(account, await this.#dump(device))
+      this.judge.returned(account, await this.#readGiver(device, account))
+    }
+    Object.assign(device, { session: account, fates: [...fates] })
+    const identity = {
+      person: String(account),
+      method: "email",
+      address: null,
+    } as const
+    const attempt = (
+      work: (client: SyncClient) => Promise<JoinStep>,
+      hasAnswered: boolean,
+    ) => this.#attempt(device, account, { work, hasAnswered, isOurs })
+
+    let tried = await attempt((client) => client.beginJoin(identity), false)
+    let asked = 0
+    /** The copy that the last sheet said would be replaced. */
+    let said: string | undefined
+    for (; tried.step !== "killed" && tried.step.step === "ask"; asked += 1) {
+      if (isOurs)
+        throw new Violation("JOIN", "a question about the own account")
+      if (asked > 4) throw new Violation("END", "The joining sheet never ends")
+      said = tried.step.sheet.replaces?.savedAt
+      checkQuestion(tried.step.sheet, tried.joining, {
+        isOpen: this.#idOf(account) !== undefined,
+        isOther: old !== null && old !== account && !isToldOfEnd,
+      })
+      if (asked === 0 && under) await this.#actUnder(device, was, under)
+      if (choice === "cancel") {
+        const before = await this.#read(device)
+        await this.#run(device, 0, (client) => client.cancelJoin())
+        checkUntouched(before, await this.#read(device))
+        break
+      }
+      tried = await attempt((client) => client.answerJoin(choice), true)
+    }
+    device.fates = []
+    if (!tried.isJoined) {
+      if (was !== null)
+        await this.#run(device, 0, (client) => client.sessionEnded())
+      device.session = null
+      return
+    }
+    device.account = account
+    const areOffersKept = old === account
+    const met = checkOffers(tried.joining, { areKept: areOffersKept })
+    if (areOffersKept)
+      this.judge.keepsOffering(
+        device.id,
+        tried.joining.before.offers,
+        tried.joining.after,
+      )
+    this.offersMet[areOffersKept ? "kept" : "ended"] += met
+    if (isOurs) return
+    // A restore under the sheet brought its own account back: it goes on.
+    if (old === account && memory?.account === this.#idOf(account)) {
+      this.judge.allows(account, tried.joining.before.dump)
+      this.judge.returned(account, await this.#readGiver(device, account))
+      return
+    }
+
+    const { joining, step } = tried
+    const hasAnswered = asked > 0
+    if (!hasAnswered)
+      checkQuestion(null, joining, { isOpen: true, isOther: false })
+    const { before, after } = joining
+    // D04: [Do not add] replaces an older copy only when the sheet said so. Then
+    // nothing was left to ask, and the last screen says the values that differ.
+    const { earlierCopy } = joining
+    const isCopySaid =
+      !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
+    const isRefused = hasAnswered && choice === "doNotAdd"
+    if (isRefused || !isAgain) tried.leave({ areOffersKept })
+    device.joinedAt = this.#now
+    if (joining.setAside) device.copy = joining.setAside.dump
+    const result =
+      step !== "killed" && step.step === "done" ? step.result : null
+    if (isRefused) return checkNotAdded(joining, result, isCopySaid)
+    checkAdded(joining, result)
+    if (hasAnswered) this.judge.allows(account, before.dump)
+    else this.judge.allowsEmptied(account, before.dump)
+    if (isAgain)
+      this.judge.startedAgain(
+        device.id,
+        account,
+        before.dump,
+        after.dump,
+        await this.#others({ ...device, account }),
+      )
+    this.judge.added(device.id, old, account, joining.account, after.dump)
+  }
+
+  /** One call of the engine: the account is joined, or nothing changed. */
+  async #attempt(
+    device: Device,
+    account: number,
+    {
+      work,
+      hasAnswered,
+      isOurs,
+    }: {
+      work: (client: SyncClient) => Promise<JoinStep>
+      hasAnswered: boolean
+      isOurs: boolean
+    },
+  ) {
+    const old = device.account
+    const leave = await this.#prepareLeaving(device, "joined")
+    const before = await this.#read(device)
+    const earlierCopy = await this.#readSetAside(device)
+    const dump = this.#readAccount(account)
+    const deleted = new Set(this.server.readDeleted(String(account)))
+    const accounts = this.#describeAccounts()
+    this.#requests = 0
+    if (!isOurs) device.account = null
+    const step = await this.#run(device, 0, work)
+    device.account = old
+    const after = await this.#read(device)
+    // Killed: the app starts again with what is stored.
+    const { memory } = await device.disk.storage.read([])
+    const id = this.#idOf(account)
+    const isJoined =
+      id !== undefined &&
+      memory?.status === "on" &&
+      memory.stopped?.reason !== "sessionEnded" &&
+      memory.account === id
+    if (!isJoined) checkUntouched(before, after)
+    // Joining sends nothing, and starts an account only once it is agreed.
+    const mayStart = hasAnswered && device.session === account
+    const now = this.#describeAccounts()
+    for (const [index, was] of accounts.entries()) {
+      const is = now[index]
+      const isStarted = mayStart && index === account && !was.id
+      if (is?.text !== was.text || (is.id !== was.id && !isStarted))
+        throw new Violation("JOIN", `account ${index} changed while joining`)
+    }
+    const joining: Joining = {
+      before,
+      after,
+      account: dump,
+      deleted,
+      setAside: await this.#readSetAside(device),
+      earlierCopy,
+      isCopyOver:
+        earlierCopy !== null &&
+        isExpired(earlierCopy.savedAt, this.#now + device.clock * MINUTE),
+      addressOf: (token) => this.#addresses.get(token) ?? token,
+    }
+    if (!isJoined || isOurs) checkCopyKept(joining)
+    return { step, joining, isJoined, leave }
+  }
+
+  #describeAccounts = () =>
+    Array.from({ length: this.#script.accounts }, (_, account) => ({
+      id: this.#idOf(account),
+      text: JSON.stringify(this.server.read(String(account))),
+    }))
+
+  async #read({ disk }: Device) {
+    const { queue, records, offers } = await disk.storage.read("all")
+    return { dump: toDump(records), queue, offers }
+  }
+
+  /** The copy, read as the student would put it back. */
+  async #readSetAside({ disk }: Device): Promise<Copy | null> {
+    const { setAside } = await disk.storage.read([])
+    if (!setAside) return null
+    const { storage } = await this.#openDisk([...disk.log, [{ do: "putBack" }]])
+    const { records } = await storage.read("all")
+    return { savedAt: setAside.savedAt, dump: toDump(records) }
+  }
+
+  /** Something happens while the sheet is on the screen. */
+  async #actUnder(
+    device: Device,
+    was: number | null,
+    under: Under,
+  ): Promise<void> {
+    this.#trace(`  under the sheet: ${JSON.stringify(under)}`)
+    if (under.a === "session") {
+      if (!this.#ended.has(under.account)) device.session = under.account
+      return
+    }
+    const { session, fates } = device
+    // The device is not in the account yet, whatever happens to the server.
+    Object.assign(device, { fates: [], session: was })
+    for (const action of under.a === "all" ? under.actions : [under])
+      await this.#act(action)
+    Object.assign(device, { fates, session })
+  }
+
+  /** Whether the account of this device was erased, and maybe started again. */
+  async #needsStart({ disk, session, account }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    return (
+      session !== null &&
+      session === account &&
+      memory?.account !== this.#idOf(session)
+    )
+  }
+
+  /** What the server told this device about a restore, and it has not handled. */
+  async #whatItWasTold({ disk, account }: Device) {
+    const { memory } = await disk.storage.read([])
+    // It was told that the account is gone, and with it all that it had. The log
+    // says so even when the device forgot it: only a good answer ends that.
+    const isErased = disk.log
+      .flat()
+      .flatMap((one) => (one.do === "remember" ? [one.memory] : []))
+      .reduce((was, one) => {
+        if (one.account !== memory?.account) return false
+        if (one.stopped?.reason === "notStarted") return true
+        if (one.lastError === "ACCOUNT_NOT_STARTED") return true
+        return was && (one.status !== "on" || one.lastError !== null)
+      }, false)
+    const isGone =
+      memory?.status === "deleted" ||
+      (memory === null && account !== null && this.#ended.has(account)) ||
+      isErased
+    // It was told of a restore, and has not compared since. So does the log.
+    const heard = disk.log
+      .flat()
+      .flatMap((one) => (one.do === "hold" ? [one.download] : []))
+      .findLast((one) => one.account === memory?.account)
+    const isUnread = heard !== undefined && heard.epoch !== memory?.epoch
+    return { isGone, isUnread }
+  }
+
+  /** Then nothing leaves this device without a word (D02, 9). */
+  async #hasHeard(device: Device): Promise<boolean> {
+    const { isGone, isUnread } = await this.#whatItWasTold(device)
+    return isGone || isUnread || (await this.#hasSynced(device))
+  }
+
+  /** Whether this device may say, as far as it knows, that nothing is lost. */
+  async #isAllInAccount(device: Device): Promise<boolean> {
+    const { id, account } = device
+    if (account === null) return true
+    const dump = await this.#dump(device)
+    const { isGone, isUnread } = await this.#whatItWasTold(device)
+    // A deletion that waits says nothing to an account that is gone.
+    if (isGone) return dump.size === 0
+    if (isUnread && dump.size > 0) return false
+    return this.judge.isEverythingSent(id, account, dump)
+  }
+
+  /** The data from before joining. The device then never had an account. */
+  async #putBack(device: Device): Promise<void> {
+    if (device.session !== null || device.isWithoutQueue) return
+    const { revision, setAside } = await device.disk.storage.read([])
+    if (!setAside) return
+    const holding = await this.#holdingOf(device)
+    const others = await this.#others(device)
+    const isAllThere = await this.#isAllInAccount(device)
+    const hasHeard = await this.#hasHeard(device)
+    const { isGone } = await this.#whatItWasTold(device)
+    const step = await this.#run(device, 0, (client) => client.putBack(-1))
+    let told: ReadonlySet<string> = new Set()
+    if (step !== "killed" && step.step === "ask") {
+      const { list } = step
+      told = getTold(list)
+      if (list.count === 0 || list.revision !== revision)
+        throw new Violation("PUT BACK", "asks about something else")
+      await this.#run(device, 0, (client) => client.putBack(list.revision))
+    } else if (step !== "killed" && !isAllThere)
+      throw new Violation("PUT BACK", "says nothing of what the account lacks")
+    const now = await device.disk.storage.read("all")
+    // Killed before the end.
+    if (now.setAside) return
+    if (now.memory || now.queue.length + now.offers.length > 0)
+      throw new Violation("PUT BACK", "something of the account is left")
+    if (!device.copy || !isSameDump(toDump(now.records), device.copy))
+      throw new Violation("PUT BACK", "this is not the copy of before joining")
+    if (device.account !== null)
+      this.judge.leaves(device.id, device.account, holding, others, "removed", {
+        told,
+        hasHeard,
+        isGone,
+      })
+    Object.assign(device, { account: null, undo: null, form: null, copy: null })
+  }
+
+  #idOf(account: number): string | undefined {
+    const read = this.server.readAccount(String(account))
+    return "answer" in read ? read.answer.account?.id : undefined
+  }
+
+  async #signOut(
+    device: Device,
+    mode: "keep" | "remove" | "ended",
+    isOnline = false,
+  ): Promise<void> {
+    if (device.session === null) return
+    if (mode === "ended") {
+      await this.#run(device, 0, (client) => client.sessionEnded())
+      device.session = null
+      return
+    }
+    this.#requests = 0
+    device.rest = isOnline ? "ok" : "offline"
+    const left = await this.#run(device, 0, (client) => client.prepareSignOut())
+    device.rest = "ok"
+    if (left === "killed") return
+    // It heard that the account is deleted, and signed out by itself.
+    if (device.session === null) return
+    // The server knows, whatever the device believes.
+    const isAccountGone =
+      isOnline &&
+      (await this.#needsStart(device)) &&
+      (await this.#dump(device)).size > 0
+    if (left.count === 0 && isAccountGone)
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device.id} asked the server, and says nothing of an account that is gone`,
+      )
+    if (left.count === 0 && !(await this.#isAllInAccount(device)))
+      throw new Violation(
+        "SIGN OUT",
+        `device ${device.id} says that everything is in the account`,
+      )
+    const holding = await this.#holdingOf(device)
+    const hasHeard = isOnline || (await this.#hasHeard(device))
+    const { isGone } = await this.#whatItWasTold(device)
+    const step = await this.#run(device, 0, (client) =>
+      mode === "keep"
+        ? client.signOut("keep")
+        : client.signOut("remove", left.revision),
+    )
+    if (step !== "killed" && step.step === "ask")
+      throw new Violation("SIGN OUT", "asks again although nothing changed")
+    const { memory, queue, records, offers } =
+      await device.disk.storage.read("all")
+    if (memory?.status === "on") return
+    device.session = null
+    if (mode === "remove") {
+      if (memory || queue.length + records.length + offers.length > 0)
+        throw new Violation("SIGN OUT", "`remove` left something on the device")
+      // The dump of before: what the student agreed to remove.
+      const others = await this.#others(device)
+      const told = getTold(left)
+      if (device.account !== null)
+        this.judge.leaves(
+          device.id,
+          device.account,
+          holding,
+          others,
+          "removed",
+          { told, hasHeard, isGone },
+        )
+      Object.assign(device, {
+        account: null,
+        undo: null,
+        form: null,
+        copy: null,
+      })
+    } else if (
+      JSON.stringify([...toDump(records)]) !== JSON.stringify([...holding.dump])
+    )
+      throw new Violation("SIGN OUT", "`keep` changed what the device shows")
+  }
+
+  // --- What happens to a device ----------------------------------------------
+
+  async #addDevice(from?: Kept): Promise<Device> {
+    const device: Device = {
+      disk: await this.#openDisk(from?.log),
+      tabs: [null, null],
+      session: null,
+      account: null,
+      joinedAt: this.#now,
+      clock: 0,
+      isOld: this.#script.oldApp && this.devices.length === 1,
+      undo: null,
+      copy: null,
+      ...(from && {
+        session: from.session,
+        account: from.account,
+        joinedAt: from.joinedAt,
+        clock: from.clock,
+        isOld: from.isOld,
+        undo: from.undo,
+        copy: from.copy,
+      }),
+      id: this.devices.length,
+      isWithoutQueue: false,
+      isGone: false,
+      killAfter: null,
+      form: null,
+      fates: [],
+      rest: "ok",
+      onTheWay: null,
+      busy: null,
+    }
+    this.devices.push(device)
+    if (from) {
+      const dump = await this.#dump(device)
+      this.judge.copied(device, from.id, from.pending, dump)
+      const { session, account } = device
+      if (account !== null && session === account)
+        this.judge.returned(account, await this.#readGiver(device, account))
+    }
+    // A backup holds edits too.
+    if (this.#isForgetful) await this.#tellForgotten()
+    return device
+  }
+
+  async #tellForgotten(): Promise<void> {
+    const waiting = await Promise.all(
+      this.devices.map(async ({ disk }) => {
+        const { queue, records } = await disk.storage.read("all")
+        const dump = toDump(records)
+        const rows = queue.filter(({ accepted }) => accepted === null)
+        return rows.flatMap((row) =>
+          row.fields.map((field) => ({
+            field: `${keyOf(row)}.${field}`,
+            value: dump.get(keyOf(row))?.fields[field],
+            isCreation: isCreation(row),
+            isAlone:
+              row.replaces.length === 0 &&
+              rows.every(
+                (one) =>
+                  one === row ||
+                  keyOf(one) !== keyOf(row) ||
+                  !one.fields.includes(field),
+              ),
+          })),
+        )
+      }),
+    )
+    this.judge.forgot(waiting.flat())
+  }
+
+  /** The fields whose rows have no answer yet. */
+  async #getWaiting({ disk }: Device): Promise<ReadonlySet<string>> {
+    return toWaiting((await disk.storage.read([])).queue)
+  }
+
+  async #keep(device: Device): Promise<Kept> {
+    const hasSynced = await this.#hasSynced(device)
+    return {
+      ...device,
+      log: [...device.disk.log],
+      pending: this.judge.remember(device.id, device.account, hasSynced),
+    }
+  }
+
+  #restart(device: Device, change: Partial<Device> = {}): void {
+    for (const process of device.tabs) if (process) process.isDead = true
+    Object.assign(device, { tabs: [null, null] }, change)
+  }
+
+  async #fromBackup(device: Device, isLost: boolean): Promise<void> {
+    const kept = this.#kept.get(device.id)
+    if (!kept || this.devices.length >= MOST_DEVICES) return
+    await this.#addDevice(kept)
+    if (!isLost) return
+    await this.#leave(device, "lostDevice")
+    this.#restart(device, { isGone: true, session: null })
+  }
+
+  async #wipe(device: Device): Promise<void> {
+    const { account } = device
+    const pending = this.judge.remember(device.id, account, false)
+    await this.#leave(device, "lostDevice")
+    device.account = account
+    device.undo = null
+    device.form = null
+    this.judge.damaged(device.id, pending)
+    const { revision } = await device.disk.storage.read([])
+    const operations = [{ do: "erase", parts: ["records"] } as const]
+    await this.#commit(device.disk, operations, revision)
+  }
+
+  async #restoreServer(back = 0): Promise<void> {
+    const ids = this.#describeAccounts().map(({ id }) => id)
+    const holders = await this.#listHolders()
+    if (!this.server.restore(back)) return
+    // The deletions are done again before the server opens (D10).
+    for (const account of this.#ended)
+      this.server.deleteAccount(String(account))
+    for (let account = 0; account < this.#script.accounts; account += 1) {
+      if (this.#ended.has(account)) continue
+      const own = this.devices.filter(
+        (one) => one.account === account && !one.isGone,
+      )
+      const isIn = ({ session }: Device) => session === account
+      const signedIn = this.devices.filter((one) => isIn(one) && !one.isGone)
+      const dumps = await Promise.all(signedIn.map((one) => this.#dump(one)))
+      if (ids[account] !== this.#idOf(account)) this.#erased.add(account)
+      const restored = this.#readAccount(account)
+      const readGivers = async (devices: readonly Device[]) => {
+        const read = devices.map((one) => this.#readGiver(one, account))
+        return (await Promise.all(read)).filter((one) => one !== null)
+      }
+      this.judge.serverRestored(
+        account,
+        restored,
+        dumps,
+        await readGivers(signedIn),
+        await readGivers(own.filter((one) => !isIn(one))),
+        back,
+        holders.filter((one) => one.account === account),
+        holders.map(({ dump }) => dump),
+      )
+    }
+  }
+
+  /** What this device can give to its account, as the server has it now. */
+  async #readGiver({ disk }: Device, account: number): Promise<Giver | null> {
+    const { memory, queue, download } = await disk.storage.read([])
+    if (!memory) return null
+    const dump = toDump((await disk.storage.read("all")).records)
+    const waiting = new Set(
+      queue.flatMap((row) =>
+        row.fields.map((field) => `${keyOf(row)}.${field}`),
+      ),
+    )
+    const creations = toWaiting(queue.filter(isCreation))
+    const course = this.server.getCourse(String(account))
+    // It starts the account again with all that it holds, or joins it: then the
+    // account keeps the values it has (D02, 5).
+    if (!course || memory.account !== this.#idOf(account)) {
+      const inAccount = this.#readAccount(account)
+      const lacked = [...dump].flatMap(([key, { fields }]) =>
+        Object.keys(fields)
+          .filter((name) => !(name in (inAccount.get(key)?.fields ?? {})))
+          .map((name) => `${key}.${name}`),
+      )
+      const fields = course ? new Set(lacked) : ("all" as const)
+      return { dump, fields, waiting, creations }
+    }
+    // Downloaded whole and not compared yet: the device shows it at its next
+    // start, before it asks the server anything.
+    const page =
+      download?.account === memory.account && download.count !== null
+        ? download
+        : null
+    const { shown, sentBack } = page
+      ? showPage(dump, await disk.storage.readDownload(), {
+          waiting: [...waiting],
+          isSentBack: isAhead(memory, page),
+        })
+      : { shown: dump, sentBack: [] }
+    const present = page ?? memory
+    const reached = Math.max(
+      present.position,
+      ...queue.map(({ accepted }) => accepted ?? 0),
+    )
+    const isFurther = reached > getCommonPoint(present, course)
+    return {
+      dump: shown,
+      fields: isFurther ? "all" : new Set([...waiting, ...sentBack]),
+      waiting,
+      creations,
+    }
+  }
+
+  /** Whether this device knows the present course of its account. */
+  async #hasSynced({ account, disk }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    const course = this.server.getCourse(String(account))
+    return course !== null && memory?.epoch === course.epoch
+  }
+
+  async #listHolders() {
+    const present = this.devices.filter(({ isGone }) => !isGone)
+    return Promise.all(
+      present.map(async (device) => ({
+        id: device.id,
+        account: device.account,
+        dump: await this.#dump(device),
+        hasSynced: await this.#hasSynced(device),
+      })),
+    )
+  }
+
+  // --- A script --------------------------------------------------------------
+
+  async #open(
+    device: Device,
+    offerNumber: number,
+    isClosed = false,
+  ): Promise<OfferedText | null> {
+    const offers = await this.#run(device, 0, (client) => client.listOffers())
+    if (offers === "killed") return null
+    const open = offers.filter(({ closed }) => closed === isClosed)
+    return open[offerNumber % open.length] ?? null
+  }
+
+  async #restoreOffer(
+    device: Device,
+    n: number,
+    isClosed = false,
+  ): Promise<void> {
+    if (device.isWithoutQueue) return
+    const offer = await this.#open(device, n, isClosed)
+    if (!offer) return
+    this.#now += PACE
+    const before = await this.#dump(device)
+    const offered = (await device.disk.storage.read([])).offers
+    const process = device.tabs[0]
+    if (process) process.isStudent = true
+    const run = await this.#run(device, 0, (client) =>
+      client.restoreOffer(offer),
+    )
+    if (process) process.isStudent = false
+    const { memory, offers } = await device.disk.storage.read([])
+    const isStillThere = offers.some(
+      (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
+    )
+    const after = await this.#dump(device)
+    const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
+    if (run !== "killed" && isStillThere && isSame)
+      throw new Violation(
+        "OFFER",
+        `device ${device.id} brings ${keyOf(offer)} back, and nothing happens`,
+      )
+    // The student asked for this text: closed or not, it is somewhere now. So are
+    // those of a line that ends with it, the one of its event for example.
+    const isLeft = new Set(offers.map(keyOf))
+    const ended = offered.filter((one) => !isLeft.has(keyOf(one)))
+    const asked = offered.map((one) =>
+      ended.includes(one) || keyOf(one) === keyOf(offer)
+        ? { ...one, closed: false }
+        : one,
+    )
+    await this.#checkOffering(device, asked)
+    if (!isStillThere) this.judge.gaveBack(device.id, device.account, offer)
+    this.judge.stillOffers(ended)
+    this.judge.typed(device.id, device.account, before, after, {
+      isSignedIn: memory?.status === "on",
+      isFill: true,
+      heard: toHeard(memory),
+    })
+  }
+
+  async #act(action: Action): Promise<void> {
+    const device =
+      this.devices["d" in action ? action.d % this.devices.length : 0]
+    this.#now += PACE
+    if (!device || device.isGone) return
+    switch (action.a) {
+      case "add":
+        return this.#add(device, this.#kindOf(action.kind), action.n)
+      case "edit":
+        return this.#edit(
+          device,
+          this.#kindOf(action.kind),
+          action.n,
+          action.field,
+          action.value,
+        )
+      case "editBack": {
+        const choice = this.#kindOf(action.kind)
+        const item = await this.#pick(device, choice, action.n)
+        const field = choice.fields[action.field % choice.fields.length] ?? ""
+        const was = item?.fields[field]
+        if (!item || typeof was !== "string") return
+        if (!this.#canEdit(device, item.kind, field)) return
+        const { kind, record } = item
+        const change = (value: Fields[string]): Edit => ({
+          do: "change",
+          kind,
+          record,
+          fields: { [field]: value },
+        })
+        await this.#save(device, [change(this.#next(choice.kind, field, was))])
+        return this.#save(device, [change(was)])
+      }
+      case "clear": {
+        const choice = this.#kindOf(action.kind)
+        const field = choice.fields[action.field % choice.fields.length] ?? ""
+        const canBeCleared =
+          choice.kind === "subject" ||
+          field === "exam" ||
+          (choice.kind === "personalEvent" && field === "description")
+        if (!canBeCleared || !this.#canEdit(device, choice.kind, field)) return
+        return this.#edit(
+          device,
+          { ...choice, fields: [field] },
+          action.n,
+          0,
+          null,
+        )
+      }
+      case "tooLong":
+        return this.#edit(
+          device,
+          { kind: "personalEvent", fields: ["title"] },
+          action.n,
+          0,
+          makeRefused(++this.#values),
+        )
+      case "addAgain":
+        return this.#addAgain(device, action.n)
+      case "delete":
+        return this.#delete(device, this.#kindOf(action.kind), action.n)
+      case "undo":
+        return this.#undo(device)
+      case "move":
+        return this.#edit(
+          device,
+          { kind: "task", fields: ["position"] },
+          action.n,
+          0,
+          `b${++this.#values}`,
+        )
+      case "openForm":
+        device.form =
+          (await this.#pick(device, this.#kindOf(action.kind), action.n)) ??
+          null
+        return
+      case "saveForm":
+        return this.#saveForm(device, action.field, action.mode)
+      case "restoreOffer":
+        return this.#restoreOffer(device, action.n, action.closed)
+      case "closeOffer": {
+        const offer = await this.#open(device, action.n)
+        if (offer)
+          await this.#run(device, 0, (client) => client.closeOffer(offer))
+        return
+      }
+      default:
+        return this.#happen(action, device)
+    }
+  }
+
+  async #happen(action: Action, device: Device): Promise<void> {
+    switch (action.a) {
+      case "sync":
+        return this.#syncWith(device, action.fates, action)
+      case "step":
+        return this.#syncWith(device, [action.fate], {
+          ...action,
+          rest: "offline",
+        })
+      case "tabs": {
+        Object.assign(device, {
+          fates: [...action.fates],
+          busy: action.busy ?? null,
+        })
+        await Promise.all([this.#sync(device, 0), this.#sync(device, 1)])
+        Object.assign(device, { fates: [], busy: null })
+        return
+      }
+      case "together": {
+        const other = this.devices[action.e % this.devices.length]
+        if (!other || other.isGone) return
+        await Promise.all([
+          this.#syncWith(device, []),
+          ...(other === device ? [] : [this.#syncWith(other, [])]),
+        ])
+        return
+      }
+      case "slow": {
+        const other = this.devices[action.e % this.devices.length]
+        const choice = this.#kindOf(action.kind)
+        const act = (one: Device) => {
+          if (action.does === "delete")
+            return this.#delete(one, choice, action.n)
+          if (action.does === "addAgain") return this.#addAgain(one, action.n)
+          return this.#edit(one, choice, action.n, action.field)
+        }
+        device.onTheWay = async () => {
+          if (other && !other.isGone) await act(other)
+          this.#now += action.minutes * MINUTE
+        }
+        return this.#syncWith(device, [action.fate], { rest: "offline" })
+      }
+      case "replay": {
+        const sent = this.#sent.at(-1 - (action.n % (this.#sent.length || 1)))
+        if (sent) this.server.sync(sent.person, sent.request)
+        this.#observe()
+        return
+      }
+      case "signIn":
+        return this.#signIn(device, action)
+      case "putBack":
+        return this.#putBack(device)
+      case "signOut":
+        return device.isWithoutQueue
+          ? undefined
+          : this.#signOut(device, action.mode, action.online)
+      case "deleteAccount": {
+        const { session } = device
+        if (session === null) return
+        device.onTheWay = async () => {
+          this.server.deleteAccount(String(session))
+          this.#erased.add(session)
+          await this.#signOut(device, "remove")
+          await this.#signIn(device, { account: action.account, choice: "add" })
+          await this.#add(device, this.#kindOf(0), 0)
+        }
+        return this.#syncWith(device, [], { tab: 1 })
+      }
+      case "endAccount": {
+        const { session } = device
+        if (session === null || this.#idOf(session) === undefined) return
+        this.server.deleteAccount(String(session))
+        this.#erased.add(session)
+        this.#ended.add(session)
+        await this.#run(device, 0, (client) => client.accountDeleted())
+        return
+      }
+      case "closeMessage":
+        await this.#run(device, 0, async (client) => {
+          await client.start()
+          await client.closeAccountDeleted()
+        })
+        return
+      case "kill":
+        device.killAfter = action.after
+        return
+      case "clone":
+        if (this.devices.length < MOST_DEVICES - 1)
+          await this.#addDevice(await this.#keep(device))
+        return
+      case "backUp":
+        this.#kept.set(device.id, await this.#keep(device))
+        return
+      case "fromBackup":
+        return this.#fromBackup(device, action.lost ?? false)
+      case "upgrade":
+      case "downgrade":
+        this.#restart(device, { isOld: action.a === "downgrade" })
+        return
+      case "withoutQueue":
+      case "withQueue":
+        this.#restart(device, { isWithoutQueue: action.a === "withoutQueue" })
+        return
+      case "wipe":
+        return this.#wipe(device)
+      case "clock":
+        if (device.clock !== action.minutes)
+          this.judge.clockChanged(
+            device.id,
+            await this.#dump(device),
+            await this.#getWaiting(device),
+          )
+        device.clock = action.minutes
+        return
+      case "wait":
+        this.#now += action.hours * 60 * MINUTE
+        return
+      case "backUpServer":
+        this.server.backUp()
+        this.judge.backedUp()
+        return
+      case "restoreServer":
+        return this.#restoreServer(action.back)
+      case "loseCalendar":
+        return this.#loseCalendar(action.n, action.several ?? false)
+      case "forget":
+        this.server.forgetChanges()
+        this.#isForgetful = true
+        await this.#tellForgotten()
+        // No message stays that long on the way.
+        this.#sent = []
+        return
+      default:
+        throw new Error(`Unknown action ${action.a}`)
+    }
+  }
+
+  async run(): Promise<void> {
+    const { devices, signedIn, kinds, shared, actions } = this.#script
+    for (let index = 0; index < devices; index += 1) {
+      const device = await this.#addDevice()
+      if (signedIn) await this.#signIn(device, { account: 0, choice: "add" })
+    }
+    const [first] = this.devices
+    for (let index = 0; first && index < shared; index += 1) {
+      const choice = this.#kindOf(index % kinds.length)
+      // The tasks belong to the first event, when there is one.
+      await this.#add(first, choice, choice.kind === "task" ? 0 : index)
+    }
+    if (signedIn)
+      for (const device of this.devices) await this.#syncWith(device, [])
+    this.server.backUp()
+    this.judge.backedUp()
+    for (const action of actions) {
+      this.#trace(`${action.a} ${JSON.stringify(action)}`)
+      await this.#act(action)
+    }
+    await this.#settle()
+  }
+
+  // --- The end ---------------------------------------------------------------
+
+  async #settle(): Promise<void> {
+    this.#trace("The end: everybody syncs, on the newest version")
+    for (const device of this.devices)
+      this.#restart(device, {
+        killAfter: null,
+        isOld: false,
+        isWithoutQueue: false,
+      })
+    for (const device of this.devices)
+      if (device.account !== null && (await this.#needsStart(device)))
+        await this.#signIn(device, { account: device.account, choice: "add" })
+    const signedIn = this.devices.filter(({ session }) => session !== null)
+    // The last to sync tells the others something new, and they answer.
+    for (let round = 0; round < 3; round += 1)
+      for (const device of signedIn) await this.#syncWith(device, [])
+
+    for (const device of this.devices) {
+      if (device.isGone) continue
+      const holding = await this.#holdingOf(device)
+      this.judge.stillOffers(holding.offers)
+      if (device.session === null)
+        this.judge.stillOut(device.id, device.account, holding)
+    }
+    for (let account = 0; account < this.#script.accounts; account += 1) {
+      const own = signedIn.filter(({ session }) => session === account)
+      if (own.length === 0) continue
+      for (const device of own) await this.#compare(device, account)
+      const witnesses = await Promise.all(
+        own.map(async (device) => ({
+          ...(await this.#holdingOf(device)),
+          id: device.id,
+          joinedAt: device.joinedAt,
+        })),
+      )
+      this.judge.finish(account, witnesses)
+    }
+  }
+
+  async getEnd(): Promise<End> {
+    const { accounts } = this.#script
+    return {
+      accounts: Array.from({ length: accounts }, (_, account) => [
+        ...this.#readAccount(account).values(),
+      ]),
+      devices: await Promise.all(
+        this.devices.map(({ disk }) => disk.storage.read("all")),
+      ),
+      requests: this.#requested,
+    }
+  }
+
+  /** The server refuses a text that is too long, and a calendar it does not have. */
+  #checkRefusal({ id }: Device, dump: Dump, row: QueueRow): void {
+    if (row.refused.length === 0) return
+    const item = dump.get(keyOf(row))
+    if (!item) return
+    // Without its creation, refused for its text, every edit is `incomplete`.
+    const isWhole =
+      row.action === "create" ||
+      row.refused.every(({ reason }) => reason === "incomplete")
+    const names = isWhole ? Object.keys(item.fields) : row.fields
+    const isTooLong = names.some((name) =>
+      isRefused(JSON.stringify(item.fields[name] ?? null)),
+    )
+    const isLost = item.kind === "calendar" && this.#isMissing(item)
+    if (!isTooLong && !isLost)
+      throw new Violation(
+        "REFUSED",
+        `device ${id} may not send ${keyOf(row)}, and nothing is wrong with it: ${JSON.stringify(row.refused)}`,
+      )
+  }
+
+  /** The same items on the device and in the account, but for what it refused. */
+  async #compare(device: Device, account: number): Promise<void> {
+    const { queue, records } = await device.disk.storage.read("all")
+    // The edits of an item wait until the student corrects its creation.
+    const isRefused = new Set(queue.filter(isRefusedCreation).map(keyOf))
+    const waiting = queue.filter(
+      (row) => row.refused.length === 0 && !isRefused.has(keyOf(row)),
+    )
+    if (waiting.length > 0)
+      throw new Violation(
+        "END",
+        `device ${device.id} still has ${JSON.stringify(waiting)}`,
+      )
+    const refused = new Set(
+      queue.flatMap(({ kind, record, action, fields, refused: reasons }) => {
+        if (reasons.length === 0) return []
+        return action === "create"
+          ? [`${kind}/${record}`]
+          : fields.map((field) => `${kind}/${record}.${field}`)
+      }),
+    )
+    const mine = toDump(records)
+    for (const row of queue) this.#checkRefusal(device, mine, row)
+    const toText = (dump: Dump, key: string) => {
+      const found = dump.get(key)
+      if (!found) return "nothing"
+      const fields = Object.entries(found.fields)
+        .filter(([field]) => !refused.has(`${key}.${field}`))
+        .toSorted(([a], [b]) => (a < b ? -1 : 1))
+      const isLost = this.#isMissing(found)
+      return JSON.stringify([fields, isLost ? null : found.calendar?.token])
+    }
+    const theirs = this.#readAccount(account)
+    for (const key of new Set([...mine.keys(), ...theirs.keys()]))
+      if (!refused.has(key) && toText(mine, key) !== toText(theirs, key))
+        throw new Violation(
+          "AGREE",
+          `${key} is ${toText(mine, key)} on device ${device.id} and ${toText(theirs, key)} in the account`,
+        )
+  }
+}
+
+/** What the devices and the accounts hold after a last sync. */
+export type End = {
+  readonly accounts: readonly (readonly LocalRecord[])[]
+  readonly devices: readonly Pick<
+    Snapshot,
+    "records" | "offers" | "queue" | "setAside"
+  >[]
+  /** All that reached the server, with the device it came from. */
+  readonly requests: readonly { device: number; request: Request }[]
+}
+
+export type Outcome = {
+  /** Null when the judge has nothing to say. */
+  readonly failure: Error | null
+  readonly used: Judge["used"]
+  /** The offers that a device held when it joined, and what became of them. */
+  readonly offersMet: World["offersMet"]
+  /** Null when the script did not get there. */
+  readonly end: End | null
+}
+
+/** Runs a script from the beginning to the judgement. */
+export async function runScript(
+  script: Script,
+  options: WorldOptions = {},
+): Promise<Outcome> {
+  const world = new World(script, options)
+  const { offersMet } = world
+  try {
+    await world.run()
+    const end = await world.getEnd()
+    return { failure: world.violation, used: world.judge.used, offersMet, end }
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return {
+      failure: world.violation ?? error,
+      used: world.judge.used,
+      offersMet,
+      end: null,
+    }
+  }
+}

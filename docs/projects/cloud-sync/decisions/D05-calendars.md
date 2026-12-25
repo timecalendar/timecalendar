@@ -31,10 +31,13 @@ plus a link to the server calendar.**
 - The link is a row in `account_calendar` with a foreign key to `calendar`. It is created only by
   showing a valid token for that calendar: the change that creates a subscription carries it as `link`, also when a
   device repairs a subscription after a restore. The token is never stored in a record. If the server no longer has
-  that calendar, the change is refused, and the calendar stays on this device with the sentence for a calendar that
+  that calendar, the creation is refused, and the calendar stays on this device with the sentence for a calendar that
   no longer exists.
 - **The student's name for a calendar belongs to the subscription.** Signed in, a rename works offline and follows
   the student. Without an account a rename still changes the shared name, as today.
+  Signed in, or on a phone that kept the data of an account, an import does not send the name the student typed: a new
+  calendar gets an empty shared name, and one that is added again keeps at most the shared name it had. A calendar
+  imported outside an account keeps the shared name it was given there.
 - **Same calendar, one subscription.** Two subscriptions of one account are the same when the cleaned
   address, the school and the import settings are all equal. The older one stays, and receives the name or colour it
   never had. The server answers with its id, and the device moves its local rows to it in one transaction. The
@@ -42,7 +45,19 @@ plus a link to the server calendar.**
   a year later cannot bring a removed calendar back. Accounts are never compared with each other.
   An edit of the merged id is sent again for the one that stays, and counts as seen what the merge wrote there. A deletion of it is not: removing the second of two equal
   calendars never removes the first.
+  A student who sees two copies of a calendar and removes the older one keeps the new one: the device sends the removal
+  first. If the new copy was already on its way, the account had merged the two, and the removal takes both away.
+  The same happens to a copy that another device added and that the student did not see: [D02](D02-conflict-rules.md), loss 13.
+- **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
+  imports the link again, and the change carries the new token. The first device that does it wins: the others receive
+  its calendar, and a second link is ignored. A living calendar is never replaced this way, so an old request cannot
+  bring an older one back. The name and the colour stay, and the calendar is shown. If the account already has that
+  calendar under another subscription, this one is merged into it. In an account this action has no undo, because the
+  old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
+  still has: the student adds it again.
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
+  Only a restore of the server can bring it back, and it then takes in the one added since:
+  [D02](D02-conflict-rules.md), loss 12.
 
 **Removing a calendar never deletes it for others.** The server cannot know who else holds it, so it never deletes one
 on request.
@@ -97,3 +112,17 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, clarification (an edit and a deletion of a merged calendar): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D05, amendment (adding again a calendar that the server no longer has): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- D05, amendment (removing the older of two copies of a calendar): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D05, amendment (a restore can bring a removed calendar back): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-restored-calendar-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824
+- D05, amendment (the name typed at an import): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `20e5b6155`
+- D05, amendment (a removal can take away a copy that the student did not see): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-calendar-removal-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824

@@ -1,10 +1,13 @@
 import { SharedDatabaseModule } from "@lyrolab/nest-shared/database"
 import { addDays } from "date-fns"
+import { AccountModule } from "modules/account/account.module"
+import { LOGIN_SERVER } from "modules/account/identity/login-server"
 import { CalendarLogModule } from "modules/calendar-log/calendar-log.module"
 import { calendarLogFactory } from "modules/calendar-log/factories/calendar-log.factory"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
+import { ClientConfigurationModule } from "modules/client-configuration/client-configuration.module"
 import { ContactModule } from "modules/contact/contact.module"
 import { FEEDBACK_PROVIDER_TOKEN } from "modules/contact/providers/feedback-provider"
 import { ExportGuideModule } from "modules/export-guide/export-guide.module"
@@ -19,6 +22,7 @@ import { SchoolGroupModule } from "modules/school-group/school-group.module"
 import { schoolGroupFactory } from "modules/school-group/factories/school-group.factory"
 import { SchoolModule } from "modules/school/school.module"
 import { schoolFactory } from "modules/school/factories/school.factory"
+import { SyncModule } from "modules/sync/sync.module"
 import { AddressInfo } from "net"
 import createTestApp from "test-utils/create-test-app"
 
@@ -155,6 +159,13 @@ const copyLog = () =>
     [NUMBER_OF_LOGS - 1],
   )
 
+/** Accounts are there, with a login server that does not answer. */
+const stoppedLoginServer = {
+  issuer: "http://127.0.0.1:9/realms/timecalendar",
+  audience: "app",
+  clients: ["app", "timecalendar-mobile"],
+}
+
 const fetchService: Pick<
   FetchService,
   "fetchEvents" | "getMinSyncIntervalMinutes"
@@ -172,19 +183,23 @@ export const openWorld = async () => {
   const app = await createTestApp(
     {
       imports: [
+        AccountModule,
         CalendarLogModule,
         CalendarSyncModule,
+        ClientConfigurationModule,
         ContactModule,
         ExportGuideModule,
         MigrationReportModule,
         NotificationSubscriptionModule,
         SchoolGroupModule,
         SchoolModule,
+        SyncModule,
       ],
     },
     {
       overrides: [
         { provide: FetchService, useValue: fetchService },
+        { provide: LOGIN_SERVER, useValue: stoppedLoginServer },
         {
           provide: FEEDBACK_PROVIDER_TOKEN,
           useValue: { name: "unconfigured", send: () => Promise.resolve() },
@@ -195,5 +210,5 @@ export const openWorld = async () => {
   await app.listen(0, "127.0.0.1")
   const { port } = app.getHttpServer().address() as AddressInfo
 
-  return { url: `http://127.0.0.1:${port}`, seed }
+  return { app, url: `http://127.0.0.1:${port}`, seed }
 }

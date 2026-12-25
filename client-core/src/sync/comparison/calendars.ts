@@ -1,4 +1,5 @@
 import type { CalendarMatch, LocalRecord, QueueRow } from "../contract"
+import { getReplaced, isOnlyHere, joinReplaced, timeOf } from "../engine/rows"
 import type { InAccount, Plan } from "./plan"
 import { has, keyOf } from "./values"
 
@@ -39,19 +40,31 @@ function moveInto(
   const fields = { ...here?.fields }
   plan.moveCalendar(old, to)
   // The student deleted one of the two and still sees the other: it stays.
-  if (!here) removeDeletions(plan, key)
+  if (!here) removeRows(plan, key, ({ action }) => action === "delete")
 
   const creations = plan.creationsOf(old)
   for (const [name, value] of Object.entries(old.fields)) {
     const edits = rows.filter(
       (row) => row.action === "set" && row.fields[0] === name,
     )
-    const isHeldHere = plan.rowsOf(key).some((row) => row.fields.includes(name))
-    const isEdited = edits.some(({ refused }) => refused.length === 0)
+    const waiting = plan.rowsOf(key).filter((row) => row.fields.includes(name))
+    const isHeldHere = waiting.length > 0
+    // The student changed both calendars: the later change stays.
+    const isLast = edits.some(
+      (row) =>
+        row.refused.length === 0 &&
+        waiting.every((one) => timeOf(one) < timeOf(row)),
+    )
     const hasValue = has(inAccount, name) || has(fields, name)
-    if (!hasValue || (isEdited && !isHeldHere)) {
+    if (!hasValue || isLast) {
       fields[name] = value
-      for (const row of edits) readdress(plan, row, to, creations)
+      // A creation or a repair has other fields too, and reads this new value.
+      const replaced = waiting.filter(
+        (row) => row.action === "set" && row.at !== null && isOnlyHere(row),
+      )
+      removeRows(plan, key, (row) => replaced.includes(row))
+      const seen = [...creations.map(({ id }) => [id]), getReplaced(replaced)]
+      for (const row of edits) readdress(plan, row, to, seen)
       continue
     }
     const isLeftToRow = isHeldHere || !has(inAccount, name)
@@ -62,17 +75,23 @@ function moveInto(
   plan.put({ ...(here ?? old), record: to, fields })
 }
 
-/** The finished creation may have filled the field: the edit has seen it. */
+/**
+ * The finished creation may have filled the field, and an edit replaced here may
+ * have been sent: this edit has seen them.
+ */
 const readdress = (
   plan: Plan,
   row: QueueRow,
   to: string,
-  creations: readonly QueueRow[],
-) =>
-  plan.readdress(row, to, [...creations.map(({ id }) => id), ...row.replaces])
+  seen: readonly (readonly string[])[],
+) => plan.readdress(row, to, joinReplaced([...seen, row.replaces]))
 
-function removeDeletions(plan: Plan, key: string) {
-  const rows = plan.rowsOf(key).filter(({ action }) => action !== "delete")
+function removeRows(
+  plan: Plan,
+  key: string,
+  isGone: (row: QueueRow) => boolean,
+) {
+  const rows = plan.rowsOf(key).filter((row) => !isGone(row))
   if (rows.length > 0) plan.rows.set(key, rows)
   else plan.rows.delete(key)
 }

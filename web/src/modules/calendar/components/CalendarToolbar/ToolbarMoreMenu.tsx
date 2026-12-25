@@ -13,6 +13,7 @@ import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useThemeModeMenuItems } from "@timecalendar/design/components"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import { syncStatusLabel } from "./syncStatusLabel"
 import type { ToolbarSyncState } from "./types"
 
@@ -36,6 +37,7 @@ export function ToolbarMoreMenu({
   onPrint,
 }: ToolbarMoreMenuProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const closeMenu = () => setAnchor(null)
   const themeMenuItems = useThemeModeMenuItems({ onSelect: closeMenu })
@@ -99,6 +101,8 @@ export function ToolbarMoreMenu({
           </MenuItem>
         )}
         {hasTimetable && <Divider sx={{ my: 0.5 }} />}
+        {account && <account.AccountMenuItem onSelect={closeMenu} />}
+        {account && <Divider sx={{ my: 0.5 }} />}
         {themeMenuItems}
       </Menu>
     </>

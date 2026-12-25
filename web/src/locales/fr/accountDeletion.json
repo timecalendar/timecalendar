@@ -1,0 +1,72 @@
+{
+  "layout": {
+    "title": "Supprimer votre compte TimeCalendar",
+    "intro": "Vous pouvez supprimer votre compte ici, même sans l’application.",
+    "switchLanguage": "Read in English"
+  },
+  "effect": {
+    "title": "Ce qui est supprimé",
+    "items": {
+      "content": "Votre compte et tout ce qu’il contient sont effacés de nos serveurs : calendriers, matières, événements, tâches et examens.",
+      "backups": "Les copies de sauvegarde disparaissent en 30 jours au plus.",
+      "devices": "Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
+      "proof": "Nous gardons une preuve de la suppression pendant 40 jours, et un identifiant aléatoire avec la date pendant 400 jours, pour que vos appareils sachent que le compte n’existe plus."
+    }
+  },
+  "action": {
+    "title": "Supprimer mon compte",
+    "signIn": "Connectez-vous pour confirmer qu’il s’agit de votre compte. Vous connecter ici ne crée pas de compte.",
+    "signInButton": "Se connecter et supprimer",
+    "session": "Vous serez déconnecté à la fermeture du navigateur, et après 12 heures au plus.",
+    "signedIn": "Vous êtes connecté.",
+    "signedInAs": "Vous êtes connecté avec l’adresse {address}.",
+    "signedInWithApple": "Vous êtes connecté avec Apple (adresse masquée).",
+    "delete": "Supprimer mon compte",
+    "signOut": "Se déconnecter",
+    "retry": "Réessayer"
+  },
+  "account": {
+    "none": "Vous êtes connecté, mais vous n’avez pas de compte TimeCalendar. Il n’y a rien à supprimer.",
+    "closed": "Ce compte a déjà été supprimé.",
+    "notOffered": "La suppression n’est pas encore possible depuis cette page. Écrivez-nous, comme indiqué plus bas.",
+    "unreadable": "Votre compte ne peut pas être affiché pour le moment. Réessayez plus tard."
+  },
+  "dialog": {
+    "title": "Supprimer votre compte ?",
+    "account": "Compte : {address}",
+    "accountWithApple": "Compte : Apple (adresse masquée)",
+    "body": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie.",
+    "confirm": "Supprimer mon compte",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "appleTitle": "Vous avez utilisé Apple ?",
+    "appleBody": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. Sinon, supprimez sans cette étape.",
+    "appleContinue": "Continuer avec Apple",
+    "appleSkip": "Supprimer sans cette étape",
+    "appleConfirmed": "Apple a confirmé. Votre compte n’est pas encore supprimé."
+  },
+  "notice": {
+    "failed": "La connexion n’a pas abouti. Réessayez.",
+    "unavailable": "La connexion est indisponible pour le moment. Réessayez plus tard.",
+    "otherPerson": "Apple a répondu pour un autre compte. Rien n’a été supprimé. Réessayez avec l’identifiant Apple de ce compte, ou supprimez sans cette étape."
+  },
+  "result": {
+    "deleted": "Compte supprimé.",
+    "deletedDevices": "Vos téléphones et tablettes gardent leurs données.",
+    "notRemoved": "Des données de ce compte sont peut-être encore dans ce navigateur.",
+    "apple": "Si vous avez utilisé Apple, retirez aussi TimeCalendar de votre identifiant Apple : ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+    "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    "unknown": "Nous ne savons pas si la suppression a abouti. Rechargez cette page pour le vérifier.",
+    "notOffered": "La suppression n’est pas encore possible depuis cette page. Votre compte existe toujours. Écrivez-nous, comme indiqué plus bas.",
+    "changed": "Votre session est terminée, ou une autre personne s’est connectée. Rien n’a été supprimé.",
+    "signedOut": "Vous êtes déconnecté.",
+    "signedOutProvider": "Google reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
+    "signOutChanged": "Cette session était déjà terminée, ou une autre personne s’est connectée. Rien n’a changé pour elle.",
+    "signOutUnavailable": "La déconnexion n’a pas abouti. Réessayez."
+  },
+  "support": {
+    "title": "Si vous ne pouvez pas vous connecter",
+    "titleAlone": "Écrivez-nous",
+    "body": "Écrivez à <contact/> en indiquant l’adresse e-mail du compte. N’envoyez jamais votre mot de passe."
+  }
+}

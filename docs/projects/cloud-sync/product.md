@@ -69,7 +69,7 @@ calendars and everything they added, and later edits follow by themselves.
   subjects signs in. A clean second device then shows identical content, on iPhone, Android and
   web.
 - An edit that one device has sent is visible on another within ten seconds of opening or returning
-  to it, on a normal connection, for each of the six kinds of data.
+  to it, on a normal connection, for each of the five kinds of data.
 - A recorded move from Android to iPhone, and the reverse, with no manual import.
 
 ### P02. Nothing the student typed is lost
@@ -79,6 +79,7 @@ student's work disappear. One loss is accepted: when the same field of the same 
 two devices before they sync, the change made last is kept and the other is replaced without
 a message. When the two were made seconds apart, or the date of a device was changed in between, the other one can stay.
 When a device joins an account, the account's value is kept, and the student is told and can compare.
+In one rare case, written in D02, the student is not told.
 
 **Acceptance evidence:**
 
@@ -89,12 +90,16 @@ When a device joins an account, the account's value is kept, and the student is 
   method, the address, and what the device and the account each hold, with calendar names, and can
   refuse. This is also true when the account is empty. A device with nothing on it joins an account that already
   exists without a question.
+- Data set aside when a device joins an account stays 30 days. It goes earlier only when the student puts it back, removes
+  the data from the device, or accepts a sheet that says it will be replaced.
 - When a deletion made on one device throws away text typed on another, every device that held the item, the one where
   it was typed included, offers it back
-  once. The offer lasts 30 days after the deletion.
+  once, with one rare case written in D02. The offer lasts 30 days on that device, also after signing out with the data
+  kept and after the account was deleted. Removing the data from a device ends the offer on it, and the student is told
+  before confirming. It also ends when somebody else joins an account there.
 - Restoring the server from a backup, rehearsed for real, loses nothing that a device still holds, apart from the
-  loss accepted above. When two devices then hold different values of one field, the first one to sync decides. An
-  item deleted since the backup can come back.
+  losses listed in [D02](decisions/D02-conflict-rules.md). When two devices then hold different values of one field,
+  an older one can stay ([D02](decisions/D02-conflict-rules.md), loss 3). An item deleted since the backup can come back.
 
 ### P03. The account is an option, never a request
 
@@ -107,9 +112,9 @@ who looks for one finds it.
   for the first time when the student opens the account screen.
 - Only these places may mention the account: one row in Settings, the account screen, one item in
   the web calendar's menu, the line "J'ai déjà un compte TimeCalendar" on the school
-  picker of the first launch and on the empty web calendar, the paused status of a signed-in student, what a signed-in
-  student reads about their own data (where it is saved, that removing a calendar removes it on all their devices, a text
-  thrown away by a deletion, an item that cannot be saved, and that the account was deleted), and the
+  picker of the first launch and on the empty web calendar, the paused status of a signed-in student, what a student who
+  has or had an account on this device reads about their own data (where it is saved, that removing a calendar removes it
+  on all their devices, a text thrown away by a deletion, an item that cannot be saved, and that the account was deleted), and the
   support, privacy, store and deletion pages. An automated check enforces the list in the app and
   on the website. No banner, badge, notification, pop-up or interstitial is among them.
 - The option is two taps from Home on the phone and one menu on the web. Five informal tries with
@@ -144,10 +149,11 @@ expects, and only that.
   stored in the browser, and the session ends on our side after 12 hours at most, even if the
   browser restores its tabs. The page says that Google or Apple may still be signed in.
 - Signing out on the web always removes the student's data from that browser. If some edits were
-  not sent, the student is told before confirming.
+  not sent, or the browser still offers a text thrown away by a deletion, the student is told before confirming.
 - The account can be deleted in the app, on the web, and from a public page that works without the
   app. After deletion, the live database holds no account, no email address and nothing the student
-  typed. School calendars that their devices still use stay, with no link to the account. Each phone and tablet
+  typed. School calendars that their devices still use stay, with no link to the account. One that was added outside
+  the account keeps the name it was given there. Each phone and tablet
   keeps its own copy, a browser removes its copy, and each says that the account is gone if it comes back within 400
   days. For this the server keeps a random number and the date for that time, and the sign-in identity until one day
   after the sign-in is erased. The account does not come back when
@@ -328,7 +334,7 @@ the work is useful without an account, and the freeze rule below limits what fol
 | 4.0.0 changes much at once: a new app, new storage and accounts | Everything about accounts is switched off by default, two weeks with the team, two with volunteers, then a staged release |
 | A shared Keycloak serves other Lyro Lab apps. A change for us can hurt them | A realm of our own, one careful change at a time, the outage case of P06. |
 | One person operates it | Few alerts, written procedures, no service to run beyond our API |
-| A student under 15 signs up | No date of birth asked, a plain sentence at sign-up, the full app without an account |
+| A student under 15 signs up | No date of birth asked, a plain sentence in the privacy policy, the full app without an account |
 | An unpromoted option is found by almost nobody | Accepted. A small number of accounts is never a reason to add prompts. The freeze rule limits what we spend on it |
 
 **No volunteer is invited while**
@@ -400,3 +406,9 @@ Two texts show the account outside Settings. The owner confirmed both:
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- Product, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Product, amendment (P02 and P03: the offers of a device that kept its data): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

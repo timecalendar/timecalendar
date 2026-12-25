@@ -1,5 +1,9 @@
 export { type UserCalendarActions, useUserCalendarActions } from "./actions"
-export { type UseAddCalendar, useAddCalendar } from "./add-calendar"
+export {
+  type AddOutcome,
+  type UseAddCalendar,
+  useAddCalendar,
+} from "./add-calendar"
 export { addCalendarFromToken } from "./add-from-token"
 export {
   type UserCalendarsSnapshot,
@@ -18,17 +22,22 @@ export {
 } from "./pending-deletes"
 export { type UseRenameCalendar, useRenameCalendar } from "./rename"
 export {
+  addAgain,
   findAll,
   getById,
   getByToken,
+  isAvailableAgain,
+  nameToShare,
+  readUserCalendars,
   remove,
+  saveSubscriptions,
+  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   updateNames,
   upsert,
 } from "./repository"
 export {
-  calendarToRow,
   fromCalendarForPublic,
   rowToCalendar,
   type UserCalendar,

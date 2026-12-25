@@ -38,6 +38,7 @@ export {
   WorkspaceBreakpoints,
   WorkspaceDimensions,
 } from "@/theme/responsive"
+export { SignInBrands } from "@/theme/sign-in-brands"
 export {
   AccessibilityFontScale,
   isAccessibilityTextSize,

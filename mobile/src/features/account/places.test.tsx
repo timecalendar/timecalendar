@@ -9,31 +9,65 @@ import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 import en from "@/i18n/locales/en.json"
 import fr from "@/i18n/locales/fr.json"
 
-// Decision D12: the places that may mention the account, and no other. Today no
-// student can reach any of them. T25 adds the row of Settings and the line of the
-// first launch, T30 the line of Home and the dialog that deletes a calendar.
+// Decision D12: the places that may mention the account, and no other. Each one is
+// absent unless our server offers the account to this version of the app, or the
+// phone already has one.
 const PLACES = [
+  // Receives the return of a sign-in. Shows nothing.
+  "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
+  // Removing or renaming a calendar of an account sends nothing, and importing one does
+  // not send the name. Without an account the requests and the names are as before:
+  // `requests.test.tsx` and `import-name.test.tsx`.
+  "features/calendar-sources/data/user-calendars/actions.ts",
+  "features/calendar-sources/data/user-calendars/add-calendar.ts",
+  "features/calendar-sources/data/user-calendars/rename.ts",
+  // The question before it is deleted. Without an account it does not speak of one:
+  // tested beside the screen.
+  "features/calendar-sources/ui/user-calendar-detail-screen.tsx",
   // For developers only, tested below.
   "features/developer/ui/gallery-entries.ts",
+  // On the item itself: too long for the account.
+  "features/event-checklists/ui/event-checklist.tsx",
+  // Sync is paused, or a deletion threw away a text. The second also without an account,
+  // on a phone that kept the data of one: tested in `offers-kept.test.tsx`, with a phone
+  // that never had any.
+  "features/home/ui/home-screen.tsx",
+  "features/personal-events/ui/personal-event-editor.tsx",
+  // The line of the first launch and the row of Settings, tested beside each screen.
+  "features/school-selection/ui/school-picker-screen.tsx",
+  "features/settings/ui/settings-screen.tsx",
+  "features/subject-customization/ui/subject-editor.tsx",
+  // Shows nothing, and starts nothing without an account.
+  "features/sync/data/runtime.tsx",
 ]
 
+const mockOffered = jest.fn<boolean | null, []>()
+jest.mock("@/features/account/data/use-is-account-offered", () => ({
+  useIsAccountOffered: () => mockOffered(),
+}))
 jest.mock("expo-constants", () => ({ expoConfig: { extra: {} } }))
 jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
-  router: { push: jest.fn() },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  router: { canDismiss: () => false, push: jest.fn(), replace: jest.fn() },
+  useLocalSearchParams: () => ({}),
+  useNavigation: jest.requireActual("@/test-support/sheet-navigation")
+    .mockUseNavigation,
 }))
 
 const SRC = path.join(__dirname, "../..")
-const OWN = /^(features|app)\/account\//
+// Its own files, and the helpers of the tests, which no student receives.
+const OWN = /^(features\/account|app\/account|test-support)\//
 
 // A route, a translation key or an import of the feature.
 const MENTION = /["'`](\/?account["'`./?]|@\/features\/account["'`/])/
 
 // The texts of `onboarding.connect` are about the website of the school.
 const OWN_KEYS = /^(gallery\.account|account|onboarding\.connect)\./
+// Only said in an account, tested beside the screen.
+const SAID_IN_AN_ACCOUNT = ["userCalendars.delete.everywhere"]
 
 const setVariant = (appVariant: string) => {
   Constants.expoConfig!.extra = { appVariant }
@@ -44,7 +78,7 @@ it("is mentioned in no other file", () => {
     .readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-    .filter((file) => !OWN.test(file))
+    .filter((file) => !OWN.test(file) && !file.startsWith("test-support/"))
   const mentions = files.filter((file) =>
     MENTION.test(fs.readFileSync(path.join(SRC, file), "utf8")),
   )
@@ -57,26 +91,35 @@ it("is mentioned in no text of another screen", () => {
     Object.keys(catalog).filter(
       (key) => !OWN_KEYS.test(key) && words.test(catalog[key] ?? ""),
     )
-  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual([])
-  expect(others(fr, /(un|votre) compte\b|compte timecalendar/i)).toEqual([])
+  expect(others(en, /\baccounts?\b|\bsign(ed|ing)?[ -](in|out)\b/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
+  expect(others(fr, /(un|votre|ce) compte\b|compte timecalendar/i)).toEqual(
+    SAID_IN_AN_ACCOUNT,
+  )
 })
 
 describe("the routes of the account", () => {
   const folder = path.join(SRC, "app/account")
 
   it.each(fs.readdirSync(folder))(
-    "%s opens in a development build only",
+    "%s opens only when the server offers the account",
     async (route) => {
       const { default: Screen } = jest.requireActual<{
         default: ComponentType
       }>(path.join(folder, route))
-      setVariant("production") // the preview and the store apps
+      mockOffered.mockReturnValue(false)
       const view = await render(<Screen />)
       expect(view.toJSON()).toBeNull()
-      expect(useLeaveToHome).toHaveBeenCalled()
+      expect(useLeaveToHome).toHaveBeenCalledTimes(1)
 
+      // The first answer is on its way: not yet Home, and nothing to see.
       jest.mocked(useLeaveToHome).mockClear()
-      setVariant("development")
+      mockOffered.mockReturnValue(null)
+      const waiting = await render(<Screen />)
+      expect(waiting.toJSON()).toBeNull()
+
+      mockOffered.mockReturnValue(true)
       await render(<Screen />)
       expect(useLeaveToHome).not.toHaveBeenCalled()
     },
@@ -84,10 +127,20 @@ describe("the routes of the account", () => {
 })
 
 it("is absent from the gallery of the preview app", () => {
-  const isShown = () =>
-    developerGalleryEntries().some(({ metaId }) => metaId === "account")
+  const shown = () => [
+    ...new Set(
+      developerGalleryEntries()
+        .map(({ metaId }) => metaId)
+        .filter((id) => id.startsWith("account")),
+    ),
+  ]
   setVariant("production")
-  expect(isShown()).toBe(false)
+  expect(shown()).toEqual([])
   setVariant("development")
-  expect(isShown()).toBe(true)
+  expect(shown()).toEqual([
+    "account",
+    "account-joining",
+    "account-leaving",
+    "account-trouble",
+  ])
 })

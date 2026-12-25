@@ -1,7 +1,15 @@
+import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
-import { copyCutSubjects, copiesOf } from "./cutSubjects"
+import {
+  canBeCut,
+  copiesOf,
+  copyCutSubjects,
+  longTitlesOf,
+} from "./cutSubjects"
+import { readGiven } from "./givenToAccount"
 import {
   importLegacyBlock,
+  newerMarksOf,
   rememberEdits,
   type Comparison,
 } from "./legacyImport"
@@ -10,8 +18,16 @@ import type {
   TableWrites,
   WorkspaceBackend,
 } from "./workspaceBackend"
+import {
+  canComeAgain,
+  missingSince,
+  saveMissing,
+  type Verdicts,
+} from "./missingAt"
+import { ClosedCalendarError } from "./storeErrors"
 import { newId } from "./workspaceEdits"
 import {
+  type CalendarRow,
   keyOf,
   type ItemTable,
   type SupportTable,
@@ -19,6 +35,7 @@ import {
   type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
+import { type EventCache, mergeTimetables } from "./workspaceView"
 
 // The only way to write to the store. Every write first brings in what the old
 // block holds, in the same transaction: an edit is then newer than all of it,
@@ -57,7 +74,8 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
    * `created`, or left missing without it: another tab removed it. An undo
    * clears the fields of an item made this way and keeps the item. A change of
    * a subject saved under a cut title also changes its copies, where they were
-   * alike.
+   * alike. The first one makes the copies that the timetables call for, saved or
+   * only held by this page.
    */
   set: <T extends ItemTable>(
     table: T,
@@ -139,12 +157,17 @@ export function openDraft<Rows>(
   }
 }
 
+/** The timetables on this page, saved or not, of the calendars that are left. */
+const heldTimetables = (held: EventCache, calendars: readonly CalendarRow[]) =>
+  Object.values(mergeTimetables([], held, calendars))
+
 type Draft = ReturnType<typeof openDraft<WorkspaceRows>>
 
 const recordInto = (
   { load, loading, rowOf, rowsOf, write }: Draft,
   changes: ItemChange[],
   isAccount: boolean,
+  held: () => EventCache,
 ): WorkspaceTransaction => {
   const set = (
     table: ItemTable,
@@ -198,7 +221,21 @@ const recordInto = (
     },
     set: async (table, key, fields, created) => {
       await load(table)
+      const isFirst = created !== undefined && !rowOf(table, key)
       set(table, key, fields, created)
+      if (table !== "subjects" || !isFirst || !canBeCut(key)) return
+      // The refresh had nothing to copy: the subject had no edit yet.
+      await Promise.all([load("timetables"), load("calendars")])
+      const timetables = [
+        ...rowsOf("timetables"),
+        ...heldTimetables(held(), rowsOf("calendars")),
+      ]
+      const { rawTitle: _, ...edited }: Fields = fields
+      for (const [rawTitle, cutKey] of longTitlesOf(timetables)) {
+        const whole = subjectKeyOf(rawTitle)
+        if (cutKey === key && !rowOf(table, whole))
+          set(table, whole, edited, { key: whole, rawTitle })
+      }
     },
     remove: async (table, key) => {
       await load(table)
@@ -227,25 +264,41 @@ const searches = new WeakMap<WorkspaceBackend, string>()
 
 /**
  * Brings in what the old block holds, then runs `work`, in one transaction.
- * Rejects, with nothing saved, on failure. `withTimetables: false` makes room:
- * the server can send the timetables again, and nothing else.
+ * Rejects, with nothing saved, on failure. `verdicts` is what the page heard of
+ * the calendars: which ones are missing is saved first, so that `work` and every
+ * other page know it too. `withTimetables: false` makes room: the server can send
+ * the timetables again, except those of the calendars that it no longer has.
+ * `held` are the timetables of this page, which a full storage did not save.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
   work: WorkspaceWork<R>,
-  { withTimetables = true } = {},
+  {
+    withTimetables = true,
+    verdicts = () => ({}),
+    held = () => ({}),
+  }: {
+    withTimetables?: boolean
+    verdicts?: () => Verdicts
+    held?: () => EventCache
+  } = {},
 ) {
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
       const draft = openDraft(tables, keyOf)
-      const unrecorded = recordInto(draft, [], isAccount)
+      const unrecorded = recordInto(draft, [], isAccount, held)
+      if (!isAccount && (await readGiven(unrecorded)))
+        throw new ClosedCalendarError()
       let comparison = isAccount
         ? null
         : await importLegacyBlock(unrecorded, comparisons.get(backend))
-      const search = await fillClassCopies(unrecorded, searches.get(backend))
+      await saveMissing(verdicts())(unrecorded)
+      const fillCopies = (known?: string) =>
+        fillClassCopies(unrecorded, known, held(), newerMarksOf)
+      let search = await fillCopies(searches.get(backend))
       const changes: ItemChange[] = []
-      const value = await work(recordInto(draft, changes, isAccount))
+      const value = await work(recordInto(draft, changes, isAccount, held))
       // The edit can make room for a calendar of the same block.
       if (comparison?.isWaiting)
         comparison = await importLegacyBlock(
@@ -253,23 +306,44 @@ export async function writeWorkspace<R>(
           comparison,
           comparison.raw,
         )
+      // Now, as these timetables may not be saved.
+      if (draft.writes.has("timetables")) search = await fillCopies()
       const refreshed = [...(draft.writes.get("timetables")?.values() ?? [])]
+      const calendars = await unrecorded.all("calendars")
       const copies = await copyCutSubjects(
-        refreshed.filter((row) => row !== null) as TimetableRow[],
+        [
+          ...(refreshed.filter((row) => row !== null) as TimetableRow[]),
+          ...heldTimetables(held(), calendars),
+        ],
         () => unrecorded.all("subjects"),
       )
+      const isEdited = (subject: string) =>
+        changes.some(
+          ({ table, key }) => table === "subjects" && key === subject,
+        )
       for (const { key, ...subject } of copies)
         await unrecorded.set("subjects", key, subject, { key })
       if (!isAccount)
         await rememberEdits(unrecorded, changes, comparison !== null)
-      const calendars = await unrecorded.all("calendars")
-      if (!withTimetables)
-        for (const { token } of calendars)
-          draft.write("timetables", token, null)
-      // Every read is over: nothing is waited for between two writes.
+      const timetables = withTimetables
+        ? []
+        : await unrecorded.all("timetables")
+      // Every read is over: nothing is waited for from here to the last write, so
+      // what the page heard during the reads counts too.
+      const heard = verdicts()
+      const canGo = canComeAgain(
+        calendars.map((row) => ({
+          token: row.token,
+          missingAt: row.missingAt || missingSince(row, heard),
+        })),
+      )
+      for (const row of timetables.filter(canGo))
+        draft.write("timetables", row.token, null)
       await tables.save(draft.writes, {
         order: draft.order,
-        copies: new Set(copies.map(({ key }) => key)),
+        copies: new Set(
+          copies.map(({ key }) => key).filter((key) => !isEdited(key)),
+        ),
       })
       return {
         comparison,

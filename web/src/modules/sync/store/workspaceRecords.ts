@@ -94,12 +94,14 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
         schoolId: calendar?.schoolId ?? local?.schoolId ?? null,
         schoolName: calendar?.schoolName ?? local?.schoolName ?? null,
         ...(local?.lastSyncedAt && { lastSyncedAt: local.lastSyncedAt }),
+        ...(local?.missingAt && { missingAt: local.missingAt }),
       }
     },
     toAccount: ({
       id: _,
       position,
       lastSyncedAt,
+      missingAt,
       token,
       schoolId,
       schoolName,
@@ -110,6 +112,7 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
         Object.entries({
           position,
           lastSyncedAt,
+          missingAt,
           token,
           schoolId,
           schoolName,
@@ -158,10 +161,17 @@ const TRANSLATIONS: { [T in ItemTable]: Translation<T> } = {
     recordOf: byItself,
     toRow: ({ record, fields }) => {
       const row = translate(fields, "time", renameTime(THERE, HERE))
-      return { ...row, id: record } as WorkspaceRows["personalEvents"]
+      return {
+        ...translate(row, "exam", toMark),
+        id: record,
+      } as WorkspaceRows["personalEvents"]
     },
     toAccount: ({ id: _, ...fields }) => ({
-      fields: translate(fields, "time", renameTime(HERE, THERE)),
+      fields: translate(
+        translate(fields, "time", renameTime(HERE, THERE)),
+        "exam",
+        toChoice,
+      ),
     }),
   },
   tasks: {
@@ -209,3 +219,19 @@ export const calendarFromHere = (
   lastUpdatedAt: now,
   createdAt: now,
 })
+
+/** The calendar behind a subscription, once a screen put another one there. */
+export const calendarWithLink = (
+  { record, calendar, local: before }: RecordRow,
+  local: LocalPart,
+  now: string,
+): CalendarOnServer => {
+  const name = calendar?.name
+  const { schoolId, schoolName } = { ...before, ...calendar }
+  return calendarFromHere(
+    record,
+    name === undefined ? {} : { name },
+    { schoolId, schoolName, ...local },
+    now,
+  )
+}

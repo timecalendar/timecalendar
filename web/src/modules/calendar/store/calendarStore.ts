@@ -3,11 +3,13 @@ import { create } from "zustand"
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import type { Task, TaskTarget } from "../business/tasks"
 import {
   ACCOUNT_STORAGE_KEY,
-  readAccountDatabase,
-  readAccountMarker,
+  hasAccountSignal,
+  readSignedIn,
 } from "../../sync/session/accountMarker"
+import { loadAccountSession } from "../../sync/session/loadAccountSession"
 import type {
   NewCalendarInput,
   SavedCalendar,
@@ -15,6 +17,7 @@ import type {
   WorkspacePreferences,
   WorkspaceState,
 } from "../types"
+import { readGiven } from "./givenToAccount"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { openLocalDatabase } from "./localDatabase"
 import {
@@ -23,14 +26,26 @@ import {
   readPreferences,
   savePreferences,
 } from "./preferences"
-import { requestPersistentStorage } from "./persistentStorage"
 import {
+  mergeVerdicts,
+  newsOf,
+  type Refresh,
+  type Verdicts,
+  verdictsOf,
+  withVerdicts,
+} from "./missingAt"
+import { applyRefresh, replaceCalendar } from "./missingCalendars"
+import { requestPersistentStorage } from "./persistentStorage"
+import * as taskEdits from "./taskEdits"
+import {
+  ClosedCalendarError,
   failureOf,
   OutdatedPageError,
   reportStoreError,
   type SaveFailure,
 } from "./storeErrors"
 import {
+  createEmptyBackend,
   createMemoryBackend,
   type TableWrites,
   type WorkspaceBackend,
@@ -39,6 +54,7 @@ import { EMPTY_WORKSPACE } from "./workspaceDefaults"
 import * as edits from "./workspaceEdits"
 import {
   keyOf,
+  staysInBrowser,
   WORKSPACE_TABLES,
   type PersonalEventRow,
   type TaskRow,
@@ -52,7 +68,12 @@ import {
   toSavedCalendars,
   toSubjectRules,
 } from "./workspaceView"
-import { undoWork, writeWorkspace, type WorkspaceWork } from "./workspaceWriter"
+import {
+  type ItemChange,
+  undoWork,
+  writeWorkspace,
+  type WorkspaceWork,
+} from "./workspaceWriter"
 
 // The student's workspace, of this browser or of an account (`modules/sync`).
 // The rows are in a database; this store is the copy the screens read. Nothing
@@ -65,7 +86,7 @@ export type StorageMode = "saved" | "blocked" | "full"
 export type WorkspaceStore = WorkspaceState & {
   /** In no order. */
   personalEvents: PersonalEventRow[]
-  /** In no order, and on no screen yet. */
+  /** In no order. */
   tasks: TaskRow[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
@@ -74,6 +95,8 @@ export type WorkspaceStore = WorkspaceState & {
   outdated: boolean
   /** The last edit that was not saved; a new object each time. */
   failure: { reason: SaveFailure } | null
+  /** The last edit that no account can take; a new object each time. */
+  keptHere: object | null
   /** What the previous version of the page saved could not all be brought in. */
   importFailed: boolean
   /** The rows cannot be read again: the screens show what was there before. */
@@ -88,6 +111,7 @@ const INITIAL: WorkspaceStore = {
   storage: "saved",
   outdated: false,
   failure: null,
+  keptHere: null,
   importFailed: false,
   readFailed: false,
 }
@@ -97,18 +121,27 @@ export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
 const { setState, getState } = useWorkspaceStore
 
-type ShownWorkspace = {
+/** A calendar that this page opened. The screens show nothing of it at first. */
+type OpenedCalendar = {
   backend: WorkspaceBackend
-  /** Stops showing it. The database stays open until `backend.close`. */
+  /** Puts it on the screens, all at once. */
+  show: () => void
+  /** Stops following it. The database stays open until `backend.close`. */
   stop: () => void
 }
-/** `turn` tells apart the workspaces that this page showed one after another. */
-type OpenWorkspace = ShownWorkspace & { turn: number }
 
-let turns = 0
-let opened: Promise<OpenWorkspace> | null = null
-/** An account that the student did not ask to keep in this browser. */
-let leavesNoTrace = false
+/**
+ * The latest that this page heard of each calendar, saved or not. Every screen
+ * and every write of that workspace knows it, and no other workspace does.
+ */
+const heardVerdicts = new WeakMap<WorkspaceBackend, Verdicts>()
+const heardOf = (backend: WorkspaceBackend) => heardVerdicts.get(backend) ?? {}
+
+/** The workspace of this page: one, for as long as the page is open. */
+let opened: Promise<OpenedCalendar> | null = null
+/** The same once it is on the screens, or nothing once the page is emptied. */
+let shown: OpenedCalendar | null = null
+const isShown = (backend: WorkspaceBackend) => shown?.backend === backend
 
 type AllRows = { [T in ShownTable]: WorkspaceRows[T][] }
 type ShownTable = Exclude<WorkspaceTable, "meta">
@@ -122,18 +155,26 @@ function mirror(backend: WorkspaceBackend) {
   const rows: Partial<AllRows> = {}
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
-  let shown = false
-  const publish = (changed: ShownTable | null) => {
+  let isRead = false
+  /** Without `changed`, all of it takes the place of what is on the screens. */
+  const publish = (
+    changed: ShownTable | null,
+    others: Partial<WorkspaceStore> = {},
+  ) => {
     if (!hasAll(rows)) return
     const { calendars, subjects, classMarks, timetables } = rows
     const all = changed === null
     setState((state) => {
       const next: Partial<WorkspaceStore> = {
+        ...others,
         status: "ready",
         readFailed: unread.size > 0,
       }
       if (all || changed === "calendars")
-        next.calendars = toSavedCalendars(calendars)
+        next.calendars = withVerdicts(
+          toSavedCalendars(calendars),
+          heardOf(backend),
+        )
       if (all || changed === "subjects")
         next.subjects = toSubjectRules(subjects)
       if (all || changed === "subjects")
@@ -147,7 +188,7 @@ function mirror(backend: WorkspaceBackend) {
       if (all || changed === "timetables")
         next.eventCache = mergeTimetables(
           timetables,
-          state.eventCache,
+          all ? {} : state.eventCache,
           next.calendars ?? state.calendars,
         )
       return next
@@ -162,14 +203,14 @@ function mirror(backend: WorkspaceBackend) {
           (next) => {
             Object.assign(rows, { [table]: next })
             unread.delete(table)
-            if (shown) publish(table)
+            if (isRead) publish(table)
             if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
             reject(error)
             // The first read has its own answer to a failure, and an outdated
             // page is expected to stop reading.
-            if (!shown || getState().outdated) return
+            if (!isRead || getState().outdated) return
             unread.add(table)
             setState({ readFailed: true })
             reportStoreError(`read ${table}`, error)
@@ -177,13 +218,13 @@ function mirror(backend: WorkspaceBackend) {
         ),
       )
   })
-  // Nobody waits for a view that another one replaced.
+  // Nobody waits for a view of a page that is empty.
   loaded.catch(() => undefined)
   return {
     loaded,
-    show: () => {
-      shown = true
-      publish(null)
+    show: (others: Partial<WorkspaceStore>) => {
+      isRead = true
+      publish(null, others)
     },
     stop: () => stops.forEach((stop) => stop()),
   }
@@ -191,18 +232,24 @@ function mirror(backend: WorkspaceBackend) {
 
 /**
  * The write of every edit, refresh and import; refused on an outdated page.
- * When the storage is full, all of it is tried again without the timetables.
+ * When the storage is full, all of it is tried again without the timetables that
+ * the server can send again. Those of missing calendars are never given up.
  */
 async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
   if (getState().outdated) throw new OutdatedPageError()
+  const attempt = (withTimetables: boolean) =>
+    writeWorkspace(backend, work, {
+      withTimetables,
+      verdicts: () => heardOf(backend),
+      // What the screens show is of one workspace, and says nothing of another.
+      held: () => (isShown(backend) ? getState().eventCache : {}),
+    })
   try {
-    const written = await writeWorkspace(backend, work).catch(
-      (error: unknown) => {
-        if (failureOf(error) !== "full") throw error
-        return writeWorkspace(backend, work, { withTimetables: false })
-      },
-    )
-    setState({ importFailed: written.isBlockMissing })
+    const written = await attempt(true).catch((error: unknown) => {
+      if (failureOf(error) !== "full") throw error
+      return attempt(false)
+    })
+    if (isShown(backend)) setState({ importFailed: written.isBlockMissing })
     return written
   } catch (error) {
     // The page can become outdated in the middle of a write.
@@ -211,44 +258,48 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
 }
 
 /** Imports what the old block holds; resolves to why it could not. */
-async function importOldBlock(backend: WorkspaceBackend): Promise<unknown> {
+async function importOldBlock(backend: WorkspaceBackend) {
   try {
-    await write(backend, () => Promise.resolve())
-    return null
+    const { isBlockMissing } = await write(backend, () => Promise.resolve())
+    return { error: null, importFailed: isBlockMissing }
   } catch (error) {
     // An outdated page already asks to be reloaded, which imports again.
-    if (failureOf(error) !== "outdated") {
-      reportStoreError("import", error)
-      setState({ importFailed: true })
-    }
-    return error
+    const importFailed = failureOf(error) !== "outdated"
+    if (importFailed) reportStoreError("import", error)
+    return { error, importFailed }
   }
 }
 
 export const markOutdated = () => setState({ outdated: true })
 
-/** The account kept in this browser, null when it has none. */
-async function openAccountBackend(): Promise<WorkspaceBackend | null> {
-  const { resumeAccount } = await import("../../sync/session/accountSession")
-  return resumeAccount()
-}
-
-/** Opens what this browser keeps: an account, or the workspace without one. */
-export async function openBackend(): Promise<WorkspaceBackend> {
-  const keptIn = readAccountDatabase()
+/** The workspace of this browser without an account. */
+export async function openOwnBackend(): Promise<WorkspaceBackend> {
   try {
-    const account = readAccountMarker() && (await openAccountBackend())
-    return account || (await openLocalDatabase(markOutdated))
+    return await openLocalDatabase(markOutdated)
   } catch (error) {
     reportStoreError("open", error)
-    setState({ storage: "blocked" })
-    const memory = createMemoryBackend()
-    if (!keptIn) return memory
-    // Never what this browser held before, in place of the account.
-    const leave = () => void switchWorkspace()
-    return { ...memory, account: { leavesNoTrace: true, keptIn, leave } }
+    return { ...createMemoryBackend(), storage: "blocked" }
   }
 }
+
+/**
+ * What an account can have to do with. When the browser cannot read which account
+ * it keeps, never the calendar of before in its place: the page stays in loading,
+ * and offers to reload.
+ */
+async function openFirst() {
+  try {
+    const { openShown } = await loadAccountSession()
+    return await openShown()
+  } catch (error) {
+    reportStoreError("open account", error)
+    return createEmptyBackend()
+  }
+}
+
+/** Without an account here and nobody signed in, no code of it is loaded. */
+const openBackend = () =>
+  hasAccountSignal() || readSignedIn() ? openFirst() : openOwnBackend()
 
 /**
  * A copy of the workspace for this visit only, with what the old block holds.
@@ -262,8 +313,8 @@ async function copyInMemory(saved: WorkspaceBackend) {
     copy.set(table, new Map(rows.map((row) => [keyOf(table, row), row])))
   }
   await memory.transaction((to) => to.save(copy))
-  await write(memory, () => Promise.resolve())
-  return memory
+  const { isBlockMissing } = await write(memory, () => Promise.resolve())
+  return { memory, importFailed: isBlockMissing }
 }
 
 /** Calls back when another tab writes `key`. */
@@ -275,94 +326,148 @@ function onOtherTab(key: string, callBack: () => void) {
   return () => window.removeEventListener("storage", onStorage)
 }
 
-/** Follows a page that signs in or out in this browser. */
-function followAccount({ account }: WorkspaceBackend) {
+/**
+ * Compares this page with the account of this browser. The calendar of before an
+ * account only stops taking edits: it is closed, and the student can still read it.
+ */
+async function checkAccount(backend: WorkspaceBackend) {
+  if (backend.account) return backend.account.check()
+  const given = await backend.transaction(readGiven).catch(() => null)
+  if (given && isShown(backend)) markOutdated()
+}
+
+/** Follows the other pages of this browser. */
+function follow(backend: WorkspaceBackend) {
   const check = () => {
-    if (readAccountDatabase() === (account?.keptIn ?? null)) return
-    if (account) account.leave()
-    else void switchWorkspace()
+    if (backend.account || hasAccountSignal()) void checkAccount(backend)
   }
-  const unfollow = onOtherTab(ACCOUNT_STORAGE_KEY, check)
+  const stops = [
+    onOtherTab(ACCOUNT_STORAGE_KEY, check),
+    onOtherTab(PREFERENCES_STORAGE_KEY, () => {
+      if (!backend.account?.leavesNoTrace)
+        setState({ preferences: readPreferences() })
+    }),
+  ]
   // A page that comes back as it was left heard nothing meanwhile.
   window.addEventListener("pageshow", check)
+  window.addEventListener("focus", check)
   document.addEventListener("visibilitychange", check)
   check()
   return () => {
-    unfollow()
+    stops.forEach((stop) => stop())
     window.removeEventListener("pageshow", check)
+    window.removeEventListener("focus", check)
     document.removeEventListener("visibilitychange", check)
   }
 }
 
-/** Shows a workspace of this browser, once the old block is in it. */
-async function showLocal(opened: WorkspaceBackend): Promise<ShownWorkspace> {
-  let backend = opened
-  const unfollow = onOtherTab(
-    LEGACY_STORAGE_KEY,
-    () => void importOldBlock(backend),
-  )
-  const error = await importOldBlock(backend)
+type Read = {
+  backend: WorkspaceBackend
+  /** Null when the page does not know the rows: it stays in loading. */
+  view: ReturnType<typeof mirror> | null
+  flags?: Partial<Pick<WorkspaceStore, "storage" | "importFailed">>
+  unfollow?: () => void
+}
+
+/** Reads a workspace of this browser, once the old block is in it. */
+async function readLocal(local: WorkspaceBackend): Promise<Read> {
+  let backend = local
+  const unfollow = onOtherTab(LEGACY_STORAGE_KEY, () => {
+    void importOldBlock(backend).then(({ importFailed }) => {
+      if (importFailed && isShown(backend)) setState({ importFailed })
+    })
+  })
+  const { error, importFailed } = await importOldBlock(backend)
+  if (error instanceof ClosedCalendarError) {
+    // Another page just signed in, or the browser lost the signal of it.
+    unfollow()
+    backend.close()
+    return read(await openFirst())
+  }
+  let flags: Read["flags"] = {
+    storage: backend.storage ?? "saved",
+    importFailed,
+  }
   let view = mirror(backend)
   try {
     const hasCalendars = await view.loaded
     // An outdated page could not import: it does not know that it has none.
     const isKnown = hasCalendars || !getState().outdated
     if (error && !hasCalendars && isKnown) {
-      const memory = await copyInMemory(backend)
+      const copy = await copyInMemory(backend)
       view.stop()
       backend.close()
-      setState({ storage: failureOf(error) === "full" ? "full" : "blocked" })
-      backend = memory
+      flags = {
+        storage: failureOf(error) === "full" ? "full" : "blocked",
+        importFailed: copy.importFailed,
+      }
+      backend = copy.memory
       view = mirror(backend)
       await view.loaded
     }
-    if (isKnown) view.show()
+    if (isKnown) return { backend, view, flags, unfollow }
   } catch (readError) {
     reportStoreError("read", readError)
   }
-  return {
-    backend,
-    stop: () => {
-      unfollow()
-      view.stop()
-    },
-  }
+  view.stop()
+  return { backend, view: null, flags, unfollow }
 }
 
-async function showAccount(backend: WorkspaceBackend): Promise<ShownWorkspace> {
+async function read(backend: WorkspaceBackend): Promise<Read> {
+  if (backend.isEmpty) return { backend, view: null }
+  if (!backend.account) return readLocal(backend)
   const view = mirror(backend)
   try {
     await view.loaded
-    view.show()
+    return { backend, view }
   } catch (error) {
     reportStoreError("read", error)
+    view.stop()
+    return { backend, view: null }
   }
-  return { backend, stop: view.stop }
 }
 
-async function show(
-  backend: WorkspaceBackend,
-  turn: number,
-): Promise<OpenWorkspace> {
-  leavesNoTrace = backend.account?.leavesNoTrace ?? false
-  if (!leavesNoTrace) importPreferences()
-  const unfollow = [
-    onOtherTab(PREFERENCES_STORAGE_KEY, () => {
-      if (!leavesNoTrace) setState({ preferences: readPreferences() })
-    }),
-  ]
-  const workspace = await (backend.account
-    ? showAccount(backend)
-    : showLocal(backend))
-  unfollow.push(followAccount(backend))
+/** Reads everything of a workspace, and shows nothing yet. */
+async function prepare(opening: WorkspaceBackend): Promise<OpenedCalendar> {
+  if (!opening.account?.leavesNoTrace) importPreferences()
+  const { backend, view, flags, unfollow } = await read(opening)
+  let unfollowOthers = () => {}
   return {
-    ...workspace,
-    turn,
+    backend,
+    show: () => {
+      const { outdated, failure, keptHere } = getState()
+      const others = {
+        ...INITIAL,
+        ...flags,
+        preferences: readPreferences(),
+        outdated,
+        failure,
+        keptHere,
+      }
+      if (view) view.show(others)
+      else setState(others)
+      backend.onShown?.()
+      unfollowOthers = follow(backend)
+    },
     stop: () => {
-      unfollow.forEach((stop) => stop())
-      workspace.stop()
+      unfollowOthers()
+      unfollow?.()
+      view?.stop()
     },
   }
+}
+
+function close({ stop, backend }: OpenedCalendar) {
+  stop()
+  backend.close()
+}
+
+/** A page shows one calendar in its whole life: a second one throws. */
+function show(calendar: OpenedCalendar) {
+  if (shown) throw new Error("This page already shows a calendar")
+  shown = calendar
+  calendar.show()
+  return calendar
 }
 
 /**
@@ -375,45 +480,44 @@ async function show(
  */
 export function openWorkspace(
   open: () => Promise<WorkspaceBackend> = openBackend,
-): Promise<OpenWorkspace> {
-  opened ??= (async (turn) => {
+): Promise<OpenedCalendar> {
+  opened ??= (async () => {
     setState({ preferences: readPreferences() })
-    return show(await open(), turn)
-  })(turns)
+    for (;;) {
+      const signedIn = readSignedIn()?.signIn
+      const calendar = await prepare(await open())
+      // Nothing was shown yet: somebody else is there now, so it starts again.
+      if (readSignedIn()?.signIn === signedIn) return show(calendar)
+      close(calendar)
+    }
+  })()
   return opened
 }
 
-/**
- * Opens another workspace in place of this one, at once empty on the screens.
- * An edit made meanwhile waits for the new one. `open` gets the one it replaces,
- * null when the page had not opened any.
- */
-export function switchWorkspace(
-  open: (
-    previous: WorkspaceBackend | null,
-  ) => Promise<WorkspaceBackend> = openBackend,
-): Promise<OpenWorkspace> {
-  const replaced = opened
-  const next = (async (turn) => {
-    const previous = await replaced?.catch(() => null)
-    previous?.stop()
-    setState({ ...INITIAL, preferences: readPreferences() }, true)
-    const backend = await open(previous?.backend ?? null)
-    previous?.backend.close()
-    return show(backend, turn)
-  })(++turns)
-  opened = next
-  return next
+/** Takes everything off the screens at once, for as long as this page is open. */
+export function emptyWorkspace() {
+  if (shown) close(shown)
+  shown = { backend: createEmptyBackend(), show: () => {}, stop: () => {} }
+  opened = Promise.resolve(shown)
+  const { outdated } = getState()
+  setState({ ...INITIAL, outdated, preferences: readPreferences() })
 }
 
 /** Closes the workspace and empties the store (tests). */
 export async function closeWorkspace() {
-  const workspace = await opened?.catch(() => null)
-  workspace?.stop()
-  workspace?.backend.close()
+  await opened?.catch(() => null)
+  if (shown) close(shown)
+  shown = null
   opened = null
   setState(INITIAL, true)
 }
+
+/** Whether it marks a class that no account can know. */
+const staysHere = (change: ItemChange) =>
+  change.table === "classMarks" &&
+  change.type === "set" &&
+  staysInBrowser(change.key) &&
+  Object.values(change.after).some((value) => (value ?? null) !== null)
 
 /** An edit that is saved, and how to take that edit alone back. */
 export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
@@ -421,25 +525,30 @@ export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
 /**
  * Saves a student's edit. Every write of the screens goes through here.
  * Resolves to null when it could not be saved: the student is then told, and
- * the screens keep showing what is really saved.
+ * the screens keep showing what is really saved. Refused on an emptied page.
  */
 export async function saveEdit<R>(
   work: WorkspaceWork<R>,
 ): Promise<SavedEdit<R> | null> {
-  const { backend, turn } = await openWorkspace()
+  const { backend } = await openWorkspace()
   try {
+    if (!isShown(backend)) throw new ClosedCalendarError()
     const { value, changes } = await write(backend, work)
+    if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
     const takeBack = undoWork(changes)
-    return {
-      value,
-      undo: async () => {
-        // Never into the workspace of somebody else.
-        if ((await openWorkspace()).turn === turn) await saveEdit(takeBack)
-      },
+    const undo = async () => {
+      await saveEdit(takeBack)
     }
+    return { value, undo }
   } catch (error) {
-    if (error instanceof edits.CalendarLimitError) throw error
-    const reason = failureOf(error)
+    if (
+      error instanceof edits.CalendarLimitError ||
+      error instanceof edits.CalendarChangedError
+    )
+      throw error
+    if (error instanceof ClosedCalendarError) void checkAccount(backend)
+    // A database that this page closed says that it failed.
+    const reason = isShown(backend) ? failureOf(error) : "outdated"
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })
     return null
@@ -447,30 +556,46 @@ export async function saveEdit<R>(
 }
 
 /** Refuses, and says so, an edit that would reach the server and not this page. */
-export function refuseWhenOutdated(): boolean {
-  const { outdated } = getState()
-  if (outdated) setState({ failure: { reason: "outdated" } })
-  return outdated
+function refuseWhenOutdated(): boolean {
+  const isOutdated = getState().outdated || shown?.backend.isEmpty === true
+  if (isOutdated) setState({ failure: { reason: "outdated" } })
+  return isOutdated
 }
 
-/** Saves a refresh. Even when that fails, this page shows its timetables. */
+/** Saves a refresh. Even when that fails, this page shows what it says. */
 async function applySyncResults(
   results: readonly SyncedCalendar[],
   syncedAt: string,
+  /** The tokens of the calendars that the server no longer has. */
+  missing: readonly string[] = [],
 ) {
   const { backend } = await openWorkspace()
+  if (backend.isEmpty) return
+  const refresh: Refresh = {
+    calendars: [...results],
+    missing: [...missing],
+    syncedAt,
+  }
+  // Before any wait: a write under way that makes room then spares them too.
+  const heard = mergeVerdicts(heardOf(backend), verdictsOf(refresh))
+  heardVerdicts.set(backend, heard)
+  setState(({ calendars }) => ({ calendars: withVerdicts(calendars, heard) }))
+  // On its own first, as the rest may not fit. The write below tries it again.
+  if (missing.length > 0)
+    await write(backend, () => Promise.resolve()).catch(() => undefined)
   try {
-    const { withTimetables } = await write(
+    const { withTimetables, value } = await write(
       backend,
-      edits.applySyncResults(results, syncedAt),
+      applyRefresh(refresh),
     )
-    if (!withTimetables) hold(results, syncedAt)
+    if (!withTimetables && isShown(backend)) hold(value, syncedAt)
   } catch (error) {
-    hold(results, syncedAt)
+    if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
     if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
   }
 }
 
+/** Shows on this page the timetables that are not saved. */
 const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
   setState(({ eventCache, calendars }) => ({
     eventCache: mergeTimetables(
@@ -484,6 +609,25 @@ const hold = (results: readonly SyncedCalendar[], syncedAt: string) =>
     ),
   }))
 
+/**
+ * Puts a calendar imported again in the place of the missing one that the
+ * student saw; `undo` is null when there is none (`replaceCalendar`).
+ */
+async function replaceMissingCalendar(
+  seen: Pick<SavedCalendar, "id" | "token">,
+  input: NewCalendarInput,
+  synced?: { result: SyncedCalendar; syncedAt: string },
+) {
+  const { eventCache } = getState()
+  const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
+  if (!saved) return null
+  const { calendar: value, undo } = saved.value
+  return {
+    value,
+    undo: undo && (() => saveEdit(undo).then(() => {})),
+  }
+}
+
 /** The workspace actions; a stable object, safe in effect dependencies. */
 export const workspaceActions = {
   /** Adds (or shows again) a calendar; rejects when the workspace is full. */
@@ -492,17 +636,21 @@ export const workspaceActions = {
     synced?: { result: SyncedCalendar; syncedAt: string },
   ): Promise<SavedEdit<SavedCalendar> | null> =>
     saveEdit(edits.addCalendar(input, synced)),
+  replaceCalendar: replaceMissingCalendar,
+  /** Refuses, and says so, before an edit that reaches the server first. */
+  refuseWhenOutdated,
   renameCalendar: (id: string, name: string) =>
     saveEdit(edits.renameCalendar(id, name)),
   toggleCalendar: (id: string) => saveEdit(edits.toggleCalendar(id)),
   recolorCalendar: (id: string, color: string) =>
     saveEdit(edits.recolorCalendar(id, color)),
-  removeCalendar: (id: string) => saveEdit(edits.removeCalendar(id)),
+  removeCalendar: (id: string, seenToken?: string) =>
+    saveEdit(edits.removeCalendar(id, seenToken)),
   applySyncResults,
   setPreferences: (patch: Partial<WorkspacePreferences>) => {
     const preferences = { ...getState().preferences, ...patch }
     setState({ preferences })
-    if (!leavesNoTrace) savePreferences(preferences)
+    if (!shown?.backend.account?.leavesNoTrace) savePreferences(preferences)
   },
   saveSubject: (input: edits.SaveSubjectInput) =>
     saveEdit(edits.saveSubject(input)),
@@ -527,6 +675,18 @@ export const workspaceActions = {
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
   removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** Its value is false when no copy can be made of this class. */
+  addTask: (target: TaskTarget, text: string) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
+  saveTaskText: (task: Task, text: string, again?: string) =>
+    saveEdit(taskEdits.saveTaskText(task, text, again)),
+  setTaskDone: (id: string, done: boolean) =>
+    saveEdit(taskEdits.setTaskDone(id, done)),
+  moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>
+    saveEdit(taskEdits.moveTask(target, id, direction, getState().eventCache)),
+  attachTask: (id: string, target: TaskTarget) =>
+    saveEdit(taskEdits.attachTask(id, target, getState().eventCache)),
+  removeTask: (id: string) => saveEdit(taskEdits.removeTask(id)),
 }
 
 /** Opens the workspace with the page; false until it is ready. */

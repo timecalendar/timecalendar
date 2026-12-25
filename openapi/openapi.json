@@ -518,7 +518,7 @@
     },
     "/v1/calendars/sync": {
       "post": {
-        "description": "`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.",
+        "description": "`found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.",
         "operationId": "CalendarSyncV1Controller_syncCalendarsWithStatuses",
         "parameters": [],
         "requestBody": {
@@ -752,6 +752,7 @@
     },
     "/v1/account": {
       "get": {
+        "description": "Also answers during a pause and for a blocked account: deleting needs this id, and always works.",
         "operationId": "AccountController_getAccount",
         "parameters": [],
         "responses": {
@@ -812,20 +813,13 @@
             }
           },
           "503": {
-            "description": "`SYNC_PAUSED`, `NOT_OFFERED`",
+            "description": "`NOT_OFFERED`",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AccountError"
                 },
                 "examples": {
-                  "SYNC_PAUSED": {
-                    "value": {
-                      "statusCode": 503,
-                      "code": "SYNC_PAUSED",
-                      "message": "Sync is paused."
-                    }
-                  },
                   "NOT_OFFERED": {
                     "value": {
                       "statusCode": 503,
@@ -1095,7 +1089,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1281,7 +1275,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1603,7 +1597,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -1827,7 +1821,7 @@
                     "value": {
                       "statusCode": 404,
                       "code": "ACCOUNT_NOT_STARTED",
-                      "message": "This person has not started an account."
+                      "message": "This person has no account, or the account named no longer exists."
                     }
                   }
                 }
@@ -3096,7 +3090,7 @@
         "type": "object",
         "properties": {
           "calendars": {
-            "description": "The calendars that were found.",
+            "description": "The calendars that were found and whose classes were saved.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CalendarWithContent"
@@ -3902,7 +3896,7 @@
           },
           "link": {
             "type": "string",
-            "description": "Only for the creation of a calendar: the token of the school calendar. Checked, never stored."
+            "description": "Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored."
           }
         },
         "required": [

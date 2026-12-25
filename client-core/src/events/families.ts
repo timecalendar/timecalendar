@@ -1,0 +1,196 @@
+import { type Day, DAY_MS, dayOfNumber, isDay, numberOfDay } from "./days"
+import { type DateOf, daysOfRule, readRepeat, type Repeat } from "./repeat"
+import { openWallClock, type WallClock, type ZoneClock } from "./zones"
+
+// Who shows which date. A series is one event with a rule. A date that the student
+// changed is an event of its own, and one that they removed is a mark. A series cut in
+// two is two series. All of them name the first series, and they are a family with it.
+
+/** A personal event as it is stored. */
+export type DatedEvent = {
+  id: string
+  time: { startsAt: Date; endsAt: Date }
+  /** Any object: a newer version may write a rule that this one does not know. */
+  repeat?: object | null | undefined
+  /** With a rule: this series starts from that date. Without: it replaces that date. */
+  partOf?: object | null | undefined
+}
+
+export type DateMark = { date: DateOf; hidden: boolean }
+
+/**
+ * Give every event that has a `repeat` or a `partOf`, and every mark, whatever the dates
+ * asked: a practice moved from October to December still hides the one of October.
+ */
+export type DatedContent<E extends DatedEvent> = {
+  events: readonly E[]
+  marks: readonly DateMark[]
+}
+
+export type ShownDate<E extends DatedEvent> = {
+  /** The event to read: the series, or the event that replaces this date. */
+  event: E
+  /**
+   * The day in the name of the date (`DateOf`), which is not the day on screen once the
+   * series was moved. Null for an event that is not a date of a series.
+   */
+  day: Day | null
+  startsAt: Date
+  endsAt: Date
+}
+
+export type Series<E extends DatedEvent> = {
+  event: E
+  repeat: Repeat
+  /** The days it covers in its family, on screen and not in names. */
+  first: number
+  last: number
+  /** The names that a mark or a changed date hides. */
+  hidden: ReadonlySet<Day>
+  /** Its dates that are events of their own. */
+  changed: ShownDate<E>[]
+  /** The clock of the rule. Both hours count from the midnight before the start. */
+  clock: WallClock
+  start: number
+  end: number
+  length: number
+}
+
+type Part<E> = { event: E; repeat: Repeat; clock: WallClock; from: Day }
+
+type Family<E> = {
+  parts: Part<E>[]
+  /** The name of the first date of each part, in order, also when its rule is unknown. */
+  starts: Day[]
+  hidden: Set<Day>
+  changes: { event: E; day: Day }[]
+}
+
+function readDateOf(value: object | null | undefined): DateOf | null {
+  const { event, day } = (value ?? {}) as Partial<DateOf>
+  return typeof event === "string" && isDay(day) ? { event, day } : null
+}
+
+const lengthOf = ({ time }: DatedEvent) =>
+  time.endsAt.getTime() - time.startsAt.getTime()
+
+/** An event at its own time. */
+const itself = <E extends DatedEvent>(
+  event: E,
+  day: Day | null,
+): ShownDate<E> => ({
+  event,
+  day,
+  startsAt: event.time.startsAt,
+  endsAt: event.time.endsAt,
+})
+
+/**
+ * A part shows from its own first name until the one before the next part. Two that
+ * start on the same day both show, so that nothing the student typed is out of sight.
+ */
+function openSeries<E extends DatedEvent>(
+  { event, repeat, clock, from }: Part<E>,
+  { starts, hidden }: Family<E>,
+): Series<E> {
+  const next = starts.find((day) => day > from)
+  const shown = clock.shownAt(event.time.startsAt.getTime())
+  const midnight = Math.floor(shown / DAY_MS) * DAY_MS
+  const start = shown - midnight
+  const end = clock.shownAt(event.time.endsAt.getTime()) - midnight
+  return {
+    event,
+    repeat,
+    first: numberOfDay(from) + repeat.shift,
+    last: next
+      ? numberOfDay(next) + repeat.shift - 1
+      : Number.POSITIVE_INFINITY,
+    hidden,
+    changed: [],
+    clock,
+    start,
+    end,
+    // The clock can go back during the event: from the first 02:45 to the second 02:15.
+    length: end > start ? end - start : lengthOf(event),
+  }
+}
+
+/** Whether a series has a date of this name, hidden or not. */
+function gives<E extends DatedEvent>(
+  { repeat, first, last }: Series<E>,
+  name: Day,
+): boolean {
+  const day = numberOfDay(name) + repeat.shift
+  return (
+    day >= first &&
+    day <= last &&
+    daysOfRule(repeat, day, day).next().done === false
+  )
+}
+
+export const nameOf = ({ shift }: Repeat, day: number): Day =>
+  dayOfNumber(day - shift)
+
+/** Every series, and `alone` the events that show once, at their own time. */
+export function openContent<E extends DatedEvent>(
+  { events, marks }: DatedContent<E>,
+  zoneClock: ZoneClock,
+): { series: Series<E>[]; alone: ShownDate<E>[] } {
+  const clocks = new Map<string, WallClock | null>()
+  const clockOf = (zone: string) => {
+    let clock = clocks.get(zone)
+    if (clock === undefined) {
+      clock = openWallClock(zone, zoneClock)
+      clocks.set(zone, clock)
+    }
+    return clock
+  }
+  const families = new Map<string, Family<E>>()
+  const familyOf = (id: string) => {
+    let family = families.get(id)
+    if (!family) {
+      family = { parts: [], starts: [], hidden: new Set(), changes: [] }
+      families.set(id, family)
+    }
+    return family
+  }
+  const alone: ShownDate<E>[] = []
+
+  for (const event of events) {
+    const partOf = readDateOf(event.partOf)
+    // It has no hour to show, and still holds its place in its family.
+    const isDamaged = Number.isNaN(lengthOf(event))
+    if (event.repeat) {
+      const repeat = isDamaged ? null : readRepeat(event.repeat, clockOf)
+      const clock = repeat && clockOf(repeat.zone)
+      const from =
+        partOf?.day ?? (repeat && nameOf(repeat, numberOfDay(repeat.from)))
+      const family = familyOf(partOf?.event ?? event.id)
+      if (from) family.starts.push(from)
+      if (repeat && clock && from)
+        family.parts.push({ event, repeat, clock, from })
+      else if (!isDamaged) alone.push(itself(event, null))
+    } else if (partOf) {
+      const family = familyOf(partOf.event)
+      family.hidden.add(partOf.day)
+      if (!isDamaged) family.changes.push({ event, day: partOf.day })
+    } else if (!isDamaged) alone.push(itself(event, null))
+  }
+  for (const { date, hidden } of marks)
+    if (hidden) families.get(date.event)?.hidden.add(date.day)
+
+  const series: Series<E>[] = []
+  for (const family of families.values()) {
+    family.starts.sort()
+    const own = family.parts.map((part) => openSeries(part, family))
+    for (const { event, day } of family.changes) {
+      const owners = own.filter((one) => gives(one, day))
+      // Once no rule gives its name, it is an ordinary event.
+      const date = itself(event, owners.length > 0 ? day : null)
+      for (const { changed } of owners) changed.push(date)
+      alone.push(date)
+    }
+    series.push(...own)
+  }
+  return { series, alone }
+}

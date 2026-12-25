@@ -32,6 +32,8 @@ export type GroupPickerFields = z.input<Schema>
 export type GroupPickerFormProps = {
   groups: readonly FlatSchoolGroup[]
   pending: boolean
+  /** A calendar added again keeps its name. */
+  groupsOnly?: boolean
   onSubmit: (
     values: GroupPickerValues,
     helpers: FormHelpers<GroupPickerFields>,
@@ -42,6 +44,7 @@ export type GroupPickerFormProps = {
 export function GroupPickerForm({
   groups,
   pending,
+  groupsOnly = false,
   onSubmit,
 }: GroupPickerFormProps) {
   const { t } = useTranslation("calendar")
@@ -99,20 +102,22 @@ export function GroupPickerForm({
           />
         )}
       />
-      <Controller
-        control={control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <TextField
-            {...field}
-            size="small"
-            label={t("addCalendar.groups.nameLabel")}
-            error={fieldState.invalid}
-            helperText={fieldState.error?.message}
-            slotProps={{ htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH } }}
-          />
-        )}
-      />
+      {!groupsOnly && (
+        <Controller
+          control={control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <TextField
+              {...field}
+              size="small"
+              label={t("addCalendar.groups.nameLabel")}
+              error={fieldState.invalid}
+              helperText={fieldState.error?.message}
+              slotProps={{ htmlInput: { maxLength: CALENDAR_NAME_MAX_LENGTH } }}
+            />
+          )}
+        />
+      )}
       {formState.errors.root && (
         <Alert severity="error">{formState.errors.root.message}</Alert>
       )}

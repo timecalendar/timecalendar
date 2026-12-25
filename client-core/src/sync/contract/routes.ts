@@ -7,8 +7,12 @@ import type { Instant } from "./kinds"
 export const ERROR_STATUS = {
   INVALID_REQUEST: 400,
   UNAUTHENTICATED: 401,
+  /**
+   * No account for this person, or the account named exists nowhere: a restore
+   * erased it.
+   */
   ACCOUNT_NOT_STARTED: 404,
-  /** The account or the person named is not the one of the token. */
+  /** The account or the person named exists and is not the one of the token. */
   OTHER_ACCOUNT: 409,
   /** Deletion: Apple confirmed for somebody else. */
   OTHER_PERSON: 409,
@@ -50,7 +54,10 @@ export type ClientConfiguration = {
 
 export type Account = { readonly id: string; readonly createdAt: Instant }
 
-/** `GET /v1/account`, and `POST /v1/account`, which answers `open`. */
+/**
+ * `GET /v1/account`, and `POST /v1/account`, which answers `open`. The first also
+ * answers during a pause and for a blocked account: deleting needs this id.
+ */
 export type AccountAnswer = {
   /** `getPerson` of the token. */
   readonly person: string
@@ -103,7 +110,9 @@ export type ClosedAccountAnswer = { readonly closed: boolean }
 
 /**
  * Who signed in, without saying who: made from the `iss` and `sub` of the token.
- * Never logged, and never kept on a device after joining.
+ * `person` is never logged. A phone does not keep it after joining. A browser
+ * that keeps an account keeps it beside that account and in the readable cookie,
+ * to recognise the student who returns (D08).
  */
 export const getPerson = (issuer: string, subject: string): string =>
   sha256Hex(`${issuer}\n${subject}`).slice(0, 32)

@@ -24,10 +24,13 @@ Config of record: `app.config.ts`, `mobile-release.config.json`, `fastlane/Fastf
 4. **Build numbers come from the stores** (latest TestFlight build, Play version codes) plus one. Never set them by hand.
 5. **Store submission, review and starting or widening a production rollout are human acts.**
 6. **Native Calendar paging ships only on an owner go.** No store binary or OTA carrying it reaches users until the owner records a go verdict against the exact candidate SHA (Android 500-crossing and 30-minute soak from `perf/`, iOS rapid-swipe and screen-reader checks). A changed candidate needs new evidence.
+7. **Production needs the phone checks of the exact commit.** A production update, build or submission stops when "CI mobile checks" failed, still runs or never ran on it. A commit that changes nothing of the phone has no run: choose the last one that has, or start the checks on a tag at this commit. The preview channel and a production rollback do not wait for them.
+8. **Every build and update records the edits of the student.** With an account, an edit and its place in the queue are saved together (`src/db/account-hooks.ts`). An edit made in a version without the queue is never sent, so no build and no update may lack it, preview included: every version of the channel then remembers the edits, also after a rollback. In production, `src/db/write-paths.json` must be empty too: each line of it is a write that avoids the queue. `scripts/check-release.js` refuses both, on the exact commit. A branch from before the queue needs `main` merged into it first.
+9. **No older code on newer data.** A version that adds a migration or raises the sync format goes out through the stores, with a runtime version of its own: both numbers are part of it (`extra.storedData` in `app.config.ts`). So no update, no rollback and no restored phone runs older code on newer data, and the repair is always a new update forward. The runtime version does not see a new shape inside a value that exists already, a setting in MMKV for example: older code must be able to read it.
 
 ## Fingerprint runtime policy
 
-`runtimeVersion: { policy: "fingerprint" }`: an OTA bundle only reaches binaries with a matching native fingerprint. Any native change (native dependency, config plugin, permission, entitlement, SDK bump, icon, name, OS floor) needs a new store build. An update nobody receives usually means the fingerprint moved. Batch native changes. Check from `mobile/`:
+`runtimeVersion: { policy: "fingerprint" }`: an OTA bundle only reaches binaries with a matching native fingerprint. Any native change (native dependency, config plugin, permission, entitlement, SDK bump, icon, name, OS floor), a new migration and a higher sync format each need a new store build. An update nobody receives usually means the fingerprint moved. Batch native changes. Check from `mobile/`:
 
 ```bash
 OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-updates fingerprint:generate --platform ios
@@ -43,7 +46,7 @@ OTA_CHANNEL=preview BACKEND_ENVIRONMENT_CAPABILITY=preview pnpm exec expo-update
 
 `submit: true` alone builds and uploads in one run.
 
-**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` touching `mobile/**` or `client-core/**` (not `*.md`) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
+**Automatic preview builds.** With `MOBILE_OTA_AUTO_PREVIEW=true`, a push to `main` that publishes a preview update (see [OTA updates](#ota-updates)) dispatches a submitted preview build for each platform whose fingerprint has no successful preview build yet. Failures retry on the next push. The internal TestFlight group auto-distributes, so the config names no groups.
 
 **Local** (iOS needs macOS), from `mobile/`:
 
@@ -66,11 +69,13 @@ Without `ANDROID_KEYSTORE_PATH`, Gradle signs with the debug keystore (dev and E
 
 The client checks on launch without blocking, downloads in the background and applies silently on the next return to foreground. On a device, background and reopen the app to pick an update up.
 
-**Preview.** Pushes to `main` touching `mobile/**` or `client-core/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
+**Preview.** Pushes to `main` touching `mobile/**` or `client-core/**` publish automatically (with `MOBILE_OTA_AUTO_PREVIEW=true`). A document, `client-core/test/**` and `client-core/examples/**` do not count. Neither does a change of `pnpm-lock.yaml` alone: it leaves with the next change of the phone. To test unmerged JS, dispatch **Mobile updates** with `channel=preview` and `ref` set to a branch, tag, SHA or `#<PR>` (no forks). Preview has no rollback: publish a good ref.
 
 **Production.** Dispatch **Mobile updates** with `channel=production` and either `action=publish` (`ref` on `main`, default the last successful preview publish; `rollout` 1 to 100, default 10) or `action=rollback`.
 
 Procedure: run it on `preview` on a real device first, publish at a low rollout, watch Crashlytics and adoption, widen. If crashes rise, roll back first. Never use OTA for a native change or to undo a database migration.
+
+A rollback returns each phone to the bundle built into its store app, not to the update before. It reaches only the phones with the runtime version of its `ref`: give a commit that has the runtime of the phones to repair. Without a `ref` it takes the commit of the dispatch, which can already have another one. A `publish` too reaches only the phones with the runtime version of its commit: once `main` has another one, a fix for the older phones needs a new store build.
 
 Local equivalent (CI is the normal path):
 

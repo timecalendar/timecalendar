@@ -9,6 +9,7 @@ import type {
   SyncMemory,
   SyncOperation,
 } from "../contract"
+import { closeRestored } from "../engine/offers"
 import { followMergedCalendars, joinSameCalendars } from "./calendars"
 import { countContents } from "./contents"
 import { applyDeletions } from "./deletions"
@@ -54,12 +55,15 @@ function resume(
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
+    areBothOffered: true,
+    heardUpTo: isRestored ? commonPoint : memory.position,
   })
   mergeAccount(plan, account, {
     isValueSentBack: isAhead,
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
   return {
     sheet: null,
     differences: plan.differences,
@@ -91,6 +95,7 @@ function join({
   download,
   downloaded,
   account: status,
+  person,
   calendarMatches,
   now,
   newId,
@@ -103,13 +108,23 @@ function join({
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
-  applyDeletions({ plan, account, device, now, isUnseenAt: () => true })
+  applyDeletions({
+    plan,
+    account,
+    device,
+    now,
+    isUnseenAt: () => true,
+    areBothOffered: false,
+    // What it does not hold was never its own.
+    heardUpTo: Number.POSITIVE_INFINITY,
+  })
   const completed = mergeAccount(plan, account, {
     isValueSentBack: false,
     isDifferenceSaid: true,
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
@@ -119,32 +134,41 @@ function join({
     ...completed,
   ]
   const isFull = live.size > 0
-  const copy: SyncOperation[] =
-    records.length > 0 ? [{ do: "setAside", savedAt: now }] : []
+  const hasOwn = records.length > 0
+  const copy: SyncOperation[] = hasOwn ? [{ do: "setAside", savedAt: now }] : []
+  // What the device holds is then in the account, or waits to be sent. Only
+  // [Do not add] replaces an older copy, and the sheet says so (D04). An account
+  // whose items are all deleted may also have another text than this device.
+  const isCopied = (isFull || plan.differences.length > 0) && !device.setAside
   return {
     sheet: isAsked
       ? {
           account: !isStarted ? "notStarted" : isFull ? "full" : "empty",
-          isFromOtherAccount: isFromOther(memory),
+          isFromOtherAccount: isFromOther(memory, person),
           onDevice: countContents(records),
           inAccount: countContents(live.values()),
           added: countContents(added),
+          replaces: hasOwn ? device.setAside : null,
         }
       : null,
     differences: plan.differences,
-    add: [...(isFull ? copy : []), ...plan.getOperations()],
-    doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
+    add: [...(isCopied ? copy : []), ...plan.getOperations()],
+    // Also without a sheet: the student may have refused on an earlier one, and
+    // this download then holds nothing more to ask about.
+    doNotAdd: [...copy, ...replaceBy(account)],
   }
 }
 
-/** An account that a restore erased starts again: it is the same student's. */
-const isFromOther = (memory: SyncMemory | null) =>
-  memory !== null &&
-  memory.status !== "deleted" &&
-  memory.stopped?.reason !== "notStarted"
+/**
+ * An account that a restore erased starts again: it is the same student's, and
+ * only the person says so. A deleted account asks as if there never was one.
+ */
+const isFromOther = (memory: SyncMemory | null, person: string) =>
+  memory !== null && memory.status !== "deleted" && memory.person !== person
 
+/** The engine decides about the offers: the input holds only those that stay. */
 const replaceBy = ({ live }: InAccount): SyncOperation[] => [
-  { do: "erase", parts: ["records", "queue", "offers"] },
+  { do: "erase", parts: ["records", "queue"] },
   ...[...live.values()].map(({ kind, record, fields, calendar }) => ({
     do: "put" as const,
     kind,
@@ -171,7 +195,7 @@ function placeTasksLast(plan: Plan, account: InAccount) {
     return isPosition(position) && position > last
   })
   const places = isAfter ? null : placeAfter(last, own.length)
-  own.toSorted(compareTasks).forEach((task, rank) => {
+  own.sort(compareTasks).forEach((task, rank) => {
     const position = places?.[rank]
     if (position === undefined) return
     plan.put({ ...task, fields: { ...task.fields, position } })

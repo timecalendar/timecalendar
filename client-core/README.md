@@ -3,21 +3,21 @@
 The rules the website and the phone app share, so both give the same answer.
 Consumed as TypeScript source (`workspace:*`, no build step).
 
-| Import                               | What it holds                                                    |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks |
-| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning      |
-| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                 |
-| `@timecalendar/client-core/events`   | The form of a personal event: defaults, checks, what it saves    |
-| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                      |
-| `@timecalendar/client-core/sync`     | The contract of the account sync                                 |
-| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                           |
+| Import                               | What it holds                                                     |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks  |
+| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning       |
+| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                  |
+| `@timecalendar/client-core/events`   | The form of a personal event, and the dates of one that repeats   |
+| `@timecalendar/client-core/tasks`    | The order of tasks, their class or event, and the check of a text |
+| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                       |
+| `@timecalendar/client-core/sync`     | The contract of the account sync                                  |
+| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                            |
 
 `@timecalendar/client-core/published-texts` holds no rule: it is the one date that
 makes the public texts about the account appear.
 
-`web/` and `mobile/` use it. The form of an event is the one rule that the phone
-still has twice: here, and in `mobile/src/features/personal-events/`.
+`web/` and `mobile/` use it, and neither has a rule of its own beside it.
 
 - The source is plain TypeScript: no React, storage, schema library, DOM,
   network, or regular expression with Unicode classes. `test/purity.test.ts`
@@ -27,10 +27,15 @@ still has twice: here, and in `mobile/src/features/personal-events/`.
   `sharedClasses.test.ts` in `web/src/modules/calendar/business/`) and on the
   phone (`shared-rules.test.ts` and `shared-classes.test.ts` in
   `mobile/src/features/calendar/data/`). Change a rule here, and add its example.
-- `test/events.test.ts` compares the phone's copy of the form of an event with
-  this one, on `examples/events.json`. The form of the website runs the same table
-  (`sharedEvents.test.tsx`). Change such a rule in both copies at once, and add
-  its example.
+- `examples/events.json` and `examples/tasks.json` run in the same three places:
+  `sharedEvents.test.tsx` and `sharedTasks.test.ts` on the website,
+  `personal-events/form/values.test.ts` and
+  `event-checklists/data/shared-tasks.test.ts` in `mobile/src/features/`. Only the
+  drag of the phone's list counts places by itself, and `test/tasks.test.ts`
+  compares it with the shared move.
+- `examples/repeats.json` runs there too: `sharedRepeats.test.ts` on the website and
+  `personal-events/data/shared-repeats.test.ts` on the phone, each with the time zones
+  of its own tests.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a
@@ -46,20 +51,19 @@ still has twice: here, and in `mobile/src/features/personal-events/`.
 
 The messages and the rules are in
 [design.md](../docs/projects/cloud-sync/design.md), "Data and contracts". This
-package gives them types, examples, and the interfaces between the parts. The
-engine itself is not written yet, and no app uses any of it.
+package gives them types, examples, the interfaces between the parts, and the
+engine that both apps ship. No app uses any of it yet.
 
-| Folder               | Import               | What it holds                                                                                          | Filled by |
-| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
-| `sync/contract`      | `sync`               | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
-| `sync/testing`       | `sync/testing`       | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
-| `sync/engine`        | `sync/engine`        | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
-| `sync/comparison`    | `sync/comparison`    | `Compare`: a device against a full download                                                            | T42       |
-| `sync/configuration` | `sync/configuration` | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+| Folder               | Import                | What it holds                                                                                          | Filled by |
+| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| `sync/contract`      | `sync`                | Kinds, messages, routes, and the interfaces of the storage, the network, the comparison and the client | T50       |
+| `sync/testing`       | `sync/testing`        | Storage in memory, the cases every storage must pass, stand-in client, ready contents for the screens  | T50       |
+| `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
+| `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
+| `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT` alone, which the store build of the phone app reads                                      | T50       |
 
-The folders of T19 and T16 do not exist yet: each ticket creates its own, with an
-`index.ts`, and changes nothing in `package.json`. A change of the contract is a
-pull request of its own.
+A change of the contract is a pull request of its own.
 
 ### A storage
 
@@ -78,6 +82,8 @@ writes the list in one transaction, or nothing.
   late answer never writes over an edit, nor after a sign-out. A counter in memory
   is enough for the phone, where one process writes. The website keeps it in the
   database, because every tab writes.
+- **Calls take effect in the order they were made.** A `read` or an `apply` called
+  after an `apply` sees its result, also when nobody waited for that one.
 - **The student's edits** do not go through `apply`. The write function of each
   app saves the item and the rows given by `QueueEdit` in one transaction, and
   changes the revision. Deleting an event is one edit: the function deletes its
@@ -104,8 +110,107 @@ for (const { name, run } of STORAGE_CASES)
   })
 ```
 
-`createMemoryStorage` needs `newId` as soon as it is given `queueEdit`. The least a
-`QueueEdit` must do is in `test/sync/queueEdit.ts`, until the engine is there.
+`createMemoryStorage` needs `newId` as soon as it is given `queueEdit`.
+
+### The engine
+
+```ts
+import {
+  createSyncClient,
+  queueEdit,
+} from "@timecalendar/client-core/sync/engine"
+
+const client = createSyncClient({
+  storage,
+  network,
+  platform,
+  server,
+  whenDeleted,
+  compare,
+})
+await client.start() // once, when the app opens
+const { retryAfterMs } = await client.syncNow()
+```
+
+`compare` is the comparison of `sync/comparison`. The engine reads the queue and the
+items it is about to send, never every item, but for the comparison and for one count
+after each start.
+
+What an app has to know:
+
+- **It sets the timers.** `syncNow` ends when nothing is left to send or to receive,
+  or says in `retryAfterMs` when to try again. That time has a random part, so that
+  devices do not all come back together. Two calls at once are one sync, then another.
+- **`syncNow` rejects when the storage cannot write**, on a full disk for example.
+  While joining, the same failure is the answer `noSpace`.
+- **A join that fails has changed nothing**, during a pause too, which `readAccount`
+  does not see. While the student is signed in, call `beginJoin` again at the usual
+  moments of a sync: it starts afresh, and passes once the pause is over.
+- **What is new is written once it is all there.** A client keeps the pages in memory
+  until the last one, so an app that is closed in the middle asks for them again.
+- **An edit of an item that is no longer there writes nothing**: neither the item nor a
+  row. Another tab, or a download, may have removed it a moment before.
+- **A calendar that the server lost is added again with a `create`** of the same
+  subscription: the new calendar, and `visible: true` as its only field. Its name keeps
+  the time when it was typed. Until the server answers, the device keeps the new
+  calendar. Then it takes the one of the account, which is another one when a second
+  device added it first.
+- **Undoing a recorded deletion creates new items**, with new ids: the deletion is on its
+  way. After signing out with "keep", `queueEdit` records none: the app puts back the item
+  and the rows that the deletion took, as they were.
+- **Bringing a text back** (`restoreOffer`) gives the item an id that every device
+  computes alike (`getDerivedId`), so two devices bring back one item. It never ends
+  without a word: a task whose event is gone, and that no offer can bring back, comes
+  back alone, like one whose class is gone. A text whose item came back already, and
+  holds another one now, comes back beside it.
+- **A late answer is about the account that was asked**, and about one session. Each
+  write that follows a request looks at both again in every try, because another tab
+  may have joined another account meanwhile.
+- **The list `replaces` keeps both ends** past 500 ids, and forgets the middle. The
+  first is the one that was sent just before the network went.
+
+| File                              | What it decides                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `client.ts`                       | When to ask, what to do with a failure, joining, leaving. Every read and every write |
+| `queueEdit.ts`                    | The rows of an edit                                                                  |
+| `request.ts`                      | What goes in one message                                                             |
+| `answer.ts`                       | What an answer changes                                                               |
+| `offers.ts`                       | The texts that a deletion throws away, and bringing them back                        |
+| `calendars.ts`                    | A calendar that the account already has                                              |
+| `fullDownload.ts`                 | From a full download to the comparison                                               |
+| `draft.ts`, `rows.ts`, `items.ts` | The device as it will be, the rows of the queue, what is read in an item             |
+
+### The simulator
+
+`test/sync/simulator` plays scripts: devices and tabs that edit, lose requests, are
+killed between two steps, copied, restored from a backup, signed out, with wrong
+clocks, on a server that can be restored too, several times and from an older backup.
+Devices join accounts, with every answer to the sheet, and `joining.ts` checks at each
+one what D04 promises. The comparison is the real one. At the end every device must hold the
+same as the account, and a judge looks for each text a student typed. It accepts what
+decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
+finding to report, never an exception to add so that a script passes.
+
+```sh
+pnpm simulate                      # two minutes of random scripts, new ones each time
+pnpm simulate --from 1             # those of the pull requests
+pnpm simulate --seed 1234          # a seed again, made short, step by step
+pnpm simulate --case "contract 5"  # a script written by hand, step by step
+pnpm simulate --offers             # about offers, when an account ends or changes
+pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
+```
+
+- `cases.ts` holds the scripts written by hand about one account, `joiningCases.ts` those
+  about joining, merged calendars and several restores. `allCases.ts` lists them all.
+  Each one names the exceptions it needs.
+- `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
+  find each of them. A new rule comes with its script and its bug.
+- `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
+  brings an offer to a joining. `offers.test.ts` plays 400 of them.
+- `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
+  seed and the script when it fails.
+- **The real server** takes the place of the model (`server.ts`) through
+  `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
 
 ### The comparison
 
@@ -260,3 +365,108 @@ The rules, the closest first:
 listed in `test/tools/histories.ts`, and fails when a result is worse than the
 research. It fetches them into a temporary folder and deletes them: they name
 teachers, never commit them. `pnpm run speed` measures 500 marks on 5,000 classes.
+
+## Tasks
+
+A task has an `owner`, which is a copy of its class or the id of a personal event,
+and a `position`, a text that sorts it among the tasks of that owner.
+
+- `matchTasks(tasks, timetable, personalEvents)` gives each task to its class, to
+  its event, or to `withoutOwner`: every task is in the answer exactly once. It
+  finds a class with the rules above, so a doubtful class takes nothing. Store
+  nothing from the answer, and keep a task without an owner.
+- `placeTask` and `moveTask` give the positions to save. That is one position,
+  except where nothing fits between two neighbours: those next to it then move
+  too. Two tasks with one position are sorted by id, on every device.
+- `validateTaskText` refuses a text that is empty or longer than an account takes.
+  Never cut it: keep what the student typed in its field.
+
+## An event that repeats
+
+An event that repeats is stored once, with its rule in `repeat`. Its dates are
+computed each time they are shown, and never stored. The reasons are in
+[design.md](../docs/projects/repeating-events/design.md). No app uses this yet.
+
+```ts
+import {
+  datesBetween,
+  intlClock,
+  nextDate,
+} from "@timecalendar/client-core/events"
+
+// What a calendar shows from one instant to another.
+const dates = datesBetween({ events, marks }, { from, to }, intlClock)
+// [{ event, day, startsAt, endsAt }], in order
+
+// Where each event stands in a list that shows it once.
+const date = nextDate({ events, marks }, now, intlClock).get(event.id)
+```
+
+- **Give every event that has a `repeat` or a `partOf`, and every mark**, whatever the
+  range. A practice moved from October to December still hides the one of October.
+  Events that do not repeat can be left out when they are out of the range.
+- `event` is the record to read: the series, or the event that replaces this date.
+  `day` is the day in the name of the date, for a mark, a task or a `partOf`. It is
+  not the day on screen once the series was moved: read that one in `startsAt`. It is
+  null for an event that belongs to no series.
+- `nextDate` gives the next date, the one going on included, or the last one when all
+  are over. An event has no line when the student removed all its dates.
+- A changed date has its own line in `nextDate`, and counts for every series that gives
+  its name. A list that shows it apart says when it does not count, for each series:
+
+  ```ts
+  // The search shows a date apart from a series that has another title.
+  nextDate(
+    { events, marks },
+    now,
+    intlClock,
+    (changed, series) => changed.title === series.title,
+  )
+  ```
+
+- The hours follow the clock of the zone in the rule, not the one of the device. An
+  hour that this clock skips is moved forward by the jump, and one that it shows twice
+  is the first one. An end that would come before the start keeps the usual length.
+- **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
+  device does not know, and it answers null: the event shows its first date alone, and
+  must not be changed. Ask it before opening the form of a rule. The server has to refuse
+  the same rules, except for a zone that it does not know: it accepts any name written
+  like one. The list `rules` of the examples is written for both.
+- **Which zones exist depends on the machine**, and new ones appear. America/Coyhaique
+  came with version 2025b of the zone data (`process.versions.tz` in Node): Node 22.14
+  has 2024b and refuses it. Two machines agree on which rules they understand, for the
+  zones that both know. A rule in a zone that a machine does not know is not understood
+  there: it shows its first date alone until that machine is updated. For a zone that
+  both know, an hour can still differ where the law changed since one of them was
+  updated. The examples name only zones that have existed for a long time, and one that
+  never did.
+- An event whose start or end is damaged never shows. When it is a changed date, the
+  series does not show that date either.
+- A series cut in two is two series, and each shows its dates until the first one of the
+  next. Two that start on the same date both show, so nothing the student typed is
+  hidden.
+- `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
+  when no rule could be saved with that end, after 2199 for example. It counts the days
+  of the rule, removed ones too.
+- `summaryOfRepeat` says which sentence describes a rule, and each app writes it in its
+  languages.
+- `src/events/zones.ts` is the only place that converts a time zone. It asks the
+  `clock` it is given, so a test can give one of its own.
+
+`examples/repeats.json` holds one list for each function. An example has a `name`, and:
+
+| List        | What it says                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `rules`     | Whether a `value` of `repeat` is `understood`. Null is not in it: such an event does not repeat            |
+| `summaries` | The `summary` of `rule` with these `parts`                                                                 |
+| `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
+| `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
+| `next`      | What `nextDate` gives for each event at `now`                                                              |
+
+`events` holds the events that `dates` and `next` name, by id. Their expected values were
+worked out by hand: never copy them from what the code answers. Edits of a series will
+have a list of their own beside these.
+
+`test/repeatsAndRrule.test.ts` draws 2,000 rules from a seed and compares their days with
+those of the `rrule` package, which the apps do not have. `pnpm run speed:dates`
+measures 60 series of ten years over six weeks.

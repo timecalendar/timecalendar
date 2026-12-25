@@ -5,25 +5,29 @@ import {
   render,
   within,
 } from "@testing-library/react-native"
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Alert, StyleSheet } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
-import {
-  EXAM_OVERRIDES_KEYS,
-  getExamOverrides,
-  markExamByUid,
-} from "@/features/calendar/data"
+import * as classMarks from "@/features/class-marks/data"
+import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   countdownFor,
   groupTasks,
   type HubTask,
   type TasksHub,
+  type TaskWithoutClass,
   type UpcomingExam,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
-import { remove } from "@/storage"
+import {
+  getExams,
+  resetMarks,
+  setClassExam,
+  setLostExams,
+} from "@/test-support/class-marks"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
@@ -34,6 +38,7 @@ import {
   type WorkspaceState,
 } from "@/workspace"
 
+import { announceAttachedTask } from "./attached-task"
 import {
   TasksHubScreen,
   TasksHubView,
@@ -43,6 +48,9 @@ import {
 // The Deadline Ledger over a mocked hub read + write hook (the selectors run
 // for real to build the groups); copy comes from the real catalogs.
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/tasks-hub/data", () => ({
   ...jest.requireActual("@/features/tasks-hub/data"),
   useTasksHub: jest.fn(),
@@ -107,8 +115,9 @@ function hub(
   tasks: HubTask[],
   exams: UpcomingExam[] = [],
   ready = true,
+  withoutClass: TaskWithoutClass[] = [],
 ): TasksHub {
-  const groups = groupTasks(tasks, NOW, ZONE)
+  const groups = groupTasks(tasks, NOW, ZONE, withoutClass)
   return {
     ready,
     now: NOW,
@@ -147,7 +156,8 @@ const doneTask: HubTask = {
 
 const setChecked = jest.fn()
 const removeTask = jest.fn()
-const restoreTask = jest.fn()
+const undoEdit = jest.fn()
+const EDITS: TaskUndo = [{ do: "delete", kind: "task", record: "t1" }]
 
 async function renderHub(view: TasksHub) {
   mockUseTasksHub.mockReturnValue(view)
@@ -156,25 +166,42 @@ async function renderHub(view: TasksHub) {
 
 const sectionKeys = (view: Awaited<ReturnType<typeof renderHub>>) =>
   view
-    .queryAllByTestId(/^tasks-hub-bucket-[a-zA-Z]+$/u)
-    .map((section) => section.props.testID as string)
+    .queryAllByTestId(/^tasks-hub-bucket-[a-zA-Z]+-title$/u)
+    .map((title) => (title.props.testID as string).replace(/-title$/u, ""))
+
+/** The tasks between one title of the list and the next, in page order. */
+const tasksUnder = (
+  view: Awaited<ReturnType<typeof renderHub>>,
+  section: string,
+) => {
+  const ids = view
+    .getAllByTestId(
+      /^tasks-hub-(?:bucket-[a-zA-Z]+-title|without-class-title|task-(?:lost-)?[a-z0-9]+)$/u,
+    )
+    .map((node) => node.props.testID as string)
+  expect(ids).toContain(`${section}-title`)
+  const below = ids.slice(ids.indexOf(`${section}-title`) + 1)
+  const next = below.findIndex((id) => id.endsWith("-title"))
+  return next === -1 ? below : below.slice(0, next)
+}
 
 beforeEach(async () => {
   jest.useRealTimers()
   jest.clearAllMocks()
-  remove(EXAM_OVERRIDES_KEYS.set)
+  resetMarks()
   mockFontScale = 1
   mockWindowWidth = 390
   stackToolbarMock.reset()
-  for (const action of [setChecked, removeTask, restoreTask]) {
+  for (const action of [setChecked, removeTask, undoEdit]) {
     action.mockReset()
     action.mockResolvedValue(true)
   }
+  removeTask.mockResolvedValue(EDITS)
   mockUseTaskActions.mockReturnValue({
     setChecked,
     addTask: jest.fn(),
     removeTask,
-    restoreTask,
+    undoEdit,
     failed: false,
   })
   jest.spyOn(haptics, "selection").mockImplementation(() => undefined)
@@ -279,12 +306,10 @@ describe("TasksHubScreen", () => {
         "tasks-hub-bucket-thisWeek",
       ])
       // Checkable task buckets hold tasks only — exams stay in their own card.
-      const week = view.getByTestId("tasks-hub-bucket-thisWeek")
-      expect(
-        within(week)
-          .getAllByTestId(/^tasks-hub-(exam|owner)-[a-z0-9]+$/u)
-          .map((row) => row.props.testID as string),
-      ).toEqual(["tasks-hub-owner-t3"])
+      expect(tasksUnder(view, "tasks-hub-bucket-thisWeek")).toEqual([
+        "tasks-hub-task-t3",
+      ])
+      expect(view.getAllByTestId("tasks-hub-exam-partiel")).toHaveLength(1)
       expect(
         view.getByTestId("tasks-hub-bucket-thisWeek-count"),
       ).toHaveTextContent("1")
@@ -403,7 +428,7 @@ describe("TasksHubScreen", () => {
       expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
       expect(view.queryByTestId("tasks-hub-owner-t3")).toBeNull()
       // Completed tasks are not exams.
-      expect(view.queryByTestId("tasks-hub-completed")).toBeNull()
+      expect(view.queryByTestId("tasks-hub-completed-toggle")).toBeNull()
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
       expect(view.queryByTestId("tasks-hub-exams")).toBeNull()
@@ -413,7 +438,7 @@ describe("TasksHubScreen", () => {
         "tasks-hub-bucket-thisWeek",
       ])
       expect(view.queryByTestId("tasks-hub-exam-partiel")).toBeNull()
-      expect(view.getByTestId("tasks-hub-completed")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-completed-toggle")).toBeTruthy()
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-all"))
       expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
@@ -478,6 +503,66 @@ describe("TasksHubScreen", () => {
     expect(view.queryByTestId("tasks-hub-no-open")).toBeNull()
   })
 
+  it("draws the rows of a title as one card, rounded at its two ends", async () => {
+    const rows = ["w1", "w2", "w3"].map((id, order) => ({
+      item: checklistItem(id, "lab", { order }),
+      owner: lab,
+    }))
+    const view = await renderHub(hub([todayTask, ...rows]))
+    const corners = (id: string) => {
+      const style = StyleSheet.flatten(
+        view.getByTestId(`tasks-hub-task-${id}`).props.style,
+      )
+      return [style.borderTopLeftRadius, style.borderBottomLeftRadius].map(
+        (radius) => radius !== 0,
+      )
+    }
+    const divided = (id: string) =>
+      view.queryByTestId(`tasks-hub-task-${id}-separator`, {
+        includeHiddenElements: true,
+      }) !== null
+    expect(["t1", "w1", "w2", "w3"].map(corners)).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [false, true],
+    ])
+    expect(["t1", "w1", "w2", "w3"].map(divided)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ])
+  })
+
+  it("keeps the same scroll view from loading to the tasks", async () => {
+    const view = await renderHub(hub([], [], false))
+    const scroll = view.getByTestId("tasks-hub-scroll")
+    for (const next of [hub([]), hub([todayTask])]) {
+      mockUseTasksHub.mockReturnValue(next)
+      await view.rerender(<TasksHubScreen />)
+      expect(view.getByTestId("tasks-hub-scroll")).toBe(scroll)
+    }
+    expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
+  })
+
+  it("opens on the first rows of a very long list, not on all of them", async () => {
+    const view = await renderHub(
+      hub(
+        Array.from({ length: 700 }, (_, i) => ({
+          item: checklistItem(`n${i}`, "lab", { order: i }),
+          owner: lab,
+        })),
+      ),
+    )
+    const drawn = tasksUnder(view, "tasks-hub-bucket-thisWeek")
+    expect(
+      view.getByTestId("tasks-hub-bucket-thisWeek-count"),
+    ).toHaveTextContent("700")
+    expect(drawn.length).toBeGreaterThan(10)
+    expect(drawn.length).toBeLessThan(30)
+  })
+
   describe("a long Overdue backlog", () => {
     // One overdue task per past class, `days` days before NOW (newest first
     // = smallest `days`), plus one task due today that must stay reachable.
@@ -502,9 +587,7 @@ describe("TasksHubScreen", () => {
         overdueBacklogTask(i + 1),
       ).reverse()
     const overdueIds = (view: Awaited<ReturnType<typeof renderHub>>) =>
-      within(view.getByTestId("tasks-hub-bucket-overdue"))
-        .getAllByTestId(/^tasks-hub-task-[^-]+$/u)
-        .map((row) => row.props.testID as string)
+      tasksUnder(view, "tasks-hub-bucket-overdue")
 
     it("lists five or fewer overdue tasks directly, with no expander", async () => {
       const view = await renderHub(hub([...backlog(5), todayTask]))
@@ -516,21 +599,21 @@ describe("TasksHubScreen", () => {
     })
 
     it("shows the five most recent, then reveals and folds the rest", async () => {
-      const view = await renderHub(hub([...backlog(32), todayTask]))
+      const view = await renderHub(hub([...backlog(12), todayTask]))
       expect(overdueIds(view)).toEqual(
         [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
       )
       expect(
         view.getByTestId("tasks-hub-bucket-overdue-count"),
-      ).toHaveTextContent("32")
+      ).toHaveTextContent("12")
       // Today is not buried under the backlog.
       expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
 
       const toggle = () => view.getByTestId("tasks-hub-overdue-toggle")
-      expect(toggle()).toHaveTextContent("Show 27 more overdue tasks")
+      expect(toggle()).toHaveTextContent("Show 7 more overdue tasks")
       await fireEvent.press(toggle())
       expect(haptics.selection).toHaveBeenCalled()
-      expect(overdueIds(view)).toHaveLength(32)
+      expect(overdueIds(view)).toHaveLength(12)
       expect(toggle()).toHaveTextContent("Show fewer overdue tasks")
       await fireEvent.press(toggle())
       expect(overdueIds(view)).toHaveLength(5)
@@ -596,9 +679,176 @@ describe("TasksHubScreen", () => {
     await act(async () => {
       fireEvent.press(view.getByText("Undo"))
     })
-    expect(restoreTask).toHaveBeenCalledWith(todayTask.item)
+    expect(undoEdit).toHaveBeenCalledWith(EDITS)
     expect(setChecked).not.toHaveBeenCalled()
     expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+  })
+
+  describe("tasks without a class", () => {
+    const lost = (
+      uuid: string,
+      savedClass: TaskWithoutClass["savedClass"],
+      overrides: Partial<HubTask["item"]> = {},
+    ): TaskWithoutClass => ({
+      item: checklistItem(uuid, "gone", overrides),
+      savedClass,
+    })
+    const named = lost(
+      "lost-1",
+      {
+        uid: "gone",
+        title: "TD Algèbre",
+        titleKey: normalizeSubjectKey("TD Algèbre"),
+        start: "2026-12-17T07:30:00Z",
+        end: "2026-12-17T09:30:00Z",
+        location: "A1",
+        calendarId: "cal-1",
+        hadTwin: false,
+      },
+      { content: "Rendre le devoir" },
+    )
+    const nameless = lost("lost-2", null, { content: "  " })
+
+    it("lists them last, with the name and the date the class had", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(
+        hub([todayTask], [], true, [nameless, named]),
+      )
+      expect(
+        view.getByTestId("tasks-hub-without-class-title"),
+      ).toHaveTextContent("Tâches sans cours")
+      expect(tasksUnder(view, "tasks-hub-without-class")).toEqual([
+        "tasks-hub-task-lost-1",
+        "tasks-hub-task-lost-2",
+      ])
+      expect(
+        view.getByTestId("tasks-hub-content-lost-1-subtitle"),
+      ).toHaveTextContent("TD Algèbre, Jeu 17 déc. à 08:30")
+      // One saved by an older version: only its id is known, and it had no text.
+      expect(view.getByText("Tâche sans texte")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-content-lost-2-subtitle")).toBeNull()
+    })
+
+    it("shows them when nothing else is there", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+      expect(view.getByTestId("tasks-hub-task-lost-1")).toBeTruthy()
+    })
+
+    it("opens the sheet that edits or attaches the task", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      for (const id of ["tasks-hub-edit-lost-1", "tasks-hub-attach-lost-1"]) {
+        mockPush.mockClear()
+        await fireEvent.press(view.getByTestId(id))
+        expect(mockPush).toHaveBeenCalledWith({
+          pathname: "/task-add",
+          params: { task: "lost-1" },
+        })
+      }
+    })
+
+    it("ticks and deletes them like the others", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      await act(async () => {
+        fireEvent.press(view.getByTestId("tasks-hub-check-lost-1"))
+      })
+      expect(setChecked).toHaveBeenCalledWith("lost-1", true)
+      await act(async () => {
+        fireEvent(
+          view.getByTestId("tasks-hub-edit-lost-1"),
+          "accessibilityAction",
+          { nativeEvent: { actionName: "delete" } },
+        )
+      })
+      expect(removeTask).toHaveBeenCalledWith("lost-1")
+    })
+
+    it("offers to undo once the sheet attached one", async () => {
+      const view = await renderHub(hub([], [], true, [named]))
+      await act(async () => {
+        announceAttachedTask({ uuid: "lost-1", undo: EDITS })
+      })
+      expect(view.getByText("Task attached")).toBeTruthy()
+      await act(async () => {
+        fireEvent.press(view.getByText("Undo"))
+      })
+      expect(undoEdit).toHaveBeenCalledWith(EDITS)
+      expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+    })
+  })
+
+  describe("exams without a class", () => {
+    const REMOVE = "tasks-hub-lost-exam-remove-lost"
+    beforeEach(() =>
+      setLostExams([
+        {
+          key: "lost",
+          savedClass: {
+            title: " Physique TD ",
+            start: "2026-12-17T07:30:00Z",
+            end: "2026-12-17T09:30:00Z",
+          },
+        },
+      ]),
+    )
+
+    it("are the page when nothing else is there, with the way to add a task", async () => {
+      const view = await renderHub(hub([]))
+      expect(view.queryByTestId("tasks-hub-empty")).toBeNull()
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
+      expect(view.getByTestId("tasks-hub-add-inline")).toBeTruthy()
+      expect(view.getByText("Exams without a class")).toBeTruthy()
+      expect(view.getByText("Physique TD")).toBeTruthy()
+      expect(view.getByText("Was planned: Thu 17 Dec at 08:30")).toBeTruthy()
+    })
+
+    it("come right after the upcoming exams, without a countdown or a link", async () => {
+      const view = await renderHub(hub([todayTask], [examOf(partiel)]))
+      expect(
+        view
+          .getAllByTestId(
+            /^tasks-hub-(exams|exams-without-class|bucket-today-title)$/u,
+          )
+          .map((group) => group.props.testID as string),
+      ).toEqual([
+        "tasks-hub-exams",
+        "tasks-hub-exams-without-class",
+        "tasks-hub-bucket-today-title",
+      ])
+      const group = within(view.getByTestId("tasks-hub-exams-without-class"))
+      expect(group.queryAllByRole("link")).toEqual([])
+      expect(group.queryByTestId(/countdown/u)).toBeNull()
+      expect(
+        group.getAllByRole("button").map((node) => node.props.testID as string),
+      ).toEqual([REMOVE])
+    })
+
+    it("show under All and Exams, not under Tasks", async () => {
+      const view = await renderHub(hub([todayTask]))
+      const group = () => view.queryByTestId("tasks-hub-exams-without-class")
+      expect(group()).not.toBeNull()
+      expect(view.getByText("Exams 1")).toBeTruthy()
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
+      expect(group()).toBeNull()
+      await fireEvent.press(view.getByTestId("tasks-hub-filter-exams"))
+      expect(group()).not.toBeNull()
+    })
+
+    it("leave with the button, and come back with the undo", async () => {
+      await i18n.changeLanguage("fr")
+      const view = await renderHub(hub([]))
+      const button = view.getByTestId(REMOVE)
+      expect(button).toHaveTextContent("Retirer")
+      expect(button).toHaveAccessibleName("Retirer Physique TD des examens")
+      await fireEvent.press(button)
+      expect(view.queryByText("Physique TD")).toBeNull()
+      expect(view.getByTestId("tasks-hub-empty")).toBeTruthy()
+      expect(view.getByText("Retiré des examens")).toBeTruthy()
+
+      await fireEvent.press(view.getByText("Annuler"))
+      expect(view.getByText("Physique TD")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-undo")).toBeNull()
+    })
   })
 
   it("offers Delete to assistive tech on the row itself", async () => {
@@ -628,7 +878,7 @@ describe("TasksHubScreen", () => {
       setChecked,
       addTask: jest.fn(),
       removeTask,
-      restoreTask,
+      undoEdit,
       failed: true,
     })
     await view.rerender(<TasksHubScreen />)
@@ -688,13 +938,13 @@ describe("TasksHubScreen", () => {
           },
         )
       })
-      expect(getExamOverrides().dismissedUids).toEqual(["partiel"])
+      expect(getExams().dismissedUids).toEqual(["partiel"])
       expect(view.getByText("Removed from exams")).toBeTruthy()
 
       await act(async () => {
         fireEvent.press(view.getByText("Undo"))
       })
-      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExams().dismissedUids).toEqual([])
     })
 
     it("prompts occurrence vs all sessions for recurring auto-detected exams", async () => {
@@ -719,12 +969,27 @@ describe("TasksHubScreen", () => {
       await act(async () => {
         buttons?.[1]?.onPress?.()
       })
-      expect(getExamOverrides().dismissedSubjects).toEqual(["partiel bdd"])
+      expect(getExams().dismissedSubjects).toEqual(["partiel bdd"])
+
+      // The class as it was shown: a refresh can give its id to another one.
+      const mark = jest.spyOn(classMarks, "setClassExam")
+      await act(async () => {
+        buttons?.[0]?.onPress?.()
+      })
+      expect(mark).toHaveBeenCalledWith(
+        expect.objectContaining({
+          uid: "partiel",
+          title: partiel.title,
+          start: partiel.startsAt.toISOString(),
+        }),
+        "dismissed",
+      )
+      mark.mockRestore()
       alert.mockRestore()
     })
 
     it("reveals and restores dismissed exams from the Ignored exams drawer", async () => {
-      markExamByUid("other")
+      setClassExam("other", "forced")
       const dismissedExam: UpcomingExam = {
         ...examOf(partiel),
         source: "dismissed-occurrence",
@@ -736,7 +1001,20 @@ describe("TasksHubScreen", () => {
       expect(view.getByTestId("tasks-hub-ignored-exams")).toBeTruthy()
       await fireEvent.press(view.getByTestId("tasks-hub-ignored-exams-toggle"))
       await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-partiel"))
-      expect(getExamOverrides().dismissedUids).toEqual([])
+      expect(getExams().dismissedUids).toEqual([])
+    })
+
+    it("keeps the Ignored exams drawer on the empty page, not while it loads", async () => {
+      const ignored = { dismissedExams: [examOf(partiel)] }
+      const view = await renderHub({ ...hub([], [], false), ...ignored })
+      expect(view.getByTestId("tasks-hub-loading")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-ignored-exams")).toBeNull()
+
+      mockUseTasksHub.mockReturnValue({ ...hub([]), ...ignored })
+      await view.rerender(<TasksHubScreen />)
+      expect(view.getByTestId("tasks-hub-empty")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-ignored-exams")).toBeTruthy()
+      expect(view.queryByTestId("tasks-hub-no-exams")).toBeNull()
     })
   })
 

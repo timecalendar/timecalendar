@@ -1,61 +1,41 @@
-import { useCallback } from "react"
-
-import { useRecordedAction } from "@/hooks/use-recorded-action"
-import { useParsedStoredString } from "@/storage"
-
-import { hideByName, hideByUid, unhideName, unhideUid } from "./store"
 import {
-  HIDDEN_EVENTS_KEYS,
-  type HiddenEventsSet,
-  parseHiddenEvents,
-} from "./types"
-
-// Reactive hidden-set read over the seam's reactive parsed read (so the calendar
-// views and the management screen re-render when the set changes), mirroring
-// useSelectedSchool. Reads through the reactive seam read + the total parser;
-// writes stay on the imperative store (one write path — see store.ts).
-export function useHiddenEvents(): HiddenEventsSet {
-  return useParsedStoredString(HIDDEN_EVENTS_KEYS.set, parseHiddenEvents)
-}
+  type ClassToMark,
+  hideClass,
+  hideSubject,
+  type MarkUndo,
+  type ShowAgain,
+  showAgain,
+  undoMarks,
+} from "@/features/class-marks/data"
+import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 export interface HideActions {
-  // Each returns `true` when the write persisted, `false` when it threw (and was
-  // recorded). The caller gates navigation on success so a failed write keeps the
-  // screen mounted and its accessible failure banner visible (ADR 023 / D5).
-  hideByUid: (uid: string) => boolean
+  /** Each returns whether it was saved: a screen stays open when it was not. */
+  hideByUid: (target: ClassToMark) => boolean
+  /** Hides every class of the subject that has this name at the school. */
   hideByName: (name: string) => boolean
-  unhideUid: (uid: string) => boolean
-  unhideName: (name: string) => boolean
-  // True after a write threw — the screen surfaces an accessible failure state.
+  /** Saved whole or not at all. Gives what takes it back, nothing when it failed. */
+  showAgain: (what: ShowAgain) => MarkUndo | undefined
+  /** Takes back one action, and leaves what was hidden or shown since. */
+  undo: (edits: MarkUndo) => boolean
+  /** The last action was not saved. */
   failed: boolean
 }
 
-// The four mutators wrapped with the shared write controller (useRecordedAction,
-// D5) — the ONE place the UI calls writes. A hidden-set write is a crash-worthy
-// local-persistence failure (the user's hide/un-hide intent did not persist and
-// there is no server backup), so a thrown write records through @/firebase under
-// "hidden-events/<action>" AND flips an accessible failure flag, mirroring the
-// personal-events write / calendar-sync replaceAll posture.
+/** What a screen does with the hidden classes. A failure is reported here. */
 export function useHideActions(): HideActions {
   const { run, failed } = useRecordedAction("hidden-events")
-
   return {
-    hideByUid: useCallback(
-      (uid: string) => run("hideByUid", () => hideByUid(uid)),
-      [run],
-    ),
-    hideByName: useCallback(
-      (name: string) => run("hideByName", () => hideByName(name)),
-      [run],
-    ),
-    unhideUid: useCallback(
-      (uid: string) => run("unhideUid", () => unhideUid(uid)),
-      [run],
-    ),
-    unhideName: useCallback(
-      (name: string) => run("unhideName", () => unhideName(name)),
-      [run],
-    ),
+    hideByUid: (target) => run("hideByUid", () => void hideClass(target)),
+    hideByName: (name) => run("hideByName", () => void hideSubject(name)),
+    showAgain: (what) => {
+      let edits: MarkUndo | undefined
+      run("showAgain", () => {
+        edits = showAgain(what)
+      })
+      return edits
+    },
+    undo: (edits) => run("undo", () => undoMarks(edits)),
     failed,
   }
 }

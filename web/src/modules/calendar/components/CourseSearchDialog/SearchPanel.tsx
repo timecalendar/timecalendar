@@ -1,5 +1,5 @@
 import Box from "@mui/material/Box"
-import { useEffect, useId, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import type { WorkspaceEvent } from "../../types"
 import { SearchFieldUI } from "./SearchFieldUI"
@@ -14,6 +14,7 @@ export type SearchPanelProps = {
   onPick: (event: WorkspaceEvent) => void
   onClose: () => void
   showCalendar?: boolean
+  label: string
   phone: boolean
 }
 
@@ -24,11 +25,13 @@ export function SearchPanel({
   onPick,
   onClose,
   showCalendar = false,
+  label,
   phone,
 }: SearchPanelProps) {
   const { t } = useTranslation("calendar")
   const search = useCourseSearch(events, now)
-  const { results, activeIndex, hasQuery } = search
+  const { results, activeIndex, hasMore, hasQuery } = search
+  const fieldRef = useRef<HTMLInputElement>(null)
   const listboxId = useId()
   const optionId = (index: number) => `${listboxId}-option-${index}`
 
@@ -45,11 +48,12 @@ export function SearchPanel({
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const action = searchKeyAction(event, results.length, activeIndex)
+    const action = searchKeyAction(event, results.length, activeIndex, hasMore)
     if (!action) return
     event.preventDefault()
     if (action.type === "move") search.setActive(action.index)
-    else if (action.type === "pick") pick(results[activeIndex])
+    else if (action.type === "more") search.showMore()
+    else if (action.type === "pick") pick(search.findActive())
     else onClose()
   }
 
@@ -63,6 +67,8 @@ export function SearchPanel({
       }}
     >
       <SearchFieldUI
+        inputRef={fieldRef}
+        label={label}
         query={search.query}
         onQueryChange={search.setQuery}
         onKeyDown={onKeyDown}
@@ -87,6 +93,11 @@ export function SearchPanel({
         showCalendar={showCalendar}
         onHover={search.setActive}
         onPick={pick}
+        hasMore={hasMore}
+        onShowMore={(withKeyboard) => {
+          search.showMore()
+          if (withKeyboard) fieldRef.current?.focus()
+        }}
       />
     </Box>
   )

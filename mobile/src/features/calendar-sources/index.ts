@@ -8,6 +8,7 @@ export {
   type CreateCalendarResult,
   effectiveCalendarName,
   parseScannedSource,
+  saveSubscriptionsAtStart,
   type ScannedCalendarSource,
   type UseAddCalendar,
   useAddCalendar,

@@ -68,7 +68,17 @@ export default {
         FLIPT_URL: "",
         OIDC_ISSUER: issuer,
         OIDC_AUDIENCE: "app",
+        OIDC_CLIENTS: "app,timecalendar-mobile",
+        // Accounts are on in local work only.
+        ACCOUNT_SWITCHES_DEFAULT: "true",
         KEYCLOAK_ADMIN_URL: keycloakUrl,
+        KEYCLOAK_ADMIN_CLIENT_ID: "account-deletion",
+        // Public, and only for the local login server.
+        KEYCLOAK_ADMIN_CLIENT_SECRET: "timecalendar-local-deletion-secret",
+        ACCOUNT_DELETION_CRON: "* * * * *",
+        // The login server is shared by every checkout: a database that does
+        // not know their accounts must never erase their logins.
+        UNUSED_LOGINS_CRON: "",
       },
       health: "/health",
     },
@@ -81,6 +91,15 @@ export default {
         VITE_FRONTEND_URL: "${frontend.origin}",
         OIDC_ISSUER: issuer,
         OIDC_CLIENT_ID: "app",
+        // Throwaway values, for the local login server and this env's sessions.
+        OIDC_CLIENT_SECRET: "timecalendar-local-web-secret",
+        WEB_SESSION_KEY: Buffer.alloc(32, "timecalendar-local").toString(
+          "base64",
+        ),
+        REDIS_URL: "${cache.url}",
+        REDIS_KEY_PREFIX: "${cache.prefix}",
+        // The website offers an account in local work only.
+        VITE_ACCOUNT_SIGN_IN: "on",
       },
       health: "/",
       browser: true,

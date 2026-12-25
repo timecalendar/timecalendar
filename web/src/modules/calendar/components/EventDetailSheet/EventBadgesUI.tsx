@@ -15,6 +15,7 @@ export function EventBadgesUI({ event }: { event: WorkspaceEvent }) {
       {event.canceled && (
         <StatusBadge label={t("event.canceled")} tone="danger" />
       )}
+      {event.isHidden && <StatusBadge label={t("tasks.hidden")} />}
       {event.tags.map((tag, index) => (
         <EventColorChip
           key={`${tag.name}-${index}`}

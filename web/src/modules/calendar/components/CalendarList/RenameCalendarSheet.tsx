@@ -3,7 +3,7 @@ import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
-import { refuseWhenOutdated } from "../../store/calendarStore"
+import { openWorkspace, workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
 import { RenameCalendarForm } from "./RenameCalendarForm"
 
@@ -16,10 +16,18 @@ export type RenameCalendarSheetProps = {
   /** The calendar to rename; null while the sheet is closed. */
   calendar: SavedCalendar | null
   onClose: () => void
-  onRenamed: (id: string, name: string) => void
+  /**
+   * Saves the name in this browser. `isShared`: the server has it too, for
+   * everyone. Without that, the sheet stays open when it is refused.
+   */
+  onRenamed: (id: string, name: string, isShared: boolean) => Promise<void>
 }
 
-/** Renames a saved calendar on the backend before persisting the server name locally. */
+/**
+ * Renames a calendar. Without an account, on the server first, which gives the
+ * name to keep here. In an account the name is the student's own, for their
+ * devices only: it never goes to the calendar that others share.
+ */
 export function RenameCalendarSheet({
   calendar,
   onClose,
@@ -72,20 +80,31 @@ export function RenameCalendarSheet({
           error={error}
           onSubmit={({ name }) => {
             if (submitting.current || mutation.isPending) return
-            if (refuseWhenOutdated()) return
             submitting.current = true
-            mutation.mutate(
-              { token: calendar.token, name },
-              {
-                onSuccess: ({ name: serverName }) => {
-                  onRenamed(calendar.id, serverName)
-                  mutation.reset()
+            void openWorkspace().then(async ({ backend }) => {
+              // Before the server has a name that this page cannot save.
+              if (workspaceActions.refuseWhenOutdated()) {
+                submitting.current = false
+                return
+              }
+              if (backend.account) {
+                await onRenamed(calendar.id, name, false)
+                submitting.current = false
+                return
+              }
+              mutation.mutate(
+                { token: calendar.token, name },
+                {
+                  onSuccess: ({ name: serverName }) => {
+                    void onRenamed(calendar.id, serverName, true)
+                    mutation.reset()
+                  },
+                  onSettled: () => {
+                    submitting.current = false
+                  },
                 },
-                onSettled: () => {
-                  submitting.current = false
-                },
-              },
-            )
+              )
+            })
           }}
         />
       )}

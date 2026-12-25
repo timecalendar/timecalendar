@@ -1,16 +1,11 @@
-import {
-  calendarEvents,
-  checklistItems,
-  db,
-  personalEvents,
-  useLiveQuery,
-} from "@/db"
+import { calendarEvents, db, personalEvents, useLiveQuery } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import {
   encodeExamOverrides,
   parseExamOverrides,
   useExamOverrides,
 } from "@/features/calendar/data"
+import { useTasks } from "@/features/event-checklists/data"
 import {
   encodeHiddenEvents,
   parseHiddenEvents,
@@ -38,16 +33,7 @@ export interface SearchIndex {
 export function useSearchIndex(): SearchIndex {
   const synced = useLiveQuery(db.select().from(calendarEvents))
   const personal = useLiveQuery(db.select().from(personalEvents))
-  const checklist = useLiveQuery(
-    db
-      .select({
-        eventUid: checklistItems.eventUid,
-        content: checklistItems.content,
-        isChecked: checklistItems.isChecked,
-        order: checklistItems.order,
-      })
-      .from(checklistItems),
-  )
+  const tasks = useTasks()
   // The hidden set is re-parsed on every render; its encoded form is the
   // stable value the index depends on.
   const hiddenKey = encodeHiddenEvents(useHiddenEvents())
@@ -69,7 +55,7 @@ export function useSearchIndex(): SearchIndex {
   const documents = buildSearchDocuments({
     syncedRows: synced.data,
     personalRows: personal.data,
-    checklistRows: checklist.data,
+    checklistRows: [...tasks.byEvent.values()].flat().map(({ item }) => item),
     hidden: parseHiddenEvents(hiddenKey),
     visibleCalendarIds: new Set(
       visibleKey.length > 0 ? visibleKey.split("\n") : [],
@@ -83,7 +69,7 @@ export function useSearchIndex(): SearchIndex {
     ready:
       synced.updatedAt !== undefined &&
       personal.updatedAt !== undefined &&
-      checklist.updatedAt !== undefined &&
+      tasks.ready &&
       calendars.ready &&
       // Not ready until the overrides are read, so a renamed subject never
       // flashes its feed title and color first.
@@ -91,7 +77,7 @@ export function useSearchIndex(): SearchIndex {
     error:
       synced.error ??
       personal.error ??
-      checklist.error ??
+      tasks.error ??
       calendars.error ??
       subjects.error,
   }

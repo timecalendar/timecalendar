@@ -1,9 +1,19 @@
+import {
+  changedEventFields,
+  DEFAULT_EVENT_START_HOUR,
+  type EventFormErrors,
+  type EventFormValues,
+  isEventFormDirty,
+  validateEventForm,
+  withStart,
+} from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { SheetHeader } from "@/components/chrome"
-import { haptics, KeyboardSafeActionLayout } from "@/design"
+import { haptics, KeyboardSafeActionLayout, pageBlockStyle } from "@/design"
+import { AccountItemNotice } from "@/features/account/ui/trouble/item-notice"
 import {
   type AppLocale,
   atHourInZone,
@@ -13,17 +23,11 @@ import {
 import type { PersonalEvent } from "@/features/personal-events/data"
 import {
   buildEventFromForm,
-  type EventFormErrors,
-  type EventFormValues,
   initialEventFormValues,
-  isEventFormDirty,
-  roundUpToHalfHour,
+  nextHalfHour,
   useSaveEvent,
-  validateEventForm,
-  withStart,
 } from "@/features/personal-events/form"
 
-import { DEFAULT_SWATCH } from "./color-swatch-presets"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
@@ -32,7 +36,6 @@ import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-confirmation"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const PREFILL_START_HOUR = 9
 
 export type PersonalEventFormPrefill = {
   readonly title?: string | undefined
@@ -55,10 +58,10 @@ function resolvePrefillStart(
     return undefined
   }
   if (dayKey(now, zone) === prefillDay) {
-    const nextHalfHour = roundUpToHalfHour(now, zone)
-    if (dayKey(nextHalfHour, zone) === prefillDay) return nextHalfHour
+    const start = nextHalfHour(now, zone)
+    if (dayKey(start, zone) === prefillDay) return start
   }
-  return atHourInZone(dayStart, PREFILL_START_HOUR, zone)
+  return atHourInZone(dayStart, DEFAULT_EVENT_START_HOUR, zone)
 }
 
 type PersonalEventEditorProps = {
@@ -93,7 +96,6 @@ export function PersonalEventEditor({
     const base = initialEventFormValues(existing, {
       now: currentNow,
       zone: displayZone,
-      color: DEFAULT_SWATCH,
     })
     if (existing !== undefined || prefill === undefined) return base
     const prefillStart = resolvePrefillStart(
@@ -131,20 +133,22 @@ export function PersonalEventEditor({
 
   async function onSave() {
     if (busy || saveInFlight.current) return
-    const validation = validateEventForm(values)
-    setErrors(validation.errors)
-    if (!validation.valid) {
+    const found = validateEventForm(values)
+    setErrors(found)
+    if (found.title || found.range) {
       haptics.error()
       return
     }
     saveInFlight.current = true
     setSaving(true)
-    const saved = await save
-      .save(buildEventFromForm(values, existing))
-      .finally(() => {
-        saveInFlight.current = false
-        setSaving(false)
-      })
+    const write =
+      existing === undefined
+        ? save.create(buildEventFromForm(values))
+        : save.change(existing.uid, changedEventFields(values, initial))
+    const saved = await write.finally(() => {
+      saveInFlight.current = false
+      setSaving(false)
+    })
     if (saved) {
       haptics.success()
       guard.allowLeave()
@@ -182,6 +186,14 @@ export function PersonalEventEditor({
           values={values}
           errors={errors}
           failure={failure}
+          notice={
+            uid === undefined ? null : (
+              <AccountItemNotice
+                item={{ kind: "personalEvent", id: uid }}
+                style={pageBlockStyle}
+              />
+            )
+          }
           autoFocusTitle={uid === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}

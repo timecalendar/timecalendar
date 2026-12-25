@@ -1,3 +1,4 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Stack, useRouter } from "expo-router"
 import { useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -18,6 +19,7 @@ import {
   formatEventDateRange,
   personalEventFormRoute,
   resolveLocale,
+  toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
@@ -169,8 +171,7 @@ function useHideMenu(
 } {
   const { t } = useTranslation()
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
-  const { hideByUid, hideByName, unhideUid, unhideName, failed } =
-    useHideActions()
+  const { hideByUid, hideByName, showAgain, failed } = useHideActions()
 
   const title = event.title
   const hiddenByUid = uidHiddenEvents.includes(event.id)
@@ -195,10 +196,10 @@ function useHideMenu(
             label: t("eventDetails.unhide.action"),
             icon: { ios: "eye", android: "visibility" },
             onPress: () => {
-              const shown = [
-                hiddenByUid ? unhideUid(event.id) : true,
-                title !== undefined && hiddenByName ? unhideName(title) : true,
-              ].every(Boolean)
+              const shown = showAgain({
+                classes: hiddenByUid ? [event.id] : [],
+                subjects: hiddenByName ? [normalizeSubjectKey(title)] : [],
+              })
               if (shown) haptics.success()
               else haptics.error()
             },
@@ -210,13 +211,13 @@ function useHideMenu(
   }
 
   const label = t("eventDetails.hide.action")
-  const hideThis = () => leaveOn(hideByUid(event.id))
+  const hideThis = () => leaveOn(hideByUid(toClassShown(event)))
   const hideAll = () => {
     if (title !== undefined) leaveOn(hideByName(title))
   }
   const request: SessionScopeRequest = {
     title: label,
-    // Hide-by-name matches the exact title: an untitled event has no course.
+    // Hide-by-name goes by the title: an untitled event has no course.
     sessions: title === undefined ? 1 : sessions,
     destructive: true,
     onThisSession: hideThis,

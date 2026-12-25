@@ -1,7 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native"
 
 import { setChangelogSeenVersion } from "@/features/changelog/store/seen-version"
-import { hideByName } from "@/features/hidden-events/data/store"
 import { createLegacyImporter } from "@/features/legacy-migration/data/engine"
 import { setIsActive, useIsActive } from "@/features/notifications/data/prefs"
 import { readFirstLaunchFlags } from "@/features/onboarding/store/first-launch"
@@ -29,11 +28,18 @@ import {
 } from "./index"
 import { getStartupTab, migrationNativeStore } from "./migration-participants"
 
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+
 beforeEach(() => {
   for (const key of Object.values(STORAGE_KEYS)) remove(key)
 })
 
-it("accepts real settings hooks, hidden edits and changelog advancement at the next terminal launch", async () => {
+it("accepts real settings hooks and changelog advancement at the next terminal launch", async () => {
   const fixture = openMigrationTestDatabase()
   const importer = createLegacyImporter({
     repository: fixture.repository,
@@ -59,7 +65,6 @@ it("accepts real settings hooks, hidden edits and changelog advancement at the n
       theme.result.current.setPreference("light")
       weekends.result.current.setShowWeekends(true)
       setIsActive(true)
-      hideByName("synthetic newly hidden name")
       setChangelogSeenVersion(4)
     })
     expect(theme.result.current.preference).toBe("light")

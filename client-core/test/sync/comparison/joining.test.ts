@@ -28,6 +28,7 @@ import {
   find,
   item,
   memory,
+  OTHER_PERSON,
   row,
   rowsOf,
 } from "./helpers"
@@ -96,6 +97,7 @@ describe("the question", () => {
       onDevice: contents,
       inAccount: NOTHING,
       added: contents,
+      replaces: null,
     })
     expect(after.records).toEqual(before.records)
     expect(after.setAside).toBeNull()
@@ -126,6 +128,7 @@ describe("the question", () => {
       onDevice: NOTHING,
       inAccount: NOTHING,
       added: NOTHING,
+      replaces: null,
     })
     expect(result.add).toEqual([])
   })
@@ -148,7 +151,6 @@ describe("the question", () => {
       ]),
     )
     expect(result.sheet).toBeNull()
-    expect(result.doNotAdd).toEqual([])
     expect(does(result.add)).toEqual(["put"])
     expect(after.queue).toEqual([])
     expect(after.records).toHaveLength(2)
@@ -243,15 +245,42 @@ describe("the question", () => {
         subjects: 1,
         classMarks: 1,
       },
+      replaces: null,
     })
   })
 
   it.each([
-    { name: "another account", rest: { account: "other" }, isOther: true },
+    {
+      name: "another person",
+      rest: { account: "other", person: OTHER_PERSON },
+      isOther: true,
+    },
+    {
+      name: "another person, whose account a restore erased",
+      rest: {
+        account: "other",
+        person: OTHER_PERSON,
+        stopped: { reason: "notStarted", since: NOW },
+      },
+      isOther: true,
+    },
+    {
+      name: "the same student, whose account a restore erased",
+      rest: {
+        account: "erased",
+        stopped: { reason: "notStarted", since: NOW },
+      },
+      isOther: false,
+    },
+    {
+      name: "the same student, who signed out of the erased account",
+      rest: { account: "erased", status: "kept" },
+      isOther: false,
+    },
     { name: "a deleted account", rest: { status: "deleted" }, isOther: false },
     {
-      name: "another account, after keeping",
-      rest: { account: "other", status: "kept" },
+      name: "another person, after keeping",
+      rest: { account: "other", person: OTHER_PERSON, status: "kept" },
       isOther: true,
     },
   ] as const)("knows data of $name", async ({ rest, isOther }) => {
@@ -629,6 +658,19 @@ describe("[Do not add]", () => {
     expect(sent.count).toBe(1)
   })
 
+  it("is known without a sheet too, for a refusal given on an earlier one", async () => {
+    const emptied = item("subject", "emptied", { rawTitle: "Chimie" })
+    const { result, after } = await compareWith(
+      { records: [emptied] },
+      account(50, records),
+      { choice: "doNotAdd" },
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])
+    expect(after.setAside).toEqual({ savedAt: NOW })
+    expect(after.queue).toEqual([])
+  })
+
   it("leaves an empty phone before a new account", async () => {
     const { after } = await compareWith({ records: FULL_PHONE }, null, {
       choice: "doNotAdd",
@@ -640,10 +682,79 @@ describe("[Do not add]", () => {
 
 it("knows the account by its id, and never two accounts as one", async () => {
   const { result } = await compareWith(
-    { records: [item("task", CLASS_TASK, REPORT)], memory: memory() },
+    {
+      records: [item("task", CLASS_TASK, REPORT)],
+      memory: memory({ person: OTHER_PERSON }),
+    },
     account(50, [], {
       account: { ...account(0, []).account, id: `${ACCOUNT}2`, version: 50 },
     }),
   )
   expect(result.sheet?.isFromOtherAccount).toBe(true)
+})
+
+describe("a copy that is already set aside", () => {
+  const SINCE = "2026-03-12T07:30:00Z"
+  const COPIED = [item("task", CLASS_TASK, { ...REPORT, text: "In the copy" })]
+  const setAside = { savedAt: SINCE, records: COPIED }
+  const full = account(50, [stored("personalEvent", EVENT, 40, DENTIST)])
+
+  it("stays with [Add] into a full account", async () => {
+    const device = { records: FULL_PHONE, setAside }
+    const { result, after, copy } = await compareWith(device, full)
+    expect(result.sheet?.account).toBe("full")
+    expect(does(result.add)).not.toContain("setAside")
+    expect(after.setAside).toEqual({ savedAt: SINCE })
+    expect(copy).toEqual(COPIED)
+  })
+
+  it("stays when the device joins without a question", async () => {
+    const records = [item("personalEvent", EVENT, DENTIST)]
+    const { result, after, copy } = await compareWith(
+      { records, setAside },
+      full,
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.setAside).toEqual({ savedAt: SINCE })
+    expect(copy).toEqual(COPIED)
+  })
+
+  it("is replaced by [Do not add], and the sheet has its date", async () => {
+    const device = { records: FULL_PHONE, setAside }
+    const { result, after, copy } = await compareWith(device, full, {
+      choice: "doNotAdd",
+    })
+    expect(result.sheet?.replaces).toEqual({ savedAt: SINCE })
+    expect(after.setAside).toEqual({ savedAt: NOW })
+    expect(copy).toEqual(FULL_PHONE)
+  })
+
+  it("is replaced too before a new account, and the sheet says it", async () => {
+    const device = { records: FULL_PHONE, setAside }
+    const { result, copy } = await compareWith(device, null, {
+      choice: "doNotAdd",
+    })
+    expect(result.sheet).toMatchObject({
+      account: "notStarted",
+      replaces: { savedAt: SINCE },
+    })
+    expect(copy).toEqual(FULL_PHONE)
+  })
+
+  it.each(["add", "doNotAdd"] as const)(
+    "stays on a device that holds nothing, after `%s`",
+    async (choice) => {
+      const { result, after, copy } = await compareWith({ setAside }, null, {
+        choice,
+      })
+      expect(result.sheet).toMatchObject({ replaces: null })
+      expect(after.setAside).toEqual({ savedAt: SINCE })
+      expect(copy).toEqual(COPIED)
+    },
+  )
+
+  it("is not on the sheet when there is none", async () => {
+    const { result } = await compareWith({ records: FULL_PHONE }, full)
+    expect(result.sheet).toMatchObject({ account: "full", replaces: null })
+  })
 })

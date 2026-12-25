@@ -3,6 +3,7 @@ import Box from "@mui/material/Box"
 import Checkbox from "@mui/material/Checkbox"
 import IconButton from "@mui/material/IconButton"
 import Typography from "@mui/material/Typography"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { SavedCalendar } from "../../types"
 
@@ -11,6 +12,8 @@ export type CalendarListItemUIProps = {
   menuOpen: boolean
   onToggle: () => void
   onOpenMenu: (anchor: HTMLElement) => void
+  /** Shown under the calendar. */
+  notice?: ReactNode
 }
 
 const ellipsis = {
@@ -25,6 +28,7 @@ export function CalendarListItemUI({
   menuOpen,
   onToggle,
   onOpenMenu,
+  notice,
 }: CalendarListItemUIProps) {
   const { t } = useTranslation("calendar")
   return (
@@ -32,6 +36,7 @@ export function CalendarListItemUI({
       component="li"
       sx={{
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
         gap: 0.5,
         borderRadius: "8px",
@@ -88,6 +93,7 @@ export function CalendarListItemUI({
       >
         <MoreHorizRounded fontSize="small" />
       </IconButton>
+      {notice}
     </Box>
   )
 }

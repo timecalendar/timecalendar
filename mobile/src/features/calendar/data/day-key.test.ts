@@ -36,6 +36,61 @@ describe("dayKey", () => {
   })
 })
 
+describe("what is kept between two calls", () => {
+  it("keeps each zone apart, and gives a date of its own to each caller", () => {
+    const instant = new Date("2026-03-01T23:30:00.000Z")
+    for (let again = 0; again < 2; again += 1) {
+      expect(dayKey(instant, "Europe/Paris")).toBe("2026-03-02")
+      expect(dayKey(instant, "Pacific/Tahiti")).toBe("2026-03-01")
+    }
+    const start = dayKeyToDate("2026-03-02", "Europe/Paris")
+    start.setUTCFullYear(1999)
+    expect(dayKeyToDate("2026-03-02", "Europe/Paris").toISOString()).toBe(
+      "2026-03-01T23:00:00.000Z",
+    )
+  })
+
+  it("asks the zone once for an instant it already knows", () => {
+    const asked = jest.spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+    // The two sides of the autumn change in Paris: 02:30 is shown twice.
+    const summer = new Date("2027-10-31T00:30:00.000Z")
+    const winter = new Date("2027-10-31T01:30:00.000Z")
+    const read = () =>
+      [summer, winter].map((instant) => [
+        zoneOffsetMinutes(instant, "Europe/Paris"),
+        minuteOfDayInZone(instant, "Europe/Paris"),
+      ])
+    try {
+      const first = read()
+      expect(first).toEqual([
+        [120, 150],
+        [60, 150],
+      ])
+      const calls = asked.mock.calls.length
+      expect(calls).toBeGreaterThan(0)
+      expect(read()).toEqual(first)
+      expect(asked).toHaveBeenCalledTimes(calls)
+    } finally {
+      asked.mockRestore()
+    }
+  })
+
+  it("refuses an invalid date each time", () => {
+    for (let again = 0; again < 2; again += 1) {
+      expect(() => dayKey(new Date(Number.NaN), "Europe/Paris")).toThrow(
+        RangeError,
+      )
+      expect(() =>
+        minuteOfDayInZone(new Date(Number.NaN), "Europe/Paris"),
+      ).toThrow(RangeError)
+      expect(() =>
+        zoneOffsetMinutes(new Date(Number.NaN), "Europe/Paris"),
+      ).toThrow(RangeError)
+      expect(dayKeyToDate("2026-02-31", "Europe/Paris").getTime()).toBeNaN()
+    }
+  })
+})
+
 describe("dayKeyToDate / startOfDayInZone", () => {
   it("round-trips a key through the zone's midnight instant", () => {
     const midnight = dayKeyToDate("2026-03-02", "Europe/Paris")

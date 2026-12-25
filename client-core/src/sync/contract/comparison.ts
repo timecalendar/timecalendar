@@ -1,7 +1,7 @@
 import type { Instant, Json, KindName } from "./kinds"
 import type { AnyRecord } from "./messages"
 import type { AccountAnswer, CalendarMatch } from "./routes"
-import type { Download, Snapshot, SyncOperation } from "./storage"
+import type { Download, SetAside, Snapshot, SyncOperation } from "./storage"
 
 // Comparing the data of a device with a full download (T42), and what the sheet
 // that joins an account needs to show.
@@ -29,6 +29,11 @@ export type JoiningSheet = {
   readonly inAccount: Contents
   /** The part of `onDevice` that the account lacks: what [Add] adds. */
   readonly added: Contents
+  /**
+   * The copy that [Do not add] would replace: "It replaces your data from before
+   * 12 March". Null when there is none, or when the device holds nothing.
+   */
+  readonly replaces: SetAside | null
 }
 
 /** Both sides had a value. The one of the account was kept. */
@@ -49,6 +54,8 @@ export type ComparisonInput = {
   readonly download: Download | null
   readonly downloaded: readonly AnyRecord[]
   readonly account: AccountAnswer["status"]
+  /** `getPerson` of who is signed in. */
+  readonly person: string
   /** The calendars of this device that the account already has. */
   readonly calendarMatches: readonly CalendarMatch[]
   readonly now: Instant
@@ -64,9 +71,15 @@ export type Comparison = {
   /** Null when there is nothing to ask: `add` is applied at once. */
   readonly sheet: JoiningSheet | null
   readonly differences: readonly FieldDifference[]
-  /** One set of data, and rows for what the account lacks. */
+  /**
+   * One set of data, and rows for what the account lacks. A copy that is already
+   * set aside stays as it is.
+   */
   readonly add: readonly SyncOperation[]
-  /** The device's data set aside, the account's in its place. */
+  /**
+   * The device's data set aside, in place of an older copy, and the account's in
+   * its place.
+   */
   readonly doNotAdd: readonly SyncOperation[]
 }
 

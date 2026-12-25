@@ -1,6 +1,5 @@
 import {
   copyClass,
-  findClass,
   getClassMarkKey,
   indexTimetable,
   matchClassMarks,
@@ -11,6 +10,7 @@ import {
   canCopy,
   classesOf,
   type CopiedMark,
+  findClassNow,
   hasCopy,
   type MarkableClass,
   readTimetable,
@@ -42,13 +42,8 @@ export async function markClass(
   )
   const marks = await tx.all("classMarks")
 
-  // The screen can be older than a refresh that moved the class.
   const shown = asSchoolGives(event)
-  const now = findClass(copyClass(shown, timetable), timetable)?.events
-  const target =
-    now?.find(({ calendarId }) => calendarId === shown.calendarId) ??
-    now?.[0] ??
-    shown
+  const target = findClassNow(shown, timetable)
   const key = getClassMarkKey(target)
 
   const { marksOf, notFound } = matchClassMarks(
@@ -83,6 +78,11 @@ export async function markClass(
   return true
 }
 
+/** By the key of a mark known by an id, those of the edits newer than it. */
+type NewerMarks = (
+  tx: WorkspaceTransaction,
+) => Promise<Readonly<Record<string, readonly string[]>>>
+
 /** The only class that each mark names by its id, by the id. */
 function findOnlyClasses(
   marks: readonly ClassMarkRow[],
@@ -107,37 +107,50 @@ function findOnlyClasses(
 /**
  * Gives a mark known by an id alone the copy of its class, once, when exactly one
  * class of all the saved calendars has that id. It runs before the edit of each
- * write, and is not part of its undo. Without such a class the mark keeps
- * applying by its id.
+ * write, then again on the timetables that the write brings, and is not part of
+ * its undo. Without such a class the mark keeps applying by its id.
+ *
+ * `held` are the timetables of this page, which a full storage did not save: a
+ * later one can give the id to another class.
  *
  * Only an old tab still writes a mark by its id. It does not see the other marks
  * of the class, while an edit made here changes them all: when the two differ,
- * what the old tab wrote is the newest, and the others take it. No old tab writes
- * into an account: there, the copy is all that is added.
+ * what the old tab wrote is the newest, and the others take it, except when
+ * `newerMarks` has one of them: it was edited while what the old tab wrote could
+ * not be read. No old tab writes into an account: there, the copy is all that is
+ * added.
  *
  * Resolves to what was compared: the same marks and timetables, given back as
  * `known`, have nothing new. So the timetables are not read at each write.
  */
 export async function fillClassCopies(
   tx: WorkspaceTransaction,
-  known?: string,
+  known: string | undefined,
+  held: EventCache,
+  newerMarks: NewerMarks,
 ): Promise<string> {
   const marks = await tx.all("classMarks")
   const missing = marks.filter((mark) => !hasCopy(mark))
   if (missing.length === 0) return ""
   const calendars = await tx.all("calendars")
   const compared = JSON.stringify([
-    calendars.map(({ id, token, lastSyncedAt }) => [id, token, lastSyncedAt]),
+    calendars.map(({ id, token, lastSyncedAt }) => [
+      id,
+      token,
+      lastSyncedAt,
+      held[token]?.syncedAt,
+    ]),
     missing.map(({ key }) => key),
   ])
   if (compared === known) return compared
 
-  const rows = await tx.all("timetables")
-  const isLoaded = calendars.every(({ token }) =>
-    rows.some((row) => row.token === token),
+  const timetables = mergeTimetables(
+    await tx.all("timetables"),
+    held,
+    calendars,
   )
-  if (!isLoaded) return compared
-  const classes = classesOf(calendars, mergeTimetables(rows, {}, calendars))
+  if (!calendars.every(({ token }) => timetables[token])) return compared
+  const classes = classesOf(calendars, timetables)
   const only = findOnlyClasses(missing, classes)
   if (only.size === 0) return compared
 
@@ -152,8 +165,9 @@ export async function fillClassCopies(
   }
   if (tx.isAccount) return compared
   const copied = (await tx.all("classMarks")).filter(hasCopy)
+  const newer = await newerMarks(tx)
   for (const { records } of matchClassMarks(copied, timetable).marked)
-    await followOldTab(tx, records, filled)
+    await followOldTab(tx, records, filled, newer)
   return compared
 }
 
@@ -161,8 +175,15 @@ async function followOldTab(
   tx: WorkspaceTransaction,
   records: readonly CopiedMark[],
   filled: ReadonlySet<string>,
+  newerMarks: Awaited<ReturnType<NewerMarks>>,
 ) {
-  const exam = records.find(({ key }) => filled.has(key))?.exam
+  const ofOldTab = records.find(({ key }) => filled.has(key))
+  if (!ofOldTab) return
+  const newer = newerMarks[ofOldTab.key]
+  const edited = records.find(
+    ({ key, exam }) => newer?.includes(key) && exam !== undefined,
+  )
+  const { exam } = edited ?? ofOldTab
   if (exam === undefined) return
   for (const { key } of records) await tx.set("classMarks", key, { exam })
 }

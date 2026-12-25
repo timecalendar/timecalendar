@@ -58,7 +58,7 @@ function expectSame(what: string, found: unknown, expected: unknown) {
 }
 
 const byRecord = <T extends { record: string }>(items: readonly T[]) =>
-  items.toSorted((a, b) => (a.record < b.record ? -1 : 1))
+  [...items].sort((a, b) => (a.record < b.record ? -1 : 1))
 
 /** Reads, then writes on what was read, as the engine does. */
 async function apply(
@@ -132,6 +132,7 @@ const ROW: QueueRow = {
 const MEMORY: SyncMemory = {
   status: "on",
   account: "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+  person: "4f0c1d2e3b5a69788796a5b4c3d2e1f0",
   server: "https://api.example.org",
   epoch: "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
   position: 12,
@@ -233,9 +234,32 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     },
   },
   {
+    name: "keeps a task whose event leaves, when it gets another event",
+    run: async ({ storage }) => {
+      await apply(storage, { do: "put", ...EVENT }, { do: "put", ...TASK })
+      const other: LocalRecord = {
+        ...EVENT,
+        record: "77777777-7777-4777-8777-777777777777",
+      }
+      const owner = { personalEvent: other.record }
+      // Two equal events become one, in the order that a comparison gives.
+      await apply(
+        storage,
+        { do: "remove", kind: EVENT.kind, record: EVENT.record },
+        { do: "put", ...other },
+        { do: "put", kind: TASK.kind, record: TASK.record, fields: { owner } },
+      )
+      const { records } = await storage.read("all")
+      expectSame("records", byRecord(records), [
+        { ...TASK, fields: { ...TASK.fields, owner } },
+        other,
+      ])
+    },
+  },
+  {
     name: "keeps the kinds and the fields of a newer version as they came",
     run: async ({ storage }) => {
-      const newer = [
+      const newer: readonly LocalRecord[] = [
         { ...EVENT, fields: { ...EVENT.fields, mood: { value: [1, null] } } },
         { kind: "grade", record: "algèbre", fields: { value: 15.5 } },
       ]
@@ -367,9 +391,21 @@ export const STORAGE_CASES: readonly StorageCase[] = [
           storage.apply([{ do: "put", ...record }], revision),
         ),
       )
-      expectSame("answers", answers.toSorted(), ["applied", "stale"])
+      expectSame("answers", [...answers].sort(), ["applied", "stale"])
       const { records } = await storage.read("all")
       expectSame("records", records, [answers[0] === "applied" ? EVENT : TASK])
+    },
+  },
+  {
+    name: "reads what was written just before, when nobody waited for the write",
+    run: async ({ storage }) => {
+      const before = await storage.read([])
+      const written = storage.apply([{ do: "put", ...EVENT }], before.revision)
+      const after = await storage.read("all")
+      expectSame("records", after.records, [EVENT])
+      if (after.revision === before.revision)
+        throw new Error("revision: the same after a write")
+      expectSame("apply", await written, "applied")
     },
   },
   {
@@ -406,13 +442,13 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("other rows", others, [])
       expectSame(
         "row",
-        { ...created, fields: created.fields.toSorted() },
+        { ...created, fields: [...created.fields].sort() },
         {
           kind: EVENT.kind,
           record: EVENT.record,
           id: created.id,
           action: "create",
-          fields: Object.keys(EVENT.fields).toSorted(),
+          fields: Object.keys(EVENT.fields).sort(),
           at: created.at,
           seen: MEMORY.position,
           replaces: [],
@@ -450,7 +486,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("records", records, [
         { ...EVENT, fields: { ...EVENT.fields, ...fields } },
       ])
-      expectSame("rows", queue.map((row) => row.fields.join()).toSorted(), [
+      expectSame("rows", queue.map((row) => row.fields.join()).sort(), [
         "location",
         "title",
       ])
@@ -554,8 +590,8 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       )
       expectSame(
         "replaces",
-        queue[0]?.replaces.toSorted(),
-        [...ROW.replaces, ROW.id, TASK_ROW.id].toSorted(),
+        queue[0] && [...queue[0].replaces].sort(),
+        [...ROW.replaces, ROW.id, TASK_ROW.id].sort(),
       )
     },
   },
@@ -736,6 +772,21 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       })
       expectSame("no longer exists", (await storage.read("all")).records, [
         { ...first, record: "c", calendar: null },
+      ])
+    },
+  },
+  {
+    name: "puts another calendar behind the same subscription",
+    run: async ({ storage }) => {
+      const [first, other] = [calendar("a", "1"), calendar("a", "2")]
+      await apply(storage, { do: "put", ...first })
+      await apply(storage, { do: "put", ...other, fields: { visible: false } })
+      expectSame("one subscription", (await storage.read("all")).records, [
+        {
+          ...first,
+          fields: { ...first.fields, visible: false },
+          calendar: other.calendar,
+        },
       ])
     },
   },

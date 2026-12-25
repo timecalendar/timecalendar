@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { haptics } from "@/design"
 import {
+  type AddOutcome,
   type CalendarImportFields,
   parseScannedSource,
 } from "@/features/calendar-sources/data"
@@ -51,8 +52,8 @@ interface UseQrImportControllerOptions {
   addCalendarFromUrl: (
     url: string,
     fields: CalendarImportFields,
-  ) => Promise<void>
-  complete: () => void
+  ) => Promise<AddOutcome>
+  complete: (outcome: AddOutcome) => void
   openMethodChooser: () => void
   recordError: (error: unknown, context: string) => void
 }
@@ -98,12 +99,12 @@ export function useQrImportController({
     setState({ phase: "importing", attempt })
 
     void addCalendarFromUrl(attempt.url, attempt.fields)
-      .then(() => {
+      .then((outcome) => {
         if (!activeRef.current || completedRef.current) return
 
         completedRef.current = true
         setState({ phase: "completed" })
-        complete()
+        complete(outcome)
       })
       .catch((error: unknown) => {
         if (!activeRef.current || completedRef.current) return

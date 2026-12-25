@@ -1,9 +1,16 @@
-import type {
-  QueueEdit,
-  Snapshot,
-  SyncStorage,
+import {
+  getNotInAccount,
+  type QueueEdit,
+  type RecordRef,
+  type Snapshot,
+  type SyncOperation,
+  type SyncStorage,
 } from "@timecalendar/client-core/sync"
-import { failureOf } from "../../calendar/store/storeErrors"
+import {
+  ClosedCalendarError,
+  failureOf,
+  reportStoreError,
+} from "../../calendar/store/storeErrors"
 import type {
   Backend,
   TableWrites,
@@ -17,15 +24,21 @@ import {
   type AccountDraft,
   bumpRevision,
   clearTables,
-  forgetTimetables,
+  endingOf,
+  followStatus,
+  isWholeErase,
+  moveTimetables,
   openAccountDraft,
   openOperations,
   queueOf,
+  setState,
   stateOf,
 } from "./accountOperations"
 import {
   ACCOUNT_TABLES,
   type AccountRows,
+  type AccountStatus,
+  type Ending,
   RECORD_TABLES,
   isOfThisBrowser,
   recordKey,
@@ -33,7 +46,9 @@ import {
   toRecord,
 } from "./accountRows"
 import {
-  isSupport,
+  dropTimetables,
+  type EditContext,
+  noteUnsendable,
   readWorkspace,
   rowsForScreens,
   saveWorkspace,
@@ -44,22 +59,67 @@ import {
 // same code and the same queue for both. The engine sees a `SyncStorage`, the
 // screens see the workspace that they always read, and both write the same rows.
 
-/** The account left this browser: its rows are gone and cannot come back. */
-export class AccountGoneError extends Error {
-  override name = "AccountGoneError"
+/** An edit made before the student said what to do with the calendar shown. */
+class NotJoinedError extends Error {
+  override name = "NotJoinedError"
+}
+
+export type AccountState = {
+  /** `gone` when its rows were erased, or never came. */
+  status: AccountStatus | "gone"
+  revision: Snapshot["revision"]
+  /**
+   * How many items are not in the account, with the texts that are still offered:
+   * an item in two lists counts once, as in `SignOutList`. Those of `aside` too.
+   */
+  unsent: number
+  /**
+   * Which edits these are, as text: another one when an item of them is edited
+   * again, and the same after a send that failed.
+   */
+  losing: string
+  /** The copy set aside is of the account itself, not of the calendar of before. */
+  hasOwnCopy: boolean
+  /** How many items only this copy has. */
+  aside: number
+  /** Since when the calendar of before is out of the account, or copied in it. */
+  setAsideAt: string | null
+}
+
+/** How an account ended here. */
+export type Ended = {
+  ending: Ending
+  /** As in `AccountState`, in the transaction that ended it. */
+  unsent: number
 }
 
 export type AccountStore = {
   storage: SyncStorage
   workspace: Backend<WorkspaceRows>
-  /** Fills an empty store. The account is there once this is saved. */
+  /** Fills an empty store. It is joined once the engine remembers the account. */
   begin: (writes: TableWrites) => Promise<void>
-  /** Whether the account is still in these rows. */
-  isThere: () => Promise<boolean>
-  /** What to give back to this browser; null once the account was joined. */
-  readUnjoined: () => Promise<TableWrites | null>
-  /** Empties every table. Nothing can be written after it, from any tab. */
+  readState: () => Promise<AccountState>
+  /**
+   * Calls back when what the engine reads changed, from any page. `isEdited`
+   * says that the queue did. Returns how to stop.
+   */
+  watch: (onChange: (isEdited: boolean) => void) => () => void
+  /**
+   * Ends the account here: from this transaction on, no page edits it. Resolves
+   * to how it did, or to null, with nothing changed, when an edit came after
+   * `revision` or when `isRight` says no by then. An account that ended stays as
+   * it did.
+   */
+  end: (
+    revision?: Snapshot["revision"],
+    isRight?: () => boolean,
+  ) => Promise<Ended | null>
+  /** Every row for the screens, also of an account that ended. */
+  readRows: () => Promise<TableWrites>
+  /** Empties every table. Nothing can be written after it, from any page. */
   clear: () => Promise<void>
+  /** This page is done with it: what it still has under way finds nothing. */
+  close: () => void
 }
 
 export type AccountStoreOptions = {
@@ -67,11 +127,11 @@ export type AccountStoreOptions = {
   queueEdit: QueueEdit
   now?: () => string
   newId?: () => string
-  /** Another tab signed out, and this one did not hear of it. */
+  /** The account is over, whoever ended it. */
   onGone?: () => void
 }
 
-/** What `read` says once the account is gone: no write can be based on it. */
+/** What `read` says once the account is over: no write can be based on it. */
 const GONE: Snapshot = {
   revision: "gone",
   memory: null,
@@ -82,15 +142,79 @@ const GONE: Snapshot = {
   setAside: null,
 }
 
-/** Runs `work` while the account is there; `ifGone` takes its place otherwise. */
+type Draft = [draft: AccountDraft, save: () => Promise<void>]
+/**
+ * Runs `work` while the account is there; `ifGone` takes its place otherwise.
+ * With `readsEnded` it also runs on an account that ended and is not gone yet.
+ */
 type Transaction = <R>(
-  work: (draft: AccountDraft, save: () => Promise<void>) => Promise<R>,
+  work: (...draft: Draft) => Promise<R>,
   ifGone: () => R,
+  options?: { readsEnded: boolean },
 ) => Promise<R>
+
+const statusOf = (draft: AccountDraft) => stateOf(draft, "status") ?? "gone"
+/** Whether the account is still there, to read and to edit. */
+export const isThere = (
+  status: AccountState["status"],
+): status is "open" | "joining" => status === "open" || status === "joining"
+
+/** The items of a copy that is of no calendar of before, nor in the account. */
+async function readAside(draft: AccountDraft) {
+  if (stateOf(draft, "ownCopy") !== "notAdded") return []
+  await draft.load("aside")
+  return draft.rowsOf("aside").filter((row) => !isOfThisBrowser(row))
+}
+
+/**
+ * The items that the account does not have. A server that was restored may lack
+ * what was sent before: then every item counts, as in the sign-out of the engine.
+ */
+async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
+  await draft.load("queue")
+  const { waiting, refused } = getNotInAccount(queueOf(draft))
+  const memory = stateOf(draft, "memory")
+  const download = stateOf(draft, "download")
+  const isErased =
+    memory?.stopped?.reason === "notStarted" ||
+    memory?.lastError === "ACCOUNT_NOT_STARTED"
+  const isUnread =
+    download !== null &&
+    download.account === memory?.account &&
+    download.epoch !== memory.epoch
+  if (!isErased && !isUnread) return [...waiting, ...refused]
+  for (const table of RECORD_TABLES) await draft.load(table)
+  const records = RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
+  return [
+    ...records.filter((row) => !isOfThisBrowser(row)),
+    // Without an account, there is nothing left for a deletion to change.
+    ...(isErased ? [] : waiting),
+  ]
+}
+
+/** What is not in the account. Each item counts once. */
+async function readUnsent(draft: AccountDraft) {
+  await draft.load("offers")
+  const offered = draft.rowsOf("offers").map(({ offer }) => offer)
+  const missing = await readMissing(draft)
+  const aside = await readAside(draft)
+  // Each edit makes a row with an id of its own, but not the one of a mark that no
+  // account can take: its value says whether it changed.
+  await draft.load("classMark")
+  const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
+  const edits = queueOf(draft)
+    .filter((row) => getNotInAccount([row]).count > 0)
+    .map(({ id }) => id)
+  return {
+    unsent: new Set([...missing, ...offered, ...aside].map(recordKey)).size,
+    losing: JSON.stringify([edits, marks, missing, offered, aside]),
+  }
+}
 
 function openStorage(
   transaction: Transaction,
   keeps: SyncStorage["keeps"],
+  context: EditContext,
 ): SyncStorage {
   const apply = (
     operations: Parameters<SyncStorage["apply"]>[0],
@@ -102,15 +226,25 @@ function openStorage(
         if (stateOf(draft, "revision") !== revision) return "stale"
         await draft.load("calendar")
         const before = draft.rowsOf("calendar")
+        followStatus(draft, operations)
         const { run } = openOperations(draft)
         for (const operation of operations) await run(operation)
-        forgetTimetables(draft, before)
-        if (!withTimetables) await clearTables(draft, ["timetables"])
+        await moveTimetables(draft, before, operations)
+        if (!withTimetables) await dropTimetables(draft)
+        await noteUnsendable(draft, context)
         bumpRevision(draft)
         await save()
         return "applied"
       },
-      () => "stale",
+      () => {
+        // The engine reads again, and finds that the account is over. What it
+        // still insists on is refused, but for the end that is already there.
+        if (revision !== GONE.revision) return "stale"
+        const isEnd = ({ do: name }: SyncOperation) => name === "erase"
+        if (operations.some(isWholeErase) || operations.every(isEnd))
+          return "applied"
+        throw new ClosedCalendarError()
+      },
     )
 
   return {
@@ -130,17 +264,25 @@ function openStorage(
               : records.flatMap(
                   (ref) => draft.rowOf(tableOf(ref.kind), recordKey(ref)) ?? [],
                 )
+          const isOver = !isThere(statusOf(draft))
           return {
-            revision: stateOf(draft, "revision")!,
+            revision: isOver ? GONE.revision : stateOf(draft, "revision")!,
             memory: stateOf(draft, "memory"),
-            queue: queueOf(draft).map(({ order: _, ...row }) => row),
-            records: found.filter((row) => !isOfThisBrowser(row)).map(toRecord),
+            // Nothing is sent for an account that ended here.
+            queue: isOver
+              ? []
+              : queueOf(draft).map(({ order: _, ...row }) => row),
+            // The account has no such item: only its own row asks for one.
+            records: found
+              .filter((row) => records !== "all" || !isOfThisBrowser(row))
+              .map(toRecord),
             download: stateOf(draft, "download"),
             offers: draft.rowsOf("offers").map(({ offer }) => offer),
             setAside: stateOf(draft, "setAside"),
           }
         },
         () => GONE,
+        { readsEnded: true },
       ),
     readDownload: () =>
       transaction(
@@ -154,7 +296,6 @@ function openStorage(
       apply(operations, revision, { withTimetables: true }).catch(
         (error: unknown) => {
           if (failureOf(error) !== "full") throw error
-          // The server can send the timetables again, and nothing else.
           return apply(operations, revision, { withTimetables: false })
         },
       ),
@@ -172,33 +313,56 @@ export function createAccountStore(
   }: AccountStoreOptions,
 ): AccountStore {
   const context = { queueEdit, now, newId }
-  const transaction: Transaction = async (work, ifGone) => {
-    const result = await rows.transaction(async (tables) => {
+  let isClosed = false
+  const withState = <R>(work: (...draft: Draft) => Promise<R>) =>
+    rows.transaction(async (tables) => {
       const draft = openAccountDraft(tables)
       await draft.load("state")
-      if (stateOf(draft, "revision") === null) return null
-      return { value: await work(draft, () => tables.save(draft.writes)) }
+      return work(draft, () => tables.save(draft.writes))
     })
-    if (result) return result.value
-    onGone()
-    return ifGone()
+  const whileThere: Transaction = async (
+    work,
+    ifGone,
+    { readsEnded } = { readsEnded: false },
+  ) => {
+    if (isClosed) return ifGone()
+    const result = await withState(async (draft, save) => {
+      const status = statusOf(draft)
+      const isOver = !isThere(status)
+      if (status === "gone" || (isOver && !readsEnded)) return null
+      return { value: await work(draft, save), isOver }
+    }).catch((error: unknown) => {
+      // Closed in the middle: nothing of it was saved.
+      if (isClosed) return null
+      throw error
+    })
+    // A database that closes still saves what is under way. In memory, it went
+    // with the page.
+    const isLost = !result || (keeps !== "device" && isClosed)
+    if (isLost || result.isOver) onGone()
+    return isLost ? ifGone() : result.value
+  }
+  const close = () => {
+    isClosed = true
+    rows.close()
   }
 
   return {
-    storage: openStorage(transaction, keeps),
+    storage: openStorage(whileThere, keeps, context),
     workspace: {
       transaction: (work) =>
-        transaction(
+        whileThere(
           (draft, save) =>
             work({
               all: (table) => readWorkspace(draft, table),
               save: async (writes, history) => {
+                if (statusOf(draft) === "joining") throw new NotJoinedError()
                 await saveWorkspace(draft, context, writes, history)
                 await save()
               },
             }),
           () => {
-            throw new AccountGoneError()
+            throw new ClosedCalendarError()
           },
         ),
       watch: (table, onRows, onError) =>
@@ -207,52 +371,83 @@ export function createAccountStore(
           (found) => onRows(rowsForScreens(table, found)),
           onError,
         ),
-      close: rows.close,
+      close,
     },
     begin: async (writes) => {
-      const begin = (given: TableWrites) =>
+      const begin = ({ isFull }: { isFull: boolean }) =>
         rows.transaction(async (tables) => {
           const draft = openAccountDraft(tables)
-          await saveWorkspace(draft, context, given)
+          await saveWorkspace(draft, context, writes)
+          if (isFull) await dropTimetables(draft)
+          setState(draft, "status", "joining")
           bumpRevision(draft)
           await tables.save(draft.writes)
         })
-      await begin(writes).catch((error: unknown) => {
+      await begin({ isFull: false }).catch((error: unknown) => {
         if (failureOf(error) !== "full") throw error
-        // The server can send the timetables again, and nothing else.
-        return begin(
-          new Map([...writes].filter(([table]) => !isSupport(table))),
-        )
+        return begin({ isFull: true })
       })
     },
-    isThere: () =>
-      rows.transaction(async (tables) => {
-        const draft = openAccountDraft(tables)
-        await draft.load("state")
-        return stateOf(draft, "revision") !== null
+    readState: () =>
+      withState(async (draft) => ({
+        status: statusOf(draft),
+        revision: stateOf(draft, "revision") ?? GONE.revision,
+        ...(await readUnsent(draft)),
+        hasOwnCopy: stateOf(draft, "ownCopy") !== null,
+        aside: (await readAside(draft)).length,
+        setAsideAt:
+          stateOf(draft, "notAdded") ??
+          stateOf(draft, "setAside")?.savedAt ??
+          null,
+      })),
+    watch: (onChange) => {
+      let queue: string | null = null
+      const fail = (error: Error) => reportStoreError("follow account", error)
+      const stops = [
+        rows.watch(
+          "queue",
+          (found) => {
+            const now = JSON.stringify(found)
+            const isEdited = queue !== null && queue !== now
+            queue = now
+            onChange(isEdited)
+          },
+          fail,
+        ),
+        rows.watch("state", () => onChange(false), fail),
+        rows.watch("offers", () => onChange(false), fail),
+      ]
+      return () => stops.forEach((stop) => stop())
+    },
+    end: (revision, isRight = () => true) =>
+      withState(async (draft, save) => {
+        const status = statusOf(draft)
+        const { unsent } = await readUnsent(draft)
+        if (status === "gone") return { ending: "putBack", unsent }
+        if (!isThere(status)) return { ending: status, unsent }
+        const isChanged =
+          revision !== undefined && revision !== stateOf(draft, "revision")
+        if (isChanged || !isRight()) return null
+        const ending = endingOf(draft)
+        setState(draft, "status", ending)
+        bumpRevision(draft)
+        await save()
+        return { ending, unsent }
       }),
-    readUnjoined: () =>
-      transaction(
-        async (draft) => {
-          if (stateOf(draft, "memory")) return null
-          const writes: TableWrites = new Map()
-          for (const table of WORKSPACE_TABLES)
-            if (!isSupport(table)) {
-              const found = await readWorkspace(draft, table)
-              writes.set(
-                table,
-                new Map(found.map((row) => [keyOf(table, row), row])),
-              )
-            }
-          return writes
-        },
-        () => null,
-      ),
+    readRows: () =>
+      withState(async (draft) => {
+        const rows: TableWrites = new Map()
+        for (const table of WORKSPACE_TABLES) {
+          const found = await readWorkspace(draft, table)
+          rows.set(table, new Map(found.map((row) => [keyOf(table, row), row])))
+        }
+        return rows
+      }),
     clear: () =>
-      rows.transaction(async (tables) => {
-        const draft = openAccountDraft(tables)
+      withState(async (draft, save) => {
         await clearTables(draft, ACCOUNT_TABLES)
-        await tables.save(draft.writes)
+        await save()
       }),
+    close,
   }
 }

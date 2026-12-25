@@ -98,16 +98,22 @@ export function UserCalendarsScreen() {
                       params: { id: calendar.id },
                     }}
                     label={name}
-                    subtitle={school}
+                    subtitle={
+                      calendar.unavailableSince
+                        ? t("userCalendars.missing.message")
+                        : school
+                    }
                     value={t(
                       calendar.visible
                         ? "userCalendars.shown"
                         : "userCalendars.hidden",
                     )}
-                    accessibilityLabel={t("userCalendars.rowLabel", {
-                      name,
-                      school,
-                    })}
+                    accessibilityLabel={t(
+                      calendar.unavailableSince
+                        ? "userCalendars.missing.rowLabel"
+                        : "userCalendars.rowLabel",
+                      { name, school },
+                    )}
                     hint={t("userCalendars.rowHint")}
                     testID={`user-calendar-row-${calendar.id}`}
                   />

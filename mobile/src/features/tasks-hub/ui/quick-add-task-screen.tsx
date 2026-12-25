@@ -1,3 +1,8 @@
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+import {
+  cleanTaskText,
+  validateTaskText,
+} from "@timecalendar/client-core/tasks"
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -35,12 +40,14 @@ import {
 import {
   eventWhen,
   joinParts,
+  useTask,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { ColorDotSize, Spacing } from "@/theme"
 
+import { announceAttachedTask } from "./attached-task"
 import { groupPickerDays, type PickerDay } from "./picker-days"
 
 // The quick-add sheet (a compose sheet, like Feedback): Cancel / title / Add in
@@ -48,6 +55,9 @@ import { groupPickerDays, type PickerDay } from "./picker-days"
 // classes as a single-choice list grouped by day (Today, Tomorrow, Mon 14 Dec…).
 // Adding appends the task to the chosen event's checklist through the
 // event-checklists repository.
+//
+// Opened with `?task=<uuid>`, the same sheet changes a task that lost its class: its
+// text, the class it goes to, or both.
 
 // Holds the busy flag (state for the header spinner, ref against a double
 // submit) for the duration of `work`, releasing it however `work` settles. A
@@ -72,7 +82,12 @@ export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
   const uses24HourClock = useUses24HourClock()
-  const params = useLocalSearchParams<{ eventUid?: string | string[] }>()
+  const params = useLocalSearchParams<{
+    eventUid?: string | string[]
+    task?: string
+  }>()
+  const isEdit = params.task !== undefined
+  const edited = useTask(params.task)
   const [selected, setSelected] = useState<string | undefined>(() =>
     eventUidFromParam(params.eventUid),
   )
@@ -80,27 +95,50 @@ export function QuickAddTaskScreen() {
   const { pickerEvents, now, zone } = useTasksHub({
     pinnedEventUid: eventUidFromParam(params.eventUid),
   })
-  const { addTask, failed } = useTaskActions()
-  const [content, setContent] = useState("")
+  const { addTask, changeTask, failed } = useTaskActions()
+  const [draft, setDraft] = useState<string>()
+  const saved = edited?.content ?? ""
+  const content = draft ?? saved
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
 
-  const ready =
-    content.trim().length > 0 &&
-    selected !== undefined &&
-    pickerEvents.some((event) => event.id === selected)
+  const hasNewText = cleanTaskText(content) !== cleanTaskText(saved)
+  const problem = validateTaskText(content)
+  // Without a word on a long text that was already there: it is never cut, and the
+  // task can still go to a class.
+  const isTooLong = hasNewText && problem === "textTooLong"
+  const hasEvent =
+    selected !== undefined && pickerEvents.some(({ id }) => id === selected)
+  // A task that never had a text can still be attached.
+  const ready = isEdit
+    ? edited !== undefined &&
+      (!problem || !hasNewText) &&
+      (hasNewText || hasEvent)
+    : !problem && hasEvent
+
+  const write = async (): Promise<boolean> => {
+    const event = hasEvent ? selected : undefined
+    if (!edited) return event !== undefined && addTask(event, content)
+    const undo = await changeTask(edited.uuid, {
+      content: hasNewText ? content : undefined,
+      eventUid: event,
+    })
+    if (undo && event !== undefined)
+      announceAttachedTask({ uuid: edited.uuid, undo })
+    return undo !== undefined
+  }
 
   const save = async () => {
-    if (!ready || selected === undefined || savingRef.current) return
-    const ok = await whileSaving(savingRef, setSaving, () =>
-      addTask(selected, content),
-    )
+    if (!ready || savingRef.current) return
+    const ok = await whileSaving(savingRef, setSaving, write)
     if (!ok) {
       haptics.error()
       return
     }
     haptics.success()
-    AccessibilityInfo.announceForAccessibility(t("tasksHub.quickAdd.success"))
+    AccessibilityInfo.announceForAccessibility(
+      t(isEdit ? "tasksHub.edit.success" : "tasksHub.quickAdd.success"),
+    )
     router.back()
   }
 
@@ -112,7 +150,11 @@ export function QuickAddTaskScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t("tasksHub.quickAdd.title") }} />
+      <Stack.Screen
+        options={{
+          title: t(isEdit ? "tasksHub.edit.title" : "tasksHub.quickAdd.title"),
+        }}
+      />
       <SheetHeader
         testID="task-add"
         cancel={{
@@ -121,12 +163,12 @@ export function QuickAddTaskScreen() {
           disabled: saving,
         }}
         save={{
-          label: t("tasksHub.quickAdd.save"),
+          label: t(isEdit ? "tasksHub.edit.save" : "tasksHub.quickAdd.save"),
           onPress: () => void save(),
           disabled: !ready || saving,
         }}
         loading={saving}
-        dismissDisabled={content.trim().length > 0 || saving}
+        dismissDisabled={hasNewText || saving}
       />
       <RootPage
         scrollsUnderHeader
@@ -157,7 +199,11 @@ export function QuickAddTaskScreen() {
                 {failed ? (
                   <ErrorNotice
                     testID="task-add-error"
-                    message={t("tasksHub.quickAdd.failure")}
+                    message={t(
+                      isEdit
+                        ? "tasksHub.error.write"
+                        : "tasksHub.quickAdd.failure",
+                    )}
                     compact
                     style={styles.notice}
                   />
@@ -171,9 +217,17 @@ export function QuickAddTaskScreen() {
                       accessibilityLabel={t("tasksHub.quickAdd.content")}
                       placeholder={t("tasksHub.quickAdd.placeholder")}
                       value={content}
-                      onChangeText={setContent}
+                      onChangeText={setDraft}
+                      error={
+                        isTooLong
+                          ? t("tasksHub.quickAdd.tooLong", {
+                              limit: ACCOUNT_LIMITS.texts.task.text,
+                            })
+                          : undefined
+                      }
                       autoCapitalize="sentences"
-                      autoFocus
+                      // To attach a task, the classes come first: no keyboard over them.
+                      autoFocus={!isEdit}
                       returnKeyType="done"
                       submitBehavior="blurAndSubmit"
                       onSubmitEditing={() => void save()}
@@ -183,7 +237,11 @@ export function QuickAddTaskScreen() {
                 </ListSection>
                 {days.length > 0 ? (
                   <ListSectionHeader
-                    title={t("tasksHub.quickAdd.picker.title")}
+                    title={t(
+                      isEdit
+                        ? "tasksHub.withoutClass.attach"
+                        : "tasksHub.quickAdd.picker.title",
+                    )}
                     detail={t("tasksHub.quickAdd.picker.footer")}
                     testID="task-add-picker"
                   />

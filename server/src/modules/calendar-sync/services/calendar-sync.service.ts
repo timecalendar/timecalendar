@@ -13,6 +13,7 @@ import {
   throwIfCalendarSyncAborted,
 } from "modules/calendar-sync/models/calendar-sync-context"
 import { CalendarEventHelper } from "modules/calendar/helpers/calendar-event.helper"
+import { withoutLoginCodes } from "modules/shared/http/login-code"
 import { normalizeCalendarName } from "modules/calendar/helpers/calendar-name"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -76,7 +77,9 @@ export class CalendarSyncService {
       {
         token,
         school: schoolId ? idToEntity(schoolId) : undefined,
-        schoolName: schoolId ? null : schoolName,
+        schoolName: schoolId
+          ? null
+          : schoolName && withoutLoginCodes(schoolName),
         url,
         customData: null,
         // The DTO already trimmed a supplied name; this is the last line before a
@@ -308,11 +311,12 @@ export class CalendarSyncService {
           calendarId!,
           { events },
           async (manager, previousContent) => {
-            if (isUpdate) {
+            // Without classes before, all of them would be told as new.
+            if (isUpdate && previousContent) {
               await this.detectCalendarChangeService.detectAndLogChanges(
                 manager,
                 calendarId!,
-                previousContent?.events ?? [],
+                previousContent.events,
                 events,
               )
             }
@@ -327,6 +331,7 @@ export class CalendarSyncService {
         this.calendarRepository.recordSyncAttempt(
           calendarId!,
           minSyncIntervalMinutes,
+          { succeeded: true },
         ),
       ])
     } else {
@@ -335,6 +340,7 @@ export class CalendarSyncService {
       await this.calendarRepository.recordSyncAttempt(
         calendarId!,
         minSyncIntervalMinutes,
+        { succeeded: false },
       )
     }
 

@@ -1,0 +1,133 @@
+import { DAY_MS } from "./days"
+import {
+  type DatedContent,
+  type DatedEvent,
+  nameOf,
+  openContent,
+  type Series,
+  type ShownDate,
+} from "./families"
+import { daysOfRule } from "./repeat"
+import type { ZoneClock } from "./zones"
+
+/** An event without a length counts when it starts. */
+const isOver = <E extends DatedEvent>(
+  { startsAt, endsAt }: ShownDate<E>,
+  instant: Date,
+) => endsAt <= instant && startsAt < instant
+
+const byStart = <E extends DatedEvent>(a: ShownDate<E>, b: ShownDate<E>) =>
+  a.startsAt.getTime() - b.startsAt.getTime() ||
+  (a.event.id < b.event.id ? -1 : 1)
+
+/** The dates of a series between two days on screen, those of other events left out. */
+function* datesOf<E extends DatedEvent>(
+  series: Series<E>,
+  first: number,
+  last: number,
+  order: "forwards" | "backwards" = "forwards",
+): Generator<ShownDate<E>, void> {
+  const { event, repeat, clock, hidden, start, end, length } = series
+  for (const number of daysOfRule(
+    repeat,
+    Math.max(first, series.first),
+    Math.min(last, series.last),
+    order,
+  )) {
+    const day = nameOf(repeat, number)
+    if (hidden.has(day)) continue
+    const startsAt = clock.instantOf(number * DAY_MS + start)
+    const endsAt = clock.instantOf(number * DAY_MS + end)
+    yield {
+      event,
+      day,
+      startsAt: new Date(startsAt),
+      // An hour that the clock skips or shows twice can bring the end before the start.
+      endsAt: new Date(endsAt > startsAt ? endsAt : startsAt + length),
+    }
+  }
+}
+
+/** The first day whose date can still be going on. A clock never jumps by more than a day. */
+const firstDayAt = <E extends DatedEvent>(
+  { clock, end }: Series<E>,
+  instant: Date,
+) => Math.floor((clock.shownAt(instant.getTime()) - end) / DAY_MS) - 1
+
+const lastDayAt = <E extends DatedEvent>(
+  { clock, start }: Series<E>,
+  instant: Date,
+) => Math.floor((clock.shownAt(instant.getTime()) - start) / DAY_MS) + 1
+
+/**
+ * Every date to show that touches a range, in order: those of the series, and the
+ * events that do not repeat. A range far from the start of a series costs the same.
+ */
+export function datesBetween<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { from, to }: { from: Date; to: Date },
+  clock: ZoneClock,
+): ShownDate<E>[] {
+  const { series, alone } = openContent(content, clock)
+  const dates = [...alone]
+  for (const one of series)
+    for (const date of datesOf(one, firstDayAt(one, from), lastDayAt(one, to)))
+      dates.push(date)
+  return dates
+    .filter((date) => date.startsAt < to && !isOver(date, from))
+    .sort(byStart)
+}
+
+/**
+ * Where each event stands in a list that shows it once: by its id, its next date, the one
+ * going on included, or its last one when all are over. An event is missing when no date
+ * is left to it. A changed date has its own line, and counts for its series too, unless
+ * `counts` says no: the search shows it apart from a series that has another title.
+ */
+export function nextDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  now: Date,
+  clock: ZoneClock,
+  counts: (changed: E, series: E) => boolean = () => true,
+): Map<string, ShownDate<E>> {
+  const { series, alone } = openContent(content, clock)
+  const found = new Map(alone.map((date) => [date.event.id, date]))
+  for (const one of series) {
+    const changed = one.changed.filter(({ event }) => counts(event, one.event))
+    const date = nextOf(one, changed, now) ?? lastOf(one, changed)
+    if (date) found.set(one.event.id, date)
+  }
+  return found
+}
+
+function nextOf<E extends DatedEvent>(
+  series: Series<E>,
+  changed: readonly ShownDate<E>[],
+  now: Date,
+): ShownDate<E> | undefined {
+  const next = changed.filter((date) => !isOver(date, now))
+  const days = datesOf(
+    series,
+    firstDayAt(series, now),
+    Number.POSITIVE_INFINITY,
+  )
+  for (const date of days)
+    if (!isOver(date, now)) {
+      next.push(date)
+      break
+    }
+  return next.sort(byStart)[0]
+}
+
+function lastOf<E extends DatedEvent>(
+  series: Series<E>,
+  changed: readonly ShownDate<E>[],
+): ShownDate<E> | undefined {
+  const [last] = datesOf(
+    series,
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    "backwards",
+  )
+  return [...changed, ...(last ? [last] : [])].sort(byStart).at(-1)
+}

@@ -7,12 +7,12 @@ Run `cloud-sync-ops-1`, generation 1. Backend: T3 Code delegated tasks, at most 
 | --- | --- | --- | --- | --- | --- | --- |
 | T53 | none | done | 1 | #743, repairs #747 | R1, by another model: findings fixed in #747 | none |
 | T49, server | none | done | 1 | #744 | before the merge, by another model: changes needed, all settled. One of them by the advisor: a failed refresh of one calendar is logged and does not fail the answer | run over HTTP and in a terminal. The rest with the two other parts |
-| T49, phone | T52, T43, T09 | waits for T43 and T09 | | | before the merge | required, emulator |
-| T49, website | T11, T49 server | in progress | 1 | #759 | before the merge, by another model: changes needed, being repaired | required, browser |
-| T02 | none | done | 1 | #752 | R8, still to do | none |
-| T22 | T53 | done | 1 | #756, and the label of the first password | R7, with T25 and T34, still to do | passed on a local login server with the theme |
-| T35 | none | done | 2 | #763, and the corrections of the advisor | R8, still to do | none |
-| T37 | T51, T17, T36 | waiting | | | R8. Platform parts reviewed, then handed over, not merged here | none. The preprod run is done by the setup thread |
+| T49, phone | T52, T43, T09 | done | 1 | #810 | before the merge, by another model, two rounds: 9 repairs, then 4. The last 4 were read by the orchestrator only | passed on an Android emulator beside the website: removed on one, lost on both, added again, deleted. Light, dark and large text. Not checked: iPhone, a screen reader by ear, real notifications |
+| T49, website | T11, T49 server | done | 1 | #759 | before the merge, by another model, four rounds: all findings that lose data are fixed. The last small repair was read by the orchestrator only | passed in a browser on the second commit, and beside the phone with #810 |
+| T02 | none | done | 1 | #752, repairs #803 | R8, first part: findings fixed in #803 | none |
+| T22 | T53 | done | 1 | #756, the label of the first password #760, the way back from Apple #801, the name of the provider #805 | R7: two small findings fixed in #788 | passed on a local login server with the theme |
+| T35 | none | done | 2 | #763, corrections of the advisor #766, contact messages #771 and their texts #781, #786, repairs #802 | R8, first part: sentences that were false before any account exists, fixed in #802 | none |
+| T37 | T51, T17, T36 | done | 1 | lyrolab/platform#542, merged by the setup thread | before the merge, by two other models, three rounds: all findings that lose or show data are fixed. What is copied: decided by the advisor on 2026-12-24 | passed on preprod on 2026-12-25, see below |
 
 #746 corrected the decision and the tickets about the token of Apple. Attempt 1 of T35 never started: its checkout timed out.
 
@@ -22,7 +22,44 @@ belong to the thread "Sign-in setup". It is told when R7 is finished with its fi
 Runs still open there: publish the image of the theme (the right to write the package), put the theme in the login image, set it on
 the realms, then one real sign-up and one reset on a phone. Not verified before that: a real mail program, Safari, a screen reader.
 
+Open for the owner before the first public 4.0.0: whether the AI of the feedback tool is turned off for our messages, and whether
+the processing agreement with the company that publishes the tool is accepted. Until an answer, every text takes the AI as on and the
+messages as shared. See point 5 of [published-texts.md](../published-texts.md#before-setting-the-date).
+
+R7 is finished: T22, T34 and T25 are read, and what had to be fixed before accounts are switched on is merged. T34 is repaired in #798
+by the website thread. T25 was read twice, once for its sign-in security, and repaired by the phone thread: signing out could erase the
+only copy of the data (#806), and a start of the app during a sign-in could show one student's name over another student's session
+(#807). The rest is in the briefs of T55 (before the real sync) and T56 (before the real deletion), each reviewed before its merge.
+
+R8 has read T02, T35, T36 and T37. What had to be fixed in T36 is in #844 and lyrolab/platform#541, and the setup thread ran the
+support commands on preprod after it: 23 runs, all as expected. T40 is read when it is built.
+
+## The first restore test
+
+On preprod, 2026-12-25: a copy made in 2 seconds, restored into an empty database in 1 second, the whole run in 1 min 18 s. All 20
+tables were the same as what the copy said. Preprod had no account, so nothing was deleted again and no account got a new epoch: those
+two steps are proved by the tests on a local database only. The first scheduled run on preprod was not seen yet.
+
+Still open, all at the setup thread:
+
+- With accounts on in preprod (T39): the restore test again, with an account deleted after the copy; an account brought back after a
+  deletion made on a real phone; the support answer "Last sync change accepted" with a real time.
+- On production, before anybody outside the team signs in: a server that contains #844, a first copy by hand with its time and size
+  written down, one restore by hand done by the owner, then the daily copy switched on. It is off today.
+- The dashboard opened once in Grafana. Its queries were run and answer; the panels of sync are empty while nobody syncs.
+
+The sign-in page of production already answers, so its alert is on, even while accounts are off there.
+
+## Login, and the order for production
+
+The login server says which provider a sign-in came from (`identity_provider`). Checked on a local login server: the claim does not
+stay from one sign-in to the next. On preprod the password case is checked, the Google case is still open at the setup thread.
+
+Order for production: the server with #744 and #792 comes before any phone build or update with #810, because the phone now refreshes
+with `POST /v1/calendars/sync`. The thread "Before version 4" has this for its release steps.
+
+Once a phone release with #810 is out, production never goes back to a server without #744 and #792.
+
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 
-Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: when a worker finishes, check its proof. The website part of T49 is
-reviewed before its merge.
+Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: read T40 for R8 when it is built.

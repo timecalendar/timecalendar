@@ -1,20 +1,25 @@
-import { Controller, Delete } from "@nestjs/common"
+import { Body, Controller, Delete } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { ACCOUNT_RATE_LIMITS } from "modules/account/account-rate-limits"
+import {
+  NamedAccount,
+  NamedAccountRoute,
+} from "modules/account/access/named-account"
 import {
   DeleteAccountAnswer,
   DeleteAccountRequest,
 } from "modules/account/deletion/models/delete-account.model"
+import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import { AccountException } from "modules/account/errors/account.exception"
-import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
-import { NotOffered } from "modules/account/not-offered.guard"
+import type { Account } from "modules/account/models/account.entity"
 
 @Controller("v1/account")
 @ApiTags("Accounts")
-@NotOffered()
 export class AccountDeletionController {
+  constructor(private readonly deletion: AccountDeletionService) {}
+
   @Delete()
-  @SignedInRoute()
+  @NamedAccountRoute(ACCOUNT_RATE_LIMITS.delete)
   @ApiOperation({
     summary: "Delete the account of the person signed in",
     description: "It works while sync is paused.",
@@ -31,7 +36,10 @@ export class AccountDeletionController {
     "TOO_MANY_REQUESTS",
     "NOT_OFFERED",
   )
-  deleteAccount(): Promise<DeleteAccountAnswer> {
-    throw new AccountException("NOT_OFFERED")
+  deleteAccount(
+    @NamedAccount() account: Account,
+    @Body() { appleConfirmation }: DeleteAccountRequest,
+  ): Promise<DeleteAccountAnswer> {
+    return this.deletion.deleteOnRequest(account, appleConfirmation)
   }
 }

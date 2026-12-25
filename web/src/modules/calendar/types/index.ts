@@ -1,4 +1,5 @@
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
 // by the `data/mappers` before they reach the store or any style.
@@ -69,6 +70,13 @@ export type SyncedCalendar = {
   events: CalendarEventData[]
 }
 
+/** What the server said of the saved calendars. */
+export type CalendarRefresh = {
+  calendars: SyncedCalendar[]
+  /** The tokens of those it no longer has. */
+  missing: string[]
+}
+
 /** A calendar just created by the server, with its first sync. */
 export type CreatedCalendar = {
   token: string
@@ -88,11 +96,15 @@ export type SavedCalendar = {
   visible: boolean
   /** ISO 8601 instant of the last successful sync. */
   lastSyncedAt?: string
+  /** When the server last said that it no longer has this calendar. */
+  missingAt?: string
 }
 
 /** An event merged from a visible calendar, carrying that calendar's identity. */
 export type WorkspaceEvent = CalendarEventData & {
-  /** `${calendarId}:${uid}:${start}`: unique across merged calendars. */
+  /**
+   * `${calendarId}:${uid}:${start}:${title key}`: unique across merged calendars.
+   */
   key: string
   calendarId: string
   calendarName: string
@@ -107,6 +119,12 @@ export type WorkspaceEvent = CalendarEventData & {
   isCustomized?: boolean
   /** Tri-state local exam resolution (occurrence > subject > auto). */
   examResolution?: ExamResolution
+  /** The timetable leaves it out: it is hidden, or its calendar is. */
+  isHidden?: boolean
+  /** On open details: another class had its title and its time at that moment. */
+  hadTwin?: boolean
+  /** Its tasks; absent without any. */
+  taskCount?: TaskCount
 }
 
 export type * from "./workspace"

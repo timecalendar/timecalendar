@@ -45,7 +45,8 @@ const isSame = (a: RecordRef, b: RecordRef) =>
  * A sync client that sends nothing and stores nothing, for the screens. It does
  * what it is told with `show`. By itself it only follows a button to its result:
  * a sign-out ends signed out, a closed line closes, a restored text goes away.
- * After `prepareSignOut`, showing another `notInAccount` makes `remove` ask again.
+ * After `prepareSignOut`, showing another `notInAccount` or other `offers` makes
+ * `remove` ask again.
  */
 export function createStandInClient(
   initial: Partial<StandInScene> = {},
@@ -68,17 +69,34 @@ export function createStandInClient(
 
   const show = (change: Partial<StandInScene>) => {
     scene = { ...scene, ...change }
-    if (change.notInAccount) revision += 1
+    if (change.notInAccount || change.offers) revision += 1
     for (const listener of listeners) listener()
   }
   const call = (name: string, ...args: unknown[]) => {
     calls.push([name, ...args])
   }
+  /** An offer of an item that is listed already counts once, as in the engine. */
+  const getLeft = (): SignOutList => {
+    const { notInAccount, offers } = scene
+    const listed = [...notInAccount.waiting, ...notInAccount.refused]
+    const others = offers.filter(
+      (offer) => !listed.some((ref) => isSame(ref, offer)),
+    )
+    return {
+      ...notInAccount,
+      offered: offers,
+      count: notInAccount.count + others.length,
+      revision,
+    }
+  }
+  /** The copy stays when the student signs out or the account is deleted. */
+  const getSetAside = () =>
+    "setAside" in scene.state ? scene.state.setAside : null
   /** The new list, when what was shown before erasing is no longer true. */
-  const askAgain = (shown?: SignOutList["revision"]): SignOutStep | null =>
-    shown === revision || scene.notInAccount.count === 0
-      ? null
-      : { step: "ask", list: { ...scene.notInAccount, revision } }
+  const askAgain = (shown?: SignOutList["revision"]): SignOutStep | null => {
+    const list = getLeft()
+    return shown === revision || list.count === 0 ? null : { step: "ask", list }
+  }
 
   return {
     calls,
@@ -107,7 +125,7 @@ export function createStandInClient(
     }),
     prepareSignOut: later(() => {
       call("prepareSignOut")
-      return { ...scene.notInAccount, revision }
+      return getLeft()
     }),
     signOut: later(
       (
@@ -117,10 +135,7 @@ export function createStandInClient(
         call("signOut", choice)
         const again = choice === "remove" ? askAgain(shown) : null
         if (again) return again
-        const setAside =
-          choice === "keep" && "setAside" in scene.state
-            ? scene.state.setAside
-            : null
+        const setAside = choice === "keep" ? getSetAside() : null
         show({ state: { ...SIGNED_OUT, setAside } })
         return { step: "done" }
       },
@@ -149,11 +164,12 @@ export function createStandInClient(
     sessionEnded: later(() => call("sessionEnded")),
     accountDeleted: later(() => {
       call("accountDeleted")
-      show({ state: { status: "accountDeleted", isDataKept: true } })
+      const setAside = getSetAside()
+      show({ state: { status: "accountDeleted", isDataKept: true, setAside } })
     }),
     closeAccountDeleted: later(() => {
       call("closeAccountDeleted")
-      show({ state: SIGNED_OUT })
+      show({ state: { ...SIGNED_OUT, setAside: getSetAside() } })
     }),
   }
 }

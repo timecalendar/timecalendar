@@ -48,7 +48,10 @@ describe("an exam mark", () => {
       { exam },
       { uid: "class-1" },
     )
+    const event = recordOf("personalEvent", EVENT, { title: "Oral", exam })
     expect(shown("subjects", subject)).toMatchObject({ exam: mark })
+    expect(shown("personalEvents", event)).toMatchObject({ exam: mark })
+    expect(sentBack("personalEvents", event)).toEqual(event.fields)
     expect(shown("classMarks", classMark)).toEqual({
       key: "mark-1",
       uid: "class-1",

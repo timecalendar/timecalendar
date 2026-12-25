@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**106 cases:** 13 impossible, 70 covered, 20 accepted, 1 later, 2 out.
+**110 cases:** 13 impossible, 71 covered, 23 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -64,7 +64,7 @@ design. Tickets refer to these numbers.
 | 36 | A task ticked while another device reorders the list | Impossible | Different fields | D02 |
 | 37 | Two tasks placed at the same spot, then a third between them | Covered | Same order everywhere. The run of equal positions is spread when needed | D02 |
 | 38 | A form is open when new data arrives | Covered | The form keeps what is typed. Only the fields the student changed are saved | D03 |
-| 39 | Undo after another device changed the item | Covered | Undo restores only what that action changed | D02 |
+| 39 | Undo after another device changed the item | Covered | Undo restores only what that action changed. On the same field, see 32. The undo of a deletion made while signed out leaves the other device's change | D02 |
 | 40 | "Reset all subjects" while another device adds one | Covered | Only the subjects known here are reset | D02 |
 | 41 | A phone offline for months | Covered | No limit. Deletion markers live as long as the account | D01 |
 | 42 | A device with a wrong clock | Covered | No effect. Only the time between typing and sending counts, measured by the same device | D02 |
@@ -76,8 +76,8 @@ design. Tickets refer to these numbers.
 | --- | --- | --- | --- | --- |
 | 44 | A new phone set up from an iCloud or Android backup | Impossible | Same items, same ids. The copy has no session, so it waits for a sign-in and doubles nothing | D03, D07 |
 | 45 | An old backup brings back edits that were never sent | Covered | Edits already accepted are recognised by their id. An edit really never sent is sent, and stays only if nobody changed that field later | D02, D03 |
-| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent | D03 |
-| 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something newer. An item deleted since the backup can come back | D02, D11 |
+| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent. A phone whose tables were emptied, and that joins another account before it is repaired, can bring a task without its event. The task is listed under "Tâches sans cours" | D03 |
+| 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something written since the restore. When two devices hold different values, an older one can stay. An item deleted since the backup can come back | D02, D11 |
 | 48 | The operator forgets the restore command | Covered | Detected while a device is ahead of the server. The command stays mandatory | D11 |
 | 49 | A deleted account in a restored backup | Covered | The deletion record is applied before opening | D10 |
 | 50 | Changes made only on the web in memory, then a restore | Accepted | Nobody holds them any more | D11 |
@@ -86,14 +86,14 @@ design. Tickets refer to these numbers.
 
 | # | Case | Position | What happens | Decision |
 | --- | --- | --- | --- | --- |
-| 51 | A calendar removed on one device | Covered | Removed from all devices of the account, after a sentence that says so, with "Hide it instead" | D05 |
+| 51 | A calendar removed on one device | Covered | Removed from all devices of the account, after a sentence that says so, with "Hide it instead". A copy of it that another device added meanwhile can go with it | D02, D05 |
 | 52 | A calendar removed by somebody who shares its token | Impossible | The others keep it. Removing never deletes the shared calendar. The server deletes only what nobody opened for a year | D05 |
 | 53 | A calendar unused for a year inside an account | Covered | Kept while the account exists | D05 |
-| 54 | A calendar the server no longer has | Covered | Said on that calendar. Its classes stay as they were, and no other calendar is affected. It stays on this device and does not enter the account | D05 |
+| 54 | A calendar the server no longer has | Covered | Said on that calendar. Its classes stay as they were, and no other calendar is affected. If it was never in the account, it stays on this device and does not enter it | D05 |
 | 55 | Renaming a calendar | Covered | Signed in, the name belongs to the student and changes for nobody else. Without an account it changes the shared name, as today | D05 |
 | 56 | The school moves or renames a class | Covered | Tasks and marks follow when the match is certain | D06 |
 | 57 | The school recreates a class with a new id | Covered | Found by title and time | D06 |
-| 58 | The class cannot be found | Covered | Tasks go to "Tâches sans cours". Nothing is hidden or marked by mistake | D06 |
+| 58 | The class cannot be found | Covered | Tasks go to "Tâches sans cours", a marked exam to "Examens sans cours" until its date. Nothing is hidden or marked by mistake | D06 |
 | 59 | A cancelled class comes back | Covered | Its tasks and marks come back with it | D06 |
 | 60 | Changing group in October | Covered | The deletion screen says how many tasks lose their class | D05, D06 |
 | 61 | The school changes its timetable software | Accepted | Subject styles follow the names. Tasks go to "Tâches sans cours" | D06 |
@@ -156,9 +156,13 @@ design. Tickets refer to these numbers.
 | 98 | The date of the phone is changed between typing and sending, or two devices type seconds apart on a very slow network | Accepted | On the same field only, the earlier of the two changes can stay | D02 |
 | 99 | The app's tables are emptied by accident, the rest of the app works | Covered | The number of items differs from the server's, so the device downloads everything. Nothing is deleted elsewhere | D03 |
 | 100 | Something is deleted offline, then the student signs out and keeps the data | Covered | The sheet says that some changes are not in the account. They leave at the next sign-in to the same account | D03, D04 |
-| 101 | A browser tab of one student wakes up while another student is signed in | Impossible | Its request names the first account and is refused. The tab empties itself | D04, D08 |
+| 101 | A browser tab of one student wakes up while another student is signed in | Impossible | The tab reads who is signed in when it wakes, and empties itself. A request it still sends names the first account and is refused | D04, D08 |
 | 102 | A phone repeats an old request about a calendar that was merged, then removed | Covered | The server remembers the merged id. Nothing comes back | D05 |
 | 103 | Two different classes carry the same id, in two calendars or a year apart | Covered | Each has its own marks | D06 |
 | 104 | The account refuses an item, then the student signs out and removes the data | Covered | The screen says how many items are not in the account, and asks | D04 |
 | 105 | On a shared tablet, Apple confirms a deletion for somebody else | Impossible | The server compares both people. Nothing is deleted | D07, D10 |
 | 106 | A phone comes back more than 400 days after the account was deleted | Accepted | It reads "sync paused" instead of "account deleted". Its data stays | D10 |
+| 107 | A calendar the server no longer has is added again | Covered | Same name, same colour and same place on every device | D05 |
+| 108 | It is added again on two devices with two different links | Accepted | The first to arrive stays | D02, D05 |
+| 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
+| 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |

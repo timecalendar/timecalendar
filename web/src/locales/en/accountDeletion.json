@@ -1,0 +1,72 @@
+{
+  "layout": {
+    "title": "Delete your TimeCalendar account",
+    "intro": "You can delete your account here, even without the app.",
+    "switchLanguage": "Lire en français"
+  },
+  "effect": {
+    "title": "What is deleted",
+    "items": {
+      "content": "Your account and everything in it are erased from our servers: calendars, subjects, events, tasks and exams.",
+      "backups": "Backup copies disappear within 30 days at most.",
+      "devices": "Your phones and tablets keep their data, browsers remove their copy.",
+      "proof": "We keep a proof of the deletion for 40 days, and a random identifier with the date for 400 days, so that your devices know that the account is gone."
+    }
+  },
+  "action": {
+    "title": "Delete my account",
+    "signIn": "Sign in to confirm that this is your account. Signing in here does not create an account.",
+    "signInButton": "Sign in and delete",
+    "session": "You will be signed out when the browser closes, and after 12 hours at most.",
+    "signedIn": "You are signed in.",
+    "signedInAs": "You are signed in with the address {address}.",
+    "signedInWithApple": "You are signed in with Apple (hidden address).",
+    "delete": "Delete my account",
+    "signOut": "Sign out",
+    "retry": "Try again"
+  },
+  "account": {
+    "none": "You are signed in, but you have no TimeCalendar account. There is nothing to delete.",
+    "closed": "This account was already deleted.",
+    "notOffered": "Deleting from this page is not possible yet. Write to us, as explained below.",
+    "unreadable": "Your account cannot be shown right now. Try again later."
+  },
+  "dialog": {
+    "title": "Delete your account?",
+    "account": "Account: {address}",
+    "accountWithApple": "Account: Apple (hidden address)",
+    "body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy.",
+    "confirm": "Delete my account",
+    "cancel": "Cancel",
+    "close": "Close",
+    "appleTitle": "Did you use Apple?",
+    "appleBody": "Confirm with Apple so that TimeCalendar is also removed from your Apple Account. Otherwise, delete without this step.",
+    "appleContinue": "Continue with Apple",
+    "appleSkip": "Delete without this step",
+    "appleConfirmed": "Apple confirmed. Your account is not deleted yet."
+  },
+  "notice": {
+    "failed": "Sign-in did not finish. Try again.",
+    "unavailable": "Sign-in is unavailable right now. Try again later.",
+    "otherPerson": "Apple answered for another account. Nothing was deleted. Try again with the Apple Account of this account, or delete without this step."
+  },
+  "result": {
+    "deleted": "Account deleted.",
+    "deletedDevices": "Your phones and tablets keep their data.",
+    "notRemoved": "Some data of this account may still be in this browser.",
+    "apple": "If you used Apple, also remove TimeCalendar from your Apple Account: open Settings, your name, then Sign in with Apple.",
+    "failed": "Deletion did not go through. Your account still exists. Try again.",
+    "unknown": "We do not know whether the deletion went through. Reload this page to check.",
+    "notOffered": "Deleting from this page is not possible yet. Your account still exists. Write to us, as explained below.",
+    "changed": "Your session is over, or somebody else signed in. Nothing was deleted.",
+    "signedOut": "You are signed out.",
+    "signedOutProvider": "Google may still be signed in on this computer: remember to sign out of it too.",
+    "signOutChanged": "This session was already over, or somebody else signed in. Nothing changed for them.",
+    "signOutUnavailable": "Signing out did not go through. Try again."
+  },
+  "support": {
+    "title": "If you cannot sign in",
+    "titleAlone": "Write to us",
+    "body": "Write to <contact/> with the account’s email address. Never send your password."
+  }
+}

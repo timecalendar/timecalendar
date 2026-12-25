@@ -30,7 +30,6 @@ export {
   listSubjectOverrides,
   resetAllSubjectOverrides,
   saveSubjectOverride,
-  upsertSubjectOverride,
 } from "./repository"
 export {
   buildSubjectList,
@@ -42,7 +41,7 @@ export {
   buildSubjectOverride,
   hasCustomization,
   rowToSubjectOverride,
+  type SubjectEdit,
   type SubjectOverride,
   type SubjectOverrideInput,
-  subjectOverrideToRow,
 } from "./types"

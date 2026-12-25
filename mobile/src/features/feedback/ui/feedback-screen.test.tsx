@@ -117,6 +117,10 @@ describe("on iOS", () => {
     expect(footer).toHaveTextContent(i18n.t("feedback.diagnosticNotice"), {
       exact: false,
     })
+    // Apple asks for this before a message goes to an outside AI (5.1.2).
+    expect(footer).toHaveTextContent(i18n.t("feedback.aiNotice"), {
+      exact: false,
+    })
     expect(view.queryByRole("switch")).toBeNull()
     expect(
       view.getByTestId("feedback-email-input").props.accessibilityLabel,

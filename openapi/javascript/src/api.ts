@@ -739,7 +739,7 @@ export interface SyncCalendarsDto {
 }
 export interface SyncCalendarsV1Response {
     /**
-     * The calendars that were found.
+     * The calendars that were found and whose classes were saved.
      */
     'calendars': Array<CalendarWithContent>;
     /**
@@ -947,7 +947,7 @@ export interface SyncSetChange {
      */
     'set': { [key: string]: any; };
     /**
-     * Only for the creation of a calendar: the token of the school calendar. Checked, never stored.
+     * Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored.
      */
     'link'?: string;
 }
@@ -993,7 +993,7 @@ export interface UpdateCalendarDto {
 export const AccountsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1230,7 +1230,7 @@ export const AccountsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = AccountsApiAxiosParamCreator(configuration)
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1316,7 +1316,7 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
     const localVarFp = AccountsApiFp(configuration)
     return {
         /**
-         * 
+         * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
          * @summary Say whether the person signed in has an account
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1382,7 +1382,7 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
  */
 export class AccountsApi extends BaseAPI {
     /**
-     * 
+     * Also answers during a pause and for a blocked account: deleting needs this id, and always works.
      * @summary Say whether the person signed in has an account
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -1734,7 +1734,7 @@ export const CalendarsApiAxiosParamCreator = function (configuration?: Configura
             };
         },
         /**
-         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -1894,7 +1894,7 @@ export const CalendarsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -1973,7 +1973,7 @@ export const CalendarsApiFactory = function (configuration?: Configuration, base
             return localVarFp.syncCalendars(syncCalendarsDto, options).then((request) => request(axios, basePath));
         },
         /**
-         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+         * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
          * @summary Sync calendars, with a status for each token
          * @param {SyncCalendarsDto} syncCalendarsDto 
          * @param {*} [options] Override http request option.
@@ -2044,7 +2044,7 @@ export class CalendarsApi extends BaseAPI {
     }
 
     /**
-     * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
+     * `found` means that the server has this calendar. Its classes are the last ones the server saved, even when the school does not answer or the refresh of this calendar fails for another reason. A calendar whose classes were never saved is `found` and is left out of `calendars`. `not_found` means only that the server has no calendar for this token. A fault that stops the whole answer is an error of the request, never a status.
      * @summary Sync calendars, with a status for each token
      * @param {SyncCalendarsDto} syncCalendarsDto 
      * @param {*} [options] Override http request option.

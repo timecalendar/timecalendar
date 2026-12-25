@@ -12,24 +12,26 @@ import {
   makeEventData,
   makeSynced,
 } from "../src/modules/calendar/testing/workspace"
-import { engine } from "../src/modules/sync/engine"
 import {
-  closeLeft,
-  leaveAccount,
-  openAccount,
+  type Rest,
   useAccountSession,
 } from "../src/modules/sync/session/accountSession"
 import { createSender } from "../src/modules/sync/session/sender"
 import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
-import { JOINED } from "../src/modules/sync/testing/memory"
-import { queueEdit } from "../src/modules/sync/testing/queueEdit"
+import { join } from "../src/modules/sync/testing/memory"
 
-// The store of the site in a page without a screen: no screen signs in yet. The
-// tests drive it from `account-storage.spec.ts`.
+// The store of the site in a page without a screen. The
+// tests drive it from `account-storage.spec.ts`, which also is our server.
 
-engine.queueEdit = queueEdit
-
+const ALL_PARTS = [
+  "records",
+  "queue",
+  "memory",
+  "download",
+  "offers",
+  "setAside",
+] as const
 const nothing = () =>
   Promise.resolve({ status: "none", isOffline: false } as const)
 /** A server where the session belongs to another student. */
@@ -44,34 +46,50 @@ const network: SyncNetwork = {
   startAccount: nothing,
   matchCalendars: nothing,
 }
-const sender = createSender(network)
 
-const storage = () => {
-  const open = useAccountSession.getState().storage
+const account = () => {
+  const open = useAccountSession.getState().account
   if (!open) throw new Error("No account")
   return open
 }
+const storage = () => account().storage
+
+/** As the screens and the engine do, once the student agreed to every loss. */
+async function signOut() {
+  const ending = account()
+  const { read, apply } = ending.storage
+  let rest: Rest | null = await ending.readRest()
+  while (rest) rest = await ending.endRest(rest)
+  let isErased = false
+  while (!isErased) {
+    const { revision } = await read([])
+    isErased =
+      (await apply([{ do: "erase", parts: ALL_PARTS }], revision)) === "applied"
+  }
+  await ending.leave(() => Promise.resolve())
+}
 
 const accountPage = {
-  open: () => openWorkspace().then(() => {}),
-  signIn: (keep: boolean) => openAccount({ keep }),
-  signOut: (before: "erase" | "putBack" = "erase") => leaveAccount({ before }),
-  closeLeft,
-  /** What the engine does once the account is joined. */
-  join: async () => {
-    const { revision } = await storage().read([])
-    await storage().apply([{ do: "remember", memory: JOINED }], revision)
+  open: async () => {
+    await openWorkspace()
   },
+  signOut,
+  join: () => join(storage()),
+  /** Answers the question about the account of somebody else. */
+  cancel: () => useAccountSession.getState().question!.cancel(),
+  remove: (confirmed: number) =>
+    useAccountSession.getState().question!.remove(confirmed),
   /** What the page shows. */
   shown: () => {
     const { calendars, subjects, eventCache } = useWorkspaceStore.getState()
-    const { left, storage: open } = useAccountSession.getState()
+    const { left, account: open, question } = useAccountSession.getState()
     return {
       calendars: calendars.map(({ name }) => name),
       subjects: Object.values(subjects),
       timetables: Object.keys(eventCache).length,
-      left,
-      keeps: open?.keeps ?? null,
+      left: left && { because: left.because, lost: left.lost },
+      question: question && { unsent: question.unsent },
+      keeps: open?.storage.keeps ?? null,
     }
   },
   addCalendar: async (name: string) => {
@@ -97,9 +115,10 @@ const accountPage = {
   },
   apply: (operations: SyncOperation[], revision: Snapshot["revision"]) =>
     storage().apply(operations, revision),
-  /** Runs `work` once no other page sends. */
-  send: sender.run,
-  sync: () => sender.run(() => sender.network.sync({} as never)),
+  sync: () => {
+    const sender = createSender(network, account())
+    return sender.run(() => sender.network.sync({} as never))
+  },
   withLock,
   storage: readBrowserStorage,
 }

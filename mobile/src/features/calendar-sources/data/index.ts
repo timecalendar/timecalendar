@@ -11,14 +11,16 @@ export type { ScannedCalendarSource } from "./types"
 // scanned-source holder. The sub-module re-exports through this data/ sub-barrel.
 export {
   addCalendarFromToken,
-  calendarToRow,
+  type AddOutcome,
   findAll,
   fromCalendarForPublic,
   getById,
   getByToken,
+  readUserCalendars,
   remove,
   resetPendingServerCalendarDeletesState,
   rowToCalendar,
+  saveSubscriptionsAtStart,
   setVisible,
   updateName,
   upsert,

@@ -1,13 +1,17 @@
 import "fake-indexeddb/auto"
 import {
+  type Edit,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
 } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
+import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
 import { markClass } from "../../calendar/store/classMarkEdits"
 import { classMarkOf } from "../../calendar/store/workspaceRows"
+import { ClosedCalendarError } from "../../calendar/store/storeErrors"
 import { undoWork, writeWorkspace } from "../../calendar/store/workspaceWriter"
 import { makeEventData } from "../../calendar/testing/workspace"
 import {
@@ -15,8 +19,7 @@ import {
   type Backend,
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
-import { JOINED } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
+import { join, JOINED, offerOf } from "../testing/memory"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
 import type { AccountRows } from "./accountRows"
@@ -57,6 +60,7 @@ function breakable(rows: Backend<AccountRows>, keeps: "device" | "nothing") {
 const fail = () => {
   throw new Error("Not expected")
 }
+const OPEN = { key: "status", value: "open" }
 
 async function openStorage(keeps: "device" | "nothing") {
   const name = `test-${crypto.randomUUID()}`
@@ -70,11 +74,14 @@ async function openStorage(keeps: "device" | "nothing") {
     queueEdit,
   })
   await begin(new Map())
+  // The cases start with an account that can be edited.
+  await rows.transaction(({ save }) =>
+    save(new Map([["state", new Map([["status", OPEN]])]])),
+  )
   return {
     storage,
     workspace,
-    save: (edits: Parameters<typeof saveEdits>[1]) =>
-      saveEdits(workspace, edits),
+    save: (edits: readonly Edit[]) => saveEdits(workspace, edits),
     failQueueWrites,
     reopen: async () => {
       workspace.close()
@@ -83,17 +90,46 @@ async function openStorage(keeps: "device" | "nothing") {
   }
 }
 
-// Loaded without its types: the options of this site refuse a line of that file.
-const { STORAGE_CASES } = await vi.importActual<{
-  STORAGE_CASES: readonly {
-    name: string
-    run: (tested: Awaited<ReturnType<typeof openStorage>>) => Promise<void>
-  }[]
-}>("@timecalendar/client-core/sync/testing")
-
 describe.each(["device", "nothing"] as const)("a storage of %s", (keeps) => {
   it.each(STORAGE_CASES)("$name", async ({ run }) => {
     await expect(run(await openStorage(keeps))).resolves.toBeUndefined()
+  })
+})
+
+describe("an edit that is under way when the page is done with the account", () => {
+  const history = { key: "history", value: "kept" } as never
+  const closeInTheMiddle = ({ workspace }: AccountStore) =>
+    workspace.transaction(async (tables) => {
+      workspace.close()
+      await tables.save(new Map([["meta", new Map([["history", history]])]]))
+    })
+
+  it("is saved in a database", async () => {
+    const name = `test-${crypto.randomUUID()}`
+    const open = async () =>
+      createAccountStore(await openAccountDatabase(name, fail, fail), {
+        keeps: "device",
+        queueEdit,
+      })
+    const store = await open()
+    await store.begin(new Map())
+    await join(store.storage)
+    await closeInTheMiddle(store)
+    const { workspace } = await open()
+    expect(await workspace.transaction(({ all }) => all("meta"))).toEqual([
+      history,
+    ])
+    workspace.close()
+  })
+
+  it("is not confirmed in memory, where it went with the page", async () => {
+    const store = createAccountStore(createMemoryBackend<AccountRows>(), {
+      keeps: "nothing",
+      queueEdit,
+    })
+    await store.begin(new Map())
+    await join(store.storage)
+    await expect(closeInTheMiddle(store)).rejects.toThrow(ClosedCalendarError)
   })
 })
 
@@ -138,7 +174,7 @@ const screen = ({
   workspace,
 }: Pick<AccountStore, "workspace">): WorkspaceBackend => ({
   ...workspace,
-  account: { leavesNoTrace: false, keptIn: null, leave: fail },
+  account: { leavesNoTrace: false, check: () => {} },
 })
 const put = (record: LocalRecord) => ({ do: "put" as const, ...record })
 
@@ -197,6 +233,30 @@ describe("an event deleted with its tasks", () => {
     expect(records).toEqual([others])
     expect(queue).toMatchObject([{ action: "delete", record: EVENT }])
     expect(offers).toMatchObject([{ record: EVENT, deletedHere: true }])
+  })
+})
+
+describe("how many items are not in the account", () => {
+  it("has the texts still offered, closed ones too, and each item once", async () => {
+    const { one, apply } = await openTabs()
+    const unsent = async () => (await one.readState()).unsent
+    await apply(put(event))
+    expect(await unsent()).toBe(0)
+    const { kind, record, fields } = event
+    const tasks = [taskOf("mine", { personalEvent: EVENT })]
+    await apply(offerOf(record, { kind, fields, tasks }))
+    expect(await unsent()).toBe(1)
+    await apply(offerOf("closed", { closed: true }))
+    expect(await unsent()).toBe(2)
+    await writeWorkspace(screen(one), (tx) =>
+      tx.set("personalEvents", EVENT, { title: "Médecin" }),
+    )
+    expect((await one.storage.read([])).queue).toHaveLength(1)
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind, record } })
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
+    expect(await unsent()).toBe(1)
   })
 })
 
@@ -317,8 +377,12 @@ describe("a storage that is full", () => {
               work({
                 ...tables,
                 save: async (writes) => {
-                  const added = writes.get("timetables")?.values() ?? []
-                  if (isFull && [...added].some((row) => row !== null))
+                  const present = await tables.all("timetables")
+                  const rows = new Map<string, object | null>([
+                    ...present.map((row) => [row.token, row] as const),
+                    ...(writes.get("timetables") ?? []),
+                  ])
+                  if (isFull && rows.get("one"))
                     throw new DOMException("full", "QuotaExceededError")
                   await tables.save(writes)
                 },
@@ -327,7 +391,11 @@ describe("a storage that is full", () => {
         },
         { keeps, queueEdit },
       )
-      const timetable = { token: "one", events: [], syncedAt: "" }
+      const timetables = [
+        { token: "one", events: [], syncedAt: "" },
+        { token: "missing", events: [], syncedAt: "" },
+        { token: "again", events: [], syncedAt: "", ofReplaced: true },
+      ]
       const calendar = {
         id: "calendar-1",
         token: "one",
@@ -336,21 +404,43 @@ describe("a storage that is full", () => {
         visible: true,
         position: 0,
       }
+      const calendars = [
+        calendar,
+        { ...calendar, id: "calendar-2", token: "missing", missingAt: "2026" },
+        { ...calendar, id: "calendar-3", token: "again" },
+      ]
+      /** The two that the server cannot send again. */
+      const spared = [
+        expect.objectContaining({ token: "again", ofReplaced: true }),
+        expect.objectContaining({ token: "missing" }),
+      ]
+      const saved = async () => {
+        const kept = await workspace.transaction(({ all }) => all("timetables"))
+        return kept.toSorted((a, b) => (a.token < b.token ? -1 : 1))
+      }
       isFull = true
       await begin(
         new Map<"calendars" | "timetables", Map<string, object>>([
-          ["calendars", new Map([["calendar-1", calendar]])],
-          ["timetables", new Map([["one", timetable]])],
+          ["calendars", new Map(calendars.map((row) => [row.id, row]))],
+          ["timetables", new Map(timetables.map((row) => [row.token, row]))],
         ]),
       )
+      expect(await saved()).toEqual(spared)
+
+      isFull = false
+      await join(storage)
+      await workspace.transaction(({ save }) =>
+        save(new Map([["timetables", new Map([["one", timetables[0]!]])]])),
+      )
+      isFull = true
       const { revision, records } = await storage.read("all")
-      expect(records).toMatchObject([{ record: "calendar-1" }])
-      expect(
-        await workspace.transaction(({ all }) => all("timetables")),
-      ).toEqual([])
+      expect(records.map(({ record }) => record)).toEqual(
+        calendars.map(({ id }) => id),
+      )
       expect(
         await storage.apply([{ do: "remember", memory: JOINED }], revision),
       ).toBe("applied")
+      expect(await saved()).toEqual(spared)
     },
   )
 })
@@ -516,7 +606,12 @@ describe("a mark on a class", () => {
       tx.set("classMarks", mark.key, { exam: "forced" }, mark),
     )
     await apply({ do: "remember", memory: { ...JOINED, position: 13 } })
-    expect(await marksIn(one)).toEqual({ records: [], queue: [] })
+    const { records, queue } = await marksIn(one)
+    expect(records).toEqual([])
+    // A refused edit is never sent, and counts in the warning of a sign-out.
+    expect(queue).toMatchObject([
+      { action: "create", refused: [{ field: null, reason: "too_long" }] },
+    ])
     expect(
       await one.workspace.transaction(({ all }) => all("classMarks")),
     ).toEqual([{ ...mark, exam: "forced" }])
@@ -524,12 +619,14 @@ describe("a mark on a class", () => {
 })
 
 describe("a subject under a cut title", () => {
-  it("is copied under the whole one as a repair", async () => {
+  const whole = `${"Groupe ".repeat(50)}A`
+  const cut = `${whole.slice(0, 299)}…`
+  const token = "token-one"
+  const key = subjectKeyOf(cut)
+  const events = [makeEventData({ uid: "1", title: whole })]
+  const syncedAt = "2026-12-14T08:00:00.000Z"
+  const openWithNote = async () => {
     const { one } = await openTabs()
-    const whole = `${"Groupe ".repeat(50)}A`
-    const cut = `${whole.slice(0, 299)}…`
-    const token = "token-one"
-    const key = subjectKeyOf(cut)
     await writeWorkspace(screen(one), async (tx) => {
       await tx.add("calendars", {
         id: "calendar-1",
@@ -541,13 +638,14 @@ describe("a subject under a cut title", () => {
       })
       await tx.set("subjects", key, { rawTitle: cut, note: "PC" }, { key })
     })
-    const { queue: before } = await one.storage.read([])
+    const { queue } = await one.storage.read([])
+    return { one, before: queue }
+  }
+
+  it("is copied under the whole one as a repair", async () => {
+    const { one, before } = await openWithNote()
     await writeWorkspace(screen(one), (tx) =>
-      tx.keep("timetables", {
-        token,
-        syncedAt: "2026-12-14T08:00:00.000Z",
-        events: [makeEventData({ uid: "1", title: whole })],
-      }),
+      tx.keep("timetables", { token, syncedAt, events }),
     )
     const { queue, records } = await one.storage.read("all")
     const added = queue.slice(before.length)
@@ -556,5 +654,25 @@ describe("a subject under a cut title", () => {
     expect(
       records.find(({ fields }) => fields.rawTitle === whole),
     ).toMatchObject({ kind: "subject", fields: { note: "PC" } })
+  })
+
+  it("is copied from a timetable that this page only shows", async () => {
+    const { one, before } = await openWithNote()
+    const held = () => ({ [token]: { syncedAt, events } })
+    const added = async () =>
+      (await one.storage.read([])).queue.slice(before.length)
+    await writeWorkspace(screen(one), () => Promise.resolve(), { held })
+    expect(await added()).toMatchObject([{ action: "create", at: null }])
+
+    // What the student does to the copy is an edit, with its time.
+    await writeWorkspace(
+      screen(one),
+      (tx) => tx.set("subjects", subjectKeyOf(whole), { note: "TD" }),
+      { held },
+    )
+    expect(await added()).toMatchObject([
+      { action: "create", at: null },
+      { action: "set", fields: ["note"], at: expect.any(String) as string },
+    ])
   })
 })

@@ -2,7 +2,7 @@
   "name": "@timecalendar/client-core",
   "version": "0.1.0",
   "private": true,
-  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, the form of an event, limits, and the contract of the account sync.",
+  "description": "The rules the website and the phone app share: finding a class again, subject keys, text cleaning, exam detection, the form of an event and the dates of one that repeats, the order and the owner of a task, limits, and the contract of the account sync.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -10,14 +10,17 @@
     "./subjects": "./src/subjects/index.ts",
     "./exams": "./src/exams/index.ts",
     "./events": "./src/events/index.ts",
+    "./tasks": "./src/tasks/index.ts",
     "./limits": "./src/limits/index.ts",
     "./published-texts": "./src/published-texts/index.ts",
     "./sync": "./src/sync/contract/index.ts",
     "./sync/*": "./src/sync/*/index.ts",
     "./examples/classes.json": "./examples/classes.json",
     "./examples/events.json": "./examples/events.json",
+    "./examples/repeats.json": "./examples/repeats.json",
     "./examples/rules.json": "./examples/rules.json",
-    "./examples/sync.json": "./examples/sync.json"
+    "./examples/sync.json": "./examples/sync.json",
+    "./examples/tasks.json": "./examples/tasks.json"
   },
   "scripts": {
     "format": "oxfmt",
@@ -29,7 +32,9 @@
     "test:watch": "vitest",
     "examples": "node test/tools/run.mjs examples && oxfmt examples/sync.json",
     "replay": "node test/tools/run.mjs replay",
-    "speed": "node test/tools/run.mjs speed"
+    "simulate": "node test/tools/run.mjs simulate",
+    "speed": "node test/tools/run.mjs speed",
+    "speed:dates": "node test/tools/run.mjs datesSpeed"
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts}": [
@@ -48,6 +53,7 @@
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
+    "rrule": "^2.8.1",
     "typescript7": "npm:typescript@7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3"

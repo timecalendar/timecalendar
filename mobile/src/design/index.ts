@@ -104,6 +104,7 @@ export {
   ListPlainContext,
   type ListRowPosition,
   listRowPosition,
+  ListRowPositionContext,
 } from "./list/list-row-position"
 export {
   ListSection,

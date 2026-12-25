@@ -72,20 +72,24 @@ function compareByTime(
 export function upcomingEvents<T extends SearchableEvent>(
   events: readonly T[],
   now: Date,
-  limit = SEARCH_RESULT_LIMIT,
 ): T[] {
   const time = now.getTime()
   return events
     .filter((event) => isUpcoming(event, time))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-    .slice(0, limit)
 }
 
-export type EventSearch<T> = (query: string, now: Date) => T[]
+export type FoundEvents<T> = {
+  /** Up to `limit`, with a few sessions of each course. */
+  first: T[]
+  /** The others, in the same order. */
+  rest: T[]
+}
+export type EventSearch<T> = (query: string, now: Date) => FoundEvents<T>
 
 /**
- * Indexes `events` once and returns the search: up to `limit` matches by
- * relevance, or the upcoming courses for an empty query.
+ * Indexes `events` once and returns the search: every match by relevance, or the
+ * upcoming courses for an empty query.
  */
 export function createEventSearch<T extends SearchableEvent>(
   events: readonly T[],
@@ -94,7 +98,10 @@ export function createEventSearch<T extends SearchableEvent>(
   const fuse = new Fuse<T>(events, FUSE_OPTIONS)
   return (query, now) => {
     const trimmed = query.trim()
-    if (!trimmed) return upcomingEvents(events, now, limit)
+    if (!trimmed) {
+      const upcoming = upcomingEvents(events, now)
+      return { first: upcoming.slice(0, limit), rest: upcoming.slice(limit) }
+    }
     const time = now.getTime()
     const matches = fuse.search(trimmed.slice(0, 100))
 
@@ -130,22 +137,23 @@ export function createEventSearch<T extends SearchableEvent>(
       )
 
     const counts = new Map<string, number>()
-    const capped: T[] = []
-    for (const entry of sorted) {
-      const seen = counts.get(entry.key) ?? 0
-      if (seen >= MAX_OCCURRENCES_PER_COURSE) continue
-      counts.set(entry.key, seen + 1)
-      capped.push(entry.item)
-      if (capped.length >= limit) break
+    const first: T[] = []
+    const rest: T[] = []
+    for (const { key, item } of sorted) {
+      const seen = counts.get(key) ?? 0
+      counts.set(key, seen + 1)
+      if (seen < MAX_OCCURRENCES_PER_COURSE && first.length < limit)
+        first.push(item)
+      else rest.push(item)
     }
-    return capped
+    return { first, rest }
   }
 }
 
-/** One-off search; prefer `createEventSearch` to reuse the index. */
+/** The first results of one search; `createEventSearch` reuses the index. */
 export const searchEvents = <T extends SearchableEvent>(
   events: readonly T[],
   query: string,
   now: Date,
   limit = SEARCH_RESULT_LIMIT,
-): T[] => createEventSearch(events, limit)(query, now)
+): T[] => createEventSearch(events, limit)(query, now).first

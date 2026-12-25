@@ -1,0 +1,162 @@
+import {
+  type Fields,
+  type Instant,
+  isKnownKind,
+  type Json,
+  KINDS,
+  type LocalRecord,
+  type OfferedText,
+  type RecordRef,
+} from "../contract"
+import { isSame, toNormal } from "../comparison/values"
+import { getDerivedId } from "./derivedIds"
+import { keyOf } from "./rows"
+
+// After a restore of the server, one item may have two texts that a deletion
+// throws away: the one that this device offers already, or still shows, and the
+// one of the account. Nothing says which was typed last, and each may be the only
+// copy. So both stay (D02): the newer one in the line of the item, the earlier
+// one in a line of its own, with an id made from its text.
+
+const getTextNames = (kind: string): readonly string[] =>
+  isKnownKind(kind) ? KINDS[kind].offeredBack : []
+
+/** The texts of an item, by name. A cleared one is like one never written. */
+const getTexts = ({ kind, fields }: LocalRecord): readonly [string, Json][] =>
+  getTextNames(kind).flatMap((name) => {
+    const value = fields[name]
+    return value === undefined || value === null || value === ""
+      ? []
+      : [[name, value] as [string, Json]]
+  })
+
+/** It has a text that the other one does not show. */
+export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
+  getTexts(item).some(
+    ([name, value]) => !isSame(name, value, other[name] ?? null),
+  )
+
+/** The same on every device that offers this text, like a restored id. */
+const getEarlierId = (item: LocalRecord): string =>
+  getDerivedId(
+    "earlier",
+    item.kind,
+    item.record,
+    JSON.stringify(
+      getTexts(item).map(([name, value]) => [name, toNormal(name, value)]),
+    ),
+  )
+
+/** An earlier text of this item, that the newer one shows again. */
+const isShownAgain = (newer: LocalRecord) => (one: LocalRecord) =>
+  one.kind === newer.kind &&
+  !isOtherText(one, newer.fields) &&
+  one.record === getEarlierId({ ...one, record: newer.record })
+
+/**
+ * The tasks of one line. When one task is there with two texts, the last text
+ * keeps its id. The earlier one is one more task, so no text is lost.
+ */
+export function joinTasks(
+  tasks: readonly LocalRecord[],
+): readonly LocalRecord[] {
+  const newest = new Map(tasks.map((task) => [keyOf(task), task]))
+  const joined = new Map(newest)
+  for (const task of newest.values())
+    for (const one of tasks.filter(isShownAgain(task)))
+      joined.delete(keyOf(one))
+  for (const { kind, record, fields } of tasks) {
+    const newer = newest.get(keyOf({ kind, record }))
+    if (!newer || !isOtherText({ kind, record, fields }, newer.fields)) continue
+    const id = getEarlierId({ kind, record, fields })
+    joined.set(keyOf({ kind, record: id }), { kind, record: id, fields })
+  }
+  return [...joined.values()]
+}
+
+/** The event of an offer, or of a single task, then its tasks. */
+export const getItems = (offer: OfferedText): readonly LocalRecord[] => [
+  { kind: offer.kind, record: offer.record, fields: offer.fields },
+  ...offer.tasks,
+]
+
+const getLater = (one: Instant, other: Instant): Instant =>
+  Date.parse(one) < Date.parse(other) ? other : one
+
+type Lines = {
+  offer: (offer: OfferedText) => void
+  dropOffer: (offer: RecordRef) => void
+}
+
+type NewLine = {
+  /** Every line of this device. */
+  readonly offers: readonly OfferedText[]
+  readonly next: OfferedText
+  /** The lines of single tasks that become a part of this one. */
+  readonly joined?: readonly OfferedText[]
+  /** The texts on this device that the account lost, of the item and its tasks. */
+  readonly held?: readonly LocalRecord[]
+  readonly now: Instant
+}
+
+/**
+ * Offers the new line, and never loses an earlier text for it. The earlier text
+ * of a task stays in the line of its event, as one more task. No text is in two
+ * lines.
+ */
+export function offerOver(
+  lines: Lines,
+  { offers, next: newer, joined = [], held = [], now }: NewLine,
+): void {
+  const isOf = (item: RecordRef) => (one: RecordRef) =>
+    keyOf(one) === keyOf(item)
+  const present = offers.find(isOf(newer))
+  // One that shows all of the newer text, and more: one line says both.
+  const fuller = [
+    ...(present ? [present] : []),
+    ...held.filter(isOf(newer)),
+  ].find((one) => !isOtherText(newer, one.fields))
+  const texts = Object.fromEntries(fuller ? getTexts(fuller) : [])
+  const next = { ...newer, fields: { ...newer.fields, ...texts } }
+
+  const olds = [...(present ? [present] : []), ...joined]
+  const offered = olds.flatMap(getItems)
+  const isTask = new Set(next.tasks.map(keyOf))
+  const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
+
+  for (const offer of [...joined, ...offers.filter(isShownAgain(next))])
+    lines.dropOffer(offer)
+  if (present && isOtherText(present, next.fields))
+    lines.offer({ ...present, record: getEarlierId(present), tasks: [] })
+  for (const item of held.filter(isOf(next))) {
+    const record = getEarlierId(item)
+    const isThere = [
+      ...offers,
+      ...(present ? [{ ...present, record: getEarlierId(present) }] : []),
+    ].some(isOf({ kind: item.kind, record }))
+    if (isThere || !isOtherText(item, next.fields)) continue
+    const { deletedHere } = next
+    const { kind, fields } = item
+    const line = { kind, record, fields, tasks: [], deletedHere }
+    lines.offer({ ...line, offeredAt: now, closed: false })
+  }
+  const line = { ...next, tasks: joinTasks([...before, ...next.tasks]) }
+  // A text that the student could not read yet is never in a closed line, and
+  // has its 30 days.
+  const isNew = getItems(line).some(
+    (item) =>
+      isOtherText(item, {}) &&
+      !offered.some(
+        ({ kind, fields }) => kind === item.kind && !isOtherText(item, fields),
+      ),
+  )
+  lines.offer({
+    ...line,
+    ...(olds.length > 0 && {
+      offeredAt: isNew
+        ? now
+        : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
+      closed: !isNew && olds.every(({ closed }) => closed),
+    }),
+  })
+}

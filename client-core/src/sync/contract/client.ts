@@ -116,7 +116,11 @@ export type SyncState =
   /** The session belongs to somebody else: a tab empties itself. */
   | { readonly status: "otherAccount" }
   /** Deleted from another device. Said until `closeAccountDeleted`. */
-  | { readonly status: "accountDeleted"; readonly isDataKept: boolean }
+  | {
+      readonly status: "accountDeleted"
+      readonly isDataKept: boolean
+      readonly setAside: SetAside | null
+    }
 
 export type SyncStatus = SyncState["status"]
 
@@ -145,8 +149,17 @@ export type JoinStep =
         | "otherAccount"
     }
 
-/** What signing out would lose, and the moment it was read. */
+/**
+ * What signing out would lose, and the moment it was read. `count` has the texts
+ * of `offered` too: an item in two lists counts once, and an event with its tasks
+ * is one item.
+ */
 export type SignOutList = NotInAccount & {
+  /**
+   * The texts that `listOffers` gives, closed or not. `remove` and `putBack` end
+   * them. `keep` does not: its warning counts `waiting` and `refused` only.
+   */
+  readonly offered: readonly NamedOffer[]
   readonly revision: Snapshot["revision"]
 }
 
@@ -195,7 +208,10 @@ export type SyncClient = {
   answerJoin: (choice: "add" | "doNotAdd") => Promise<JoinStep>
   cancelJoin: () => Promise<void>
 
-  /** Sends what waits, then says what is still not in the account. */
+  /**
+   * Sends what waits, then says what is still not in the account, with the texts
+   * thrown away that this device still offers.
+   */
   prepareSignOut: () => Promise<SignOutList>
   /**
    * `keep` changes nothing here. `remove` erases all that the storage holds; the
@@ -213,7 +229,7 @@ export type SyncClient = {
   ) => Promise<SignOutStep>
   /**
    * Puts back the copy set aside. The device then never had an account. It
-   * erases the queue too, so it asks again as `remove` does.
+   * erases the queue and the offers too, so it asks again as `remove` does.
    */
   putBack: (revision: Snapshot["revision"]) => Promise<SignOutStep>
 

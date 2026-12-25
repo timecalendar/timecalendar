@@ -7,11 +7,15 @@ export {
   isExamEvent,
   resolveExamEvent,
 } from "./exam-detection"
+export type { LostExam } from "@/features/class-marks/data"
 export {
   type TaskActions,
+  type TaskChange,
   type TasksHub,
   type TasksHubOptions,
   UPCOMING_WINDOW_DAYS,
+  useExamsWithoutClass,
+  useTask,
   useTaskActions,
   useTasksHub,
 } from "./hooks"
@@ -29,7 +33,9 @@ export {
   MAX_EXAMS,
   MAX_PICKER_EVENTS,
   selectDismissedUpcomingExams,
+  selectExamsWithoutClass,
   selectPickerEvents,
+  selectTasksWithoutClass,
   selectUpcomingExams,
   summarizeTasks,
   TASK_BUCKET_ORDER,
@@ -37,6 +43,7 @@ export {
   type TaskBucketKey,
   type TaskGroups,
   type TasksSummary,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "./selectors"
 export {
@@ -45,5 +52,6 @@ export {
   eventWhen,
   formatShortDay,
   joinParts,
+  savedClassWhen,
   type WhenParts,
 } from "./format"

@@ -5,9 +5,12 @@ import { useContainer } from "class-validator"
 import compression from "compression"
 import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
+import { measureAccountRequests } from "config/observability/account-requests"
 import { countClientRequests } from "config/observability/client-requests"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
-import { readSyncBody } from "modules/sync/body/read-sync-body"
+import { noStore } from "modules/account/body/no-store"
+import { readBody } from "modules/account/body/read-body"
+import { reportSync } from "modules/sync/report/report-sync"
 
 const configureMainApp = (
   module: INestApplicationContext,
@@ -33,10 +36,19 @@ const configureMainApp = (
   app.use(helmet({ contentSecurityPolicy: false }))
   // The only place that sets CORS. No allowedHeaders: the answer then allows
   // whichever headers the browser asks for, TimeCalendar-Client included.
-  // Browsers keep it for two hours.
-  app.enableCors({ origin: "*", maxAge: 7200 })
+  // Browsers keep it for two hours. Without `exposedHeaders`, a page does not see
+  // how long to wait after a 429.
+  app.enableCors({
+    origin: "*",
+    maxAge: 7200,
+    exposedHeaders: ["Retry-After"],
+  })
   app.use(countClientRequests())
-  app.use("/v1/sync", readSyncBody())
+  // `/v1/sync` has metrics of its own.
+  app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())
+  app.use(["/v1/account", "/v1/closed-accounts", "/v1/sync"], noStore())
+  app.use("/v1/account", readBody("100kb"))
+  app.use("/v1/sync", reportSync(), readBody("1mb"))
   // Maps TypeORM EntityNotFoundError → 404 (e.g. findOneOrFail on a missing
   // row). Replaces the custom ErrorsInterceptor; same status, richer message
   // (includes the entity name when extractable).

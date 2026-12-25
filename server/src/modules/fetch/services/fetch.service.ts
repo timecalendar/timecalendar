@@ -67,6 +67,8 @@ export class FetchService {
     if (!classification.accepted) {
       if (classification.reason === "unsupported-scheme")
         recordLinkRefusal("unsupported_scheme")
+      if (classification.reason === "login-code")
+        recordLinkRefusal("login_code")
       throw new BadRequestException("Unsupported calendar URL")
     }
 

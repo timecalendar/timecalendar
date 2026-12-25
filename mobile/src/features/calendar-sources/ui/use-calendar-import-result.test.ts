@@ -24,12 +24,16 @@ beforeEach(() => {
 
 describe("useCalendarImportResult", () => {
   it("requests one fresh pass on mount and accepts empty-event readiness", async () => {
-    sync.mockResolvedValue({ status: "events-ready", metadata: "current" })
+    sync.mockResolvedValue({
+      status: "events-ready",
+      metadata: "current",
+      received: new Set(["imported"]),
+    })
     mockUseSyncCalendars.mockImplementation(() => ({
       sync: (...args: Parameters<typeof sync>) => sync(...args),
     }))
     const { result, rerender } = await renderHook(() =>
-      useCalendarImportResult(),
+      useCalendarImportResult("imported"),
     )
     await act(async () => Promise.resolve())
     await rerender({})
@@ -48,6 +52,25 @@ describe("useCalendarImportResult", () => {
     const { result } = await renderHook(() => useCalendarImportResult())
     await act(async () => Promise.resolve())
     expect(result.current.phase).toBe("failed")
+  })
+
+  it("fails when the refresh worked without the calendar that was imported", async () => {
+    const without = {
+      status: "events-ready",
+      metadata: "current",
+      received: new Set(["other"]),
+    }
+    sync.mockResolvedValueOnce(without).mockResolvedValueOnce({
+      ...without,
+      received: new Set(["other", "imported"]),
+    })
+    const { result } = await renderHook(() =>
+      useCalendarImportResult("imported"),
+    )
+    await waitFor(() => expect(result.current.phase).toBe("failed"))
+
+    await act(async () => result.current.retry())
+    expect(result.current.phase).toBe("success")
   })
 
   it("deduplicates retry while loading and allows a later retry", async () => {

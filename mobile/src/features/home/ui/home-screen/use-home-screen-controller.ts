@@ -47,12 +47,35 @@ import {
   useExamTypeUids,
 } from "@/features/home/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { checkAccount } from "@/features/sync/data/pull"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { useWorkspaceNavigation } from "@/workspace"
 
 // How far ahead Home reads: today plus the next active day, which may sit
 // past a weekend or a short holiday.
 export const FUTURE_WINDOW_DAYS = 14
+
+function useReadyEvents(
+  range: Parameters<typeof useCalendarEventsSnapshot>[0],
+) {
+  const snapshot = useCalendarEventsSnapshot(range)
+  // Until the snapshot is ready (its subject overrides included) its events
+  // carry raw feed titles, so Home keeps the last ready list instead: a renamed
+  // course never flashes its feed title, and a day rollover does not blank the
+  // screen. The revision (not array identity) marks a new ready read.
+  const [lastReady, setLastReady] = useState<{
+    revision: string | undefined
+    events: readonly CalendarEvent[]
+  }>({ revision: undefined, events: [] })
+  if (snapshot.ready && snapshot.revision !== lastReady.revision) {
+    setLastReady({ revision: snapshot.revision, events: snapshot.events })
+  }
+  const eventsLoaded = snapshot.ready || lastReady.revision !== undefined
+  // A mutable copy for the home selectors (as the list read returned it).
+  // The React Compiler memoizes these derivations; no manual useMemo.
+  const events = [...(snapshot.ready ? snapshot.events : lastReady.events)]
+  return { events, eventsLoaded }
+}
 
 export function useHomeScreenController() {
   const { t, i18n } = useTranslation()
@@ -74,22 +97,7 @@ export function useHomeScreenController() {
     civilFromDay: dayKey(from, displayZone),
     civilToDay: dayKey(to, displayZone),
   }
-  const snapshot = useCalendarEventsSnapshot(range)
-  // Until the snapshot is ready (its subject overrides included) its events
-  // carry raw feed titles, so Home keeps the last ready list instead: a renamed
-  // course never flashes its feed title, and a day rollover does not blank the
-  // screen. The revision (not array identity) marks a new ready read.
-  const [lastReady, setLastReady] = useState<{
-    revision: string | undefined
-    events: readonly CalendarEvent[]
-  }>({ revision: undefined, events: [] })
-  if (snapshot.ready && snapshot.revision !== lastReady.revision) {
-    setLastReady({ revision: snapshot.revision, events: snapshot.events })
-  }
-  const eventsLoaded = snapshot.ready || lastReady.revision !== undefined
-  // A mutable copy for the home selectors (as the list read returned it).
-  // The React Compiler memoizes these derivations; no manual useMemo.
-  const events = [...(snapshot.ready ? snapshot.events : lastReady.events)]
+  const { events, eventsLoaded } = useReadyEvents(range)
   const todayEvents = eventsForDay(events, now, displayZone)
   const { allDay, timed } = splitDayEvents(todayEvents, displayZone)
   const { finished, remaining } = splitFinished(timed, now)
@@ -166,6 +174,7 @@ export function useHomeScreenController() {
   const refresh = () => {
     haptics.selection()
     sync()
+    checkAccount()
   }
   const openEvent = (event: CalendarEvent) =>
     workspaceNav.openEvent(event.id, {

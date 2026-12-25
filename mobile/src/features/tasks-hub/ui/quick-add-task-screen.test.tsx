@@ -2,16 +2,19 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { haptics } from "@/design"
+import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   groupTasks,
   type TasksHub,
+  useTask,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
 import i18n from "@/i18n"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
+import { useAttachedTask } from "./attached-task"
 import { QuickAddTaskScreen } from "./quick-add-task-screen"
 
 // The quick-add sheet over a mocked hub read + write hook; the iOS sheet header
@@ -19,6 +22,7 @@ import { QuickAddTaskScreen } from "./quick-add-task-screen"
 
 jest.mock("@/features/tasks-hub/data", () => ({
   ...jest.requireActual("@/features/tasks-hub/data"),
+  useTask: jest.fn(),
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
 }))
@@ -28,6 +32,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
 }))
 
+const mockUseTask = useTask as jest.Mock
 const mockUseTasksHub = useTasksHub as jest.Mock
 const mockUseTaskActions = useTaskActions as jest.Mock
 const mockParams = useLocalSearchParams as jest.Mock
@@ -66,6 +71,8 @@ function hub(pickerEvents = [bdd, reseaux]): TasksHub {
 }
 
 const addTask = jest.fn()
+const changeTask = jest.fn()
+const EDITS: TaskUndo = [{ do: "delete", kind: "task", record: "lost-1" }]
 type View = Awaited<ReturnType<typeof render>>
 const addButton = (view: View) => view.getByTestId("toolbar-button-checkmark")
 
@@ -74,11 +81,14 @@ beforeEach(async () => {
   stackToolbarMock.reset()
   await i18n.changeLanguage("en")
   addTask.mockResolvedValue(true)
+  changeTask.mockResolvedValue(EDITS)
+  mockUseTask.mockReturnValue(undefined)
   mockParams.mockReturnValue({})
   mockUseTasksHub.mockReturnValue(hub())
   mockUseTaskActions.mockReturnValue({
     setChecked: jest.fn(),
     addTask,
+    changeTask,
     failed: false,
   })
   jest.spyOn(haptics, "selection").mockImplementation(() => undefined)
@@ -180,6 +190,34 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).not.toHaveBeenCalled()
   })
 
+  it("refuses a text that an account would refuse, and never cuts it", async () => {
+    mockParams.mockReturnValue({ eventUid: "td-bdd" })
+    const view = await render(<QuickAddTaskScreen />)
+    const input = () => view.getByTestId("task-add-content-input")
+    const message = "2,000 characters at most."
+
+    // One emoji is one character, and the spaces around do not count.
+    await fireEvent.changeText(input(), ` ${"😀".repeat(2000)} `)
+    expect(view.queryByText(message)).toBeNull()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: false,
+    })
+
+    const long = "é".repeat(2001)
+    await fireEvent.changeText(input(), long)
+    expect(view.getByText(message)).toBeTruthy()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+    await act(async () => void fireEvent(input(), "submitEditing"))
+    expect(addTask).not.toHaveBeenCalled()
+    expect(input().props.value).toBe(long)
+    expect(input().props.maxLength).toBeUndefined()
+
+    await act(async () => void (await i18n.changeLanguage("fr")))
+    expect(view.getByText(/^2\s000 caractères au maximum\.$/u)).toBeTruthy()
+  })
+
   it("explains when there is no upcoming class, keeping the task field", async () => {
     mockUseTasksHub.mockReturnValue(hub([]))
     const view = await render(<QuickAddTaskScreen />)
@@ -234,5 +272,108 @@ describe("QuickAddTaskScreen", () => {
     expect(
       view.getAllByTestId(/^task-add-day-/u).map((h) => h.props.children),
     ).toEqual(["Aujourd’hui", "Demain", "Lun. 21 déc."])
+  })
+})
+
+describe("QuickAddTaskScreen on a task without a class", () => {
+  const onAttached = jest.fn()
+  function Hub() {
+    useAttachedTask(onAttached)
+    return null
+  }
+  const open = (content = "Rendre le TP") => {
+    mockParams.mockReturnValue({ task: "lost-1" })
+    mockUseTask.mockReturnValue(checklistItem("lost-1", "gone", { content }))
+    return render(
+      <>
+        <Hub />
+        <QuickAddTaskScreen />
+      </>,
+    )
+  }
+  const save = (view: View) =>
+    act(async () => void fireEvent.press(addButton(view)))
+
+  it("opens on its text, with nothing to save yet", async () => {
+    const view = await open()
+    expect(mockUseTask).toHaveBeenCalledWith("lost-1")
+    expect(stackToolbarMock.screenOptions).toMatchObject({ title: "Edit task" })
+    expect(view.getByTestId("task-add-content-input").props).toMatchObject({
+      value: "Rendre le TP",
+      autoFocus: false,
+    })
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+  })
+
+  it("attaches it to the picked class, and lets the list offer to undo", async () => {
+    const view = await open()
+    await fireEvent.press(view.getByTestId("task-add-event-cm-res"))
+    await save(view)
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: undefined,
+      eventUid: "cm-res",
+    })
+    expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
+    expect(addTask).not.toHaveBeenCalled()
+    expect(mockBack).toHaveBeenCalled()
+  })
+
+  it("attaches one that never had a text", async () => {
+    const view = await open("")
+    await fireEvent.press(view.getByTestId("task-add-event-td-bdd"))
+    await save(view)
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: undefined,
+      eventUid: "td-bdd",
+    })
+  })
+
+  it("attaches a text too long for an account as it is", async () => {
+    const long = "é".repeat(2500)
+    const view = await open(long)
+    expect(view.queryByTestId("task-add-content-input-error")).toBeNull()
+    await fireEvent.press(view.getByTestId("task-add-event-td-bdd"))
+    await save(view)
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: undefined,
+      eventUid: "td-bdd",
+    })
+
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      `${long}!`,
+    )
+    expect(view.getByTestId("task-add-content-input-error")).toBeTruthy()
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+  })
+
+  it("changes the text alone, and never to nothing", async () => {
+    const view = await open()
+    const input = view.getByTestId("task-add-content-input")
+    await fireEvent.changeText(input, " ")
+    expect(addButton(view).props.accessibilityState).toMatchObject({
+      disabled: true,
+    })
+    await fireEvent.changeText(input, "Rendre le TP 2")
+    await save(view)
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: "Rendre le TP 2",
+      eventUid: undefined,
+    })
+    expect(onAttached).not.toHaveBeenCalled()
+  })
+
+  it("stays open when the write failed", async () => {
+    changeTask.mockResolvedValue(undefined)
+    const view = await open()
+    await fireEvent.press(view.getByTestId("task-add-event-cm-res"))
+    await save(view)
+    expect(haptics.error).toHaveBeenCalled()
+    expect(onAttached).not.toHaveBeenCalled()
+    expect(mockBack).not.toHaveBeenCalled()
   })
 })

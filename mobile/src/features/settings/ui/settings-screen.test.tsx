@@ -1,7 +1,13 @@
 import { fireEvent, render } from "@testing-library/react-native"
+import {
+  createStandInClient,
+  IDENTITIES,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
 
 import { PaneProvider } from "@/design"
+import { AccountProvider } from "@/features/account"
 import { useActivityState } from "@/features/activity"
 import {
   useUserCalendars,
@@ -30,6 +36,11 @@ jest.mock("@/features/environment", () => ({
   getBackendEnvironmentCapability: () => mockCapability,
 }))
 
+const mockOffered = jest.fn<boolean | null, []>()
+jest.mock("@/features/account/data/use-is-account-offered", () => ({
+  useIsAccountOffered: () => mockOffered(),
+}))
+
 const mockCalendars = useUserCalendars as jest.Mock
 const mockLoaded = useUserCalendarsLoaded as jest.Mock
 const mockActivityState = useActivityState as jest.Mock
@@ -40,6 +51,7 @@ beforeEach(() => {
   mockLoaded.mockReturnValue(true)
   mockActivityState.mockReturnValue({ unreadCount: 0 })
   mockCapability = "production"
+  mockOffered.mockReturnValue(false)
   mockPush.mockReset()
   remove(SETTINGS_KEYS.showWeekends)
 })
@@ -64,6 +76,55 @@ describe.each(["ios", "android"] as const)(
       ]) {
         expect(view.getByTestId(id)).toBeOnTheScreen()
       }
+    })
+
+    it.each([false, null])(
+      "has no row about the account when the offer is %p",
+      async (isOffered) => {
+        mockOffered.mockReturnValue(isOffered)
+        const view = await render(<SettingsScreen />)
+        expect(view.queryByTestId("settings-account")).toBeNull()
+        expect(view.queryByText(/account/i)).toBeNull()
+      },
+    )
+
+    it("opens the account from the last row of Calendars, with no value signed out", async () => {
+      mockOffered.mockReturnValue(true)
+      const view = await render(<SettingsScreen />)
+      const ids = view
+        .getAllByTestId(/^settings-/)
+        .map((node) => String(node.props.testID))
+      expect(ids.indexOf("settings-account")).toBeGreaterThan(
+        ids.indexOf("settings-show-weekends-row"),
+      )
+      expect(ids.indexOf("settings-account")).toBeLessThan(
+        ids.indexOf("settings-activity"),
+      )
+      expect(view.getByText("Account and sync")).toBeOnTheScreen()
+      expect(view.queryByText(/Signed in|Paused/)).toBeNull()
+      await fireEvent.press(view.getByTestId("settings-account"))
+      expect(mockPush).toHaveBeenCalledWith("/account")
+    })
+
+    it.each([
+      ["upToDate", "Signed in"],
+      ["waiting", "Signed in"],
+      ["offline", "Signed in"],
+      ["joining", "In progress"],
+      ["paused", "Paused"],
+      ["sessionEnded", "Paused"],
+      ["updateRequired", "Paused"],
+    ] as const)("says on the row when %s: %s", async (status, value) => {
+      mockOffered.mockReturnValue(true)
+      const client = createStandInClient({ state: STATES[status] })
+      const view = await render(
+        <AccountProvider
+          value={{ client, identity: IDENTITIES.google, signIn: jest.fn() }}
+        >
+          <SettingsScreen />
+        </AccountProvider>,
+      )
+      expect(view.getByText(value)).toBeOnTheScreen()
     })
 
     it("groups About with Feedback and tones iOS tiles semantically", async () => {

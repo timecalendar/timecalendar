@@ -12,18 +12,26 @@ import {
   getById,
   getByToken,
   remove,
+  saveSubscriptionsAtStart,
+  setOwnName,
   setVisible,
   updateName,
   updateNames,
   upsert,
 } from "./repository"
-import { calendarToRow, type UserCalendar } from "./types"
+import { calendarOnServer, type UserCalendar } from "./types"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 
 let database: NodeExpoDatabase
 
@@ -52,8 +60,25 @@ const second: UserCalendar = {
   visible: false,
 }
 
+/** The rows of a version that had no subscriptions. */
 const seed = () =>
-  db.insert(userCalendars).values([calendar, second].map(calendarToRow)).run()
+  db
+    .insert(userCalendars)
+    .values(
+      [calendar, second].map((one) => ({
+        ...calendarOnServer(one),
+        visible: one.visible,
+      })),
+    )
+    .run()
+
+const rows = () => db.select().from(userCalendars).all()
+const subscriptions = () => rows().map(({ subscriptionId }) => subscriptionId)
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
+
+/** The calendars without their subscriptions, which are random. */
+const held = async () =>
+  (await findAll()).map(({ subscriptionId: _, ...calendar }) => calendar)
 
 const seedClass = (uid: string, userCalendarId: string) =>
   db
@@ -84,7 +109,7 @@ const classes = () =>
 describe("user-calendars repository", () => {
   it("findAll, getById and getByToken read calendars back as they were", async () => {
     seed()
-    expect(await findAll()).toEqual([calendar, second])
+    expect(await held()).toEqual([calendar, second])
     expect(await getById("cal-2")).toEqual(second)
     expect(await getByToken("tok-1")).toEqual(calendar)
     expect(await getById("missing")).toBeUndefined()
@@ -93,7 +118,7 @@ describe("user-calendars repository", () => {
 
   it("upsert stores a new calendar, with its dates as ISO text", async () => {
     await upsert(calendar)
-    expect(await findAll()).toEqual([calendar])
+    expect(await held()).toEqual([calendar])
     expect(db.select().from(userCalendars).get()).toMatchObject({
       id: "cal-1",
       lastUpdatedAt: "2026-06-14T09:00:00.000Z",
@@ -103,7 +128,7 @@ describe("user-calendars repository", () => {
   it("upsert replaces the calendar that has the same id", async () => {
     seed()
     await upsert({ ...calendar, name: "Renamed" })
-    expect(await findAll()).toEqual([{ ...calendar, name: "Renamed" }, second])
+    expect(await held()).toEqual([{ ...calendar, name: "Renamed" }, second])
   })
 
   it("remove deletes the calendar and its synced classes only", async () => {
@@ -111,7 +136,7 @@ describe("user-calendars repository", () => {
     seedClass("e-1", "cal-1")
     seedClass("e-2", "cal-2")
     await remove("cal-1")
-    expect(await findAll()).toEqual([second])
+    expect(await held()).toEqual([second])
     expect(classes()).toEqual(["e-2"])
   })
 
@@ -130,7 +155,7 @@ describe("user-calendars repository", () => {
   it("setVisible changes that calendar only", async () => {
     seed()
     await setVisible("cal-1", false)
-    expect(await findAll()).toEqual([{ ...calendar, visible: false }, second])
+    expect(await held()).toEqual([{ ...calendar, visible: false }, second])
   })
 
   // The sync writes names through this. A full-row write there would carry
@@ -143,9 +168,40 @@ describe("user-calendars repository", () => {
       { id: "cal-2", name: "M1 Réseaux" },
       { id: "missing", name: "Nobody" },
     ])
-    expect(await findAll()).toEqual([
+    expect(await held()).toEqual([
       { ...calendar, name: "L3 Informatique" },
       { ...second, name: "M1 Réseaux" },
+    ])
+  })
+
+  it("updateNames keeps the date the server gives, and writes nothing twice", async () => {
+    seed()
+    const refreshed = "2026-12-24T08:12:00.000Z"
+    const answer = [
+      { id: "cal-1", name: calendar.name, lastUpdatedAt: refreshed },
+      { id: "cal-2", name: second.name },
+    ]
+    await updateNames(answer)
+    expect(await held()).toEqual([
+      { ...calendar, lastUpdatedAt: new Date(refreshed) },
+      second,
+    ])
+
+    const updates: string[] = []
+    database.onExecute = (source) => {
+      if (/^update/iu.test(source)) updates.push(source)
+    }
+    await updateNames(answer)
+    expect(updates).toEqual([])
+  })
+
+  it("updateNames keeps the date beside a name of the student", async () => {
+    await upsert(calendar)
+    await setOwnName("cal-1", "Mine")
+    const lastUpdatedAt = "2026-12-24T08:12:00.000Z"
+    await updateNames([{ id: "cal-1", name: calendar.name, lastUpdatedAt }])
+    expect(rows()).toMatchObject([
+      { name: "Mine", serverName: calendar.name, lastUpdatedAt },
     ])
   })
 
@@ -162,7 +218,7 @@ describe("user-calendars repository", () => {
         { id: "cal-2", name: "M1 Réseaux" },
       ]),
     ).rejects.toThrow("disk full")
-    expect(await findAll()).toEqual([calendar, second])
+    expect(await held()).toEqual([calendar, second])
   })
 
   it("updateNames with nothing to rename does not touch the database", async () => {
@@ -176,9 +232,75 @@ describe("user-calendars repository", () => {
     seed()
     await updateName("cal-2", "L3 Informatique")
     await expect(updateName("missing", "Anything")).resolves.toBeUndefined()
-    expect(await findAll()).toEqual([
+    expect(await held()).toEqual([
       calendar,
       { ...second, name: "L3 Informatique" },
     ])
+  })
+
+  it("keeps the student's own name next to the one the calendar shares", async () => {
+    await upsert(calendar)
+    await setOwnName("cal-1", "Mine")
+    expect(rows()).toMatchObject([{ name: "Mine", serverName: calendar.name }])
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["an import", () => upsert({ ...calendar, name: "Shared" })],
+    ["a rename without an account", () => updateName("cal-1", "Shared")],
+    ["a refresh", () => updateNames([{ id: "cal-1", name: "Shared" }])],
+  ])("%s writes the name and the shared one together", async (_, write) => {
+    seed()
+    await write()
+    await upsert(calendar)
+    await write()
+    expect(rows()[0]).toMatchObject({ name: "Shared", serverName: "Shared" })
+  })
+
+  it("saveSubscriptionsAtStart gives one to each calendar that has none, once", () => {
+    seed()
+    const before = rows()
+    saveSubscriptionsAtStart()
+    const given = subscriptions()
+    expect(given).toEqual([
+      expect.stringMatching(UUID),
+      expect.stringMatching(UUID),
+    ])
+    expect(new Set(given).size).toBe(2)
+    // The id stays that of the server's calendar, and nothing else moves.
+    expect(rows()).toEqual(
+      before.map((row, i) => ({ ...row, subscriptionId: given[i] })),
+    )
+
+    const statements: string[] = []
+    database.onExecute = (source) => void statements.push(source)
+    saveSubscriptionsAtStart()
+    expect(
+      statements.filter((one) => !/^(select|begin|commit)/iu.test(one)),
+    ).toEqual([])
+    expect(subscriptions()).toEqual(given)
+  })
+
+  it("saveSubscriptionsAtStart records a failure, and an edit still works", async () => {
+    seed()
+    database.onExecute = (source) => {
+      if (/^update/iu.test(source)) throw new Error("disk full")
+    }
+    expect(saveSubscriptionsAtStart).not.toThrow()
+    database.onExecute = undefined
+    expect(subscriptions()).toEqual([null, null])
+
+    await setVisible("cal-1", false)
+    expect(await held()).toEqual([{ ...calendar, visible: false }, second])
+    expect(subscriptions()).toEqual([expect.stringMatching(UUID), null])
+  })
+
+  it("a new calendar has a subscription, and keeps it for good", async () => {
+    await upsert(calendar)
+    const [given] = subscriptions()
+    expect(given).toEqual(expect.stringMatching(UUID))
+    await updateName("cal-1", "Mine")
+    await updateNames([{ id: "cal-1", name: "Theirs" }])
+    await upsert({ ...calendar, name: "Added again" })
+    expect(subscriptions()).toEqual([given])
   })
 })

@@ -40,6 +40,9 @@ async function run() {
     exporter: metricExporter,
   })
   const sdk = new NodeSDK({
+    // Else a span is given only once the computer is known: too late for the
+    // first links.
+    autoDetectResources: false,
     spanProcessors: [new tracing.SimpleSpanProcessor(spanExporter)],
     metricReaders: [metricReader],
     instrumentations: createNodeInstrumentations(),
@@ -93,6 +96,8 @@ async function run() {
     "http://refused.example/a.ics",
     "http://10.20.30.40/a.ics",
     "http://missing.example/a.ics",
+    // The code of a student, which must not reach a span.
+    '{"jeton":"SECRETCODE","url":"http://accepted.example"}',
   ]) {
     spanExporter.reset()
     const outcome = await trace

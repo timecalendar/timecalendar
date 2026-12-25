@@ -5,8 +5,13 @@ import {
   screen,
   within,
 } from "@testing-library/react-native"
+import {
+  OFFERS,
+  type StandInScene,
+  STATES,
+} from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { Platform, StyleSheet } from "react-native"
+import { Platform, Share, StyleSheet } from "react-native"
 
 import { useIsOnline } from "@/api/query-managers"
 import { PaneProvider } from "@/design"
@@ -28,6 +33,8 @@ import {
 } from "@/features/tasks-hub/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
+import { inAccount } from "@/test-support/in-account"
+import { usePlatform } from "@/test-support/platform"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -76,13 +83,16 @@ jest.mock("@/api/query-managers", () => ({
 }))
 
 const mockHideByUid = jest.fn()
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/hidden-events/data", () => ({
   ...jest.requireActual("@/features/hidden-events/data"),
   useHideActions: () => ({
     hideByUid: mockHideByUid,
     hideByName: jest.fn(),
-    unhideUid: jest.fn(),
-    unhideName: jest.fn(),
+    showAgain: jest.fn(),
+    undo: jest.fn(),
     failed: false,
   }),
 }))
@@ -136,7 +146,7 @@ const mockUseTaskActions = useTaskActions as jest.Mock
 const mockSync = jest.fn()
 const mockSetChecked = jest.fn()
 const mockRemoveTask = jest.fn()
-const mockRestoreTask = jest.fn()
+const mockUndoEdit = jest.fn()
 const mockPush = router.push as jest.Mock
 const mockNavigate = router.navigate as jest.Mock
 
@@ -238,11 +248,11 @@ beforeEach(async () => {
   mockUseIsOnline.mockReturnValue(true)
   mockSetChecked.mockResolvedValue(true)
   mockRemoveTask.mockResolvedValue(true)
-  mockRestoreTask.mockResolvedValue(true)
+  mockUndoEdit.mockResolvedValue(true)
   mockUseTaskActions.mockReturnValue({
     setChecked: mockSetChecked,
     removeTask: mockRemoveTask,
-    restoreTask: mockRestoreTask,
+    undoEdit: mockUndoEdit,
     failed: false,
   })
   mockUseTasksHub.mockReturnValue(makeHub(new Date(2026, 11, 11, 15, 6)))
@@ -719,5 +729,186 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
       "No classes today. Monday starts at 09:00",
     )
+  })
+})
+
+describe("what Home says about the account", () => {
+  const openHome = async (scene: Partial<StandInScene>) => {
+    const view = await render(inAccount(<HomeScreen />, scene))
+    await act(async () => undefined)
+    return view
+  }
+  const setDay = () =>
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 14, 0),
+        new Date(2026, 11, 11, 15, 30),
+      ),
+    ])
+  /** The evening before a holiday: only then Home writes the time itself. */
+  const setLastEvening = () => {
+    const evening = new Date(2026, 11, 11, 19, 20)
+    setNow(evening)
+    setDay()
+    mockUseTasksHub.mockReturnValue(makeHub(evening))
+  }
+
+  it.each([
+    ["en", "sessionEnded", "Updated 09:12 · Sync paused"],
+    ["en", "updateRequired", "Updated 09:12 · Sync paused"],
+    ["fr", "sessionEnded", "Mis à jour à 09:12 · Synchronisation en pause"],
+    ["fr", "updateRequired", "Mis à jour à 09:12 · Synchronisation en pause"],
+  ] as const)(
+    "in %s, says that sync is paused: %s",
+    async (language, status, text) => {
+      await i18n.changeLanguage(language)
+      setDay()
+      await openHome({ state: STATES[status] })
+      expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(text)
+      await fireEvent.press(screen.getByTestId("home-sync-paused"))
+      expect(mockPush).toHaveBeenCalledWith("/account")
+    },
+  )
+
+  it("writes the time of the update once, on the last evening", async () => {
+    setLastEvening()
+    const view = await openHome({ state: STATES.upToDate })
+    expect(screen.getAllByText(/Updated 09:12/)).toHaveLength(1)
+    await view.unmount()
+
+    await openHome({ state: STATES.sessionEnded })
+    expect(screen.getAllByText(/Updated 09:12/)).toHaveLength(1)
+    expect(screen.getByTestId("home-sync-paused")).toBeOnTheScreen()
+  })
+
+  it.each([
+    "signedOut",
+    "offline",
+    "paused",
+    "notStarted",
+    "itemsRefused",
+    "upToDate",
+  ] as const)("says nothing when %s", async (status) => {
+    setDay()
+    await openHome({ state: STATES[status] })
+    expect(screen.queryByTestId("home-sync-paused")).toBeNull()
+    expect(screen.queryByTestId("home-offered-text")).toBeNull()
+    expect(screen.queryByTestId("home-account-deleted")).toBeNull()
+  })
+
+  it.each([
+    ["en", "This account was deleted. Your data stays on this device."],
+    ["fr", "Ce compte a été supprimé. Vos données restent sur cet appareil."],
+  ])(
+    "in %s, says once that the account was deleted",
+    async (language, text) => {
+      await i18n.changeLanguage(language)
+      setDay()
+      await openHome({ state: STATES.accountDeleted })
+      expect(screen.getByText(text)).toBeOnTheScreen()
+      // The day stays readable under it.
+      expect(screen.getByTestId("home-event-phys")).toBeOnTheScreen()
+      await act(async () => {
+        fireEvent.press(screen.getByTestId("home-account-deleted-close"))
+      })
+      expect(screen.queryByText(text)).toBeNull()
+    },
+  )
+
+  it("offers a deleted text back, with the day still under it", async () => {
+    setDay()
+    await openHome({ state: STATES.upToDate, offers: OFFERS })
+    expect(screen.getByTestId("home-offered-text")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-event-phys")).toBeOnTheScreen()
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("home-offered-text-restore"))
+    })
+    expect(screen.queryByText(/Dentiste/)).toBeNull()
+  })
+
+  it("says that the account was deleted on a phone without a timetable", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    await openHome({ state: STATES.accountDeleted })
+    expect(screen.getByTestId("home-account-deleted")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-setup")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", true)
+  })
+
+  it("says both on a phone without a timetable, and lets the page scroll", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    const view = await openHome({ state: STATES.sessionEnded, offers: OFFERS })
+    expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(
+      "Sync paused",
+    )
+    expect(screen.getByTestId("home-offered-text")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-setup")).toBeOnTheScreen()
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", true)
+    await view.unmount()
+
+    await openHome({ state: STATES.upToDate })
+    expect(screen.getByTestId("home-scroll")).toHaveProp("scrollEnabled", false)
+  })
+})
+
+// Android opens the anchored menu from the tile's long press; iOS wraps the
+// tile in a native context menu.
+describe("the menu of a class on Home, on Android", () => {
+  usePlatform("android")
+
+  const longPress = (id: string) =>
+    fireEvent(screen.getByTestId(`home-event-${id}`), "longPress")
+
+  const share = jest.spyOn(Share, "share")
+
+  beforeEach(() => {
+    share.mockResolvedValue({ action: "sharedAction", activityType: undefined })
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 15, 30),
+        new Date(2026, 11, 11, 16, 30),
+      ),
+      makeEvent(
+        "gym",
+        new Date(2026, 11, 11, 17, 0),
+        new Date(2026, 11, 11, 18, 0),
+        { identity: { uid: "gym", source: "personal" } },
+      ),
+    ])
+  })
+
+  it("mounts no native menu before a long press, then only the one of that class", async () => {
+    await render(<HomeScreen />)
+    expect(screen.queryByTestId(/^home-event-menu-/)).toBeNull()
+
+    await longPress("phys")
+    expect(screen.getByTestId("home-event-menu-phys")).toBeOnTheScreen()
+    expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+    expect(screen.queryByTestId("home-event-menu-gym")).toBeNull()
+  })
+
+  it("runs the command that was chosen, and opens again at the next long press", async () => {
+    await render(<HomeScreen />)
+    await longPress("phys")
+    expect(screen.queryByTestId("menu-action-edit")).toBeNull()
+    await fireEvent.press(screen.getByTestId("menu-action-hide"))
+    expect(mockHideByUid).toHaveBeenCalledWith("phys")
+    expect(screen.queryByTestId("menu-action-open")).toBeNull()
+    // Still there: its native popup is closing.
+    expect(screen.getByTestId("home-event-menu-phys")).toBeOnTheScreen()
+
+    await longPress("phys")
+    await fireEvent.press(screen.getByTestId("menu-action-open"))
+    expect(mockPush).toHaveBeenLastCalledWith("/event-details/phys")
+
+    await longPress("phys")
+    await fireEvent.press(screen.getByTestId("menu-action-share"))
+    expect(share).toHaveBeenCalledTimes(1)
+
+    await longPress("gym")
+    expect(screen.queryByTestId("menu-action-hide")).toBeNull()
+    await fireEvent.press(screen.getByTestId("menu-action-edit"))
+    expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
   })
 })

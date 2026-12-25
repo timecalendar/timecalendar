@@ -1,3 +1,5 @@
+import type { SyncOperation } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import {
   and,
   asc,
@@ -18,8 +20,9 @@ import { openDatabaseSync } from "expo-sqlite"
 
 import { createMigrationRepository } from "./legacy-migration"
 import { useLiveQuery } from "./live-query"
-import { subscribeToTableChanges } from "./table-changes"
-import { createRecordWriter } from "./write-records"
+import { subscribeToTableChanges, trackTableChanges } from "./table-changes"
+import type { WriteOptions } from "./write-records"
+import { createWriters } from "./writers"
 
 // Thin seam over expo-sqlite + Drizzle — the single place the app opens the
 // database and constructs Drizzle, so the backend stays swappable and feature
@@ -41,16 +44,72 @@ const expoDb = openDatabaseSync("timecalendar.db", {
 expoDb.execSync("PRAGMA busy_timeout = 5000;")
 
 export const db = drizzle(expoDb)
-export const legacyMigrationRepository = createMigrationRepository(expoDb)
+export const legacyMigrationRepository = createMigrationRepository(
+  expoDb,
+  (task) => db.transaction(task),
+)
 
 // Every edit of the student goes through `writeStudentEdits`, and everything else
 // that writes the same data through `writeDeviceData`. The paths that use neither
-// yet are listed in write-paths.json.
-export const { writeStudentEdits, writeDeviceData, readRecord } =
-  createRecordWriter(db)
+// yet are listed in write-paths.json. `syncStorage` is what the sync engine reads
+// and writes. With an account, `queueEdit` records each edit in the same
+// transaction: check-release.js lets no build and no update leave without it.
+const writers = createWriters(db, queueEdit)
+export const { writeStudentEdits, writeDeviceData, readRecord, syncStorage } =
+  writers
+
+/**
+ * What the sync engine decided, in order and in one transaction: all of it, or
+ * nothing. The storage of the engine compares its revision in the same one.
+ */
+export function writeSyncOperations(
+  operations: readonly SyncOperation[],
+  { tx, now = new Date() }: WriteOptions = {},
+): void {
+  ;(tx ?? db).transaction((open) =>
+    writers.writeOperations(open, operations, now),
+  )
+}
 
 export function resetBackendDatabase(): void {
   writeDeviceData([{ do: "empty" }])
+}
+
+/**
+ * The student removed the data of this phone. SQLite then refuses every write,
+ * whoever makes it, until the app restarts and opens the database again: work that
+ * started before finds no way in.
+ */
+export function emptyAndCloseDatabase(): void {
+  // A second attempt finds it closed.
+  expoDb.execSync("PRAGMA query_only = OFF;")
+  endLegacyImport()
+  resetBackendDatabase()
+  expoDb.execSync("PRAGMA query_only = ON;")
+}
+
+/**
+ * The next start reports no preference as lost by the import. And one that was to be
+ * tried again never brings the data back, even if the file of the old app stays.
+ */
+function endLegacyImport(): void {
+  let run: ReturnType<typeof legacyMigrationRepository.getRun>
+  try {
+    run = legacyMigrationRepository.getRun()
+  } catch {
+    // One that cannot be read imports nothing, and is no reason to keep the data.
+    return
+  }
+  if (!run || run.progress.integrityReportId) return
+  legacyMigrationRepository.saveRun({
+    ...run,
+    ...(run.state === "IN_PROGRESS" && {
+      state: "SETTLED_FAILED",
+      outcome: "failed",
+      completedAt: new Date().toISOString(),
+    }),
+    progress: { ...run.progress, integrityReportId: "data-removed" },
+  })
 }
 
 // Re-export only the query surface a feature consumer needs (the encoded form of
@@ -68,7 +127,8 @@ export function resetBackendDatabase(): void {
 // `sql` for that read's unconditional always-false empty-set predicate and the
 // full-table DELETEs' `1 = 1` (see reset.ts).
 // `subscribeToTableChanges` is the coalesced change signal for a store that
-// owns its reads (the calendar window store) instead of one live query per range.
+// owns its reads (the calendar window store) instead of one live query per range,
+// and `trackTableChanges` tells whether such a read is still true.
 export {
   and,
   asc,
@@ -84,6 +144,7 @@ export {
   or,
   sql,
   subscribeToTableChanges,
+  trackTableChanges,
   useLiveQuery,
 }
 
@@ -115,7 +176,15 @@ export type {
   RecordFields,
   RecordKind,
   SavedClass,
+  TaskOwner,
 } from "./record-kinds"
+export {
+  ID_PADDING,
+  readFields,
+  readTaskOwner,
+  trimmedId,
+} from "./record-kinds"
+export { getTaskOrder, setTaskOrder, type TaskOrder } from "./task-order-source"
 export type {
   DeviceWrite,
   StudentEdit,

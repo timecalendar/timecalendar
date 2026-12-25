@@ -10,6 +10,8 @@ import type { HeaderMenuSection } from "@/components/chrome"
 import { haptics } from "@/design"
 import {
   type EventDetails,
+  type MarkUndo,
+  toClassShown,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -64,19 +66,18 @@ export function useExamMenu({
       ? event.title
       : undefined
   const target = !resolution.isExam
+  const shown = toClassShown(event)
 
-  const feedback = (ok: boolean) => {
-    if (ok) haptics.selection()
+  const feedback = (saved: MarkUndo | undefined) => {
+    if (saved) haptics.selection()
     else haptics.error()
   }
 
   const thisSession = () => {
     if (inherited.isExam === target) {
-      feedback(actions.clearByUid(event.id))
+      feedback(actions.clearByUid(shown))
     } else {
-      feedback(
-        target ? actions.markByUid(event.id) : actions.dismissByUid(event.id),
-      )
+      feedback(target ? actions.markByUid(shown) : actions.dismissByUid(shown))
     }
   }
 
@@ -88,12 +89,12 @@ export function useExamMenu({
     // when it agrees, and the course is overridden when it does not.
     const keepsOverride = inherited.isOverridden && inherited.isExam === target
     if (!keepsOverride && inherited.autoDetected === target) {
-      feedback(actions.clearBySubject(key, event.id))
+      feedback(actions.clearBySubject(key, shown))
     } else {
       feedback(
         target
-          ? actions.markBySubject(key, event.id)
-          : actions.dismissBySubject(key, event.id),
+          ? actions.markBySubject(key, shown)
+          : actions.dismissBySubject(key, shown),
       )
     }
   }

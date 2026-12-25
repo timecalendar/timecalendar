@@ -1,0 +1,22 @@
+import { BLIND_SPOT_CASES } from "./blindSpotCases"
+import { CASES } from "./cases"
+import { JOINING_CASES } from "./joiningCases"
+import { LINE_CASES } from "./lineCases"
+import { OFFER_CASES } from "./offerCases"
+import { REFUSED_CALENDARS } from "./refusedCalendarCases"
+import { REMOVED_CALENDARS } from "./removedCalendarCases"
+import { RESTORED_CALENDARS } from "./restoredCalendarCases"
+import { RESTORED_VALUES } from "./restoredValueCases"
+
+/** Every script written by hand. */
+export const ALL_CASES = [
+  ...BLIND_SPOT_CASES,
+  ...CASES,
+  ...JOINING_CASES,
+  ...LINE_CASES,
+  ...OFFER_CASES,
+  ...REFUSED_CALENDARS,
+  ...REMOVED_CALENDARS,
+  ...RESTORED_CALENDARS,
+  ...RESTORED_VALUES,
+]

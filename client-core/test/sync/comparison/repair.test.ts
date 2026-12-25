@@ -3,12 +3,14 @@ import { readHistory } from "../../../src/sync/comparison/history"
 import type { Restore } from "../../../src/sync/contract"
 import {
   ACCOUNT,
+  CALENDAR,
   CLASS_TASK,
   DENTIST,
   EPOCH,
   EVENT,
   field,
   FORMER_EPOCH,
+  INFO,
   MONDAY,
   NEXT_EPOCH,
   OLDEST_EPOCH,
@@ -495,6 +497,31 @@ describe("the rows of the queue", () => {
       restored(50, []),
     )
     expect(find(sent.records, event)?.fields).toEqual(typed)
+  })
+
+  it("gives no time to what a creation did not type", async () => {
+    // A calendar added again names only `visible` and its new link.
+    const calendar = { kind: "calendar", record: CALENDAR }
+    const { after } = await compareWith(
+      {
+        records: [
+          item(
+            "calendar",
+            CALENDAR,
+            { name: "Info", visible: true },
+            { calendar: INFO },
+          ),
+        ],
+        queue: [row(calendar, "again", ["visible"], { action: "create" })],
+        memory: memory({ epoch: BEFORE, position: 55 }),
+      },
+      restored(50, []),
+    )
+    expect(after.queue).toMatchObject([
+      { action: "create", fields: ["name", "visible"], at: null },
+      { id: "again", action: "set", fields: ["visible"], at: MONDAY },
+    ])
+    expect(find(after.records, calendar)?.calendar).toEqual(INFO)
   })
 
   it("does not take back an edit accepted after the last page", async () => {

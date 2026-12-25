@@ -14,7 +14,7 @@ import {
 import { useCalendarSync } from "./useCalendarSync"
 
 const sync = vi.hoisted(() => vi.fn())
-vi.mock("../data/calendarServerFns", () => ({ syncCalendarsFn: sync }))
+vi.mock("../data/calendarServerFns", () => ({ refreshCalendarsFn: sync }))
 
 const MINUTE = 60_000
 const START = Date.parse("2026-12-14T07:00:00.000Z")
@@ -41,7 +41,7 @@ it("asks again for a timetable that another tab could not save", async () => {
   ]
   const backend = await openTestWorkspace()
   await workspaceActions.addCalendar({ token: "token-one", name: "L3" })
-  sync.mockResolvedValue(answer("first"))
+  sync.mockResolvedValue({ calendars: answer("first"), missing: [] })
   const queryClient = createTestQueryClient()
   const { result } = renderHook(() => useCalendarSync(), {
     wrapper: ({ children }: { children: ReactNode }) => (
@@ -66,7 +66,7 @@ it("asks again for a timetable that another tab could not save", async () => {
   expect(shown()).toBe("first")
   expect(result.current.lastSyncedAt).toBe(new Date(START).toISOString())
 
-  sync.mockResolvedValue(answer("third"))
+  sync.mockResolvedValue({ calendars: answer("third"), missing: [] })
   await act(() => vi.advanceTimersByTimeAsync(MINUTE))
   setVisibility("visible")
   await act(() => vi.advanceTimersByTimeAsync(100))

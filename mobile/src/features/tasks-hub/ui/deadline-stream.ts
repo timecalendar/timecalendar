@@ -1,8 +1,10 @@
 import {
   type HubTask,
+  type LostExam,
   TASK_BUCKET_ORDER,
   type TaskBucketKey,
   type TaskGroups,
+  type TaskWithoutClass,
   type UpcomingExam,
 } from "@/features/tasks-hub/data"
 
@@ -29,8 +31,12 @@ export interface StreamSection {
 export interface DeadlineStream {
   /** Upcoming exams, soonest first (empty under Tasks filter). */
   exams: UpcomingExam[]
+  /** The marked exams whose class is gone (empty under Tasks filter). */
+  examsWithoutClass: readonly LostExam[]
   /** Non-empty open task sections, in bucket order (empty under Exams filter). */
   sections: StreamSection[]
+  /** The tasks without a class, the last group (empty under Exams filter). */
+  withoutClass: TaskWithoutClass[]
   /** Ticked tasks for the collapsed Completed row (empty under Exams filter). */
   completed: HubTask[]
 }
@@ -38,6 +44,7 @@ export interface DeadlineStream {
 /** Which of the screen's states the hub is in (see the screen header). */
 export interface StreamState {
   hasTasks: boolean
+  /** One without a class counts: it is on the page. */
   hasExams: boolean
   /** Every task is ticked (C′). */
   allDone: boolean
@@ -50,9 +57,13 @@ export interface StreamState {
 export function streamState(
   groups: TaskGroups,
   exams: readonly UpcomingExam[],
+  examsWithoutClass: readonly LostExam[],
 ): StreamState {
-  const hasExams = exams.length > 0
-  const hasTasks = groups.openCount > 0 || groups.completed.length > 0
+  const hasExams = exams.length > 0 || examsWithoutClass.length > 0
+  const hasTasks =
+    groups.openCount > 0 ||
+    groups.completed.length > 0 ||
+    groups.withoutClass.length > 0
   return {
     hasTasks,
     hasExams,
@@ -77,6 +88,7 @@ function chronologicalExam(a: UpcomingExam, b: UpcomingExam): number {
 export interface DeadlineStreamInput {
   groups: TaskGroups
   exams: readonly UpcomingExam[]
+  examsWithoutClass: readonly LostExam[]
   now: Date
   zone: string
   filter: StreamFilter
@@ -87,6 +99,7 @@ export interface DeadlineStreamInput {
 export function buildDeadlineStream({
   groups,
   exams,
+  examsWithoutClass,
   filter,
   showAllOverdue,
 }: DeadlineStreamInput): DeadlineStream {
@@ -127,7 +140,9 @@ export function buildDeadlineStream({
 
   return {
     exams: upcomingExams,
+    examsWithoutClass: withExams ? examsWithoutClass : [],
     sections,
+    withoutClass: withTasks ? groups.withoutClass : [],
     completed: withTasks ? groups.completed : [],
   }
 }

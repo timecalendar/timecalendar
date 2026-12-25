@@ -1,3 +1,10 @@
+import type { SavedClass } from "@timecalendar/client-core/classes"
+import type {
+  CalendarOnServer,
+  DeletableKind,
+  FieldsByKind,
+  KindName,
+} from "@timecalendar/client-core/sync"
 import { type SQL, sql } from "drizzle-orm"
 import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 
@@ -9,83 +16,36 @@ import {
   userCalendars,
 } from "./schema"
 
-// What a student can edit, under the names of the account (`client-core`,
-// `sync/contract/kinds.ts`), and where each field lives in this database.
-//
-// This app does not depend on `@timecalendar/client-core` yet. Once it does (T58),
-// T26 replaces these types by those of the package: `RecordFields` by
-// `FieldsByKind`, `RecordKind` by `KindName`, `ItemKind` by `DeletableKind`,
-// `CalendarOnServer` by the type of that name. One difference stays: an exam mark
-// is "forced" or "dismissed" here, "yes" or "no" in the account. The storage
-// translates it.
+// What a student can edit, and where each field lives in this database. The names
+// and the values are those of an account (`client-core`, `sync/contract/kinds.ts`),
+// except an exam mark: "forced" or "dismissed" here, "yes" or "no" there.
+// sync-records.ts and sync-operations.ts translate it.
+
+export type { CalendarOnServer, SavedClass }
 
 export type ExamMark = "forced" | "dismissed"
 
-/** A class as it was when the student wrote on it. An older copy may lack fields. */
-export type SavedClass = {
-  uid?: string | null
-  title?: string | null
-  titleKey?: string | null
-  start?: string | null
-  end?: string | null
-  location?: string | null
-  calendarId?: string | null
-  hadTwin?: boolean | null
-}
+export type TaskOwner =
+  | Exclude<FieldsByKind["task"]["owner"], { class: unknown }>
+  | { class: SavedClass }
 
-/** What the server knows about a calendar. */
-export type CalendarOnServer = {
-  id: string
-  token: string
-  name: string
-  schoolName: string | null
-  schoolId?: string | null
-  lastUpdatedAt: string
-  createdAt: string
+/** Where this device differs: a copy that an older version saved may lack fields. */
+interface FieldsHere {
+  exam: ExamMark | null
+  class: SavedClass
+  owner: TaskOwner
 }
 
 /**
  * The fields of each kind. One that accepts `null` can be cleared, and a missing
- * one was never set.
+ * one was never set. The id of a calendar is its `subscriptionId`, never the one of
+ * the server's calendar.
  */
-export interface RecordFields {
-  /** Record id: `subscriptionId`, never the id of the server's calendar. */
-  calendar: { name: string; visible: boolean; color: string | null }
-  /** Record id: the title key. */
-  subject: {
-    rawTitle: string
-    title: string | null
-    color: string | null
-    emoji: string | null
-    note: string | null
-    exam: ExamMark | null
-    hidden: boolean | null
-  }
-  /** Record id: the fingerprint of the class. `class` is written once. */
-  classMark: {
-    class: SavedClass
-    hidden: boolean | null
-    exam: ExamMark | null
-  }
-  personalEvent: {
-    title: string
-    color: string
-    /** One field, so that an event never ends before it starts. */
-    time: { startsAt: string; endsAt: string }
-    location: string | null
-    description: string | null
-    exam: ExamMark | null
-  }
-  task: {
-    owner:
-      | { class: SavedClass }
-      /** The class was already gone: only its old id is known. */
-      | { classId: string }
-      | { personalEvent: string }
-    text: string
-    done: boolean
-    /** A task that has none yet comes after the others. */
-    position: string
+export type RecordFields = {
+  [Kind in KindName]: {
+    [Field in keyof FieldsByKind[Kind]]: Field extends keyof FieldsHere
+      ? FieldsHere[Field]
+      : FieldsByKind[Kind][Field]
   }
 }
 
@@ -103,24 +63,27 @@ export interface RecordDetails {
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
   task: {
-    /** Its place in its list, from 1, for a task that comes back. */
+    /** Its place among the tasks that have no position, for one that comes back. */
     order?: number
-    /** The ids of that list when the edit was done: unchanged, the place is exact. */
-    listAfter?: readonly string[]
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null
+    /**
+     * Its class may still arrive with a calendar: only the id is kept, and the owner
+     * is given later. `{ classId }` would say that the class is gone.
+     */
+    owner?: null
   }
 }
 
-export type RecordKind = keyof RecordFields
+export type RecordKind = KindName
 /** Created with an id of their own, and deleted. The others are only emptied. */
-export type ItemKind = "calendar" | "personalEvent" | "task"
+export type ItemKind = DeletableKind
 
 export type Row = Record<string, unknown>
 export type Fields = Record<string, unknown>
 
-/** Is there a personal event with this id? Only a task of an older build asks. */
+/** Does this id open a personal event? Only a task of an older build asks. */
 type HasEvent = (uid: string) => boolean
 
 interface FieldColumns {
@@ -141,8 +104,10 @@ interface KindTable {
 }
 
 // Imported ids can carry blanks around them ("  pers-1  "). They name the same
-// item, and an account only knows the trimmed one.
-const ID_PADDING = " \t\n\r"
+// item, and an account only knows the trimmed one. Exactly what `trim()` removes: an id
+// is trimmed in both languages, and SQLite alone only removes spaces.
+export const ID_PADDING =
+  "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
   sql<string>`trim(${column}, ${ID_PADDING})`
 
@@ -176,6 +141,62 @@ export function readJsonObject(value: unknown): Row | null {
   }
 }
 
+const CLASS_TEXTS = [
+  "uid",
+  "title",
+  "titleKey",
+  "start",
+  "end",
+  "location",
+  "calendarId",
+] as const
+
+const isClassCopy = (saved: unknown): saved is SavedClass => {
+  if (saved === null || typeof saved !== "object" || Array.isArray(saved))
+    return false
+  const copy = saved as Row
+  const { hadTwin } = copy
+  if (hadTwin != null && typeof hadTwin !== "boolean") return false
+  // A loop: a student can have a thousand of them, read at each edit.
+  for (const name of CLASS_TEXTS)
+    if (copy[name] != null && typeof copy[name] !== "string") return false
+  return true
+}
+
+/** With two of them, nothing says which one is right. */
+function isTaskOwner(saved: Row): boolean {
+  const [name, another] = ["class", "personalEvent", "classId"].filter(
+    (variant) => variant in saved,
+  )
+  if (name === undefined || another !== undefined) return false
+  return name === "class"
+    ? isClassCopy(saved.class)
+    : typeof saved[name] === "string"
+}
+
+/**
+ * The copy of a class behind a mark. A damaged one is not an absent one: the id beside
+ * it may be the one of another class today, so it finds nothing.
+ */
+export function readClassCopy(text: unknown): SavedClass | "damaged" | null {
+  if (text == null) return null
+  const saved = readJsonObject(text)
+  return saved && isClassCopy(saved) ? saved : "damaged"
+}
+
+/** One without an id or a start gives way to a new copy when the class is marked again. */
+export const isUsableCopy = (copy: unknown): boolean => {
+  const { uid, start } = (copy ?? {}) as SavedClass
+  return !!uid?.trim() && !Number.isNaN(Date.parse(start ?? ""))
+}
+
+/** The owner of a task, in the same way. */
+export function readTaskOwner(text: unknown): TaskOwner | "damaged" | null {
+  if (text == null) return null
+  const saved = readJsonObject(text)
+  return saved && isTaskOwner(saved) ? (saved as TaskOwner) : "damaged"
+}
+
 const INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/u
 
@@ -204,18 +225,19 @@ const time: FieldColumns = {
 }
 
 const classCopy: FieldColumns = {
-  read: (row) => readJsonObject(row.class),
+  read: (row) => {
+    const saved = readClassCopy(row.class)
+    return saved === "damaged" ? null : saved
+  },
   write: (value) => ({ class: canonicalJson(value) }),
 }
 
-type TaskOwner = RecordFields["task"]["owner"]
-
 const owner: FieldColumns = {
   read: (row, hasEvent) => {
-    const saved = readJsonObject(row.owner)
-    if (saved) return saved
+    const saved = readTaskOwner(row.owner)
+    if (saved && saved !== "damaged") return saved
     const uid = (row.eventUid as string).trim()
-    return hasEvent(uid) ? { personalEvent: uid } : { classId: uid }
+    return !saved && hasEvent(uid) ? { personalEvent: uid } : { classId: uid }
   },
   write: (value) => {
     const task = value as TaskOwner

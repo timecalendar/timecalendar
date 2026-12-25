@@ -36,6 +36,13 @@ import {
 } from "./engine"
 import { createReportDelivery } from "./outbox"
 
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
+
 let fixture: ReturnType<typeof openMigrationTestDatabase>
 let directory: string
 let path: string
@@ -101,8 +108,11 @@ it.each([1, 2, 3])(
     expect(rows("user_calendars")[0]).toMatchObject({
       id: FIXTURE_ID,
       token: FIXTURE_CALENDAR.token,
+      name: FIXTURE_CALENDAR.name,
+      server_name: FIXTURE_CALENDAR.name,
       visible: 0,
       school_id: null,
+      subscription_id: expect.stringMatching(/^[0-9a-f-]{36}$/u),
     })
     expect(rows("personal_events")[0]).toMatchObject({
       title: FIXTURE_EVENT.title,

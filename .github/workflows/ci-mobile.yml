@@ -23,8 +23,10 @@ on:
       # Jobs do not run for pull requests, so a PR touching only that
       # file still receives fast structural proof here.
       - ".github/workflows/ci-mobile-e2e.yml"
-      # mobile/workflows.test.ts checks what starts an update.
+      # mobile/workflows.test.ts checks what starts an update, and what a release
+      # needs.
       - ".github/workflows/mobile-ota.yaml"
+      - ".github/workflows/mobile-release.yaml"
 
 # A newer push to a branch supersedes its running check. Pushes to main never
 # cancel each other: each commit gets its own group and a complete run.

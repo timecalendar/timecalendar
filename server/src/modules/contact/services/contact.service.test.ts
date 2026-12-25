@@ -1,27 +1,35 @@
-import { ServiceUnavailableException } from "@nestjs/common"
-import { CottoDeliveryError } from "modules/contact/clients/cotto.client"
+import { Logger, ServiceUnavailableException } from "@nestjs/common"
+import { WebhookDeliveryError } from "modules/contact/clients/feedback-webhook.client"
 import type {
   FeedbackDeliveryStage,
   FeedbackProviderLabel,
 } from "modules/contact/providers/feedback-provider"
 import { FeedbackNotConfiguredError } from "modules/contact/providers/unconfigured-feedback-provider"
 import { ContactMetricsService } from "modules/contact/services/contact-metrics.service"
+import type { CalendarFailureRepository } from "modules/calendar-sync/repositories/calendar-failure.repository"
 import {
   CONTACT_UNAVAILABLE_MESSAGE,
   ContactService,
+  REPORTED_LINK_ERROR,
+  REPORTED_LINK_MAX_LENGTH,
+  UNREADABLE_LINK,
 } from "modules/contact/services/contact.service"
 
 describe("ContactService", () => {
   const send = jest.fn()
   const add = jest.fn()
+  const keep = jest.fn()
   const buildService = (name: FeedbackProviderLabel = deliveryFailures[0][0]) =>
-    new ContactService({ name, send }, {
-      add,
-    } as unknown as ContactMetricsService)
+    new ContactService(
+      { name, send },
+      { add } as unknown as ContactMetricsService,
+      { create: keep } as unknown as CalendarFailureRepository,
+    )
 
   beforeEach(() => {
     jest.clearAllMocks()
     send.mockResolvedValue(undefined)
+    keep.mockResolvedValue({ id: "reference" })
   })
 
   it("sends fully enriched feedback through the configured provider and increments success exactly once", async () => {
@@ -46,7 +54,8 @@ describe("ContactService", () => {
         schoolName: "School Name",
         gradeName: "Grade Name",
         deviceInfo: "Device Info",
-        calendarUrl: "https://example.fr/calendar.ics",
+        calendarSite: "example.fr",
+        linkReference: "reference",
         calendarIds: "123",
       },
     })
@@ -73,13 +82,93 @@ describe("ContactService", () => {
     })
   })
 
+  describe("with the link of a failed import", () => {
+    const sendLink = (calendarUrl: string) =>
+      buildService().sendMessage({ message: "M", email: "a@b.fr", calendarUrl })
+    const sentData = () =>
+      (send.mock.calls[0] as [{ data: Record<string, string> }])[0].data
+
+    it("keeps the link here and sends only its site and a reference", async () => {
+      const link =
+        "webcal://jane:pass@planning.example.fr:8443/jane.ics?token=private#top"
+      await sendLink(` ${link} `)
+
+      expect(keep).toHaveBeenCalledWith(link, REPORTED_LINK_ERROR)
+      expect(sentData()).toEqual({
+        calendarSite: "planning.example.fr",
+        linkReference: "reference",
+      })
+      expect(JSON.stringify(send.mock.calls)).not.toMatch(/private|jane|pass/)
+    })
+
+    it.each(["private/jane.ics", "https://", "mailto:private@example.fr"])(
+      "never sends a link it cannot read: %s",
+      async (link) => {
+        await sendLink(link)
+        expect(sentData().calendarSite).toBe(UNREADABLE_LINK)
+        expect(JSON.stringify(send.mock.calls)).not.toMatch(/private/)
+      },
+    )
+
+    it("neither keeps nor sends a code that opens an account", async () => {
+      await sendLink("moodlemobile://https://moodle.example?qrlogin=private")
+      expect(keep).not.toHaveBeenCalled()
+      expect(sentData()).toEqual({ calendarSite: "login code, not kept" })
+    })
+
+    it("takes the code out of the message too", async () => {
+      await buildService().sendMessage({
+        message: 'My code {"jeton":"private"} fails',
+        schoolName: "otpauth://totp/private",
+        gradeName: "L3 fido:/123",
+        calendarName: "otpauth://totp/private",
+        email: "otpauth://totp/a:a@b.fr?secret=private",
+      })
+      expect(send).toHaveBeenCalledWith({
+        message: "My code [login code, not kept]",
+        email: "[login code, not kept]",
+        name: expect.any(String),
+        data: {
+          schoolName: "[login code, not kept]",
+          gradeName: "L3 [login code, not kept]",
+          calendarName: "[login code, not kept]",
+        },
+      })
+    })
+
+    it("cuts a link that is too long", async () => {
+      await sendLink(`https://example.fr/${"x".repeat(5_000)}`)
+      const [kept] = keep.mock.calls[0] as [string]
+      expect(kept).toHaveLength(REPORTED_LINK_MAX_LENGTH)
+    })
+
+    it("sends the message anyway when the link cannot be kept, without logging it", async () => {
+      const warn = jest
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => {})
+      keep.mockRejectedValueOnce(new Error("private link"))
+      await sendLink("https://example.fr/private.ics")
+
+      expect(sentData()).toEqual({ calendarSite: "example.fr" })
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/private/)
+      warn.mockRestore()
+    })
+
+    it("keeps nothing when there is no link", async () => {
+      await sendLink("  ")
+      expect(keep).not.toHaveBeenCalled()
+      expect(sentData()).toEqual({})
+    })
+  })
+
   const deliveryFailures: [
     FeedbackProviderLabel,
     FeedbackDeliveryStage,
     Error,
   ][] = [
-    ["cotto", "request", new CottoDeliveryError("request")],
-    ["cotto", "response", new CottoDeliveryError("response", 404)],
+    ["webhook", "request", new WebhookDeliveryError("request")],
+    ["webhook", "response", new WebhookDeliveryError("response", 404)],
     ["unconfigured", "config", new FeedbackNotConfiguredError()],
   ]
 

@@ -1,21 +1,32 @@
-import { Controller, HttpCode, Post } from "@nestjs/common"
+import { Body, Controller, HttpCode, Post, UseFilters } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import {
+  NamedAccount,
+  NamedAccountRoute,
+} from "modules/account/access/named-account"
+import { RequiresSync } from "modules/account/access/requires-sync"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import { AccountException } from "modules/account/errors/account.exception"
-import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
-import { NotOffered } from "modules/account/not-offered.guard"
+import type { Account } from "modules/account/models/account.entity"
 import {
   CalendarMatchesAnswer,
   CalendarMatchesRequest,
 } from "modules/sync/calendars/models/calendar-matches.model"
+import { CalendarMatchesService } from "modules/sync/calendars/services/calendar-matches.service"
+import {
+  CALENDAR_MATCHES_RATE_LIMIT,
+  TooManySyncsFilter,
+} from "modules/sync/sync-rate-limit"
 
 @Controller("v1/account/calendar-matches")
 @ApiTags("Accounts")
-@NotOffered()
+@RequiresSync()
 export class CalendarMatchesController {
+  constructor(private readonly service: CalendarMatchesService) {}
+
   @Post()
   @HttpCode(200)
-  @SignedInRoute()
+  @UseFilters(TooManySyncsFilter)
+  @NamedAccountRoute(CALENDAR_MATCHES_RATE_LIMIT)
   @ApiOperation({
     summary: "Find which calendars of a device are already in the account",
     description: "Asked before joining. It stores nothing.",
@@ -34,7 +45,10 @@ export class CalendarMatchesController {
     "SYNC_PAUSED",
     "NOT_OFFERED",
   )
-  matchCalendars(): Promise<CalendarMatchesAnswer> {
-    throw new AccountException("NOT_OFFERED")
+  async matchCalendars(
+    @NamedAccount() account: Account,
+    @Body() { tokens }: CalendarMatchesRequest,
+  ): Promise<CalendarMatchesAnswer> {
+    return { matches: await this.service.find(account.id, tokens) }
   }
 }

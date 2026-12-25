@@ -1,8 +1,8 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useMemo, useState } from "react"
-import { toast } from "sonner"
 import type { ClassCopy } from "@timecalendar/client-core/classes"
+import { useToast } from "@/lib/useToast"
 import { subjectKeyOfEvent } from "../../business/longTitles"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
@@ -35,8 +35,9 @@ export function UpcomingExamsPanel({
   onOpenEvent,
 }: UpcomingExamsPanelProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
-  const [scopeTargetKey, setScopeTargetKey] = useState<string | null>(null)
+  const [askingKey, setAskingKey] = useState<string | null>(null)
   const { upcoming, dismissed, subjectCounts } = useMemo(
     () => collectUpcomingExams(events, now),
     [events, now],
@@ -46,15 +47,13 @@ export function UpcomingExamsPanel({
 
   const countOf = (event: WorkspaceEvent) =>
     subjectCounts.get(subjectKeyOfEvent(event)) ?? 0
-  const scopeTarget = scopeTargetKey
-    ? (upcoming.find((event) => event.key === scopeTargetKey) ?? null)
-    : null
+  const scopeTarget = upcoming.find(({ key }) => key === askingKey) ?? null
 
   const dismissWithUndo = async (
     event: WorkspaceEvent | ClassCopy,
     scope: SessionScope,
   ) => {
-    setScopeTargetKey(null)
+    setAskingKey(null)
     const saved = await workspaceActions.setEventExamStatus(event, false, scope)
     if (!saved) return
     toast(
@@ -72,7 +71,7 @@ export function UpcomingExamsPanel({
       event.examResolution?.source !== "manual-occurrence" &&
       countOf(event) > 1
     )
-      setScopeTargetKey(event.key)
+      setAskingKey(event.key)
     else void dismissWithUndo(event, "occurrence")
   }
 
@@ -109,7 +108,7 @@ export function UpcomingExamsPanel({
       <SessionScopeDialogUI
         open={scopeTarget !== null && countOf(scopeTarget) > 1}
         title={t("examMenu.notAnExam")}
-        onCancel={() => setScopeTargetKey(null)}
+        onCancel={() => setAskingKey(null)}
         onConfirm={(scope) => {
           if (scopeTarget) void dismissWithUndo(scopeTarget, scope)
         }}

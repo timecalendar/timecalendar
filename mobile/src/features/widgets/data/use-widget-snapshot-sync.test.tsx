@@ -14,6 +14,9 @@ import { WIDGET_PUBLISH_DEBOUNCE_MS } from "./publisher"
 import type { WidgetSnapshotV1 } from "./snapshot"
 import { useWidgetSnapshotSync } from "./use-widget-snapshot-sync"
 
+jest.mock("@/features/class-marks/data", () =>
+  jest.requireActual<object>("@/test-support/class-marks"),
+)
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data"),
   useCalendarEventsSnapshot: jest.fn(),
@@ -126,8 +129,8 @@ describe("useWidgetSnapshotSync", () => {
   it("reads the next week from the events-source seam and publishes once", async () => {
     const { setSnapshot } = await mount([timed("a", 1, 2)])
     const range = mockedSource.mock.calls[0]?.[0]
-    expect(range?.from).toEqual(NOW)
-    expect(range?.to).toEqual(new Date(NOW.getTime() + 7 * 24 * 3_600_000))
+    // Midnight in Paris.
+    expect(range?.from).toEqual(new Date("2026-12-10T23:00:00.000Z"))
     await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
     expect(sentUids(setSnapshot)).toEqual([["a"]])
     const sent = JSON.parse(
@@ -188,12 +191,48 @@ describe("useWidgetSnapshotSync", () => {
     expect(sentUids(setSnapshot)).toEqual([["a"]])
   })
 
-  it("moves the read window forward when the app returns to the foreground", async () => {
+  it("moves the read window forward when the app returns on another day", async () => {
     await mount([timed("a", 1, 2)])
-    const later = new Date(NOW.getTime() + 26 * 3_600_000)
-    jest.setSystemTime(later)
+    jest.setSystemTime(new Date(NOW.getTime() + 26 * 3_600_000))
     await act(() => emitAppState("active"))
-    expect(mockedSource.mock.lastCall?.[0].from).toEqual(later)
+    expect(mockedSource.mock.lastCall?.[0].from).toEqual(
+      new Date("2026-12-11T23:00:00.000Z"),
+    )
+  })
+
+  it("keeps its window on the same day, and drops the class that ended", async () => {
+    const { setSnapshot } = await mount([timed("a", 1, 2), timed("b", 5, 6)])
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    const before = mockedSource.mock.lastCall?.[0]
+
+    jest.setSystemTime(new Date(NOW.getTime() + 3 * 3_600_000))
+    await act(() => emitAppState("active"))
+    await act(() => jest.advanceTimersByTime(WIDGET_PUBLISH_DEBOUNCE_MS))
+    expect(mockedSource.mock.lastCall?.[0]).toEqual(before)
+    expect(sentUids(setSnapshot)).toEqual([["a", "b"], ["b"]])
+  })
+
+  it.each([
+    ["an ordinary week", "2026-12-11T22:59:00.000Z"],
+    ["the week when clocks go forward", "2026-03-28T22:59:00.000Z"],
+    ["the day of 25 hours", "2026-10-25T22:59:00.000Z"],
+  ])(
+    "reads the whole week from the last minute of a day, in %s",
+    async (_, at) => {
+      jest.setSystemTime(new Date(at))
+      await mount([])
+      const to = mockedSource.mock.lastCall?.[0].to.getTime() ?? 0
+      expect(to).toBeGreaterThanOrEqual(Date.now() + 7 * 24 * 3_600_000)
+    },
+  )
+
+  it("reads from the start of the day in the new display time zone", async () => {
+    const { hook } = await mount([timed("a", 1, 2)])
+    mockDisplayZone.value = "America/Montreal"
+    await hook.rerender({})
+    expect(mockedSource.mock.lastCall?.[0].from).toEqual(
+      new Date("2026-12-11T05:00:00.000Z"),
+    )
   })
 
   it("republishes when the display time zone changes", async () => {

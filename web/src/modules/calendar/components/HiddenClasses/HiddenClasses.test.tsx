@@ -22,7 +22,7 @@ vi.mock(
 
 // The whole screen: what is hidden leaves every place at the same time. Finding
 // a button in all of it takes time on a busy machine.
-vi.setConfig({ testTimeout: 60_000 })
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
 /** An hour of today, at `offset` days. */
@@ -73,7 +73,13 @@ beforeEach(async () => {
   await openTestWorkspace()
   pointApiAtTestServer()
   server.use(
-    http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+    // The calendar is there, and its classes stay the saved ones.
+    http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+      HttpResponse.json({
+        calendars: [],
+        statuses: [{ token: "token", status: "found" }],
+      }),
+    ),
   )
   await workspaceActions.addCalendar({ token: "token", name: "L3" })
   await refresh(1, algo, algoLater, maths)

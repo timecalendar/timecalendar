@@ -1,0 +1,192 @@
+{
+  "title": "Compte et synchronisation",
+  "welcomeLink": "J’ai déjà un compte TimeCalendar",
+  "paused": "Synchronisation en pause",
+  "cancel": "Annuler",
+  "signIn": {
+    "worksWithout": "TimeCalendar fonctionne entièrement sans compte.",
+    "whatItDoes": "Un compte TimeCalendar garde vos calendriers et vos modifications à partir de maintenant, pour les retrouver sur vos autres appareils. Ce n’est pas le compte de votre établissement.",
+    "stay": "Rester connecté sur cet ordinateur. À cocher seulement s’il est à vous.",
+    "with": {
+      "apple": "Continuer avec Apple",
+      "google": "Continuer avec Google",
+      "email": "Continuer avec une adresse e-mail"
+    },
+    "savedTitle": "Enregistré dans le compte :",
+    "saved": "calendriers, noms, couleurs et notes des matières, événements masqués, événements personnels, tâches et examens marqués.",
+    "ownTitle": "Propre à chaque appareil :",
+    "own": "notifications, rappels de cours, thème et affichage.",
+    "servers": "Ces données sont enregistrées sur nos serveurs en Allemagne, sans chiffrement de bout en bout. Ni publicité, ni revente. Évitez d’y noter des informations de santé ou d’autres données sensibles.",
+    "deletable": "Une fois connecté, vous pouvez supprimer votre compte depuis cet écran.",
+    "privacy": "Politique de confidentialité",
+    "failed": "La connexion n’a pas abouti. Réessayez, ou continuez sans compte.",
+    "unavailable": "La connexion est indisponible pour le moment. L’application fonctionne normalement.",
+    "retry": "Réessayer"
+  },
+  "identity": {
+    "address": "Vous êtes connecté avec {method, select, apple {Apple} google {Google} other {une adresse e-mail}} : {address}",
+    "hidden": "Vous êtes connecté avec Apple (adresse masquée)",
+    "addressEnded": "Vous étiez connecté avec {method, select, apple {Apple} google {Google} other {une adresse e-mail}} : {address}",
+    "hiddenEnded": "Vous étiez connecté avec Apple (adresse masquée)"
+  },
+  "joining": {
+    "title": "Ajouter les données de ce navigateur à votre compte ?",
+    "titleOther": "Ces données viennent d’un autre compte",
+    "titleEmpty": "Ce compte est vide",
+    "onDevice": "Dans ce navigateur :",
+    "inAccount": "Dans votre compte :",
+    "events": "{count, plural, one {# événement personnel} other {# événements personnels}}",
+    "tasks": "{count, plural, one {# tâche} other {# tâches}}",
+    "subjects": "{count, plural, one {# matière} other {# matières}}",
+    "classMarks": "{count, plural, one {# événement marqué ou masqué} other {# événements marqués ou masqués}}",
+    "accountEmpty": "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l’indique dans Compte et synchronisation.",
+    "shared": "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
+    "add": "Ajouter",
+    "addHint": "Rien n’est supprimé.",
+    "doNotAdd": "Ne pas ajouter",
+    "doNotAddHint": "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.",
+    "replaces": "Elles y remplacent vos données d’avant le {date}, qui seront effacées tout de suite.",
+    "cancelHint": "Rien ne change et vous restez déconnecté.",
+    "nothingChanges": "Rien ne change.",
+    "useAccount": "Utiliser ce compte",
+    "tryAnother": "Essayer une autre connexion",
+    "running": "Vos données arrivent",
+    "done": "Vos calendriers et vos modifications sont sur cet appareil.",
+    "finish": "Terminé",
+    "differentSubjects": "{count, plural, one {# matière avait} other {# matières avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
+    "differentItems": "{count, plural, one {# élément avait} other {# éléments avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
+    "compare": "Comparer",
+    "newAccountsPaused": "La création de comptes est en pause. Rien n’a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard.",
+    "noSpace": "Le stockage de ce navigateur est plein. Rien n’a changé. Libérez de la place, puis réessayez.",
+    "offline": "Hors ligne. Rien n’a changé. Réessayez une fois en ligne."
+  },
+  "compare": {
+    "title": "Comparer",
+    "onDevice": "Dans ce navigateur",
+    "inAccount": "Dans votre compte",
+    "none": "Aucun",
+    "yes": "Oui",
+    "no": "Non",
+    "fields": {
+      "name": "Nom",
+      "title": "Nom",
+      "color": "Couleur",
+      "emoji": "Emoji",
+      "note": "Note",
+      "exam": "Examen",
+      "hidden": "Masqué",
+      "visible": "Visible",
+      "time": "Horaire",
+      "location": "Lieu",
+      "description": "Description",
+      "text": "Texte",
+      "done": "Terminé"
+    }
+  },
+  "state": {
+    "upToDate": "À jour. Dernière synchronisation à {time}.",
+    "upToDateOn": "À jour. Dernière synchronisation le {date} à {time}.",
+    "waiting": "{count, plural, one {# modification en attente d’envoi. Elle est enregistrée dans ce navigateur.} other {# modifications en attente d’envoi. Elles sont enregistrées dans ce navigateur.}}",
+    "waitingUnsaved": "{count, plural, one {# modification en attente d’envoi.} other {# modifications en attente d’envoi.}} Gardez cette page ouverte.",
+    "offline": "Hors ligne. Vos modifications partiront à la prochaine connexion.",
+    "offlineUnsaved": "Hors ligne. Vos modifications partiront à la prochaine connexion. Gardez cette page ouverte.",
+    "paused": "La synchronisation n’a pas abouti. Vos modifications restent dans ce navigateur. Nouvel essai automatique.",
+    "pausedUnsaved": "La synchronisation n’a pas abouti. Gardez cette page ouverte. Nouvel essai automatique.",
+    "updateRequired": "Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent dans ce navigateur.",
+    "updateRequiredUnsaved": "Mettez TimeCalendar à jour pour reprendre la synchronisation.",
+    "reload": "Recharger",
+    "itemsRefused": "{count, plural, one {# élément est trop long} other {# éléments sont trop longs}} pour être {count, plural, one {synchronisé} other {synchronisés}}.",
+    "itemsNotSynced": "{count, plural, one {# élément n’est pas synchronisé} other {# éléments ne sont pas synchronisés}}.",
+    "view": "Voir",
+    "pausedSince": "Synchronisation en pause depuis le {date}",
+    "sessionEnded": "TimeCalendar fonctionne normalement. Vos modifications restent dans ce navigateur et rejoindront votre compte quand vous vous reconnecterez.",
+    "signInAgain": "Se reconnecter",
+    "notStartedTitle": "Votre compte n’a plus vos données",
+    "notStarted": "Vos modifications restent dans ce navigateur."
+  },
+  "refused": {
+    "other": "Non synchronisé. Modifiez-le pour réessayer.",
+    "accountFull": "Votre compte est plein. Supprimez d’autres éléments, puis modifiez celui-ci pour réessayer.",
+    "tooManyCalendars": "Votre compte contient déjà {limit} calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer."
+  },
+  "tooLong": {
+    "saved": "Trop long pour être synchronisé.",
+    "hint": "Trop long pour être synchronisé. Raccourcissez-le pour le retrouver ailleurs."
+  },
+  "storage": {
+    "inAccount": "Enregistré dans votre compte à {time}.",
+    "inAccountOn": "Enregistré dans votre compte le {date} à {time}.",
+    "waiting": "Enregistré dans ce navigateur, pas encore envoyé.",
+    "waitingUnsaved": "Pas encore envoyé. Gardez cette page ouverte.",
+    "temporary": "Session temporaire. Rien n’est gardé sur cet ordinateur.",
+    "blocked": "Ce navigateur bloque l’enregistrement. Vos modifications disparaîtront à la fermeture."
+  },
+  "offer": {
+    "deletedHere": "« {name} » a été supprimé, mais vous l’aviez modifié sur un autre appareil.",
+    "deletedElsewhere": "« {name} » a été supprimé sur un autre appareil.",
+    "restore": "Restaurer",
+    "close": "Fermer"
+  },
+  "removeCalendar": {
+    "title": "Supprimer « {name} » ?",
+    "everywhere": "Il sera supprimé de tous vos appareils connectés à ce compte.",
+    "tasks": "{count, plural, one {# tâche liée à ses cours restera} other {# tâches liées à ses cours resteront}} dans « Tâches sans cours ».",
+    "hide": "Masquer plutôt",
+    "confirm": "Supprimer"
+  },
+  "signOut": {
+    "open": "Se déconnecter",
+    "title": "Se déconnecter de ce navigateur ?",
+    "body": "Vos données seront retirées de cet ordinateur. Elles restent dans votre compte.",
+    "lost": "{count, plural, one {# modification n’est pas dans votre compte. Si vous continuez, elle sera perdue.} other {# modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.}}",
+    "retry": "Réessayer",
+    "anyway": "Retirer quand même",
+    "putBack": "Remettre les données d’avant le {date}",
+    "done": "Vous êtes déconnecté.",
+    "before": "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+    "provider": "{method, select, apple {Apple} other {Google}} reste peut-être connecté sur cet ordinateur : pensez à vous en déconnecter aussi.",
+    "copy": "Copier les textes",
+    "copied": "Textes copiés",
+    "sessionOver": "Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte.",
+    "unfinished": "La déconnexion n’est pas terminée",
+    "unfinishedHint": "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
+    "notCleaned": "Des données sont peut-être encore dans ce navigateur. Réessayez.",
+    "noSpace": "Le stockage de ce navigateur est plein : les données d’avant n’ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez.",
+    "otherTabs": "TimeCalendar est ouvert dans d’autres onglets. Ils seront vidés aussi, et ce qu’ils n’ont pas encore envoyé sera perdu.",
+    "lostHere": "{count, plural, one {# modification n’avait pas été envoyée. Elle est perdue.} other {# modifications n’avaient pas été envoyées. Elles sont perdues.}}"
+  },
+  "otherDevices": {
+    "open": "Déconnecter mes autres appareils",
+    "body": "Vos autres appareils ne recevront plus rien. Ce qu’ils contiennent déjà y reste.",
+    "done": "Vos autres appareils seront déconnectés dans 5 minutes au plus.",
+    "failed": "Vos autres appareils sont peut-être encore connectés. Réessayez."
+  },
+  "otherAccount": {
+    "title": "Un autre compte est connecté",
+    "body": "Cette page ne montre plus le compte précédent. Pour le retrouver, reconnectez-vous avec ce compte."
+  },
+  "keptAccount": {
+    "title": "Ce navigateur garde déjà un autre compte",
+    "body": "Pour continuer, retirez d’abord ses données de ce navigateur. Elles restent dans l’autre compte.",
+    "lost": "{count, plural, one {# modification n’est pas dans l’autre compte. Si vous continuez, elle sera perdue. Pour la garder,} other {# modifications ne sont pas dans l’autre compte. Si vous continuez, elles seront perdues. Pour les garder,}} annulez, puis reconnectez-vous avec l’autre compte.",
+    "unknown": "Nous ne savons pas si toutes ses modifications sont dans l’autre compte. Si vous continuez, certaines seront peut-être perdues.",
+    "cancelHint": "Rien n’est retiré, et vous êtes déconnecté.",
+    "remove": "Retirer et continuer",
+    "failed": "Cela n’a pas abouti. Rien n’a changé. Réessayez."
+  },
+  "delete": {
+    "open": "Supprimer mon compte",
+    "title": "Supprimer votre compte ?",
+    "servers": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus.",
+    "devices": "Vos données seront aussi retirées de ce navigateur. Vos téléphones et tablettes gardent les leurs. Les autres navigateurs retirent leur copie.",
+    "apple": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
+    "withoutApple": "Supprimer sans cette étape",
+    "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
+    "unknown": "Nous ne savons pas si votre compte a été supprimé. Réessayez.",
+    "done": "Compte supprimé. Vos données ont été retirées de ce navigateur.",
+    "removing": "Compte supprimé. Nous retirons vos données de ce navigateur.",
+    "removalFailed": "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
+    "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+    "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur."
+  }
+}

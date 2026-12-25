@@ -6,6 +6,7 @@ import {
   HttpException,
   Param,
   ParseUUIDPipe,
+  ServiceUnavailableException,
 } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { readdirSync, readFileSync } from "node:fs"
@@ -78,6 +79,11 @@ describe("the person of a request", () => {
     })
   })
 
+  it("is never kept on the way", async () => {
+    const { headers } = await get("/probe", tokens.header()).expect(200)
+    expect(headers["cache-control"]).toBe("no-store")
+  })
+
   it("may have no named session", async () => {
     const { body } = await get(
       "/probe",
@@ -122,6 +128,29 @@ describe("the person of a request", () => {
   })
 })
 
+describe("a login server that does not answer", () => {
+  it("gives a 503 without a code: the device keeps its session", async () => {
+    const app = await createTestApp(metadata, {
+      overrides: [
+        {
+          provide: AccountTokenVerifier,
+          useValue: {
+            verify: () =>
+              Promise.reject(new ServiceUnavailableException("no keys")),
+          },
+        },
+      ],
+    })
+    await request(app.getHttpServer()).get("/probe").expect(401)
+
+    const { body } = await request(app.getHttpServer())
+      .get("/probe")
+      .set("Authorization", new TestAccountTokens().header())
+      .expect(503)
+    expect(body.code).toBeUndefined()
+  })
+})
+
 describe("a deployed server", () => {
   it("accepts nobody, not even with a test token", async () => {
     const app = await createTestApp(metadata)
@@ -147,17 +176,25 @@ describe("a deployed server", () => {
     }
   })
 
-  it("has no source that uses the test tokens", () => {
+  /** The sources that are not a test, by what they hold. */
+  const findSources = (text: RegExp) => {
     const source = join(__dirname, "../../..")
-    const users = readdirSync(source, { recursive: true, encoding: "utf8" })
+    return readdirSync(source, { recursive: true, encoding: "utf8" })
       .filter((file) => file.endsWith(".ts"))
       .filter((file) => !/\.(test|spec|fixture)\.ts$/.test(file))
-      .filter((file) =>
-        readFileSync(join(source, file), "utf8").includes("TestAccountTokens"),
-      )
+      .filter((file) => text.test(readFileSync(join(source, file), "utf8")))
+      .sort()
+  }
 
-    expect(users).toEqual([
+  it("has no source that uses the test tokens", () => {
+    expect(findSources(/TestAccountTokens/)).toEqual([
+      join("test-utils", "account", "deletion-app.ts"),
       join("test-utils", "account", "test-account-tokens.ts"),
     ])
+    // Each helper built on them is named here, and only tests may use it.
+    expect(findSources(/account\/deletion-app"/)).toEqual([
+      join("test-utils", "support", "support-app.ts"),
+    ])
+    expect(findSources(/support\/support-app"/)).toEqual([])
   })
 })

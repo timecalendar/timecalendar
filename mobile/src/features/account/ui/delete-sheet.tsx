@@ -1,8 +1,13 @@
-import { accountRoute } from "./account-route"
+import { useAccount } from "@/features/account/data"
+import { useAccountServer } from "@/features/account/data/leaving"
 
-// T29. The confirmation, the step with Apple, and the result.
+import { accountRoute } from "./account-route"
+import { DeleteContent } from "./leaving/delete-content"
+
 function DeleteSheetContent() {
-  return null
+  const { client, identity } = useAccount()
+  const server = useAccountServer()
+  return <DeleteContent client={client} identity={identity} server={server} />
 }
 
 export const DeleteSheet = accountRoute(DeleteSheetContent)

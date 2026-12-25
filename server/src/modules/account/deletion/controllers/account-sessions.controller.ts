@@ -1,21 +1,24 @@
 import { Controller, HttpCode, Post } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
+import { ACCOUNT_RATE_LIMITS } from "modules/account/account-rate-limits"
+import { NamedAccountRoute } from "modules/account/access/named-account"
 import {
   SignOutOthersAnswer,
   SignOutOthersRequest,
 } from "modules/account/deletion/models/sign-out-others.model"
+import { AccountSessionsService } from "modules/account/deletion/services/account-sessions.service"
 import { ApiAccountErrors } from "modules/account/errors/api-account-errors.decorator"
-import { AccountException } from "modules/account/errors/account.exception"
-import { SignedInRoute } from "modules/account/identity/account-identity.decorators"
-import { NotOffered } from "modules/account/not-offered.guard"
+import type { AccountIdentity } from "modules/account/identity/account-identity"
+import { SignedInPerson } from "modules/account/identity/account-identity.decorators"
 
 @Controller("v1/account/sign-out-others")
 @ApiTags("Accounts")
-@NotOffered()
 export class AccountSessionsController {
+  constructor(private readonly sessions: AccountSessionsService) {}
+
   @Post()
   @HttpCode(200)
-  @SignedInRoute()
+  @NamedAccountRoute(ACCOUNT_RATE_LIMITS.signOutOthers)
   @ApiOperation({
     summary: "End every other session of the person signed in",
     description:
@@ -32,7 +35,10 @@ export class AccountSessionsController {
     "TOO_MANY_REQUESTS",
     "NOT_OFFERED",
   )
-  signOutOthers(): Promise<SignOutOthersAnswer> {
-    throw new AccountException("NOT_OFFERED")
+  async signOutOthers(
+    @SignedInPerson() person: AccountIdentity,
+  ): Promise<SignOutOthersAnswer> {
+    await this.sessions.signOutOthers(person)
+    return { currentSessionKept: true }
   }
 }

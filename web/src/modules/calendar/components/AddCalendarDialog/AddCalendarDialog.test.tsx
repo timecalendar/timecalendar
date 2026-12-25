@@ -6,6 +6,7 @@ import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { server } from "@/test/msw"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore } from "../../store/calendarStore"
+import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import { createMemoryBackend } from "../../store/workspaceBackend"
 import { openTestWorkspace } from "../../testing/workspace"
@@ -48,6 +49,12 @@ const renderDialog = (initialTab: AddCalendarTab) => {
   return { onAdded, onClose, user: userEvent.setup() }
 }
 
+const openTestAccount = () =>
+  openTestWorkspace({
+    ...createMemoryBackend(),
+    account: { leavesNoTrace: false, check: () => {} },
+  })
+
 beforeEach(async () => {
   await openTestWorkspace()
   pointApiAtTestServer()
@@ -83,8 +90,10 @@ describe("AddCalendarDialog — iCal link", () => {
         createdBody = await request.json()
         return HttpResponse.json({ token: "newtoken123" })
       }),
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("newtoken123", "Mon L3", "")]),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(
+          refreshAnswer([syncedCalendar("newtoken123", "Mon L3", "")]),
+        ),
       ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
@@ -121,6 +130,41 @@ describe("AddCalendarDialog — iCal link", () => {
     expect(eventCache.newtoken123?.events).toHaveLength(1)
   })
 
+  it("keeps the typed name out of the shared calendar, in an account", async () => {
+    await openTestAccount()
+    const created = vi.fn()
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, async ({ request }) => {
+        created(await request.json())
+        return HttpResponse.json({ token: "newtoken123" })
+      }),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(refreshAnswer([syncedCalendar("newtoken123")])),
+      ),
+    )
+    const { user, onAdded } = renderDialog("ical")
+    await user.type(
+      screen.getByRole("textbox", { name: /Lien iCal/ }),
+      "https://ent.example.com/cal.ics",
+    )
+    await user.type(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+      "Mon L3",
+    )
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(created).toHaveBeenCalledExactlyOnceWith(
+      expect.not.objectContaining({ name: expect.anything() as unknown }),
+    )
+    expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
+      token: "newtoken123",
+      name: "Mon L3",
+    })
+  })
+
   it("stays open, with what was typed, when the browser cannot save", async () => {
     vi.spyOn(console, "error").mockReturnValue()
     const backend = createMemoryBackend()
@@ -131,7 +175,9 @@ describe("AddCalendarDialog — iCal link", () => {
       http.post(`${TEST_API_URL}/calendars`, () =>
         HttpResponse.json({ token: "newtoken123" }),
       ),
-      http.post(`${TEST_API_URL}/calendars/sync`, () => HttpResponse.json([])),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(refreshAnswer([])),
+      ),
     )
     const { user, onAdded, onClose } = renderDialog("ical")
     const link = screen.getByRole("textbox", { name: /Lien iCal/ })
@@ -174,6 +220,31 @@ describe("AddCalendarDialog — iCal link", () => {
 })
 
 describe("AddCalendarDialog tabs", () => {
+  it.each(["", "a b", "../calendars"])(
+    "saves nothing when the server gives the calendar the token %j",
+    async (token) => {
+      server.use(
+        http.post(`${TEST_API_URL}/calendars`, () =>
+          HttpResponse.json({ token }),
+        ),
+      )
+      const { user, onAdded } = renderDialog("ical")
+      await user.type(
+        screen.getByRole("textbox", { name: /Lien iCal/ }),
+        "https://ent.example.com/cal.ics",
+      )
+      await user.click(
+        screen.getByRole("button", { name: "Importer le calendrier" }),
+      )
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Impossible d'importer ce calendrier pour le moment.",
+      )
+      expect(onAdded).not.toHaveBeenCalled()
+      expect(useWorkspaceStore.getState().calendars).toEqual([])
+    },
+  )
+
   it("offers only school and iCal tabs with no shared link tab", () => {
     renderDialog("school")
     const tabs = screen.getAllByRole("tab")
@@ -227,8 +298,10 @@ describe("AddCalendarDialog — school", () => {
         sent.calendar = await request.json()
         return HttpResponse.json({ token: "grouptoken1" })
       }),
-      http.post(`${TEST_API_URL}/calendars/sync`, () =>
-        HttpResponse.json([syncedCalendar("grouptoken1", "TD 1")]),
+      http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
+        HttpResponse.json(
+          refreshAnswer([syncedCalendar("grouptoken1", "TD 1")]),
+        ),
       ),
     )
     const { user, onAdded } = renderDialog("school")
@@ -254,6 +327,17 @@ describe("AddCalendarDialog — school", () => {
       name: "TD 1",
       schoolId: "univ-x",
       schoolName: "Université X",
+    })
+  })
+
+  it("keeps the name out of the shared calendar, in an account", async () => {
+    await openTestAccount()
+    const sent = await importGroup("TD 1")
+    expect(sent.calendar).toMatchObject({ schoolId: "univ-x" })
+    expect(sent.calendar).not.toHaveProperty("name")
+    expect(useWorkspaceStore.getState().calendars[0]).toMatchObject({
+      token: "grouptoken1",
+      name: "TD 1",
     })
   })
 

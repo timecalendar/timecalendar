@@ -17,12 +17,12 @@ import {
   STATES,
   STORAGE_CASES,
 } from "../../src/sync/testing"
-import { queueEdit as leastQueueEdit } from "./queueEdit"
+import { queueEdit as engineQueueEdit } from "../../src/sync/engine"
 
 /** A storage in memory as `STORAGE_CASES` need it, closed and opened again. */
 function openStorage(
   keeps: "device" | "nothing",
-  queueEdit: QueueEdit = leastQueueEdit,
+  queueEdit: QueueEdit = engineQueueEdit,
 ) {
   let isFailing = false
   const storage = createMemoryStorage({
@@ -126,7 +126,7 @@ describe("the cases of a write function", () => {
     const failed = await failuresOf(() => {
       const whole = new Map<Edit, Edit>()
       const opened = openStorage("nothing", (edit, context) =>
-        leastQueueEdit(whole.get(edit) ?? edit, context),
+        engineQueueEdit(whole.get(edit) ?? edit, context),
       )
       const save = (edits: readonly Edit[]) =>
         opened.save(
@@ -157,7 +157,7 @@ describe("the cases of a write function", () => {
   it("fail when the open offers are not given to the engine", async () => {
     const failed = await failuresOf(() =>
       openStorage("nothing", (edit, context) =>
-        leastQueueEdit(edit, { ...context, offers: [] }),
+        engineQueueEdit(edit, { ...context, offers: [] }),
       ),
     )
     expect(failed).toEqual([
@@ -229,12 +229,38 @@ describe("the stand-in client", () => {
     const { revision } = await client.prepareSignOut()
     client.show({ notInAccount: NOT_IN_ACCOUNT })
     const asked = await client.signOut("remove", revision)
-    expect(asked).toMatchObject({ step: "ask", list: NOT_IN_ACCOUNT })
+    expect(asked).toMatchObject({
+      step: "ask",
+      list: { ...NOT_IN_ACCOUNT, offered: [] },
+    })
     expect(await client.putBack(revision)).toEqual(asked)
     expect(client.getState()).toEqual(STATES.upToDate)
     if (asked.step !== "ask") throw new Error("It must ask")
     await client.signOut("remove", asked.list.revision)
     expect(client.getState()).toEqual(STATES.signedOut)
+  })
+
+  it("counts the texts that it offers, and asks again when they change", async () => {
+    const [event, task] = OFFERS
+    if (!event || !task) throw new Error("Two offers are needed")
+    const isRefused = { kind: event.kind, record: event.record }
+    const client = createStandInClient({
+      state: STATES.upToDate,
+      notInAccount: { waiting: [], refused: [isRefused], count: 1 },
+      offers: [event],
+    })
+    const { revision, ...list } = await client.prepareSignOut()
+    expect(list).toMatchObject({ offered: [event], count: 1 })
+    client.show({ offers: OFFERS })
+    expect(await client.signOut("remove", revision)).toMatchObject({
+      step: "ask",
+      list: { offered: OFFERS, count: 2 },
+    })
+    client.show({ notInAccount: { waiting: [], refused: [], count: 0 } })
+    expect(await client.putBack(revision)).toMatchObject({
+      step: "ask",
+      list: { offered: OFFERS, count: 2 },
+    })
   })
 
   it("lists what was refused, and restores or closes a text", async () => {
@@ -257,6 +283,17 @@ describe("the stand-in client", () => {
     expect(client.getState().status).toBe("accountDeleted")
     await client.closeAccountDeleted()
     expect(client.getState().status).toBe("signedOut")
+  })
+
+  it("keeps the data set aside when the account is deleted", async () => {
+    const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+    const client = createStandInClient({
+      state: { ...STATES.upToDate, setAside },
+    })
+    await client.accountDeleted()
+    expect(client.getState()).toEqual({ ...STATES.accountDeleted, setAside })
+    await client.closeAccountDeleted()
+    expect(client.getState()).toEqual({ ...STATES.signedOut, setAside })
   })
 
   it("answers a sync with the state it was given", async () => {

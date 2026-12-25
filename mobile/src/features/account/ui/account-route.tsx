@@ -1,6 +1,6 @@
 import type { ComponentType } from "react"
 
-import { isAccountOffered } from "@/features/account/data"
+import { useIsAccountOffered } from "@/features/account/data"
 import { useLeaveToHome } from "@/hooks/use-leave-to-home"
 
 /**
@@ -9,7 +9,9 @@ import { useLeaveToHome } from "@/hooks/use-leave-to-home"
  */
 export function accountRoute(Screen: ComponentType) {
   return function AccountRoute() {
-    return isAccountOffered() ? <Screen /> : <Leave />
+    const isOffered = useIsAccountOffered()
+    if (isOffered === null) return null
+    return isOffered ? <Screen /> : <Leave />
   }
 }
 

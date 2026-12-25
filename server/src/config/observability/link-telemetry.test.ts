@@ -96,17 +96,18 @@ describe("telemetry of a student's link", () => {
       "success",
       // The connection to a closed port fails: most systems refuse it, some
       // let it time out.
-      expect.stringMatching(/^(unknown|timeout)$/),
+      expect.stringMatching(/^(connection_refused|timeout)$/),
       "refused",
       "refused",
       "dns_permanent",
+      undefined,
     ])
   })
 
   it("holds no host and no address in any span", () => {
     for (const { spans } of proof.results)
       expect(JSON.stringify(spans)).not.toMatch(
-        /accepted|refused\.example|missing|127\.0\.0\.1|10\.20\.30\.40/,
+        /accepted|refused\.example|missing|SECRETCODE|127\.0\.0\.1|10\.20\.30\.40/,
       )
   })
 
@@ -133,12 +134,16 @@ describe("telemetry of a student's link", () => {
     )
     expect(Object.fromEntries(outcomes)).toEqual({
       success: 2,
-      [proof.results[2].outcome]: 1,
       refused: 2,
       dns_permanent: 1,
+      // The closed port: refused, or timed out.
+      [proof.results[2].outcome]: 1,
+      // The login code.
+      unknown: 1,
     })
     expect(proof.counters.calendar_link_refused_total).toEqual([
       { attributes: { reason: "private" }, value: 2 },
+      { attributes: { reason: "login_code" }, value: 1 },
     ])
   })
 

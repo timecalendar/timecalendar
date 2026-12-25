@@ -17,7 +17,7 @@ In-app capabilities and controls (the questions added by the updated questionnai
 
 - Unrestricted web access: No. Links to a school's site or to an export guide open in the system browser or an in-app browser sheet; the app has no general browser.
 - User-generated content: No. Personal events and checklists stay on the device and are never shown to other users.
-- Messaging and chat: No. The contact form sends a private message to the developer only.
+- Messaging and chat: No. The contact form sends a message to the developer, and no other user sees it. A feedback tool of a separate company keeps it, and an AI analyses its text.
 - Social media / sharing between users: No.
 - Advertising: No.
 - Shared location: No.

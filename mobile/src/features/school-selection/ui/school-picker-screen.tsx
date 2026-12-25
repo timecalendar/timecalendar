@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
@@ -17,6 +17,8 @@ import {
   type StatusAction,
   StatusView,
 } from "@/design"
+import { useOffersFirstLaunchSignIn } from "@/features/account"
+import { useImportDraft } from "@/features/onboarding"
 import { schoolMatches, useSchools } from "@/features/school-selection/data"
 import { useTheme } from "@/theme"
 
@@ -45,7 +47,14 @@ function useMissingSchoolAction(): StatusAction {
 export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { source } = useLocalSearchParams<{ source?: string }>()
+  const { source, missingSubscription } = useLocalSearchParams<{
+    source?: string
+    missingSubscription?: string
+  }>()
+  const { setMissingSubscriptionId } = useImportDraft()
+  useEffect(() => {
+    if (missingSubscription) setMissingSubscriptionId(missingSubscription)
+  }, [missingSubscription, setMissingSubscriptionId])
   // Opened as the first screen of the onboarding Stack from outside the
   // welcome journey: calendar management's Add, Home's import callout or the
   // Calendar's import prompt. It is then a presented flow, closed (not popped)
@@ -58,6 +67,7 @@ export default function SchoolPickerScreen() {
   const { schools, isLoading, isError, isRefetching, refetch } = useSchools()
   const [filter, setFilter] = useState("")
   const missingSchool = useMissingSchoolAction()
+  const offersSignIn = useOffersFirstLaunchSignIn() && !opensJourneyDirectly
 
   const visible = useMemo(
     // Accent-insensitive name/code match.
@@ -171,10 +181,20 @@ export default function SchoolPickerScreen() {
                       subtitle={t("onboarding.school.missingCaption")}
                       hint={t("onboarding.school.missingHint")}
                       leading={{ icon: { ios: "plus", android: "add" } }}
-                      position="single"
+                      position={offersSignIn ? "first" : "single"}
                       trailing="chevron"
                       onPress={openUnlistedInstitution}
                     />
+                    {offersSignIn ? (
+                      <ListRow
+                        testID="onboarding-school-account"
+                        label={t("account.session.firstLaunch")}
+                        leading={{ icon: { ios: "person", android: "person" } }}
+                        position="last"
+                        trailing="chevron"
+                        onPress={() => router.push("/account")}
+                      />
+                    ) : null}
                     {/* Separated: the title names the schools below it, so it
                         must not ride on the bottom edge of this card. */}
                     <ListSectionHeader

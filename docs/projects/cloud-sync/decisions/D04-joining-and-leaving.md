@@ -42,6 +42,10 @@ this account only. Nothing is stored.
 A field that has another value on the device is a difference, not something the account lacks. It opens no sheet, and the
 last screen says it.
 
+"Another account" means another person: beside the account, the device keeps the fingerprint of the login that joined
+it, because a restore can give the same student an account with another number. This copy stays on the device and is
+erased with what the device remembers of the account.
+
 The account row is created by an explicit call when the student confirms, never by signing in and
 never by a sync. **That call names the person of the sheet,** by a fingerprint of the login. If somebody else signed in
 meanwhile, in another tab for example, nothing is read or created, joining stops, and the device keeps its data. The same
@@ -60,29 +64,40 @@ Everything below happens in **one local transaction**. A crash leaves the device
   cannot be undone.
 - When both sides have a value for the same field, **the account's value is kept**. Fields the account
   has never set are filled from the device. The student is told how many values differed and can
-  compare them.
+  compare them. This is about the account as it was read at that moment. For a value that another
+  device sends later, see loss 5 of [D02](D02-conflict-rules.md).
 - A field the account has cleared on purpose stays cleared.
 - Tasks that existed only on the device go after the account's tasks, in their own order.
+- The texts thrown away by a deletion that this device still offers stay on it only when the same person joins. Otherwise
+  they end, also with [Ajouter] ([D02](D02-conflict-rules.md), loss 11). They open no sheet, are not counted on it, and
+  enter the account only with [Restaurer].
 
 ### The copy set aside
 
-Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the
-device's data on that device, for 30 days**. It is saved in the same transaction, in tables that sync never reads.
-It is never sent to our server and never merged by itself. It can be part of the system backup of the student's own
-phone. The app erases it at the first start after 30 days, also
-on a phone restored from a backup. The sign-out screen offers to put it back. Putting it back happens after signing
-out: it replaces what the phone shows, and the phone then counts as never signed in, so the next sign-in asks the
-question again. It never changes the account.
+Joining an account that already holds data, and [Ne pas ajouter], first save a **copy of the device's data on that device,
+for 30 days**. It is saved in the same transaction, in tables that sync never reads. It is never sent to our server and
+never merged by itself. **There is one copy.** [Ajouter], and a join without a question, never replace one that is already
+there: what the device holds is then in the account or waiting to be sent, and [Comparer] shows the values that differed.
+[Ne pas ajouter] replaces it, and the sheet says so first, with its date. A copy that no sheet named stays: nothing of the
+device goes into the account, and the last screen says the values that differed. It can be part of the system backup of the
+student's own phone. The app erases it at the first start after 30 days, also on a phone restored from a backup. The
+sign-out screen offers to put it back. So does the account screen of a phone when nobody is signed in, also after a deleted
+account. There it always asks first. Putting it back happens after signing out: it replaces what the phone shows, and the
+phone then counts as never signed in, so the next sign-in asks the question again. It never changes the account. The copy
+does not hold the texts that a deletion threw away. Putting it back ends the offers of this device, so it asks like "remove".
 
 ### Leaving
 
 | Action | On this device | In the account and elsewhere |
 | --- | --- | --- |
-| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back | Nothing changes |
-| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting or refused,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
+| Sign out, keep | What is waiting is sent first. If that fails, the sheet says how many changes are not in the account. Everything stays. Changes waiting and later edits are remembered, and sent if the student signs in again to the same account. Deletions made while signed out are not sent: those items come back. A text thrown away stays offered on this device and is not counted. | Nothing changes |
+| Sign out, remove | Waiting edits are sent first. **If anything on this device is still not in the account, waiting, refused, or a text thrown away by a deletion that this device still offers,** the screen says how many and asks. Then timetable, typed data, drafts, copy set aside, widget content, planned reminders, push registrations and tokens are erased | Nothing changes |
 | Sign out on the web | Always removes, with the same warning | Nothing changes |
-| Session ended by us or by Keycloak | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
-| Sign in with another account after keeping | The sheet, with its "another account" title | Only what the student adds |
+| Session ended by us or by Keycloak, on a phone or in a browser that keeps the account | Nothing changes. Edits wait. One sign-in resumes | Nothing changes |
+| The same, in a browser page that keeps nothing | The page empties itself and says how many edits were not sent ([D08](D08-web-session-and-storage.md)) | Nothing changes |
+| Sign in with another account in a browser that keeps one | One question: remove the first account's data, or cancel, which ends the new session ([D08](D08-web-session-and-storage.md)) | Nothing changes |
+| The account was deleted, from this device or another | A phone or tablet keeps its data and the texts it still offers. What waited to be sent is not sent any more. A browser removes its copy ([D10](D10-privacy-deletion-retention.md)) | Everything is erased |
+| Sign in with another account after keeping | The sheet, with its "another account" title. The texts still offered end | Only what the student adds |
 
 **Every request names its account,** and the server refuses it when the session belongs to another person. An old
 browser tab of one student can therefore never write into the account of the next. Work that started before a sign-out
@@ -117,3 +132,26 @@ registration cannot write into the next session.
 - D04, amendment (starting an account names the person of the sheet): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D04, amendment (another account in a browser that keeps one): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
+  [receipt](../delivery-receipt.md)
+- D04, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
+- D04, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D04, amendment (a page shows one calendar in its whole life): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](../delivery-receipt.md)
+- D04, amendment (what a joining and a deleted account do to the offers): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- D04, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
+- D04, amendment (only the same person keeps the offers at a joining): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`

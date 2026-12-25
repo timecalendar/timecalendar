@@ -8,7 +8,10 @@ import { renderPage } from "../testing/renderPage"
 import { states, type StateName } from "../testing/states"
 import * as stories from "../testing/pages.stories"
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.history.replaceState(null, "", "/")
+})
 
 const submitted = () => {
   const onSubmit = vi.fn((event: Event) => event.preventDefault())
@@ -105,6 +108,16 @@ describe("sign-in", () => {
     expect(second).toHaveReturnedWith(true)
   })
 
+  it("leaves the other buttons usable when one is opened in another tab", async () => {
+    await renderPage("signIn")
+    const google = screen.getByRole("link", { name: /Google/ })
+    const apple = screen.getByRole("link", { name: /Apple/ })
+    // False when the page stops the click.
+    expect(fireEvent.click(google, { ctrlKey: true })).toBe(true)
+    expect(fireEvent.click(apple)).toBe(true)
+    expect(fireEvent.click(google)).toBe(false)
+  })
+
   it("shows and hides the password", async () => {
     await renderPage("signIn")
     const password = screen.getByLabelText("Mot de passe")
@@ -117,15 +130,19 @@ describe("sign-in", () => {
 })
 
 describe("sign-up", () => {
-  it("tells the age and links to the privacy policy", async () => {
-    await renderPage("register")
-    expect(
-      screen.getByText(/Vous avez 15 ans ou plus, ou un parent est d’accord\./),
-    ).toBeVisible()
-    expect(
-      screen.getByRole("link", { name: "Politique de confidentialité" }),
-    ).toHaveAttribute("href", "https://timecalendar.app/privacy-policy")
-  })
+  it.each([
+    ["fr", "Politique de confidentialité", "/privacy-policy"],
+    ["en", "Privacy policy", "/privacy-policy/en"],
+  ] as const)(
+    "links to the privacy policy (%s)",
+    async (language, name, path) => {
+      await renderPage("register", language)
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        `https://timecalendar.app${path}`,
+      )
+    },
+  )
 
   it("offers a new link and the buttons when the address is taken", async () => {
     await renderPage("registerTaken")
@@ -181,11 +198,13 @@ describe("the new password", () => {
 
   it("does not sign out the other devices unless asked", async () => {
     await renderPage("newPasswordAgain")
-    expect(
-      screen.getByRole("checkbox", {
-        name: "Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé.",
-      }),
-    ).not.toBeChecked()
+    const others = screen.getByRole("checkbox", {
+      name: "Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé.",
+    })
+    expect(others).not.toBeChecked()
+    // What Keycloak reads.
+    expect(others).toHaveAttribute("name", "logout-sessions")
+    expect(others).toHaveAttribute("value", "on")
   })
 
   it("does not speak of a change to a student who has no password yet", async () => {
@@ -209,6 +228,49 @@ describe("an error", () => {
       "href",
       "fr.samuelprak.timecalendar://oauth/callback?error=access_denied&state=abc",
     )
+  })
+
+  const clientData = btoa(
+    JSON.stringify({ ru: "https://timecalendar.app/auth/callback", st: "s3" }),
+  )
+
+  it("leads back when the sign-in started at Apple, without a page before", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/realms/x/login-actions/first-broker-login?client_data=${clientData}`,
+    )
+    await renderPage("otherStudent")
+    expect(screen.getByText(/^Déconnectez-le, puis recommencez/)).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining(
+        "https://timecalendar.app/auth/callback?error=access_denied&state=s3",
+      ),
+    )
+  })
+
+  it("does not promise the app after a dead link of an email", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/realms/x/login-actions/action-token?client_data=${clientData}`,
+    )
+    await renderPage("linkExpired")
+    expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
+  })
+
+  // Apple answers with a form, so the address of the page says nothing.
+  it("leads to the website when only Keycloak knows the app", async () => {
+    const title = await renderPage("failedAtProvider")
+    expect(title).toHaveTextContent("La connexion n’a pas abouti.")
+    // A student who confirms a deletion has an account: no word about that.
+    expect(screen.getByText("Réessayez.")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toHaveAttribute("href", "https://timecalendar.app")
   })
 
   it("says what to do when it does not know the app", async () => {

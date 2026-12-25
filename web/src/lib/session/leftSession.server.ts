@@ -1,0 +1,37 @@
+import {
+  SESSION_COOKIE,
+  expiredSessionCookies,
+  isPageLoad,
+  readLeftSession,
+} from "./cookies.server"
+import type { SessionServices } from "./services.server"
+import { UnavailableError } from "./unavailable"
+
+/**
+ * Answers a request, and first ends the session that its browser left. When
+ * Redis is away, the next request tries again: nothing reads this session.
+ */
+export async function answerWithoutLeftSession(
+  request: Request,
+  getServices: () => SessionServices | null,
+  answer: () => Promise<Response>,
+): Promise<Response> {
+  const id = readLeftSession(request)
+  const services = id ? getServices() : null
+  if (!id || !services) return answer()
+  const [response, isEnded] = await Promise.all([
+    answer(),
+    services.sessions.end(id).catch((error: unknown) => {
+      if (error instanceof UnavailableError) return false
+      throw error
+    }),
+  ])
+  // Somebody signed in with this very request: these are their cookies.
+  const isSignIn = response.headers
+    .getSetCookie()
+    .some((line) => line.startsWith(`${SESSION_COOKIE}=`))
+  if (isEnded && isPageLoad(request) && !isSignIn)
+    for (const line of expiredSessionCookies())
+      response.headers.append("Set-Cookie", line)
+  return response
+}

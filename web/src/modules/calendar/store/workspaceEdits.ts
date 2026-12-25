@@ -34,6 +34,17 @@ export class CalendarLimitError extends Error {
   override name = "CalendarLimitError"
 }
 
+/** The calendar is no longer the one that the student saw: nothing is saved. */
+export class CalendarChangedError extends Error {
+  override name = "CalendarChangedError"
+  constructor(
+    /** The server has the calendar that is there now. */
+    readonly isAvailable: boolean,
+  ) {
+    super()
+  }
+}
+
 export const newId = () =>
   typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
@@ -66,6 +77,7 @@ export const applySyncResults =
           ? {}
           : { name: cleanName(synced.name) || DEFAULT_CALENDAR_NAME }),
         lastSyncedAt: syncedAt,
+        ...(calendar.missingAt ? { missingAt: null } : {}),
         ...(synced.schoolId ? { schoolId: synced.schoolId } : {}),
         ...(synced.schoolName ? { schoolName: synced.schoolName } : {}),
       })
@@ -128,12 +140,17 @@ export const recolorCalendar =
       })
   }
 
-/** Removes a calendar and its saved events. */
+/**
+ * Removes a calendar and its saved events. Rejects with `CalendarChangedError`
+ * when it no longer has the token that the student saw.
+ */
 export const removeCalendar =
-  (id: string): WorkspaceWork<void> =>
+  (id: string, seenToken?: string): WorkspaceWork<void> =>
   async (tx) => {
     const calendar = await tx.get("calendars", id)
     if (!calendar) return
+    if (seenToken !== undefined && calendar.token !== seenToken)
+      throw new CalendarChangedError(!calendar.missingAt)
     await tx.remove("calendars", id)
     await tx.forget("timetables", calendar.token)
   }
@@ -309,13 +326,16 @@ export const changePersonalEvent =
     return true
   }
 
-/** Removes an event. False when it no longer exists. */
+/**
+ * Removes an event with its tasks, in one edit: one undo brings back all of them.
+ * False when it no longer exists.
+ */
 export const removePersonalEvent =
   (id: string): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await tx.get("personalEvents", id))) return false
-    // The tasks of the event are to be removed here, so that one undo brings
-    // back both.
+    for (const task of await tx.all("tasks"))
+      if (task.owner === id) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)
     return true
   }

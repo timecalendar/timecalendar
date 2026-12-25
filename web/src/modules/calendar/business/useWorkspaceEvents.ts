@@ -13,18 +13,29 @@ import {
   hiddenTest,
 } from "./hiddenClasses"
 import { withPersonalEvents } from "./personalEvents"
+import { collectTaskClasses } from "./taskList"
+import {
+  matchWorkspaceTasks,
+  type Task,
+  withEditedTasks,
+  withTaskCounts,
+} from "./tasks"
 import {
   applyWorkspaceOverrides,
   collectDistinctSubjects,
   mergeVisibleEvents,
 } from "./workspaceEvents"
 
+const NO_TASKS: readonly Task[] = []
+
 /**
  * The courses of the visible calendars (their cached events) without those the
  * student hid, restyled by the student's subject rules, and the events of the
  * student's own. Nothing that hides or marks a class reads the second ones.
+ *
+ * `editedTasks` stay on screen even when another tab removes them.
  */
-export function useWorkspaceEvents() {
+export function useWorkspaceEvents(editedTasks: readonly Task[] = NO_TASKS) {
   const { t } = useTranslation("calendar")
   const {
     calendars,
@@ -34,6 +45,7 @@ export function useWorkspaceEvents() {
     classMarks,
     hiddenSubjects,
     personalEvents,
+    tasks: savedTasks,
   } = useWorkspaceStore(
     useShallow((state) => ({
       calendars: state.calendars,
@@ -43,6 +55,7 @@ export function useWorkspaceEvents() {
       classMarks: state.classMarks,
       hiddenSubjects: state.hiddenSubjects,
       personalEvents: state.personalEvents,
+      tasks: state.tasks,
     })),
   )
   const eventsFor = useCallback(
@@ -73,10 +86,36 @@ export function useWorkspaceEvents() {
     return restyle(rawEvents.filter((event) => !isHidden(event)))
   }, [rawEvents, hiddenSubjects, marks, restyle])
   const groupName = t("personalEvents.groupName")
-  const events = useMemo(
-    () => withPersonalEvents(classes, personalEvents, groupName),
-    [classes, personalEvents, groupName],
+  const tasks = useMemo(
+    () =>
+      matchWorkspaceTasks(
+        withEditedTasks(savedTasks, editedTasks),
+        calendars,
+        eventCache,
+        personalEvents,
+      ),
+    [savedTasks, editedTasks, calendars, eventCache, personalEvents],
   )
+  const events = useMemo(
+    () =>
+      withTaskCounts(
+        withPersonalEvents(classes, personalEvents, groupName),
+        tasks,
+      ),
+    [classes, personalEvents, groupName, tasks],
+  )
+  const taskEvents = useMemo(() => {
+    const shown = new Set(events.map(({ key }) => key))
+    return [
+      ...restyle(collectTaskClasses(tasks, calendars)).map((event) =>
+        shown.has(event.key) ? event : { ...event, isHidden: true },
+      ),
+      ...events.filter(
+        ({ personalId }) =>
+          personalId !== undefined && tasks.personalEvents.has(personalId),
+      ),
+    ]
+  }, [events, tasks, calendars, restyle])
   const distinctSubjects = useMemo(
     () => collectDistinctSubjects(rawEvents, subjects, examOverrides),
     [rawEvents, subjects, examOverrides],
@@ -100,8 +139,16 @@ export function useWorkspaceEvents() {
   return {
     calendars,
     events,
-    /** A calendar, or an event of the student's own: there is a timetable. */
-    hasTimetable: calendars.length > 0 || personalEvents.length > 0,
+    tasks,
+    /** The classes and events that have tasks, hidden ones too. */
+    taskEvents,
+    openTaskCount: savedTasks.filter(({ done }) => !done).length,
+    /**
+     * A calendar, an event of the student's own, or a task that is left once its
+     * calendar is removed: there is a timetable.
+     */
+    hasTimetable:
+      calendars.length + personalEvents.length + savedTasks.length > 0,
     distinctSubjects,
     hidden,
     marks,

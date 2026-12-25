@@ -158,7 +158,11 @@ describe("useManualCalendarRefresh", () => {
     expect(sync).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      resolveSync({ status: "events-ready", metadata: "current" })
+      resolveSync({
+        status: "events-ready",
+        metadata: "current",
+        received: new Set(),
+      })
     })
     expect(result.current.isRefreshing).toBe(false)
     expect(result.current.updatedNoticeKey).toBe(1)
@@ -173,7 +177,7 @@ describe("useManualCalendarRefresh", () => {
   it.each<CalendarSyncOutcome>([
     { status: "failed", reason: "remote-read" },
     { status: "failed", reason: "event-write" },
-    { status: "events-ready", metadata: "stale" },
+    { status: "events-ready", metadata: "stale", received: new Set() },
     { status: "no-calendars" },
   ])(
     "does not trigger success haptic or pill when sync settles with %o",

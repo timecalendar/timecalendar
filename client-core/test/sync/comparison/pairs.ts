@@ -151,8 +151,19 @@ export function createJoining(random: Random): Pair {
       }
     }
   addCalendars(random, records, stored, ["same", "other", "merged", "none"])
+  // Drawn last, so that the rest of a pair does not depend on it.
+  const hasCopy = random.chance(0.4)
+  const copied = { text: writer.text("text"), position: "V", done: false }
   return {
-    device: { records },
+    device: {
+      records,
+      ...(hasCopy && {
+        setAside: {
+          savedAt: MONDAY,
+          records: [{ kind: "task", record: id("a", 1), fields: copied }],
+        },
+      }),
+    },
     state: account(version, withoutOrphans(stored)),
     common: null,
     isAhead: false,

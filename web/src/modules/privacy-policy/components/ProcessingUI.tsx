@@ -4,19 +4,38 @@ import { ListUI } from "@/modules/privacy-policy/components/ListUI"
 import { SectionUI } from "@/modules/privacy-policy/components/SectionUI"
 import type { PrivacyPolicyLanguage } from "@/modules/privacy-policy/constants"
 
-/** Each provider's own privacy policy; Apple's depends on the language. */
+/** Each provider's own privacy policy. Apple's depends on the language, and the
+ * line of the feedback tool gives none. */
 const PROVIDER_LINKS = {
   digitalOcean: "https://www.digitalocean.com/legal/privacy-policy",
   cloudflare: "https://www.cloudflare.com/privacypolicy/",
   cloudflareWithAccount: "https://www.cloudflare.com/privacypolicy/",
   amazon: "https://aws.amazon.com/privacy/",
   firebase: "https://firebase.google.com/support/privacy",
+  feedbackTool: null,
+  openRouter: "https://openrouter.ai/privacy",
+  anthropic: "https://www.anthropic.com/legal/privacy",
+  openAi: "https://openai.com/policies/privacy-policy/",
   apple: null,
   googleSignIn: "https://policies.google.com/privacy",
   appleSignIn: null,
 } as const
 
-const PROVIDERS = ["digitalOcean", "cloudflare", "firebase", "apple"] as const
+/** Who receives the messages of the contact form. */
+const MESSAGE_PROVIDERS = [
+  "feedbackTool",
+  "openRouter",
+  "anthropic",
+  "openAi",
+] as const
+
+const PROVIDERS = [
+  "digitalOcean",
+  "cloudflare",
+  "firebase",
+  "apple",
+  ...MESSAGE_PROVIDERS,
+] as const
 
 const PROVIDERS_WITH_ACCOUNT = [
   "digitalOcean",
@@ -26,6 +45,7 @@ const PROVIDERS_WITH_ACCOUNT = [
   "googleSignIn",
   "appleSignIn",
   "amazon",
+  ...MESSAGE_PROVIDERS,
 ] as const
 
 const LEGAL_BASES = ["sync", "messages", "diagnostics"] as const

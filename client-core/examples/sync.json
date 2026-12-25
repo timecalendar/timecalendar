@@ -5905,6 +5905,1015 @@
       "route": "POST /v1/sync",
       "is": "exchange",
       "status": 200,
+      "name": "a calendar added again",
+      "about": "The server no longer had this calendar. The student imports its link again, on a device that has the whole account: the new calendar takes its place, under the same id, with the same name and colour.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": null
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r1",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a calendar added again, hidden later elsewhere",
+      "about": "Another device hid this calendar later, and this device had not seen it. The calendar stays hidden, and the link is used all the same: the record has a new version.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 41,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": false,
+                "version": 41,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": null
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 40,
+            "link": "aB3dE5gH7jK9mN2pQ4r1",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42,
+            "older": ["visible"]
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": false,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a calendar added again on a second device",
+      "about": "The first device added the calendar again, and the second one did it before it synced, with another link. The calendar of the account is alive, so this link is ignored, and the second device receives the calendar of the first.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 42,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 42,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r4",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "older",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a calendar added again with a link that finds nothing",
+      "about": "The new calendar disappeared too before the request arrived. The link is ignored and the field is applied. The device still shows that this calendar is missing.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": null
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "unknownTokenUnknownT",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": null
+          }
+        ],
+        "position": 42,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a calendar added again that the account has under another id",
+      "about": "The link leads to a calendar that the account has already. That one stays and takes the colour it never had, which the account knew for the missing one. The missing one becomes a marker.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 30,
+            "fields": {
+              "name": {
+                "value": "Mon L3",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": true,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": "dddd0001-0000-4000-8000-000000000001"
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 20,
+            "fields": {
+              "name": {
+                "value": "L3 Info",
+                "version": 20,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "visible": {
+                "value": false,
+                "version": 20,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#0F766E",
+                "version": 20,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            },
+            "calendar": null
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "link": "aB3dE5gH7jK9mN2pQ4r2",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "merged",
+            "into": "55550001-0000-4000-8000-000000000001",
+            "older": ["visible"]
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "name": "Mon L3",
+              "visible": true,
+              "color": "#0F766E"
+            },
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "kind": "calendar",
+            "record": "55550002-0000-4000-8000-000000000002",
+            "version": 43,
+            "deleted": true,
+            "mergedInto": "55550001-0000-4000-8000-000000000001"
+          }
+        ],
+        "position": 43,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a calendar added again after its removal",
+      "about": "Another device removed this calendar in the meantime. The link does not bring it back.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0001-0000-4000-8000-000000000001",
+              "token": "aB3dE5gH7jK9mN2pQ4r1",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0002-0000-4000-8000-000000000002",
+              "token": "aB3dE5gH7jK9mN2pQ4r2",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "anglais-b2",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0003-0000-4000-8000-000000000003",
+              "token": "aB3dE5gH7jK9mN2pQ4r3",
+              "name": "Anglais B2",
+              "schoolName": null,
+              "schoolId": null,
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": null,
+            "calendar": {
+              "id": "dddd0004-0000-4000-8000-000000000004",
+              "token": "aB3dE5gH7jK9mN2pQ4r4",
+              "name": "L3 Info",
+              "schoolName": "Université de Nantes",
+              "schoolId": "ffff0004-0000-4000-8000-000000000004",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          },
+          {
+            "address": "l3-info",
+            "customData": {
+              "auth": {
+                "username": "example",
+                "password": "example"
+              }
+            },
+            "calendar": {
+              "id": "dddd0005-0000-4000-8000-000000000005",
+              "token": "aB3dE5gH7jK9mN2pQ4r5",
+              "name": "L3 Info",
+              "schoolName": "Université de Rennes",
+              "schoolId": "ffff0001-0000-4000-8000-000000000001",
+              "lastUpdatedAt": "2026-10-04T06:00:00.000Z",
+              "createdAt": "2026-09-02T08:00:00.000Z"
+            }
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 41,
+            "deleted": true
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 40,
+            "link": "aB3dE5gH7jK9mN2pQ4r1",
+            "set": {
+              "visible": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "gone",
+            "version": 41
+          }
+        ],
+        "records": [
+          {
+            "kind": "calendar",
+            "record": "55550001-0000-4000-8000-000000000001",
+            "version": 41,
+            "deleted": true
+          }
+        ],
+        "position": 41,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
       "name": "refused fields",
       "about": "A title of 501 characters, and a colour emptied where a colour is needed. The student keeps both on screen, and the good edit between them is accepted.",
       "before": {
@@ -7252,26 +8261,26 @@
     },
     {
       "name": "error ACCOUNT_NOT_STARTED",
-      "about": "Never confirmed, or erased by a restore. The device asks nothing and waits.",
+      "about": "Never confirmed, or the account named exists nowhere: a restore erased it. The device asks nothing and waits.",
       "route": "POST /v1/sync",
       "is": "answer",
       "status": 404,
       "answer": {
         "statusCode": 404,
         "code": "ACCOUNT_NOT_STARTED",
-        "message": "Never confirmed, or erased by a restore. The device asks nothing and waits."
+        "message": "Never confirmed, or the account named exists nowhere: a restore erased it. The device asks nothing and waits."
       }
     },
     {
       "name": "error OTHER_ACCOUNT",
-      "about": "The session belongs to somebody else. Nothing was read or written.",
+      "about": "The account named exists and is not the one of the session. Nothing was read or written.",
       "route": "POST /v1/sync",
       "is": "answer",
       "status": 409,
       "answer": {
         "statusCode": 409,
         "code": "OTHER_ACCOUNT",
-        "message": "The session belongs to somebody else. Nothing was read or written."
+        "message": "The account named exists and is not the one of the session. Nothing was read or written."
       }
     },
     {

@@ -36,9 +36,14 @@ import { answerOf } from "../model"
 /** The epoch of the device before the restore. The account now has `EPOCH`. */
 export const BEFORE = FORMER_EPOCH
 
+/** Who is signed in, and who joined the account that the device remembers. */
+export const PERSON = "a".repeat(32)
+export const OTHER_PERSON = "b".repeat(32)
+
 export const memory = (rest: Partial<SyncMemory> = {}): SyncMemory => ({
   status: "on",
   account: ACCOUNT,
+  person: PERSON,
   server: "https://api.example",
   epoch: EPOCH,
   position: 50,
@@ -83,12 +88,23 @@ export type Device = {
   queue?: readonly QueueRow[]
   memory?: SyncMemory | null
   offers?: Snapshot["offers"]
+  /** The copy of an earlier joining, with what it holds. */
+  setAside?: { savedAt: string; records: readonly LocalRecord[] }
 }
 
 export async function openDevice(device: Device) {
   const storage = createMemoryStorage()
+  const { setAside } = device
+  const copied: readonly SyncOperation[] = setAside
+    ? [
+        ...setAside.records.map((one) => ({ do: "put" as const, ...one })),
+        { do: "setAside", savedAt: setAside.savedAt },
+        { do: "erase", parts: ["records"] },
+      ]
+    : []
   await storage.apply(
     [
+      ...copied,
       ...(device.records ?? []).map((one) => ({ do: "put" as const, ...one })),
       ...(device.queue ?? []).map((one) => ({
         do: "queue" as const,
@@ -157,6 +173,17 @@ export type Compared = {
   readonly sent: PageAnswer
   /** The same comparison again, with the result in place. */
   readonly again: Comparison
+  /** What the copy set aside gives back, null without one. */
+  readonly copy: readonly LocalRecord[] | null
+}
+
+/** The last thing that a test does with the storage: the copy is put back. */
+async function readCopy(
+  storage: ReturnType<typeof createMemoryStorage>,
+  revision: Snapshot["revision"],
+) {
+  await storage.apply([{ do: "putBack" }], revision)
+  return (await storage.read("all")).records
 }
 
 /**
@@ -191,6 +218,7 @@ export async function compareWith(
     download,
     downloaded: page?.records ?? [],
     account: state ? ("open" as const) : ("none" as const),
+    person: PERSON,
     calendarMatches: [],
     now: NOW,
     newId: () => `new-${(count += 1)}`,
@@ -231,7 +259,8 @@ export async function compareWith(
       add: [],
     })
   const downloaded = page?.records ?? []
-  return { result, before, after, downloaded, sent, again }
+  const copy = after.setAside && (await readCopy(storage, after.revision))
+  return { result, before, after, downloaded, sent, again, copy }
 }
 
 export const find = (

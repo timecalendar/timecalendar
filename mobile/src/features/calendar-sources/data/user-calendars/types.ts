@@ -1,18 +1,18 @@
 import type { CalendarForPublic } from "@/api/generated/timeCalendar.schemas"
 import {
+  type CalendarOnServer,
   dateToIso,
   isoToDate,
   nullToUndef,
   undefToNull,
-  userCalendars,
+  type userCalendars,
 } from "@/db"
 
 // The domain UserCalendar type, the pure row↔domain mappers, and the server-DTO
 // mapper. They isolate the TEXT-ISO + integer-boolean storage format (ADR 018 /
 // D5) from ergonomic domain types — pure (no `db`) so they unit-test
-// exhaustively without any SQLite mock, and they carry the importer-fidelity
-// guarantee: calendarToRow always writes a canonical UTC ISO-8601 string
-// (toISOString()), the property the TEXT date columns rely on.
+// exhaustively without any SQLite mock. calendarOnServer always gives a canonical UTC
+// ISO-8601 string (toISOString()), the property the TEXT date columns rely on.
 //
 // This is the ONLY place the generated CalendarForPublic DTO type touches the
 // data layer, and it lives in data/ (B-1, the data/-only-seam rule).
@@ -21,11 +21,12 @@ import {
 type UserCalendarRow = Omit<
   typeof userCalendars.$inferSelect,
   "color" | "fieldStates" | "serverName" | "subscriptionId" | "unavailableSince"
->
-type UserCalendarInsert = typeof userCalendars.$inferInsert
+> & { subscriptionId?: string | null; unavailableSince?: string | null }
 
 export interface UserCalendar {
   id: string
+  /** Stays the same when the server gives the calendar another id. */
+  subscriptionId?: string | undefined
   token: string
   name: string
   schoolName: string | undefined
@@ -33,6 +34,8 @@ export interface UserCalendar {
   lastUpdatedAt: Date
   createdAt: Date
   visible: boolean
+  /** Since when the server no longer has it. Its last classes stay here. */
+  unavailableSince?: Date | undefined
 }
 
 // Parse a stored row into the domain type: TEXT ISO strings → Date, null
@@ -48,23 +51,26 @@ export function rowToCalendar(row: UserCalendarRow): UserCalendar {
     lastUpdatedAt: isoToDate(row.lastUpdatedAt),
     createdAt: isoToDate(row.createdAt),
     visible: row.visible,
+    ...(row.subscriptionId && { subscriptionId: row.subscriptionId }),
+    ...(row.unavailableSince && {
+      unavailableSince: isoToDate(row.unavailableSince),
+    }),
   }
 }
 
-// Serialize a domain calendar into a row: Date → canonical UTC ISO-8601 string
-// (toISOString() always emits the canonical `…Z` form, so the text columns sort
-// chronologically), undefined school_name/school_id → null. `visible` is handled
-// by Drizzle's boolean mode.
-export function calendarToRow(calendar: UserCalendar): UserCalendarInsert {
+/** What the server says of a calendar: all of it, except what only this phone knows. */
+export function calendarOnServer({
+  visible: _visible,
+  unavailableSince: _unavailableSince,
+  subscriptionId: _subscriptionId,
+  ...calendar
+}: UserCalendar): CalendarOnServer {
   return {
-    id: calendar.id,
-    token: calendar.token,
-    name: calendar.name,
+    ...calendar,
     schoolName: undefToNull(calendar.schoolName),
     schoolId: undefToNull(calendar.schoolId),
     lastUpdatedAt: dateToIso(calendar.lastUpdatedAt),
     createdAt: dateToIso(calendar.createdAt),
-    visible: calendar.visible,
   }
 }
 

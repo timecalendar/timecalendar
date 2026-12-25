@@ -87,6 +87,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - D10: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D10-privacy-deletion-retention.md` body sha256 `acf2982c15a9`
+- D10, the sentence about age stands in the privacy policy and not on the sign-up page: asked by the owner, 2026-12-24,
+  after trying the sign-in pages on a phone; passed on by the thread "Sign-in setup", pages changed in #776
 - D11: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D11-restore-pause-versions.md` body sha256 `8446fad9bd96`
@@ -191,6 +193,24 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
 - D07, design and roadmap, amendment (what reading the Apple token needs, and the check of the second token): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-ops-1-advisor-D07-audience-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   all edits applied; mandate: "auto until the end"; evidence local commit `6598d4b5` and #743 at `dd0f24df`
+- D04, D08, `screens.md` and `design.md`, amendment (one account at a time in a browser): approved by advisor (Claude Opus 5.6
+  xhigh, task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`, all required edits
+  applied; mandate: "auto until the end"; evidence: review R6, round 2, in the [receipt](delivery-receipt.md)
+- `screens.md`, amendment (sentences of the website that were missing): written by advisor (Claude Opus 5.6 xhigh, one round),
+  2026-12-24, applied word for word; mandate: "auto until the end"; evidence #784
+- Sessions of the website in a small Valkey of their own, one for each environment, instead of the shared one: decided by
+  advisor (Claude Opus 5.6 xhigh, one round), 2026-12-24; mandate: "auto until the end". The website must not hold the password
+  of the production queues
+- T10, speed target, lost exam marks, a class changed twice: approved with edits by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-T10-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0cb45fe88`
+- D05, `design.md` and `product.md`, amendment (the name typed at an import): `approve_with_edits` by advisor (Claude Opus 5.6
+  xhigh, task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `20e5b6155`
+- D04 and D08, amendment (a page shows one calendar in its whole life, and a second cookie names the student): approved by
+  advisor (Claude Opus 5.6 xhigh, task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](delivery-receipt.md)
+- T57, amendment (the browser waits for the time the engine gives after a failure, and sends right after joining): two lines
+  added by advisor (Claude Opus 5.6 xhigh), 2026-12-25; mandate: "auto until the end"; evidence #824 and #858
 
 ## Owner constraints
 
@@ -263,7 +283,8 @@ that decides.
   on the phones of testers included. What cannot be undone is read before its merge, and production receives nothing unread.
 - Tickets are larger than one screen or one route. Fewer, larger tickets make the longest chain five instead of eleven.
 - A hidden class can still send an alert.
-- After a restore of the server, when two devices hold different values of one field, the first one to sync decides.
+- After a restore of the server, when two devices hold different values of one field, an older one can stay
+  ([D02](decisions/D02-conflict-rules.md), loss 3).
 - Releases stay from `main`. 4.0.0 changes much at once for a student of the Flutter app. The stages of the opening and the staged
   release limit it.
 - If Flipt is enabled for TimeCalendar, the switches of T16 must exist there first.

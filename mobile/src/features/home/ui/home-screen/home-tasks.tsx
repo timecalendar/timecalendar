@@ -10,11 +10,12 @@ import {
   ListSection,
   ThemedText,
 } from "@/design"
+import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   type HubTask,
   type TaskBucketKey,
+  type TasksHub,
   useTaskActions,
-  useTasksHub,
 } from "@/features/tasks-hub/data"
 import { LedgerExamRow, LedgerTaskRow } from "@/features/tasks-hub/ui"
 import {
@@ -41,17 +42,18 @@ const ROW_PADDING_VERTICAL =
     ? ListGeometry.ios.rowPaddingVertical
     : ListGeometry.android.rowPaddingVertical
 
-export type HomeTaskUndo = {
-  kind: "completed" | "deleted"
-  item: HubTask["item"]
-}
+type UndoneItem = Pick<HubTask["item"], "uuid">
+
+export type HomeTaskUndo =
+  | { kind: "completed"; item: UndoneItem }
+  | { kind: "deleted"; item: UndoneItem; edits: TaskUndo }
 
 /**
  * Ticking or deleting a task from Home, with the hub's Undo. The screen owns
  * the state so its banner floats above the page.
  */
 export function useHomeTaskUndo() {
-  const { setChecked, removeTask, restoreTask } = useTaskActions()
+  const { setChecked, removeTask, undoEdit } = useTaskActions()
   const [undo, setUndo] = useState<HomeTaskUndo | null>(null)
 
   useEffect(() => {
@@ -73,18 +75,18 @@ export function useHomeTaskUndo() {
 
   const remove = async (task: HubTask) => {
     haptics.impactMedium()
-    const ok = await removeTask(task.item.uuid)
-    if (!ok) {
+    const edits = await removeTask(task.item.uuid)
+    if (!edits) {
       haptics.error()
       return
     }
-    setUndo({ kind: "deleted", item: task.item })
+    setUndo({ kind: "deleted", item: task.item, edits })
   }
 
   const undoLast = () => {
     if (undo === null) return
     if (undo.kind === "completed") void setChecked(undo.item.uuid, false)
-    else void restoreTask(undo.item)
+    else void undoEdit(undo.edits)
     setUndo(null)
   }
 
@@ -92,6 +94,7 @@ export function useHomeTaskUndo() {
 }
 
 export type HomeTasksProps = {
+  hub: TasksHub
   locale: "fr" | "en"
   uses24HourClock: boolean | null
   unreadActivityCount: number
@@ -110,6 +113,7 @@ export type HomeTasksProps = {
  * 3. Optional unread timetable updates row when changes arrived.
  */
 export function HomeTasks({
+  hub,
   locale,
   uses24HourClock,
   unreadActivityCount,
@@ -121,7 +125,6 @@ export function HomeTasks({
 }: HomeTasksProps) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const hub = useTasksHub()
   const format = { now: hub.now, locale, zone: hub.zone, uses24HourClock }
 
   const exams = hub.exams.slice(0, MAX_HOME_EXAMS)

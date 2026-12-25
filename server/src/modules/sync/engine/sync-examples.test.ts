@@ -1,0 +1,49 @@
+import { SyncService } from "modules/sync/engine/sync.service"
+import type { SyncAnswer } from "modules/sync/models/sync-message.model"
+import { SyncModule } from "modules/sync/sync.module"
+import createTestModule from "test-utils/create-test-module"
+import { type Exchange, readExchanges } from "test-utils/sync/sync-examples"
+import { personOf, writeState } from "test-utils/sync/sync-state"
+import { DataSource } from "typeorm"
+
+const EXCHANGES = readExchanges()
+
+describe("the examples of client-core/examples/sync.json", () => {
+  let service: SyncService
+  let dataSource: DataSource
+
+  beforeAll(async () => {
+    const module = await createTestModule({ imports: [SyncModule] })
+    service = module.get(SyncService)
+    dataSource = module.get(DataSource)
+  })
+
+  const answerTo = async ({ before, request }: Exchange) => {
+    await writeState(dataSource, before)
+    const now = new Date(before.now)
+    const answer = await service.sync(personOf("alice"), request, now)
+    // As it is sent: the dates of a calendar are texts.
+    return JSON.parse(JSON.stringify(answer)) as SyncAnswer
+  }
+
+  it("are all here", () => {
+    expect(EXCHANGES).toHaveLength(51)
+  })
+
+  it.each(EXCHANGES.map((example) => [example.name, example] as const))(
+    "%s",
+    async (_name, example) => {
+      const answer = await answerTo(example)
+
+      // The epoch after a restore nobody declared is drawn by the server.
+      const { nextEpoch } = example.before
+      if (nextEpoch) {
+        expect(answer.epoch).not.toBe(example.before.account.epoch)
+        expect(answer.epoch).toMatch(/^[\da-f-]{36}$/)
+      }
+      expect({ ...answer, ...(nextEpoch && { epoch: nextEpoch }) }).toEqual(
+        example.answer,
+      )
+    },
+  )
+})

@@ -85,6 +85,15 @@ export const RETENTION_REVOKED_FCM_TOKENS_DAYS = parsePositiveInt(
   env.RETENTION_REVOKED_FCM_TOKENS_DAYS,
   1,
 )
+/** The two of the daily cleanup of the sync, which runs at SYNC_CLEANUP_CRON. */
+export const RETENTION_DELETED_ITEM_TEXTS_DAYS = parsePositiveInt(
+  env.RETENTION_DELETED_ITEM_TEXTS_DAYS,
+  30,
+)
+export const RETENTION_ACCEPTED_CHANGES_DAYS = parsePositiveInt(
+  env.RETENTION_ACCEPTED_CHANGES_DAYS,
+  180,
+)
 
 export const SMTP_URL = env.SMTP_URL ?? ""
 export const SMTP_FROM = env.SMTP_FROM ?? ""
@@ -106,7 +115,7 @@ export const S3_PUBLIC_BUCKET_CLIENT_URL = env.S3_PUBLIC_BUCKET_CLIENT_URL ?? ""
 export const WTF_DEBUG = isEnvTrue(env.WTF_DEBUG)
 
 /**
- * Secret. The full incoming-webhook URL of the Cotto board (Board settings →
+ * Secret. The full incoming-webhook URL of the feedback board (Board settings →
  * Incoming webhook). The token in its path is the credential, so it belongs in
  * timecalendar-env-secret, never in the ConfigMap or logs.
  * Without a valid URL the server logs the error at boot and answers every
@@ -144,8 +153,8 @@ export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
 // Accounts and sync. Every other setting they need, named once: empty means absent,
 // and what depends on it stays safely off. See modules/account/README.md.
 
-/** Decides a switch that has no row in `feature_flag`. */
-export const ACCOUNT_SWITCHES_DEFAULT = env.ACCOUNT_SWITCHES_DEFAULT ?? ""
+/** Decides a switch that has no row in `feature_flag`. Absent: off. */
+export const ACCOUNT_SWITCHES_DEFAULT = isEnvTrue(env.ACCOUNT_SWITCHES_DEFAULT)
 
 /** The apps a person signs in with, separated by commas (`azp`). */
 export const OIDC_CLIENTS = env.OIDC_CLIENTS ?? ""
@@ -157,19 +166,52 @@ export const KEYCLOAK_ADMIN_CLIENT_SECRET =
 
 /** The Services ID of "Sign in with Apple". */
 export const APPLE_SIGN_IN_CLIENT_ID = env.APPLE_SIGN_IN_CLIENT_ID ?? ""
-/** Secret. Team, key id and key, on one line. */
+/** Secret. `TEAM:KEY_ID:KEY`, the key being the base64 of the .p8 file in one line. */
 export const APPLE_SIGN_IN_KEY = env.APPLE_SIGN_IN_KEY ?? ""
 
 /** Secret. Hashes the person in a deletion record. */
 export const ACCOUNT_DELETION_HASH_KEY = env.ACCOUNT_DELETION_HASH_KEY ?? ""
-/** Secret. The storage of the deletion records, with its key. */
+/**
+ * Secret. The bucket of the deletion records and its own key, never those of the
+ * backups:
+ * `https://KEY_ID:SECRET@HOST/BUCKET/PREFIX?region=REGION`.
+ */
 export const DELETION_RECORD_S3_URL = env.DELETION_RECORD_S3_URL ?? ""
-/** Logins no job ever erases, separated by commas: the store reviewers. */
+/**
+ * Ids at the login server, separated by commas, of the logins the two cleanings
+ * leave alone: the store reviewers. Never an address.
+ */
 export const ACCOUNT_KEPT_LOGINS = env.ACCOUNT_KEPT_LOGINS ?? ""
 
 /** Secret. The mail about an unused account leaves from its own sender. */
 export const ACCOUNT_SMTP_URL = env.ACCOUNT_SMTP_URL ?? ""
 export const ACCOUNT_SMTP_FROM = env.ACCOUNT_SMTP_FROM ?? ""
+
+/** An account nobody used for this long is deleted, after an email. */
+export const RETENTION_UNUSED_ACCOUNT_MONTHS = parsePositiveInt(
+  env.RETENTION_UNUSED_ACCOUNT_MONTHS,
+  24,
+)
+/** The email is a month before that. The deletion waits this long after it. */
+export const RETENTION_UNUSED_ACCOUNT_WARNING_DAYS = parsePositiveInt(
+  env.RETENTION_UNUSED_ACCOUNT_WARNING_DAYS,
+  30,
+)
+/** The random id of a deleted account, and the date. */
+export const RETENTION_CLOSED_ACCOUNT_DAYS = parsePositiveInt(
+  env.RETENTION_CLOSED_ACCOUNT_DAYS,
+  400,
+)
+/** Who a deleted account belonged to, once the login is erased. */
+export const RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS = parsePositiveInt(
+  env.RETENTION_CLOSED_ACCOUNT_LOGIN_DAYS,
+  1,
+)
+/** A login that never started an account. */
+export const RETENTION_UNUSED_LOGINS_DAYS = parsePositiveInt(
+  env.RETENTION_UNUSED_LOGINS_DAYS,
+  30,
+)
 
 /** When each job runs. Empty: never. */
 export const ACCOUNT_DELETION_CRON = env.ACCOUNT_DELETION_CRON ?? ""

@@ -61,8 +61,8 @@ moves changes between that store and the server. Removing it leaves the app of t
 | `client-configuration` module | Switches and minimum versions ([D11](decisions/D11-restore-pause-versions.md)) | `server/src/modules/client-configuration/` |
 | Realm, sender domain, alerts, backups | Written as code | platform repository |
 
-**When a device syncs:** at start, at each return to the front, two seconds after an edit, when the network
-returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
+**When a device syncs:** at start, right after joining, at each return to the front, two seconds after an edit, when
+the network returns, on pull to refresh, and once when the app is left with something unsent. Every return to the front
 checks, except within two seconds of the last answer: the check then waits for the end of these two seconds. An
 account with nothing new costs one light read. One request runs at a time. There is no background task:
 an edit made offline waits on the phone until the app is opened again.
@@ -87,7 +87,7 @@ the import settings, so no copy of a school address enters an account table.
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
 | `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
@@ -118,12 +118,13 @@ what may be filled when joining.
 | --- | --- |
 | Calendars per account | 30 |
 | Live records per account | 10,000, and 50,000 with deletion markers |
-| Stored text per account | 20 MB, about 40 times a typical student |
+| Stored text per account | 20 MB, about 40 times a typical student. A full account refuses new records, never a deletion, and takes edits up to 40 MB |
 | One record | 64 kB (1 kB is 1,024 bytes) |
 | One request, one answer page | 1 MB |
-| Requests per account | 60 a minute |
+| Requests per account | 60 a minute for sync, and 60 to read the account. 10 to start it, to delete it, to end the other sessions, and to match calendars |
 | Tokens in one request for matching calendars | 100 |
 | Ids in `replaces` | The server reads the last 500. More are never refused |
+| Ids in one request, of changes and in their `replaces` | 5,000. The server applies the first changes, and the others wait for the next request, as when a page is full |
 | Record id | 1 to 512 bytes in UTF-8 |
 | What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
 | Emoji | 32 characters |
@@ -144,14 +145,14 @@ fingerprint. Only a class whose own id is longer than 512 bytes cannot be marked
 | Route | Does |
 | --- | --- |
 | `GET /v1/client-configuration` | Public. Switches, minimum versions |
-| `GET /v1/account` | Says who signed in (`person`), and whether an account exists: none, open, or closed |
+| `GET /v1/account` | Says who signed in (`person`), and whether an account exists: none, open, or closed. Also answers during a pause and for a blocked account: deleting needs this id |
 | `POST /v1/account` | Starts it, for the person named. Called only when the student confirms |
 | `POST /v1/account/calendar-matches` | Receives calendar tokens, returns the subscriptions of this account that show the same calendars. Stores nothing |
 | `POST /v1/sync` | Sends changes and returns what is new. With no changes and position zero, it is a plain download |
 | `POST /v1/account/sign-out-others` | Ends every other session of this student in Keycloak, one by one. Phones and browsers stop at their next token renewal, within 5 minutes |
 | `GET /v1/closed-accounts/{id}` | Public. Answers yes or no: was this account deleted? A device asks when its session was refused |
 | `DELETE /v1/account` | Deletes ([D10](decisions/D10-privacy-deletion-retention.md)). The confirmation with Apple travels beside the session, and both must name the same person |
-| `POST /v1/calendars/sync` | Public. Refreshes the calendars of the tokens it receives, and says for each token whether the server has its calendar. `POST /calendars/sync` answers the same calendars as a bare array, the only answer that installed apps can read |
+| `POST /v1/calendars/sync` | Public. Refreshes the calendars of the tokens it receives, and says for each token whether the server has its calendar. A calendar whose classes were never saved is left out of the calendars. `POST /calendars/sync` answers a bare array, the only answer that installed apps can read, and sends such a calendar without classes |
 | `POST /v1/calendars/delete` | Exists today. Answers as before, and leaves the shared calendar in place ([D05](decisions/D05-calendars.md)) |
 
 All are in the OpenAPI document, and both apps call them through the generated clients.
@@ -169,8 +170,9 @@ All are in the OpenAPI document, and both apps call them through the generated c
 `person` is the first 32 hexadecimal digits of the SHA-256 of the issuer, a line break and the subject. The sheet shows an
 address and keeps the `person` read with it. `POST /v1/account` for another person is `409 OTHER_ACCOUNT`, checked before `410`,
 and nothing is read or created. The device also stops joining when one of these two answers names another person. `person` is never
-logged, and never kept on a device after joining. An account just started may not be empty: another device may have filled
-it, so the device downloads it and compares as always.
+logged. A phone does not keep it after joining. A browser that keeps an account keeps it beside that account and in the
+readable cookie, to recognise the student who returns ([D08](decisions/D08-web-session-and-storage.md)). An account just
+started may not be empty: another device may have filled it, so the device downloads it and compares as always.
 
 **Every error** is `{ "statusCode": 409, "code": "OTHER_ACCOUNT", "message": "…" }`. The device reads `code` only. An
 answer without this shape, or a code it does not know, means "try later".
@@ -179,14 +181,14 @@ answer without this shape, or a code it does not know, means "try later".
 | --- | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
-| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or erased by a restore | Asks nothing, waits. Offers to start again on the account screen |
-| 409 | `OTHER_ACCOUNT` | The session now belongs to somebody else, for example in an old browser tab | Sends nothing more, erases what this tab shows, and starts again from the present session. While joining: stops, erases nothing, and leaves the session, which is the other person's |
+| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when this login has started another account since, or deleted it | Asks nothing, waits. Offers to start again on the account screen |
+| 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, empties this tab for good, and erases nothing stored. The tab starts again when the student loads it. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
-| 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
+| 410 | `ACCOUNT_DELETED` | The account named was the one of this login, and it was deleted. `POST /v1/account` names no account: there, the login is closed | Signs out. A phone keeps the data, a browser removes it. From `POST /v1/account`: joining stops, and nothing is erased |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
 | 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
 | 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
-| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account | Tries later |
+| 503 | `SYNC_PAUSED` | Sync is off, or support blocked this account. Never from `GET /v1/account`, signing out or deleting | Tries later |
 | 503 | `NEW_ACCOUNTS_PAUSED` | Starting an account while new ones are paused | Says that it is unavailable |
 | 503 | `NOT_OFFERED` | The route has no code yet. Nothing changes | Tries later |
 
@@ -246,8 +248,17 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 - `at` is always there, null for a repair. `replaces` is optional and lists the oldest ids first. An edit never names a
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
+- A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
+  the server no longer has. The server uses it only when it no longer has the calendar behind this subscription and the token
+  finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
+  `ok`, with `older` for the fields where the value of the account stays. In every other case the link is ignored and the
+  fields are decided as usual. It is never a reason to refuse the change.
+- If the account already has the new calendar under another subscription, the answer is `merged`, as for a creation. This
+  subscription ends, and its marker names the one that stays, which receives the fields it never had.
 - A creation is a `set` with the needed fields, for a record the server does not know. Without them it is refused as
   `incomplete`: the device sends the whole item, and shows nothing.
+- The changes that wait on a new item go right after its creation, in the same request, so that the account takes both
+  together unless the message is full.
 
 **The answer** always has the same eight names.
 
@@ -267,14 +278,18 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   bring the rest.
 - A live calendar also has `calendar`, what the server knows about it: `id`, `token`, `name`, `schoolName`, `schoolId`,
   `lastUpdatedAt`, `createdAt`. It is null when the server no longer has it. Never the school address.
+  Its `name` is the shared one, empty for a calendar imported in an account. Every screen shows the name of the
+  subscription, Activity included.
 - A deleted record has `"deleted": true` in place of `fields`, and may have `discarded`. A calendar that was merged has
   `mergedInto`, the id that stays.
 
 The server, in one transaction:
 
 1. checks the switch, the minimum version, the token, the size;
-2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. None: `404 ACCOUNT_NOT_STARTED`. Not the
-   `account` named in the request: `409 OTHER_ACCOUNT`, and nothing is read or written;
+2. finds the account of the token. When it is not the open `account` named in the request, the answer is about the one
+   named: `410 ACCOUNT_DELETED` only if it was the account of this login and was deleted, `409 OTHER_ACCOUNT` if it exists
+   otherwise, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it exists nowhere, even when this login has deleted another
+   account. Nothing is read or written;
 3. compares the epoch, and the position with the counter. If the epoch differs or the position is ahead, applies
    nothing and answers `restart` ([D11](decisions/D11-restore-pause-versions.md)). For a position ahead, it first gives the
    account a new epoch;
@@ -282,7 +297,7 @@ The server, in one transaction:
 5. locks the account row, and repeats steps 2 and 3 on the locked row;
 6. when the records above the position of the device do not fit in one page, answers the first page and applies nothing;
 7. else applies the changes in order ([D02](decisions/D02-conflict-rules.md)), giving each changed record the next version.
-   It skips those already accepted, remembers the new ones, and stops when the page is full;
+   It skips those already accepted, remembers the new ones, and stops when the page is full or at 5,000 ids;
 8. reads the records of the page, while it still holds the lock. The first page of a
    download from position zero also carries the list of restores.
    The last page carries `count`, the number of live records of the account.
@@ -292,7 +307,7 @@ The server, in one transaction:
 | `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation |
 | `older` | Changed later elsewhere, and that value stays | `version` of that value. `refused`, if any |
 | `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
-| `merged` | This calendar is already in the account. When it was created, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
+| `merged` | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
 | `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 
 | `reason` | Meaning |
@@ -301,12 +316,12 @@ The server, in one transaction:
 | `unknown_field`, `unknown_kind` | From an app newer than the server |
 | `not_deletable` | A subject or a class mark |
 | `incomplete` | A record the server does not know, without the needed fields |
-| `calendar_not_found` | The link is wrong, or the server no longer has the calendar |
+| `calendar_not_found` | Creation only. The link is wrong, or the server no longer has the calendar |
 | `too_many_calendars`, `account_full`, `record_too_large` | A limit above |
 
 One change carries one field. Only the creation of an item carries several: its valid fields are applied, and the
 others are refused by name. When the item exists already, each field is decided alone, and the result is `older` only if
-none was applied. The fields applied by one change share one version.
+none was applied and no link was used. The fields applied by one change share one version.
 
 A repeated change receives its first result, with `older` and `refused`, and the item as it is now. The ids that a change
 replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them, never `ok`. A
@@ -331,10 +346,15 @@ refused change is not remembered: sent again, it is decided again.
 - The deletion of a merged calendar is `ok` and goes no further: a student who removes the second of two equal calendars keeps
   the first one.
 
-The device applies a page and its new position in one local transaction. If anything fails, neither is saved.
+The device saves a position only when it has read everything up to it. When an answer has `more` and no result, the
+device keeps its items in memory and asks for the next page. It applies them all, with the last position, in one local
+transaction. A page that carries results is applied at once. If anything fails, nothing is saved, and the device asks
+again from the position it had.
 
-A refused text stays on screen with its reason, and is not sent again until it is edited. The answers other than 200 are
-in [Routes](#routes).
+A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a calendar
+refused as `calendar_not_found` that another device then adds again. The device drops its refusal as soon as the account
+sends that calendar, and sends once, each with its own time, the values that were refused only because of it. The
+answers other than 200 are in [Routes](#routes).
 
 ### How devices agree
 
@@ -342,8 +362,8 @@ The rules are in [D02](decisions/D02-conflict-rules.md) and [D03](decisions/D03-
 work as follows.
 
 1. **An edit** saves the item and one row in the queue per changed field, in one transaction: change id, field
-   name, `at`, and the account counter the device has reached (`seen`). A new item is one row that names all its
-   fields.
+   name, `at`, and the account counter up to which the device had read everything at that moment (`seen`). A new item
+   is one row that names all its fields.
 2. **A request** reads the current values of the named fields. It carries what is waiting, and the position.
 3. **The server** decides each field alone. It counts as seen what the replaced edits, and the changes before this one in the
    same request, really wrote on this field, even when their answer never reached the device.
@@ -351,6 +371,8 @@ work as follows.
    the downloaded value is stored. A row still waiting, or refused, keeps the student's text on screen. An accepted
    row is dropped when the position has passed its version. The accepted row of a creation keeps only the fields really
    written: those in `older` leave it, and each refused field becomes a refused row of its own, with a new id.
+   While a change with a link waits, the device keeps its own calendar behind the subscription, whatever it downloads.
+   Once the change is applied, it takes the calendar of the account.
 5. **Downloading everything** starts from position zero, beside the current data. When the last page is there, the
    device compares, item by item and field by field:
    - an item the server does not have, and has no deletion marker for, is sent again whole;
@@ -359,7 +381,8 @@ work as follows.
      ([D11](decisions/D11-restore-pause-versions.md)).
 
    These are repairs, changes without `at`: the server keeps anything written since. Everything else is taken from
-   the server. **Absence never deletes, on either side.**
+   the server. **Absence never deletes, on either side.** The calendar of a waiting link is kept here too. A repair never
+   carries a link for a subscription that the account has.
 
 **A text thrown away** is offered as one line for an event with all its tasks:
 
@@ -372,15 +395,47 @@ work as follows.
   dropped from the queue.
 - [Restaurer] sends changes with `at` null and `seen` 0, under the ids of D02: it only fills, so an edit made after another
   device restored stays.
+- A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
+  deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
+  closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
+  the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
+  earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
+  aside.
+- The deletion carries the whole item, so a line holds the values of one text only: a note that this device was giving back is
+  in the line of its own text, never under another title. When one text is the other one and something more, one line shows both.
+  Two values that look the same to a student (an accent, an instant, an empty text and none) are one text, with one id.
+- The tasks of the event stay in the line of the event. An earlier text of a task is one more task there, also when the line of
+  a task joins it. A line that receives a text it never offered opens again, and starts its 30 days again. A deletion that threw
+  no text away changes no line. Only a task that comes on a later page joins it all the same: nothing says then what the page
+  before held.
+- After a restore, a task may be in the line of its event and be deleted alone with the same text. It then also has a line of
+  its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
-  is created there. When the student closed the line instead, it joins the closed entry.
+  is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+- Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
+  queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
+  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  account like any other item.
+- At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
+  drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
+  only the offers that stay. An offer opens no sheet and changes no count.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
-present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase uses
-the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue
-too, and follows the same rule.
+present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
+uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
+the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
+null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
+nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+`signedOut` and `accountDeleted` say whether a copy is there.
 
-Step 5 is the only repair. It runs after a first sign-in, an update, a return to an older version, another
+"Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
+too: the engine closes some by itself, and the entry can still be restored. An offer is one item, and an item in two lists
+counts once. "Keep" erases no offer, so its warning leaves them out. In three cases the account may lack what was sent
+before, so every item of the device is listed too: a restore erased the account, a restore was seen and its comparison is
+not done, or the account was deleted elsewhere. One item too many is better than one too few. A deletion that waits is
+listed too, unless there is no account left where its item could come back.
+
+Step 5 is the only repair. It runs after a first sign-in, an update that raises the sync format, another
 `epoch`, a position above the account's counter, and a `count` that differs. A difference that is still there
 after one comparison is reported in the metrics and is not tried again until something changes.
 
@@ -390,7 +445,8 @@ Migrations only add. Four things move, once, at the first start of the version t
 need no account. Students of the Flutter app go through them once, inside the update to 4.0.0:
 
 1. Hidden classes and exam marks go from blocks of text to rows. The import remembers the source text
-   and applies only differences, so a phone that returns to an older version and comes back loses nothing.
+   and applies only differences, so a phone that returns to an older version with the
+   same data ([Rollout and rollback](#rollout-and-rollback)) and comes back loses nothing.
    The old text is never written or deleted.
 2. Every task, hidden class and exam mark receives a copy of its class ([D06](decisions/D06-class-identity.md)).
 3. Task positions become values that allow an insertion between two tasks without renumbering the others.
@@ -405,6 +461,8 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
+- A device that brings back a deleted item in the same account gives the new one everything it had received, also what
+  it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -423,7 +481,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - **Deletion is enforced by the schema:** the row of `account` is really deleted, and every table with an account
   column is erased by the foreign key. A test lists the tables and fails for a new one without it.
 - **A request names its account.** A browser tab or a phone that still holds the data of one person can never write
-  it into the account of the next one, nor receive that person's data.
+  it into the account of the next one, nor receive that person's data. Beside the account, the device keeps the
+  fingerprint of the login that joined it, only on the device, to say whose data it holds. It is erased with the memory
+  of the account.
 - **Addresses given for import** are checked before connecting and at each redirect. Private and internal
   addresses are refused, and the size is capped. This flaw exists today and is corrected before any
   account exists.
@@ -451,8 +511,8 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 | Secret of the `account-deletion` client | Deleting the Keycloak user, ending other sessions | Sealed by a workflow, seen by nobody | No |
 | Secret of the `app` web client, key that encrypts web sessions | Web sign-in | Sealed by a workflow | No |
 | Key that hashes accounts in the deletion record | Deletion proof | Sealed by a workflow | No |
-| Two buckets at Cloudflare R2, preprod and production, with 30 and 40 day expiry | Encrypted dumps, deletion records | Terraform | No |
-| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays offline with the owner | Yes |
+| Four buckets at Cloudflare R2: for preprod and for production, one with 30 day expiry and one with 40 day expiry. One key opens one bucket | Encrypted dumps, deletion records | Terraform | No |
+| Two `age` key pairs for the dumps | Encryption of the backups | Public keys in the repository. The production private key stays with the owner, never in GitHub or the cluster | Yes |
 | App Store and Play: privacy answers, deletion address, reviewer account | Store review | Texts in the repository, entered by hand | Yes |
 
 Locally, `pnpm worker up` starts a Keycloak from an exported realm with a seeded student and a stand-in for
@@ -517,7 +577,11 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 **Rollback:**
 
 - *Server:* the previous image runs on the new tables, because migrations only add.
-- *Phone, by update:* every public version contains the same queue, from 4.0.0 on. The older code keeps remembering edits and sends them. A test in CI refuses an update that removes it.
+- *Phone, by update:* a version that adds a migration or raises the sync format goes out through the stores, with a runtime version of
+  its own: both numbers are part of it. So no update, no rollback and no restored phone runs older code on newer data, and the
+  repair is always a new update forward ([D11](decisions/D11-restore-pause-versions.md)). Between versions with the same data, the
+  older code keeps remembering edits and sends them: every public version contains the same queue, from 4.0.0 on, and a test
+  in CI refuses an update that removes it.
 - *Phone, by store:* impossible. The switches and the minimum version do that job.
 - *Whole feature:* removal is announced. The server refuses new changes and keeps answering downloads for
   60 days, so that each device can hold a full copy. Signing out and deleting still work. Then the tables
@@ -527,7 +591,8 @@ error, and a support code: the first 8 hexadecimal digits of the account id in c
 
 **The simulator is the main proof.** Several devices and a server run thousands of random scripts: edits on
 two sides, lost answers, kills, restores of the server and of a phone, copied phones, app updates and
-returns to an older version. After each script, all devices must hold the same data and no edit may have
+returns to an older version. It also plays a return to an older sync format, which the runtime version prevents
+on a phone. After each script, all devices must hold the same data and no edit may have
 disappeared without a listed reason. It runs the shipped client code. On a pull request the server is an
 in-memory model. Every night it is the real server on Postgres.
 
@@ -541,7 +606,7 @@ in-memory model. Every night it is the real server on Postgres.
 | Shared rules | One table of examples run by phone and web tests |
 | Server on real Postgres | Two devices at the same moment, a sync during a deletion, one account against another, everything switched off |
 | Phone data layer on real SQLite | Same transaction for an edit and its place in the queue. Every write to a synced table seen by test triggers has its row in the queue |
-| Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version |
+| Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version with the same data |
 | Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
 | Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
 | Load | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower |
@@ -605,3 +670,24 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the messages and rules of the sync contract, after its review): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- Design, amendment (an account named in a request that exists nowhere is not started, never somebody else's): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence #811 at `ed21783a`
+- Design, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Design, amendment (the offers follow the data of the device): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- Design, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
+- Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`

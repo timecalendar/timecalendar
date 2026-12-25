@@ -1,17 +1,14 @@
 import type { CalendarForPublic } from "@/api/generated/timeCalendar.schemas"
 
 import {
-  calendarToRow,
+  calendarOnServer,
   fromCalendarForPublic,
   rowToCalendar,
   type UserCalendar,
 } from "./types"
 
-// Pure mappers — no SQLite mock. Proves the round-trip (every field preserved,
-// timestamps equal, row date strings canonical UTC ISO-8601, `visible` preserved),
-// the importer-fidelity verbatim property (a toDbMap()-shaped row reads back with
-// no value change), null↔undefined handling, and the server-DTO mapper. Token
-// correctness IS the user's identity, so these are the load-bearing tests.
+// Pure mappers — no SQLite mock. Token correctness IS the user's identity, so these
+// are the load-bearing tests.
 
 const baseCalendar: UserCalendar = {
   id: "700ff-cal-id",
@@ -25,50 +22,31 @@ const baseCalendar: UserCalendar = {
 }
 
 describe("user-calendars mappers", () => {
-  it("round-trips a domain calendar through calendarToRow → rowToCalendar", () => {
-    const row = calendarToRow(baseCalendar)
-    const back = rowToCalendar({
-      ...row,
-      // $inferInsert widens optionals + defaults; the select shape has them present.
-      schoolName: row.schoolName ?? null,
-      schoolId: row.schoolId ?? null,
-      visible: row.visible ?? true,
+  it("gives what the server says, with canonical UTC ISO-8601 dates", () => {
+    expect(
+      calendarOnServer({
+        ...baseCalendar,
+        lastUpdatedAt: new Date("2026-06-14T11:00:00.000+02:00"),
+      }),
+    ).toEqual({
+      id: baseCalendar.id,
+      token: baseCalendar.token,
+      name: baseCalendar.name,
+      schoolName: "ENSEEIHT",
+      schoolId: "school-1",
+      lastUpdatedAt: "2026-06-14T09:00:00.000Z",
+      createdAt: "2026-06-10T08:00:00.000Z",
     })
-
-    expect(back.id).toBe(baseCalendar.id)
-    expect(back.token).toBe(baseCalendar.token)
-    expect(back.name).toBe(baseCalendar.name)
-    expect(back.schoolName).toBe(baseCalendar.schoolName)
-    expect(back.schoolId).toBe(baseCalendar.schoolId)
-    expect(back.lastUpdatedAt.getTime()).toBe(
-      baseCalendar.lastUpdatedAt.getTime(),
-    )
-    expect(back.createdAt.getTime()).toBe(baseCalendar.createdAt.getTime())
-    expect(back.visible).toBe(true)
   })
 
-  it("writes canonical UTC ISO-8601 date strings", () => {
-    const row = calendarToRow(baseCalendar)
-    expect(row.lastUpdatedAt).toBe("2026-06-14T09:00:00.000Z")
-    expect(row.createdAt).toBe("2026-06-10T08:00:00.000Z")
-  })
-
-  it("normalizes a non-UTC Date to a canonical Z string", () => {
-    const row = calendarToRow({
-      ...baseCalendar,
-      lastUpdatedAt: new Date("2026-06-14T11:00:00.000+02:00"),
-    })
-    expect(row.lastUpdatedAt).toBe("2026-06-14T09:00:00.000Z")
-  })
-
-  it("maps undefined schoolName/schoolId to null on write", () => {
-    const row = calendarToRow({
-      ...baseCalendar,
-      schoolName: undefined,
-      schoolId: undefined,
-    })
-    expect(row.schoolName).toBeNull()
-    expect(row.schoolId).toBeNull()
+  it("maps undefined schoolName/schoolId to null", () => {
+    expect(
+      calendarOnServer({
+        ...baseCalendar,
+        schoolName: undefined,
+        schoolId: undefined,
+      }),
+    ).toMatchObject({ schoolName: null, schoolId: null })
   })
 
   it("maps null schoolName/schoolId to undefined on read", () => {
@@ -87,12 +65,8 @@ describe("user-calendars mappers", () => {
     expect(back.visible).toBe(false)
   })
 
-  it("imports a toDbMap()-shaped row verbatim (importer fidelity)", () => {
-    // The exact Flutter UserCalendar.toDbMap() wire format (id, token, name,
-    // nullable schoolName/schoolId, UTC ISO-8601 dates, boolean visible). Reading
-    // it back and re-writing it must change NO value — the no-data-loss property
-    // for the no-backup Phase-09 recovery.
-    const dbMapRow = {
+  it("reads a stored row back with no value change", () => {
+    const { visible, ...onServer } = {
       id: "700ff8e0-recovered",
       token: "AdWBldUNaMhQfLjGrsAlN",
       name: "ENSEEIHT — 3A SN",
@@ -100,24 +74,16 @@ describe("user-calendars mappers", () => {
       schoolId: "school-1",
       lastUpdatedAt: "2026-06-14T09:00:00.000Z",
       createdAt: "2026-06-10T08:00:00.000Z",
-      visible: true,
-    }
-    const reWritten = calendarToRow(rowToCalendar(dbMapRow))
-    expect(reWritten).toEqual(dbMapRow)
-  })
-
-  it("imports a toDbMap()-shaped row with null school fields verbatim", () => {
-    const dbMapRow = {
-      id: "imported-no-school",
-      token: "tok-import",
-      name: "Imported calendar",
-      schoolName: null,
-      schoolId: null,
-      lastUpdatedAt: "2026-06-01T00:00:00.000Z",
-      createdAt: "2026-05-01T00:00:00.000Z",
       visible: false,
     }
-    expect(calendarToRow(rowToCalendar(dbMapRow))).toEqual(dbMapRow)
+    const calendar = rowToCalendar({
+      ...onServer,
+      visible,
+      subscriptionId: "sub-1",
+      unavailableSince: null,
+    })
+    expect(calendar).toMatchObject({ visible: false, subscriptionId: "sub-1" })
+    expect(calendarOnServer(calendar)).toEqual(onServer)
   })
 
   it("maps a CalendarForPublic DTO to the domain type (visible defaults true)", () => {

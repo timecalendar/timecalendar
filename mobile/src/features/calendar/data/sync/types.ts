@@ -31,7 +31,6 @@ import type { CalendarEvent } from "@/features/calendar/data/types"
 // the data layer, and it lives in data/ (B-1, the data/-only-seam rule).
 
 type CalendarEventRow = typeof calendarEvents.$inferSelect
-type CalendarEventInsert = typeof calendarEvents.$inferInsert
 
 export function decodeFields(
   raw: string | null,
@@ -82,7 +81,7 @@ export function rowToCalendarEvent(row: CalendarEventRow): CalendarEvent {
 export function dtoToRow(
   dto: CalendarEventForPublic,
   userCalendarId: string,
-): CalendarEventInsert {
+): CalendarEventRow {
   // Trimmed exactly like `event-decoder.ts` reads it back, so the stored PK and
   // the decoded identity never disagree (a padded uid would 404 on details, and
   // two uids equal after trimming would collide in the decoder).
@@ -133,13 +132,14 @@ function nullableString(value: unknown): string | null {
  * RangeError or failing a SQLite NOT NULL constraint inside `commitSync` — one
  * malformed event from one calendar must never discard the whole sync. The
  * nullable columns (location, description, fields) degrade to null when their
- * runtime type is wrong. The caller counts the skips and reports them once.
+ * runtime type is wrong. A row that no screen could show (`event-decoder.ts`, for
+ * example an end before the start) is skipped too. The caller counts the skips and reports them once.
  * This function never throws.
  */
 export function tryDtoToRow(
   dto: CalendarEventForPublic,
   userCalendarId: string,
-): CalendarEventInsert | null {
+): CalendarEventRow | null {
   const raw: unknown = dto
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null
   const value = raw as Record<string, unknown>
@@ -169,7 +169,7 @@ export function tryDtoToRow(
       ? (value.fields as CalendarEventCustomFields)
       : null
   try {
-    return dtoToRow(
+    const row = dtoToRow(
       {
         ...dto,
         location: nullableString(value.location),
@@ -178,6 +178,7 @@ export function tryDtoToRow(
       },
       userCalendarId,
     )
+    return decodeSyncedEventRows([row]).accepted.length > 0 ? row : null
   } catch {
     // Defensive: e.g. an unserializable tag object (cyclic / BigInt) in JSON.stringify.
     return null

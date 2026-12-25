@@ -146,16 +146,39 @@ function useRejectedRowDiagnostics(
   }, [counts, ready, reporter, revision])
 }
 
+const between = (fromMs: number, toMs: number) => ({
+  from: new Date(fromMs),
+  to: new Date(toMs),
+})
+
 /** Bounded, validated, shared local Calendar read. */
 export function useCalendarEventsSnapshot(
   range: DateRange,
 ): CalendarEventsSnapshot {
-  const civil = {
-    fromDay: range.civilFromDay ?? utcDayKey(range.from),
-    toDay: range.civilToDay ?? utcDayKey(range.to),
-  }
-  const synced = useSyncedEventRowsInRange({ instant: range, civil })
-  const personal = usePersonalEventRowsInRange(range)
+  return useEventsBetween(
+    range.from.getTime(),
+    range.to.getTime(),
+    range.civilFromDay ?? utcDayKey(range.from),
+    range.civilToDay ?? utcDayKey(range.to),
+  )
+}
+
+// The React Compiler keeps the classes, already decoded, until a row or a setting
+// changes. It needs two things for that, or each draw of a screen decodes all of them:
+// - numbers and texts as arguments. The screens make the dates of their range again at
+//   each draw, and the compiler compares objects;
+// - nothing made before a read and used after it.
+function useEventsBetween(
+  fromMs: number,
+  toMs: number,
+  fromDay: string,
+  toDay: string,
+): CalendarEventsSnapshot {
+  const synced = useSyncedEventRowsInRange({
+    instant: between(fromMs, toMs),
+    civil: { fromDay, toDay },
+  })
+  const personal = usePersonalEventRowsInRange(between(fromMs, toMs))
   const { uidHiddenEvents, namedHiddenEvents } = useHiddenEvents()
   const calendarSources = useUserCalendarsSnapshot()
   const subjects = useSubjectOverrideSnapshot()
@@ -179,6 +202,8 @@ export function useCalendarEventsSnapshot(
     if (calendar.visible) visibleCalendarIds.add(calendar.id)
   }
   const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
+  const range = between(fromMs, toMs)
+  const civil = { fromDay, toDay }
   const visibleEvents = decoded.events.filter(
     (event) =>
       isVisibleCalendarEvent(event, visibility) &&

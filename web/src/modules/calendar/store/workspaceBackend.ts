@@ -1,3 +1,4 @@
+import { ClosedCalendarError } from "./storeErrors"
 import type { WorkspaceRows } from "./workspaceRows"
 
 // Where the rows live: the browser's database (`localDatabase.ts`), or memory
@@ -58,12 +59,38 @@ export type WorkspaceBackend = Backend<WorkspaceRows> & {
   account?: {
     /** Nothing may be written in this browser, preferences included. */
     leavesNoTrace: boolean
-    /** The database of the account kept in this browser when it was opened. */
-    keptIn: string | null
-    /** Called when another page signed out: this one shows nothing more. */
-    leave: () => void
+    /**
+     * Called when another page changed the account of this browser, and when
+     * this one wakes: it shows nothing more once its own account is over.
+     */
+    check: () => unknown
   }
+  /** Set for a page that shows no calendar at all. */
+  isEmpty?: true
+  /** Set for rows that this visit alone keeps, because the browser refuses. */
+  storage?: "blocked"
+  /** Called at the moment when the screens show it. */
+  onShown?: () => void
 }
+
+/**
+ * For a page that shows no calendar. What it still tries to save is refused.
+ * `check` is that of `account`.
+ */
+export const createEmptyBackend = ({
+  onShown,
+  check = () => {},
+}: {
+  onShown?: () => void
+  check?: () => unknown
+} = {}): WorkspaceBackend => ({
+  transaction: () => Promise.reject(new ClosedCalendarError()),
+  watch: () => () => {},
+  close: () => {},
+  account: { leavesNoTrace: true, check },
+  isEmpty: true,
+  onShown,
+})
 
 /** Rows kept for this visit only. */
 export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {

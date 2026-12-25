@@ -1,11 +1,16 @@
-import { useEffect, type RefObject } from "react"
+import Box from "@mui/material/Box"
+import { useEffect, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
+import { useToast } from "@/lib/useToast"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
+import type { WorkspaceTasks } from "../../business/tasks"
 import { useSavedMessage } from "../../business/useSavedMessage"
+import type { TaskEditing } from "../../business/useTaskEditing"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import type { WorkspaceEvent } from "../../types"
+import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 
@@ -16,6 +21,8 @@ export type PersonalEventDialogsProps = {
   onPlaced: (start: Date) => void
   /** Takes the focus when what opened a dialog is gone. */
   mainRef: RefObject<HTMLElement | null>
+  tasks: WorkspaceTasks
+  taskEditing: TaskEditing
 }
 
 /** The details and the form of the student's own events. */
@@ -24,8 +31,11 @@ export function PersonalEventDialogs({
   form,
   onPlaced,
   mainRef,
+  tasks,
+  taskEditing,
 }: PersonalEventDialogsProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
@@ -43,9 +53,17 @@ export function PersonalEventDialogs({
     if (removed) closeEvent()
   }, [removed, closeEvent])
 
+  const [isRemoving, setRemoving] = useState(false)
+  const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
+    const unsaved = await taskEditing.saveAll(shown)
+    if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
+    return unsaved ? null : workspaceActions.removePersonalEvent(id)
+  }
   const remove = async () => {
-    if (!event?.personalId) return
-    const saved = await workspaceActions.removePersonalEvent(event.personalId)
+    if (!event?.personalId || isRemoving) return
+    setRemoving(true)
+    const saved = await removeWithTasks(event, event.personalId)
+    setRemoving(false)
     if (!saved) return
     closeEvent()
     toast.success(savedMessage(t("personalEvents.removed")), {
@@ -64,6 +82,19 @@ export function PersonalEventDialogs({
         onClose={closeEvent}
         onEdit={() => event?.personalId && form.openEdit(event.personalId)}
         onRemove={() => void remove()}
+        tasks={
+          event && (
+            // Nothing is typed in tasks that are on their way out.
+            <Box inert={isRemoving}>
+              <EventTasks
+                key={event.key}
+                event={event}
+                tasks={tasks.tasksOf(event)}
+                editing={taskEditing}
+              />
+            </Box>
+          )
+        }
       />
       {form.form && (
         <PersonalEventEditor

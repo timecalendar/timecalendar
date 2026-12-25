@@ -11,6 +11,8 @@ const BASE_URL = `http://127.0.0.1:${APP_PORT}`
 // run what each browser does its own way: keeping the student's data.
 export default defineConfig(lyrolabPlaywright, {
   testDir: "./e2e",
+  // They need our real server: playwright.account.config.ts.
+  testIgnore: "**/e2e/account/**",
   use: {
     baseURL: BASE_URL,
     locale: "fr-FR",

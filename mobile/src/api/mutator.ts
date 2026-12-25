@@ -1,4 +1,5 @@
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
+import { isRemovingData } from "@/config/data-removal"
 
 import { CLIENT_HEADER, readClientHeader } from "./client-header"
 import { getApiBaseUrl } from "./config"
@@ -7,6 +8,8 @@ export class ApiError<TBody = unknown> extends Error {
   constructor(
     readonly status: number,
     readonly body: TBody,
+    /** The header `Retry-After`, in seconds. */
+    readonly retryAfter: number | null = null,
   ) {
     super(`API request failed with status ${status}`)
     this.name = "ApiError"
@@ -58,6 +61,18 @@ const utf8ByteLength = (value: string): number => {
     else bytes += 4
   }
   return bytes
+}
+
+// A number of seconds, or a date.
+const readRetryAfter = (headers: Headers | undefined): number | null => {
+  const value = headers?.get?.("retry-after")?.trim()
+  if (!value) return null
+  if (/^\d+$/.test(value)) return Number(value)
+  // Date.parse would also read "-5" as a date.
+  const at = value.endsWith("GMT") ? Date.parse(value) : NaN
+  return Number.isNaN(at)
+    ? null
+    : Math.max(0, Math.ceil((at - Date.now()) / 1000))
 }
 
 const isSuccess = (status: number): boolean => status >= 200 && status < 300
@@ -123,6 +138,7 @@ const request = async (
   if (!isBackendRuntimeReady()) {
     throw new Error("Backend runtime is resetting")
   }
+  if (isRemovingData()) throw new Error("The data of the phone is going away")
   const fullUrl = `${getApiBaseUrl()}${url}`
   const method = options.method ?? "GET"
   const pathname = new URL(fullUrl).pathname
@@ -234,7 +250,11 @@ export const customFetch = async <T>(
 ): Promise<T> => {
   const response = await request(url, options)
   if (!isSuccess(response.status)) {
-    throw new ApiError(response.status, response.data)
+    throw new ApiError(
+      response.status,
+      response.data,
+      readRetryAfter(response.headers),
+    )
   }
   return response.data as T
 }

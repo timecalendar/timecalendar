@@ -10,8 +10,8 @@ import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import { useToast } from "@/lib/useToast"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
 import type { SessionScope } from "../../store/workspaceEdits"
@@ -44,6 +44,7 @@ export function EventOptionsMenu({
   onHidden,
 }: EventOptionsMenuProps) {
   const { t } = useTranslation("calendar")
+  const toast = useToast()
   const savedMessage = useSavedMessage()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   // Frozen while the dialog is open so its title survives the status change.

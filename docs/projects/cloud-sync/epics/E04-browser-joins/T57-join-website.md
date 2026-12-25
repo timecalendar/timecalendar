@@ -22,14 +22,17 @@ After sign-in on the website, the calendars, events, tasks, colours and marks of
 - Signing out names the person of the page (the route of T34), so a stale tab cannot end the session of the next one.
 - The deletion page and the menu call the routes of T17.
 - The findings of the review of the group.
+- After a failure, the browser waits for the time the engine gives, with its random part.
+- Starts after the repair of the third review of #789 is merged.
 
 ## Definition of done
 
-- No edit is sent twice or lost when the sending tab is closed.
+- No edit is counted twice or lost when the sending tab is closed.
 - A tab of one student never writes to, nor receives from, the account of the next.
 - After a deletion nothing of the account stays in the browser, box ticked or not.
 - [Annuler] changes nothing in the browser or in the account.
 - Every stand-in is gone from the shipped website.
+- The browser sends right after joining, without waiting for an edit or a return to the page.
 
 ## Acceptance and verification
 
@@ -38,6 +41,7 @@ After sign-in on the website, the calendars, events, tasks, colours and marks of
 - Student one leaves a tab asleep, student two signs in, the tab wakes with an unsent edit.
 - Cases 1 to 15 of [edge-cases.md](../../edge-cases.md) that apply to the web.
 - Pause during an edit, session ended, deletion from another device.
+- The same change sent twice to the real server counts once. After 12 hours, a page with the box unticked is empty, also offline.
 
 ## Product QA
 

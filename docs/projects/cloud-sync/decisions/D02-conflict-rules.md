@@ -42,8 +42,8 @@ starts.
 - `at`: the time shown by the device when the student edited. The request adds `sentAt`, the time shown when it is
   sent. The server uses only the difference, the age of the change, so a clock that is wrong but steady has no
   effect.
-- `seen`: the account counter the device had reached at that moment, or the version of its own last accepted change to
-  that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
+- `seen`: the account counter up to which the device had read everything at that moment, or the version of its own last
+  accepted change to that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
   version. A device that had seen a value, or had written it itself, always replaces it, whatever the clocks say.
 
 **What counts as seen, for one field of one record.** The server takes the highest of `seen` and the versions really written on
@@ -73,11 +73,28 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | A device sends a change to an item already deleted | That device, which holds the text |
 | A device deletes an item whose text was changed elsewhere since it last looked | Every device that held the item. The deletion they download carries the last text, for 30 days |
 
-So the device where the text was typed offers it, whichever way it happened. After 30 days only the first row of the
+So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
+a phone and on its copy, and the copy changes it. The account takes the creation, which carries the new text, but not
+yet the change itself, because the message was full. If the first phone then deletes the item, or sends an older text
+for the same field, only the copy can still offer or send the new one. If the copy is lost or erased first, the new text
+is lost, as in loss 4. After 30 days only the first row of the
 table still works, because the account no longer holds the text. [Restaurer] creates a new item, with its tasks, under
 new ids computed from the old ones. Two devices that both restore therefore write the same item. It only fills, like a repair,
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
+
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then
+be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
+last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
+two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
+the same item.
+
+A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
+after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
+somebody else joins, the offers end, whatever the answer. A text that should come along is restored before the sign-in: the
+item is then one that the sheet counts. Nothing of an offer enters an account before [Restaurer].
+Signing out with "remove", or putting back the copy set aside, ends the offers of that device, and the student is told
+first ([D04](D04-joining-and-leaving.md)). A browser that removes its copy ends them too.
 
 **An event is offered with all its tasks.** One unseen text, in the event or in any of its tasks, and the deletion carries them
 all. A task deleted for itself is offered alone.
@@ -86,8 +103,15 @@ all. A task deleted for itself is offered alone.
 
 - **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
 - **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
-- **Undo is a new change.** It restores only what the action changed. Undoing a deletion already sent creates a new
-  item.
+- **Undo is a new change, except for a deletion that was never recorded for the account.** It restores only what the
+  action changed, with the time of the undo.
+  - Undoing a recorded deletion creates a new item. In the same account, it also receives what the device keeps for the
+    deleted one without knowing it.
+  - A deletion made after signing out with "keep" is not recorded. Until the next sign-in, its undo puts everything back
+    as it was, with the edits that waited and their own time, and adds nothing to send.
+  - After a sign-in, the undo creates a new item if the deleted one is not there. If the account has sent it back, that
+    one stays, and the deleted one comes back beside it, as a new item, only when it holds a text that the other does not
+    show. A tick or a colour stays as the account has it.
 - **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
   brought back ([D11](D11-restore-pause-versions.md)).
 - **"Reset all subjects"** resets the subjects known on the device at that moment.
@@ -100,16 +124,58 @@ all. A task deleted for itself is offered alone.
 1. The same field of the same item is changed on two devices before they sync: the earlier change is replaced
    without a message.
 2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, or when
-   the two changes are so close that the delay of the network is longer than the gap between them.
-3. After a restore of the server, two devices hold different values of one field: the first one to sync decides. If the
-   restore command was forgotten, a value written since the restore can also be replaced.
+   the two changes are so close that the delay of the network is longer than the gap between them. Two rare cases do the
+   same to a later change that had seen the earlier one. (a) The account accepted the earlier change, but the device
+   never got the answer. That device, or a copy of it, sends the change again more than 180 days later, when the server
+   has forgotten its id. A clock was also changed, or the two changes are closer than the delay of the network. (b) A new
+   item was edited before the account had it. The account received the creation with the edited value in one request, and
+   the edit itself in a later one. Another device replaced the value in between, and the clock of the first device was
+   changed before it sent the edit.
+3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the backup, or
+   one from before it, sends nothing. Among the others, the first one to sync decides, even when its value is not the last one
+   typed. So when the student had changed a value and then put the old one back, the value in between can return, for example on
+   a task ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
+   the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives back only
+   what did not change between the two backups. For the rest, the value of the newer backup stays, even when this device had a
+   later one. A restore that this device had not heard of does not count.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
-   told and can compare, and the device's data stays set aside for 30 days ([D04](D04-joining-and-leaving.md)).
+   told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
+   is also true after [Ne pas ajouter], when the sheet did not name that older copy
+   ([D04](D04-joining-and-leaving.md)). In one case the student is not told. What a device brings when it joins has no
+   time, so it only fills. If another device writes the same field in the account without having read the value that was
+   brought, the value of the other device is kept, even when it was typed earlier. This happens when two devices join one
+   after the other and the first has not sent yet, or when an edit was still waiting on a device of the account. It
+   concerns a phone and its copy, and also any two devices with the same school timetable, for their subjects, class marks
+   and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
+   is not concerned.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
+7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
+   stays. If the two links were different, the second is lost.
+8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
+   not repaired yet. The tasks were not on its screen, and their texts are not offered back.
+9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
+   and removed its data before it heard of the restore.
+10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
+    out, and the student deletes that event again on the same device while one of its tasks is offered. The new line takes the
+    place of the closed one. The student had closed that line, or the device had, because the item came back with another text.
+11. The texts that a device still offers, when somebody else joins an account on it, whatever they answer: the sheet does
+    not count these texts. A student who signs in with another login, or who deleted their account and comes back, counts
+    as somebody else. So does everybody when the device no longer remembers whose data it holds. The copy set aside does
+    not hold these texts.
+12. After a restore, a calendar that was removed and added again since the backup becomes the old one again, with the
+    name, the colour and the visibility that the old one had in the backup. What was chosen for the new one before the
+    restore is lost. If another device removes the old one too, before it has received the new one, loss 13 applies, also
+    to a name given after the restore.
+13. The removal of a calendar takes it away from every device of the account, as the student is told. It also takes away
+    what the device that removes it had not received yet: a name, a colour or a visibility chosen on another device, and
+    a copy of the same calendar that another device added, when the account had already put the two together, even if this
+    copy was added after the removal. Nothing of it is offered back. A copy that reaches the account after the removal
+    stays, with its own name. Personal events, subjects, tasks and marks stay in the account, and find their classes
+    again once the calendar is added again.
 
-An item can also **come back**, which loses nothing: deleted while signed out ([D04](D04-joining-and-leaving.md)),
-or deleted after the backup that the server was restored from.
+An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
+([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
 
 The simulator accepts these cases and no other. A new one stops the work ([product.md](../product.md)).
 
@@ -146,3 +212,51 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (only an edit that wrote the field counts as seen, and an event is offered with all its tasks): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence #741 at `0920a76a`
+- D02, amendment (a seventh loss, two links for one missing calendar): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- D02, amendment (two rare cases of the second loss, an eighth loss, and what `seen` counts): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D02, amendment (two restores in the wrong order in the third loss, and a ninth loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
+- D02, amendment (any two restores that follow each other, in the third loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"
+- D02, amendment (one rare case where only a copied phone can offer a new text): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-copied-phone-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #827
+- D02, amendment (signing out ends the offers of the device, and says so first): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-signout-offer-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `743d7e962`
+- D02, amendment (a calendar removed and added again since the backup, loss 12): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-restored-calendar-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824
+- D02, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- D02, amendment (one line for each text of an item, and a tenth loss, the text of a closed line): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-lines-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `f8d567f3`
+- D02, amendment (the offers follow the data of the device, and an eleventh loss): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- D02, amendment (what a removal of a calendar takes with it, loss 13, and more than two restores): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-calendar-removal-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824
+- D02, amendment (values equal to the backup, in the third loss): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-restore-same-value-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `41072f4e`
+- D02, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
+- D02, amendment (the undo of a deletion after "keep"): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-undo-after-keep-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"; evidence `main` at `973889b90`, #887 at `3ba139cb1`
+- D02, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
+- D02, amendment (only the same person keeps the offers at a joining): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`

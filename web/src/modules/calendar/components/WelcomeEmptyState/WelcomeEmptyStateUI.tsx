@@ -7,6 +7,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { AddCalendarTab } from "../../types"
 import { ActionCardUI } from "./ActionCardUI"
 import { WelcomePreviewUI } from "./WelcomePreviewUI"
@@ -24,6 +25,7 @@ export function WelcomeEmptyStateUI({
   storageStatus,
 }: WelcomeEmptyStateUIProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   return (
     <Box sx={{ height: "100%", overflowY: "auto" }}>
       <Box
@@ -74,6 +76,7 @@ export function WelcomeEmptyStateUI({
               description={t("welcome.event.description")}
               onClick={onNewEvent}
             />
+            {account && <account.AccountWelcomeLink />}
           </Stack>
           <Stack
             direction="row"

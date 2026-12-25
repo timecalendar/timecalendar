@@ -431,11 +431,11 @@ const ERRORS: Record<ErrorCode, [route: string, about: string]> = {
   UNAUTHENTICATED: [SYNC_ROUTE, "The token is absent or refused."],
   ACCOUNT_NOT_STARTED: [
     SYNC_ROUTE,
-    "Never confirmed, or erased by a restore. The device asks nothing and waits.",
+    "Never confirmed, or the account named exists nowhere: a restore erased it. The device asks nothing and waits.",
   ],
   OTHER_ACCOUNT: [
     SYNC_ROUTE,
-    "The session belongs to somebody else. Nothing was read or written.",
+    "The account named exists and is not the one of the session. Nothing was read or written.",
   ],
   OTHER_PERSON: [DELETE, "Apple confirmed for somebody else."],
   ACCOUNT_DELETED: [SYNC_ROUTE, "Also the answer to starting it again."],

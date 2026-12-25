@@ -1,4 +1,4 @@
-export type CottoFeedbackConfig = {
+export type FeedbackWebhookConfig = {
   webhookUrl: string
 }
 
@@ -15,10 +15,10 @@ export class FeedbackProviderConfigError extends Error {
   }
 }
 
-// Cotto serves the webhook at `/hooks/boards/:boardId/feedback/:token`, behind
+// The feedback tool serves the webhook at `/hooks/boards/:boardId/feedback/:token`, behind
 // an `/api` prefix when the API shares the app's origin. Matching the tail
 // accepts both shapes of the URL its board settings page hands out.
-const COTTO_WEBHOOK_PATH =
+const WEBHOOK_PATH =
   /\/hooks\/boards\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/feedback\/[^/]+$/i
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
@@ -31,7 +31,7 @@ const MISSING_WEBHOOK_URL =
 
 // Every message below withholds the URL itself: its path carries the webhook
 // token, and a boot failure lands in pod logs.
-const parseCottoWebhookUrl = (value: string): CottoFeedbackConfig => {
+const parseWebhookUrl = (value: string): FeedbackWebhookConfig => {
   const trimmed = value.trim()
   if (!trimmed) throw new FeedbackProviderConfigError(MISSING_WEBHOOK_URL)
 
@@ -53,9 +53,9 @@ const parseCottoWebhookUrl = (value: string): CottoFeedbackConfig => {
     )
   }
 
-  if (!COTTO_WEBHOOK_PATH.test(url.pathname)) {
+  if (!WEBHOOK_PATH.test(url.pathname)) {
     throw new FeedbackProviderConfigError(
-      "COTTO_FEEDBACK_WEBHOOK_URL must be a Cotto incoming-webhook URL ending in /hooks/boards/<board-id>/feedback/<token>.",
+      "COTTO_FEEDBACK_WEBHOOK_URL must be an incoming-webhook URL ending in /hooks/boards/<board-id>/feedback/<token>.",
     )
   }
 
@@ -64,4 +64,4 @@ const parseCottoWebhookUrl = (value: string): CottoFeedbackConfig => {
 
 export const parseFeedbackProviderConfig = (
   env: FeedbackProviderEnv,
-): CottoFeedbackConfig => parseCottoWebhookUrl(env.COTTO_FEEDBACK_WEBHOOK_URL)
+): FeedbackWebhookConfig => parseWebhookUrl(env.COTTO_FEEDBACK_WEBHOOK_URL)

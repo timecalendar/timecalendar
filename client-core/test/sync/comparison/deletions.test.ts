@@ -115,6 +115,45 @@ describe("an item that the account deleted", () => {
     ])
   })
 
+  it("offers the last text of the account beside one that is only sent back", async () => {
+    const compareRow = async (at: string | null) => {
+      const { after, result } = await compareWith(
+        {
+          records: [item("personalEvent", EVENT, DENTIST)],
+          queue: [row(event, "sent", ["title"], { at })],
+          memory: memory(),
+        },
+        account(55, [marker(event, 55, { ...DENTIST, title: "Kiné" })]),
+      )
+      expect(result.differences).toEqual([])
+      return after.offers.map(({ fields }) => fields["title"])
+    }
+    // Nothing says which was typed last, and the restore took this one.
+    expect(await compareRow(null)).toEqual([DENTIST["title"], "Kiné"])
+    expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
+  })
+
+  it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
+    const texts = [
+      marker(event, 45, DENTIST),
+      marker(task, 55, REPORT),
+      marker(eventTask, 56),
+    ]
+    const { after } = await compareWith(
+      { memory: memory({ position: 50 }) },
+      account(56, texts),
+    )
+    expect(after.offers).toEqual([offer(task, REPORT)])
+  })
+
+  it("offers nothing of the account to a phone that joins empty", async () => {
+    const { after } = await compareWith(
+      {},
+      account(56, [marker(task, 55, REPORT)]),
+    )
+    expect(after.offers).toEqual([])
+  })
+
   it("offers the text that the deletion had not seen", async () => {
     const other = { ...VITALE, text: "Demander une facture" }
     const { after } = await compareWith(
@@ -169,6 +208,21 @@ describe("an item that the account deleted", () => {
     ])
   })
 
+  it("is offered, although nothing was typed in it, when a task of it is", async () => {
+    const { after } = await compareWith(
+      {
+        records: onDevice.slice(0, 1),
+        offers: [offer(eventTask, VITALE)],
+        memory: memory(),
+      },
+      account(55, [marker(eventTask, 51), marker(event, 55)]),
+    )
+    expect(after.records).toEqual([])
+    expect(after.offers).toEqual([
+      offer(event, DENTIST, { tasks: [item("task", EVENT_TASK, VITALE)] }),
+    ])
+  })
+
   it("leaves out a task that was deleted for itself before its event", async () => {
     const other = { kind: "task", record: OTHER_TASK }
     const { after } = await compareWith(
@@ -214,6 +268,53 @@ describe("an item that the account deleted", () => {
       restoredAccount([marker(task, 45)]),
     )
     expect(after.offers).toEqual([offer(task, REPORT)])
+  })
+
+  it("keeps a text that only a line holds beside the one of the account", async () => {
+    const mine = { ...DENTIST, title: "Dentiste, typed here" }
+    const { after } = await compareWith(
+      {
+        records: [],
+        offers: [
+          offer(event, mine, {
+            tasks: [item("task", EVENT_TASK, { ...VITALE, text: "mine" })],
+            offeredAt: "2026-10-01T08:00:00Z",
+          }),
+        ],
+        memory: memory(),
+      },
+      account(56, [marker(event, 55, DENTIST), marker(eventTask, 56, VITALE)]),
+    )
+    const [line, earlier] = after.offers
+    expect(after.offers).toHaveLength(2)
+    expect(line).toMatchObject({ ...event, fields: DENTIST, offeredAt: NOW })
+    expect(line?.tasks.map(({ fields }) => fields["text"])).toEqual([
+      VITALE["text"],
+      "mine",
+    ])
+    expect(earlier).toEqual(
+      offer({ kind: "personalEvent", record: earlier?.record ?? "" }, mine, {
+        offeredAt: "2026-10-01T08:00:00Z",
+      }),
+    )
+    expect(earlier?.record).not.toBe(EVENT)
+  })
+
+  it("opens a new line for a new text when the line was closed", async () => {
+    const closed = offer(task, REPORT, { closed: true })
+    const { after } = await compareWith(
+      { records: [], offers: [closed], memory: memory() },
+      account(55, [marker(task, 55, { ...REPORT, text: "Rendre le TP 2" })]),
+    )
+    expect(
+      after.offers.map(({ fields, closed: isClosed }) => [
+        fields["text"],
+        isClosed,
+      ]),
+    ).toEqual([
+      ["Rendre le TP 2", false],
+      [REPORT["text"], true],
+    ])
   })
 
   it("leaves a line that was closed closed", async () => {

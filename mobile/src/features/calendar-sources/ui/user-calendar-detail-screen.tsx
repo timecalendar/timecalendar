@@ -11,11 +11,14 @@ import {
   NativeListSwitchRow,
 } from "@/components/chrome"
 import { haptics } from "@/design"
+import { useAccount } from "@/features/account/data/account-context"
+import { isSignedIn } from "@/features/account/data/is-signed-in"
 import {
   effectiveCalendarName,
   useUserCalendarActions,
   useUserCalendars,
 } from "@/features/calendar-sources/data"
+import { countTasksOnlyOn } from "@/features/event-checklists/data"
 
 import { RenameCalendarDialog } from "./rename-calendar-dialog"
 import {
@@ -30,8 +33,12 @@ export function UserCalendarDetailScreen() {
   const calendars = useUserCalendars()
   const { setVisible, remove, failed } = useUserCalendarActions()
   const visibility = useVisibilityController(calendars, setVisible)
+  const { state: account } = useAccount()
   const [renaming, setRenaming] = useState(false)
   const calendar = calendars.find((candidate) => candidate.id === id)
+  const isMissing = calendar?.unavailableSince !== undefined
+  // A rename goes through the server: the open dialog closes, and stays closed.
+  if (isMissing && renaming) setRenaming(false)
 
   // Before the read settles, and behind the pop after a delete, the page is
   // empty; an explicit blank title keeps the route name out of the header.
@@ -48,14 +55,31 @@ export function UserCalendarDetailScreen() {
     calendar.name,
     t("userCalendars.namePlaceholder"),
   )
+  const isVisible = visibleFromOperation(
+    calendar.visible,
+    visibility.operationFor(calendar.id),
+  )
 
   // The success announce and pop are gated on the resolved write so a failed
   // delete keeps the page and its accessible failure alert mounted.
   const confirmDelete = () => {
+    const tasks = countTasksOnlyOn(calendar.id)
+    const sentences = [
+      isSignedIn(account)
+        ? t("userCalendars.delete.everywhere")
+        : t("userCalendars.delete.message", { name }),
+      ...(tasks > 0 ? [t("userCalendars.delete.tasks", { count: tasks })] : []),
+    ]
+    const hide = {
+      text: t("userCalendars.delete.hide"),
+      onPress: () => visibility.toggle(calendar.id, false),
+    }
     Alert.alert(
-      t("userCalendars.delete.title"),
-      t("userCalendars.delete.message", { name }),
+      t("userCalendars.delete.title", { name }),
+      sentences.join(" "),
       [
+        // First: Android puts it alone on the left, away from "Delete".
+        ...(isVisible ? [hide] : []),
         { text: t("common.cancel"), style: "cancel" },
         {
           text: t("userCalendars.delete.confirm"),
@@ -74,6 +98,24 @@ export function UserCalendarDetailScreen() {
     )
   }
 
+  const addAgain = () =>
+    router.push({
+      pathname: "/onboarding/school",
+      params: {
+        source: "calendar-management",
+        missingSubscription: calendar.subscriptionId,
+      },
+    })
+  const deleteRow = (
+    <NativeListRow
+      kind="action"
+      destructive
+      label={t("userCalendars.delete.row")}
+      onPress={confirmDelete}
+      testID="user-calendar-delete"
+    />
+  )
+
   return (
     <>
       <Stack.Screen
@@ -88,18 +130,50 @@ export function UserCalendarDetailScreen() {
             messageTestID="user-calendars-write-error-message"
           />
         ) : null}
+        {isMissing ? (
+          <>
+            <NativeListAlert
+              title={t("userCalendars.missing.message")}
+              message={t("userCalendars.missing.classes")}
+              testID="user-calendar-missing"
+              messageTestID="user-calendar-missing-message"
+            />
+            <NativeListSection footer={t("userCalendars.missing.footer")}>
+              <NativeListRow
+                kind="action"
+                label={t("userCalendars.missing.addAgain")}
+                accessibilityLabel={t("userCalendars.missing.addAgainLabel", {
+                  name,
+                })}
+                onPress={addAgain}
+                testID="user-calendar-add-again"
+              />
+              {deleteRow}
+            </NativeListSection>
+          </>
+        ) : null}
         <NativeListSection testID="user-calendar-details">
-          <NativeListRow
-            kind="action"
-            label={t("userCalendars.detail.name")}
-            value={name}
-            hint={t("userCalendars.rename.title")}
-            // A pencil marks the one editable row, apart from the read-only
-            // School value below it.
-            accessory="edit"
-            onPress={() => setRenaming(true)}
-            testID="user-calendar-rename"
-          />
+          {isMissing ? (
+            // A rename goes through the server, which no longer has it.
+            <NativeListRow
+              kind="value"
+              label={t("userCalendars.detail.name")}
+              value={name}
+              testID="user-calendar-name"
+            />
+          ) : (
+            <NativeListRow
+              kind="action"
+              label={t("userCalendars.detail.name")}
+              value={name}
+              hint={t("userCalendars.rename.title")}
+              // A pencil marks the one editable row, apart from the read-only
+              // School value below it.
+              accessory="edit"
+              onPress={() => setRenaming(true)}
+              testID="user-calendar-rename"
+            />
+          )}
           {calendar.schoolName ? (
             <NativeListRow
               kind="value"
@@ -112,24 +186,13 @@ export function UserCalendarDetailScreen() {
         <NativeListSection footer={t("userCalendars.visibilityFooter")}>
           <NativeListSwitchRow
             label={t("userCalendars.visibilityShort")}
-            value={visibleFromOperation(
-              calendar.visible,
-              visibility.operationFor(calendar.id),
-            )}
+            value={isVisible}
             onValueChange={(visible) => visibility.toggle(calendar.id, visible)}
             testID={`user-calendar-visibility-row-${calendar.id}`}
             switchTestID={`user-calendar-visibility-${calendar.id}`}
           />
         </NativeListSection>
-        <NativeListSection>
-          <NativeListRow
-            kind="action"
-            destructive
-            label={t("userCalendars.delete.row")}
-            onPress={confirmDelete}
-            testID="user-calendar-delete"
-          />
-        </NativeListSection>
+        {isMissing ? null : <NativeListSection>{deleteRow}</NativeListSection>}
       </NativeList>
       {renaming ? (
         <RenameCalendarDialog

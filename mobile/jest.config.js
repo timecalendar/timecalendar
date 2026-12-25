@@ -17,6 +17,8 @@ if (!presetNodeModulesPattern.includes("(?!(.pnpm|")) {
   )
 }
 
+const [babelJest, babelOptions] = expoPreset.transform["\\.[jt]sx?$"]
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
@@ -31,6 +33,17 @@ module.exports = {
     ),
     ...presetIgnorePatterns,
   ],
+  // The React Compiler is off under Jest. It is on for this file, as in the app: its
+  // test checks what the compiler keeps from one draw to the next.
+  transform: {
+    "/src/features/calendar/data/events\\.ts$": [
+      babelJest,
+      {
+        ...babelOptions,
+        caller: { ...babelOptions.caller, supportsReactCompiler: true },
+      },
+    ],
+  },
   // Reanimated 4.7+ and Worklets 0.13+ require their Jest resolver so Jest
   // loads the JS/web-safe initializers instead of native-only entrypoints.
   resolver: "<rootDir>/jest/reanimated-resolver.js",

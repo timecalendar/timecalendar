@@ -1,0 +1,446 @@
+import type {
+  Fields,
+  JoiningSheet,
+  JoinResult,
+  Json,
+  LocalRecord,
+  OfferedText,
+  QueueRow,
+} from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { type Dump, Violation } from "./judge"
+
+// What D04 promises to a device that joins an account, checked at each joining of
+// each script. Written from the decision: it shares no code with the comparison.
+
+/** What a device holds at one moment. */
+export type Holding = {
+  readonly dump: Dump
+  readonly queue: readonly QueueRow[]
+  readonly offers: readonly OfferedText[]
+}
+
+/** The copy set aside: what the student would put back, and since when. */
+export type Copy = {
+  readonly savedAt: string
+  readonly dump: Dump
+}
+
+export type Joining = {
+  /** The device before the last answer of the student. */
+  readonly before: Holding
+  readonly after: Holding
+  /** The account that was downloaded. */
+  readonly account: Dump
+  /** The items whose deletion the account remembers. */
+  readonly deleted: ReadonlySet<string>
+  /** Null when there is none. */
+  readonly setAside: Copy | null
+  /** The copy of an earlier joining, before this one. */
+  readonly earlierCopy: Copy | null
+  /** Its 30 days are over: the app erases it at its next start. */
+  readonly isCopyOver: boolean
+  readonly addressOf: (token: string) => string
+}
+
+const fail = (message: string): never => {
+  throw new Violation("JOIN", message)
+}
+const encode = (value: Json | undefined) => JSON.stringify(value ?? null)
+
+/** Written by the school or by the app. */
+const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner"])
+const isTyped = ([field, value]: readonly [string, Json]) =>
+  !NOT_TYPED.has(field) && value !== null && value !== "" && value !== false
+const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
+
+/** An emptied subject or mark says nothing. The others are made by the student. */
+const saysSomething = ({ kind, fields }: LocalRecord) =>
+  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
+
+const eventOf = ({ kind, fields }: LocalRecord) => {
+  const owner = kind === "task" ? fields.owner : null
+  const { personalEvent } = (owner ?? {}) as { personalEvent?: string }
+  return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
+}
+
+/** An event typed twice: title, start, end and place. */
+const meetingOf = ({ fields }: LocalRecord) =>
+  encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
+
+const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
+  encode(a.fields.description) === encode(b.fields.description)
+const canMeet = (a: LocalRecord, b: LocalRecord) =>
+  meetingOf(a) === meetingOf(b) &&
+  (hasSameDescription(a, b) || !a.fields.description || !b.fields.description)
+
+export const isSameDump = (a: Dump, b: Dump): boolean => {
+  const toText = (dump: Dump) =>
+    JSON.stringify(
+      [...dump]
+        .toSorted(([first], [second]) => (first < second ? -1 : 1))
+        .map(([key, { fields, calendar }]) => [
+          key,
+          Object.entries(fields).toSorted(([x], [y]) => (x < y ? -1 : 1)),
+          calendar?.token,
+        ]),
+    )
+  return toText(a) === toText(b)
+}
+
+/** The item of this account that an item of the device is, or becomes. */
+function findIn(
+  dump: Dump,
+  key: string,
+  item: LocalRecord,
+  addressOf: Joining["addressOf"],
+): LocalRecord | null {
+  const same = dump.get(key)
+  if (same) return same
+  const { calendar } = item
+  for (const other of dump.values()) {
+    if (other.kind !== item.kind) continue
+    const isSameCalendar =
+      calendar &&
+      other.calendar &&
+      addressOf(calendar.token) === addressOf(other.calendar.token)
+    if (isSameCalendar) return other
+    if (item.kind === "personalEvent" && canMeet(item, other)) return other
+  }
+  return null
+}
+
+/** Two equal events here never meet the same event of the account: one stays. */
+function meetEvents({
+  before,
+  account,
+  deleted,
+}: Pick<Joining, "before" | "account" | "deleted">) {
+  const met = new Map<string, LocalRecord>()
+  const eventsOf = (dump: Dump, other: Dump) =>
+    [...dump].filter(
+      ([key, { kind }]) => kind === "personalEvent" && !other.has(key),
+    )
+  const free = eventsOf(account, before.dump).map(([, item]) => item)
+  const here = eventsOf(before.dump, account).filter(
+    ([key]) => !deleted.has(key),
+  )
+  // Equal descriptions first.
+  for (const matches of [hasSameDescription, () => true])
+    for (const [key, item] of here) {
+      const index = met.has(key)
+        ? -1
+        : free.findIndex((one) => canMeet(item, one) && matches(item, one))
+      const [found] = index < 0 ? [] : free.splice(index, 1)
+      if (found) met.set(key, found)
+    }
+  return met
+}
+
+/** What the account lacks of this device: whole items, and fields never set. */
+function listLacking({
+  before,
+  account,
+  deleted,
+  addressOf,
+}: Pick<Joining, "before" | "account" | "deleted" | "addressOf">): string[] {
+  const met = meetEvents({ before, account, deleted })
+  return [...before.dump].flatMap(([key, item]) => {
+    const event = eventOf(item)
+    const theirs =
+      item.kind === "personalEvent"
+        ? (account.get(key) ?? met.get(key) ?? null)
+        : findIn(account, key, item, addressOf)
+    // D04: the calendar of a school timetable is known by its address, so the
+    // account can have it again under another id than the deleted one.
+    const isThere = theirs !== null && item.kind === "calendar"
+    if (!isThere && (deleted.has(key) || (event && deleted.has(event))))
+      return []
+    if (!theirs) return saysSomething(item) ? [key] : []
+    return Object.entries(item.fields)
+      .filter((field) => isTyped(field) && !(field[0] in theirs.fields))
+      .map(([name]) => `${key}.${name}`)
+  })
+}
+
+/** D04: one sheet when something typed would be added, or to start an account. */
+export function checkQuestion(
+  sheet: JoiningSheet | null,
+  joining: Joining,
+  { isOpen, isOther }: { isOpen: boolean; isOther: boolean },
+): void {
+  const lacking = listLacking(joining)
+  if (!sheet) {
+    if (!isOpen) fail("an account would start without a question")
+    if (lacking.length > 0)
+      fail(`no question, and the account lacks ${lacking.join(", ")}`)
+    return
+  }
+  if (isOpen && lacking.length === 0)
+    fail("a question, and the account lacks nothing")
+  if ((sheet.account === "full") !== joining.account.size > 0)
+    fail(`the sheet says that the account is ${sheet.account}`)
+  if (sheet.isFromOtherAccount !== isOther)
+    fail(`the sheet says isFromOtherAccount: ${sheet.isFromOtherAccount}`)
+  const { earlierCopy, before } = joining
+  const replaced = before.dump.size > 0 ? earlierCopy : null
+  if (sheet.replaces?.savedAt !== replaced?.savedAt && !joining.isCopyOver)
+    fail(
+      `the sheet says that it replaces the copy of ${sheet.replaces?.savedAt}, not ${replaced?.savedAt}`,
+    )
+  const items = [...before.dump.values()].filter(saysSomething)
+  const count = (contents: JoiningSheet["onDevice"]) =>
+    contents.calendars.length +
+    contents.personalEvents +
+    contents.tasks +
+    contents.subjects +
+    contents.classMarks
+  if (count(sheet.onDevice) !== items.length)
+    fail(
+      `the sheet counts ${count(sheet.onDevice)} items here, not ${items.length}`,
+    )
+  // D05: a calendar that the server no longer has stays on this device.
+  const isSent = (name: string) =>
+    joining.before.dump.get(name)?.calendar !== null
+  const added = new Set(
+    lacking.filter(isSent).map((name) => name.replace(/\.\w+$/u, "")),
+  )
+  if (count(sheet.added) !== added.size)
+    fail(
+      `the sheet says that it adds ${count(sheet.added)}, not ${[...added].join(", ")}`,
+    )
+}
+
+/** Cancelled, failed or killed before the end: both sides are as they were. */
+export function checkUntouched(before: Holding, after: Holding): void {
+  const rest = ({ queue, offers }: Holding) => JSON.stringify([queue, offers])
+  if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
+    fail("it did not end, and the device changed")
+}
+
+/** The account was deleted: the device keeps what it shows, and what it offers. */
+export function checkEnded(before: Holding, after: Holding): void {
+  const offersOf = ({ offers }: Holding) => JSON.stringify(offers)
+  if (!isSameDump(before.dump, after.dump))
+    fail("the account ended, and the data of the device changed")
+  if (offersOf(before) !== offersOf(after))
+    fail("the account ended, and the offers of the device changed")
+  if (after.queue.length > 0)
+    fail("the account ended, and something still waits to be sent")
+}
+
+/**
+ * The offers stay for the same person, and end with the join of anybody else (D02).
+ * Returns how many were there.
+ */
+export function checkOffers(
+  { before, after, account }: Joining,
+  { areKept }: { areKept: boolean },
+): number {
+  const list = (offers: readonly OfferedText[]) =>
+    offers
+      .flatMap((offer) => [offer, ...offer.tasks])
+      .map(({ kind, record, fields }) => ({
+        key: `${kind}/${record}`,
+        // Another device may have brought it back.
+        restored: `${kind}/${getRestoredId({ kind, record })}`,
+        text: encode(fields),
+      }))
+  // A task may be in a line that is closed, and in the offer of its event too.
+  const now = list(after.offers)
+  // A live item has an offer of its own when the account deleted it.
+  const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
+  for (const { key, restored, text } of earlier) {
+    const found = now.filter((one) => one.key === key)
+    if (!areKept) {
+      if (found.length > 0) fail(`${key} is still offered to somebody else`)
+      continue
+    }
+    if (account.has(key) || account.has(restored)) continue
+    if (!found.some((one) => one.text === text))
+      fail(`${key} is no longer offered`)
+  }
+  // Another device brought all of it back: the line closes by itself (D02).
+  const isBack = (offer: OfferedText) =>
+    [offer, ...offer.tasks].every(({ kind, record }) =>
+      account.has(`${kind}/${getRestoredId({ kind, record })}`),
+    )
+  for (const was of before.offers) {
+    const line = after.offers.find(
+      ({ kind, record }) => kind === was.kind && record === was.record,
+    )
+    if (!areKept || !line || line.closed === was.closed) continue
+    if (!line.closed || !isBack(was))
+      fail(
+        `the line of ${was.kind}/${was.record} is no longer as the student left it`,
+      )
+  }
+  return earlier.length
+}
+
+function checkSetAside({ before, setAside }: Joining): void {
+  if (!setAside || !isSameDump(setAside.dump, before.dump))
+    fail("the data of the device is not set aside")
+}
+
+/** D04: there is one copy, and only [Ne pas ajouter] replaces it. */
+export function checkCopyKept(joining: Joining): void {
+  const { setAside, earlierCopy, isCopyOver } = joining
+  if (isCopyOver) return
+  const isSame =
+    earlierCopy && setAside
+      ? setAside.savedAt === earlierCopy.savedAt &&
+        isSameDump(setAside.dump, earlierCopy.dump)
+      : setAside === earlierCopy
+  if (!isSame) fail("the copy that was already set aside is not the same")
+}
+
+/** No copy has what this device typed, so the student reads each value. */
+function checkSaid({ before, account }: Joining, result: JoinResult | null) {
+  if (!result) return
+  for (const [key, item] of before.dump)
+    for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
+      const isSaid = result.differences.some(
+        (one) => `${one.kind}/${one.record}` === key && one.field === name,
+      )
+      if (encode(account.get(key)?.fields[name]) !== encode(value) && !isSaid)
+        fail(`${key}.${name} is not added, and nobody says it`)
+    }
+}
+
+/** [Ne pas ajouter]: the data of the account, and nothing to send. */
+export function checkNotAdded(
+  joining: Joining,
+  result: JoinResult | null,
+  /** False: there is an older copy, and no sheet said that it is replaced. */
+  isCopySaid = true,
+): void {
+  const { before, after, account } = joining
+  if (!isSameDump(after.dump, account))
+    fail("not added, and the device does not show the account")
+  if (after.queue.length > 0) fail("not added, and something will be sent")
+  if (!isCopySaid) {
+    checkCopyKept(joining)
+    return checkSaid(joining, result)
+  }
+  if (result && result.differences.length > 0)
+    fail("not added, and the last screen speaks of two values")
+  if (before.dump.size > 0) checkSetAside(joining)
+  else checkCopyKept(joining)
+}
+
+/** The account kept every value it had, and the device lost none of its own. */
+export function checkAdded(joining: Joining, result: JoinResult | null): void {
+  const { before, after, account, deleted, addressOf } = joining
+  // Killed at the end: the student saw no last screen.
+  const isDifference = (
+    test: (difference: JoinResult["differences"][number]) => boolean,
+  ) => result === null || result.differences.some(test)
+  for (const [key, { fields }] of account)
+    for (const [name, value] of Object.entries(fields))
+      if (encode(after.dump.get(key)?.fields[name]) !== encode(value))
+        fail(`${key}.${name} is not the value of the account`)
+
+  const offered = JSON.stringify(after.offers)
+  const waiting = new Set(
+    after.queue.flatMap(({ kind, record, fields }) =>
+      fields.map((name) => `${kind}/${record}.${name}`),
+    ),
+  )
+  for (const [key, item] of before.dump) {
+    const typed = Object.entries(item.fields).filter(isTyped)
+    const event = eventOf(item)
+    const isDeleted = deleted.has(key) || (event && deleted.has(event))
+    const isThere =
+      item.kind === "calendar" && findIn(account, key, item, addressOf) !== null
+    if (isDeleted && !account.has(key) && !isThere) {
+      const isText = ([, value]: readonly [string, Json]) =>
+        typeof value === "string" && item.kind !== "calendar"
+      const lost = typed.filter(isText)
+      const isSilent = lost.some(
+        ([, value]) => !offered.includes(encode(value)),
+      )
+      if (isSilent) {
+        // Two texts for one deleted item: the one of the account is offered.
+        const isTold = isDifference(
+          ({ kind, record }) => `${kind}/${record}` === key,
+        )
+        if (!isTold) fail(`${key} was deleted, and its text is not offered`)
+      }
+      continue
+    }
+    const present = findIn(after.dump, key, item, addressOf)
+    if (!present) {
+      fail(`${key} is gone from the device`)
+      continue
+    }
+    const keyNow = `${present.kind}/${present.record}`
+    const theirs = account.get(keyNow)
+    for (const [name, value] of typed) {
+      const isTheirs = theirs !== undefined && name in theirs.fields
+      if (!isTheirs) {
+        if (encode(present.fields[name]) !== encode(value))
+          fail(`${key}.${name} is gone from the device`)
+        if (!waiting.has(`${keyNow}.${name}`))
+          fail(`${key}.${name} will never be sent`)
+        continue
+      }
+      const isSaid = isDifference(
+        (one) => one.record === present.record && one.field === name,
+      )
+      if (encode(theirs.fields[name]) !== encode(value) && !isSaid)
+        fail(`${key}.${name} had another value, and nobody says it`)
+    }
+    const owner = eventOf(present)
+    // An event that another device could not send was never here.
+    const its = event === null ? undefined : before.dump.get(event)
+    if (owner && its && !after.dump.has(owner)) fail(`${keyNow} lost its event`)
+    if (item.kind !== "task" || theirs) continue
+    // The same event, or the equal one that the account had.
+    const [now] = [...after.dump].filter(([one]) => one === owner)
+    const isSameOwner =
+      event && its
+        ? now && findIn(new Map([now]), event, its, addressOf)
+        : encode(present.fields.owner) === encode(item.fields.owner)
+    if (!isSameOwner) fail(`${keyNow} went to another owner`)
+  }
+  checkOrder(joining)
+  // All its items may be deleted, and one with another text than here.
+  const hasOther =
+    account.size > 0 || (result !== null && result.differences.length > 0)
+  const isCopied = !joining.earlierCopy && hasOther && before.dump.size > 0
+  if (isCopied) checkSetAside(joining)
+  else checkCopyKept(joining)
+}
+
+/** Tasks only this device had go after those of the account, in their order. */
+function checkOrder({ before, after, account }: Joining): void {
+  const inOrder = (dump: Dump) =>
+    [...dump]
+      .filter(([, { kind }]) => kind === "task")
+      .map(([key, { fields }]) => ({
+        key,
+        position: fields.position as string,
+      }))
+      .toSorted((a, b) =>
+        a.position === b.position
+          ? a.key < b.key
+            ? -1
+            : 1
+          : a.position < b.position
+            ? -1
+            : 1,
+      )
+  const tasks = inOrder(after.dump)
+  const isOwn = ({ key }: { key: string }) => !account.has(key)
+  const first = tasks.findIndex(isOwn)
+  if (first === -1) return
+  if (!tasks.slice(first).every(isOwn))
+    fail("a task of the device is before one of the account")
+  const present = new Set(tasks.map(({ key }) => key))
+  const was = inOrder(before.dump).filter(
+    (task) => isOwn(task) && present.has(task.key),
+  )
+  if (was.some(({ key }, index) => tasks[first + index]?.key !== key))
+    fail("the tasks of the device changed their order")
+}

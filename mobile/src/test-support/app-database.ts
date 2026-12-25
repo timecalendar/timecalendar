@@ -4,6 +4,7 @@ import { db } from "@/db"
 import migrations from "@/db/migrations/migrations"
 
 import type { NodeExpoDatabase } from "./node-expo-sqlite"
+import { watchWrites } from "./write-guard"
 
 type AppDatabase = Parameters<typeof migrate>[0]
 
@@ -26,7 +27,9 @@ export async function migrateAppDatabase(
   bundle: typeof migrations = migrations,
 ): Promise<NodeExpoDatabase> {
   await migrate(database, bundle)
-  return clientOf(database)
+  const client = clientOf(database)
+  watchWrites(client)
+  return client
 }
 
 /** Every row of every table, by table name, without the migrator's own. */
@@ -46,9 +49,9 @@ export function dump(database: NodeExpoDatabase): Record<string, object[]> {
   )
 }
 
-/** Empties every table, so that one migrated database serves a whole file. */
+/** Empties every table, and says so, so that one database serves a whole file. */
 export function clearAppDatabase(database: NodeExpoDatabase): void {
   database.onExecute = undefined
   for (const table of Object.keys(dump(database)))
-    database.sqlite.exec(`DELETE FROM "${table}"`)
+    database.runSync(`DELETE FROM "${table}"`)
 }
