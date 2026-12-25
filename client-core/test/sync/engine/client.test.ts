@@ -90,6 +90,47 @@ describe("one sync", () => {
     ])
   })
 
+  // An app that undoes a deletion gives the new item all that it had received. Each
+  // app relies on this for the fields of a version newer than itself.
+  it("sends a field it does not know in a creation, with the value of the item", async () => {
+    const repeat = { every: "week" }
+    const other = "30000000-0000-4000-8000-000000000003"
+    const device = await createDevice(joined({}, [event({ repeat })]))
+    await device.save([
+      {
+        do: "create",
+        kind: "personalEvent",
+        record: other,
+        fields: { ...FIELDS, repeat },
+      },
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: EVENT,
+        fields: { repeat: { every: "month" } },
+      },
+    ])
+    const { queue } = await device.read()
+    expect(queue.map(({ action, fields }) => [action, fields])).toEqual([
+      ["create", [...Object.keys(FIELDS), "repeat"]],
+      ["set", ["repeat"]],
+    ])
+    // It changed since: the row of the creation holds names, not values.
+    await device.write({
+      do: "put",
+      ...event({ repeat: { every: "day" } }, other),
+    })
+    device.answer(page())
+    await device.client.syncNow()
+    // The change of an unknown field alone waits for a version that knows it.
+    expect(device.requests[0]?.changes).toEqual([
+      expect.objectContaining({
+        record: other,
+        set: { ...FIELDS, repeat: { every: "day" } },
+      }),
+    ])
+  })
+
   it("sends the values that a calendar only gives back before the edits", async () => {
     const calendar = (record: string) => ({
       kind: "calendar",
