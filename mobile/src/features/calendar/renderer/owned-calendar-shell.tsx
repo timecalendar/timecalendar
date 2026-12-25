@@ -19,6 +19,7 @@ import {
   type AppLocale,
   type CalendarTimelineMode,
   dayKey,
+  type EventDate,
   type FirstWeekday,
   formatClockTime,
   FULL_DAY_END_MINUTE,
@@ -103,7 +104,7 @@ type OwnedCalendarShellProps = {
    * current minute, measured against the real viewport and zoom.
    */
   onTimelineAwayFromNowChange?: (away: boolean) => void
-  onEventPress?: (uid: string) => void
+  onEventPress?: (date: EventDate) => void
   onProbeDiagnostic?:
     | ((diagnostic: OwnedCalendarProbeDiagnostic) => void)
     | undefined
@@ -255,10 +256,10 @@ export function OwnedCalendarShell({
 
   const { isVerticalMovementOwned } = coordinator
   const isEventActivationBlocked = () => isVerticalMovementOwned() || isMoving()
-  const onEventPress = (uid: string) => {
+  const onEventPress = (date: EventDate) => {
     if (isEventActivationBlocked()) return
     const eventPress = onEventActivated ?? ignore
-    eventPress(uid)
+    eventPress(date)
   }
   // Every page shares one stable handlers object that reaches the latest
   // closures through a ref: a pan start or a settle must not re-render the
@@ -279,7 +280,7 @@ export function OwnedCalendarShell({
   })
   const handlers = useMemo<PageEventHandlers>(
     () => ({
-      onEventPress: (uid) => latestHandlers.current.onEventPress(uid),
+      onEventPress: (date) => latestHandlers.current.onEventPress(date),
       onEventFocused: (key, dateKey, targetPageKey) => {
         const latest = latestHandlers.current
         if (!latest.isMoving())
@@ -411,10 +412,10 @@ export function OwnedCalendarShell({
         slotSource={slotSource}
         // The lane sits outside the canvas: the same movement guard as the
         // tiles, and a fresh activation owns focus restoration from here.
-        onAllDayPress={(uid) => {
+        onAllDayPress={(date) => {
           if (isEventActivationBlocked()) return
           forgetFocus()
-          onEventPress(uid)
+          onEventPress(date)
         }}
         onAllDayOverflow={(tiles) => {
           if (isEventActivationBlocked()) return
@@ -446,9 +447,9 @@ export function OwnedCalendarShell({
       </PagerSlotsContext>
       <EventChooser
         tiles={chooser}
-        onChoose={(uid) => {
+        onChoose={(date) => {
           setChooser(null)
-          onEventPress(uid)
+          onEventPress(date)
         }}
         onClose={() => setChooser(null)}
       />

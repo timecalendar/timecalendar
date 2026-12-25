@@ -2,13 +2,17 @@ import { useEffect, useState } from "react"
 
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
-import { usePersonalEventRowsInRange } from "@/features/personal-events"
+import {
+  type StoredEvents,
+  usePersonalEventRowsInRange,
+} from "@/features/personal-events"
 import {
   useSubjectOverrideSnapshot,
   withSubjectOverrides,
 } from "@/features/subject-customization/data"
 
 import { utcDayKey } from "./day-key"
+import { type EventDate, eventKey } from "./event-date"
 import {
   type CalendarEventRejectionCounts,
   decodePersonalEventRows,
@@ -28,6 +32,9 @@ export interface DateRange {
 
 export interface CalendarEventsSnapshot {
   events: readonly CalendarEvent[]
+  /** Where the dates of the student's own events come from: a list that shows a series
+   * once reads its next date there. */
+  stored: StoredEvents
   ready: boolean
   error: Error | undefined
   revision: string
@@ -117,23 +124,24 @@ export function intersectsRange(
   })
 }
 
-// Keep one row per uid (each table's primary key). Keyed on the TRIMMED uid —
-// the decoder trims it into the event id, so a legacy whitespace-padded " a "
-// and "a" would otherwise render as two events with one id (duplicated Home
-// tiles, a crashed overlap layout). First row wins. A blank uid is left for the
-// decoder to reject as an invalid identity. Shared by the Home snapshot read and
-// the calendar window reader so both paths dedupe identically.
-export function uniqueByUid<Row extends { uid: string }>(
+// Keep one row per uid (each table's primary key), and per date of an event that
+// repeats. Keyed on the TRIMMED uid: the decoder trims it into the event id, so a
+// legacy whitespace-padded " a " and "a" would otherwise render as two events with one
+// id (duplicated Home tiles, a crashed overlap layout). First row wins. A blank uid is
+// left for the decoder to reject as an invalid identity. Shared by the Home snapshot
+// read and the calendar window reader so both paths dedupe identically.
+export function uniqueByUid<Row extends EventDate>(
   rows: readonly Row[],
 ): Row[] {
-  const byUid = new Map<string, Row>()
+  const byKey = new Map<string, Row>()
   const blank: Row[] = []
   for (const row of rows) {
     const uid = typeof row.uid === "string" ? row.uid.trim() : ""
+    const key = eventKey({ uid, day: row.day })
     if (uid.length === 0) blank.push(row)
-    else if (!byUid.has(uid)) byUid.set(uid, row)
+    else if (!byKey.has(key)) byKey.set(key, row)
   }
-  return [...byUid.values(), ...blank]
+  return [...byKey.values(), ...blank]
 }
 
 function useRejectedRowDiagnostics(
@@ -231,6 +239,7 @@ function useEventsBetween(
 
   return {
     events,
+    stored: personal.stored,
     ready,
     // A failed user_calendars read empties visibleCalendarIds (every event is
     // filtered out): surface it so consumers never act on that empty list.

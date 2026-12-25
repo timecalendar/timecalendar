@@ -283,3 +283,97 @@ describe("a changed date that a list shows apart", () => {
     })
   })
 })
+
+describe("the date that a link names", () => {
+  const find = (
+    ids: string[],
+    date: { event: string; day?: string },
+    hidden: events.DateOf[] = [],
+  ) => {
+    const marks = hidden.map((name) => ({ date: name, hidden: true }))
+    const [found, inTheOtherOrder] = contentsOf({ events: ids, marks }).map(
+      (content) => {
+        const one = events.findDate(content, date, events.intlClock)
+        return one && `${one.event.id} ${shown(one).startsAt.slice(0, 16)}`
+      },
+    )
+    expect(inTheOtherOrder).toBe(found)
+    return found
+  }
+
+  it("is a date of the series, at the hour of its own day", () => {
+    const day = (value: string) =>
+      find(["basket"], { event: "basket", day: value })
+    expect(day("2026-10-22")).toBe("basket 2026-10-22T16:30")
+    // Paris goes back to winter time on 25 October.
+    expect(day("2026-10-29")).toBe("basket 2026-10-29T17:30")
+  })
+
+  it("is on another day once the series was moved", () => {
+    const event = "basketMovedToFridays"
+    expect(find([event], { event, day: "2026-10-22" })).toBe(
+      "basketMovedToFridays 2026-10-23T16:30",
+    )
+  })
+
+  it("is the event that replaced it since", () => {
+    const both = ["basket", "friday23"]
+    const expected = "friday23 2026-10-23T16:30"
+    expect(find(both, { event: "basket", day: "2026-10-22" })).toBe(expected)
+    expect(find(both, { event: "friday23", day: "2026-10-22" })).toBe(expected)
+    expect(find(both, { event: "friday23" })).toBe(expected)
+  })
+
+  it("is in the series that goes on after a cut", () => {
+    const day = (event: string, value: string) =>
+      find(["yoga", "yogaFrom22"], { event, day: value })
+    expect(day("yoga", "2026-10-15")).toBe("yoga 2026-10-15T16:30")
+    expect(day("yoga", "2026-10-22")).toBe("yogaFrom22 2026-10-22T18:00")
+    expect(day("yogaFrom22", "2026-10-15")).toBe("yoga 2026-10-15T16:30")
+  })
+
+  it("is in the series of the link when two show that day", () => {
+    const twins = ["yoga", "yogaFrom15", "yogaAlsoFrom15"]
+    for (const event of ["yogaFrom15", "yogaAlsoFrom15"])
+      expect(find(twins, { event, day: "2026-10-22" })).toContain(`${event} `)
+  })
+
+  it("is nothing when it is not shown", () => {
+    const removed = { event: "basket", day: "2026-10-22" }
+    expect(find(["basket"], { ...removed, event: "gone" })).toBeUndefined()
+    expect(find(["basket"], { event: "gone" })).toBeUndefined()
+    expect(find(["basket"], removed, [removed])).toBeUndefined()
+    for (const day of ["2026-10-23", "2026-12-24", "2026-02-30", "soon"])
+      expect(find(["basket"], { event: "basket", day })).toBeUndefined()
+  })
+
+  it("without a day, is the first date of the series that still shows", () => {
+    const first = { event: "basket", day: "2026-10-15" }
+    const series = { event: "basket" }
+    expect(find(["basket"], series)).toBe("basket 2026-10-15T16:30")
+    expect(find(["basket"], series, [first])).toBe("basket 2026-10-22T16:30")
+  })
+
+  it("without a day, is a changed date when the series has no other left", () => {
+    const repeat = { ...examples.rule, until: "2026-10-22" }
+    const content = {
+      events: [{ ...eventOf("basket"), repeat }, eventOf("friday23")],
+      marks: [{ date: { event: "basket", day: "2026-10-15" }, hidden: true }],
+    }
+    const found = events.findDate(
+      content,
+      { event: "basket" },
+      events.intlClock,
+    )
+    expect(found?.event.id).toBe("friday23")
+  })
+
+  it.each(["dentist", "newerRule", "unknownZone"])(
+    "is %s whatever the day says",
+    (event) => {
+      const expected = `${event} ${stored[event]?.time.startsAt.slice(0, 16)}`
+      expect(find([event], { event })).toBe(expected)
+      expect(find([event], { event, day: "2027-01-01" })).toBe(expected)
+    },
+  )
+})

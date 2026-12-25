@@ -940,4 +940,27 @@ describe("the menu of a class on Home, on Android", () => {
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
   })
+
+  it("opens and edits the date that was pressed, not the whole series", async () => {
+    const practice = (day: string, hour: number) =>
+      makeEvent(
+        "practice",
+        new Date(2026, 11, 11, hour),
+        new Date(2026, 11, 11, hour + 1),
+        { identity: { uid: "practice", source: "personal", day } },
+      )
+    setEvents([practice("2026-12-10", 15), practice("2026-12-11", 17)])
+    await render(<HomeScreen />)
+
+    await longPress("practice:2026-12-11")
+    await fireEvent.press(screen.getByTestId("menu-action-open"))
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/event-details/practice?day=2026-12-11",
+    )
+    await longPress("practice:2026-12-10")
+    await fireEvent.press(screen.getByTestId("menu-action-edit"))
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/personal-event-form?uid=practice&day=2026-12-10",
+    )
+  })
 })

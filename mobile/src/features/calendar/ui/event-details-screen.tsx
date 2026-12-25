@@ -14,6 +14,7 @@ import {
 } from "@/design"
 import {
   type EventDetails,
+  eventDayFromParam,
   eventUidFromParam,
   resolveLocale,
   useEventDetails,
@@ -45,20 +46,35 @@ import { eventDetailsSurface } from "./event-details-surface"
 // the three read outcomes; resolved-event actions and presentation remain
 // feature-internal UI concerns.
 export function EventDetailsScreen() {
-  const { uid: param } = useLocalSearchParams<{ uid?: string | string[] }>()
-  return <EventDetailsView uid={eventUidFromParam(param)} />
+  const { uid, day } = useLocalSearchParams<{
+    uid?: string | string[]
+    day?: string | string[]
+  }>()
+  return (
+    <EventDetailsView
+      uid={eventUidFromParam(uid)}
+      day={eventDayFromParam(day)}
+    />
+  )
 }
 
 export function EventDetailsView({
   uid,
+  day,
   onClose,
 }: {
   uid: string | undefined
+  /** The date to show, for an event that repeats. */
+  day?: string | undefined
   onClose?: (() => void) | undefined
 }) {
   const { t } = useTranslation()
   const isPane = useIsPane()
-  const { event, loading, subjectOccurrenceCount = 1 } = useEventDetails(uid)
+  const {
+    event,
+    loading,
+    subjectOccurrenceCount = 1,
+  } = useEventDetails(uid, day)
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the

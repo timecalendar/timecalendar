@@ -6,6 +6,7 @@ import {
   epochDayOfInstant,
   epochDayOfKey,
 } from "./epoch-day"
+import { eventKey } from "./event-date"
 import { displayEventTitle } from "./event-title"
 import { classifyTimedEventSupport } from "./timed-support"
 import type {
@@ -105,7 +106,7 @@ export function bucketAllDayTiles(
     if (span === undefined) continue
     const [first, last] = span
     const spanDays = last - first + 1
-    const baseKey = `${event.identity.source}:${event.identity.uid}`
+    const baseKey = `${event.identity.source}:${eventKey(event.identity)}`
     const covered = columns.filter(
       (column) => column.day >= first && column.day <= last,
     )

@@ -380,7 +380,7 @@ describe("useClassReminderTapRouting", () => {
         }),
       )
     })
-    expect(push).toHaveBeenCalledWith(eventRoute("tp"))
+    expect(push).toHaveBeenCalledWith(eventRoute({ uid: "tp" }))
     expect(navigate).toHaveBeenCalledWith("/")
   })
 

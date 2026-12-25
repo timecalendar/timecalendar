@@ -23,6 +23,12 @@ import {
   trackTableChanges,
   userCalendars,
 } from "@/db"
+import {
+  eventAtDate,
+  isInSeries,
+  type PersonalEventRow,
+  storedEvents,
+} from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
 import {
@@ -55,8 +61,6 @@ export interface Task {
   position: string | null
 }
 
-type EventRow = typeof personalEvents.$inferSelect
-
 export interface TaskBook {
   /**
    * Every task of the database. The id of one that was not found may be the one of
@@ -65,9 +69,12 @@ export interface TaskBook {
   tasks: readonly Task[]
   /** Those of each class and event, in the order the student gave them. */
   byEvent: ReadonlyMap<string, readonly Task[]>
-  /** The classes and the events that have tasks, read in the same moment. */
+  /**
+   * The classes and the events that have tasks, read in the same moment. The tasks of an
+   * event that repeats are on its first date that still shows.
+   */
   classRows: readonly (typeof calendarEvents.$inferSelect)[]
-  eventRows: readonly EventRow[]
+  eventRows: readonly PersonalEventRow[]
 }
 
 type Row = typeof checklistItems.$inferSelect
@@ -170,8 +177,9 @@ export function loadTasks(
   order: TaskOrder = getTaskOrder(),
 ): TaskBook {
   const rows = reader.select().from(checklistItems).all()
-  const eventRows: EventRow[] =
-    rows.length === 0 ? [] : reader.select().from(personalEvents).all()
+  const stored = storedEvents(
+    rows.length === 0 ? [] : reader.select().from(personalEvents).all(),
+  )
   const tasks = rows.map((row): Found => ({
     ...readOwnerOnce(row),
     id: row.uuid,
@@ -182,7 +190,7 @@ export function loadTasks(
   const matched = matchTasks(
     tasks,
     needsClasses ? readTimetable().index : NO_CLASSES,
-    eventRows.map(({ uid }) => ({ id: uid.trim() })),
+    stored.rows.map(({ uid }) => ({ id: uid.trim() })),
   )
 
   const groups = new Map<string, Found[]>()
@@ -219,7 +227,12 @@ export function loadTasks(
               ]),
             )
             .all(),
-    eventRows: eventRows.filter(({ uid }) => byEvent.has(uid.trim())),
+    // Without a date left, an event keeps its tasks at its own time.
+    eventRows: stored.rows
+      .filter(({ uid }) => byEvent.has(uid.trim()))
+      .map((row) =>
+        isInSeries(row) ? (eventAtDate(stored, { uid: row.uid }) ?? row) : row,
+      ),
   }
 }
 

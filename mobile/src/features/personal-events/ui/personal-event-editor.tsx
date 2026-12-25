@@ -65,7 +65,6 @@ function resolvePrefillStart(
 }
 
 type PersonalEventEditorProps = {
-  uid: string | undefined
   /** The form was pushed from the event's details screen (its Edit action). */
   openedFromEventDetails?: boolean
   existing: PersonalEvent | undefined
@@ -82,7 +81,6 @@ type PersonalEventEditorProps = {
 // alone in an inset-grouped form so the focused one is kept above the keyboard,
 // and Delete is the calm last row of an existing event.
 export function PersonalEventEditor({
-  uid,
   openedFromEventDetails = false,
   existing,
   prefill,
@@ -114,7 +112,7 @@ export function PersonalEventEditor({
   // A double tap lands both presses before `saving` re-renders.
   const saveInFlight = useRef(false)
   const save = useSaveEvent()
-  const deletion = usePersonalEventDeleteConfirmation(uid, {
+  const deletion = usePersonalEventDeleteConfirmation(existing, {
     openedFromEventDetails,
     // Called after the delete resolves, long after `guard` below exists.
     beforeLeave: () => guard.allowLeave(),
@@ -144,7 +142,7 @@ export function PersonalEventEditor({
     const write =
       existing === undefined
         ? save.create(buildEventFromForm(values))
-        : save.change(existing.uid, changedEventFields(values, initial))
+        : save.change(existing, changedEventFields(values, initial))
     const saved = await write.finally(() => {
       saveInFlight.current = false
       setSaving(false)
@@ -187,18 +185,18 @@ export function PersonalEventEditor({
           errors={errors}
           failure={failure}
           notice={
-            uid === undefined ? null : (
+            existing === undefined ? null : (
               <AccountItemNotice
-                item={{ kind: "personalEvent", id: uid }}
+                item={{ kind: "personalEvent", id: existing.uid }}
                 style={pageBlockStyle}
               />
             )
           }
-          autoFocusTitle={uid === undefined && initial.title.length === 0}
+          autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}
           update={update}
-          onDelete={uid === undefined ? undefined : deletion.requestDelete}
+          onDelete={existing === undefined ? undefined : deletion.requestDelete}
           busy={busy}
           t={t}
         />

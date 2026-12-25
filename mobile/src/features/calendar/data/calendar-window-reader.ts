@@ -3,7 +3,7 @@ import {
   type ChecklistProgress,
   readChecklistProgress,
 } from "@/features/event-checklists"
-import { selectPersonalEventRowsInRange } from "@/features/personal-events"
+import { readPersonalEventRowsInRange } from "@/features/personal-events"
 
 import type {
   CalendarWindowRead,
@@ -66,12 +66,12 @@ function readRun(run: readonly ChunkRange[]) {
       fromDay: epochDayKey(first.start),
       toDay: epochDayKey(last.start + CHUNK_DAYS),
     }).all(),
-    personalRows: selectPersonalEventRowsInRange(range).all(),
+    personalRows: readPersonalEventRowsInRange(range),
   }
 }
 
 // An event spanning the gap between two runs is returned by both scans: keep
-// one row per uid via the shared trimmed-uid `uniqueByUid` (see ./events).
+// one row per date, under its trimmed uid, via the shared `uniqueByUid` (see ./events).
 
 /**
  * One batched read for every requested chunk: a single range scan per table

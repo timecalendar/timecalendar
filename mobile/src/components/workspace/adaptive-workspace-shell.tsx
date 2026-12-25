@@ -332,7 +332,10 @@ function ExpandedWorkspaceShell() {
                 showCloseInHeader={false}
               >
                 {activeCompanion === "inspector" ? (
-                  <EventDetailsView uid={state.selectedEventUid ?? undefined} />
+                  <EventDetailsView
+                    uid={state.selectedEventUid ?? undefined}
+                    day={state.selectedEventDay}
+                  />
                 ) : activeCompanion === "tasks" ? (
                   <TasksHubView />
                 ) : activeCompanion === "activity" ? (

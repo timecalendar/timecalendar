@@ -177,7 +177,7 @@ export function useHomeScreenController() {
     checkAccount()
   }
   const openEvent = (event: CalendarEvent) =>
-    workspaceNav.openEvent(event.id, {
+    workspaceNav.openEvent(event.identity, {
       dayKey: dayKey(event.startsAt, displayZone),
     })
   // No haptic: Add only navigates (the haptics contract skips navigation).
@@ -186,7 +186,7 @@ export function useHomeScreenController() {
   // The row context menu's commands (open, edit, share, hide) — the same
   // actions event details offers, one long-press away.
   const editEvent = (event: CalendarEvent) =>
-    router.push(personalEventFormRoute(event.id))
+    router.push(personalEventFormRoute(event.identity))
   const shareEvent = (event: CalendarEvent) => {
     const lines = [
       displayEventTitle(event.title, t("calendar.event.noTitle")),

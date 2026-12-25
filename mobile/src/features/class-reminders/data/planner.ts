@@ -8,6 +8,8 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
+  type EventDate,
+  eventKey,
   formatTime,
   startOfDayInZone,
   type TimedCalendarEventV1,
@@ -54,7 +56,7 @@ export type ClassReminderKind =
 
 /** Where a tap on the notification goes. */
 export type ClassReminderTarget =
-  | { kind: "event"; uid: string }
+  | ({ kind: "event" } & EventDate)
   | { kind: "home" }
 
 export interface PlannedClassReminder {
@@ -107,6 +109,10 @@ interface Trigger {
 }
 
 const MINUTE_MS = 60_000
+
+/** The two values that open an event. A day that is not there is not in the payload. */
+const dateOf = ({ identity: { uid, day } }: CalendarEvent): EventDate =>
+  day === undefined ? { uid } : { uid, day }
 
 function hashString(value: string): string {
   // djb2 — a content fingerprint for the id, not a security hash.
@@ -308,7 +314,7 @@ export function planClassReminders(
       ])
       planned.push({
         id: reminderId(
-          `${kind}:${event.identity.uid}`,
+          `${kind}:${eventKey(event.identity)}`,
           fireAt,
           notificationTitle,
           body,
@@ -317,7 +323,7 @@ export function planClassReminders(
         fireAt,
         title: notificationTitle,
         body,
-        target: { kind: "event", uid: event.identity.uid },
+        target: { kind: "event", ...dateOf(event) },
       })
     })
   }

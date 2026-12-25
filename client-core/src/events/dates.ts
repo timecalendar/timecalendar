@@ -1,7 +1,8 @@
-import { DAY_MS } from "./days"
+import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
   type DatedContent,
   type DatedEvent,
+  familyOf,
   nameOf,
   openContent,
   type Series,
@@ -98,6 +99,48 @@ export function nextDate<E extends DatedEvent>(
     if (date) found.set(one.event.id, date)
   }
   return found
+}
+
+/**
+ * The date that a link names, by the id of its event and its day. An event that shows once
+ * is found whatever the day says: a link made before it left its series still opens it. A
+ * date that the student changed since, or that is after a cut, is found where it is now.
+ * Without a day, a series answers with its first date that still shows. Nothing when that
+ * date is not shown any more.
+ */
+export function findDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { event, day }: { event: string; day?: Day | null | undefined },
+  clock: ZoneClock,
+): ShownDate<E> | undefined {
+  const { series, alone } = openContent(content, clock)
+  const itself = alone.find((date) => date.event.id === event)
+  if (itself) return itself
+  const named = series.find((one) => one.event.id === event)
+  if (day === undefined || day === null) {
+    if (!named) return undefined
+    const [first] = datesOf(
+      named,
+      Number.NEGATIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+    )
+    return first ?? [...named.changed].sort(byStart)[0]
+  }
+  if (!isDay(day)) return undefined
+  const name = named ? familyOf(named.event) : event
+  const family = series.filter((one) => familyOf(one.event) === name)
+  // Two series can both show a day: the one that the link names comes first.
+  if (named) family.unshift(named)
+  const changed = family
+    .flatMap((one) => one.changed)
+    .find((date) => date.day === day)
+  if (changed) return changed
+  for (const one of family) {
+    const number = numberOfDay(day) + one.repeat.shift
+    const [date] = datesOf(one, number, number)
+    if (date) return date
+  }
+  return undefined
 }
 
 function nextOf<E extends DatedEvent>(

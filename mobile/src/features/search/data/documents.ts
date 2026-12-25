@@ -3,14 +3,16 @@ import {
   toExamOverridesLookup,
 } from "@timecalendar/client-core/exams"
 
-import type { calendarEvents, personalEvents } from "@/db"
+import type { calendarEvents } from "@/db"
 import {
   type CalendarEvent,
   decodePersonalEventRows,
   decodeSyncedEventRows,
+  type EventDate,
   isVisibleCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistItem } from "@/features/event-checklists/data"
+import type { PersonalEventRow } from "@/features/personal-events/data"
 import {
   applySubjectOverride,
   subjectDisplayTitle,
@@ -21,7 +23,6 @@ import { isExamEvent } from "./exam"
 import { type FoldedText, foldText } from "./fold"
 
 export type SyncedEventRow = typeof calendarEvents.$inferSelect
-export type PersonalEventRow = typeof personalEvents.$inferSelect
 export type ChecklistRow = Pick<
   ChecklistItem,
   "eventUid" | "content" | "isChecked" | "order"
@@ -47,8 +48,7 @@ export type SearchField =
  * One searchable event, decoded and pre-folded once per data change so a
  * keystroke only scans folded strings (no decoding, no JSON, no SQL).
  */
-export interface SearchDocument {
-  uid: string
+export interface SearchDocument extends EventDate {
   source: CalendarEvent["identity"]["source"]
   /** The title the calendar shows: a subject override's emoji + custom name. */
   title: string | undefined
@@ -232,6 +232,7 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
     return [
       {
         uid,
+        day: event.identity.day,
         source: event.identity.source,
         title: subject.title,
         color: subject.color,

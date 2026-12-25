@@ -20,6 +20,7 @@ import {
   type CalendarWindowReader,
   dayKey,
   DEFAULT_PIXELS_PER_HOUR,
+  type EventDate,
   formatCompactMonthYear,
   formatFullDay,
   formatMonthYear,
@@ -173,11 +174,11 @@ export function CalendarScreen({
   const { isRefreshing, updatedNoticeKey, triggerRefresh } =
     useManualCalendarRefresh({ sync, isSyncing })
   const { status, hasNoCalendars } = useCalendarScreenStatus(isError)
-  const onPressEvent = (uid: string) => {
+  const onPressEvent = (date: EventDate) => {
     if (isAccessibilityProbe) {
-      recordAccessibilityProbeDiagnostic({ kind: "route", uid })
+      recordAccessibilityProbeDiagnostic({ kind: "route", uid: date.uid })
     }
-    workspaceNav.openEvent(uid)
+    workspaceNav.openEvent(date)
   }
   // A deep link to the day the Agenda already shows keeps the pane's key, so
   // it is told to scroll back; a new day remounts the pane, which opens there.
@@ -304,7 +305,7 @@ export function CalendarScreen({
               isSyncing={isRefreshing}
               onSync={onSync}
               refreshControl={refreshControl}
-              onPressEvent={(event) => onPressEvent(event.id)}
+              onPressEvent={(event) => onPressEvent(event.identity)}
             />
           ) : (
             <OwnedCalendarShell

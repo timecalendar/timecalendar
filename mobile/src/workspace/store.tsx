@@ -7,6 +7,7 @@ import {
 } from "react"
 import { Platform, useWindowDimensions } from "react-native"
 
+import type { EventDate } from "@/features/calendar/data"
 import {
   deriveWorkspaceLayout,
   type NativeLayoutMetrics,
@@ -19,6 +20,8 @@ import type { CompanionKind, WorkspaceSection } from "./types"
 export type WorkspaceState = {
   readonly activeSection: WorkspaceSection
   readonly selectedEventUid: string | null
+  /** The date of it that is on screen, for an event that repeats. */
+  readonly selectedEventDay?: string | undefined
   readonly focusedDayKey: string | null
   readonly focusVersion: number
   readonly companion: CompanionKind
@@ -32,7 +35,7 @@ export type WorkspaceState = {
 export type WorkspaceActions = {
   readonly setActiveSection: (section: WorkspaceSection) => void
   readonly selectEvent: (
-    uid: string | null,
+    date: EventDate | null,
     options?: {
       readonly dayKey?: string | undefined
       readonly openInspector?: boolean
@@ -141,17 +144,18 @@ export function WorkspaceProvider({
           }
         })
       },
-      selectEvent: (uid, options) => {
+      selectEvent: (date, options) => {
         setState((current) => ({
           ...current,
-          selectedEventUid: uid,
+          selectedEventUid: date?.uid ?? null,
+          selectedEventDay: date?.day,
           focusedDayKey: options?.dayKey ?? current.focusedDayKey,
           focusVersion:
             options?.dayKey !== undefined
               ? current.focusVersion + 1
               : current.focusVersion,
           companion:
-            uid === null
+            date === null
               ? current.companion === "inspector"
                 ? "none"
                 : current.companion

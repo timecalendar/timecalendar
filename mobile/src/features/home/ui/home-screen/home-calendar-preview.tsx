@@ -23,6 +23,7 @@ import {
   type AppLocale,
   type CalendarEvent,
   displayEventTitle,
+  eventKey,
   formatClockTime,
   formatHourStartLabel,
   formatTimeRange,
@@ -265,7 +266,7 @@ export function HomeEventTile({
       style={inGrid ? styles.tileFill : undefined}
     >
       <EventSurface
-        testID={`home-event-${event.id}`}
+        testID={`home-event-${eventKey(event.identity)}`}
         eventColor={event.color}
         accessibilityLabel={a11yLabel}
         accessibilityHint={t("home.event.hint.details")}
@@ -278,7 +279,7 @@ export function HomeEventTile({
         style={tileHeight === undefined ? undefined : { height: tileHeight }}
       >
         <HomeEventTileBody
-          eventId={event.id}
+          eventId={eventKey(event.identity)}
           title={title}
           duration={duration}
           location={location}
@@ -316,7 +317,7 @@ export function HomeAllDayStrip({
   return (
     <View testID="home-all-day" style={styles.allDayStrip}>
       {events.map((event) => (
-        <View key={event.id} style={styles.slotRow}>
+        <View key={eventKey(event.identity)} style={styles.slotRow}>
           <ThemedText
             type="captionSmall"
             tone="secondary"
@@ -434,7 +435,7 @@ export function HomeRestOfToday({
           <View style={styles.slotList}>
             {remaining.map((event) => (
               <EventSlotRow
-                key={event.id}
+                key={eventKey(event.identity)}
                 event={event}
                 exam={examIds.has(event.id)}
                 progress={checklistProgress.get(event.id)}
@@ -491,7 +492,7 @@ export function HomeRestOfToday({
 
               {layout.tiles.map((tile) => (
                 <PositionedTimelineTile
-                  key={tile.event.id}
+                  key={eventKey(tile.event.identity)}
                   tile={tile}
                   gridLeftOffset={gridLeftOffset}
                   trackWidth={tilesTrackWidth}
@@ -586,7 +587,7 @@ export function HomeRestOfToday({
         >
           {finished.map((event) => (
             <EventSlotRow
-              key={event.id}
+              key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
               progress={checklistProgress.get(event.id)}
@@ -845,7 +846,7 @@ export function HomeEveningSchedule({
             <View style={styles.slotList}>
               {remainingPersonal.map((event) => (
                 <EventSlotRow
-                  key={event.id}
+                  key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
                   progress={checklistProgress.get(event.id)}
@@ -888,7 +889,7 @@ export function HomeEveningSchedule({
             <View style={styles.slotList}>
               {[...preview.allDay, ...preview.timed].map((event) => (
                 <EventSlotRow
-                  key={event.id}
+                  key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
                   progress={checklistProgress.get(event.id)}
@@ -959,7 +960,7 @@ export function HomeEveningSchedule({
         >
           {finished.map((event) => (
             <EventSlotRow
-              key={event.id}
+              key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
               progress={checklistProgress.get(event.id)}

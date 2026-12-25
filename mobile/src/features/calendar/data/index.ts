@@ -42,6 +42,7 @@ export {
   weekdayOfEpochDay,
   weekStartEpochDay,
 } from "./epoch-day"
+export { type EventDate, eventKey } from "./event-date"
 export {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventDecodeResult,
@@ -139,6 +140,7 @@ export {
   decodeRouteUid,
   encodeRouteUid,
   eventRoute,
+  eventDayFromParam,
   eventUidFromParam,
   personalEventFormRoute,
 } from "./routes"

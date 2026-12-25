@@ -17,6 +17,8 @@ import Animated, {
 
 import { EventSurfaceContext, ThemedText } from "@/design"
 import {
+  type EventDate,
+  eventKey,
   MIN_TILE_WIDTH,
   minutePositionTop,
   type PagePresentationV1,
@@ -53,7 +55,7 @@ const HAIRLINE_WIDTH = StyleSheet.hairlineWidth
 const INCREASED_CONTRAST_BORDER = 2
 
 export type PageEventHandlers = {
-  onEventPress: (uid: string) => void
+  onEventPress: (date: EventDate) => void
   onEventFocused: (key: string, dateKey: string, pageKey: string) => void
   onChooseConflict: (tiles: readonly PageTileV1[]) => void
   registerTarget: (
@@ -535,7 +537,7 @@ function CalendarTile({
       />
       {committed && (
         <View
-          testID={`owned-calendar-event-${tile.identity.uid}`}
+          testID={`owned-calendar-event-${eventKey(tile.identity)}`}
           pointerEvents="box-none"
           onLayout={probeTargetFrame(
             handlers.onProbeDiagnostic,
@@ -549,7 +551,7 @@ function CalendarTile({
           ]}
         >
           <CalendarFocusObserverView
-            testID={`owned-calendar-focus-observer-${tile.identity.uid}`}
+            testID={`owned-calendar-focus-observer-${eventKey(tile.identity)}`}
             identity={tile.key}
             dateKey={dateKey}
             pageKey={pageKey}
@@ -576,7 +578,7 @@ function CalendarTile({
               accessibilityRole="button"
               accessibilityLabel={tile.accessibilityLabel}
               accessibilityHint={t("calendar.event.hint")}
-              onPress={() => handlers.onEventPress(tile.identity.uid)}
+              onPress={() => handlers.onEventPress(tile.identity)}
               onPressIn={() => setPressed(true)}
               onPressOut={() => setPressed(false)}
               style={styles.tileTarget}
@@ -626,7 +628,7 @@ function CalendarTileVisual({
   })
   return (
     <Animated.View
-      testID={`owned-calendar-visual-${tile.identity.uid}`}
+      testID={`owned-calendar-visual-${eventKey(tile.identity)}`}
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -642,7 +644,7 @@ function CalendarTileVisual({
     >
       {tile.shape === "interval" && !tile.appearance.increasedContrast && (
         <View
-          testID={`owned-calendar-visual-${tile.identity.uid}-border`}
+          testID={`owned-calendar-visual-${eventKey(tile.identity)}-border`}
           pointerEvents="none"
           style={[
             styles.tileBorder,
@@ -653,7 +655,7 @@ function CalendarTileVisual({
         />
       )}
       <View
-        testID={`owned-calendar-visual-${tile.identity.uid}-stripe`}
+        testID={`owned-calendar-visual-${eventKey(tile.identity)}-stripe`}
         style={[styles.tileStripe, { backgroundColor: tile.appearance.accent }]}
       />
       <TileContent

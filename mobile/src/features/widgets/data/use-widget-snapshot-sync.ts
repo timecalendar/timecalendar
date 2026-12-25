@@ -4,6 +4,7 @@ import { AppState } from "react-native"
 
 import {
   encodeExamOverrides,
+  type EventDate,
   eventRoute,
   parseExamOverrides,
   resolveLocale,
@@ -31,8 +32,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const nativeSink: WidgetSnapshotSink = { setSnapshot }
 
 /** The event-details route without its leading slash: `<scheme>://<path>`. */
-export const widgetEventPath = (uid: string) =>
-  (eventRoute(uid) as string).slice(1)
+export const widgetEventPath = (date: EventDate) =>
+  (eventRoute(date) as string).slice(1)
 
 /**
  * The native widgets drop ended events on their own, so this only has to move when

@@ -353,7 +353,9 @@ describe("PersonalEventsList", () => {
       await act(async () => {
         await confirm?.onPress?.()
       })
-      expect(mockRemove).toHaveBeenCalledWith("future-soon")
+      expect(mockRemove).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "future-soon" }),
+      )
       expect(success).toHaveBeenCalledTimes(1)
       alert.mockRestore()
       warning.mockRestore()
