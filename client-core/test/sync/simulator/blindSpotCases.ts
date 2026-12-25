@@ -2359,6 +2359,36 @@ const BESIDE_WHAT_IS_BACK = [
   ),
 )
 
+/** Its event is gone, and the line of that event has the earlier text only. */
+const NOTHING_IS_BACK = spot(
+  "earlierTextOnly",
+  "blind spot: a second deletion, and the line of the event keeps the text of the first",
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      typeTask(2, "typed first"),
+      sync(2),
+      backUpServer,
+      remove(0),
+      sync(0),
+      sync(2),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(2),
+      typeTask(0, "typed last"),
+      sync(0),
+      sync(2),
+      remove(1),
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    three,
+  ),
+)
+
 /** An edit answered `older` wrote nothing: its clock and its delay count for nothing (D02, 2). */
 const ANSWERED_OLDER = [
   spot(
@@ -2531,6 +2561,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...JOINED_LINES,
   ...MOVED_LINES,
   ...BESIDE_WHAT_IS_BACK,
+  NOTHING_IS_BACK,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,

@@ -1969,6 +1969,24 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "earlierTextOnly",
+    what: "the newer text of a task goes when the line of its event has an earlier one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    tasks: joinTasks([...waiting, ...before, ...next.tasks]),",
+        `    tasks: joinTasks([...waiting, ...before, ...next.tasks]).filter(
+      (task, _, all) =>
+        next.deletedHere ||
+        !all.some(
+          (one) => one.record === getEarlierId({ ...one, record: task.record }),
+        ),
+    ),`,
+      ],
+    ],
+  },
+  {
     name: "restoredTwiceApart",
     what: "two devices that restore the other text of a task make two tasks",
     research: [],

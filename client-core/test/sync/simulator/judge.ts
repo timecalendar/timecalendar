@@ -3896,17 +3896,17 @@ export class Judge {
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
         ) ||
-        // Beside the item that is back, it has an open line of its own, with an
-        // id made from the text (design.md).
-        offers
-          .filter((one) => !one.closed && !one.restored)
-          .flatMap((offer) => [offer, ...offer.tasks])
-          .some(
+        // Beside the item that is back on this device, it has an open line of its
+        // own, with an id made from the text (design.md).
+        (dump.has(restored) &&
+          offers.some(
             (one) =>
+              !one.closed &&
+              !one.restored &&
               one.kind === kind &&
               one.record === getEarlierId({ ...one, record }) &&
               isOwn({ id, fields: one.fields }),
-          )
+          ))
       // The server forgot who deleted it with a restore, and can tell nobody
       // new. A device that heard it before still holds the text. A restore may
       // also have taken the text, and the deletion came first after it.
