@@ -101,3 +101,7 @@ Answers that hold account data carry `Cache-Control: no-store`.
   task web-parity-1-advisor-one-account-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence: review R6, round 2, in the
   [receipt](../delivery-receipt.md)
+- D08, amendment (a page shows one calendar in its whole life, and a second cookie names the student): approved by advisor (Claude Opus 5.6 xhigh,
+  task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](../delivery-receipt.md)

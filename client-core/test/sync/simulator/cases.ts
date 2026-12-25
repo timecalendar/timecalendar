@@ -26,30 +26,30 @@ type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks">>
 
 // --- The kinds of `KIND_CHOICES`, and their fields ---------------------------
 
-const CALENDAR = 0
-const EVENT = 1
-const TASK = 2
+export const CALENDAR = 0
+export const EVENT = 1
+export const TASK = 2
 const HIDDEN = 3
-const MARK = 4
-const SUBJECT = 5
+export const MARK = 4
+export const SUBJECT = 5
 /** Of an event and of a subject: a title, a color, and a longer text. */
-const [title, color, note] = [0, 1, 3]
+export const [title, color, note] = [0, 1, 3]
 const emoji = 2
 const calendarColor = 2
 /** Of an event. */
-const exam = 4
+export const exam = 4
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
 
-const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
+export const edit = (d: number, field = title, kind = 0, n = 0): Action => ({
   a: "edit",
   d,
   kind,
   n,
   field,
 })
-const type = (
+export const type = (
   d: number,
   value: string,
   field = title,
@@ -62,21 +62,26 @@ const type = (
   field,
   value,
 })
-const clear = (d: number, field: number): Action => ({
+export const clear = (d: number, field: number): Action => ({
   a: "clear",
   d,
   kind: 0,
   n: 0,
   field,
 })
-const add = (d: number, kind = 0, n = 0): Action => ({ a: "add", d, kind, n })
-const remove = (d: number, kind = 0, n = 0): Action => ({
+export const add = (d: number, kind = 0, n = 0): Action => ({
+  a: "add",
+  d,
+  kind,
+  n,
+})
+export const remove = (d: number, kind = 0, n = 0): Action => ({
   a: "delete",
   d,
   kind,
   n,
 })
-const undo = (d: number): Action => ({ a: "undo", d })
+export const undo = (d: number): Action => ({ a: "undo", d })
 const move = (d: number, n: number, to: number): Action => ({
   a: "move",
   d,
@@ -95,9 +100,9 @@ const saveForm = (
   field,
   mode,
 })
-const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
-const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
-const step = (
+export const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
+export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+export const step = (
   d: number,
   fate: "ok" | "loseRequest" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "step", d, fate })
@@ -108,14 +113,18 @@ const typeDuringAnswer = (d: number, value: string, field = title): Action => ({
   fate: "ok",
   busy: { before: 0, kind: 0, n: 0, field, value },
 })
-const wait = (hours: number): Action => ({ a: "wait", hours })
-const clock = (d: number, minutes: number): Action => ({
+export const wait = (hours: number): Action => ({ a: "wait", hours })
+export const clock = (d: number, minutes: number): Action => ({
   a: "clock",
   d,
   minutes,
 })
-const signOut = (d: number): Action => ({ a: "signOut", d, mode: "keep" })
-const signIn = (
+export const signOut = (d: number): Action => ({
+  a: "signOut",
+  d,
+  mode: "keep",
+})
+export const signIn = (
   d: number,
   account = 0,
   choice: "add" | "doNotAdd" = "add",
@@ -124,15 +133,15 @@ const backUp: Action = { a: "backUp", d: 0 }
 /** The backup of device 0 on a new device. The old one lives on, or not. */
 const copy: Action = { a: "fromBackup", d: 0 }
 const replace: Action = { a: "fromBackup", d: 0, lost: true }
-const clone = (d: number): Action => ({ a: "clone", d })
+export const clone = (d: number): Action => ({ a: "clone", d })
 const withoutQueue: Action = { a: "withoutQueue", d: 0 }
 const withQueue: Action = { a: "withQueue", d: 0 }
-const downgrade = (d: number): Action => ({ a: "downgrade", d })
-const upgrade = (d: number): Action => ({ a: "upgrade", d })
+export const downgrade = (d: number): Action => ({ a: "downgrade", d })
+export const upgrade = (d: number): Action => ({ a: "upgrade", d })
 const restart = upgrade
 const wipe: Action = { a: "wipe", d: 0 }
-const backUpServer: Action = { a: "backUpServer" }
-const restoreServer: Action = { a: "restoreServer" }
+export const backUpServer: Action = { a: "backUpServer" }
+export const restoreServer = { a: "restoreServer" } satisfies Action
 const forget: Action = { a: "forget" }
 /** The server no longer has the calendars of the first address. */
 const loseCalendar: Action = { a: "loseCalendar", n: 0 }
@@ -146,7 +155,7 @@ const slow = (
   fate: "ok" | "loseAnswer" = "ok",
 ): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
 /** The student deletes an item while a request of the same device is on its way. */
-const removeDuring = (d: number, kind = 0, n = 0): Action => ({
+export const removeDuring = (d: number, kind = 0, n = 0): Action => ({
   a: "slow",
   d,
   e: d,
@@ -158,7 +167,7 @@ const removeDuring = (d: number, kind = 0, n = 0): Action => ({
   fate: "ok",
 })
 
-const script = (
+export const script = (
   kinds: readonly number[],
   shared: number,
   actions: readonly Action[],
@@ -174,7 +183,7 @@ const script = (
   actions,
   ...more,
 })
-const define = (
+export const define = (
   name: string,
   defined: Script,
   { accepts = [], check = null, breaks = null }: Expected = {},
@@ -182,7 +191,7 @@ const define = (
 
 // --- What is there at the end ------------------------------------------------
 
-function demand(isTrue: boolean, what: string, found: unknown): void {
+export function demand(isTrue: boolean, what: string, found: unknown): void {
   if (!isTrue)
     throw new Violation(
       "CASE",
@@ -193,7 +202,7 @@ const ofKind = (records: readonly LocalRecord[], kind: string) =>
   records.filter((one) => one.kind === kind)
 
 /** The account holds exactly these items of a kind, in any order. */
-const holds =
+export const holds =
   (kind: string, ...expected: readonly Fields[]) =>
   ({ accounts: [account = []] }: End): void => {
     const found = ofKind(account, kind)
@@ -218,7 +227,7 @@ const hasTitle =
     demand(found.includes(value), `a ${kind} with ${value}`, found)
   }
 /** One item of a kind, and the last text typed in its first field. */
-const ends = (kind: string, value: string, field = "title") =>
+export const ends = (kind: string, value: string, field = "title") =>
   holds(kind, { [field]: value })
 
 /** So many calendars, and the server has each of them. */
@@ -232,6 +241,16 @@ const isLinked =
       found,
     )
   }
+
+/** No calendar of the account is on the server. */
+const isLost = ({ accounts: [account = []] }: End): void => {
+  const found = ofKind(account, "calendar")
+  demand(
+    found.every(({ calendar }) => calendar === null),
+    "calendars that the server lost",
+    found,
+  )
+}
 
 /** The calendar of the first link that arrived for one added again. */
 const keepsFirstLink = ({ accounts: [account = []], requests }: End) => {
@@ -251,7 +270,7 @@ const offersOf = ({ devices }: End, d: number, isClosed = false) =>
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
 
 /** One open line on this device, about an item with this number of tasks. */
-const offers =
+export const offers =
   (d: number, kind: string, tasks: number, ...texts: readonly string[]) =>
   (end: End): void => {
     const found = offersOf(end, d)
@@ -264,7 +283,19 @@ const offers =
       found,
     )
   }
-const offersNothing =
+/** One open line on this device for each of these texts, and no other. */
+export const lines =
+  (d: number, ...texts: readonly string[]) =>
+  (end: End): void => {
+    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    demand(
+      found.length === texts.length &&
+        texts.every((text) => found.includes(text)),
+      `device ${d} to offer ${texts.join(" and ")}, each in a line`,
+      found,
+    )
+  }
+export const offersNothing =
   (...devices: readonly number[]) =>
   (end: End): void => {
     for (const d of devices)
@@ -290,7 +321,7 @@ const neverSends =
     const wrong = sentBy(end, d).filter(isWrong)
     demand(wrong.length === 0, `device ${d} to send no ${what}`, wrong)
   }
-const all =
+export const all =
   (...checks: readonly ((end: End) => void)[]) =>
   (end: End): void => {
     for (const check of checks) check(end)
@@ -2800,7 +2831,8 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { devices: 3 },
     ),
-    { check: offers(2, "personalEvent", 0, "newer") },
+    // Nothing says which was typed last, so the older one has a line too.
+    { check: lines(2, "newer", "older") },
   ),
   define(
     "random: a restore takes a text, and its item is deleted before it comes back",
@@ -2886,7 +2918,7 @@ const FROM_RANDOM: readonly Case[] = [
       restoreServer,
       { a: "signOut", d: 1, mode: "remove" },
     ]),
-    { accepts: ["removed"] },
+    { accepts: ["unheard"] },
   ),
   define(
     "random: a calendar was deleted and added again, and a restore brings the first one back",
@@ -3816,8 +3848,8 @@ const twoCopies = (...edits: readonly Action[]): Script =>
     ...edits,
   ])
 /** The first copy is the one that was added again, the other one stays. */
-const rename = (copy: "again" | "stays", value: string): Action => ({
-  ...type(1, value),
+const rename = (copy: "again" | "stays", value: string, d = 1): Action => ({
+  ...type(d, value),
   n: copy === "again" ? 0 : 1,
 })
 const COPIED_CALENDAR: readonly Case[] = [
@@ -3857,9 +3889,397 @@ const COPIED_CALENDAR: readonly Case[] = [
     ),
     { check: holds("calendar", { name: "last name" }) },
   ),
+  define(
+    "two copies: a copied phone renames one and removes it, after the first phone merged the two",
+    // Seed 40090653 on the draws of #827.
+    script([CALENDAR], 0, [
+      add(0),
+      add(1),
+      type(1, "the one that stays"),
+      clone(0),
+      sync(1),
+      type(2, "the one that goes"),
+      remove(2),
+      sync(0),
+      sync(2),
+      sync(1),
+    ]),
+    {
+      accepts: ["duplicate"],
+      check: holds("calendar", { name: "the one that stays" }),
+    },
+  ),
+  define(
+    "two copies: a copied phone renames the one that stays, and removes the other",
+    twoCopies(
+      clone(1),
+      rename("stays", "the one that stays", 2),
+      remove(2),
+      sync(1),
+      sync(2),
+      sync(0),
+    ),
+    {
+      accepts: ["duplicate"],
+      check: holds("calendar", { name: "the one that stays" }),
+    },
+  ),
 ]
 
-/** Every script written by hand, in the order of their groups. */
+/** A student removes the data of a device right after its last sync. */
+const LAST_SYNC: readonly Case[] = [
+  define(
+    "sign out: the last sync says that the event of a new task was deleted",
+    script([EVENT, TASK], 1, [
+      add(1, 1),
+      remove(0),
+      sync(0),
+      { a: "signOut", d: 1, mode: "remove", online: true },
+    ]),
+    { accepts: ["removed"], check: holds("task") },
+  ),
+  define(
+    "sign out: a text whose offer the student closed is still said",
+    script([EVENT], 1, [
+      type(1, "typed"),
+      remove(0),
+      sync(0),
+      sync(1),
+      { a: "closeOffer", d: 1, n: 0 },
+      { a: "signOut", d: 1, mode: "remove", online: true },
+    ]),
+    { accepts: ["removed"] },
+  ),
+  define(
+    "sign out: another device brings the event back without the text still offered",
+    // The engine closes the offer itself: the event is there, with another text.
+    script(
+      [EVENT],
+      1,
+      [
+        type(2, "typed elsewhere"),
+        type(1, "typed"),
+        remove(0),
+        sync(0),
+        sync(1),
+        sync(2),
+        bringBack(2),
+        sync(2),
+        { a: "signOut", d: 1, mode: "remove", online: true },
+      ],
+      { devices: 3 },
+    ),
+    {
+      accepts: ["removed"],
+      check: ends("personalEvent", "typed elsewhere"),
+    },
+  ),
+  define(
+    "sign out: a new task waits, its event is there, and the last sync fails",
+    script([EVENT, TASK], 1, [add(1, 1), removeData(1)]),
+    { check: holds("task") },
+  ),
+]
+
+const endSession = (d: number): Action => ({ a: "signOut", d, mode: "ended" })
+/** The student types the last one while the second is on its way. */
+const THREE_VALUES: readonly Action[] = [
+  type(0, "first"),
+  type(0, "second"),
+  typeDuringAnswer(0, "third"),
+  sync(0),
+]
+/** What a restore takes with the value that the account had. */
+const AFTER_RESTORE: readonly Case[] = [
+  define(
+    "again: a restore takes the first of two links, and the second had lost",
+    // Seed 263944.
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      sync(1),
+      restoreServer,
+    ]),
+    { check: all(holds("calendar", {}), isLost) },
+  ),
+  define(
+    "again: a restore takes the first of two links, and the second still waits",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      backUpServer,
+      addAgain(0),
+      addAgain(1),
+      sync(0),
+      restoreServer,
+    ]),
+    { check: isLinked() },
+  ),
+  define(
+    "again: a name typed elsewhere before the calendar was added again stays",
+    // Seed 556204. After the restore the link makes the subscription again, and
+    // the name that goes with it is only the one that this device showed.
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      loseCalendar,
+      sync(1),
+      type(0, "typed", calendarName),
+      addAgain(1),
+      restoreServer,
+      sync(1),
+      sync(0),
+    ]),
+    { check: all(isLinked(), ends("calendar", "typed", "name")) },
+  ),
+  define(
+    "joining: two calendars that the server lost are not one, whatever they showed",
+    // Seed 333517.
+    script(
+      [CALENDAR],
+      0,
+      [add(0), signIn(0), sync(0), add(1), loseSeveral, signIn(1)],
+      { signedIn: false },
+    ),
+    { check: all(isLost, holds("calendar", {})) },
+  ),
+  define(
+    "joining: after a restore, a device joins first with the value from before an edit",
+    // Seed 335186.
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        backUpServer,
+        sync(0),
+        type(0, "typed later"),
+        sync(0),
+        restoreServer,
+        signIn(2),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: ends("subject", "subject title 1") },
+  ),
+  define(
+    "joining: without a restore, a device joins with the value from before an edit",
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        sync(0),
+        type(0, "typed later"),
+        sync(0),
+        signIn(2),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+  define(
+    "restore: a value that had lost for a slow network, and the restore takes the other",
+    // Seed 736106.
+    script([SUBJECT], 1, [
+      backUpServer,
+      type(1, "#111111", color),
+      slow(1, 0, 5, color),
+      sync(0),
+      { a: "signOut", d: 1, mode: "remove", online: true },
+      wipe,
+      restoreServer,
+    ]),
+    { accepts: ["delay"] },
+  ),
+  define(
+    "restore: a phone of an erased account holds the value too, and only joins",
+    // Seed 781746.
+    script(
+      [SUBJECT],
+      1,
+      [
+        clone(0),
+        signIn(0),
+        sync(0),
+        signIn(2),
+        restoreServer,
+        signIn(2),
+        sync(2),
+        backUpServer,
+        type(2, "typed twice"),
+        type(0, "typed twice"),
+        sync(2),
+        { a: "signOut", d: 2, mode: "remove", online: true },
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    {
+      accepts: ["joined", "restore"],
+      check: ends("subject", "subject title 1"),
+    },
+  ),
+  define(
+    "sign out: two values lost to a later one, that a restore took and nobody holds",
+    // Seed 391950, once the script below was settled.
+    script([SUBJECT], 1, [
+      clone(1),
+      backUpServer,
+      type(0, "first"),
+      type(0, "second"),
+      type(1, "later"),
+      sync(1),
+      sync(0),
+      restoreServer,
+      signOut(0),
+      signOut(1),
+    ]),
+    { accepts: ["notSentYet", "restore"] },
+  ),
+  define(
+    "sign out: a restore took three values, and only a device signed out holds them",
+    // Seed 391950.
+    script([SUBJECT], 1, [...THREE_VALUES, restoreServer, endSession(0)]),
+    { accepts: ["notSentYet", "restore"] },
+  ),
+  define(
+    "sign out: a restore took three values, and only this device held the last",
+    script([SUBJECT], 1, [...THREE_VALUES, restoreServer, removeData(0)]),
+    { accepts: ["restore", "unheard"] },
+  ),
+  define(
+    "sign out: a restore took three values, and another device holds the last",
+    script([SUBJECT], 1, [
+      ...THREE_VALUES,
+      sync(1),
+      restoreServer,
+      endSession(0),
+    ]),
+    { check: ends("subject", "third") },
+  ),
+]
+
+/**
+ * A restore takes the later of two values, and the older one was never sent: the
+ * first device to sync decides (D02, 3). Without that, the later one stays.
+ */
+const NEVER_SENT: readonly Case[] = [
+  define(
+    "never sent: a calendar waits, a restore takes the name that another device gave it later",
+    // Seed 60539175 on the draws of #827.
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        signIn(1),
+        backUpServer,
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: holds("calendar", { visible: true }) },
+  ),
+  define(
+    "never sent: a device joins after a restore took the later value, and its older one stays",
+    // Seed 70123862 on the draws of #827.
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        backUpServer,
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        restoreServer,
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restore"], check: ends("subject", "older") },
+  ),
+  define(
+    "never sent: without a restore, the later name of a calendar that waits elsewhere stays",
+    script(
+      [CALENDAR],
+      0,
+      [add(0), signIn(0), signIn(1), add(1), type(1, "typed later"), sync(1)],
+      { signedIn: false },
+    ),
+    { check: holds("calendar", { name: "typed later" }) },
+  ),
+  define(
+    "never sent: the backup already had the later name of a calendar that waits elsewhere",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        signIn(1),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+    { check: holds("calendar", { name: "typed later" }) },
+  ),
+  define(
+    "never sent: without a restore, the later value of the account stays when a device joins",
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+  define(
+    "never sent: the backup already had the later value, which stays when a device joins",
+    script(
+      [SUBJECT],
+      1,
+      [
+        signIn(1),
+        type(0, "older"),
+        add(1),
+        type(1, "typed later"),
+        sync(1),
+        backUpServer,
+        restoreServer,
+        signIn(0),
+      ],
+      { signedIn: false },
+    ),
+    { check: ends("subject", "typed later") },
+  ),
+]
+
+/** The scripts of this file, in the order of their groups. */
 export const CASES: readonly Case[] = [
   ...DISPUTED,
   ...DELETIONS,
@@ -3871,4 +4291,7 @@ export const CASES: readonly Case[] = [
   ...REVIEWED,
   ...COPIED_PHONE,
   ...COPIED_CALENDAR,
+  ...LAST_SYNC,
+  ...AFTER_RESTORE,
+  ...NEVER_SENT,
 ]

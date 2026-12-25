@@ -14,6 +14,29 @@ export type Busy = {
   readonly value?: string
 }
 
+export type SignIn = {
+  a: "signIn"
+  d: number
+  account: number
+  choice: "add" | "doNotAdd" | "cancel"
+  /** What happens while the sheet is on the screen. */
+  under?: Under
+  fates?: readonly Fate[]
+}
+
+/** Under the sheet that asks to join an account. */
+export type Under =
+  /** Another tab: the session is now the one of this person. */
+  | { a: "session"; account: number }
+  /** Several things, for a script written by hand. */
+  | { a: "all"; actions: readonly Action[] }
+  | Extract<
+      Action,
+      {
+        a: "add" | "edit" | "delete" | "sync" | "restoreServer" | "backUpServer"
+      }
+    >
+
 export type Action =
   | { a: "add"; d: number; kind: number; n: number }
   | {
@@ -59,8 +82,16 @@ export type Action =
     }
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }
-  | { a: "signIn"; d: number; account: number; choice: "add" | "doNotAdd" }
-  | { a: "signOut"; d: number; mode: "keep" | "remove" | "ended" }
+  | SignIn
+  | {
+      a: "signOut"
+      d: number
+      mode: "keep" | "remove" | "ended"
+      /** It reaches the server first, and hears of a restore. */
+      online?: boolean
+    }
+  /** The data from before joining, on a device that signed out. */
+  | { a: "putBack"; d: number }
   /**
    * The account is deleted while a request of the second tab is on its way. The
    * first tab removes its data, joins `account` and adds an item, then the answer
@@ -87,7 +118,8 @@ export type Action =
   | { a: "clock"; d: number; minutes: number }
   | { a: "wait"; hours: number }
   | { a: "backUpServer" }
-  | { a: "restoreServer" }
+  /** From the last backup, or from an older one. */
+  | { a: "restoreServer"; back?: number }
   /**
    * The server no longer has the calendars of an address. A script written by
    * hand may do it although the address has several subscriptions, which merge
@@ -172,6 +204,20 @@ const DRAWS: {
     const { kind, n, field: name } = field(random)
     return { busy: { before: random.upTo(3), kind, n, field: name } }
   }
+  const under = (random: Random): Under => {
+    const a = random.pick([
+      "session",
+      "add",
+      "edit",
+      "delete",
+      "sync",
+      "restoreServer",
+    ] as const)
+    if (a === "session") return { a, account: random.upTo(1) }
+    if (a === "restoreServer") return { a }
+    if (a === "sync") return { a, ...device(random), fates: [] }
+    return a === "edit" ? { a, ...field(random) } : { a, ...item(random) }
+  }
   const tab = (random: Random) => (random.isTrue(0.25) ? { tab: 1 } : {})
   return {
     add: [8, item],
@@ -238,7 +284,16 @@ const DRAWS: {
       (random) => ({
         ...device(random),
         account: random.upTo(1),
-        choice: random.pick(["add", "doNotAdd"] as const),
+        choice: random.pick([
+          "add",
+          "add",
+          "add",
+          "doNotAdd",
+          "doNotAdd",
+          "cancel",
+        ] as const),
+        ...(random.isTrue(0.3) && { under: under(random) }),
+        ...(random.isTrue(0.2) && { fates: fates(random) }),
       }),
     ],
     signOut: [
@@ -246,8 +301,10 @@ const DRAWS: {
       (random) => ({
         ...device(random),
         mode: random.pick(["keep", "remove", "ended"] as const),
+        ...(random.isTrue() && { online: true }),
       }),
     ],
+    putBack: [1, device],
     deleteAccount: [
       0,
       (random) => ({ ...device(random), account: random.upTo(1) }),
@@ -273,7 +330,10 @@ const DRAWS: {
     ],
     wait: [2, (random) => ({ hours: random.pick([0.1, 1, 24, 400]) })],
     backUpServer: [2, nothing],
-    restoreServer: [2, nothing],
+    restoreServer: [
+      2,
+      (random) => (random.isTrue(0.3) ? { back: 1 + random.upTo(2) } : {}),
+    ],
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
     forget: [1, nothing],
@@ -293,6 +353,38 @@ const MUTABLE: readonly ActionName[] = [
   "move",
 ]
 
+const ABOUT_ACCOUNTS: ReadonlySet<ActionName> = new Set([
+  "signIn",
+  "signOut",
+  "putBack",
+  "backUpServer",
+  "restoreServer",
+])
+
+/**
+ * Two devices share an account, a restore erases it, and one of them starts it
+ * again. Chance alone almost never draws these steps in this order.
+ */
+function drawErased(random: Random, draw: () => Action): Action[] {
+  const join = (d: number): Action => ({
+    a: "signIn",
+    d,
+    account: 0,
+    choice: "add",
+  })
+  const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
+  const steps: Action[] = [
+    join(0),
+    sync(0),
+    join(1),
+    sync(1),
+    { a: "restoreServer" },
+    sync(1),
+    join(1),
+  ]
+  return steps.flatMap((step) => (random.isTrue(0.3) ? [draw(), step] : [step]))
+}
+
 /**
  * Each script uses few kinds and leaves out some actions, so that the devices
  * meet on the same items.
@@ -309,23 +401,31 @@ export function drawScript(
   const names = (Object.keys(DRAWS) as ActionName[]).filter(
     (name) => !muted.has(name),
   )
-  const total = names.reduce((sum, name) => sum + DRAWS[name][0], 0)
+  // Some scripts are about the account itself: restores in a row, and joining.
+  const isAboutAccounts = random.isTrue(0.35)
+  const weightOf = (name: ActionName) =>
+    DRAWS[name][0] * (isAboutAccounts && ABOUT_ACCOUNTS.has(name) ? 4 : 1)
+  const total = names.reduce((sum, name) => sum + weightOf(name), 0)
   const draw = (): Action => {
     let left = random.next() * total
     const name =
-      names.find((one) => (left -= DRAWS[one][0]) < 0) ?? ("sync" as const)
+      names.find((one) => (left -= weightOf(one)) < 0) ?? ("sync" as const)
     return { a: name, ...DRAWS[name][1](random) } as Action
   }
   const kinds = [0, 1, 2, 3, 4, 5].filter(() => random.isTrue())
+  // Otherwise the first backup is older than every account: it erases them.
+  const signedIn = random.isTrue(isAboutAccounts ? 0.35 : 0.7)
+  const isErased = !signedIn && isAboutAccounts && random.isTrue()
+  const actions = Array.from({ length: 1 + random.upTo(longest - 1) }, draw)
   return {
     devices: 2 + random.upTo(1),
-    signedIn: random.isTrue(0.7),
+    signedIn,
     oldApp: random.isTrue(0.3),
     accounts: 1 + random.upTo(1),
     kinds: kinds.length > 0 ? kinds : [1, 2],
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
-    actions: Array.from({ length: 1 + random.upTo(longest - 1) }, draw),
+    actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
   }
 }
 
@@ -370,7 +470,8 @@ export async function shorten(
         actions: best.actions.with(index, { ...action, ...changed }),
       })
     if ("busy" in action) await at({ busy: undefined })
-    if ("fates" in action && action.fates.length > 0) await at({ fates: [] })
+    if ("fates" in action && action.fates?.length) await at({ fates: [] })
+    if ("under" in action) await at({ under: undefined })
   }
   return best
 }

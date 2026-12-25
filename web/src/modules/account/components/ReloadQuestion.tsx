@@ -8,7 +8,11 @@ import { useNews } from "../business/useNews"
 import { useAccount } from "../data/accountContext"
 import { LossWarning } from "./LossWarning"
 
-const itemsOf = ({ waiting, refused }: SignOutList) => [...waiting, ...refused]
+const itemsOf = ({ waiting, refused, offered }: SignOutList) => [
+  ...waiting,
+  ...refused,
+  ...offered,
+]
 
 /**
  * Whether `now` has an item that the student was not told of. The revision cannot

@@ -103,8 +103,9 @@ export function CalendarList({
   }
 
   const saveName = async (id: string, name: string, isShared: boolean) => {
-    setPending(null)
+    if (isShared) setPending(null)
     if (!(await workspaceActions.renameCalendar(id, name))) return
+    setPending(null)
     const message = t("calendarList.renamed", { name })
     // A name that the server has lasts, whatever this browser can do.
     toast.success(isShared ? message : savedMessage(message))
@@ -163,7 +164,7 @@ export function CalendarList({
       <RenameCalendarSheet
         calendar={pending?.type === "rename" ? pending.calendar : null}
         onClose={() => setPending(null)}
-        onRenamed={(...renamed) => void saveName(...renamed)}
+        onRenamed={saveName}
       />
 
       <CalendarColorSheetUI

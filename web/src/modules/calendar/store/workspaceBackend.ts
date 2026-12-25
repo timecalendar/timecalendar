@@ -73,12 +73,21 @@ export type WorkspaceBackend = Backend<WorkspaceRows> & {
   onShown?: () => void
 }
 
-/** For a page that shows no calendar. What it still tries to save is refused. */
-export const createEmptyBackend = (onShown?: () => void): WorkspaceBackend => ({
+/**
+ * For a page that shows no calendar. What it still tries to save is refused.
+ * `check` is that of `account`.
+ */
+export const createEmptyBackend = ({
+  onShown,
+  check = () => {},
+}: {
+  onShown?: () => void
+  check?: () => unknown
+} = {}): WorkspaceBackend => ({
   transaction: () => Promise.reject(new ClosedCalendarError()),
   watch: () => () => {},
   close: () => {},
-  account: { leavesNoTrace: true, check: () => {} },
+  account: { leavesNoTrace: true, check },
   isEmpty: true,
   onShown,
 })

@@ -240,11 +240,13 @@ export function openOperations(draft: AccountDraft) {
         return setState(draft, "setAside", { savedAt: operation.savedAt })
       }
       case "putBack": {
-        if (!stateOf(draft, "setAside"))
-          throw new Error("There is no copy to put back")
+        const copy = stateOf(draft, "setAside")
+        if (!copy) throw new Error("There is no copy to put back")
         await load("aside")
         const aside = rowsOf("aside")
         await erase(Object.keys(TABLES_OF) as StoredPart[])
+        // A page can put it back late: how old it is decides then (`finish`).
+        setState(draft, "notAdded", stateOf(draft, "notAdded") ?? copy.savedAt)
         return aside.forEach(putRow)
       }
       case "erase":

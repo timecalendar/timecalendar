@@ -9,6 +9,9 @@ import { UnavailableError } from "./unavailable"
 /**
  * Answers a request, and first ends the session that its browser left. When
  * Redis is away, the next request tries again: nothing reads this session.
+ *
+ * Only a page that loads takes the two cookies away. Any other answer can come
+ * after the next sign-in of this browser, and would sign that student out.
  */
 export async function answerWithoutLeftSession(
   request: Request,
@@ -29,7 +32,8 @@ export async function answerWithoutLeftSession(
   const isSignIn = response.headers
     .getSetCookie()
     .some((line) => line.startsWith(`${SESSION_COOKIE}=`))
-  if (isEnded && !isSignIn)
+  const isPage = request.headers.get("sec-fetch-mode") === "navigate"
+  if (isEnded && isPage && !isSignIn)
     for (const line of expiredSessionCookies())
       response.headers.append("Set-Cookie", line)
   return response

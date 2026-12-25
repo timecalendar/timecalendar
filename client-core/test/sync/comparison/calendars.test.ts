@@ -12,6 +12,7 @@ import {
 } from "../examples/data"
 import type { ServerState, StoredRecord } from "../examples"
 import type { LocalRecord, QueueRow } from "../../../src/sync/contract"
+import { getDerivedId } from "../../../src/sync/engine"
 import {
   account,
   BEFORE,
@@ -194,7 +195,8 @@ describe("a calendar that the account merged", () => {
       ]),
     )
     expect(after.queue).toEqual([
-      row(second, "new-1", ["name"], {
+      // The id that every copy of this phone computes.
+      row(second, getDerivedId("moved", "rename", OTHER_CALENDAR), ["name"], {
         replaces: ["creation", "former"],
         seen: 39,
       }),
@@ -244,7 +246,11 @@ describe("a calendar that the account merged", () => {
         inAccount(OTHER_CALENDAR),
       ]),
     )
-    expect(after.queue).toEqual([row(second, "new-1", ["color"], { refused })])
+    expect(after.queue).toEqual([
+      row(second, getDerivedId("moved", "paint", OTHER_CALENDAR), ["color"], {
+        refused,
+      }),
+    ])
     expect(find(after.records, second)?.fields?.["color"]).toBe("red")
   })
 

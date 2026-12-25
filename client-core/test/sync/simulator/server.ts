@@ -45,16 +45,18 @@ export type SimulatedServer = {
   hasCalendar: (id: string) => boolean
   backUp: () => void
   /**
-   * Puts the last backup back, then gives every account a new epoch. False when
-   * there is none, or when an account is younger than it: see T54.
+   * Puts a backup back, 0 for the last one, then gives every account a new epoch.
+   * An account that is younger than the backup is erased. False without a backup.
    */
-  restore: () => boolean
+  restore: (back: number) => boolean
   /** The epochs of an account, and where it is in the present one. */
   getCourse: (person: string) => Course | null
   /** The change ids are kept 180 days. */
   forgetChanges: () => void
   /** The live records of a person, for the judge. */
   read: (person: string) => readonly AnyRecord[]
+  /** `kind/record` of the items whose deletion the account remembers. */
+  readDeleted: (person: string) => readonly string[]
 }
 
 type Answer<T> = { answer: T } | { error: ErrorCode }
@@ -684,7 +686,9 @@ export function createModel({
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
-  let backup: Map<string, StoredAccount> | null = null
+  /** The accounts that were deleted: their ids still belong to somebody. */
+  const closedIds = new Set<string>()
+  const backups: ReadonlyMap<string, StoredAccount>[] = []
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
 
@@ -692,12 +696,13 @@ export function createModel({
     person: string,
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
+    if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
     const account = accounts.get(person)
-    if (!account)
-      return {
-        error: closed.has(person) ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
-      }
-    return account.id === asked ? { account } : { error: "OTHER_ACCOUNT" }
+    if (account?.id === asked) return { account }
+    // An id that nobody has is the one of an account that a restore erased.
+    const isKnown =
+      closedIds.has(asked) || [...accounts.values()].some((a) => a.id === asked)
+    return { error: isKnown ? "OTHER_ACCOUNT" : "ACCOUNT_NOT_STARTED" }
   }
   const describe = (
     person: string,
@@ -750,6 +755,8 @@ export function createModel({
         .filter(({ kind }) => kind === "calendar")
       const matches = tokens.flatMap((token) => {
         const source = calendars.byToken.get(token)?.source
+        // Nobody knows any more what a lost calendar showed.
+        if (source === undefined) return []
         const same = live.find(
           ({ calendar }) => calendars.sourceOf(calendar) === source,
         )
@@ -758,17 +765,21 @@ export function createModel({
       return { answer: { matches } }
     },
     deleteAccount(person) {
-      if (accounts.delete(person)) closed.add(person)
+      const account = accounts.get(person)
+      if (!account) return
+      accounts.delete(person)
+      closed.add(person)
+      closedIds.add(account.id)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {
-      backup = copyAll(accounts)
+      backups.push(copyAll(accounts))
     },
-    restore() {
-      const { size } = accounts
-      if (!backup || backup.size < size) return false
+    restore(back) {
+      const backup = backups.at(-1 - (back % (backups.length || 1)))
+      if (!backup) return false
       accounts = copyAll(backup)
       for (const account of accounts.values()) startEpoch(account, newId())
       return true
@@ -782,6 +793,10 @@ export function createModel({
     forgetChanges() {
       for (const account of accounts.values()) account.known.clear()
     },
+    readDeleted: (person) =>
+      [...(accounts.get(person)?.records ?? [])].flatMap(([key, stored]) =>
+        isLive(stored) ? [] : [key],
+      ),
     read: (person) =>
       [...(accounts.get(person)?.records.values() ?? [])]
         .filter(isLive)

@@ -110,6 +110,7 @@ never deleted, so an older version still starts.
   with one device that missed two restores.
 - After a restore, when two devices hold different later versions of the same field, the first one to
   sync decides. An item deleted after the backup can come back ([D02](D02-conflict-rules.md)).
+- Two restores in the wrong order can lose a later value: D02, loss 3.
 - 4.0.0 waits until every kind of data goes through the queue.
 - The forgotten-restore check helps only until the counter catches up. The command stays mandatory and is part of the
   restore procedure. When it was forgotten, the server does not know the counter of the backup, so a
@@ -131,3 +132,6 @@ never deleted, so an older version still starts.
   2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end", given with "just rework on the roadmap before"; evidence #737 at `06ecb932`,
   the edits in the commits after it
+- D11, amendment (two restores in the wrong order): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"

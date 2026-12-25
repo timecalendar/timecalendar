@@ -174,6 +174,37 @@ describe("user-calendars repository", () => {
     ])
   })
 
+  it("updateNames keeps the date the server gives, and writes nothing twice", async () => {
+    seed()
+    const refreshed = "2026-12-24T08:12:00.000Z"
+    const answer = [
+      { id: "cal-1", name: calendar.name, lastUpdatedAt: refreshed },
+      { id: "cal-2", name: second.name },
+    ]
+    await updateNames(answer)
+    expect(await held()).toEqual([
+      { ...calendar, lastUpdatedAt: new Date(refreshed) },
+      second,
+    ])
+
+    const updates: string[] = []
+    database.onExecute = (source) => {
+      if (/^update/iu.test(source)) updates.push(source)
+    }
+    await updateNames(answer)
+    expect(updates).toEqual([])
+  })
+
+  it("updateNames keeps the date beside a name of the student", async () => {
+    await upsert(calendar)
+    await setOwnName("cal-1", "Mine")
+    const lastUpdatedAt = "2026-12-24T08:12:00.000Z"
+    await updateNames([{ id: "cal-1", name: calendar.name, lastUpdatedAt }])
+    expect(rows()).toMatchObject([
+      { name: "Mine", serverName: calendar.name, lastUpdatedAt },
+    ])
+  })
+
   it("updateNames changes no name when one of them fails", async () => {
     seed()
     let updates = 0

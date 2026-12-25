@@ -15,9 +15,9 @@ export type SignOutQuestionProps = {
 }
 
 /**
- * Sends what waits, then says how many items would be lost, refused ones
- * included. An edit made meanwhile, in another tab too, shows the new number and
- * asks again.
+ * Sends what waits, then says how many items would be lost, with those that the
+ * account refused and the texts that are still offered. An edit made meanwhile,
+ * in another tab too, shows the new number and asks again.
  */
 export function SignOutQuestion({
   onClose,
@@ -28,7 +28,11 @@ export function SignOutQuestion({
   const { loss, askedAgain, isRunning, read, signOut, putBack } = useSignOut()
   const news = useNews(askedAgain)
   const count = loss?.count ?? 0
-  const onlyRefused = count > 0 && loss?.own.refused.length === count
+  // What another page did not send may wait too: only its number is known.
+  const canSend = loss
+    ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
+    : !isRunning
+  const canView = !canSend && !!loss?.own.refused.length
   const setAside = "setAside" in state ? state.setAside : null
 
   return (
@@ -41,12 +45,12 @@ export function SignOutQuestion({
         <LossWarning loss={loss} />
       </Stack>
       <Stack spacing={2}>
-        {onlyRefused && (
+        {canView && (
           <AppButton disabled={isRunning} onClick={onViewRefused}>
             {t("state.view")}
           </AppButton>
         )}
-        {(loss ? count > 0 && !onlyRefused : !isRunning) && (
+        {canSend && (
           <AppButton disabled={isRunning} onClick={read}>
             {t("signOut.retry")}
           </AppButton>
