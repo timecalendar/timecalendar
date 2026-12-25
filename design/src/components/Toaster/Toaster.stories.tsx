@@ -72,6 +72,8 @@ export const WithAction: Story = {
         variant="outlined"
         onClick={() =>
           toast("Calendrier retiré", {
+            // One message, even when the story before left its own.
+            id: "removed",
             duration: Infinity,
             action: { label: "Annuler", onClick: () => {} },
           })
