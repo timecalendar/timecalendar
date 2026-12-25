@@ -1,11 +1,19 @@
 // Created for Drizzle's Expo migration bundling: Metro must resolve .sql as a
 // source extension so the generated migration files bundle. Otherwise this is
-// the Expo default (getDefaultConfig) — no other customization.
+// the Expo default (getDefaultConfig), with a cache key per checkout (below).
 const { getDefaultConfig } = require("expo/metro-config")
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname)
 
 config.resolver.sourceExts.push("sql")
+
+// All checkouts of a computer share Metro's cache and pnpm's store, and Metro's
+// key has no trace of the checkout. But some cached results belong to one: the
+// folder of the pages (expo-router/_ctx), the folder of .env.local in development
+// (expo/virtual/env), the text of the migrations. Without this line, a build can
+// have the pages, the server address or the migrations of another checkout.
+// --reset-cache is no answer: Expo ignores it when CI is set.
+config.cacheVersion = `${config.cacheVersion}:${__dirname}`
 
 module.exports = config
