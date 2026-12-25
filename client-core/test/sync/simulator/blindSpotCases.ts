@@ -54,13 +54,10 @@ import { againThenBack } from "./refusedCalendarCases"
 import {
   emptyNote,
   joinsChanged,
-  noRule,
   otherColor,
-  otherRule,
   typedWhileBroughtBack,
 } from "./restoredLineCases"
 import type { Action } from "./script"
-import { SERIES } from "./series"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
 // scripts have no check of their own: the rules of the judge must find the bug.
@@ -2298,11 +2295,9 @@ const RESTORED_LINES: readonly BlindSpot[] = [
 const JOINED_LINES: readonly BlindSpot[] = [
   { name: "another color", changes: otherColor },
   { name: "an emptied note", changes: emptyNote },
-  { name: "another rule", changes: otherRule, kind: SERIES },
-  { name: "a cleared rule", changes: noRule, kind: SERIES },
-].flatMap(({ name, changes, kind }) => {
-  const one = joinsChanged(changes, { kind })
-  const older = joinsChanged(changes, { kind, hasOlderCopy: true })
+].flatMap(({ name, changes }) => {
+  const one = joinsChanged(changes)
+  const older = joinsChanged(changes, { hasOlderCopy: true })
   return [
     spot("joinUnsaid", `blind spot: ${name}, and no screen says it`, one),
     spot("copyForgotten", `blind spot: ${name}, and no copy has it`, one),

@@ -1,7 +1,10 @@
 import {
+  assertCanHoldTo,
   compareTimes,
+  holdTo,
+  howItEnded,
   parseCores,
-  parsePeakMemory,
+  parseMemory,
   parseProcessorSeconds,
   parseProcessorTimes,
   type ProcessorTimes,
@@ -89,12 +92,38 @@ describe("the peak memory of a server", () => {
   it("is read in MB", () => {
     const status =
       "VmPeak:\t 1200000 kB\nVmHWM:\t  204800 kB\nVmRSS:\t 1024 kB\n"
-    expect(parsePeakMemory(status)).toBe(200)
+    expect(parseMemory(status, "VmHWM")).toBe(200)
+    expect(parseMemory(status, "VmRSS")).toBe(1)
   })
 
   it("is not known where the system does not say it", () => {
-    expect(parsePeakMemory(null)).toBe("not known")
-    expect(parsePeakMemory("Name:\tnode\n")).toBe("not known")
+    expect(parseMemory(null, "VmHWM")).toBe("not known")
+    expect(parseMemory("Name:\tnode\n", "VmHWM")).toBe("not known")
+  })
+})
+
+describe("a server held to its memory", () => {
+  it("asks for the limit, without swap", () => {
+    const command = holdTo(768).join(" ")
+    expect(command).toMatch(/^systemd-run --user --scope /)
+    expect(command).toContain("-p MemoryMax=768M -p MemorySwapMax=0")
+  })
+
+  it("needs a system that applies it", () => {
+    expect(() => assertCanHoldTo(768, () => "805306368\n")).not.toThrow()
+    const cannot = "cannot hold a server to 768 MiB"
+    expect(() => assertCanHoldTo(768, () => "max\n")).toThrow(cannot)
+    const fail = () => {
+      throw new Error("spawnSync systemd-run ENOENT")
+    }
+    expect(() => assertCanHoldTo(768, fail)).toThrow("ENOENT")
+  })
+
+  it("says how it ended", () => {
+    const lives = { exitCode: null, signalCode: null }
+    expect(howItEnded(lives)).toBeNull()
+    expect(howItEnded({ ...lives, signalCode: "SIGKILL" })).toBe("SIGKILL")
+    expect(howItEnded({ ...lives, exitCode: 1 })).toBe("exit 1")
   })
 })
 

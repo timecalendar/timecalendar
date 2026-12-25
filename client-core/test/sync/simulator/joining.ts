@@ -1,3 +1,4 @@
+import type { DateOf, Repeat } from "../../../src/events"
 import type {
   Contents,
   Fields,
@@ -8,7 +9,10 @@ import type {
   OfferedText,
   QueueRow,
 } from "../../../src/sync/contract"
-import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import {
+  getDerivedId,
+  getRestoredId,
+} from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
 import { toText as toJson } from "./toText"
@@ -78,9 +82,13 @@ const isTyped = ([field, value]: readonly [string, Json]) =>
   value !== false
 const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 
-/** An emptied subject or mark says nothing. The others are made by the student. */
+/**
+ * An emptied subject or mark says nothing, nor does the mark of a date, which is sent
+ * without a question. The others are made by the student.
+ */
 const saysSomething = ({ kind, fields }: LocalRecord) =>
-  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
+  kind !== "dateMark" &&
+  (!["subject", "classMark"].includes(kind) || hasTyped(fields))
 
 const holdsUnknown = ({ kind, fields }: LocalRecord, knows: Joining["knows"]) =>
   Object.entries(fields).some(
@@ -93,15 +101,128 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
 }
 
-/** An event typed twice: title, start, end and place. */
-const meetingOf = ({ fields }: Pick<LocalRecord, "fields">) =>
-  encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
+type Event = Pick<LocalRecord, "record" | "fields">
+const DAY = 24 * 60 * 60 * 1000
+const partOf = ({ fields }: Pick<LocalRecord, "fields">) =>
+  fields.partOf as DateOf | null | undefined
+const ruleOf = ({ fields }: Pick<LocalRecord, "fields">) =>
+  fields.repeat as Repeat | null | undefined
 
-const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
-  encode(a.fields.description) === encode(b.fields.description)
-const canMeet = (a: LocalRecord, b: LocalRecord) =>
-  meetingOf(a) === meetingOf(b) &&
-  (hasSameDescription(a, b) || !a.fields.description || !b.fields.description)
+/** The date that an event replaces or starts from. A first series names none. */
+export function placeOf(event: Event): DateOf | null {
+  const rule = ruleOf(event)
+  const named = partOf(event) ?? null
+  if (named || !rule) return named
+  const start = Date.parse(rule.from) - rule.shift * DAY
+  const day = new Date(start).toISOString().slice(0, 10)
+  return { event: event.record, day }
+}
+
+const knowsFamily = (dump: Dump, family: string | undefined) =>
+  [...dump.values()].some(
+    (one) =>
+      (placeOf(one) ?? (one.fields.date as DateOf | undefined))?.event ===
+      family,
+  )
+
+/** The only series of a side that starts on the first day of its family. */
+export function isBeginning(event: Event, dump: Dump): boolean {
+  const place = placeOf(event)
+  if (!place || !ruleOf(event)) return false
+  return [...dump.values()].every((one) => {
+    if (one.record === event.record || !ruleOf(one)) return true
+    const other = placeOf(one)
+    return other?.event !== place.event || other.day > place.day
+  })
+}
+
+/** What the names of a family of the device are, once it met one of the account. */
+type Family = {
+  readonly from: string
+  readonly to: string
+  readonly days: number
+}
+
+/** The families of these pairs, each an event of the device and the one that it met. */
+const findFamilies = (
+  pairs: readonly (readonly [was: Event, now: Event])[],
+  here: Dump,
+): Family[] =>
+  pairs.flatMap(([was, now]) => {
+    const [from, to] = [placeOf(was), placeOf(now)]
+    if (!from || !to || !isBeginning(was, here)) return []
+    const days = (ruleOf(was)?.shift ?? 0) - (ruleOf(now)?.shift ?? 0)
+    return [{ from: from.event, to: to.event, days }]
+  })
+
+export const moveDay = ({ day }: Pick<DateOf, "day">, days: number) =>
+  new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10)
+export const moveRule = (rule: Repeat, days: number): Repeat => ({
+  ...rule,
+  shift: rule.shift - days,
+})
+
+/** What names one of these families has the name of the account, and stays on its days. */
+function nameNow(item: OfferedItem, families: readonly Family[]): Fields {
+  const { kind, fields } = item
+  const isMark = kind === "dateMark"
+  const place = isMark
+    ? (fields.date as DateOf | undefined)
+    : kind === "personalEvent"
+      ? placeOf(item)
+      : null
+  const family = families.find(({ from }) => from === place?.event)
+  if (!place || !family) return fields
+  const rule = ruleOf({ fields })
+  return {
+    ...fields,
+    [isMark ? "date" : "partOf"]: {
+      event: family.to,
+      day: moveDay(place, family.days),
+    },
+    ...(rule && { repeat: moveRule(rule, family.days) }),
+  }
+}
+
+/** An event, and what the device or the account holds with it. */
+type Held = readonly [event: Event, dump: Dump]
+
+/**
+ * An event typed twice: title, start, end, place and rule. Two series that begin families
+ * which the other side does not know have names of their own, and may have been moved to
+ * their days. The other names are compared as they are: see `nameNow`.
+ */
+function isSameEvent([a, here]: Held, [b, there]: Held): boolean {
+  const areApart =
+    isBeginning(a, here) &&
+    isBeginning(b, there) &&
+    !knowsFamily(there, placeOf(a)?.event) &&
+    !knowsFamily(here, placeOf(b)?.event)
+  const [one, other] = [a, b].map((event) => {
+    const { title, time, location, repeat } = event.fields
+    return encode([
+      title ?? "",
+      time ?? null,
+      location ?? "",
+      areApart ? { ...ruleOf(event), shift: 0 } : (repeat ?? null),
+      areApart ? null : placeOf(event),
+    ])
+  })
+  return one === other
+}
+
+export const hasSameDescription = (a: Event, b: Event) =>
+  encode(a.fields.description ?? "") === encode(b.fields.description ?? "")
+export const canMeet = (a: Held, b: Held) =>
+  isSameEvent(a, b) &&
+  (hasSameDescription(a[0], b[0]) ||
+    !a[0].fields.description ||
+    !b[0].fields.description)
+
+/** Two events that met are in one place, the one of the account: nothing is lost. */
+const isPlace = (key: string, now: LocalRecord, name: string, value: Json) =>
+  key !== `${now.kind}/${now.record}` &&
+  (name === "partOf" || (name === "repeat" && value !== null))
 
 export const isSameDump = (a: Dump, b: Dump): boolean => {
   const encodeDump = (dump: Dump) =>
@@ -134,12 +255,14 @@ function findIn(
       other.calendar &&
       addressOf(calendar.token) === addressOf(other.calendar.token)
     if (isSameCalendar) return other
-    if (item.kind === "personalEvent" && canMeet(item, other)) return other
   }
   return null
 }
 
-/** Two equal events here never meet the same event of the account: one stays. */
+/**
+ * Two equal events here never meet the same event of the account: one stays. The series
+ * that begin their family meet first, then what has the name of the account since.
+ */
 function meetEvents({
   before,
   account,
@@ -155,16 +278,41 @@ function meetEvents({
   const here = eventsOf(before.dump, account).filter(
     ([key, item]) => !deleted.has(key) && !holdsUnknown(item, knows),
   )
-  // Equal descriptions first.
-  for (const matches of [hasSameDescription, () => true])
-    for (const [key, item] of here) {
-      const index = met.has(key)
-        ? -1
-        : free.findIndex((one) => canMeet(item, one) && matches(item, one))
-      const [found] = index < 0 ? [] : free.splice(index, 1)
-      if (found) met.set(key, found)
-    }
-  return met
+  const meetNow = (families: readonly Family[]) => {
+    // Equal descriptions first.
+    for (const matches of [hasSameDescription, () => true])
+      for (const [key, item] of here) {
+        const now = { ...item, fields: nameNow(item, families) }
+        const index = met.has(key)
+          ? -1
+          : free.findIndex(
+              (one) =>
+                canMeet([now, before.dump], [one, account]) &&
+                matches(item, one),
+            )
+        const [found] = index < 0 ? [] : free.splice(index, 1)
+        if (found) met.set(key, found)
+      }
+  }
+  meetNow([])
+  const families = findFamilies(
+    here.flatMap(([key, item]) => {
+      const now = met.get(key)
+      return now ? [[item, now] as const] : []
+    }),
+    before.dump,
+  )
+  if (families.length > 0) meetNow(families)
+  return { met, families }
+}
+
+/** The id of a mark is made from the name of its date. */
+function getKeyNow(item: LocalRecord, families: readonly Family[]): string {
+  const { kind, record } = item
+  const fields = nameNow(item, families)
+  if (kind !== "dateMark" || fields === item.fields) return `${kind}/${record}`
+  const { event, day } = fields.date as DateOf
+  return `${kind}/${getDerivedId(kind, event, day)}`
 }
 
 /** The item of `there` that each item of the device is, or becomes. */
@@ -173,36 +321,25 @@ function meet(
   there: Dump,
 ): ReadonlyMap<string, LocalRecord> {
   const { before, addressOf } = joining
-  const events = meetEvents({ ...joining, account: there })
+  const { met, families } = meetEvents({ ...joining, account: there })
   return new Map(
     [...before.dump].flatMap(([key, item]) => {
       const found =
         item.kind === "personalEvent"
-          ? (there.get(key) ?? events.get(key))
-          : findIn(there, key, item, addressOf)
+          ? (there.get(key) ?? met.get(key))
+          : findIn(there, getKeyNow(item, families), item, addressOf)
       return found ? [[key, found] as const] : []
     }),
   )
 }
 
 /** What the account lacks of this device: whole items, and fields never set. */
-function listLacking({
-  before,
-  account,
-  deleted,
-  addressOf,
-  knows,
-}: Pick<
-  Joining,
-  "before" | "account" | "deleted" | "addressOf" | "knows"
->): string[] {
-  const met = meetEvents({ before, account, deleted, knows })
+function listLacking(joining: Joining): string[] {
+  const { before, account, deleted, knows } = joining
+  const met = meet(joining, account)
   return [...before.dump].flatMap(([key, item]) => {
     const event = eventOf(item)
-    const theirs =
-      item.kind === "personalEvent"
-        ? (account.get(key) ?? met.get(key) ?? null)
-        : findIn(account, key, item, addressOf)
+    const theirs = met.get(key) ?? null
     // D04: the calendar of a school timetable is known by its address, so the
     // account can have it again under another id than the deleted one.
     const isThere = theirs !== null && item.kind === "calendar"
@@ -223,12 +360,25 @@ function listLacking({
 type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
+/** Every rule of a script gives each day between two, so its days say it all. */
+const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
+  const date = item.fields.partOf as DateOf | null | undefined
+  if (!date || item.fields.repeat) return false
+  return all.some(({ record, fields }) => {
+    const rule = fields.repeat as Repeat | null | undefined
+    const family = (fields.partOf as DateOf | null | undefined)?.event ?? record
+    if (!rule || family !== date.event) return false
+    return rule.from <= date.day && date.day <= (rule.until ?? date.day)
+  })
+}
 /**
  * What the sheet says of these items. An emptied one is not counted, nor a date of a
- * series, which goes with its event.
+ * series of `all`, which goes with its event, but when there is nothing else to say.
  */
-function describeContents(items: Iterable<LocalRecord>): Told {
-  const told = [...items].filter(saysSomething)
+function describeContents(items: readonly LocalRecord[], all = items): Told {
+  const some = items.filter(saysSomething)
+  const whole = some.filter((one) => !isInSeries(one, all))
+  const told = whole.length > 0 ? whole : some
   const count = (kind: string) => told.filter((one) => one.kind === kind).length
   return {
     calendars: told
@@ -257,7 +407,11 @@ function checkNotKept({ notKept }: JoiningSheet, joining: Joining): void {
   const { before, account, earlierCopy, isCopyOver, knows } = joining
   if (!earlierCopy && notKept.length > 0)
     fail("the sheet speaks of values that a copy will hold")
-  const items = [...before.dump.values()]
+  const getFieldsNow = getNamesNow(joining, account)
+  const items = [...before.dump.values()].map((item) => ({
+    ...item,
+    fields: getFieldsNow(item),
+  }))
   const untrue = notKept.find(
     ({ kind, field, onDevice, inAccount }) =>
       encode(onDevice) === encode(inAccount) ||
@@ -271,10 +425,13 @@ function checkNotKept({ notKept }: JoiningSheet, joining: Joining): void {
   if (!earlierCopy || isCopyOver) return
   const met = meet(joining, account)
   for (const [key, item] of before.dump)
-    for (const [name, value] of Object.entries(item.fields).filter(isWritten)) {
+    for (const [name, value] of Object.entries(getFieldsNow(item)).filter(
+      isWritten,
+    )) {
       const theirs = met.get(key)
       const inAccount = theirs?.fields[name]
       if (!theirs || inAccount === undefined) continue
+      if (isPlace(key, theirs, name, value)) continue
       if (encode(inAccount) === encode(value)) continue
       if (!knows(item.kind, name)) continue
       if (!notKept.some(says(theirs, name, value, inAccount)))
@@ -313,16 +470,19 @@ export function checkQuestion(
   const check = (side: string, said: string, is: string) => {
     if (said !== is) fail(`the sheet says ${said} ${side}, not ${is}`)
   }
-  const here = describeContents(before.dump.values())
+  const here = describeContents([...before.dump.values()])
   check("here", toText(sheet.onDevice), toText(here))
-  const there = describeContents(account.values())
+  const there = describeContents([...account.values()])
   check("in the account", toText(sheet.inAccount), toText(there))
   // D05: a calendar that the server no longer has stays on this device.
   const lacked = new Set(lacking.map((name) => name.replace(/\.\w+$/u, "")))
   const added = [...before.dump].flatMap(([key, item]) =>
     lacked.has(key) && item.calendar !== null ? [item] : [],
   )
-  check("to add", toCounts(sheet.added), toCounts(describeContents(added)))
+  const all = [...before.dump, ...account].flatMap(([key, item]) =>
+    joining.deleted.has(key) ? [] : [item],
+  )
+  check("to add", toCounts(sheet.added), toCounts(describeContents(added, all)))
 }
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
@@ -360,11 +520,62 @@ export function checkEnded(before: Holding, after: Holding): void {
 }
 
 /**
+ * What an offer says after this join, whatever the student answered: the event of a task
+ * and the family of a date are those of the account, when they met one there. Without it
+ * the task would come back alone, and the date beside itself.
+ */
+function getNamesNow(
+  joining: Joining,
+  there = joining.after.dump,
+): (item: OfferedItem) => Fields {
+  const { before } = joining
+  const { families } = meetEvents({ ...joining, account: there })
+  const met = [...meet(joining, there)].flatMap(([key, now]) => {
+    const was = before.dump.get(key)
+    return was?.kind === "personalEvent" && was.record !== now.record
+      ? [{ was, now }]
+      : []
+  })
+  return (item) => {
+    const { kind, fields } = item
+    const { personalEvent: owner } = (fields.owner ?? {}) as Fields
+    if (kind !== "task" || typeof owner !== "string")
+      return nameNow(item, families)
+    // The event may be back on the screen, under another id.
+    const id = before.dump.has(`personalEvent/${owner}`)
+      ? owner
+      : getRestoredId({ kind: "personalEvent", record: owner })
+    const now = met.find(({ was }) => was.record === id)?.now
+    return now ? { ...fields, owner: { personalEvent: now.record } } : fields
+  }
+}
+
+/**
+ * An earlier text has its line under an id made from it. With another `shift` it is
+ * another text.
+ */
+function getLineNow(
+  { before, account }: Joining,
+  { kind, record, fields }: OfferedItem,
+  now: Fields,
+): string {
+  const items = [...before.offers, ...before.dump.values(), ...account.values()]
+  const newer = items.find(
+    (one) =>
+      one.kind === kind &&
+      getEarlierId({ kind, record: one.record, fields }) === record,
+  )
+  return newer
+    ? getEarlierId({ kind, record: newer.record, fields: now })
+    : record
+}
+
+/**
  * The offers stay for the same person, and end with the join of anybody else (D02).
  * Returns how many were there.
  */
 export function checkOffers(
-  { before, after, account }: Joining,
+  joining: Joining,
   {
     areKept,
     isAdded,
@@ -376,6 +587,8 @@ export function checkOffers(
     whyGone: (key: string) => GoneBy | undefined
   },
 ): number {
+  const { before, after, account } = joining
+  const getFieldsNow = getNamesNow(joining)
   // A task follows its event, when that one is gone and is back on the screen.
   const getMovedFields = (item: OfferedItem): Fields => {
     const { personalEvent } = (item.fields.owner ?? {}) as Fields
@@ -392,24 +605,31 @@ export function checkOffers(
   }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
-      [offer, ...offer.tasks].map(({ kind, record, fields }) => ({
-        key: `${kind}/${record}`,
-        // A text that the account left out has a line of its own.
-        moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
-        // Another device may have brought it back.
-        restored: `${kind}/${getRestoredId({ kind, record })}`,
-        text: encode(fields),
-        movedText: encode(getMovedFields({ kind, record, fields })),
-        // A task that was brought back is in the event that came back with it.
-        ownText: encode(
-          Object.fromEntries(
-            Object.entries(fields).filter(([name]) => name !== "owner"),
+      [offer, ...offer.tasks].map(({ kind, record, fields }) => {
+        const fieldsNow = getFieldsNow({ kind, record, fields })
+        return {
+          key: `${kind}/${record}`,
+          // A text that the account left out has a line of its own.
+          moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
+          lineNow: `${kind}/${getLineNow(joining, { kind, record, fields }, fieldsNow)}`,
+          // Another device may have brought it back.
+          restored: `${kind}/${getRestoredId({ kind, record })}`,
+          text: encode(fields),
+          textNow: encode(fieldsNow),
+          movedText: encode(
+            getMovedFields({ kind, record, fields: fieldsNow }),
           ),
-        ),
-        closed: offer.closed,
-        // Brought back: the student sees it in no list.
-        isHidden: offer.restored,
-      })),
+          // A task that was brought back is in the event that came back with it.
+          ownText: encode(
+            Object.fromEntries(
+              Object.entries(fieldsNow).filter(([name]) => name !== "owner"),
+            ),
+          ),
+          closed: offer.closed,
+          // Brought back: the student sees it in no list.
+          isHidden: offer.restored,
+        }
+      }),
     )
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
@@ -433,13 +653,18 @@ export function checkOffers(
   const isMerged = (item: OfferedItem) => {
     if (item.kind !== "personalEvent") return false
     const shown = getShown(item)
+    // The one of this line, not of the event that it gave back.
+    const others = new Map(
+      [...before.dump].filter(([, one]) => !shown.includes(one)),
+    )
     return [...after.dump].some(
       ([key, one]) =>
         account.has(key) &&
         one.kind === item.kind &&
-        meetingOf(one) === meetingOf(item) &&
+        isSameEvent([item, others], [one, after.dump]) &&
         shown.some((here) => {
-          const sides = isAdded && canMeet(here, one) ? [one, here] : [one]
+          const isMet = canMeet([here, before.dump], [one, after.dump])
+          const sides = isAdded && isMet ? [one, here] : [one]
           return Object.entries(item.fields)
             .filter(isTyped)
             .every(([name, value]) =>
@@ -463,18 +688,26 @@ export function checkOffers(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const was of earlier) {
-    const { key, moved, restored } = was
-    const found = now.filter((one) => one.key === key || one.key === moved)
+    const { key, moved, lineNow, restored } = was
+    const found = now.filter(({ key: one }) =>
+      [key, moved, lineNow].includes(one),
+    )
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
       continue
     }
+    // Under its new id only: a line that also stays under the old one is there twice.
+    const [old, renamed] = [key, lineNow].map((id) =>
+      found.find((one) => one.key === id),
+    )
+    if (key !== lineNow && old && renamed && old.text === renamed.text)
+      fail(`${key} is offered twice`)
     if (account.has(key) || account.has(restored)) continue
     // The student must see a line that moved, as open or closed as it was. One that
     // was hidden is news.
     const isSameLine = (one: (typeof now)[number]) =>
       one.key === key
-        ? one.text === was.text && (was.isHidden || !one.isHidden)
+        ? one.text === was.textNow && (was.isHidden || !one.isHidden)
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
@@ -540,10 +773,15 @@ const says =
 function checkNothingLost(joining: Joining) {
   const { before, account, knows } = joining
   const met = meet(joining, account)
+  const getFieldsNow = getNamesNow(joining, account)
   for (const [key, item] of before.dump)
-    for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
+    for (const [name, value] of Object.entries(getFieldsNow(item)).filter(
+      isTyped,
+    )) {
       if (!knows(item.kind, name)) continue
-      if (encode(met.get(key)?.fields[name]) !== encode(value))
+      const theirs = met.get(key)
+      if (theirs && isPlace(key, theirs, name, value)) continue
+      if (encode(theirs?.fields[name]) !== encode(value))
         fail(`${key}.${name} is not added, and no copy has it`)
     }
 }
@@ -607,10 +845,11 @@ export function checkAdded(
     ),
   )
   const met = meet(joining, after.dump)
+  const getFieldsNow = getNamesNow(joining)
   /** A value of this device is neither shown nor offered any more. */
   let isReplaced = false
   for (const [key, item] of before.dump) {
-    const written = Object.entries(item.fields).filter(isWritten)
+    const written = Object.entries(getFieldsNow(item)).filter(isWritten)
     const event = eventOf(item)
     const isDeleted = deleted.has(key) || (event && deleted.has(event))
     const present = met.get(key)
@@ -646,6 +885,11 @@ export function checkAdded(
     const theirs = account.get(keyNow)
     for (const [name, value] of written) {
       const inAccount = theirs?.fields[name]
+      if (isPlace(key, present, name, value)) {
+        if (encode(present.fields[name]) !== encode(inAccount))
+          fail(`${key} is in another place than ${keyNow} of the account`)
+        continue
+      }
       if (inAccount === undefined) {
         if (encode(present.fields[name]) !== encode(value))
           fail(`${key}.${name} is gone from the device`)

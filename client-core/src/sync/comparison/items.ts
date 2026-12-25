@@ -265,10 +265,11 @@ function holdUnknown(plan: Plan, item: LocalRecord) {
 }
 
 /**
- * True when leaving the item out would lose something: emptied subjects and
- * marks say nothing.
+ * True when leaving the item out would lose something: emptied subjects and marks of
+ * classes say nothing. Nor does the mark of a date, which has nothing to show without its
+ * series: it is sent without a question.
  */
 export const isWorthAsking = (item: LocalRecord) =>
-  !["subject", "classMark", "dateMark"].includes(item.kind) ||
-  hasTyped(item.fields) ||
-  holdsUnknown(item)
+  holdsUnknown(item) ||
+  (item.kind !== "dateMark" &&
+    (!["subject", "classMark"].includes(item.kind) || hasTyped(item.fields)))

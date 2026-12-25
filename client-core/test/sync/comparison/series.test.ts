@@ -253,15 +253,15 @@ describe("a series when a device joins", () => {
     ])
   })
 
-  it.each([
-    [false, false],
-    [true, true],
-  ])("asks for a mark alone when it hides: %s", async (hidden, isAsked) => {
-    const { result, after } = await compareWith(
-      { records: [item(mark.kind, mark.record, { date: DATE, hidden })] },
-      account(50, []),
-    )
-    expect(result.sheet !== null).toBe(isAsked)
-    expect(after.queue).toHaveLength(1)
-  })
+  it.each([true, false])(
+    "asks nothing for a mark alone: %s",
+    async (hidden) => {
+      const { result, after } = await compareWith(
+        { records: [item(mark.kind, mark.record, { date: DATE, hidden })] },
+        account(50, []),
+      )
+      expect(result.sheet).toBeNull()
+      expect(after.queue).toHaveLength(1)
+    },
+  )
 })

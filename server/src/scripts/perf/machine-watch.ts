@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { type ChildProcess, execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { setTimeout as wait } from "node:timers/promises"
 
@@ -140,14 +140,55 @@ export const readCores = () => {
   }
 }
 
-/** From `/proc/<process>/status`: the most memory that it ever held. */
-export const parsePeakMemory = (text: string | null): Known<number> => {
-  const kilobytes = /^VmHWM:\s+(\d+) kB$/m.exec(text ?? "")?.[1]
+/** From `/proc/<process>/status`, in MiB: what it holds, or the most that it ever held. */
+export const parseMemory = (
+  text: string | null,
+  what: "VmRSS" | "VmHWM",
+): Known<number> => {
+  const line = text?.split("\n").find((one) => one.startsWith(`${what}:`))
+  const kilobytes = /(\d+) kB$/.exec(line ?? "")?.[1]
   return kilobytes ? Math.round(Number(kilobytes) / 1024) : NOT_KNOWN
 }
 
-export const readPeakMemoryMb = (pid: number | undefined) =>
-  parsePeakMemory(pid === undefined ? null : readProc(`${pid}/status`))
+export const readMemoryMiB = (
+  pid: number | undefined,
+  what: "VmRSS" | "VmHWM",
+) => parseMemory(pid === undefined ? null : readProc(`${pid}/status`), what)
+
+/** What systemd needs before a program, to hold it to this memory without swap. */
+export const holdTo = (mebibytes: number) =>
+  `systemd-run --user --scope -q -p MemoryMax=${mebibytes}M -p MemorySwapMax=0`.split(
+    " ",
+  )
+
+/** Asks the system what it applies: systemd accepts a limit that nobody holds. */
+const readOwnLimit = ([program, ...args]: string[]) => {
+  const say = "cat /sys/fs/cgroup$(cut -d: -f3- /proc/self/cgroup)/memory.max"
+  return execFileSync(program, [...args, "sh", "-c", say], { encoding: "utf8" })
+}
+
+export const assertCanHoldTo = (mebibytes: number, read = readOwnLimit) => {
+  let answer: string
+  try {
+    answer = read(holdTo(mebibytes)).trim()
+  } catch (error) {
+    answer = (error as Error).message
+  }
+  if (Number(answer) !== mebibytes * 1024 ** 2)
+    throw new Error(
+      `This computer cannot hold a server to ${mebibytes} MiB. It needs Linux with systemd and cgroup v2, and a user session (loginctl enable-linger). It said: ${answer}`,
+    )
+}
+
+/**
+ * How it ended, or null. "SIGKILL" is the system, when it held too much: its group and
+ * the `oom_kill` of it are gone with it. "SIGABRT" is Node, when its heap was full.
+ */
+export const howItEnded = ({
+  exitCode,
+  signalCode,
+}: Pick<ChildProcess, "exitCode" | "signalCode">) =>
+  signalCode ?? (exitCode === null ? null : `exit ${exitCode}`)
 
 /** Less than this share of the time waiting for the disk. */
 const CALM_PERCENT = 1
