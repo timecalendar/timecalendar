@@ -68,6 +68,12 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
 const meetingOf = ({ fields }: LocalRecord) =>
   encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
 
+const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
+  encode(a.fields.description) === encode(b.fields.description)
+const canMeet = (a: LocalRecord, b: LocalRecord) =>
+  meetingOf(a) === meetingOf(b) &&
+  (hasSameDescription(a, b) || !a.fields.description || !b.fields.description)
+
 export const isSameDump = (a: Dump, b: Dump): boolean => {
   const toText = (dump: Dump) =>
     JSON.stringify(
@@ -99,15 +105,36 @@ function findIn(
       other.calendar &&
       addressOf(calendar.token) === addressOf(other.calendar.token)
     if (isSameCalendar) return other
-    const descriptions = [item, other].map(({ fields }) => fields.description)
-    const isSameEvent =
-      item.kind === "personalEvent" &&
-      meetingOf(item) === meetingOf(other) &&
-      (encode(descriptions[0]) === encode(descriptions[1]) ||
-        descriptions.some((text) => !text))
-    if (isSameEvent) return other
+    if (item.kind === "personalEvent" && canMeet(item, other)) return other
   }
   return null
+}
+
+/** Two equal events here never meet the same event of the account: one stays. */
+function meetEvents({
+  before,
+  account,
+  deleted,
+}: Pick<Joining, "before" | "account" | "deleted">) {
+  const met = new Map<string, LocalRecord>()
+  const eventsOf = (dump: Dump, other: Dump) =>
+    [...dump].filter(
+      ([key, { kind }]) => kind === "personalEvent" && !other.has(key),
+    )
+  const free = eventsOf(account, before.dump).map(([, item]) => item)
+  const here = eventsOf(before.dump, account).filter(
+    ([key]) => !deleted.has(key),
+  )
+  // Equal descriptions first.
+  for (const matches of [hasSameDescription, () => true])
+    for (const [key, item] of here) {
+      const index = met.has(key)
+        ? -1
+        : free.findIndex((one) => canMeet(item, one) && matches(item, one))
+      const [found] = index < 0 ? [] : free.splice(index, 1)
+      if (found) met.set(key, found)
+    }
+  return met
 }
 
 /** What the account lacks of this device: whole items, and fields never set. */
@@ -117,10 +144,18 @@ function listLacking({
   deleted,
   addressOf,
 }: Pick<Joining, "before" | "account" | "deleted" | "addressOf">): string[] {
+  const met = meetEvents({ before, account, deleted })
   return [...before.dump].flatMap(([key, item]) => {
     const event = eventOf(item)
-    if (deleted.has(key) || (event && deleted.has(event))) return []
-    const theirs = findIn(account, key, item, addressOf)
+    const theirs =
+      item.kind === "personalEvent"
+        ? (account.get(key) ?? met.get(key) ?? null)
+        : findIn(account, key, item, addressOf)
+    // D04: the calendar of a school timetable is known by its address, so the
+    // account can have it again under another id than the deleted one.
+    const isThere = theirs !== null && item.kind === "calendar"
+    if (!isThere && (deleted.has(key) || (event && deleted.has(event))))
+      return []
     if (!theirs) return saysSomething(item) ? [key] : []
     return Object.entries(item.fields)
       .filter((field) => isTyped(field) && !(field[0] in theirs.fields))
@@ -317,7 +352,9 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
     const typed = Object.entries(item.fields).filter(isTyped)
     const event = eventOf(item)
     const isDeleted = deleted.has(key) || (event && deleted.has(event))
-    if (isDeleted && !account.has(key)) {
+    const isThere =
+      item.kind === "calendar" && findIn(account, key, item, addressOf) !== null
+    if (isDeleted && !account.has(key) && !isThere) {
       const isText = ([, value]: readonly [string, Json]) =>
         typeof value === "string" && item.kind !== "calendar"
       const lost = typed.filter(isText)

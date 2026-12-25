@@ -4,6 +4,8 @@ import {
   backUpServer,
   bringBack,
   CALENDAR,
+  calendarColor,
+  calendarName,
   type Case,
   clear,
   clock,
@@ -55,6 +57,21 @@ const leaveWith = (
   mode: "keep" | "remove",
   { online = false } = {},
 ): Action => ({ a: "signOut", d, mode, ...(online && { online }) })
+/** Only device 0 has the color, and it removes the calendar between two restores. */
+const removedThenErased: readonly Action[] = [
+  backUpServer,
+  add(0),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  backUpServer,
+  type(0, "#123456", calendarColor),
+  sync(0),
+  restoreServer,
+  remove(0),
+  sync(1),
+  restoreOlder,
+]
 /** A value of between the two backups, then a later one. */
 const secondThenLater: readonly Action[] = [
   type(0, "second"),
@@ -353,6 +370,30 @@ export const WRONG_ORDER: readonly Case[] = [
 ]
 
 const CALENDARS: readonly Case[] = [
+  define(
+    "calendars: removed and added again on one device, then another one joins with a colour",
+    // Seed 3340 of the simulator, limited to calendars. The account knows the
+    // calendar of the second device only as a removed one, and has it again under
+    // another id: D04 asks, because it lacks the colour.
+    apart(
+      [CALENDAR],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(0, "add"),
+        remove(0),
+        add(0),
+        sync(0),
+        type(1, "#222222", calendarColor),
+        join(1, "add"),
+        sync(1),
+      ],
+    ),
+    { check: holds("calendar", { color: "#222222" }) },
+  ),
   define(
     "calendars: merged, removed, then asked for again",
     apart(
@@ -723,8 +764,8 @@ const ERASED: readonly Case[] = [
         sync(1),
       ],
     ),
-    // D02, 3: both give back what they hold, and the first one to sync decides.
-    { check: ends("personalEvent", "shared") },
+    // D02, 5: the second one joins before the first one has sent, and only fills.
+    { accepts: ["overtaken"], check: ends("personalEvent", "shared") },
   ),
   define(
     "erased account: a deletion undone gives the event of the account, once",
@@ -842,6 +883,59 @@ const ERASED: readonly Case[] = [
       leaveWith(1, "remove"),
     ]),
     { accepts: ["removed"] },
+  ),
+  define(
+    // Seed 11194: the list names the event, and not each of its tasks.
+    "signing out: the deletion of an event waits, and that of its task with it",
+    script([EVENT, TASK], 2, [remove(1), leaveWith(1, "remove")]),
+    { accepts: ["removed"] },
+  ),
+  define(
+    // Seed 121167. "Unless there is no account left where its item could come
+    // back" (`design.md`): device 1 started another account, with the event.
+    "signing out: a deletion does not wait for an account that a restore erased",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        join(1, "add"),
+        restoreServer,
+        join(1, "add"),
+        sync(1),
+        remove(0),
+        leaveWith(0, "remove", { online: true }),
+      ],
+    ),
+    { accepts: ["removed"], check: holds("personalEvent", {}) },
+  ),
+  define(
+    // Seed 1141973. The last device with the color removed the calendar, and the
+    // account is gone before it hears that. The other device brings it back.
+    "erased account: a calendar removed on one device comes back without its color",
+    apart([CALENDAR], removedThenErased),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "calendar name 1" }),
+    },
+  ),
+  define(
+    "erased account: a color typed in the calendar that came back stays",
+    apart(
+      [CALENDAR],
+      [
+        ...removedThenErased,
+        sync(0),
+        sync(1),
+        type(1, "#654321", calendarColor),
+        sync(1),
+      ],
+    ),
+    {
+      accepts: ["restoredItem"],
+      check: holds("calendar", { name: "calendar name 1", color: "#654321" }),
+    },
   ),
   define(
     "unread restore: signed out with its data, then the copy put back",
@@ -1264,6 +1358,214 @@ const OFFERS_BROUGHT_BACK: readonly Case[] = [
   ),
 ]
 
+/** Device 1 leaves with its data, and joins the account of another person. */
+const moved: readonly Action[] = [
+  step(0),
+  leaveWith(1, "keep", { online: true }),
+  join(1, "add", { account: 1 }),
+]
+
+const OTHER_ACCOUNT = { accounts: 2 } as const
+
+/** Device 1 has a later value than device 0, and neither has an account. */
+const typedOnBoth = (field: number): readonly Action[] => [
+  add(0),
+  type(0, "sent first", field),
+  add(1),
+  type(1, "typed later", field),
+]
+const oneAfterOther = [join(1, "add"), join(0, "add"), sync(0), sync(1)]
+const hasNoCopy = ({ devices }: End) =>
+  demand(
+    devices.every(({ setAside }) => setAside === null),
+    "no copy on any device",
+    devices.map(({ setAside }) => setAside),
+  )
+const hasCopy = (d: number) => (end: End) =>
+  demand(
+    end.devices[d]?.setAside !== null,
+    `a copy on device ${d}`,
+    end.devices[d],
+  )
+
+/** D02, loss 5: what a joining brings has no time, and gives way without a word. */
+const OVERTAKEN: readonly Case[] = [
+  define(
+    "overtaken: a phone and its copy join one after the other, before the first one sends",
+    apart([EVENT], [add(0), clone(0), type(1, "typed"), ...oneAfterOther], {
+      devices: 1,
+    }),
+    {
+      accepts: ["overtaken"],
+      check: all(ends("personalEvent", "personalEvent title 1"), hasNoCopy),
+    },
+  ),
+  define(
+    "overtaken: two devices that never met have a note on the same subject",
+    apart([SUBJECT], [...typedOnBoth(note), ...oneAfterOther]),
+    {
+      accepts: ["overtaken"],
+      check: all(holds("subject", { note: "sent first" }), hasNoCopy),
+    },
+  ),
+  define(
+    "overtaken: two devices that never met named the same calendar",
+    apart([CALENDAR], [...typedOnBoth(calendarName), ...oneAfterOther]),
+    {
+      accepts: ["overtaken"],
+      check: holds("calendar", { name: "sent first" }),
+    },
+  ),
+  define(
+    "overtaken: an older edit waited on a device of the account",
+    apart(
+      [SUBJECT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        type(0, "waited", note),
+        add(1),
+        type(1, "typed later", note),
+        join(1, "add"),
+        sync(1),
+        sync(0),
+        sync(1),
+      ],
+    ),
+    {
+      accepts: ["overtaken"],
+      check: all(holds("subject", { note: "waited" }), hasCopy(1)),
+    },
+  ),
+  define(
+    "overtaken: the first one sends before the second one joins, and its text stays",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        clone(0),
+        type(1, "typed"),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        sync(0),
+        sync(1),
+      ],
+      { devices: 1 },
+    ),
+    { check: all(ends("personalEvent", "typed"), hasCopy(0)) },
+  ),
+  define(
+    "overtaken: what is typed after joining has a time, and stays",
+    apart(
+      [EVENT],
+      [
+        add(0),
+        clone(0),
+        join(1, "add"),
+        type(1, "typed"),
+        join(0, "add"),
+        sync(0),
+        sync(1),
+      ],
+      { devices: 1 },
+    ),
+    { check: ends("personalEvent", "typed") },
+  ),
+  define(
+    // Seed 207595. D02, loss 3: the first device to sync after a restore decides.
+    "overtaken: a restore took the value of the account, and its device gives it back",
+    apart(
+      [SUBJECT],
+      [
+        add(0),
+        join(0, "add"),
+        sync(0),
+        backUpServer,
+        type(0, "given back", note),
+        sync(0),
+        add(1),
+        type(1, "typed later", note),
+        restoreServer,
+        join(1, "add"),
+        sync(0),
+        sync(1),
+      ],
+    ),
+    { accepts: ["restore"], check: holds("subject", { note: "given back" }) },
+  ),
+]
+
+/**
+ * D04: each event meets one other at most, so two equal ones stay two. The restore
+ * erases the account, which device 0 starts again, and device 1 has two events
+ * that look like the one of the account: one from [Annuler], one from [Restaurer].
+ */
+const EQUAL_EVENTS: readonly Case[] = [
+  define(
+    // Seeds 97113758 and 97217322 of the scripts about offers.
+    "joining: two equal events here meet one of the account, and the sheet counts the other",
+    apart(
+      [EVENT, TASK],
+      [
+        add(1),
+        add(1, 1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        { ...type(1, "typed"), kind: 1 },
+        remove(0, 1),
+        sync(0),
+        sync(1),
+        remove(1),
+        undo(1),
+        restoreServer,
+        join(0, "add"),
+        sync(0),
+        bringBack(1),
+      ],
+    ),
+    {
+      accepts: ["restoredItem"],
+      check: ({ accounts }) => {
+        const kinds = accounts[0]?.map(({ kind }) => kind).toSorted()
+        demand(
+          JSON.stringify(kinds) === '["personalEvent","personalEvent","task"]',
+          "two equal events, and the task that was restored",
+          accounts[0],
+        )
+      },
+    },
+  ),
+]
+
+const TASK_ALONE: readonly Case[] = [
+  define(
+    // Seed 6328877. Edge case 46: the app lists it under "Tâches sans cours".
+    "joining: a phone whose tables were emptied brings a task without its event",
+    script(
+      [EVENT, TASK],
+      2,
+      [type(0, "later", 0, 1), { a: "wipe", d: 1 }, ...moved],
+      OTHER_ACCOUNT,
+    ),
+    { accepts: ["taskAlone"] },
+  ),
+  define(
+    "joining: a phone with all its tables brings the task and its event",
+    script([EVENT, TASK], 2, [type(0, "later", 0, 1), ...moved], OTHER_ACCOUNT),
+    {
+      check: ({ accounts }) =>
+        demand(
+          accounts[1]?.length === 2,
+          "the event and its task in the other account",
+          accounts[1],
+        ),
+    },
+  ),
+]
+
 /** The scripts about several accounts and several restores. */
 export const JOINING_CASES: readonly Case[] = [
   ...RESTORES,
@@ -1274,4 +1576,7 @@ export const JOINING_CASES: readonly Case[] = [
   ...OFFERS,
   ...OFFERS_OF_LINES,
   ...OFFERS_BROUGHT_BACK,
+  ...EQUAL_EVENTS,
+  ...TASK_ALONE,
+  ...OVERTAKEN,
 ]

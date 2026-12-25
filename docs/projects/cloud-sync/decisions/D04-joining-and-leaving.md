@@ -64,7 +64,8 @@ Everything below happens in **one local transaction**. A crash leaves the device
   cannot be undone.
 - When both sides have a value for the same field, **the account's value is kept**. Fields the account
   has never set are filled from the device. The student is told how many values differed and can
-  compare them.
+  compare them. This is about the account as it was read at that moment. For a value that another
+  device sends later, see loss 5 of [D02](D02-conflict-rules.md).
 - A field the account has cleared on purpose stays cleared.
 - Tasks that existed only on the device go after the account's tasks, in their own order.
 - The texts thrown away by a deletion that this device still offers stay on it when the same person joins, or when the
@@ -148,3 +149,6 @@ registration cannot write into the next session.
 - D04, amendment (what a joining and a deleted account do to the offers): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- D04, amendment (what a joining brings gives way to a value sent without having read it, and the student is not told): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-two-joins-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824 at `9c43cb440`
