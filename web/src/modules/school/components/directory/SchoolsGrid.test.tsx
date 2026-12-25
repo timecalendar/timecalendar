@@ -95,6 +95,34 @@ describe("SchoolsGrid", () => {
     )
   })
 
+  it("puts a match near the start of the name first", async () => {
+    renderWithProviders(
+      <SchoolsGrid
+        schools={[
+          {
+            id: "5",
+            name: "INSA Rouen Normandie",
+            seoUrl: "/ecoles/insa-rouen",
+            imageUrl: "",
+          },
+          {
+            id: "6",
+            name: "Le Mans Université",
+            seoUrl: "/universites/le-mans",
+            imageUrl: "",
+          },
+        ]}
+      />,
+      { route: "/ecoles" },
+    )
+
+    await userEvent.type(await screen.findByRole("searchbox"), "man")
+
+    expect(within(schoolList()).getAllByRole("heading")[0]).toHaveTextContent(
+      "Le Mans Université",
+    )
+  })
+
   it("offers to show every school again when nothing matches", async () => {
     const search = await renderGrid()
 
