@@ -534,9 +534,10 @@ const labels = {
 
 const pagesOf = { fr: frPages, en: enPages }
 const variantPages = { fr: frVariantPages, en: enVariantPages }
-const VARIANT_NAMES = Object.keys(
-  EXPORT_GUIDE_VARIANT_SLUGS,
-) as (keyof typeof EXPORT_GUIDE_VARIANT_SLUGS)[]
+type VariantName = keyof typeof EXPORT_GUIDE_VARIANT_SLUGS
+const VARIANTS: Record<VariantName, readonly ExportGuideVariantSlug[]> =
+  EXPORT_GUIDE_VARIANT_SLUGS
+const VARIANT_NAMES = Object.keys(VARIANTS) as VariantName[]
 
 const provider = (
   slug: string,
@@ -566,7 +567,7 @@ export const createInitialExportGuideCatalogue = (
       provider(slug, labels[locale][slug], true, pagesOf[locale][slug]),
     ),
     ...VARIANT_NAMES.flatMap((name) =>
-      EXPORT_GUIDE_VARIANT_SLUGS[name].map((slug) =>
+      VARIANTS[name].map((slug) =>
         provider(slug, labels[locale][name], false, variantPages[locale][slug]),
       ),
     ),

@@ -86,8 +86,9 @@ const renderAssistant = (url: string) => {
         getParentRoute: () => rootRoute,
         path: "/assistants/$assistantName",
         // The real choice between the question and the first step.
-        beforeLoad: (context) =>
-          AssistantRoute.options.beforeLoad?.(context as never),
+        beforeLoad: (context) => {
+          AssistantRoute.options.beforeLoad?.(context as never)
+        },
         component: Opened,
       }),
       createRoute({

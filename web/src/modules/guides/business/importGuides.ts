@@ -125,11 +125,15 @@ export const IMPORT_GUIDES: readonly [
   },
 ]
 
+const isOneScreen = (
+  steps: ImportGuideConfig["steps"],
+): steps is readonly GuideStep[] => Array.isArray(steps)
+
 /** The steps to show, or null while the student has not said which screen is theirs. */
 export const stepsOf = (
   { steps }: ImportGuideConfig,
   screen: string | null,
 ): readonly GuideStep[] | null => {
-  if (Array.isArray(steps)) return steps
-  return (screen && (steps as ScreenSteps)[screen]) || null
+  if (isOneScreen(steps)) return steps
+  return (screen && steps[screen]) || null
 }
