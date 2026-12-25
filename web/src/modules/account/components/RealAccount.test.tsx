@@ -242,6 +242,11 @@ describe("signing out with an edit that was not sent", () => {
     server.session = null
     await userEvent.click(retry)
     await expectNoRetry(question)
+    // The retry ends after the link is there, and must not outlive this file.
+    const leave = within(question).getByRole("button", {
+      name: TEXTS.fr.signOutAnyway,
+    })
+    await waitFor(() => expect(leave).toBeEnabled())
     within(question).getByText(TEXTS.fr.oneLost)
     expect(page.notes()).toEqual(["Not sent"])
   })

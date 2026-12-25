@@ -364,6 +364,10 @@ jobs:
           projects: --project=webkit
     steps:
 
+    # The runner gives these ports to its own connections too, by chance.
+    - name: Keep the ports of our services free
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
     - name: Checkout main
       uses: actions/checkout@v7
 
@@ -754,6 +758,10 @@ jobs:
     needs: [scope, build-server]
     if: needs.scope.outputs.server == 'true'
     steps:
+
+    # The runner gives these ports to its own connections too, by chance.
+    - name: Keep the ports of our services free
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
 
     - name: Checkout main
       uses: actions/checkout@v7
