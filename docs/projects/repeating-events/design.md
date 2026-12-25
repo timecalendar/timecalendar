@@ -118,10 +118,16 @@ type Day = string // "2026-10-15", in the zone of the rule
 - **A series that comes back joins its family again.** It has a new id, computed after a deletion elsewhere, random after an undo. It is written with `partOf`: the family and the day
   it had. Marks, changed dates and later series name the family, so nothing else is written.
   Where the id stays the same, as on a phone without an account, `partOf` is not added. The support command lists the deleted
-  changed dates of the family with their days, and the operator names the ones that come back with the series. It keeps the ids they had.
-- **Joining an account:** first series compare with first series, by the rules for events and the same `repeat`. An event with a rule never meets an event without one. Then, inside two families that met, later series
-  of the same day, and changed dates of the same name, by the same rules: two different notes stay two events. What names the family of the device then names the one of the account, and
-  its marks are written again under it. In the counts of the joining screen a series is one event, and marks are not counted. A changed date counts only when it is all there is to add.
+  changed dates of the family with the days that the student saw, and the operator names the ones that come back with the series. It keeps the ids they had.
+- **Joining an account:** the series that begins a family on one side compares with the ones that begin a family on the other, by the rules for events and the same `repeat`. It is the only
+  series that starts on the first day of its family: the first series, or the one that came back in its place. `shift` is not compared: a series moved as a whole and one typed on the right
+  days show the same dates. An event with a rule never meets an event without one. Then, inside two families that met, later series of the same day, and changed dates of the same name, by
+  the same rules: two different notes stay two events. All that names the family of the device then names the one of the account, with its names of dates, and the marks are written again
+  under them. The event that met takes `partOf` and `repeat` from the account.
+  These stay two, because a student can delete a copy and cannot separate two events that were put together: a series whose family the other side already knows, a changed date whose series
+  is gone beside an ordinary event, two series with other days, hours or rules.
+  In the counts of the joining screen a series is one event, and so is each later part of a series that was cut. Marks are not counted. A changed date counts only when it is all there is to
+  add.
 - **Signed out with the data kept,** removing a date is a change, like hiding a class: it is sent when the student signs in again. Deleting a stored event, a changed date included, follows
   [Cloud sync](../cloud-sync/decisions/D04-joining-and-leaving.md): it comes back with its tasks.
 - **Marks count in the 10,000 records of an account,** like the marks on classes. A student who removes 40 dates a year uses 40. Nothing cleans them.

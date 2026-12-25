@@ -138,7 +138,7 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `finish-deletion`  | Tries again what is left of a deletion                                                                     |
 | `finish-deletions` | During a restore: counts the deletions without their record or whose login is left, and finishes them      |
 | `safeguards`       | For a restore: the blocked accounts, the switches and the lowest versions. Changes nothing                 |
-| `deleted-items`    | What was deleted in the last 30 days: a reference, the kind and the date of each item                      |
+| `deleted-items`    | What was deleted in the last 30 days: a reference, the kind, the date, and the place in a series           |
 | `bring-back`       | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`        | Writes everything we hold about an account in a new JSON file, for the person                              |
 | `new-epoch`        | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
@@ -157,6 +157,14 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 - **`copy-data`** is the one command whose file holds what the student wrote. It never replaces a file, only the owner of the file may read
   it, and it prints the path and counts. It writes nothing when the login server does not answer: the copy would not be complete.
   `COPIED_TABLES` names each table and column of an account, with the reason for each one left out. A new column fails its test.
+
+**An event that repeats** is one event for support, in several items: the series, its later parts, its changed dates and the marks of its
+removed dates. `look-up` counts the series, and the changed and removed dates that the account keeps, also those after the end of a
+series. `deleted-items` says the place of each item: "repeats from 2026-11-24", or "the date 2026-11-03", with a short name that is the
+same for the whole series. The day is the one that the student saw: the first day of a series or of its later part, and the day where a
+changed date was last. `bring-back` of a series lists the other deleted items of that series with their days, and the operator names those
+that the person wants, each with its `--item`. The marks are never deleted, so a removed date stays removed. Everything keeps its id. A
+changed date whose series is gone comes back as an event of its own.
 
 **What cannot come back:** an item deleted more than 30 days ago, a text that was replaced or emptied, a calendar that was merged into
 another, a task whose event the server never had, a deleted account. An event comes with the tasks that were deleted in the same request,

@@ -313,6 +313,27 @@ names the earlier ones, never a later one, and takes its field out of a waiting 
 An edit that was refused only with its lost calendar is sent again. A value that is only
 sent again goes where there is no value and no edit, and says that it replaces nothing.
 
+**A repeating event joins as a whole** (`comparison/families.ts`, and the design in
+`docs/projects/repeating-events/design.md`):
+
+- What begins a family is its only series on the first day: the first one, or the one
+  that came back in its place. These meet by the rules for events, and only with the
+  same `repeat`. Its `shift` is not compared: the days that the student sees are. One
+  whose family the other side already knows does not meet: dates of one would hide
+  dates of the other. Then the later series and the changed dates of the same day meet.
+- What names the family of the device names the one of the account, and its marks are
+  written again, because their id comes from that name. The offers do the same, with
+  both answers of the student: a task goes back to the event that met, and a date to
+  the family that met.
+- A series counts as one event. A changed date counts only when nothing else is added,
+  and a mark never: marks alone open no question, and still go to the account.
+- An event that comes back under a new id says its family (`keepFamily`): the first
+  series that it was, and the day it had. Its marks and later series name that family.
+
+`test/sync/comparison/seriesPairs.ts` makes random families for both sides and judges the
+result with rules of its own. `seriesJoining.test.ts` plays them, with an example for each
+sentence of the design and a mistake for each rule. `FIRST_SEED` and `SEEDS` choose others.
+
 The result is the difference between what the device holds and what it must hold, so
 a second comparison has nothing to do. To the operations that the contract names, it
 adds `offer` and `dropOffer` for the deletions it meets: the caller does not make

@@ -6,7 +6,6 @@ import type {
   OfferedText,
   QueueRow,
   RecordRef,
-  Snapshot,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
 import { offerOver } from "../engine/earlierOffers"
@@ -29,7 +28,6 @@ type Lost = RecordRef & {
 type Context = {
   readonly plan: Plan
   readonly account: InAccount
-  readonly device: Snapshot
   readonly now: Instant
   /**
    * What this device held may never have reached the account that deleted it:
@@ -187,7 +185,7 @@ export function applyDeletions(context: Context) {
 }
 
 /** One line for an event with all its tasks, one for a task deleted alone. */
-function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
+function offerBack({ plan, account, now }: Context, lost: Lost[]) {
   const events = new Map(
     lost.flatMap((item) =>
       item.kind === "personalEvent" ? [[item.record, item]] : [],
@@ -198,9 +196,9 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     account.deleted.values(),
     ({ discarded }) => discarded,
   )
-  const offers = new Map(device.offers.map((offer) => [keyOf(offer), offer]))
+  const offers = new Map(plan.offers.map((offer) => [keyOf(offer), offer]))
   const openTaskOffers = groupTasks(
-    device.offers.filter(({ closed }) => !closed),
+    plan.offers.filter(({ closed }) => !closed),
     ({ fields }) => fields,
   )
 

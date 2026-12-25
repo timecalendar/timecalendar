@@ -10,6 +10,8 @@ import {
 import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
+import { dateMarkKind } from "modules/sync/kinds/date-mark.model"
+import { personalEventKind } from "modules/sync/kinds/personal-event.model"
 import { SYNC_KINDS } from "modules/sync/kinds/sync-kinds.model"
 import { logNameOf } from "modules/sync/report/log-name"
 import {
@@ -85,6 +87,48 @@ const describeItems = async (
 const CAN_COME_BACK = `"deletedAt" > now() - make_interval(days => $3::int)
   AND "blankedAt" IS NULL AND "mergedInto" IS NULL AND "fields" <> '{}'`
 
+/**
+ * A series and its later parts are one event. A changed date is not a removed one. Those
+ * after the end of their series count too: the account keeps them.
+ */
+const describeSeries = async (
+  { dataSource }: SupportTools,
+  accountId: string,
+): Promise<string[]> => {
+  const [{ series, changed, removed }]: Record<
+    "series" | "changed" | "removed",
+    string
+  >[] = await dataSource.query(
+    `WITH "event" AS (
+       SELECT jsonb_typeof("fields"->'repeat') IS NOT DISTINCT FROM 'object' AS "repeats",
+         coalesce("fields"#>>'{partOf,event}', "recordId") AS "family",
+         "fields"#>>'{partOf,day}' AS "day"
+       FROM "sync_record"
+       WHERE "accountId" = $1 AND "kind" = $2 AND "deletedAt" IS NULL
+     ), "family" AS (SELECT DISTINCT "family" AS "id" FROM "event" WHERE "repeats"),
+     "changed" AS (
+       SELECT "family", "day" FROM "event"
+       WHERE NOT "repeats" AND "day" IS NOT NULL
+         AND "family" IN (SELECT "id" FROM "family")
+     )
+     SELECT (SELECT count(*) FROM "family") AS "series",
+       (SELECT count(*) FROM "changed") AS "changed",
+       (SELECT count(*) FROM "sync_record"
+        WHERE "accountId" = $1 AND "kind" = $3 AND "deletedAt" IS NULL
+          AND "fields"->'hidden' = 'true'
+          AND "fields"#>>'{date,event}' IN (SELECT "id" FROM "family")
+          AND NOT EXISTS (
+            SELECT 1 FROM "changed" WHERE "family" = "fields"#>>'{date,event}'
+              AND "day" = "fields"#>>'{date,day}')) AS "removed"`,
+    [accountId, personalEventKind.kind, dateMarkKind.kind],
+  )
+  return series === "0"
+    ? []
+    : [
+        `Events that repeat: ${series}, with ${changed} changed dates and ${removed} removed dates kept in the account`,
+      ]
+}
+
 const describeLogin = async (
   { settings }: SupportTools,
   { issuer, subject }: Account,
@@ -131,6 +175,7 @@ const describeOpen = async (
     `Restores: ${account.restores.length}`,
     `Stored: ${account.storedBytes} bytes, ${account.liveRecords} live items of ${account.totalRecords}`,
     ...(await describeItems(tools, account.id)),
+    ...(await describeSeries(tools, account.id)),
     `Calendars linked to the server: ${links}`,
     await describeLogin(tools, account),
   ]
