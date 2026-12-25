@@ -24,6 +24,7 @@ import {
   eventRef,
   getRestoredRefs,
 } from "./offers"
+import { getItems } from "./earlierOffers"
 import {
   accept,
   isDeleting,
@@ -325,7 +326,9 @@ export function getRefsToAnswer(
       fields ? [{ kind, record, fields }] : [],
     ),
   )
-  const owners = lost.flatMap(({ fields }) => getOwnerEvent(fields) ?? [])
+  const owners = [...lost, ...offers.flatMap(getItems)].flatMap(
+    ({ fields }) => getOwnerEvent(fields) ?? [],
+  )
   const events = [...new Set(owners)].flatMap((event) => [
     event,
     getRestoredId(eventRef(event)),

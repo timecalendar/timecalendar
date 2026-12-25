@@ -103,9 +103,9 @@ describe("a task deleted after its event was brought back", () => {
   it.each([
     ["waits for the answer about its text", {}, ["task"]],
     [
-      "ends when the account refused its text",
+      "stays when the account refused its text, which may be sent again",
       { refused: [{ field: null, reason: "account_full" }] } as const,
-      [],
+      ["task"],
     ],
     ["ends when the account took its text", { accepted: 3 }, []],
   ])("has a line that %s", (_, more, left) => {

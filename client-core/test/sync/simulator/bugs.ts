@@ -1671,17 +1671,22 @@ export const NEW_BUGS: readonly Bug[] = [
         "(one.closed || !isSending(one.item, sending))",
         "!isSending(one.item, sending)",
       ],
+      [
+        `${ENGINE}/offers.ts`,
+        "const unread = offer.closed\n",
+        "const unread = !offer\n",
+      ],
     ],
   },
   {
     name: "readNotWaiting",
-    what: "a line that was read ends before the account answers about its text",
+    what: "a closed line ends before the account answers about its text",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
         "    if (items.some((item) => isSending(item, sending))) continue\n",
-        "    if (items.some((item) => !isRead(item) && isSending(item, sending)))\n      continue\n",
+        "    if (!offer.closed && items.some((item) => isSending(item, sending)))\n      continue\n",
       ],
     ],
   },
@@ -1692,8 +1697,115 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "        sending.size > 0 &&\n",
-        "        sending.size < 0 &&\n",
+        "if (open.length === 0 || ",
+        "if (open.length >= 0 || ",
+      ],
+    ],
+  },
+  {
+    name: "closedLineWaits",
+    what: "a closed line of a text that is sent outlives its 30 days",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, ".filter(({ closed }) => !closed)", ""],
+      [
+        `${ENGINE}/offers.ts`,
+        "offer.closed || !getItems(offer)",
+        "!getItems(offer)",
+      ],
+    ],
+  },
+  {
+    name: "changedTextWaits",
+    what: "a line outlives its 30 days, although another text was typed over the one that was sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!getItems(offer).some((item) => isSending(item, sending))",
+        "!getItems(offer).some((item) => sending.has(keyOf(restoredRef(item))))",
+      ],
+    ],
+  },
+  {
+    name: "queuedWithoutAccount",
+    what: "what is brought back without an account waits for one, and keeps its line",
+    research: [],
+    patches: [
+      [`${ENGINE}/offers.ts`, "  if (!isQueued) return\n", ""],
+      [`${ENGINE}/offers.ts`, " || !hasAccount(snapshot.memory)", ""],
+    ],
+  },
+  {
+    name: "signedOutLineEnds",
+    what: "the line of a text that a signed-out device will send ends after 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!hasAccount(snapshot.memory)",
+        `snapshot.memory?.status !== "on"`,
+      ],
+    ],
+  },
+  {
+    name: "refusalEndsLine",
+    what: "a refusal ends the line of a text, which is sent again later and loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "isSent: (row: QueueRow) => boolean = isOnlyHere",
+        "isSent: (row: QueueRow) => boolean = isWaiting",
+      ],
+    ],
+  },
+  {
+    name: "refusedLineWaits",
+    what: "the line of a refused text outlives its 30 days",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "getSending(snapshot.queue, isWaiting)",
+        "getSending(snapshot.queue)",
+      ],
+    ],
+  },
+  {
+    name: "askedTextLost",
+    what: "the student asks for a text that is sent already, its line goes, and the text loses",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    draft.offer({ ...offer, closed: true })\n  else draft.dropOffer(offer)",
+        "    draft.dropOffer(offer)\n  else draft.dropOffer(offer)",
+      ],
+    ],
+  },
+  {
+    name: "ownerNotRead",
+    what: "a page does not read the event that is back, and the line of a text that lost goes to the deleted one",
+    research: [],
+    patches: [
+      [`${ENGINE}/answer.ts`, "[...lost, ...offers.flatMap(getItems)]", "lost"],
+    ],
+  },
+  {
+    name: "movedLineOpens",
+    what: "a closed line makes room for a newer text, and opens again",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const unread = offer.closed\n",
+        "const unread = !offer\n",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "of [item.record, getEarlierId(item)]",
+        "of [item.record]",
       ],
     ],
   },

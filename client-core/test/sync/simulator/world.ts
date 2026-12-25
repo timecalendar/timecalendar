@@ -315,6 +315,8 @@ export class World {
   readonly #kept = new Map<number, Kept>()
   /** The server erased the ids of the changes. */
   #isForgetful = false
+  /** A new item may have been refused with nothing wrong in it. */
+  #wasFull = false
   /** The accounts that a restore erased, or replaced by an earlier one. */
   readonly #erased = new Set<number>()
   /** The accounts that a student deleted: nobody signs in to them again. */
@@ -2034,6 +2036,10 @@ export class World {
         return this.#restoreServer(action.back)
       case "loseCalendar":
         return this.#loseCalendar(action.n, action.several ?? false)
+      case "fillAccounts":
+        this.server.fill(action.isFull)
+        this.#wasFull ||= action.isFull
+        return
       case "forget":
         this.server.forgetChanges()
         this.#isForgetful = true
@@ -2122,7 +2128,10 @@ export class World {
     }
   }
 
-  /** The server refuses a text that is too long, and a calendar it does not have. */
+  /**
+   * The server refuses a text that is too long, a calendar it does not have, and
+   * any new item in an account that is full.
+   */
   #checkRefusal({ id }: Device, dump: Dump, row: QueueRow): void {
     if (row.refused.length === 0) return
     // No text and no lost calendar makes a change that the engine built wrong.
@@ -2147,7 +2156,9 @@ export class World {
       isRefused(JSON.stringify(item.fields[name] ?? null)),
     )
     const isLost = item.kind === "calendar" && this.#isMissing(item)
-    if (!isTooLong && !isLost && !this.#isFirstRefusal(id, keyOf(row), names))
+    const isFull = this.#wasFull && row.action === "create"
+    const isRight = isTooLong || isLost || isFull
+    if (!isRight && !this.#isFirstRefusal(id, keyOf(row), names))
       throw new Violation(
         "REFUSED",
         `device ${id} may not send ${keyOf(row)}, and nothing is wrong with it: ${JSON.stringify(row.refused)}`,

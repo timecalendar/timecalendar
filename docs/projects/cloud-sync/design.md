@@ -416,13 +416,19 @@ work as follows.
   would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
   is back when its own is gone.
 - A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
-  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
-  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
+  it first, and that one stays: the text that lost then has a line of its own. A refusal does not end the line: the refused
+  text is sent again later, whole or one field at a time, and may lose then. So the line stays its 30 days, or until the
+  student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the line. After these
+  30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent already, the line
+  closes, and ends with the answer or after its 30 days. A line that the student closed stays closed, whatever the account
+  answers, also when the line moves to another event.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
-  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
-  account like any other item.
+  without an account. Only an open line whose own text is waiting to be sent stays longer: when this text loses, the line
+  starts its 30 days then. A closed line does not wait, and neither does a line whose text was changed since. A device that
+  signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
+  [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
+  next account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
   only the offers that stay. An offer opens no sheet and changes no count.

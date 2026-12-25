@@ -586,7 +586,46 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    expect(offers).toEqual([])
+    // The task is sent already, and may lose: the line stays readable until then.
+    expect(offers).toEqual([offer({ closed: true })])
+  })
+
+  it.each([
+    ["never had an account", null],
+    ["was in an account that is deleted", { status: "deleted" } as const],
+  ])(
+    "come back on a device that %s, and nothing is queued",
+    async (_, memory) => {
+      const device = await createDevice([
+        ...(memory ? joined(memory, []) : []),
+        { do: "offer", offer: offer() },
+      ])
+      await device.client.restoreOffer(offer())
+      const { records, queue, offers } = await device.read()
+      expect(records).toHaveLength(2)
+      expect([queue, offers]).toEqual([[], []])
+    },
+  )
+
+  it("are not looked for in the records of a device without an open line", async () => {
+    const line = { ...offer(), ...task("sent"), tasks: [] }
+    const sent = task("sent", getRestoredId(line))
+    const fields = ["owner", "text"]
+    const waits = row({ ...sent, action: "create", at: null, fields })
+    const stored = joined({}, [sent], [waits])
+    const isRead = async (...lines: readonly OfferedText[]) => {
+      const device = await createDevice([
+        ...stored,
+        ...lines.map((one) => ({ do: "offer", offer: one }) as const),
+      ])
+      device.setNow(NOW + 31 * DAY)
+      const read = vi.spyOn(device.storage, "read")
+      await device.openTab().start()
+      return read.mock.calls.some(([refs]) => refs.length > 0)
+    }
+    expect(await isRead()).toBe(false)
+    expect(await isRead({ ...line, closed: true })).toBe(false)
+    expect(await isRead(line)).toBe(true)
   })
 
   it("are forgotten after 30 days, with the data set aside", async () => {

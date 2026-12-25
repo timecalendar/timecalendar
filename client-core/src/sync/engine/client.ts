@@ -36,12 +36,13 @@ import { getContents, getName, getOwnerEvent } from "./items"
 import {
   eventRef,
   getExpiredOffers,
+  getRefsToExpire,
   getRestoredRefs,
   isExpired,
   restoreOffer,
 } from "./offers"
 import { getOutgoing, getRefsToSend, getSendable, MOST_BYTES } from "./request"
-import { isOnlyHere, keyOf, refuse } from "./rows"
+import { hasAccount, isOnlyHere, keyOf, refuse } from "./rows"
 import { getState, type Session } from "./state"
 
 export type EngineOptions = SyncClientOptions & {
@@ -397,16 +398,19 @@ class Engine {
   start = async (): Promise<void> => {
     this.#isCountDue = true
     const now = this.#options.platform.now()
-    await this.#write((snapshot) => [
-      ...this.#leaveForgotten(snapshot),
-      ...getExpiredOffers(snapshot, now).map(
-        ({ kind, record }) =>
-          ({ do: "dropOffer", offer: { kind, record } }) as const,
-      ),
-      ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
-        ? [{ do: "erase", parts: ["setAside"] } as const]
-        : []),
-    ])
+    await this.#write(
+      (snapshot) => [
+        ...this.#leaveForgotten(snapshot),
+        ...getExpiredOffers(snapshot, now).map(
+          ({ kind, record }) =>
+            ({ do: "dropOffer", offer: { kind, record } }) as const,
+        ),
+        ...(snapshot.setAside && isExpired(snapshot.setAside.savedAt, now)
+          ? [{ do: "erase", parts: ["setAside"] } as const]
+          : []),
+      ],
+      (snapshot) => getRefsToExpire(snapshot, now),
+    )
   }
 
   // --- One sync --------------------------------------------------------------
@@ -1312,7 +1316,9 @@ class Engine {
         const offer = find(snapshot)
         if (!offer) return null
         const draft = new Draft(snapshot)
-        restoreOffer({ draft, newId: this.#options.platform.newId }, offer)
+        const { newId } = this.#options.platform
+        const isQueued = hasAccount(snapshot.memory)
+        restoreOffer({ draft, newId, isQueued }, offer)
         return draft.getOperations()
       },
       (snapshot) => {
