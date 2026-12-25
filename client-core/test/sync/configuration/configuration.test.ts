@@ -101,8 +101,24 @@ describe("keeping the configuration", () => {
     expect(keepConfiguration(null, OPEN)).toEqual(OPEN)
   })
 
-  it.each([null, undefined, "<html>", {}])("stays after %j", (answer) => {
+  it.each([null, undefined, "<html>", []])("stays after %j", (answer) => {
     expect(keepConfiguration(PAUSED, answer)).toEqual(PAUSED)
+    expect(keepConfiguration(OPEN, answer)).toEqual(OPEN)
+  })
+
+  // An account keeps what it had, and "Répéter" is on or off as the server says.
+  it.each([
+    { repeat: PAUSED.repeat, offered: PAUSED.repeat },
+    { repeat: OPEN.repeat, offered: OPEN.repeat },
+    { repeat: "on", offered: NO_REPEAT },
+    { offered: NO_REPEAT },
+  ])("reads $repeat in an answer without an account", ({ repeat, offered }) => {
+    for (const kept of [OPEN, PAUSED])
+      expect(keepConfiguration(kept, { ...OPEN, sync: [], repeat })).toEqual({
+        ...kept,
+        repeat: offered,
+      })
+    expect(keepConfiguration(null, { sync: [], repeat })).toBeNull()
   })
 
   it("has none when it never had one, or lost it", () => {

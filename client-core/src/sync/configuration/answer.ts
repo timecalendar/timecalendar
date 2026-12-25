@@ -51,13 +51,21 @@ export function readConfiguration(answer: unknown): ClientConfiguration | null {
   }
 }
 
+const isObject = (value: unknown): boolean =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
 /**
  * What the app keeps after asking again. Give it what it kept, as it was stored,
  * and the body of a `200`, or null when there was none: without a network, or
- * with an answer that cannot be read, the last one stays.
+ * with an answer that cannot be read, the last one stays. `repeat` is read on its
+ * own: turned off in an answer whose other parts are strange, it is off.
  */
-export const keepConfiguration = (
+export function keepConfiguration(
   kept: unknown,
   answer: unknown,
-): ClientConfiguration | null =>
-  readConfiguration(answer) ?? readConfiguration(kept)
+): ClientConfiguration | null {
+  const last = readConfiguration(answer) ?? readConfiguration(kept)
+  return last && isObject(answer)
+    ? { ...last, repeat: readRepeatOffer(partOf(answer, "repeat")) }
+    : last
+}
