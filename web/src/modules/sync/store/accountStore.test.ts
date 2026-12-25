@@ -293,6 +293,48 @@ describe("how many items are not in the account", () => {
     await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
     expect(await unsent()).toBe(1)
   })
+
+  // The next page can still say that another device won.
+  it.each([
+    ["alone", []],
+    [
+      "with its text brought back",
+      [offerOf(EVENT, { kind: "personalEvent", closed: true, restored: true })],
+    ],
+  ])(
+    "has an edit accepted before the last page came, %s",
+    async (_, offers) => {
+      const { one, apply } = await openTabs()
+      await apply(put(event))
+      const before = await one.readState()
+      await apply(
+        {
+          do: "queue",
+          row: {
+            id: "accepted-row",
+            kind: "personalEvent",
+            record: EVENT,
+            action: "create",
+            fields: ["description"],
+            at: null,
+            seen: 0,
+            replaces: [],
+            accepted: JOINED.position + 1,
+            refused: [],
+          },
+        },
+        ...offers,
+      )
+      const state = await one.readState()
+      expect(state.unsent).toBe(1)
+      // A question that was open must ask again.
+      expect(state.losing).not.toBe(before.losing)
+      expect(state.losing).toContain("accepted-row")
+
+      await apply({ do: "unqueue", ids: ["accepted-row"] })
+      expect((await one.readState()).losing).not.toContain("accepted-row")
+    },
+  )
 })
 
 describe.each(["device", "nothing"] as const)(

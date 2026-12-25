@@ -417,15 +417,28 @@ function TaskCheck({
 
 type TaskRowProps = { uuid: string; check: ReactNode; note: ReactNode }
 
-/** A task on the plain page of Android. `onOpen` puts the cursor in its note. */
+/**
+ * A task on the plain page of Android. All of its row opens the note, not only the line of
+ * text: the note and the circle keep the touches that land on them, and a scroll cancels
+ * the others. `onOpen` puts the cursor in the note; the note being edited has none, so a
+ * touch beside its text leaves the cursor and the keyboard alone. `covered` is a row that
+ * can lift. A screen reader has the note itself, so it finds neither of the two areas.
+ */
 function PlainTaskRow({
   uuid,
   check,
   note,
   onOpen,
-}: TaskRowProps & { onOpen: (() => void) | undefined }) {
+  covered,
+}: TaskRowProps & { onOpen: (() => void) | undefined; covered: boolean }) {
   return (
-    <View testID={`checklist-row-${uuid}`}>
+    <Pressable
+      accessible={false}
+      importantForAccessibility="no"
+      focusable={false}
+      onPress={onOpen}
+      testID={`checklist-row-${uuid}`}
+    >
       <PlainRow leading={check}>
         {note}
         <AccountItemNotice item={{ kind: "task", id: uuid }} />
@@ -434,7 +447,7 @@ function PlainTaskRow({
           lands, which cancels the drag of its row, then a hold selects a
           word. So the touch of a row at rest never reaches the field: a
           tap opens the note with the cursor at its end, a hold lifts. */}
-      {onOpen && (
+      {covered && (
         <Pressable
           accessible={false}
           importantForAccessibility="no"
@@ -444,7 +457,7 @@ function PlainTaskRow({
           testID={`checklist-open-${uuid}`}
         />
       )}
-    </View>
+    </Pressable>
   )
 }
 
@@ -644,7 +657,8 @@ function ChecklistRow({
             uuid={item.uuid}
             check={check}
             note={note}
-            onOpen={canLift ? openNote : undefined}
+            onOpen={editing ? undefined : openNote}
+            covered={canLift}
           />
         ) : (
           <CardTaskRow uuid={item.uuid} check={check} note={note} />
@@ -736,6 +750,12 @@ const styles = StyleSheet.create({
   check: {
     minHeight: CHECK_SIZE,
     justifyContent: "center",
+    // On Android the disc of a done task is smaller than the circle, and the touch area
+    // is measured from this box: it is as wide as high in both states. On iPhone the
+    // circle follows the text, also below its default size, and the note follows the circle.
+    ...Platform.select({
+      android: { minWidth: CHECK_SIZE, alignItems: "center" },
+    }),
   },
   // Over its note, the touch area of the circle is not as wide as the card.
   checkOver: { alignSelf: "flex-start" },
