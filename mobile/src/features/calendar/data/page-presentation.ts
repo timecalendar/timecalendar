@@ -140,12 +140,12 @@ function pageFormatters(
 }
 
 function tileAccessibilityLabel(
-  tile: Pick<TimedTileV1, "title" | "location" | "checklist">,
+  tile: Pick<TimedTileV1, "title" | "location" | "checklist" | "canceled">,
   time: string,
   t: TFunction,
 ): string {
   const progress = checklistProgressLabel(t, tile.checklist)
-  return t(
+  const label = t(
     progress === undefined
       ? "calendar.event.label"
       : "calendar.event.labelWithProgress",
@@ -156,6 +156,7 @@ function tileAccessibilityLabel(
       progress,
     },
   )
+  return tile.canceled ? `${t("home.agenda.canceled")}, ${label}` : label
 }
 
 // The time part of an all-day tile's label: "All day" for a one-day date-only

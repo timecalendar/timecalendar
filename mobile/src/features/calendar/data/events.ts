@@ -66,9 +66,10 @@ export function isShownByUser(
 }
 
 /**
- * The calendar's visibility rule, shared by every surface that lists events
- * (the range read below, Search, the Tasks hub): not cancelled, and shown by
- * the user (see isShownByUser).
+ * The visibility rule of every surface that lists what takes place (Home,
+ * Search, the Tasks hub, reminders, widgets): not cancelled, and shown by the
+ * user (see isShownByUser). The Calendar tab alone shows a cancelled class,
+ * crossed out.
  */
 export function isVisibleCalendarEvent(
   event: Pick<
@@ -151,15 +152,21 @@ const between = (fromMs: number, toMs: number) => ({
   to: new Date(toMs),
 })
 
-/** Bounded, validated, shared local Calendar read. */
+/**
+ * Bounded, validated, shared local Calendar read. It leaves cancelled classes
+ * out unless `withCanceled` asks for them: only a surface that draws them
+ * crossed out does.
+ */
 export function useCalendarEventsSnapshot(
   range: DateRange,
+  { withCanceled = false }: { withCanceled?: boolean } = {},
 ): CalendarEventsSnapshot {
   return useEventsBetween(
     range.from.getTime(),
     range.to.getTime(),
     range.civilFromDay ?? utcDayKey(range.from),
     range.civilToDay ?? utcDayKey(range.to),
+    withCanceled,
   )
 }
 
@@ -173,6 +180,7 @@ function useEventsBetween(
   toMs: number,
   fromDay: string,
   toDay: string,
+  withCanceled: boolean,
 ): CalendarEventsSnapshot {
   const synced = useSyncedEventRowsInRange({
     instant: between(fromMs, toMs),
@@ -206,7 +214,9 @@ function useEventsBetween(
   const civil = { fromDay, toDay }
   const visibleEvents = decoded.events.filter(
     (event) =>
-      isVisibleCalendarEvent(event, visibility) &&
+      (withCanceled
+        ? isShownByUser(event, visibility)
+        : isVisibleCalendarEvent(event, visibility)) &&
       eventIntersectsRange(event, range, civil),
   )
   // Subject overrides apply AFTER the filter (hide-by-name matches the feed

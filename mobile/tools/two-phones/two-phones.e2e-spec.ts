@@ -315,7 +315,8 @@ it("keeps on screen a text that the server refuses, until the student corrects i
 it("brings a deleted event back whole, though the server does not know one of its fields", async () => {
   const student = signInAs()
   const [a, b] = [newPhone(), newPhone()]
-  const repeat = { every: "week", until: "2027-06-30" }
+  // No version has a field of this name.
+  const laterField = { of: "a later version" }
   let back = ""
 
   await a.use(async (app) => {
@@ -325,10 +326,15 @@ it("brings a deleted event back whole, though the server does not know one of it
     await untilStatus(app, "upToDate")
     // As a newer server would have sent it.
     writeSyncOperations([
-      { do: "put", kind: "personalEvent", record: EVENT, fields: { repeat } },
+      {
+        do: "put",
+        kind: "personalEvent",
+        record: EVENT,
+        fields: { laterField },
+      },
     ])
     const { [`personalEvent/${EVENT}`]: before } = await read()
-    expect(before).toMatchObject({ title: "Dentiste", repeat })
+    expect(before).toMatchObject({ title: "Dentiste", laterField })
     const { undo } = writeStudentEdits([
       { do: "delete", kind: "personalEvent", record: EVENT },
     ])
@@ -341,7 +347,7 @@ it("brings a deleted event back whole, though the server does not know one of it
     expect(queue).toEqual([
       expect.objectContaining({
         record: back,
-        refused: [{ field: "repeat", reason: "unknown_field" }],
+        refused: [{ field: "laterField", reason: "unknown_field" }],
       }),
     ])
     expect((await read())[`personalEvent/${back}`]).toEqual(before)

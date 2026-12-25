@@ -5,7 +5,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**kind** | **string** | Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. | [default to undefined]
+**kind** | **string** | Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. | [default to undefined]
 **record** | **string** | The id of the item, 1 to 512 bytes. | [default to undefined]
 **version** | **number** |  | [default to undefined]
 **deleted** | **boolean** |  | [default to undefined]

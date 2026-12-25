@@ -736,7 +736,9 @@ function AllDayLane({
                   styles.allDayPill,
                   {
                     height: rowHeight,
-                    backgroundColor: span.tile.appearance.surface,
+                    backgroundColor: span.tile.canceled
+                      ? theme.calendarChrome
+                      : span.tile.appearance.surface,
                     borderColor: span.tile.appearance.outline,
                     borderWidth: span.tile.appearance.increasedContrast ? 1 : 0,
                   },
@@ -774,6 +776,7 @@ function AllDayLane({
                   maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
                   style={[
                     styles.allDayText,
+                    span.tile.canceled && styles.allDayTextCanceled,
                     { color: span.tile.appearance.foreground },
                   ]}
                 >
@@ -950,6 +953,7 @@ const styles = StyleSheet.create({
     fontWeight: 600,
     includeFontPadding: false,
   },
+  allDayTextCanceled: { textDecorationLine: "line-through" },
   dateHeaderCell: {
     flex: 1,
     minWidth: 0,

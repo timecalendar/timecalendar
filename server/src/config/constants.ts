@@ -153,7 +153,7 @@ export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
 // Accounts and sync. Every other setting they need, named once: empty means absent,
 // and what depends on it stays safely off. See modules/account/README.md.
 
-/** Decides a switch that has no row in `feature_flag`. Absent: off. */
+/** Decides a switch, "Répéter" too, that has no row in `feature_flag`. Absent: off. */
 export const ACCOUNT_SWITCHES_DEFAULT = isEnvTrue(env.ACCOUNT_SWITCHES_DEFAULT)
 
 /** The apps a person signs in with, separated by commas (`azp`). */

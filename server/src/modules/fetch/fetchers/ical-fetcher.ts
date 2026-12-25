@@ -51,6 +51,8 @@ export type EgressRelay = {
 
 type IcalFetcherOptions = {
   withRetries?: boolean
+  /** The zone of the times that the file writes without one. UTC by default. */
+  timeZone?: string
   relay?: EgressRelay
 }
 
@@ -216,7 +218,7 @@ export class IcalFetcher implements Fetcher {
 
           let events: FetcherCalendarEvent[]
           try {
-            events = parseIcal(rep.data)
+            events = parseIcal(rep.data, this.options.timeZone)
           } catch (error) {
             throw new CalendarFetchFailure(
               classifyCalendarFailure({

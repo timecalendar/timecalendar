@@ -9,6 +9,7 @@ import {
   type PagePresentationV1,
 } from "@/features/calendar/data"
 import i18n from "@/i18n"
+import { Colors } from "@/theme"
 
 import {
   ALL_DAY_MAX_ROWS,
@@ -336,6 +337,30 @@ describe("OwnedCalendarDateHeader", () => {
         "maxFontSizeMultiplier",
         1.25,
       )
+    })
+
+    it("crosses out and empties a cancelled all-day event", async () => {
+      await render(
+        header({
+          committed: true,
+          registerHeading: jest.fn(),
+          events: [
+            { ...dateOnly("off", "2026-06-16", "2026-06-18"), canceled: true },
+          ],
+        }),
+      )
+      expect(
+        StyleSheet.flatten(screen.getByText("Event off").props.style),
+      ).toMatchObject({ textDecorationLine: "line-through" })
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("owned-calendar-all-day-2026-06-16-off").props
+            .style,
+        ).backgroundColor,
+      ).toBe(Colors.light.calendarChrome)
+      expect(
+        screen.getByRole("button", { name: /^Cancelled, Event off/ }),
+      ).toBeOnTheScreen()
     })
 
     it("opens the lane 1:1 with the swipe from an empty week to a busy one, and closes it on the way back", async () => {

@@ -40,6 +40,7 @@ A series that arrives on the phone shows on each date, everywhere the app shows 
 - Each table of `KIND_TABLES` is saved by `setAside`, returned by `putBack` and emptied by `erase`. One test goes through the list.
 - From format 1 to format 2, on real SQLite with the real migration: an edit that waits is still sent, a series and a mark kept in `sync_unknown` are in their place before the first download, and
   a copy set aside in format 1 comes back with its rule and its marks.
+- The undo keeps its rule once `repeat` and `partOf` have their columns: an event that the account sent back without them gets them back in place, and no second event appears.
 - Reviewed together with T05, which is merged right after it ([D04](../../decisions/D04-merged-hidden.md)).
 
 ## Acceptance and verification

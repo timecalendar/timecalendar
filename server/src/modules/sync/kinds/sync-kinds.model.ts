@@ -5,6 +5,10 @@ import {
   classMarkKind,
 } from "modules/sync/kinds/class-mark.model"
 import {
+  DateMarkFields,
+  dateMarkKind,
+} from "modules/sync/kinds/date-mark.model"
+import {
   PersonalEventFields,
   personalEventKind,
 } from "modules/sync/kinds/personal-event.model"
@@ -17,6 +21,7 @@ export const SYNC_KINDS = [
   classMarkKind,
   personalEventKind,
   taskKind,
+  dateMarkKind,
 ]
 
 /**
@@ -39,4 +44,7 @@ export class SyncFieldsByKind {
 
   @ApiPropertyOptional({ type: TaskFields })
   task?: TaskFields
+
+  @ApiPropertyOptional({ type: DateMarkFields })
+  dateMark?: DateMarkFields
 }

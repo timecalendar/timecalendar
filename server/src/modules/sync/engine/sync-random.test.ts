@@ -13,7 +13,7 @@ import { DataSource } from "typeorm"
 
 jest.setTimeout(120_000)
 
-const ACCOUNTS = 25
+const ACCOUNTS = 35
 const REQUESTS = 15
 /** Support deletes a calendar of the account at each of these turns. */
 const SUPPORT_TURNS = [4, 6, 8, 10]
@@ -59,6 +59,16 @@ const createCalendars = (): StoredCalendar[] => {
 
 type Change = SyncRequest["changes"][number]
 
+const RULE = {
+  from: "2026-10-20",
+  shift: 0,
+  every: 1,
+  unit: "week",
+  weekdays: null,
+  until: null,
+  zone: "Europe/Paris",
+}
+
 /** Few items and few values, so that devices often meet on the same field. */
 class Student {
   private readonly sent: Change[] = []
@@ -96,6 +106,12 @@ class Student {
     const title = () => this.one("Dentiste", "Piscine", "cafe\u0301 \0", "")
     const color = () => this.one("#2F6FED", "#ff0000", "red")
     const mark = () => this.one("yes", "no", null, "maybe")
+    // A part of a newer version is refused, with its field, and never dropped.
+    const date = () => ({
+      event: this.one("e1", "e2", "e9"),
+      day: this.one("2026-10-20", "2026-10-27", "2026-10-27", "2026-02-30"),
+      ...(this.often(0.1) && { hour: 8 }),
+    })
     switch (kind) {
       case "personalEvent":
         return {
@@ -108,7 +124,19 @@ class Student {
           location: () => this.one("Lyon", null, "x".repeat(501)),
           description: () => this.one<unknown>("note", null, 12),
           exam: mark,
+          repeat: () =>
+            this.one<unknown>(
+              null,
+              RULE,
+              { ...RULE, from: "2026-10-21", shift: 1 },
+              { ...RULE, unit: "month", until: "2027-06-30" },
+              { ...RULE, zone: this.one("US/Eastern", "+02:00") },
+              { ...RULE, except: [] },
+            ),
+          partOf: () => this.one<unknown>(null, date()),
         }
+      case "dateMark":
+        return { date, hidden: () => this.one<unknown>(true, false, null) }
       case "calendar":
         return {
           name: () => this.one("Mon L3", "Anglais", "x".repeat(501)),
@@ -164,6 +192,8 @@ class Student {
       "task",
       "subject",
       "classMark",
+      "dateMark",
+      "dateMark",
       "calendar",
       "calendar",
       "calendar",
@@ -325,6 +355,15 @@ describe("random students", () => {
           ),
           ...answer.results.map(({ status }) => status),
           ...goneCalendars.map(() => "calendar gone"),
+          ...answer.records.flatMap((record) => {
+            if (!("fields" in record)) return []
+            const { repeat, partOf, date } = record.fields
+            return [
+              ...(repeat ? ["series"] : []),
+              ...(partOf ? ["part of a series"] : []),
+              ...(date ? ["mark"] : []),
+            ]
+          }),
         ])
           counts[name] = (counts[name] ?? 0) + 1
       }
@@ -338,5 +377,8 @@ describe("random students", () => {
     expect(counts["calendar gone"]).toBeGreaterThan(0)
     expect(counts["added again"]).toBeGreaterThan(5)
     expect(counts["added again, merged"]).toBeGreaterThan(5)
+    expect(counts.series).toBeGreaterThan(50)
+    expect(counts["part of a series"]).toBeGreaterThan(50)
+    expect(counts.mark).toBeGreaterThan(50)
   })
 })
