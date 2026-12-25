@@ -725,9 +725,9 @@ export class Judge {
     ]
     const isOver = ({ offeredAt }: OfferedText) =>
       this.#now() - Date.parse(offeredAt) > 30 * DAY
-    const [over, open] = [true, false].map((is) =>
-      before.filter((one) => !one.closed && isOver(one) === is),
-    ) as [OfferedText[], OfferedText[]]
+    // Closed or not, a line has its 30 days.
+    const over = before.filter(isOver)
+    const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
       for (const side of this.#sides) side.givenBack += JSON.stringify(over)

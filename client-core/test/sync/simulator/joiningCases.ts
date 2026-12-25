@@ -844,6 +844,38 @@ const ERASED: readonly Case[] = [
     { accepts: ["overtaken"], check: ends("personalEvent", "shared") },
   ),
   define(
+    // Seed 7454126 of the offers. Device 0 has that event under its new id, and a
+    // line of its own would offer it twice.
+    "erased account: device 1 brings a deleted event back before device 0 joins",
+    apart(
+      [EVENT, TASK],
+      [
+        add(1),
+        type(1, "kept"),
+        add(1, 1),
+        join(1, "add"),
+        sync(1),
+        join(0, "add"),
+        remove(0, 1),
+        type(1, "typed", title, 1),
+        sync(0),
+        sync(1),
+        restoreServer,
+        join(1, "add"),
+        remove(1),
+        bringBack(1),
+        sync(1),
+      ],
+    ),
+    {
+      check: all(
+        ends("personalEvent", "kept"),
+        holds("task", { text: "typed" }),
+        offersNothing(0, 1),
+      ),
+    },
+  ),
+  define(
     "erased account: a deletion undone gives the event of the account, once",
     apart(
       [EVENT],
