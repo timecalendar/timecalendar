@@ -1,5 +1,6 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { ClientConfigurationModule } from "modules/client-configuration/client-configuration.module"
+import type { ClientVersionLimitName } from "modules/client-configuration/models/client-version-limit.entity"
 import { AccountSwitches } from "modules/client-configuration/services/account-switches.service"
 import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import request from "supertest"
@@ -16,11 +17,13 @@ const NOTHING = {
   sync: { enabled: false, minimumVersion: null },
   signIn: { offered: false, minimumVersion: null },
   newAccounts: { enabled: false },
+  repeat: { offered: false, minimumVersion: null },
 }
 const EVERYTHING = {
   sync: { enabled: true, minimumVersion: null },
   signIn: { offered: true, minimumVersion: null },
   newAccounts: { enabled: true },
+  repeat: { offered: true, minimumVersion: null },
 }
 
 describe("GET /v1/client-configuration", () => {
@@ -36,7 +39,7 @@ describe("GET /v1/client-configuration", () => {
     return (client ? sent.set("TimeCalendar-Client", client) : sent).expect(200)
   }
 
-  const setLimit = (name: "sync" | "signIn", version: string) =>
+  const setLimit = (name: ClientVersionLimitName, version: string) =>
     app.get(DataSource).query(
       `INSERT INTO "client_version_limit" ("name", "minimumVersion")
        VALUES ($1, $2)`,
@@ -66,6 +69,8 @@ describe("GET /v1/client-configuration", () => {
       signInPhone: false,
       signInWeb: false,
       newAccounts: false,
+      repeatPhone: false,
+      repeatWeb: false,
     })
     const { body } = await get(IOS)
     expect(body).toEqual(NOTHING)
@@ -77,14 +82,18 @@ describe("GET /v1/client-configuration", () => {
     expect(body).toEqual(EVERYTHING)
   })
 
-  it.each(UNKNOWN)("never offers sign-in to %s", async (client) => {
-    await setAccountSwitches()
-    const { body } = await get(client)
-    expect(body).toEqual({
-      ...EVERYTHING,
-      signIn: { offered: false, minimumVersion: null },
-    })
-  })
+  it.each(UNKNOWN)(
+    "never offers sign-in nor events that repeat to %s",
+    async (client) => {
+      await setAccountSwitches()
+      const { body } = await get(client)
+      expect(body).toEqual({
+        ...EVERYTHING,
+        signIn: { offered: false, minimumVersion: null },
+        repeat: { offered: false, minimumVersion: null },
+      })
+    },
+  )
 
   it("is kept for a minute, apart for each app", async () => {
     const { headers } = await get(IOS)
@@ -116,15 +125,44 @@ describe("GET /v1/client-configuration", () => {
     expect(await offered(WEB)).toBe(true)
   })
 
-  it("gives the two minimum versions", async () => {
+  it("turns events that repeat off on the phones or on the website", async () => {
+    await setAccountSwitches({ repeatPhone: false })
+    const off = { offered: false, minimumVersion: null }
+    expect((await get(IOS)).body).toEqual({ ...EVERYTHING, repeat: off })
+    expect((await get(ANDROID)).body).toEqual({ ...EVERYTHING, repeat: off })
+    expect((await get(WEB)).body).toEqual(EVERYTHING)
+
+    await app.get(DataSource).query(`DELETE FROM "feature_flag"`)
+    await setAccountSwitches({ repeatWeb: false })
+    expect((await get(IOS)).body).toEqual(EVERYTHING)
+    expect((await get(WEB)).body).toEqual({ ...EVERYTHING, repeat: off })
+  })
+
+  it("offers events that repeat without the account", async () => {
+    await setAccountSwitches({
+      sync: false,
+      signInPhone: false,
+      signInWeb: false,
+      newAccounts: false,
+    })
+    for (const client of [IOS, WEB])
+      expect((await get(client)).body).toEqual({
+        ...NOTHING,
+        repeat: EVERYTHING.repeat,
+      })
+  })
+
+  it("gives the minimum versions", async () => {
     await setAccountSwitches()
     await setLimit("sync", "4.1.0")
     await setLimit("signIn", "4.2")
+    await setLimit("repeat", "4.3.0")
     const { body } = await get(IOS)
     expect(body).toEqual({
       ...EVERYTHING,
       sync: { enabled: true, minimumVersion: "4.1.0" },
       signIn: { offered: true, minimumVersion: "4.2" },
+      repeat: { offered: true, minimumVersion: "4.3.0" },
     })
   })
 
@@ -134,10 +172,12 @@ describe("GET /v1/client-configuration", () => {
       await setAccountSwitches()
       await setLimit("sync", version)
       await setLimit("signIn", version)
+      await setLimit("repeat", version)
       expect((await get(IOS)).body).toEqual({
         sync: { enabled: false, minimumVersion: null },
         signIn: { offered: false, minimumVersion: null },
         newAccounts: { enabled: true },
+        repeat: { offered: false, minimumVersion: null },
       })
       expect((await get(WEB)).body).toEqual(EVERYTHING)
     },

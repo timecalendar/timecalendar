@@ -1478,13 +1478,13 @@
     },
     "/v1/client-configuration": {
       "get": {
-        "description": "Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.",
+        "description": "Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.",
         "operationId": "ClientConfigurationController_getClientConfiguration",
         "parameters": [
           {
             "name": "TimeCalendar-Client",
             "in": "header",
-            "description": "The app and its platform. An unknown one is never offered sign-in.",
+            "description": "The app and its platform. An unknown one is offered nothing.",
             "required": false,
             "schema": {
               "type": "string",
@@ -3610,6 +3610,25 @@
           "enabled"
         ]
       },
+      "RepeatConfiguration": {
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway."
+          },
+          "minimumVersion": {
+            "type": "string",
+            "nullable": true,
+            "example": "4.0.0",
+            "description": "The first version of the phone app that may offer it. Null: no limit."
+          }
+        },
+        "required": [
+          "offered",
+          "minimumVersion"
+        ]
+      },
       "ClientConfiguration": {
         "type": "object",
         "properties": {
@@ -3621,12 +3640,16 @@
           },
           "newAccounts": {
             "$ref": "#/components/schemas/NewAccountsConfiguration"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatConfiguration"
           }
         },
         "required": [
           "sync",
           "signIn",
-          "newAccounts"
+          "newAccounts",
+          "repeat"
         ]
       },
       "CalendarFields": {
@@ -3762,6 +3785,83 @@
           }
         }
       },
+      "Repeat": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The day of the first date."
+          },
+          "shift": {
+            "type": "integer",
+            "description": "How many days the student moved the series. 0 at first."
+          },
+          "every": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "1 for every week, 2 for every other week."
+          },
+          "unit": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "weekdays": {
+            "nullable": true,
+            "minItems": 2,
+            "description": "For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The last day it may happen on. Null: it never ends."
+          },
+          "zone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "Europe/Paris",
+            "description": "The place whose clock it follows. The server takes one that it does not know."
+          }
+        },
+        "required": [
+          "from",
+          "shift",
+          "every",
+          "unit",
+          "weekdays",
+          "until",
+          "zone"
+        ]
+      },
+      "DateOfSeries": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "The first series, also once it was cut in two or deleted."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The day that the rule gives, less `shift`."
+          }
+        },
+        "required": [
+          "event",
+          "day"
+        ]
+      },
       "PersonalEventTime": {
         "type": "object",
         "properties": {
@@ -3811,6 +3911,36 @@
             ],
             "type": "string",
             "description": "Null: decided by the title, as without an account."
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "How the event repeats. `time` is then its first date. Null: it happens once."
+          },
+          "partOf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateOfSeries"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "With `repeat`, the date of a series from which this one goes on. Without it, the date that this event replaces."
           }
         }
       },
@@ -3878,6 +4008,22 @@
           }
         }
       },
+      "DateMarkFields": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "description": "Set once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DateOfSeries"
+              }
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
       "SyncFieldsByKind": {
         "type": "object",
         "properties": {
@@ -3895,6 +4041,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/TaskFields"
+          },
+          "dateMark": {
+            "$ref": "#/components/schemas/DateMarkFields"
           }
         }
       },
@@ -3907,7 +4056,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -3963,7 +4112,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -4093,7 +4242,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -4137,7 +4286,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {

@@ -741,6 +741,7 @@
   "account.joining.field.done": "État",
   "account.joining.field.owner": "Cours ou événement",
   "account.joining.field.other": "Autre information",
+  "account.joining.dateOfEvent": "Date d’un événement",
   "account.joining.value.empty": "Vide",
   "account.joining.value.shown": "Affiché",
   "account.joining.value.hidden": "Masqué",

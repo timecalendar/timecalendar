@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "examples": [
     {
       "route": "POST /v1/sync",
@@ -7526,6 +7526,1263 @@
     },
     {
       "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a series, with one date changed and one removed",
+      "about": "The changed date is an event of its own. Its copy of the series is a repair, which only fills, and the place that was typed comes after. A mark hides each of the two dates in the series.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 20,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 20,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 20,
+            "set": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-15T16:00:00Z",
+                "endsAt": "2026-10-15T18:00:00Z"
+              },
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 1,
+                "unit": "week",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Paris"
+              }
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": null,
+            "seen": 20,
+            "set": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              }
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": "2026-10-04T08:58:00Z",
+            "seen": 20,
+            "set": {
+              "location": "Gymnase B"
+            }
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "at": "2026-10-04T08:58:00Z",
+            "seen": 20,
+            "set": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              },
+              "hidden": true
+            }
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 20,
+            "set": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-29"
+              },
+              "hidden": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 21
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 22
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 23
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "status": "ok",
+            "version": 24
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "status": "ok",
+            "version": 25
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 21,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-15T16:00:00Z",
+                "endsAt": "2026-10-15T18:00:00Z"
+              },
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 1,
+                "unit": "week",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Paris"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 23,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase B",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "version": 24,
+            "fields": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              },
+              "hidden": true
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "version": 25,
+            "fields": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-29"
+              },
+              "hidden": true
+            }
+          }
+        ],
+        "position": 25,
+        "count": 4
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "the same date changed on two devices",
+      "about": "Both wrote the same event and the same mark, because both ids come from the name of the date. The copy of the second one fills nothing, and the title typed there joins the place typed on the first one.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 24,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 21,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 21,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 21,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 21,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-15T16:00:00Z",
+                  "endsAt": "2026-10-15T18:00:00Z"
+                },
+                "version": 21,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "repeat": {
+                "value": {
+                  "from": "2026-10-15",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": null,
+                  "until": null,
+                  "zone": "Europe/Paris"
+                },
+                "version": 21,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 23,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 22,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 22,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase B",
+                "version": 23,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-22T16:00:00Z",
+                  "endsAt": "2026-10-22T18:00:00Z"
+                },
+                "version": 22,
+                "typed": "1970-01-01T00:00:00Z"
+              },
+              "partOf": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-22"
+                },
+                "version": 22,
+                "typed": "1970-01-01T00:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "version": 24,
+            "fields": {
+              "date": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-22"
+                },
+                "version": 24,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "hidden": {
+                "value": true,
+                "version": 24,
+                "typed": "2026-10-04T08:55:02Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 21,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0006-0000-4000-8000-000000000006",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": null,
+            "seen": 21,
+            "set": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              }
+            }
+          },
+          {
+            "id": "cccc0007-0000-4000-8000-000000000007",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 21,
+            "set": {
+              "title": "Match"
+            }
+          },
+          {
+            "id": "cccc0008-0000-4000-8000-000000000008",
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 21,
+            "set": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              },
+              "hidden": true
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0006-0000-4000-8000-000000000006",
+            "status": "older",
+            "version": 23
+          },
+          {
+            "id": "cccc0007-0000-4000-8000-000000000007",
+            "status": "ok",
+            "version": 25
+          },
+          {
+            "id": "cccc0008-0000-4000-8000-000000000008",
+            "status": "ok",
+            "version": 26,
+            "older": ["date"]
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 25,
+            "fields": {
+              "title": "Match",
+              "color": "#C2410C",
+              "location": "Gymnase B",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "version": 26,
+            "fields": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              },
+              "hidden": true
+            }
+          }
+        ],
+        "position": 26,
+        "count": 3
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a place that follows the series",
+      "about": "The place changed for all the dates, so it goes to the two changed dates as repairs. On the first one, somebody else had typed a place meanwhile, which stays. On the second one, the place typed elsewhere arrives after the repair, and wins too.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 43,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 40,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-15T16:00:00Z",
+                  "endsAt": "2026-10-15T18:00:00Z"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "repeat": {
+                "value": {
+                  "from": "2026-10-15",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": null,
+                  "until": null,
+                  "zone": "Europe/Paris"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 43,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase B",
+                "version": 43,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-22T16:00:00Z",
+                  "endsAt": "2026-10-22T18:00:00Z"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "partOf": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-22"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "313426b1-150e-8562-88e5-c61459efaa6f",
+            "version": 42,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 42,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 42,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 42,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-29T16:00:00Z",
+                  "endsAt": "2026-10-29T18:00:00Z"
+                },
+                "version": 42,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "partOf": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-29"
+                },
+                "version": 42,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 42,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": null,
+            "seen": 42,
+            "set": {
+              "location": "Gymnase C"
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "313426b1-150e-8562-88e5-c61459efaa6f",
+            "at": null,
+            "seen": 42,
+            "set": {
+              "location": "Gymnase C"
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "personalEvent",
+            "record": "313426b1-150e-8562-88e5-c61459efaa6f",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "location": "Gymnase D"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "older",
+            "version": 43
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 44
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 45
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 43,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase B",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "313426b1-150e-8562-88e5-c61459efaa6f",
+            "version": 45,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase D",
+              "time": {
+                "startsAt": "2026-10-29T16:00:00Z",
+                "endsAt": "2026-10-29T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-29"
+              }
+            }
+          }
+        ],
+        "position": 45,
+        "count": 3
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a date shown again, and a series that stops",
+      "about": "A mark is never deleted: it says false. A rule is emptied, and the event keeps its first date.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 40,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-15T16:00:00Z",
+                  "endsAt": "2026-10-15T18:00:00Z"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "repeat": {
+                "value": {
+                  "from": "2026-10-15",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": null,
+                  "until": null,
+                  "zone": "Europe/Paris"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "version": 41,
+            "fields": {
+              "date": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-29"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "hidden": {
+                "value": true,
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "hidden": false
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "repeat": null
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 43
+          }
+        ],
+        "records": [
+          {
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "version": 42,
+            "fields": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-29"
+              },
+              "hidden": false
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-15T16:00:00Z",
+                "endsAt": "2026-10-15T18:00:00Z"
+              },
+              "repeat": null
+            }
+          }
+        ],
+        "position": 43,
+        "count": 2
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "name": "a series deleted while its rule changed elsewhere",
+      "about": "The deletion had not seen the new rule, so it carries the whole series, which the devices offer back. The marks of its dates stay.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 42,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-15T16:00:00Z",
+                  "endsAt": "2026-10-15T18:00:00Z"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "repeat": {
+                "value": {
+                  "from": "2026-10-15",
+                  "shift": 0,
+                  "every": 2,
+                  "unit": "week",
+                  "weekdays": null,
+                  "until": null,
+                  "zone": "Europe/Paris"
+                },
+                "version": 42,
+                "typed": "2026-10-04T08:55:02Z"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "version": 41,
+            "fields": {
+              "date": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-29"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "hidden": {
+                "value": true,
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 41,
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 43
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "deleted": true,
+            "discarded": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-15T16:00:00Z",
+                "endsAt": "2026-10-15T18:00:00Z"
+              },
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 2,
+                "unit": "week",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Paris"
+              }
+            }
+          }
+        ],
+        "position": 43,
+        "count": 1
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
+      "newer": true,
+      "name": "a rule this server does not understand",
+      "about": "A newer app adds a part to a rule, to the name of a date and to a mark. Each is refused whole: without its new part it would mean something else. An event keeps its other fields. A zone that the server does not know is accepted, because it never computes a date. A mark is never deleted.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 40,
+            "fields": {
+              "title": {
+                "value": "Basket",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#C2410C",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "Gymnase A",
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-15T16:00:00Z",
+                  "endsAt": "2026-10-15T18:00:00Z"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "repeat": {
+                "value": {
+                  "from": "2026-10-15",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": null,
+                  "until": null,
+                  "zone": "Europe/Paris"
+                },
+                "version": 40,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "version": 41,
+            "fields": {
+              "date": {
+                "value": {
+                  "event": "eeee0001-0000-4000-8000-000000000001",
+                  "day": "2026-10-29"
+                },
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "hidden": {
+                "value": true,
+                "version": 41,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 41,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 3,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 1,
+                "unit": "month",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Paris",
+                "position": 3
+              }
+            }
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              },
+              "partOf": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22",
+                "time": "morning"
+              }
+            }
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "dateMark",
+            "record": "764c4991-ea16-8c51-99c2-8dd4faaf86a3",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "date": {
+                "event": "eeee0001-0000-4000-8000-000000000001",
+                "day": "2026-10-22",
+                "time": "morning"
+              },
+              "hidden": true
+            }
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "set": {
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 1,
+                "unit": "week",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Atlantis"
+              }
+            }
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "kind": "dateMark",
+            "record": "55d377b5-f3ea-8f59-a45f-42b7a57db877",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 41,
+            "delete": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "refused",
+            "refused": [
+              {
+                "field": "repeat",
+                "reason": "invalid"
+              }
+            ]
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "ok",
+            "version": 42,
+            "refused": [
+              {
+                "field": "partOf",
+                "reason": "invalid"
+              }
+            ]
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "refused",
+            "refused": [
+              {
+                "field": "date",
+                "reason": "invalid"
+              }
+            ]
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "status": "ok",
+            "version": 43
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "status": "refused",
+            "refused": [
+              {
+                "field": null,
+                "reason": "not_deletable"
+              }
+            ]
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "e5b7f750-8f13-8340-a8b5-956589b0c5ec",
+            "version": 42,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-22T16:00:00Z",
+                "endsAt": "2026-10-22T18:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 43,
+            "fields": {
+              "title": "Basket",
+              "color": "#C2410C",
+              "location": "Gymnase A",
+              "time": {
+                "startsAt": "2026-10-15T16:00:00Z",
+                "endsAt": "2026-10-15T18:00:00Z"
+              },
+              "repeat": {
+                "from": "2026-10-15",
+                "shift": 0,
+                "every": 1,
+                "unit": "week",
+                "weekdays": null,
+                "until": null,
+                "zone": "Europe/Atlantis"
+              }
+            }
+          }
+        ],
+        "position": 43,
+        "count": 3
+      }
+    },
+    {
+      "route": "POST /v1/sync",
       "is": "pair",
       "status": 200,
       "name": "several pages, the first",
@@ -8061,12 +9318,16 @@
         },
         "newAccounts": {
           "enabled": false
+        },
+        "repeat": {
+          "offered": false,
+          "minimumVersion": null
         }
       }
     },
     {
       "name": "configuration, everything open",
-      "about": "Sync needs 4.0.0, and sign-in is offered from 4.1.0.",
+      "about": "Sync needs 4.0.0. Sign-in and the line \"Répéter\" are offered from 4.1.0.",
       "route": "GET /v1/client-configuration",
       "is": "answer",
       "status": 200,
@@ -8081,6 +9342,10 @@
         },
         "newAccounts": {
           "enabled": true
+        },
+        "repeat": {
+          "offered": true,
+          "minimumVersion": "4.1.0"
         }
       }
     },

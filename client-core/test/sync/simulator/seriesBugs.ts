@@ -1,0 +1,339 @@
+import type { Bug } from "./bugs"
+
+// What could go wrong with repeating events. Each one is found by a script of
+// `seriesCases.ts`, often one with the version from before: its engine has the older
+// lists, and the bug too.
+
+const ENGINE = "src/sync/engine"
+const SERVER = "test/sync/simulator/server.ts"
+const COMPARISON = "src/sync/comparison"
+const KINDS = "src/sync/contract/kinds.ts"
+
+/** An older app is repaired by its update: only the request shows it. */
+const leftOut = (field: string, when = "isOlder"): Bug["patches"][number] => [
+  `${ENGINE}/request.ts`,
+  "    const change = toChange(row, values, link)\n",
+  `    const isOlder = !KINDS.personalEvent.fields.includes("repeat")
+    const isAgain = row.replaces.length > 0
+    if (row.action === "create" && ${when}) delete values.${field}
+    const change = toChange(row, values, link)
+`,
+]
+
+export const SERIES_BUGS: readonly Bug[] = [
+  {
+    name: "nameNotStored",
+    what: "the server says ok to an event of a series, and forgets which date it replaces",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "Object.entries(change.set ?? {}).map(([name, one]) => [name, clean(one)]),",
+        `Object.entries(change.set ?? {})
+        .filter(([name]) => name !== "partOf")
+        .map(([name, one]) => [name, clean(one)]),`,
+      ],
+    ],
+  },
+  {
+    name: "halfRule",
+    what: "the server keeps a part of the earlier rule in the new one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "const value = fields[name] ?? null\n",
+        `const value =
+        name === "repeat" && fields[name] && record.fields[name]?.value
+          ? { ...fields[name], until: record.fields[name].value.until }
+          : (fields[name] ?? null)
+`,
+      ],
+    ],
+  },
+  {
+    name: "datesGoWithSeries",
+    what: "the deletion of a series takes the events along that replace its dates",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `              task.kind === "task" &&
+              ownerEventOf(valuesOf(task)) === record,`,
+        `              ((task.kind === "task" &&
+                ownerEventOf(valuesOf(task)) === record) ||
+                valuesOf(task).partOf?.event === record),`,
+      ],
+    ],
+  },
+  {
+    name: "marksGoWithSeries",
+    what: "the deletion of a series takes the marks of its dates along",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `              task.kind === "task" &&
+              ownerEventOf(valuesOf(task)) === record,`,
+        `              ((task.kind === "task" &&
+                ownerEventOf(valuesOf(task)) === record) ||
+                valuesOf(task).date?.event === record),`,
+      ],
+    ],
+  },
+  {
+    name: "wrongDate",
+    what: "the server answers a mark with the date of another one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        fields: valuesOf(stored),\n",
+        `        fields:
+          kind === "dateMark"
+            ? {
+                ...valuesOf(stored),
+                date: valuesOf(
+                  [...this.#account.records.values()].find(
+                    (one) => one.kind === kind,
+                  ),
+                ).date,
+              }
+            : valuesOf(stored),
+`,
+      ],
+    ],
+  },
+  {
+    name: "ruleNotOffered",
+    what: "the rule of a deleted series is not offered back",
+    research: [],
+    patches: [
+      [
+        KINDS,
+        'offeredBack: ["title", "time", "location", "description", "repeat"]',
+        'offeredBack: ["title", "time", "location", "description"]',
+      ],
+    ],
+  },
+  {
+    name: "backAsOrdinary",
+    what: "a changed date that is brought back no longer says which date it replaces",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      { ...item.fields, ...getOwner(item) },\n",
+        `      Object.fromEntries(
+        Object.entries({ ...item.fields, ...getOwner(item) }).filter(
+          ([name]) => name !== "partOf",
+        ),
+      ),
+`,
+      ],
+    ],
+  },
+  {
+    name: "ruleTypedAgain",
+    what: "a new title says the rule again, as if it was typed too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "return Object.keys(fields).flatMap((field) => {",
+        `const names = Object.keys(fields)
+  if (kind === "personalEvent" && names.includes("title")) names.push("repeat")
+  return names.flatMap((field) => {`,
+      ],
+    ],
+  },
+  {
+    name: "unknownBlocks",
+    what: "a change that an older version does not know stops all the others",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "      isKnown(row) &&\n",
+        "      queue.every(isKnown) &&\n",
+      ],
+    ],
+  },
+  {
+    name: "unknownSaid",
+    what: "an older version sends a change that it does not know",
+    research: [],
+    patches: [[`${ENGINE}/request.ts`, "      isKnown(row) &&\n", ""]],
+  },
+  {
+    name: "unknownMarkSaid",
+    what: "taken back, an older version sends the mark that waited to be given back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "if (!isKnownKind(kind)) return false",
+        'if (!isKnownKind(kind)) return action === "set"',
+      ],
+    ],
+  },
+  {
+    name: "unknownInCreation",
+    what: "an older version gives an event back with a rule that it does not know",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "const own = known.filter((name) => has(item.fields, name))",
+        "const own = Object.keys(item.fields)",
+      ],
+    ],
+  },
+  {
+    name: "ruleNotSaid",
+    what: "an older version creates a series again without its rule, and does not say so",
+    research: [],
+    patches: [leftOut("repeat")],
+  },
+  {
+    name: "nameNotSaid",
+    what: "an older version creates a changed date again, and does not say which date it replaces",
+    research: [],
+    patches: [leftOut("partOf")],
+  },
+  {
+    name: "ruleNotSaidAgain",
+    what: "an older version leaves the rule out of a creation that was refused and goes again",
+    research: [],
+    patches: [leftOut("repeat", "isOlder && isAgain")],
+  },
+  {
+    name: "newRuleNotSaidAgain",
+    what: "a new version leaves the rule out of a creation that was refused and goes again",
+    research: [],
+    patches: [leftOut("repeat", "!isOlder && isAgain")],
+  },
+  {
+    name: "unknownKindDropped",
+    // In a page alone it is repaired: the number of items no longer matches the one
+    // of the account, so everything is downloaded again.
+    what: "an older version keeps no item of a kind it does not know",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'import { mergeCalendar } from "./calendars"\n',
+        `import { mergeCalendar } from "./calendars"
+import { isKnownKind } from "../contract"
+`,
+      ],
+      [
+        `${ENGINE}/answer.ts`,
+        "for (const record of live) receive(context, record)",
+        "for (const record of live) if (isKnownKind(record.kind)) receive(context, record)",
+      ],
+      [
+        `${COMPARISON}/plan.ts`,
+        "  for (const item of downloaded) {\n",
+        "  for (const item of downloaded) {\n    if (!isKnownKind(item.kind)) continue\n",
+      ],
+    ],
+  },
+  {
+    name: "unknownFieldDropped",
+    what: "an older version does not keep a field it does not know",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'import { mergeCalendar } from "./calendars"\n',
+        `import { mergeCalendar } from "./calendars"
+import { KINDS } from "../contract"
+`,
+      ],
+      [
+        `${ENGINE}/answer.ts`,
+        "fields: withoutFieldsOf(later, fields),",
+        `fields: Object.fromEntries(
+      Object.entries(withoutFieldsOf(later, fields)).filter(
+        ([name]) => KINDS[kind]?.fields.includes(name) ?? true,
+      ),
+    ),`,
+      ],
+    ],
+  },
+  {
+    name: "marksNotGivenBack",
+    what: "after a restore of the server, a device gives back no mark",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (known.length === 0) continue",
+        'if (known.length === 0 || item.kind === "dateMark") continue',
+      ],
+    ],
+  },
+  {
+    name: "ruleLeftBehind",
+    what: "a device gives a series to an account without its rule, and does not say so",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "const own = known.filter((name) => has(item.fields, name))",
+        'const own = known.filter((name) => has(item.fields, name) && name !== "repeat")',
+      ],
+    ],
+  },
+  {
+    name: "markNotAsked",
+    what: "a hidden date joins an account without a question",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
+        'kind !== "dateMark" && (!["subject", "classMark"].includes(kind) || hasTyped(fields))',
+      ],
+    ],
+  },
+  {
+    name: "shownDateAsked",
+    what: "a date that was hidden and shown again brings a question about nothing",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
+        '!["subject", "classMark"].includes(kind) || hasTyped(fields)',
+      ],
+    ],
+  },
+  {
+    name: "nameNotShown",
+    what: "a joining erases which date an event replaces, and does not say so",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/values.ts`,
+        'isTypedField(field) || field === "partOf"',
+        "isTypedField(field)",
+      ],
+    ],
+  },
+  ...["repeat", "hidden"].map((field): Bug => ({
+    name: `${field}NotOnSheet`,
+    what: `the sheet does not show that ${field} of a series is kept nowhere`,
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "const notKept = device.setAside ? plan.differences : []",
+        `const notKept = device.setAside
+    ? plan.differences.filter((one) => one.field !== "${field}")
+    : []`,
+      ],
+    ],
+  })),
+]

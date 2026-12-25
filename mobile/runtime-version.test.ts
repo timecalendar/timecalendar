@@ -1,5 +1,5 @@
 /** @jest-environment ./jest/node-environment.js */
-import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
+import { PHONE_SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
@@ -24,8 +24,8 @@ const MIGRATION: Change = {
 }
 const FORMAT: Change = {
   file: "sync/format/index.ts",
-  from: `SYNC_FORMAT = ${SYNC_FORMAT}`,
-  to: `SYNC_FORMAT = ${SYNC_FORMAT + 1}`,
+  from: `PHONE_SYNC_FORMAT = ${PHONE_SYNC_FORMAT}`,
+  to: `PHONE_SYNC_FORMAT = ${PHONE_SYNC_FORMAT + 1}`,
 }
 
 let folder: string
@@ -99,9 +99,9 @@ describe.each(["ios", "android"])("the runtime version on %s", (platform) => {
       ),
     )
     expect(runtimes.map(({ storedData }) => storedData)).toEqual([
-      { syncFormat: SYNC_FORMAT, migration: LAST_MIGRATION },
-      { syncFormat: SYNC_FORMAT, migration: MIGRATION.to },
-      { syncFormat: SYNC_FORMAT + 1, migration: LAST_MIGRATION },
+      { syncFormat: PHONE_SYNC_FORMAT, migration: LAST_MIGRATION },
+      { syncFormat: PHONE_SYNC_FORMAT, migration: MIGRATION.to },
+      { syncFormat: PHONE_SYNC_FORMAT + 1, migration: LAST_MIGRATION },
     ])
     expect(new Set(runtimes.map(({ hash }) => hash)).size).toBe(3)
   }, 60_000)
