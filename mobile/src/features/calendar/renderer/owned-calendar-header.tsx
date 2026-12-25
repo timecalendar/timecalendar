@@ -743,6 +743,7 @@ function AllDayLane({
                   // Square edges only where the event crosses a week boundary.
                   span.continuesBefore && styles.allDayContinuesBefore,
                   span.continuesAfter && styles.allDayContinuesAfter,
+                  span.tile.canceled && { opacity: StateOpacity.muted },
                   ios && pressed && { opacity: StateOpacity.pressed },
                 ]}
               >
@@ -774,6 +775,7 @@ function AllDayLane({
                   maxFontSizeMultiplier={ALL_DAY_MAX_FONT_SCALE}
                   style={[
                     styles.allDayText,
+                    span.tile.canceled && styles.allDayTextCanceled,
                     { color: span.tile.appearance.foreground },
                   ]}
                 >
@@ -950,6 +952,7 @@ const styles = StyleSheet.create({
     fontWeight: 600,
     includeFontPadding: false,
   },
+  allDayTextCanceled: { textDecorationLine: "line-through" },
   dateHeaderCell: {
     flex: 1,
     minWidth: 0,

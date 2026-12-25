@@ -27,6 +27,8 @@ export interface AllDayTileV1 {
   kind: "date-only" | "timed"
   title: string
   location: string | undefined
+  /** The class does not take place: its tile is muted, its title crossed out. */
+  canceled: boolean
   appearance: EventAppearance
   startsAt: Date
   endsAt: Date
@@ -126,6 +128,7 @@ export function bucketAllDayTiles(
         key: spanDays > 1 ? `${baseKey}:${column.key}` : baseKey,
         kind: event.kind,
         location: event.location,
+        canceled: event.canceled,
         startsAt: new Date(event.startsAt),
         endsAt: new Date(event.endsAt),
         title,

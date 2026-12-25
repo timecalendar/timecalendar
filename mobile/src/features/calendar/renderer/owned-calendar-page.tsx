@@ -443,7 +443,12 @@ function TileContent({
         numberOfLines={titleLines}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
-        style={[styles.tileText, styles.tileTitle, titleStyle]}
+        style={[
+          styles.tileText,
+          styles.tileTitle,
+          tile.canceled && styles.tileTitleCanceled,
+          titleStyle,
+        ]}
       >
         {tile.title}
       </ThemedText>
@@ -629,6 +634,7 @@ function CalendarTileVisual({
         styles.tile,
         tileSurfaceStyle(tile),
         horizontalRectangleStyle({ left: tile.startX, right: tile.endX }),
+        tile.canceled && styles.tileCanceled,
         pressed && styles.tilePressed,
         geometryStyle,
       ]}
@@ -828,6 +834,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   tilePressed: { opacity: StateOpacity.pressed },
+  tileCanceled: { opacity: StateOpacity.muted },
   tileText: { includeFontPadding: false },
   tileTitle: { fontWeight: 600 },
+  tileTitleCanceled: { textDecorationLine: "line-through" },
 })

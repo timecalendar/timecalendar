@@ -77,7 +77,7 @@ export type EventSurfaceProps = {
   align?: "center" | "top"
   /** Draw the leading accent stripe. Defaults to true; pass false for calm stripeless tiles. */
   stripe?: boolean
-  /** Soften finished/past events while preserving contrast. */
+  /** Soften finished, past and cancelled events while preserving contrast. */
   dimmed?: boolean
   testID?: string | undefined
   style?: StyleProp<EventSurfaceLayoutStyle>
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     overflow: "hidden",
   },
-  dimmed: { opacity: 0.72 },
+  dimmed: { opacity: StateOpacity.muted },
   flow: {
     minHeight: MinTouchTarget,
     justifyContent: "center",

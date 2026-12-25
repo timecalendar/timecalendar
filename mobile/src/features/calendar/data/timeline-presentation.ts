@@ -25,6 +25,8 @@ export interface TimedTileV1 {
   shape: "point" | "interval"
   title: string
   location: string | undefined
+  /** The class does not take place: its tile is muted, its title crossed out. */
+  canceled: boolean
   appearance: EventAppearance
   startsAt: Date
   endsAt: Date
@@ -275,6 +277,7 @@ export function bucketTimedTiles(
         shape: support.shape,
         title,
         location: supported.location,
+        canceled: supported.canceled,
         appearance,
         startsAt: new Date(supported.startsAt),
         endsAt: new Date(supported.endsAt),

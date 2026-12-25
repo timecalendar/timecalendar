@@ -23,7 +23,7 @@ import type {
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
-import { Spacing, TypeRamp } from "@/theme"
+import { Spacing, StateOpacity, TypeRamp } from "@/theme"
 
 import {
   agendaKeyExtractor,
@@ -130,6 +130,33 @@ describe("AgendaList", () => {
       expect.objectContaining({ id: "a" }),
     )
     expect(haptics.selection).toHaveBeenCalledTimes(1)
+  })
+
+  it("crosses out a cancelled class, says so, and never marks it as up next", async () => {
+    await renderAgenda([
+      event("off", "synced", { title: "Algebra", canceled: true }),
+      event("on", "synced", {
+        title: "Physics",
+        startsAt: new Date("2026-06-16T09:00:00Z"),
+        endsAt: new Date("2026-06-16T10:00:00Z"),
+      }),
+    ])
+    expect(StyleSheet.flatten(screen.getByText("Algebra").props.style)).toEqual(
+      expect.objectContaining({ textDecorationLine: "line-through" }),
+    )
+    expect(flatStyle("agenda-event-off").opacity).toBe(StateOpacity.muted)
+    expect(screen.getByText(/^Cancelled, /)).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("agenda-event-off").props.accessibilityLabel,
+    ).toMatch(/^Cancelled, Algebra/)
+
+    expect(
+      StyleSheet.flatten(screen.getByText("Physics").props.style)
+        .textDecorationLine,
+    ).toBeUndefined()
+    expect(
+      screen.getByTestId("agenda-event-on").props.accessibilityLabel,
+    ).toMatch(/^Up next, Physics/)
   })
 
   it("loads more days once per window end as the list scrolls to it", async () => {

@@ -241,6 +241,18 @@ describe("bounded calendar events seam", () => {
       filtered: 5,
     })
     expect(mockRecordError).not.toHaveBeenCalled()
+
+    // The Agenda asks for the cancelled class, to draw it crossed out.
+    const agenda = await renderHook(() =>
+      useCalendarEventsSnapshot(range, { withCanceled: true }),
+    )
+    expect(
+      agenda.result.current.events.map(({ id, canceled }) => [id, canceled]),
+    ).toEqual([
+      ["kept", false],
+      ["cancelled", true],
+      ["personal-1", false],
+    ])
   })
 
   it("keeps a personal event that shares a hidden synced title or uid (G3-M12)", async () => {
