@@ -3,8 +3,12 @@ import { join } from "node:path"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { describe, expect, it } from "vitest"
 import { LONG_SESSION, SHORT_SESSION } from "@/lib/session/sessionStore.server"
+import deletionEn from "@/locales/en/accountDeletion.json"
 import en from "@/locales/en/privacyPolicy.json"
+import supportEn from "@/locales/en/support.json"
+import deletionFr from "@/locales/fr/accountDeletion.json"
 import fr from "@/locales/fr/privacyPolicy.json"
+import supportFr from "@/locales/fr/support.json"
 
 // Every period of the privacy policy, against what decides it: a constant of
 // the server when it exists, and the decision (D10, D04, D07 or D08) in all
@@ -319,6 +323,8 @@ const PERIODS: Period[] = [
 ]
 
 const catalogs = { fr, en }
+const supportPages = { fr: supportFr, en: supportEn }
+const deletionPages = { fr: deletionFr, en: deletionEn }
 
 const phrase = ({ amount, unit }: Period, lang: "fr" | "en") =>
   `${amount} ${UNITS[unit][lang][amount === 1 ? 0 : 1]}`
@@ -475,12 +481,25 @@ describe("the retention periods of the privacy policy", () => {
     ).toEqual(new Set(compared.map(({ constant }) => constant)))
   })
 
-  it("repeat the period of the backups in the text about deletion", () => {
-    const [backups] = PERIODS.filter(({ items }) => items.includes("backups"))
-    for (const lang of ["fr", "en"] as const)
-      expect(periodsIn(catalogs[lang].account.deletion.body, lang)).toEqual([
-        backups && phrase(backups, lang),
+  it("repeat the periods of the backups and of the timetable in the texts about deletion", () => {
+    const backups = PERIODS.find(({ items }) => items.includes("backups"))
+    const timetable = PERIODS.find(
+      ({ source }) =>
+        "constant" in source &&
+        source.constant === "RETENTION_INACTIVE_CALENDARS_DAYS",
+    )
+    for (const lang of ["fr", "en"] as const) {
+      const expected = [backups, timetable].map(
+        (period) => period && phrase(period, lang),
+      )
+      const { items } = deletionPages[lang].effect
+      for (const text of [
+        catalogs[lang].account.deletion.body,
+        supportPages[lang].deletion.effect,
+        `${items.backups} ${items.timetable}`,
       ])
+        expect(periodsIn(text, lang)).toEqual(expected)
+    }
   })
 })
 
