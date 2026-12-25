@@ -63,8 +63,8 @@ Everything below happens in **one local transaction**. A crash leaves the device
 - Same school timetable: one calendar ([D05](D05-calendars.md)). Subject settings and marks on a
   class meet through their natural keys ([D06](D06-class-identity.md)).
 - Personal events meet only when title, start, end and place are all equal, and their descriptions are equal or one
-  is empty. Everything else stays separate. Tasks are never combined: a duplicate can be deleted, a wrong fusion
-  cannot be undone.
+  is empty. Each event meets only one other event. When several could meet, those with the same description meet first.
+  Everything else stays separate. Tasks are never combined: a duplicate can be deleted, a wrong fusion cannot be undone.
 - When both sides have a value for the same field, **the account's value is kept**. Fields the account
   has never set are filled from the device. The student is told how many values differed and can
   compare them. This is about the account as it was read at that moment. For a value that another
