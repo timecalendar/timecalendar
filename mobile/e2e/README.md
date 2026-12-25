@@ -14,8 +14,7 @@ journeys, executed lexically from `mobile/.maestro/*.yaml`:
    again to prove the schedule returns.
 
 With accounts switched on, the same run also plays
-[two phones on one account](#two-phones-on-one-account) on Android, and one sign-in
-journey on iOS.
+[two phones on one account](#two-phones-on-one-account), on Android only.
 
 Reusable YAML belongs under `.maestro/helpers/`. Helpers run only through
 `runFlow`; the harness never discovers them as business journeys. The exact
