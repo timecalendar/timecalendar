@@ -7,6 +7,7 @@ const read = (
   description: string[] = [],
   location = "",
   start = new Date("2030-10-13T08:00:00Z"),
+  end = new Date("2030-10-13T10:00:00Z"),
 ) =>
   univmontpellier3Reader(
     fetcherCalendarEventFactory.build({
@@ -14,6 +15,7 @@ const read = (
       description: description.join("\n"),
       location,
       start,
+      end,
     }),
   )
 
@@ -162,18 +164,34 @@ describe("univmontpellier3Reader", () => {
     expect(moved("COURS REPORTE AU 24/11/2030")).toBe(true)
     expect(moved("RATTRAPAGE le 20/10/2030")).toBe(true)
     expect(moved("Séance du 13/10 annulée")).toBe(true)
-    expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(true)
-    expect(moved("Séance du 13/10 de 8h à 10h annulée")).toBe(true)
-    expect(moved("Séance du 13/10 de 8h-10h annulée")).toBe(true)
+    expect(moved("Séance du mar. 13/10 à 10h annulée")).toBe(true)
+    expect(moved("Séance du 13/10 de 10h à 12h annulée")).toBe(true)
+    expect(moved("Séance du 13/10 de 10h00-12h00 annulée")).toBe(true)
     expect(moved("Cours du 13/10 est annulé")).toBe(true)
-    expect(moved("Cours du mardi 13 octobre 2026 annulé")).toBe(true)
-    expect(moved("Cours du 1er octobre annulé")).toBe(true)
+    expect(moved("Cours du mardi 13 octobre 2030 annulé")).toBe(true)
+    // Another class, at another hour or on another day.
+    expect(moved("Séance du mar. 13/10 à 8h30 annulée")).toBe(false)
+    expect(
+      moved("Séance du 13/10 de 8h à 10h annulée, celle de 10h maintenue"),
+    ).toBe(false)
+    expect(moved("Cours du 1er octobre annulé")).toBe(false)
     expect(moved("Séance du 13/10 n'est pas annulée")).toBe(false)
     expect(moved("Cours du 13/10 maintenu et TD annulé")).toBe(false)
     expect(moved("Séance du 20/10/2030 annulée")).toBe(false)
     // The new class, on the day of the remark.
     expect(moved("REPORTE AU 13/10/2030")).toBe(false)
     expect(moved("Rattrapage du 02/10/2030")).toBe(false)
+  })
+
+  it("cancels a class on the first day of a month", () => {
+    const { canceled } = read(
+      "Marketing-CM",
+      ["Cours du 1er octobre annulé", "TV39AI-CM"],
+      "",
+      new Date("2030-10-01T08:00:00Z"),
+      new Date("2030-10-01T10:00:00Z"),
+    )
+    expect(canceled).toBe(true)
   })
 
   it("keeps the part of a class that is cut in two", () => {

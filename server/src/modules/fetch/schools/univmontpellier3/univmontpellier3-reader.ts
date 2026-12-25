@@ -373,8 +373,23 @@ const readType = (title: string, groups: string[]): EventType => {
   return others.length === 1 ? TYPES[others[0]] : EventType.CLASS
 }
 
+const MONTHS =
+  "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre".split(
+    " ",
+  )
+const DAY_AND_MONTH = new RegExp(
+  `\\b(\\d{1,2})(?:er)? (${MONTHS.join("|")})\\b`,
+  "g",
+)
+/** "1er octobre" becomes "1/10". */
+const withMonthsInDigits = (line: string) =>
+  line.replace(
+    DAY_AND_MONTH,
+    (_, day: string, month: string) => `${day}/${MONTHS.indexOf(month) + 1}`,
+  )
+
 const HOUR = "\\d{1,2}h\\d{0,2}"
-const DATE_AND_HOURS = `(?:[a-z]+\\.? )?\\d{1,2}(?:[/.]\\d{1,2}(?:[/.]\\d{2,4})?|(?:er)? [a-z]+(?: \\d{4})?)(?: (?:a|de) ${HOUR}(?: ?[a-] ?${HOUR})?)?`
+const DATE_AND_HOURS = `(?:[a-z]+\\.? )?\\d{1,2}[/.]\\d{1,2}(?:[/. ]\\d{2,4})?(?: (?:a|de) (?<from>${HOUR})(?: ?[a-] ?(?<to>${HOUR}))?)?`
 // "Séance du lundi 05/10 de 8h à 10h annulée", not "Séance du 05/10 n'est pas annulée".
 const MOVED = new RegExp(
   `^(?:(?:cours|examen|seance|td|cm|tp) (?:du ${DATE_AND_HOURS} (?:est )?)?)?(?:(?:reporte|annule|supprime)e?s?\\b|avancee? au\\b)`,
@@ -383,12 +398,40 @@ const MOVED = new RegExp(
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/
 
-const readMove = (remarks: string[], start: Date) => {
-  const lines = remarks.map(fold)
-  const isMoved = lines.some(
-    (line) => MOVED.test(line) || CAUGHT_UP_LATER.test(line),
-  )
-  return { canceled: isMoved && isDayCalledOff(remarks, start) }
+const PARIS_TIME = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  hour: "2-digit",
+  minute: "2-digit",
+})
+const minutesOf = (time: string) => {
+  const [hours, minutes] = time.split(/[h:]/)
+  return Number(hours) * 60 + Number(minutes)
+}
+
+type Times = Pick<FetcherCalendarEvent, "start" | "end">
+
+/** The same day can hold two classes: "de 8h à 10h" is not about the one at 10h. */
+const isAtTheseHours = (
+  { from, to }: { from?: string; to?: string },
+  { start, end }: Times,
+) => {
+  if (!from) return true
+  const startsAt = minutesOf(PARIS_TIME.format(start))
+  return to
+    ? startsAt >= minutesOf(from) &&
+        minutesOf(PARIS_TIME.format(end)) <= minutesOf(to)
+    : startsAt === minutesOf(from)
+}
+
+const readMove = (remarks: string[], times: Times) => {
+  const lines = remarks.map((remark) => withMonthsInDigits(fold(remark)))
+  const isMoved = lines.some((line) => {
+    const moved = MOVED.exec(line)
+    return moved
+      ? isAtTheseHours(moved.groups ?? {}, times)
+      : CAUGHT_UP_LATER.test(line)
+  })
+  return { canceled: isMoved && isDayCalledOff(lines, times.start) }
 }
 
 const OFFICE_NOTE =
@@ -442,7 +485,7 @@ export const univmontpellier3Reader: SchoolReader = (event) => {
     ? readExam(titleLeft)
     : { name: titleLeft, details: [], room: "" }
   const { name, rest, group } = readTitle(exam.name, groups)
-  const { canceled } = readMove(remarks, event.start)
+  const { canceled } = readMove(remarks, event)
   const shown = wordsIn(`${groups.join(" ")} ${teachers.join(" ")}`)
   const isNew = (text: string) =>
     !wordsIn(text).every((word) => shown.includes(word))
