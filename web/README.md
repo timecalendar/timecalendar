@@ -358,8 +358,9 @@ pnpm web:e2e:account                                   # builds both, runs all
 pnpm web:e2e:account --project=firefox -g "signs out"  # one browser, one test
 ```
 
-- They have a config of their own (`playwright.account.config.ts`) and a CI job of
-  their own, so the tests of `pnpm --filter @timecalendar/web e2e` stay quick.
+- They have a config of their own (`playwright.account.config.ts`) and a CI job
+  for each browser, so the tests of `pnpm --filter @timecalendar/web e2e` stay
+  quick.
 - Each worker starts its own website and server, with its own realm, database and
   Redis keys, and removes them. Each test has its own new student.
 - `e2e/account/bench/` holds the tools: `site` moves the clock of the website,

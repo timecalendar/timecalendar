@@ -343,13 +343,25 @@ jobs:
         if-no-files-found: ignore
 
   # The production build of the website in three browsers, with the real server,
-  # Postgres, Redis and the local login server (web/e2e/account/).
+  # Postgres, Redis and the local login server (web/e2e/account/). One runner per
+  # browser: together they would take three times as long.
   web-account-e2e:
-    name: Web and server E2E
+    name: Web and server E2E (${{ matrix.browser }})
     needs: scope
     if: needs.scope.outputs.web == 'true' || needs.scope.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # `devices` has no page, so it runs once.
+        - browser: chromium
+          projects: --project=chromium --project=devices
+        - browser: firefox
+          projects: --project=firefox
+        - browser: webkit
+          projects: --project=webkit
     steps:
 
     - name: Checkout main
@@ -395,14 +407,14 @@ jobs:
 
     # Builds the website and the server first.
     - name: Run the tests
-      run: pnpm --filter @timecalendar/web run e2e:account
+      run: pnpm --filter @timecalendar/web run e2e:account ${{ matrix.projects }}
 
     # Also of a test that passed at its second try.
     - name: Upload Playwright traces
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v7
       with:
-        name: web-account-e2e-results
+        name: web-account-e2e-results-${{ matrix.browser }}
         path: web/test-results
         retention-days: 7
         if-no-files-found: ignore
