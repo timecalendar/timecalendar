@@ -4,7 +4,7 @@ import { getString, setString, STORAGE_KEYS } from "@/storage"
 // calendar takes the place of that one, its classes are looked for there: among all the
 // calendars, two with the same class would hide which one it was.
 
-/** The calendar of today, by the id of each one it replaced. */
+/** By the id of a calendar, the one that took its place. That one can be replaced too. */
 export function readReplacedCalendars(): ReadonlyMap<string, string> {
   try {
     const stored: unknown = JSON.parse(
@@ -24,9 +24,8 @@ export function readReplacedCalendars(): ReadonlyMap<string, string> {
 export function saveReplacedCalendar(id: string, replacement: string): void {
   if (id === replacement) return
   const replaced = new Map(readReplacedCalendars())
-  for (const [older, current] of replaced)
-    if (current === id) replaced.set(older, replacement)
   replaced.set(id, replacement)
+  // The last one is replaced by none, so following them always ends.
   replaced.delete(replacement)
   setString(
     STORAGE_KEYS.replacedCalendars,

@@ -40,8 +40,11 @@ export function indexStudentClasses(
   const own = new Set(calendars.map(({ id }) => id))
   return {
     ...index,
-    shelfOf: (id) =>
-      index.shelfOf(id && !own.has(id) ? (replaced.get(id) ?? id) : id),
+    shelfOf: (id) => {
+      let current = id
+      while (current && !own.has(current)) current = replaced.get(current)
+      return index.shelfOf(current)
+    },
   }
 }
 
