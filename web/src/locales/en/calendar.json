@@ -144,7 +144,6 @@
     "tooltip": "Search for a class ({shortcut})",
     "placeholder": "Class, room, teacher…",
     "close": "Close the search",
-    "closeKeyPhone": "Close",
     "closeKey": "Esc",
     "results": "Results",
     "resultsLabel": "Search results",

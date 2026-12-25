@@ -21,6 +21,59 @@ the app registers `designLocales` with its i18next instance.
 The stories live next to the components and render in the app's Storybook
 (`pnpm --filter @timecalendar/web run storybook`).
 
+## Which part, and when
+
+The theme gives each part its look: a screen picks the part and passes no color
+of its own. `theme.contrast.test.ts` measures every pair of colors below, 4.5:1
+for text and 3:1 for shapes. Stories: `Components/AppButton` and
+`Foundations/MUI components`, each state in both themes.
+
+### Buttons
+
+| Part                                  | When                                                       | Otherwise                         |
+| ------------------------------------- | ---------------------------------------------------------- | --------------------------------- |
+| `contained`                           | The one main action of a screen, a dialog or a sheet       | `outlined` or `soft` for the next |
+| `contained`, `color="error"`          | The answer that deletes, in the question that asks         | Never to open that question       |
+| `outlined` or `text`, `color="error"` | Opens the question, or deletes next to a safer main action | `contained` once it is the answer |
+
+- A button that deletes or removes data carries a bin (`DeleteOutlineRounded`
+  as `startIcon`), because the brand red and the red of danger are close: the
+  bin and the verb of the label say it without the color. Leaving without
+  saving, signing out and starting again delete nothing that was kept: no bin.
+- The label says the action (`Supprimer le compte`), in the typeface of the app,
+  and may take two lines. The button then grows, with 4 px above and under.
+- A disabled button keeps its own shape and fades. It never turns into a grey
+  block, and its label stays readable. When a student could wonder why, the
+  screen says it next to the button.
+
+### Menus
+
+- `Menu` for a short list of actions or one setting, opened by a button. For a
+  question or a form, use `ResponsiveSheet` or a dialog.
+- A menu lies on `bg.menu`, lighter than a dialog in the dark theme, with a
+  hairline around it. The row under the pointer takes `bg.quiet`, and the picked
+  row `accent.subtle` with a check mark in `accent.fg`. Never only a color.
+
+### Fields
+
+- `TextField` for every entry. The label stays in view, and the help or the
+  error goes in `helperText`.
+- The line of the focused field is in ink (`fg.default`). Red means an error, and
+  only that: the line of a focused error field stays red and gets thicker.
+- Dates and times keep the field of the browser (`type="date"`, `type="time"`)
+  with the icon of the theme.
+- The search panel is no form field: a single line under it, focused or not.
+
+### The two accents
+
+| Token            | For                                                                      |
+| ---------------- | ------------------------------------------------------------------------ |
+| `accent.default` | A shape: the ground of the main button, a checked box, the ring of today |
+| `accent.fg`      | Text and icons: the picked tab, a link, a check mark                     |
+
+In the dark theme `accent.default` is too dark for small text. A tab, a row or an
+icon that is picked always takes `accent.fg`.
+
 ## Scripts
 
 | Script                    | What it does                                   |

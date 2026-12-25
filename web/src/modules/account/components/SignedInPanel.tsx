@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Divider from "@mui/material/Divider"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -78,6 +79,7 @@ export function SignedInPanel({
             <AppButton
               variant="text"
               color="error"
+              startIcon={<DeleteOutlineRounded />}
               onClick={() => onOpen("delete")}
             >
               {t("delete.open")}

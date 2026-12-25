@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import DownloadRounded from "@mui/icons-material/DownloadRounded"
 import Stack from "@mui/material/Stack"
 import type { Meta, StoryObj } from "@storybook/react-vite"
@@ -37,6 +38,41 @@ export const Variants: Story = {
   ),
 }
 
+export const VariantsDark: Story = {
+  ...Variants,
+  globals: { scheme: "dark" },
+}
+
+/** What deletes: filled for the answer, outlined next to a safer one, text to start. */
+export const Danger: Story = {
+  args: {
+    color: "error",
+    startIcon: <DeleteOutlineRounded />,
+    children: "Supprimer",
+  },
+  render: (args) => (
+    <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: "wrap" }}>
+      <AppButton {...args} />
+      <AppButton {...args} variant="outlined" />
+      <AppButton {...args} variant="text" />
+    </Stack>
+  ),
+}
+
+export const DangerDark: Story = { ...Danger, globals: { scheme: "dark" } }
+
+/** One height for one line, and 4 px above and under two. */
+export const LongLabel: Story = {
+  args: { children: "Se déconnecter de tous les autres appareils" },
+  render: (args) => (
+    <Stack spacing={3} sx={{ width: 220 }}>
+      <AppButton {...args} />
+      <AppButton {...args} variant="outlined" size="small" />
+      <AppButton {...args} variant="text" />
+    </Stack>
+  ),
+}
+
 export const Sizes: Story = {
   render: (args) => (
     <Stack direction="row" spacing={3} sx={{ alignItems: "center" }}>
@@ -58,9 +94,22 @@ export const WithIcon: Story = {
 export const Loading: Story = { args: { loading: true } }
 
 export const Disabled: Story = {
-  args: { disabled: true },
+  args: { disabled: true, startIcon: <DownloadRounded /> },
+  render: (args) => (
+    <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: "wrap" }}>
+      <AppButton {...args} />
+      <AppButton {...args} variant="outlined" />
+      <AppButton {...args} variant="soft" />
+      <AppButton {...args} variant="text" />
+      <AppButton {...args} color="secondary" />
+      <AppButton {...args} color="error" />
+      <AppButton {...args} color="error" variant="outlined" />
+    </Stack>
+  ),
   // WCAG 1.4.3 exempts inactive controls.
   parameters: {
     a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
   },
 }
+
+export const DisabledDark: Story = { ...Disabled, globals: { scheme: "dark" } }

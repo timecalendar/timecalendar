@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -50,13 +51,18 @@ export function DeleteAccountQuestion({
           </AppButton>
         )}
         {step === "question" && needsApple ? (
-          <AppButton color="error" onClick={() => setStep("apple")}>
+          <AppButton
+            color="error"
+            startIcon={<DeleteOutlineRounded />}
+            onClick={() => setStep("apple")}
+          >
             {t("delete.open")}
           </AppButton>
         ) : (
           <AppButton
             color="error"
             variant={step === "apple" ? "outlined" : "contained"}
+            startIcon={<DeleteOutlineRounded />}
             loading={isRunning}
             onClick={erase}
           >

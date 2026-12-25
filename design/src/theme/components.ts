@@ -1,6 +1,9 @@
 import { buttonClasses } from "@mui/material/Button"
 import type { Components, Theme } from "@mui/material/styles"
-import { focusRing, overlaySurface } from "./foundations"
+import { focusRing, iconMask, menuSurface, overlaySurface } from "./foundations"
+
+/** Between the edge of a menu and its rows, on the four sides. */
+const MENU_INSET = 6
 
 // Design defaults: no ripple, sentence case,
 // flat outlined surfaces with elevation only on overlays, one crisp focus ring.
@@ -29,6 +32,8 @@ export const components: Components<Theme> = {
   },
   MuiButtonBase: {
     defaultProps: { disableRipple: true, disableTouchRipple: true },
+    // A button has the font of the browser unless it is given one.
+    styleOverrides: { root: { fontFamily: "inherit" } },
   },
   MuiButton: {
     defaultProps: { disableElevation: true },
@@ -39,9 +44,12 @@ export const components: Components<Theme> = {
           backgroundColor: palette.bg.sunken,
           color: palette.fg.default,
         }
+        const { danger } = palette.feedback
+        const losing = { backgroundColor: danger.bg, color: danger.fg }
         return {
           minHeight: theme.design.control.height.md,
-          paddingBlock: 0,
+          // For a label on two lines: one line has the height of the control.
+          paddingBlock: 4,
           paddingInline: 16,
           gap: 8,
           borderRadius: theme.design.radius.md,
@@ -49,7 +57,11 @@ export const components: Components<Theme> = {
           boxShadow: "none",
           transition: `background-color ${theme.design.motion.duration.fast}ms ${theme.design.motion.easing.standard}, border-color ${theme.design.motion.duration.fast}ms ${theme.design.motion.easing.standard}`,
           "&:hover, &:active, &.Mui-focusVisible": { boxShadow: "none" },
-          [`&.${buttonClasses.disabled}`]: { opacity: 0.5 },
+          // It keeps its label while it loads: the spinner alone is too faint.
+          [`&.${buttonClasses.disabled}`]: {
+            opacity: 0.5,
+            color: palette.fg.muted,
+          },
           [`& .${buttonClasses.startIcon}, & .${buttonClasses.endIcon}`]: {
             margin: 0,
           },
@@ -68,11 +80,28 @@ export const components: Components<Theme> = {
               },
             },
             {
+              // What deletes is not what saves: the red of danger.
+              props: { variant: "contained", color: "error" },
+              style: {
+                backgroundColor: danger.solid,
+                "&:hover, &:active": {
+                  backgroundColor: `color-mix(in srgb, ${danger.solid} 86%, black)`,
+                },
+                [`&.${buttonClasses.disabled}`]: {
+                  backgroundColor: danger.solid,
+                },
+              },
+            },
+            {
               props: { variant: "contained", color: "secondary" },
               style: {
                 backgroundColor: palette.fg.default,
                 color: palette.fg.inverse,
                 "&:hover, &:active": { backgroundColor: palette.fg.default },
+                [`&.${buttonClasses.disabled}`]: {
+                  backgroundColor: palette.fg.default,
+                  color: palette.fg.inverse,
+                },
               },
             },
             {
@@ -85,12 +114,24 @@ export const components: Components<Theme> = {
               },
             },
             {
+              // Next to the answer that loses nothing.
+              props: { variant: "outlined", color: "error" },
+              style: {
+                color: danger.fg,
+                "&:hover": { ...losing, borderColor: danger.border },
+              },
+            },
+            {
               props: { variant: "text" },
               style: {
                 color: palette.fg.muted,
                 paddingInline: 12,
                 "&:hover": quiet,
               },
+            },
+            {
+              props: { variant: "text", color: "error" },
+              style: { color: danger.fg, "&:hover": losing },
             },
             {
               props: { variant: "soft" },
@@ -125,6 +166,10 @@ export const components: Components<Theme> = {
         "&:hover": {
           backgroundColor: (theme.vars ?? theme).palette.bg.sunken,
           color: (theme.vars ?? theme).palette.fg.default,
+        },
+        "&.Mui-disabled": {
+          color: (theme.vars ?? theme).palette.fg.muted,
+          opacity: 0.35,
         },
       }),
     },
@@ -219,6 +264,21 @@ export const components: Components<Theme> = {
   MuiDialogActions: {
     styleOverrides: { root: { padding: "8px 24px 20px", gap: 8 } },
   },
+  // Text needs the readable accent, not the one of the ground of a button.
+  MuiTabs: {
+    styleOverrides: {
+      indicator: ({ theme }) => ({
+        backgroundColor: (theme.vars ?? theme).palette.accent.fg,
+      }),
+    },
+  },
+  MuiTab: {
+    styleOverrides: {
+      root: ({ theme }) => ({
+        "&.Mui-selected": { color: (theme.vars ?? theme).palette.accent.fg },
+      }),
+    },
+  },
   MuiDrawer: {
     styleOverrides: {
       paper: ({ theme }) => ({
@@ -228,10 +288,65 @@ export const components: Components<Theme> = {
     },
   },
   MuiMenu: {
-    styleOverrides: { paper: ({ theme }) => overlaySurface(theme) },
+    styleOverrides: {
+      paper: ({ theme }) => menuSurface(theme),
+      list: { paddingBlock: MENU_INSET },
+    },
   },
   MuiPopover: {
     styleOverrides: { paper: ({ theme }) => overlaySurface(theme) },
+  },
+  MuiMenuItem: {
+    styleOverrides: {
+      root: ({ theme }) => {
+        const { palette } = theme.vars ?? theme
+        return {
+          marginInline: MENU_INSET,
+          // Its text starts where that of a field does.
+          paddingInline: 14 - MENU_INSET,
+          borderRadius: theme.design.radius.sm,
+          "&:hover, &.Mui-focusVisible": { backgroundColor: palette.bg.quiet },
+          "&.Mui-selected, &.Mui-selected:hover": {
+            backgroundColor: palette.accent.subtle,
+          },
+        }
+      },
+    },
+  },
+  // The focus of a field is in ink: the brand red would read as an error.
+  MuiFormLabel: {
+    styleOverrides: {
+      root: ({ theme }) => ({
+        "&.Mui-focused:not(.Mui-error)": {
+          color: (theme.vars ?? theme).palette.fg.default,
+        },
+      }),
+    },
+  },
+  MuiInputBase: {
+    styleOverrides: {
+      input: ({ theme }) => {
+        const { fg } = (theme.vars ?? theme).palette
+        // The browser draws its own, bolder than every other icon.
+        const indicator = (icon: ReturnType<typeof iconMask>) => ({
+          ...icon,
+          width: "1.125rem",
+          height: "1.125rem",
+          padding: 0,
+          marginInlineStart: 4,
+          cursor: "pointer",
+        })
+        return {
+          "&[type='date']::-webkit-calendar-picker-indicator": indicator(
+            iconMask("date", fg.muted, "1.125rem"),
+          ),
+          // The hours open a list, like a select.
+          "&[type='time']::-webkit-calendar-picker-indicator": indicator(
+            iconMask("open", fg.muted, "1.25rem"),
+          ),
+        }
+      },
+    },
   },
   MuiOutlinedInput: {
     styleOverrides: {
@@ -243,11 +358,16 @@ export const components: Components<Theme> = {
           "& .MuiOutlinedInput-notchedOutline": {
             borderColor: palette.border.strong,
           },
-          "&:hover .MuiOutlinedInput-notchedOutline": {
+          "&:hover:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
             borderColor: palette.fg.subtle,
           },
-          "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-            borderColor: palette.border.focus,
+          // From grey to ink is more than 3:1, so the line can stay fine.
+          "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
+            borderColor: palette.fg.default,
+            borderWidth: "1.5px",
+          },
+          // An error keeps its red: only a thicker line says it has the focus.
+          "&.Mui-focused.Mui-error .MuiOutlinedInput-notchedOutline": {
             borderWidth: 2,
           },
         }

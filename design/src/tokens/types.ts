@@ -18,6 +18,10 @@ export type SchemeColors = {
     surface: string
     raised: string
     sunken: string
+    /** The row under the pointer on a raised surface: never darker than it. */
+    quiet: string
+    /** A menu: one step above the sheet that it opens on. */
+    menu: string
     overlay: string
   }
   fg: {

@@ -64,6 +64,13 @@ const accentPairs = (colors: SchemeColors): Pair[] => [
     bg: colors.accent.subtle,
     min: AA_TEXT,
   })),
+  // A shape: the ground of a button, a checked box, the ring of today.
+  ...(["canvas", "surface", "raised"] as const).map((ground) => ({
+    name: `accent.default on bg.${ground}`,
+    fg: colors.accent.default,
+    bg: colors.bg[ground],
+    min: AA_NON_TEXT,
+  })),
   {
     name: "calendar.nowLine on calendar.canvas",
     fg: colors.calendar.nowLine,
@@ -72,8 +79,14 @@ const accentPairs = (colors: SchemeColors): Pair[] => [
   },
 ]
 
-const feedbackPairs = (colors: SchemeColors): Pair[] =>
-  Object.entries(colors.feedback).flatMap(([tone, ramp]) => [
+const feedbackPairs = (colors: SchemeColors): Pair[] => [
+  {
+    name: "fg.onAccent on feedback.danger.solid",
+    fg: colors.fg.onAccent,
+    bg: colors.feedback.danger.solid,
+    min: AA_TEXT,
+  },
+  ...Object.entries(colors.feedback).flatMap(([tone, ramp]) => [
     {
       name: `feedback.${tone}.fg on feedback.${tone}.bg`,
       fg: ramp.fg,
@@ -92,7 +105,8 @@ const feedbackPairs = (colors: SchemeColors): Pair[] =>
       bg,
       min: AA_TEXT,
     })),
-  ])
+  ]),
+]
 
 describe.each(schemes)("%s scheme tokens", (scheme) => {
   const colors = designTokens.color[scheme]

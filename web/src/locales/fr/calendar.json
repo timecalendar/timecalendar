@@ -144,7 +144,6 @@
     "tooltip": "Rechercher un cours ({shortcut})",
     "placeholder": "Cours, salle, enseignant…",
     "close": "Fermer la recherche",
-    "closeKeyPhone": "Fermer",
     "closeKey": "Échap",
     "results": "Résultats",
     "resultsLabel": "Résultats de recherche",

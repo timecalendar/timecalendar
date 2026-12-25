@@ -109,6 +109,33 @@ export const toTransitions = ({
   },
 })
 
+const svgUrl = (path: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='${path}'/></svg>`,
+  )}")`
+
+/** Material icons, for the places that only a style reaches. */
+const ICON_PATHS = {
+  date: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 16H5V10h14zm0-12H5V6h14z",
+  open: "M15.88 9.29 12 13.17 8.12 9.29a.996.996 0 0 0-1.41 0c-.39.39-.39 1.02 0 1.41l4.59 4.59c.39.39 1.02.39 1.41 0l4.59-4.59c.39-.39.39-1.02 0-1.41-.39-.38-1.03-.39-1.42 0",
+}
+
+/** An icon in one flat colour, as the shape of the element that it styles. */
+export const iconMask = (
+  icon: keyof typeof ICON_PATHS,
+  color: string,
+  size: string,
+) => ({
+  backgroundImage: "none",
+  backgroundColor: color,
+  mask: `${svgUrl(ICON_PATHS[icon])} center / ${size} no-repeat`,
+  // The high contrast mode of the system paints every ground in one colour.
+  "@media (forced-colors: active)": {
+    forcedColorAdjust: "none",
+    backgroundColor: "ButtonText",
+  },
+})
+
 /** The keyboard focus ring for elements MUI does not ring itself. */
 export const focusRing = (theme: Theme) => ({
   outline: `${theme.design.focusRing.width}px solid ${(theme.vars ?? theme).palette.border.focus}`,
@@ -129,5 +156,20 @@ export const overlaySurface = (
     backgroundImage: "none",
     borderRadius: radius,
     boxShadow: palette.elevation[level],
+  }
+}
+
+/** A menu opens over a surface of about its colour, so a line draws its edge. */
+export const menuSurface = (theme: Theme) => {
+  const { palette } = theme.vars ?? theme
+  const edge = (line: string) => ({
+    boxShadow: `0 0 0 1px ${line}, ${palette.elevation.lg}`,
+    "& .MuiDivider-root": { borderColor: line },
+  })
+  return {
+    ...overlaySurface(theme),
+    backgroundColor: palette.bg.menu,
+    ...edge(palette.border.default),
+    ...theme.applyStyles("dark", edge(palette.border.strong)),
   }
 }
