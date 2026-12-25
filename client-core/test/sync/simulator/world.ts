@@ -1672,7 +1672,10 @@ export class World {
   }
 
   /** What this device can give to its account, as the server has it now. */
-  async #readGiver({ disk }: Device, account: number): Promise<Giver | null> {
+  async #readGiver(
+    { disk, session }: Device,
+    account: number,
+  ): Promise<Giver | null> {
     const { memory, queue, download } = await disk.storage.read([])
     if (!memory) return null
     const dump = toDump((await disk.storage.read("all")).records)
@@ -1696,9 +1699,12 @@ export class World {
       return { dump, fields, waiting, creations }
     }
     // Downloaded whole and not compared yet: the device shows it at its next
-    // start, before it asks the server anything.
+    // start, before it asks the server anything. Nobody ever sees the page of a
+    // sign-in that did not finish: the next one downloads another (D02, 9).
     const page =
-      download?.account === memory.account && download.count !== null
+      session === account &&
+      download?.account === memory.account &&
+      download.count !== null
         ? download
         : null
     const { shown, sentBack } = page
