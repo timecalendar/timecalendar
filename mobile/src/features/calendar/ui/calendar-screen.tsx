@@ -20,9 +20,8 @@ import {
   type CalendarWindowReader,
   dayKey,
   DEFAULT_PIXELS_PER_HOUR,
-  formatCompactMonthYear,
+  type EventDate,
   formatFullDay,
-  formatMonthYear,
   MAX_PIXELS_PER_HOUR,
   MIN_PIXELS_PER_HOUR,
   pageIndexOfInstant,
@@ -64,6 +63,7 @@ import {
 } from "./calendar-screen/calendar-screen-status"
 import { useCalendarScreenController } from "./calendar-screen/use-calendar-screen-controller"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
+import { useHeaderMonth } from "./calendar-screen/use-header-month"
 import { useManualCalendarRefresh } from "./calendar-screen/use-manual-calendar-refresh"
 
 export type CalendarScreenProps = {
@@ -150,6 +150,15 @@ export function CalendarScreen({
     showWeekends,
   })
   const selectedIndex = pageIndexOfInstant(space, selectedDate, displayZone)
+  const month = useHeaderMonth({
+    view,
+    space,
+    selectedDate,
+    agendaFocusDay,
+    displayZone,
+    locale,
+    commitDate,
+  })
   useEffect(() => {
     store.ensure({ mode: timelineMode, firstWeekday }, selectedIndex)
   }, [store, timelineMode, firstWeekday, selectedIndex])
@@ -173,11 +182,11 @@ export function CalendarScreen({
   const { isRefreshing, updatedNoticeKey, triggerRefresh } =
     useManualCalendarRefresh({ sync, isSyncing })
   const { status, hasNoCalendars } = useCalendarScreenStatus(isError)
-  const onPressEvent = (uid: string) => {
+  const onPressEvent = (date: EventDate) => {
     if (isAccessibilityProbe) {
-      recordAccessibilityProbeDiagnostic({ kind: "route", uid })
+      recordAccessibilityProbeDiagnostic({ kind: "route", uid: date.uid })
     }
-    workspaceNav.openEvent(uid)
+    workspaceNav.openEvent(date)
   }
   // A deep link to the day the Agenda already shows keeps the pane's key, so
   // it is told to scroll back; a new day remounts the pane, which opens there.
@@ -196,8 +205,6 @@ export function CalendarScreen({
       return
     agendaRef.current?.scrollToFocus()
   }, [focusRequestVersion, agendaKey])
-  // The Agenda names the month of the day it opens on, not a week's Monday.
-  const headerDate = view === "agenda" ? agendaFocusDay : selectedDate
   const onAdd = () => workspaceNav.openPersonalEventForm()
   const onSync = () => {
     triggerRefresh()
@@ -243,8 +250,7 @@ export function CalendarScreen({
       ]}
     >
       <CalendarScreenHeader
-        title={formatMonthYear(headerDate, locale, displayZone)}
-        compactTitle={formatCompactMonthYear(headerDate, locale, displayZone)}
+        month={month}
         contextHeading={timelineHeading}
         pageKey={pageKey(space, selectedIndex)}
         titleTargetActive={titleTargetActive}
@@ -304,7 +310,7 @@ export function CalendarScreen({
               isSyncing={isRefreshing}
               onSync={onSync}
               refreshControl={refreshControl}
-              onPressEvent={(event) => onPressEvent(event.id)}
+              onPressEvent={(event) => onPressEvent(event.identity)}
             />
           ) : (
             <OwnedCalendarShell
@@ -331,8 +337,11 @@ export function CalendarScreen({
               initialPixelsPerHour={pixelsPerHour}
               presentPage={presentPage}
               routeFocused={isFocused}
-              onDateCommitted={commitDate}
-              onPageWindowChange={(center) => store.ensure(space, center)}
+              onDateCommitted={month.onDateCommitted}
+              onPageWindowChange={(center) => {
+                store.ensure(space, center)
+                month.onPassingPage(center)
+              }}
               onVerticalOffsetSettled={settleVerticalOffset}
               onTimelineAwayFromNowChange={setTimelineAwayFromNow}
               onZoomSettled={(settlement) => {

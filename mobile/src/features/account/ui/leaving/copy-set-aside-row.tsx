@@ -1,7 +1,7 @@
 import type { SetAside, SyncClient } from "@timecalendar/client-core/sync"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert } from "react-native"
+import { Alert, Platform } from "react-native"
 
 import {
   ErrorNotice,
@@ -95,6 +95,9 @@ export function CopySetAsideRow({
       <ListSection footer={t("account.leaving.copy.result", { device })}>
         <ListRow
           label={t("account.leaving.putBack", { date })}
+          // The copy takes the place of what the phone holds. Android keeps the
+          // color of an ordinary row.
+          destructive={Platform.OS === "ios"}
           onPress={() => void putBack()}
           disabled={step === "running"}
           testID="account-put-back"

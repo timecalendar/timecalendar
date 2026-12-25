@@ -162,8 +162,8 @@ device, and nothing in the account changes, before this is settled.**
 
 | Where | FR | EN |
 | --- | --- | --- |
-| Under the two counts, subjects only | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
-| Same place, other items | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
+| Under the two counts, when only names, colours and notes of subjects differ | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
+| Same place, anything else | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
 | Next to it | [Comparer] | [Compare] |
 | Under [Ajouter], in place of "Rien n'est supprimé." | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
 | Title when there is nothing to add, same person | "Votre compte a d'autres valeurs" | "Your account has other values" |
@@ -200,7 +200,7 @@ in your account were kept. [Compare]". The list shows both values. On a phone wh
 before its end, the account screen shows the same sentence with [Comparer], until the list is opened or
 the app is closed.
 
-When something else than subjects differed, the phone says "2 éléments étaient différents. Les valeurs de votre compte
+When something else than the name, colour or note of a subject differed, the phone and the website say "2 éléments étaient différents. Les valeurs de votre compte
 ont été gardées." / "2 items were different. The values in your account were kept."
 
 Without a personal event or a task, the phone counts what is left: "2 matières modifiées, 3 cours modifiés" / "2 changed
@@ -277,7 +277,8 @@ The device that deleted the item shows this sentence. On every other device its 
 > "Dentist" was deleted on another device. [Restore]
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
-itself when the item was restored from another device. When two texts would give the same sentence on
+itself when the item was restored from another device. When the account kept another text instead, the one that
+was brought back is offered again. When two texts would give the same sentence on
 Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and

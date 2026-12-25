@@ -40,6 +40,7 @@ import {
   isVisibleOwner,
   joinTasks,
   MAX_EXAMS,
+  onceForExams,
   selectAllUpcomingExams,
   selectDismissedUpcomingExams,
   selectExamsWithoutClass,
@@ -167,8 +168,14 @@ export function useTasksHub({
   const examTypeUids = new Set(examRows.data.map((row) => row.uid))
   const examOverrides = toExamOverridesLookup(overrides)
   const groups = groupTasks(owned.tasks, now, zone, owned.withoutClass)
-  const allUpcomingExams = selectAllUpcomingExams(
+  const examEvents = onceForExams(
     upcoming.events,
+    upcoming.stored,
+    { now, to },
+    examOverrides,
+  )
+  const allUpcomingExams = selectAllUpcomingExams(
+    examEvents,
     examTypeUids,
     now,
     zone,
@@ -176,7 +183,7 @@ export function useTasksHub({
   )
   const exams = allUpcomingExams.slice(0, MAX_EXAMS)
   const dismissedExams = selectDismissedUpcomingExams(
-    upcoming.events,
+    examEvents,
     examTypeUids,
     now,
     zone,

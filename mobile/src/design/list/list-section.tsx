@@ -16,6 +16,10 @@ import { joinRowName } from "@/design/list/row-name"
 import { ThemedText } from "@/design/text/themed-text"
 import { ListGeometry, PageRhythm } from "@/theme"
 
+/**
+ * Each row is a direct child. A fragment counts as one row: the rows inside would
+ * share one place in the card, and two actions would each be centered as if alone.
+ */
 export type ListSectionProps = PropsWithChildren<{
   title?: string | undefined
   footer?: string | undefined

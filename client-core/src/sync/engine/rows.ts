@@ -1,9 +1,22 @@
 import { ACCOUNT_LIMITS } from "../../limits"
-import type { Json, QueueRow, RecordRef, Refusal } from "../contract"
+import type {
+  Json,
+  QueueRow,
+  RecordRef,
+  Refusal,
+  SyncMemory,
+} from "../contract"
 
 /** One text for a record, whatever its kind and id contain. */
 export const keyOf = ({ kind, record }: RecordRef): string =>
   JSON.stringify([kind, record])
+
+/**
+ * What changes here goes to an account, now or once the student is back. Without
+ * one, nothing is queued: the next account is compared with every item.
+ */
+export const hasAccount = (memory: SyncMemory | null): memory is SyncMemory =>
+  memory !== null && memory.status !== "deleted"
 
 /** Not accepted yet, and nothing against sending it. */
 export const isWaiting = (row: QueueRow): boolean =>
@@ -110,8 +123,9 @@ export function splitCreation(
  * The account refused to create this item, because the server had lost its
  * calendar or because of a value, and has the item by now: another device gave it.
  * The creation is over. What waited only because of it is sent, each value with
- * its own time. A value that was refused itself stays so, alone. Null when there
- * is no such creation.
+ * its own time. A value that was refused itself stays so, alone. When the whole
+ * item was refused, for a full account, it stays refused whatever else was. Null
+ * when there is no such creation.
  */
 export function sendRefused(
   rows: readonly QueueRow[],
@@ -120,7 +134,8 @@ export function sendRefused(
   const creation = rows.find(
     ({ action, refused }) =>
       action === "create" &&
-      refused.some(
+      refused.length > 0 &&
+      refused.every(
         ({ field, reason }) =>
           reason === "calendar_not_found" || field !== null,
       ),

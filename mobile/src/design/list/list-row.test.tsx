@@ -1,4 +1,9 @@
-import { fireEvent, render, within } from "@testing-library/react-native"
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import { router } from "expo-router"
 import {
   Platform,
@@ -508,7 +513,79 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     const view = await render(
       <ListRow label="Delete" destructive onPress={jest.fn()} testID="row" />,
     )
-    expect(flat(view.getByText("Delete")).color).toBe(theme.destructive)
+    expect(flat(view.getByText("Delete")).color).toBe(
+      ios ? theme.destructiveAction : theme.destructive,
+    )
+  })
+
+  describe("an action alone in its card", () => {
+    const alignOf = async (props: object = {}) => {
+      const view = await render(
+        <ListRow
+          label="Sign out"
+          onPress={jest.fn()}
+          position="single"
+          testID="row"
+          {...props}
+        />,
+      )
+      return flat(view.getByText("Sign out")).textAlign
+    }
+
+    it.each([true, false])(
+      "has its words centered on iPhone only, destructive: %s",
+      async (destructive) => {
+        expect(await alignOf({ destructive })).toBe(ios ? "center" : undefined)
+      },
+    )
+
+    it("keeps its touch area and its disabled state", async () => {
+      expect(await alignOf({ disabled: true })).toBe(ios ? "center" : undefined)
+      const style = pressableStyle("row", false)
+      expect(style.minHeight).toBe(geometry.rowMinHeight)
+      expect(style.opacity).toBe(StateOpacity.disabled)
+      expect(pressableProps("row").accessibilityState).toEqual({
+        selected: false,
+        disabled: true,
+      })
+    })
+
+    it("wraps between words and never cuts one at the largest text", async () => {
+      mockFontScale = 3.571
+      const alignment = ios ? "center" : undefined
+      expect(await alignOf()).toBe(alignment)
+      expect(screen.getByText("Sign out").props).toMatchObject({
+        numberOfLines: 8,
+      })
+      const oneWord = await render(
+        <ListRow
+          label="Disconnect"
+          onPress={jest.fn()}
+          position="single"
+          testID="one-word"
+        />,
+      )
+      const label = oneWord.getByText("Disconnect")
+      expect(flat(label).textAlign).toBe(alignment)
+      expect(label.props).toMatchObject({
+        numberOfLines: 1,
+        adjustsFontSizeToFit: true,
+      })
+    })
+
+    it.each([
+      ["another row in the card", { position: "last" }],
+      ["no card around it", { position: undefined }],
+      ["nothing to press", { onPress: undefined }],
+      ["a page to open", { onPress: undefined, href: "/about" }],
+      ["a symbol", { leading: { icon: { ios: "trash", android: "delete" } } }],
+      ["a second line", { subtitle: "On this phone" }],
+      ["a value", { value: "Tom" }],
+      ["a choice", { selected: false }],
+      ["a part to open", { expanded: false }],
+    ])("keeps its place at the left with %s", async (_part, props) => {
+      expect(await alignOf(props)).toBeUndefined()
+    })
   })
 
   it("draws ListRowSeparator in the palette divider color", async () => {

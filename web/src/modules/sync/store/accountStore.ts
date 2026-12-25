@@ -1,5 +1,4 @@
 import {
-  getNotInAccount,
   type QueueEdit,
   type RecordRef,
   type Snapshot,
@@ -172,13 +171,17 @@ async function readAside(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   return draft.rowsOf("aside").filter((row) => !isOfThisBrowser(row))
 }
 
-/** The items that the account does not have, as the sign-out of the engine. */
+/**
+ * The items that the account does not have, as the sign-out of the engine. An
+ * edit that the account accepted counts while it is in the queue: the pages that
+ * follow can say that another device won, and only this one has the text.
+ */
 async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
   for (const table of [...RECORD_TABLES, "queue"] as const)
     await draft.load(table)
   const { waiting, refused } = getUnsent({
     memory: stateOf(draft, "memory"),
-    queue: queueOf(draft),
+    queue: queueOf(draft).map((row) => ({ ...row, accepted: null })),
     records: RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
       .filter((row) => !isOfThisBrowser(row))
       .map(toRecord),
@@ -191,16 +194,18 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 /** What is not in the account. Each item counts once. */
 async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   await draft.load("offers")
-  const offered = draft.rowsOf("offers").map(toOffer)
+  // The item of a text that was brought back is what waits, and it counts.
+  const offered = draft
+    .rowsOf("offers")
+    .map(toOffer)
+    .filter(({ restored }) => !restored)
   const missing = await readMissing(draft)
   const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
   // account can take: its value says whether it changed.
   await draft.load("classMark")
   const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
-  const edits = queueOf(draft)
-    .filter((row) => getNotInAccount([row]).count > 0)
-    .map(({ id }) => id)
+  const edits = queueOf(draft).map(({ id }) => id)
   const known = new Set([...missing, ...offered].map(recordKey))
   // As one sum of a sign-out, where the engine counts the others.
   const onlyAside = aside.filter((row) => !known.has(recordKey(row))).length

@@ -98,6 +98,10 @@ const timeGrid = evaluate(
   compile(path.join(mobileRoot, "src/features/calendar/data/time-grid.ts")),
   { "./day-key": {} },
 )
+const eventDate = evaluate(
+  compile(path.join(mobileRoot, "src/features/calendar/data/event-date.ts")),
+  {},
+)
 
 // ---------------------------------------------------------------------------
 // Closure-safety inspection of every production renderer worklet.
@@ -760,6 +764,7 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     "@/design": { ThemedText: "Text" },
     "@/features/calendar/data": {
       ...timeGrid,
+      ...eventDate,
       formatHourStartLabel: (hour) => `${hour}:00`,
     },
     "@/features/event-checklists": { ChecklistProgressIndicator: "Checklist" },
