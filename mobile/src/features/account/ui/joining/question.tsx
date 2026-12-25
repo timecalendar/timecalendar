@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { ListCell, ListSection, ThemedText } from "@/design"
-import { isEmpty } from "@/features/account/data/joining"
+import { hasOnlyOtherValues, isEmpty } from "@/features/account/data/joining"
 import { Choice } from "@/features/account/ui/shared/choice"
 import { useFormatDay } from "@/features/account/ui/shared/day"
 import {
@@ -16,7 +16,9 @@ import {
 import { getIdentityText } from "@/features/account/ui/shared/identity-text"
 import { Spacing } from "@/theme"
 
+import { CompareLine } from "./compare-line"
 import { getContentsText } from "./contents-text"
+import { getNotKeptText } from "./differences-text"
 import { JoiningPage } from "./joining-page"
 
 const ID = "joining-question"
@@ -27,6 +29,7 @@ export function JoiningQuestion({
   identity,
   device,
   isSignedIn = false,
+  onCompare,
   onAnswer,
   onCancel,
 }: {
@@ -35,14 +38,24 @@ export function JoiningQuestion({
   device: DeviceKind
   /** The account has to start again: this student was not signed out before. */
   isSignedIn?: boolean
+  /** Shows the values that no copy will hold. The answer is still to be given. */
+  onCompare: () => void
   onAnswer: (choice: "add" | "doNotAdd") => void
   onCancel: () => void
 }) {
   const { t } = useTranslation()
-  const { account, isFromOtherAccount, onDevice, inAccount, replaces } = sheet
+  const {
+    account,
+    isFromOtherAccount,
+    onDevice,
+    inAccount,
+    replaces,
+    notKept,
+  } = sheet
   const formatDay = useFormatDay()
   const deviceName = useDeviceName(device)
   const isAccountEmpty = account !== "full"
+  const isNothingAdded = hasOnlyOtherValues(sheet)
   const signedIn = (
     <ThemedText tone="secondary" testID={`${ID}-identity`}>
       {getIdentityText(identity, t)}
@@ -76,7 +89,9 @@ export function JoiningQuestion({
       title={
         isFromOtherAccount
           ? t("account.joining.title.otherAccount")
-          : t("account.joining.title.add", { device: deviceName })
+          : isNothingAdded
+            ? t("account.joining.title.otherValues")
+            : t("account.joining.title.add", { device: deviceName })
       }
       testID={ID}
     >
@@ -101,6 +116,13 @@ export function JoiningQuestion({
           )}
         </ListCell>
       </ListSection>
+      {notKept.length > 0 ? (
+        <CompareLine
+          text={getNotKeptText(notKept, t)}
+          onCompare={onCompare}
+          testID={ID}
+        />
+      ) : null}
       {device === "tablet" ? (
         <ThemedText testID={`${ID}-shared`}>
           {t("account.joining.shared")}
@@ -109,14 +131,24 @@ export function JoiningQuestion({
       <View style={styles.choices}>
         <Choice
           variant="filled"
-          label={t("account.joining.add")}
-          consequence={t("account.joining.addResult")}
+          label={t(
+            isNothingAdded ? "account.joining.continue" : "account.joining.add",
+          )}
+          consequence={
+            notKept.length > 0
+              ? t("account.joining.addErases", { device: deviceName })
+              : t("account.joining.addResult")
+          }
           onPress={() => onAnswer("add")}
           testID={`${ID}-add`}
         />
         <Choice
           variant="outlined"
-          label={t("account.joining.doNotAdd")}
+          label={t(
+            isNothingAdded
+              ? "account.joining.setAside"
+              : "account.joining.doNotAdd",
+          )}
           consequence={[
             t("account.joining.doNotAddResult", { device: deviceName }),
             ...(replaces

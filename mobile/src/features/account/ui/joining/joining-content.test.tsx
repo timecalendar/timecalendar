@@ -432,3 +432,82 @@ describe("the list of differences", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/")
   })
 })
+
+describe("values that no copy will hold, before the answer", () => {
+  const sheet = { ...SHEETS.replacesCopy, notKept: DIFFERENCES }
+  const askNotKept = async () => {
+    const opened = await open({ joinStep: { step: "ask", sheet } })
+    await settle()
+    return opened
+  }
+
+  it("opens the list, which leaves the question as it was", async () => {
+    const { client } = await askNotKept()
+    await fireEvent.press(screen.getByTestId("joining-question-compare"))
+    expect(mockRouter.push.mock.calls).toEqual([["/account/differences"]])
+
+    const page = await render(<DifferencesContent client={client} />)
+    for (const text of [
+      "2 subjects have a different name, colour or note here. Your account keeps its own.",
+      "On this phone: Algèbre",
+      "In your account: Maths",
+    ])
+      expect(screen.getByText(text)).toBeOnTheScreen()
+    // Nothing was decided yet.
+    expect(
+      screen.queryByText("The values in your account were kept."),
+    ).toBeNull()
+
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    await page.unmount()
+    expect(namesOf(client)).toEqual(["beginJoin"])
+    expect(getJoining(client).getState()).toMatchObject({ step: "ask", sheet })
+  })
+
+  it.each([
+    ["add", ["answerJoin", "add"]],
+    ["do-not-add", ["answerJoin", "doNotAdd"]],
+    ["cancel", ["cancelJoin"]],
+  ])("answers %s after the list was read", async (button, call) => {
+    const { client } = await askNotKept()
+    const page = await render(<DifferencesContent client={client} />)
+    await page.unmount()
+    await render(<JoiningContent client={client} identity={IDENTITIES.apple} />)
+    await settle()
+    await fireEvent.press(
+      screen.getAllByTestId(`joining-question-${button}`).at(-1)!,
+    )
+    await settle()
+    expect(client.calls.slice(1)).toEqual([call])
+  })
+
+  it.each([
+    ["add", "add"],
+    ["do-not-add", "doNotAdd"],
+  ])("sends the same answers under other names: %s", async (button, choice) => {
+    const { client } = await open({
+      joinStep: {
+        step: "ask",
+        sheet: { ...sheet, added: SHEETS.bothEmpty.added },
+      },
+    })
+    await settle()
+    expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
+      "Your account has other values",
+    )
+    await fireEvent.press(screen.getByTestId(`joining-question-${button}`))
+    await settle()
+    expect(client.calls.at(-1)).toEqual(["answerJoin", choice])
+  })
+
+  it("closes the list when there is nothing to compare", async () => {
+    const { client } = await open({
+      joinStep: { step: "ask", sheet: SHEETS.full },
+    })
+    await settle()
+    expect(screen.queryByTestId("joining-question-compare")).toBeNull()
+    await render(<DifferencesContent client={client} />)
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+  })
+})
