@@ -1,6 +1,11 @@
 import { runnerImport } from "vite"
 import { describe, expect, it } from "vitest"
-import type { Compare, Fields, LocalRecord } from "../../../src/sync/contract"
+import type {
+  AnyRecord,
+  Compare,
+  Fields,
+  LocalRecord,
+} from "../../../src/sync/contract"
 import { getDerivedId } from "../../../src/sync/engine"
 import { DENTIST, id, stored } from "../examples/data"
 import { type Bug, plant } from "../simulator/bugs"
@@ -9,8 +14,11 @@ import {
   countEvents,
   createFamilies,
   type FamilyPair,
-  listUnlike,
+  haveNoFamilyInCommon,
   judgeJoining,
+  listDates,
+  listUnlike,
+  nameEarlier,
 } from "./seriesPairs"
 
 // Joining an account with repeating events, as docs/projects/repeating-events/design.md
@@ -79,6 +87,11 @@ const idsOf = (records: readonly LocalRecord[], kind = "personalEvent") =>
     .map(({ record }) => record)
     .toSorted()
 
+const itemsOf = (records: readonly (LocalRecord | AnyRecord)[]) =>
+  records.flatMap(({ kind, record, fields }) =>
+    fields ? [{ kind, record, fields }] : [],
+  )
+
 describe("first series meet first series", () => {
   it("one typed on both sides is one, and its task follows it", async () => {
     const { after, result } = await join(
@@ -97,7 +110,10 @@ describe("first series meet first series", () => {
     ["an event whose rule was cleared", { repeat: null }],
     ["one of every month", { repeat: { ...RULE, unit: "month" } }],
     ["one that ends", { repeat: { ...RULE, until: "2026-12-15" } }],
-    ["one that was moved by a day", { repeat: { ...RULE, shift: 1 } }],
+    [
+      "one that was moved to another day",
+      { repeat: { ...RULE, from: "2026-10-21", shift: 1 } },
+    ],
     ["one with another note", { description: "Lunettes", repeat: RULE }],
   ])("stays beside %s", async (_, { repeat, ...fields }) => {
     const other = {
@@ -292,6 +308,182 @@ describe("the sheet", () => {
   })
 })
 
+// --- Once more, or on another day at first --------------------------------------
+
+const [BACK, OTHER] = [id("e", 3), id("e", 4)]
+const START = "2026-10-20"
+const ENDS = { ...RULE, until: "2026-11-17" }
+const ALL = [START, DAY, NEXT_DAY, "2026-11-10", "2026-11-17"]
+/** All its dates but the one that is removed in most of these. */
+const LEFT = ALL.filter((day) => day !== DAY)
+const on = (day: string) => ({
+  startsAt: `${day}T15:00:00.000Z`,
+  endsAt: `${day}T15:45:00.000Z`,
+})
+const LESSON = { ...SWIM, time: on(START), repeat: ENDS }
+const first = (record: string, fields: Fields = {}) =>
+  event(record, { ...LESSON, ...fields })
+const back = (record: string, family: string, fields: Fields = {}) =>
+  first(record, { partOf: { event: family, day: START }, ...fields })
+
+/** What the student reads: the days, with the title when it is another one. */
+const daysOf = (records: readonly (LocalRecord | AnyRecord)[]) => {
+  const items = itemsOf(records)
+  return listDates(items)
+    .toSorted((a, b) => a.startsAt - b.startsAt)
+    .map(({ event: record, startsAt }) => {
+      const one = items.find((other) => other.record === record)
+      const title = one?.fields["title"] as string
+      const day = new Date(startsAt).toISOString().slice(0, 10)
+      return title === SWIM.title ? day : `${day} ${title}`
+    })
+}
+const isOneSeries = async (
+  here: readonly LocalRecord[],
+  there: readonly LocalRecord[],
+  { record, days = LEFT }: { record: string; days?: readonly string[] },
+) => {
+  const { after, sent, result } = await join(here, there)
+  const series = after.records.filter(({ fields }) => fields["repeat"])
+  expect(idsOf(series)).toEqual([record])
+  expect(daysOf(after.records)).toEqual(days)
+  expect(daysOf(sent.records)).toEqual(days)
+  return result
+}
+
+describe("a series that came back", () => {
+  it.each([
+    ["here", [back(BACK, HERE), mark(HERE)], [first(THERE)], THERE],
+    ["in the account", [first(HERE), mark(HERE)], [back(BACK, THERE)], BACK],
+    [
+      "on both sides",
+      [back(BACK, HERE), mark(HERE)],
+      [back(OTHER, THERE)],
+      OTHER,
+    ],
+    [
+      "here, and the account has the first one",
+      [back(BACK, HERE), mark(HERE)],
+      [first(HERE)],
+      HERE,
+    ],
+    [
+      "in the account, and the device has the first one",
+      [first(HERE), mark(HERE)],
+      [back(BACK, HERE)],
+      BACK,
+    ],
+  ])(
+    "is one with its equal when it came back %s",
+    async (_, here, there, record) => {
+      const result = await isOneSeries(here, there, { record })
+      // A place that was taken from the account shows nowhere.
+      expect(result.differences).toEqual([])
+    },
+  )
+
+  it("is one in another color, and the color is said", async () => {
+    const red = { color: "#FF0000" }
+    const result = await isOneSeries(
+      [back(BACK, HERE, red), mark(HERE)],
+      [first(THERE)],
+      { record: THERE },
+    )
+    expect(result.differences).toEqual([
+      {
+        kind: "personalEvent",
+        record: THERE,
+        name: SWIM.title,
+        field: "color",
+        onDevice: red.color,
+        inAccount: SWIM.color,
+      },
+    ])
+  })
+
+  it("stays when two series start on the first day of its family", async () => {
+    const twice = [first(HERE), back(BACK, HERE)]
+    const { after } = await join(twice, [first(THERE)])
+    expect(idsOf(after.records)).toEqual([HERE, THERE, BACK])
+  })
+})
+
+describe("a series that was moved to its days", () => {
+  // Typed on Monday, then moved to Tuesday with all its dates: they have the names of
+  // the Mondays. The other one was typed on Tuesday.
+  const MOVED = { repeat: { ...ENDS, shift: 1 } }
+  const movedFamily = (family: string) => [
+    first(family, MOVED),
+    mark(family, "2026-10-26"),
+    member(
+      id("e", 5),
+      family,
+      { title: "Match", time: on("2026-11-04") },
+      "2026-11-02",
+    ),
+    member(
+      id("e", 6),
+      family,
+      {
+        ...LESSON,
+        title: "Water-polo",
+        repeat: { ...ENDS, from: "2026-11-10", shift: 1 },
+        time: on("2026-11-10"),
+      },
+      "2026-11-09",
+    ),
+  ]
+  const typedFamily = (family: string) => [
+    first(family),
+    mark(family),
+    member(
+      id("e", 7),
+      family,
+      { title: "Match", time: on("2026-11-04") },
+      NEXT_DAY,
+    ),
+    member(
+      id("e", 8),
+      family,
+      {
+        ...LESSON,
+        title: "Water-polo",
+        repeat: { ...ENDS, from: "2026-11-10" },
+        time: on("2026-11-10"),
+      },
+      "2026-11-10",
+    ),
+  ]
+  const MOVED_DAYS = [
+    START,
+    "2026-11-04 Match",
+    "2026-11-10 Water-polo",
+    "2026-11-17 Water-polo",
+  ]
+
+  it.each([
+    ["here, with all that it has", movedFamily(HERE), [first(THERE)]],
+    ["here, and both have the same", movedFamily(HERE), typedFamily(THERE)],
+    [
+      "in the account, with all that the device has",
+      typedFamily(HERE),
+      [first(THERE, MOVED)],
+    ],
+    [
+      "in the account, and both have the same",
+      typedFamily(HERE),
+      movedFamily(THERE),
+    ],
+  ])("is one with its equal when it was moved %s", async (_, here, there) => {
+    const { after, sent, result } = await join(here, there)
+    expect(after.records).toHaveLength(4)
+    expect(idsOf(after.records)).toContain(THERE)
+    expect(daysOf(after.records)).toEqual(MOVED_DAYS)
+    expect(daysOf(sent.records)).toEqual(MOVED_DAYS)
+    expect(result.differences).toEqual([])
+  })
+})
+
 // A title of spaces says nothing to the student, so the screen has no name to show.
 it.each(["", "  "])(
   "a date has no name when the title is %j",
@@ -322,10 +514,7 @@ async function findProblems(pair: FamilyPair, run?: Compare) {
       `the sheet counts ${JSON.stringify(result.sheet)}`,
   ]
   // Everything is in the account by now, and the device joins it again.
-  const items = sent.records.flatMap(({ kind, record, fields }) =>
-    fields ? [{ kind, record, fields }] : [],
-  )
-  const twice = await join(after.records, items, run && { run })
+  const twice = await join(after.records, itemsOf(sent.records), run && { run })
   const isSameTwice =
     twice.after.queue.length === 0 &&
     twice.result.differences.length === 0 &&
@@ -346,17 +535,49 @@ const SEEDS = Number(process.env["SEEDS"] ?? 1500)
 const FIRST_SEED = Number(process.env["FIRST_SEED"] ?? 1)
 
 it("loses and invents no date, for random families on both sides", async () => {
-  const met = { events: 0, members: 0, pairs: 0 }
+  const met = { members: 0, pairs: 0, back: 0, moved: 0 }
   for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed += 1) {
     const { problems, found } = await findProblems(createFamilies(seed))
     expect({ seed, problems }).toEqual({ seed, problems: [] })
-    met.events += found.met
     met.members += found.metMembers
+    met.back += found.back
+    met.moved += found.moved
     if (found.met > 0) met.pairs += 1
   }
   // The pairs are not all of families that have nothing in common.
   expect(met.pairs).toBeGreaterThan(SEEDS / 5)
   expect(met.members).toBeGreaterThan(SEEDS / 5)
+  expect(met.back).toBeGreaterThan(SEEDS / 20)
+  expect(met.moved).toBeGreaterThan(SEEDS / 20)
+}, 120_000)
+
+// This one needs no judge: a series that was moved as a whole shows the same calendar as
+// one typed on those days, so nothing that the student sees may depend on it.
+it("gives the same calendar when the series had other days at first", async () => {
+  const see = async ({ here, there }: FamilyPair) => {
+    const { after, sent, result } = await join(here, there)
+    const [onDevice, inAccount] = [after.records, sent.records].map((records) =>
+      listDates(itemsOf(records))
+        .map(({ event: one, startsAt }) => `${one} ${startsAt}`)
+        .toSorted(),
+    )
+    const { sheet, differences } = result
+    return { onDevice, inAccount, sheet, differences }
+  }
+  let count = 0
+  for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed += 1) {
+    const pair = createFamilies(seed)
+    // A family that both know has its names already.
+    if (!haveNoFamilyInCommon(pair)) continue
+    count += 1
+    const days = [1, 2, 7, -1, -2][seed % 5] ?? 1
+    const other = { ...pair, here: nameEarlier(pair.here, days) }
+    expect({ seed, ...(await see(other)) }).toEqual({
+      seed,
+      ...(await see(pair)),
+    })
+  }
+  expect(count).toBeGreaterThan(SEEDS / 2)
 }, 120_000)
 
 const EVENTS = "src/sync/comparison/events.ts"
@@ -366,12 +587,12 @@ const BUGS: readonly Bug[] = [
   {
     name: "ruleNotCompared",
     what: "a series and an event without a rule are one",
-    patches: [[EVENTS, '    toOrdered(fields["repeat"] ?? null),\n', ""]],
+    patches: [[EVENTS, "    toOrdered(repeat ?? null),\n", ""]],
   },
   {
     name: "memberIsOrdinary",
     what: "a changed date meets like an ordinary event",
-    patches: [[EVENTS, "isMember(item) || ", ""]],
+    patches: [[EVENTS, "hasRule(item) || isMember(item) ?", "hasRule(item) ?"]],
   },
   {
     name: "familyMetTwice",
@@ -379,10 +600,52 @@ const BUGS: readonly Bug[] = [
     patches: [
       [
         EVENTS,
-        "isMember(item) || (hasRule(item) && namedElsewhere[side].has(item.record))",
-        "isMember(item) || (hasRule(item) && namedElsewhere[side].has(''))",
+        "knownElsewhere[side].has(family) ? null : getFirstKey(item)",
+        "getFirstKey(item)",
       ],
     ],
+  },
+  {
+    name: "backStaysTwo",
+    what: "only a series that names no family begins one",
+    patches: [
+      [
+        FAMILIES,
+        "    const { event, day } = start\n",
+        "    const { event, day } = start\n    if (isMember(item)) continue\n",
+      ],
+    ],
+  },
+  {
+    name: "movedStaysTwo",
+    what: "a series moved to its days is not the one that was typed on them",
+    patches: [[EVENTS, "{ ...repeat, shift: 0 }", "repeat"]],
+  },
+  {
+    name: "recordNamesFamily",
+    what: "the id of the series that came back is taken for the name of its family",
+    patches: [[EVENTS, "began.account.get(met) ?? met", "met"]],
+  },
+  {
+    name: "daysNotMoved",
+    what: "the names of the dates stay on the days of the device",
+    patches: [
+      [
+        EVENTS,
+        "families.set(family, { event, days })",
+        "families.set(family, { event, days: days * 0 })",
+      ],
+    ],
+  },
+  {
+    name: "laterShiftKept",
+    what: "a later series has a new name, and the days of the old one",
+    patches: [[FAMILIES, "shift: shift - days", "shift"]],
+  },
+  {
+    name: "ownPlaceKept",
+    what: "a series that came back says its old place in the family of the account",
+    patches: [[EVENTS, '.filter(([name]) => name !== "partOf")', ""]],
   },
   {
     name: "membersStayTwo",

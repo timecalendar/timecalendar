@@ -7,6 +7,7 @@ import {
 } from "../../../src/events"
 import type { AnyRecord, Fields, LocalRecord } from "../../../src/sync/contract"
 import { getDerivedId } from "../../../src/sync/engine"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { id } from "../examples/data"
 import { type Compared, item } from "./helpers"
 import { createRandom } from "./pairs"
@@ -14,7 +15,8 @@ import { createRandom } from "./pairs"
 // Families of repeating events on a device and in an account, at random: a rule, later
 // series, changed dates, marks, notes and tasks. Then what must be true once the device
 // has joined, from docs/projects/repeating-events/design.md. No code of the comparison is
-// used here: which event became which one is read from where its task went.
+// used here: which event became which one is read from where its task went, and which
+// series begins its family is found again from the rules and the names.
 
 type Random = ReturnType<typeof createRandom>
 type Item = Pick<LocalRecord, "kind" | "record" | "fields">
@@ -85,7 +87,9 @@ function createFamily(random: Random, newId: () => string): LocalRecord[] {
     })
   }
   const days = (part: number) => NAMES.filter(() => random.chance(part))
-  for (const day of days(0.12)) {
+  // Now and then one that starts before the first series, as two devices may leave it.
+  const early = random.chance(0.03) ? [plus(FIRST, -7)] : []
+  for (const day of [...early, ...days(0.12)]) {
     const partOf = { event: family, day }
     add(newId(), {
       ...textsOf(random, day),
@@ -118,14 +122,70 @@ const ownerOf = ({ kind, fields }: Item) =>
     ? ((fields["owner"] as { personalEvent?: string }).personalEvent ?? null)
     : null
 
-/** An item that names a family names this one instead. */
-function rename(one: LocalRecord, event: string): LocalRecord {
+/** The name that an item has or gives: a first series starts from one too. */
+const placeOf = (one: Item): DateOf | null => {
+  const rule = ruleIn(one)
+  const first = rule && {
+    event: one.record,
+    day: plus(rule.from, -rule.shift),
+  }
+  return dateNamed(one) ?? first ?? null
+}
+
+type NewName = { readonly event: string; readonly days: number }
+
+/** An item that names a family names this one instead, and its dates `days` later. */
+function rename(one: LocalRecord, { event, days }: NewName): LocalRecord {
   const date = dateNamed(one)
   if (!date) return one
-  const named = { event, day: date.day }
+  const named = { event, day: plus(date.day, days) }
   if (one.kind === "dateMark")
     return markOf(named, one.fields["hidden"] === true)
-  return { ...one, fields: { ...one.fields, partOf: named } }
+  return withShift(
+    { ...one, fields: { ...one.fields, partOf: named } },
+    (shift) => shift - days,
+  )
+}
+
+function withShift(
+  one: LocalRecord,
+  change: (shift: number) => number,
+): LocalRecord {
+  const repeat = ruleIn(one)
+  if (!repeat) return one
+  const moved = { ...repeat, shift: change(repeat.shift) }
+  return { ...one, fields: { ...one.fields, repeat: moved } }
+}
+
+/**
+ * The same calendar with other names, `days` earlier: typed on another day at first, then
+ * moved as a whole to the same one.
+ */
+export const nameEarlier = (
+  items: readonly LocalRecord[],
+  days: number,
+): LocalRecord[] =>
+  items.map((one) => {
+    const date = dateNamed(one)
+    return date
+      ? rename(one, { event: date.event, days: -days })
+      : withShift(one, (shift) => shift + days)
+  })
+
+/** Its first series was deleted, then brought back from its line. */
+function bringBack(
+  family: readonly LocalRecord[],
+  random: Random,
+  newId: () => string,
+): LocalRecord[] {
+  const isBack = random.chance(0.3)
+  return family.map((one) => {
+    const partOf = placeOf(one)
+    if (!isBack || !partOf || dateNamed(one)) return one
+    // Twice, now and then: it then has an id made from another one.
+    const record = random.chance(0.7) ? getRestoredId(one) : newId()
+    return { ...one, record, fields: { ...one.fields, partOf } }
+  })
 }
 
 /** Typed again on the other side, with ids of its own, and not always the same. */
@@ -139,10 +199,11 @@ function typeAgain(
   const first = family.find((one) => ruleIn(one) && !dateNamed(one))
   const again = family.map((one) => {
     if (one === first) return { ...one, record: event }
-    const named = rename(one, event)
+    const named = rename(one, { event, days: 0 })
     return one.kind === EVENT ? { ...named, record: newId() } : named
   })
-  if (isExact) return again
+  const days = random.chance(0.4) ? random.pick([-2, -1, 1, 2]) : 0
+  if (isExact) return nameEarlier(again, days)
   const more = createFamily(random, newId).filter(dateNamed)
   const changed = again
     .filter((one) => one.record === event || random.chance(0.7))
@@ -153,9 +214,10 @@ function typeAgain(
     )
   const extra = more
     .filter(() => random.chance(0.4))
-    .map((one) => rename(one, event))
+    .map((one) => rename(one, { event, days: 0 }))
   const keys = new Set(changed.map(keyOf))
-  return [...changed, ...extra.filter((one) => !keys.has(keyOf(one)))]
+  const all = [...changed, ...extra.filter((one) => !keys.has(keyOf(one)))]
+  return nameEarlier(all, days)
 }
 
 export const keyOf = ({ kind, record }: Pick<Item, "kind" | "record">) =>
@@ -186,17 +248,19 @@ export function createFamilies(seed: number): FamilyPair {
   const there: LocalRecord[] = []
   for (let n = random.pick([1, 1, 2]); n > 0; n -= 1) {
     const family = createFamily(random, newId)
-    here.push(...family)
-    if (random.chance(0.7)) there.push(...typeAgain(family, random, newId))
+    const push = (side: LocalRecord[], items: readonly LocalRecord[]) =>
+      side.push(...bringBack(items, random, newId))
+    push(here, family)
+    if (random.chance(0.7)) push(there, typeAgain(family, random, newId))
     // The same account before: the ids are the same.
-    else if (random.chance(0.4)) {
+    else if (random.chance(0.6)) {
       const first = family.find((one) => ruleIn(one) && !dateNamed(one))
-      there.push(...family.filter((one) => one !== first && random.chance(0.7)))
+      const rest = family.filter((one) => one !== first && random.chance(0.7))
       // Its first series too, or an equal one that another device typed.
       const record = random.chance(0.5) ? first?.record : newId()
-      if (first && record) there.push({ ...first, record })
+      push(there, [...rest, ...(first && record ? [{ ...first, record }] : [])])
     }
-    if (random.chance(0.4)) there.push(...createFamily(random, newId))
+    if (random.chance(0.4)) push(there, createFamily(random, newId))
   }
   if (random.chance(0.6)) here.push(plain())
   if (random.chance(0.6)) there.push(plain())
@@ -242,7 +306,7 @@ const toDated = ({ kind, record, fields }: Item): DatedEvent[] => {
 }
 
 /** All the dates until the end of January, as the calendar shows them. */
-function listDates(items: readonly Item[]): readonly Shown[] {
+export function listDates(items: readonly Item[]): readonly Shown[] {
   const marks = items.flatMap(({ kind, fields }) =>
     kind === "dateMark"
       ? [{ date: fields["date"] as DateOf, hidden: fields["hidden"] === true }]
@@ -282,7 +346,48 @@ function hasNoOtherNote(a: Item, b: Item) {
   return one === "" || other === "" || one === other
 }
 
-export type Found = { readonly met: number; readonly metMembers: number }
+const shiftOf = (one: Item) => ruleIn(one)?.shift ?? 0
+const withoutShift = (one: Item) => ({
+  ...one,
+  fields: { ...one.fields, repeat: { ...ruleIn(one), shift: 0 } },
+})
+
+/** The series that begins each family: no other one there has as early a name. */
+function listBeginnings(items: readonly Item[]): ReadonlyMap<string, Item> {
+  const starts = items.filter(ruleIn).map((one) => ({ one, at: placeOf(one) }))
+  return new Map(
+    starts.flatMap(({ one, at }) => {
+      if (!at) return []
+      const isFirst = starts.every(
+        (other) =>
+          other.one === one ||
+          other.at?.event !== at.event ||
+          other.at.day > at.day,
+      )
+      return isFirst ? [[at.event, one] as const] : []
+    }),
+  )
+}
+
+/** Every family that a side knows, by its first series or by what names it. */
+const familiesOf = (items: readonly Item[]) =>
+  new Set(items.flatMap((one) => placeOf(one)?.event ?? []))
+
+/** Two accounts that never had anything together. */
+export function haveNoFamilyInCommon({ here, there }: FamilyPair): boolean {
+  const theirs = familiesOf(there)
+  return [...familiesOf(here)].every((family) => !theirs.has(family))
+}
+
+export type Found = {
+  readonly met: number
+  /** Those that met inside two families. */
+  readonly metMembers: number
+  /** Families where a series that came back met. */
+  readonly back: number
+  /** Families whose dates have other names in the account. */
+  readonly moved: number
+}
 
 /** Returns the problems, and how many events met. */
 export function judgeJoining(
@@ -306,31 +411,65 @@ export function judgeJoining(
         return [record, (task && ownerOf(task)) ?? "its task is gone"] as const
       }),
   )
-  const familyNow = (family: string) => newIds.get(family) ?? family
+  const eventNow = (event: string) => newIds.get(event) ?? event
   const isNew = (side: ReadonlyMap<string, Item>, record: string) =>
     !side.has(`${EVENT}/${record}`)
-  const named = (items: readonly Item[]) =>
-    new Set(items.flatMap((one) => dateNamed(one)?.event ?? []))
-  const [namedHere, namedThere] = [named(here), named(there)]
+  const [began, beganThere] = [listBeginnings(here), listBeginnings(there)]
+  const [known, knownThere] = [familiesOf(here), familiesOf(there)]
 
-  const canMeet = (one: Item, other: Item) => {
-    if (!isAlike(one, other)) return false
-    const [date, otherDate] = [dateNamed(one), dateNamed(other)]
-    if (date && otherDate)
-      return (
-        familyNow(date.event) === otherDate.event && date.day === otherDate.day
-      )
-    if (date || otherDate) return false
-    // A part of this family is on the other side already.
-    const isPresent = namedThere.has(one.record) || namedHere.has(other.record)
-    return !(ruleIn(one) && isPresent)
+  // What the account calls each family of the device whose beginning met.
+  const families = new Map<string, NewName>()
+  for (const [family, first] of began) {
+    const is = newIds.get(first.record)
+    const other = is === first.record ? null : theirs.get(`${EVENT}/${is}`)
+    const event = other && placeOf(other)?.event
+    if (other && event)
+      families.set(family, { event, days: shiftOf(first) - shiftOf(other) })
+  }
+  const nameNow = ({ event, day }: DateOf): DateOf => {
+    const now = families.get(event) ?? { event, days: 0 }
+    return { event: now.event, day: plus(day, now.days) }
+  }
+  /** An item of the device under the names of the account. */
+  const renameNow = (one: LocalRecord): LocalRecord => {
+    const partOf = placeOf(one)
+    const now = partOf && families.get(partOf.event)
+    if (!now) return one
+    // A first series that did not meet, in a family that did.
+    const isNamed = one.kind !== EVENT || dateNamed(one)
+    const named = isNamed ? one : { ...one, fields: { ...one.fields, partOf } }
+    return rename(named, now)
+  }
+
+  const isBeginning = (one: Item, other: Item) => {
+    const [family, otherFamily] = [placeOf(one)?.event, placeOf(other)?.event]
+    return (
+      family !== undefined &&
+      otherFamily !== undefined &&
+      began.get(family)?.record === one.record &&
+      beganThere.get(otherFamily)?.record === other.record &&
+      // A part of this family is on the other side already.
+      !knownThere.has(family) &&
+      !known.has(otherFamily)
+    )
+  }
+  const canMeet = (one: LocalRecord, other: Item) => {
+    // Moved to its days or typed on them, it is on the same ones.
+    if (isBeginning(one, other))
+      return isAlike(withoutShift(one), withoutShift(other))
+    const [date, otherDate] = [placeOf(one), placeOf(other)]
+    if (!date || !otherDate) return !date && !otherDate && isAlike(one, other)
+    return (
+      encode(nameNow(date)) === encode(otherDate) &&
+      isAlike(renameNow(one), other)
+    )
   }
 
   const taken = new Set(
     [...newIds].flatMap(([was, is]) => (was === is ? [] : is)),
   )
   const events = here.filter(({ kind }) => kind === EVENT)
-  let metMembers = 0
+  const count = { metMembers: 0, back: 0, moved: 0 }
   for (const one of events) {
     const is = newIds.get(one.record)
     if (is === one.record) {
@@ -350,7 +489,13 @@ export function judgeJoining(
       other !== undefined && isNew(mine, other.record) && canMeet(one, other),
       `${one.record} became ${is}, which is another event`,
     )
-    if (dateNamed(one)) metMembers += 1
+    if (!other || !placeOf(one)) continue
+    if (!isBeginning(one, other)) {
+      count.metMembers += 1
+      continue
+    }
+    if (dateNamed(one) || dateNamed(other)) count.back += 1
+    if (shiftOf(one) !== shiftOf(other)) count.moved += 1
   }
   const became = [...newIds].filter(([was, is]) => was !== is)
   demand(taken.size === became.length, "two events became the same one")
@@ -358,13 +503,17 @@ export function judgeJoining(
   // What the device had, under the names of the account, then what the account had.
   const expected = new Map<string, Item>()
   for (const one of here) {
-    const date = dateNamed(one)
-    const moved = date ? rename(one, familyNow(date.event)) : one
-    const record = one.kind === EVENT ? familyNow(one.record) : moved.record
+    const moved = renameNow(one)
+    const record = one.kind === EVENT ? eventNow(one.record) : moved.record
     const owner = ownerOf(one)
+    const { partOf, ...rest } = moved.fields
+    // The one that met has the place of the one of the account.
+    const isPlaced = partOf !== undefined && record === one.record
     const fields = owner
-      ? { ...one.fields, owner: { personalEvent: familyNow(owner) } }
-      : moved.fields
+      ? { ...one.fields, owner: { personalEvent: eventNow(owner) } }
+      : one.kind === EVENT
+        ? { ...rest, ...(isPlaced && { partOf }) }
+        : moved.fields
     expected.set(keyOf({ ...moved, record }), { ...moved, record, fields })
   }
   for (const [key, one] of theirs)
@@ -380,8 +529,8 @@ export function judgeJoining(
   for (const key of now.keys())
     demand(expected.has(key), `${key} is not from one of the two sides`)
 
-  judgeDates({ here, there, after, familyNow, demand })
-  return { problems, found: { met: became.length, metMembers } }
+  judgeDates({ here, there, after, eventNow, nameNow, demand })
+  return { problems, found: { met: became.length, ...count } }
 }
 
 /** No date is lost or invented, by its name and its hour. */
@@ -389,20 +538,21 @@ function judgeDates({
   here,
   there,
   after,
-  familyNow,
+  eventNow,
+  nameNow,
   demand,
 }: FamilyPair & {
   after: readonly Item[]
-  familyNow: (event: string) => string
+  eventNow: (event: string) => string
+  nameNow: (date: DateOf) => DateOf
   demand: (isTrue: boolean, problem: string) => void
 }) {
   const sides = [
-    { items: here, others: there, toNow: familyNow, toFamily: familyNow },
+    { items: here, toEvent: eventNow, toName: nameNow },
     {
       items: there,
-      others: here,
-      toNow: (event: string) => event,
-      toFamily: (family: string) => family,
+      toEvent: (event: string) => event,
+      toName: (date: DateOf) => date,
     },
   ]
   const now = listDates(after)
@@ -416,18 +566,20 @@ function judgeDates({
     if (!other) continue
     const byId = new Map(side.items.map((one) => [one.record, one]))
     for (const date of listDates(side.items)) {
-      const event = side.toNow(date.event)
+      const event = side.toEvent(date.event)
       const name = nameOf({ ...date, event })
       shownBefore.add(name)
       if (shownNow.has(name)) continue
       // Only what the other side did to this name takes the date of a series away.
       const own = byId.get(date.event)
-      const family = side.toFamily((own && dateNamed(own)?.event) ?? date.event)
-      const start = (own && dateNamed(own)?.day) ?? FIRST
-      const day = date.day ?? ""
+      const place = own && placeOf(own)
       const isTaken = other.items.some((one) => {
-        const named = dateNamed(one)
-        if (!named || other.toFamily(named.event) !== family) return false
+        const theirs = placeOf(one)
+        if (!place || !theirs || date.day === null) return false
+        const { event: family, day: start } = side.toName(place)
+        const { day } = side.toName({ event: place.event, day: date.day })
+        const named = other.toName(theirs)
+        if (named.event !== family) return false
         if (one.kind === "dateMark")
           return named.day === day && one.fields["hidden"] === true
         return ruleIn(one)
@@ -437,7 +589,7 @@ function judgeDates({
       // Two values of one event: the one of the account stays.
       const isReplaced =
         index === 0 && there.some((one) => one.record === event)
-      demand(isTaken || isReplaced, `${name}, ${day}, is lost`)
+      demand(isTaken || isReplaced, `${name}, ${date.day}, is lost`)
     }
   }
   // A date that one side removed and the other one put back is shown again.

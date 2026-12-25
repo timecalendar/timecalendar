@@ -112,6 +112,8 @@ function join({
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
+  // The lines stay with both answers, and their events are those of the account.
+  const renamedOffers = plan.getOfferOperations()
   applyDeletions({
     plan,
     account,
@@ -170,7 +172,7 @@ function join({
     add: [...(isCopied ? copy : []), ...plan.getOperations()],
     // Also without a sheet: the student may have refused on an earlier one, and
     // this download then holds nothing more to ask about.
-    doNotAdd: [...copy, ...replaceBy(account)],
+    doNotAdd: [...copy, ...replaceBy(account), ...renamedOffers],
   }
 }
 
@@ -181,7 +183,7 @@ function join({
 const isFromOther = (memory: SyncMemory | null, person: string) =>
   memory !== null && memory.status !== "deleted" && memory.person !== person
 
-/** The engine decides about the offers: the input holds only those that stay. */
+/** The engine decides which offers stay: the input holds only those. */
 const replaceBy = ({ live }: InAccount): SyncOperation[] => [
   { do: "erase", parts: ["records", "queue"] },
   ...[...live.values()].map(({ kind, record, fields, calendar }) => ({

@@ -190,13 +190,14 @@ export class Plan {
   getOperations(): SyncOperation[] {
     return [
       ...this.#moves.map((move) => ({ do: "moveCalendar" as const, ...move })),
-      ...this.#getOffers(),
+      ...this.getOfferOperations(),
       ...this.#getRecords(),
       ...this.#getRows(),
     ]
   }
 
-  #getOffers(): SyncOperation[] {
+  /** What changes in the lines until now. */
+  getOfferOperations(): SyncOperation[] {
     const present = new Map(
       this.#device.offers.map((offer) => [keyOf(offer), offer]),
     )
