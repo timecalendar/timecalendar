@@ -269,6 +269,19 @@
     "added": "Événement ajouté",
     "changed": "Événement modifié",
     "removed": "Événement supprimé",
+    "repeat": {
+      "repeats": "se répète",
+      "days": "{every, plural, =1 {Tous les jours} other {Tous les # jours}}",
+      "weekday": "{every, plural, =1 {Tous les {weekday}s} other {Toutes les # semaines, le {weekday}}}",
+      "weekdays": "{every, plural, =1 {Toutes les semaines} other {Toutes les # semaines}}, {weekdays}",
+      "onWeekday": "le {weekday}",
+      "mondayToFriday": "{every, plural, =1 {Du lundi au vendredi} other {Toutes les # semaines, du lundi au vendredi}}",
+      "months": "{every, plural, =1 {Tous les mois} other {Tous les # mois}}, le {date, selectordinal, one {#er} other {#}}",
+      "years": "{every, plural, =1 {Tous les ans} other {Tous les # ans}}, le {date, selectordinal, one {#er} other {#}} {month}",
+      "until": "{summary}, jusqu’au {date, selectordinal, one {#er} other {#}} {month} {year}",
+      "changed": "Modifié pour cette date",
+      "unknown": "Répétition non prise en charge par cette version"
+    },
     "form": {
       "newTitle": "Nouvel événement",
       "editTitle": "Modifier l’événement",
@@ -306,6 +319,7 @@
   },
   "tasks": {
     "title": "Tâches",
+    "ofEvent": "Tâches de cet événement",
     "button": "{count, plural, =0 {Tâches} other {Tâches (#)}}",
     "count": "Tâches terminées : {done} sur {total}",
     "addFirst": "Ajouter une tâche",

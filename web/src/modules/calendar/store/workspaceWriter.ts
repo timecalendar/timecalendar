@@ -25,7 +25,7 @@ import {
   type Verdicts,
 } from "./missingAt"
 import { ClosedCalendarError } from "./storeErrors"
-import { newId } from "./workspaceEdits"
+import { newId, refuseSeries } from "./workspaceEdits"
 import {
   type CalendarRow,
   keyOf,
@@ -472,6 +472,9 @@ export async function writeWorkspace<R>(
  * wrote are restored: what was changed since, here or in another tab, stays.
  * An account never takes a deleted id again, so there an event or a task comes
  * back as a new item. Running the work twice adds it once.
+ *
+ * Throws when an event that it would change is in a series now, made elsewhere since:
+ * the undo is of one date, and would write them all. A deleted event still comes back.
  */
 export const undoWork = (
   changes: readonly ItemChange[],
@@ -494,6 +497,8 @@ export const undoWork = (
     for (const change of [...changes].reverse()) {
       const { table } = change
       const key = idOf(change.key)
+      if (table === "personalEvents" && change.type !== "remove")
+        await refuseSeries(tx, key)
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
         const removed: object = renamed(change.key, change.row)

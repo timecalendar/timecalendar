@@ -46,6 +46,7 @@ export const PRINT_CSS = `
 .tc-print-name { flex: 1; min-width: 0; }
 .tc-print-event[data-canceled="true"] .tc-print-name { text-decoration: line-through; }
 .tc-print-dot { flex-shrink: 0; width: 7pt; height: 7pt; border-radius: 50%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tc-print-repeat { align-self: center; font-size: 10pt; color: #333; }
 .tc-print-type { flex-shrink: 0; font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #333; }
 .tc-print-meta { margin-top: 1pt; color: #333; }
 .tc-print-empty { color: #333; }

@@ -6,6 +6,7 @@ import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
+import { useIsMobile } from "../../business/useIsMobile"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
 import { workspaceActions } from "../../store/calendarStore"
@@ -37,6 +38,7 @@ export function PersonalEventDialogs({
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
+  const isNarrow = useIsMobile()
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
     : null
@@ -73,6 +75,7 @@ export function PersonalEventDialogs({
         onClose={closeEvent}
         onEdit={() => event?.personalId && form.openEdit(event.personalId)}
         onRemove={() => void remove()}
+        isNarrow={isNarrow}
         tasks={
           event && (
             // Nothing is typed in tasks that are on their way out.

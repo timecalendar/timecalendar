@@ -11,12 +11,14 @@ import {
   tasksByDate,
   withTaskCounts,
 } from "../business/tasks"
+import type { WorkspaceBackend } from "../store/workspaceBackend"
 import type { TaskRow } from "../store/workspaceRows"
+import { writeWorkspace } from "../store/workspaceWriter"
 import type { WorkspaceEvent } from "../types"
 
 // Basketball, every Thursday from 15 October to 17 December 2026, 18:30 to 20:00 in
 // Paris. The practice of 22 October is moved to Friday 23, and the one of 5 November is
-// removed. The browser stores none of it yet: give it to a read.
+// removed.
 
 type StoredRow = StoredEvents["rows"][number]
 
@@ -64,6 +66,17 @@ export const WEEKLY_SERIES: StoredEvents = {
   rows: [BASKET, DENTIST, ON_FRIDAY],
   marks: [hideDate("2026-11-05")],
 }
+
+/** Another tab adds these events and marks to the browser. */
+export const storeSeries = (
+  tab: WorkspaceBackend,
+  { rows = [], marks = [] }: Partial<StoredEvents>,
+) =>
+  writeWorkspace(tab, async (tx) => {
+    for (const row of rows) await tx.add("personalEvents", row)
+    for (const mark of marks)
+      await tx.add("dateMarks", { ...mark, id: `hidden-${mark.date.day}` })
+  })
 
 const taskRow = (owner: string, text: string): TaskRow => ({
   id: text,

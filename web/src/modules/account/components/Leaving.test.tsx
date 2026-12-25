@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import examples from "@timecalendar/client-core/examples/repeats.json"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -412,6 +413,14 @@ describe("signing out with texts still offered", () => {
 })
 
 describe("the list of what would be lost", () => {
+  it("says that an event repeats", async () => {
+    const [event] = OFFERS
+    const fields = { ...event!.fields, repeat: examples.rule }
+    open({ state: STATES.upToDate, offers: [{ ...event!, fields }] })
+    const line = await within(await askToSignOut()).findByRole("listitem")
+    expect(line).toHaveTextContent(/Dentiste Ven. 20 mars .* Tous les jeudis/)
+  })
+
   const others = (count: number) =>
     count === 1
       ? "Et 1 autre modification."

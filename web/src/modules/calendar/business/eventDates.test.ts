@@ -25,13 +25,13 @@ import {
   datesInRange,
   eventAtDate,
   findOtherWeek,
-  hasOtherTexts,
   isExamApart,
   nextDates,
   type StoredEvents,
   type TimetableEvents,
 } from "./eventDates"
 import { findNextCourse } from "./nextCourse"
+import { hasOtherTexts } from "./repeats"
 import { createEventSearch } from "./searchEvents"
 import { buildTaskList } from "./taskList"
 import { useEventSelection } from "./useEventSelection"
@@ -159,16 +159,93 @@ describe("the dates of a range", () => {
   })
 })
 
-describe("an event that repeats in the account", () => {
-  // The browser has no marks yet: a date that the student removed would show.
-  it("shows once, at its own time, and so does a changed date", async () => {
+describe("what the browser holds of a series", () => {
+  it("is on the timetable, and a mark that comes alone hides its day", async () => {
     await openTestWorkspace()
-    useWorkspaceStore.setState({ personalEvents: [BASKET, ON_FRIDAY] })
+    const { rows, marks } = WEEKLY_SERIES
+    useWorkspaceStore.setState({ personalEvents: [...rows] })
     const { result } = renderHook(() => useWorkspaceEvents())
-    const shown = datesInRange(result.current.events, FIRST_FIVE_WEEKS)
-    expect(shown.map(({ key, start }) => [key, start])).toEqual([
-      ["personal:basket", "2026-10-15T16:30:00.000Z"],
-      ["personal:friday-23", "2026-10-23T16:30:00.000Z"],
+    const read = () =>
+      keysOf(datesInRange(result.current.events, FIRST_FIVE_WEEKS))
+    const all = keysOf(
+      datesInRange(
+        readTimetableOf({ rows, marks: [] }).events,
+        FIRST_FIVE_WEEKS,
+      ),
+    )
+    expect(all).toContain(keyOn("2026-11-05"))
+    expect(read()).toEqual(all)
+    const dateMarks = marks.map((mark) => ({ ...mark, id: "mark-1" }))
+    act(() => useWorkspaceStore.setState({ dateMarks }))
+    expect(read()).toEqual(all.filter((key) => key !== keyOn("2026-11-05")))
+  })
+})
+
+describe("the rule of a date", () => {
+  /** What the details say of each date of the first weeks. */
+  const repeatsIn = (...rows: StoredEvents["rows"]) =>
+    datesInRange(read({ rows, marks: [] }), FIRST_FIVE_WEEKS).map(
+      ({ start, repeat }) => [start.slice(0, 10), repeat],
+    )
+  const series = { rule: BASKET.repeat, isOwn: false, isChanged: false }
+
+  it("is the one of the series, also on a changed date", () => {
+    expect(repeatsIn(BASKET, DENTIST, ON_FRIDAY)).toEqual([
+      ["2026-10-15", series],
+      ["2026-10-23", { ...series, isOwn: true, isChanged: true }],
+      ["2026-10-27", undefined],
+      ["2026-10-29", series],
+      ["2026-11-05", series],
+      ["2026-11-12", series],
+    ])
+  })
+
+  it.each<[string, boolean, Partial<typeof BASKET>]>([
+    ["has a task", false, {}],
+    ["has another colour", false, { color: "#4CAF50" }],
+    ["has an empty note", false, { description: "" }],
+    ["has another title", true, { title: "Match" }],
+    ["has another place", true, { location: null }],
+    ["has notes", true, { description: "Maillots" }],
+    [
+      "ends later",
+      true,
+      {
+        time: {
+          start: "2026-10-22T16:30:00.000Z",
+          end: "2026-10-22T18:15:00.000Z",
+        },
+      },
+    ],
+  ])(
+    "says of a date that %s whether it was changed: %s",
+    (_name, isChanged, parts) => {
+      const own: StoredEvents["rows"][number] = {
+        ...ON_FRIDAY,
+        time: {
+          start: "2026-10-22T16:30:00.000Z",
+          end: "2026-10-22T18:00:00.000Z",
+        },
+        ...parts,
+      }
+      expect(repeatsIn(BASKET, own)[1]).toEqual([
+        "2026-10-22",
+        { ...series, isOwn: true, isChanged },
+      ])
+    },
+  )
+
+  it("is not there once no series gives that day", () => {
+    const until = "2026-10-21"
+    const cut = { ...BASKET, repeat: { ...BASKET.repeat, until } }
+    expect(repeatsIn(cut, ON_FRIDAY)[1]).toEqual(["2026-10-23", undefined])
+    expect(repeatsIn(ON_FRIDAY)).toEqual([["2026-10-23", undefined]])
+  })
+
+  it("is null when this version does not know it, and the event shows once", () => {
+    const newer = { ...BASKET, repeat: { ...BASKET.repeat, but: ["holidays"] } }
+    expect(repeatsIn(newer)).toEqual([
+      ["2026-10-15", { ...series, rule: null }],
     ])
   })
 })
@@ -282,6 +359,26 @@ describe("the next date of each event", () => {
     expect(exams({ ...BASKET, exam }, ON_FRIDAY)).toEqual([keyOn("2026-10-29")])
     expect(exams(BASKET, { ...ON_FRIDAY, exam })).toEqual([friday])
     expect(exams(BASKET, ON_FRIDAY)).toEqual([])
+  })
+
+  it("is one line for a series without an end, and the paper has its week", () => {
+    const now = new Date("2030-01-09T00:00:00Z")
+    const repeat = { ...BASKET.repeat, until: null }
+    const rows = [{ ...BASKET, repeat, exam: "forced" as const }]
+    const endless = read({ rows, marks: [] })
+    const next = [keyOn("2030-01-10")]
+    const dates = nextDates(endless, now)
+    expect(keysOf(dates)).toEqual(next)
+    expect(keysOf(collectUpcomingExams(dates, now).upcoming)).toEqual(next)
+    expect(keysOf(datesInRange(endless, weekOf("2030-01-07")))).toEqual(next)
+  })
+
+  it("is there when every date left has an event of its own", () => {
+    const repeat = { ...BASKET.repeat, until: "2026-10-22" }
+    const rows = [{ ...BASKET, repeat }, ON_FRIDAY]
+    const only = read({ rows, marks: [hideDate("2026-10-15")] })
+    for (const now of ["2026-10-01T00:00:00Z", "2027-03-01T00:00:00Z"])
+      expect(keysAt(now, only)).toEqual([keyOn("2026-10-22", "friday-23")])
   })
 
   it("is on the card of the next class, which leaves out the one going on", () => {

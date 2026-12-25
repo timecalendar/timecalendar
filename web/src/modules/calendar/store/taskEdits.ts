@@ -18,7 +18,7 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { newId } from "./workspaceEdits"
+import { newId, RepeatingEventError, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -50,7 +50,8 @@ const savePositions = async (
 
 /**
  * The end of the list of a class or an event, and what makes a task belong to it.
- * Null when no copy can be made of the class.
+ * Null when no copy can be made of the class. Throws for a series: its tasks are on its
+ * first date, and the student typed for another one. A changed date has its own.
  */
 async function findPlace(
   tx: WorkspaceTransaction,
@@ -66,8 +67,11 @@ async function findPlace(
     /** The other tasks to save, when there was no room. */
     moved: placed.filter((task) => task.id !== id),
   }
-  if (target.personalId !== undefined)
+  if (target.personalId !== undefined) {
+    const repeat = await repeatOf(tx, target.personalId)
+    if (repeat && !repeat.isOwn) throw new RepeatingEventError()
     return { ...place, owner: target.personalId }
+  }
   // The screen can be older than a refresh that moved the class.
   const now = findClassNow(asSchoolGives(target), timetable)
   const owner = canCopy(now) ? copyClass(now, timetable) : null

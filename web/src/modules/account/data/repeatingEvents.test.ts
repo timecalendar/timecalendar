@@ -5,29 +5,41 @@ import {
   type Fields,
   SYNC_FORMAT,
   type SyncRequest,
-  WEBSITE_SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
+import { Dexie } from "dexie"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import {
+  datesInRange,
+  splitEvents,
+} from "@/modules/calendar/business/eventDates"
+import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
+import {
+  ACCOUNT_TABLES_1,
+  LOCAL_TABLES,
+  openOlder,
+  putOlder,
+} from "@/modules/calendar/testing/olderDatabase"
 import { readBrowserStorage } from "@/modules/sync/testing/browserStorage"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import {
   newWorld,
   openJoined,
+  openPage,
   type Page,
   personOf,
   world,
 } from "../testing/accountBrowser"
 
-// An event that repeats, written by a newer version on another device. The website has
-// no place for the rule, for the name of a date nor for a mark: it keeps them, shows
-// nothing of them, and gives them back when the server loses them.
+// An event that repeats, written on another device. The website shows its dates, cannot
+// change them yet, and gives everything back when the server loses it.
 
 const SERIES = "7a1f2c3d-0000-4000-8000-000000000001"
 const DAY = "2027-01-18"
+const REMOVED = "2027-01-25"
 const DATE = { event: SERIES, day: DAY }
 const CHANGED = getDerivedId("changedDate", SERIES, DAY)
-const MARK = getDerivedId("dateMark", SERIES, DAY)
+const MARK = getDerivedId("dateMark", SERIES, REMOVED)
 
 const on = (day: string) => ({
   startsAt: `${day}T08:00:00Z`,
@@ -54,7 +66,7 @@ const changed: Fields = {
   time: on(DAY),
   partOf: DATE,
 }
-const mark: Fields = { date: DATE, hidden: true }
+const mark: Fields = { date: { event: SERIES, day: REMOVED }, hidden: true }
 
 /** All that the account has, by record. */
 const ALL = { [SERIES]: series, [CHANGED]: changed, [MARK]: mark }
@@ -75,12 +87,19 @@ async function readTables() {
   return found
 }
 async function onWebsite() {
-  const { calendar, subject, classMark, personalEvent, task, otherKinds } =
-    await readTables()
-  return byRecord(
-    [calendar, subject, classMark, personalEvent, task, otherKinds].flatMap(
-      (rows) => rows ?? [],
-    ),
+  const { personalEvent = [], dateMark = [], ...others } = await readTables()
+  for (const kind of ["calendar", "subject", "classMark", "task", "otherKinds"])
+    expect(others[kind]).toEqual([])
+  return byRecord([...personalEvent, ...dateMark])
+}
+
+/** The titles on the timetable, by day, over five weeks. */
+function onScreen() {
+  const { personalEvents: rows, dateMarks: marks } = page.workspace()
+  const { once, series } = splitEvents({ rows, marks }, "")
+  const range = { start: new Date(2027, 0, 11), end: new Date(2027, 1, 15) }
+  return datesInRange({ once, series, tasksOf: () => [] }, range).map(
+    ({ start, title }) => `${start.slice(0, 10)} ${title}`,
   )
 }
 
@@ -105,7 +124,7 @@ function writeElsewhere(records: Readonly<Record<string, Fields>>) {
     format: SYNC_FORMAT,
     changes: Object.entries(records).map(([record, set]) => ({
       id: crypto.randomUUID(),
-      kind: record === MARK ? "dateMark" : "personalEvent",
+      kind: "title" in set ? "personalEvent" : "dateMark",
       record,
       at,
       seen: position,
@@ -115,6 +134,31 @@ function writeElsewhere(records: Readonly<Record<string, Fields>>) {
   expect(said).toMatchObject({
     answer: { results: Object.keys(records).map(() => ({ status: "ok" })) },
   })
+}
+
+/** The databases as the version before leaves them: a mark is in `otherKinds`. */
+async function goBackOneVersion() {
+  const { databases } = JSON.parse(await readBrowserStorage()) as {
+    databases: [string, number, [string, object[]][]][]
+  }
+  for (const [name, , tables] of databases) {
+    await Dexie.delete(name)
+    const isLocal = name === DATABASE_NAME
+    const rows = Object.fromEntries(tables)
+    const { dateMarks: _, dateMark = [], otherKinds = [], ...others } = rows
+    const memory = others.state?.find(
+      (row) => "key" in row && row.key === "memory",
+    ) as { value: { format: number } } | undefined
+    if (memory) memory.value.format = 1
+    const before = isLocal
+      ? await openOlder(name, 20, LOCAL_TABLES)
+      : await openOlder(name, 10, ACCOUNT_TABLES_1)
+    await putOlder(before, {
+      ...others,
+      ...(!isLocal && { otherKinds: [...otherKinds, ...dateMark] }),
+    })
+    before.close()
+  }
 }
 
 let page: Page
@@ -137,20 +181,33 @@ beforeEach(async () => {
 afterEach(async () => {
   // The number of the website, whatever the highest one of the contract is.
   const formats = new Set(sent.map(({ format }) => format))
-  expect([...formats]).toEqual([WEBSITE_SYNC_FORMAT])
+  expect([...formats]).toEqual([SYNC_FORMAT])
   await newWorld()
   vi.restoreAllMocks()
 })
 
-it("keeps what it has no place for as it came, away from the screens", async () => {
+const SHOWN = [
+  "2027-01-11 Basket",
+  "2027-01-18 Match",
+  "2027-02-01 Basket",
+  "2027-02-08 Basket",
+]
+
+it("shows every date, but the one that the student removed", async () => {
   expect(await onWebsite()).toEqual(ALL)
-  const { otherKinds } = await readTables()
-  expect(otherKinds).toMatchObject([{ kind: "dateMark", record: MARK }])
-  const { personalEvents } = page.workspace()
-  expect(personalEvents.map(({ title }) => title).toSorted()).toEqual([
-    "Basket",
-    "Match",
-  ])
+  expect(onScreen()).toEqual(SHOWN)
+})
+
+it("hides a date when its mark comes alone", async () => {
+  const day = "2027-02-01"
+  const record = getDerivedId("dateMark", SERIES, day)
+  writeElsewhere({ [record]: { date: { event: SERIES, day }, hidden: true } })
+  await page.client.syncNow()
+  expect(onScreen()).toEqual(SHOWN.filter((shown) => !shown.startsWith(day)))
+  // The student takes the removal back.
+  writeElsewhere({ [record]: { hidden: false } })
+  await page.client.syncNow()
+  expect(onScreen()).toEqual(SHOWN)
 })
 
 it("finds no difference when it downloads the account again, and says nothing", async () => {
@@ -165,16 +222,47 @@ it("finds no difference when it downloads the account again, and says nothing", 
   expect(await onWebsite()).toEqual(ALL)
 })
 
-it("changes a title without a word about the rule", async () => {
-  const since = sent.length
-  await page.actions.changePersonalEvent(SERIES, { title: "Handball" })
+it("shows without a network what the version before left, then sends what waits", async () => {
+  // The backup of the server is from before the series, and the website is closed before
+  // it can give it back.
+  world.model.restore(0)
+  world.losesEdits = true
   await page.client.syncNow()
-  expect(changesSince(since).map(({ set }) => set)).toEqual([
-    { title: "Handball" },
-  ])
-  const all = { ...ALL, [SERIES]: { ...series, title: "Handball" } }
-  expect(inAccount()).toEqual(all)
-  expect(await onWebsite()).toEqual(all)
+  await page.client.syncNow()
+  await page.close()
+  await goBackOneVersion()
+  world.losesEdits = false
+  world.refuse = () => ({ status: "none", isOffline: true })
+
+  page = await openPage()
+  expect(onScreen()).toEqual(SHOWN)
+  const { otherKinds, dateMark, queue } = await readTables()
+  expect(otherKinds).toEqual([])
+  expect(dateMark).toMatchObject([{ record: MARK, fields: mark }])
+  expect(queue?.map(({ record }) => record).toSorted()).toEqual(
+    Object.keys(ALL).toSorted(),
+  )
+  expect(inAccount()).toEqual({})
+
+  world.refuse = () => null
+  await page.client.syncNow()
+  expect(inAccount()).toEqual(ALL)
+  expect(onScreen()).toEqual(SHOWN)
+  expect((await readTables()).queue).toEqual([])
+})
+
+it("refuses to change or to delete one date for the whole series", async () => {
+  const since = sent.length
+  const reported = vi.spyOn(console, "error").mockReturnValue()
+  for (const id of [SERIES, CHANGED]) {
+    const changes = { title: "Handball" }
+    expect(await page.actions.changePersonalEvent(id, changes)).toBeNull()
+    expect(await page.actions.removePersonalEvent(id)).toBeNull()
+  }
+  expect(reported).toHaveBeenCalled()
+  await page.client.syncNow()
+  expect(changesSince(since)).toEqual([])
+  expect(await onWebsite()).toEqual(ALL)
 })
 
 it("gives the whole series and its marks back to a server that lost them", async () => {
@@ -187,4 +275,28 @@ it("gives the whole series and its marks back to a server that lost them", async
   // As repairs: they never replace what another device typed meanwhile.
   expect(changesSince(since).every(({ at }) => at === null)).toBe(true)
   expect(await onWebsite()).toEqual(ALL)
+})
+
+it("does not undo an edit on every date, once another device made the event repeat", async () => {
+  const id = "7a1f2c3d-0000-4000-8000-000000000002"
+  const alone: Fields = {
+    title: "Ballet",
+    color: "#112233",
+    time: series.time!,
+  }
+  writeElsewhere({ [id]: alone })
+  await page.client.syncNow()
+  const saved = await page.actions.changePersonalEvent(id, { title: "Danse" })
+  await page.client.syncNow()
+  writeElsewhere({ [id]: { title: "Danse", repeat: RULE } })
+  await page.client.syncNow()
+
+  const since = sent.length
+  const reported = vi.spyOn(console, "error").mockReturnValue()
+  await saved!.undo()
+  reported.mockRestore()
+  await page.client.syncNow()
+  expect(changesSince(since)).toEqual([])
+  expect(inAccount()[id]).toMatchObject({ title: "Danse", repeat: RULE })
+  expect(page.workspace().failure).toEqual({ reason: "failed" })
 })
