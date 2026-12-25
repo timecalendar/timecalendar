@@ -1,5 +1,5 @@
 import type { Day } from "./days"
-import { gives, readDateOf, type Series } from "./families"
+import { readDateOf, type Series } from "./families"
 import { type LeavingStep, openForEdit } from "./leavingPart"
 import {
   changedOf,
@@ -9,7 +9,7 @@ import {
   type Found,
   givenBySeries,
   hasBefore,
-  holdsTasksOfSeries,
+  isAboutTasks,
   numberOf,
   previousOf,
   startOf,
@@ -60,15 +60,8 @@ const nameIn = ({ family }: Series<SeriesEvent>, day: Day): DateOf => ({
   day,
 })
 
-const deleteSeries = (
-  series: Series<SeriesEvent>,
-  { writes }: Context,
-  isEmptied = false,
-) =>
-  writes.deleteEvent(series.event, {
-    partOf: nameIn(series, startOf(series)),
-    isEmptied,
-  })
+const deleteSeries = (series: Series<SeriesEvent>, { writes }: Context) =>
+  writes.deleteEvent(series.event, nameIn(series, startOf(series)))
 
 /** The last day of a series becomes the one before this date. */
 function endBefore(series: Series<SeriesEvent>, day: Day, context: Context) {
@@ -153,20 +146,6 @@ function planLoneEvent(
 const readExam = ({ exam }: Extract<SeriesEdit, { do: "own" }>) =>
   exam === undefined ? {} : { exam }
 
-/**
- * The tasks of a series show on its first date. An event of its own takes them, but for a
- * new rule that still gives this date.
- */
-function keepTasksOfFirst(
-  series: Series<SeriesEvent>,
-  next: Series<SeriesEvent> | null,
-  { writes }: Context,
-) {
-  const first = firstChangedOf(series)
-  if (first && !(next && gives(next, first.day)))
-    writes.moveTasks(series.event.id, first.event.id)
-}
-
 /** The open date alone becomes an event of its own, if it is not one yet. */
 function changeThis(
   opened: DateOfSeries,
@@ -177,17 +156,14 @@ function changeThis(
   const { writes } = context
   if (own) {
     writes.changeEvent(own, typed, "student")
-    if (!hasBefore(opened)) keepTasksOfFirst(series, null, context)
     return own.id
   }
-  const id = writes.createChangedDate(
+  return writes.createChangedDate(
     nameIn(series, day),
     { ...series.event, time: timeOf(givenBySeries(opened)) },
     typed,
+    isAboutTasks(opened, "this"),
   )
-  // The tasks that name the series show on its first date.
-  if (!hasBefore(opened)) writes.moveTasks(series.event.id, id)
-  return id
 }
 
 function deleteThis(opened: DateOfSeries, context: Context) {
@@ -195,15 +171,17 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   const { writes } = context
   const date = nameIn(series, day)
   // Before the date goes: the next one would show them.
-  if (holdsTasksOfSeries(opened)) writes.deleteTasks(series.event.id)
+  if (isAboutTasks(opened, "this")) writes.deleteTasks(series.event.id)
   if (own) {
     writes.hideDate(date)
     writes.deleteEvent(own)
   } else writes.hideDate(date)
 }
 
-function deleteFollowing({ series, day }: DateOfSeries, context: Context) {
+function deleteFollowing(opened: DateOfSeries, context: Context) {
+  const { series, day } = opened
   const { writes } = context
+  if (isAboutTasks(opened, "following")) writes.deleteTasks(series.event.id)
   const changed = changedOf(series).filter((date) => date.day >= day)
   endBefore(series, day, context)
   const days = new Set(changed.map((date) => date.day))
@@ -231,16 +209,18 @@ function stopRepeating(
 ): string {
   const { series, day, own } = opened
   const { writes } = context
-  if (hasBefore(opened)) {
-    const id = changeThis(opened, typed, context)
-    endBefore(series, day, context)
-    return id
-  }
   const start = startOf(series)
-  if (own) {
+  if (own || hasBefore(opened)) {
     const id = changeThis(opened, typed, context)
+    // Those of a date that shows no more.
+    if (isAboutTasks(opened, "following"))
+      writes.moveTasks(series.event.id, id, false)
+    if (hasBefore(opened)) {
+      endBefore(series, day, context)
+      return id
+    }
     endPrevious(series.family, start, context)
-    deleteSeries(series, context, true)
+    deleteSeries(series, context)
     // After the deletion: until then, the series would show them again.
     showHiddenDates(series, context)
     return id
@@ -299,8 +279,9 @@ function changeSeveral(
       time: timeOfSeries(next),
       partOf: nameIn(series, day),
     })
+    if (isAboutTasks(opened, answer))
+      writes.moveTasks(series.event.id, id, false)
   } else {
-    keepTasksOfFirst(series, next, context)
     const isTimeChanged =
       change.hours !== null || next.repeat.from !== series.repeat.from
     writes.changeEvent(
@@ -377,6 +358,10 @@ function planOpenDate(
   const writes = new SeriesWrites(content, ids)
   const context: Context = { content, all, clock, ids, writes }
   if (!opened.series) return planLoneEvent(opened.event, edit, context)
+  // An event of its own takes them first: the edit can make another date the first one.
+  const first = firstChangedOf(opened.series)
+  if (first && !(edit.do === "delete" && answer === "all"))
+    writes.moveTasks(opened.series.event.id, first.id)
   if (edit.do === "own")
     return writes.finish(changeThis(opened, readExam(edit), context))
   if (edit.do === "delete") {
@@ -391,10 +376,9 @@ function planOpenDate(
   if (answer === "this") {
     const { series, own } = opened
     const shown = own ? own.time : givenBySeries(opened)
-    const isSaved = Object.keys(texts).length === 0 && isSameTime(shown, onForm)
-    return writes.finish(
-      isSaved ? (own ?? series.event).id : changeThis(opened, typed, context),
-    )
+    if (Object.keys(texts).length === 0 && isSameTime(shown, onForm))
+      return { writes: [], undo: [], event: (own ?? series.event).id }
+    return writes.finish(changeThis(opened, typed, context))
   }
   const event = changeSeveral(opened, change, { answer, texts }, context)
   return event === null ? null : writes.finish(event)

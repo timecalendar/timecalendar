@@ -8,7 +8,7 @@ import {
   type Found,
   hasAfter,
   hasBefore,
-  holdsTasksOfSeries,
+  isAboutTasks,
   numberOf,
   previousOf,
   startOf,
@@ -86,10 +86,9 @@ function scopeOf(
       : 0
   if (!opened.series) return { answer, dates: 1, tasks: tasksOf(opened.event) }
   const { series, day, own } = opened
-  if (answer === "this") {
-    const first = holdsTasksOfSeries(opened) ? series.event : null
-    return { answer, dates: 1, tasks: tasksOf(own, first) }
-  }
+  const holder = isAboutTasks(opened, answer) ? series.event : null
+  if (answer === "this")
+    return { answer, dates: 1, tasks: tasksOf(own, holder) }
   const isAll = answer === "all"
   const from = isAll ? Number.NEGATIVE_INFINITY : numberOf(series, day)
   const changed = changedOf(series).filter((date) => isAll || date.day >= day)
@@ -101,10 +100,7 @@ function scopeOf(
       ? null
       : [...datesOf(series, from, Number.POSITIVE_INFINITY)].length +
         changed.length,
-    tasks: tasksOf(
-      isAll ? series.event : null,
-      ...changed.map(({ event }) => event),
-    ),
+    tasks: tasksOf(holder, ...changed.map(({ event }) => event)),
   }
 }
 

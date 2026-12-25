@@ -1,6 +1,5 @@
 import examples from "../examples/repeats.json"
 import * as events from "../src/events"
-import { openContent } from "../src/events/families"
 
 // What a student and the other devices see of an edit, for the tests of `planSeriesEdit`.
 
@@ -216,20 +215,6 @@ export type Row = {
   tasks: events.SeriesTask[]
 }
 
-/** The event that shows the tasks of a series is the one of its first date. */
-function holderOf(
-  owner: string,
-  rows: readonly Row[],
-  all: ReturnType<typeof openContent<events.SeriesEvent>>["series"],
-): Row | undefined {
-  const series = all.find(({ event }) => event.id === owner)
-  if (!series) return rows.find(({ date }) => date.event.id === owner)
-  const ids = new Set([owner, ...series.changed.map(({ event }) => event.id)])
-  return rows
-    .filter(({ date }) => date.day !== null && ids.has(date.event.id))
-    .sort((a, b) => ((a.date.day ?? "") < (b.date.day ?? "") ? -1 : 1))[0]
-}
-
 /**
  * The dates of a range that holds the first one of every series, with their tasks.
  * `refused` holds what the account does not have.
@@ -242,13 +227,20 @@ export function calendarOf(
   const rows = events
     .datesBetween(content, range, clock)
     .map((date): Row => ({ date, tasks: [] }))
-  const { series } = openContent(content, clock)
+  // The date where the apps show the tasks of each event.
+  const holders = events.firstDate(content, clock)
   for (const task of content.tasks) {
     const { owner, text } = task
     const id = "personalEvent" in owner ? owner.personalEvent : ""
     if (!refused.has(id) && !content.events.some((event) => event.id === id))
       throw new Error(`${text} belongs to an event that is gone`)
-    holderOf(id, rows, series)?.tasks.push(task)
+    const holder = holders.get(id)
+    rows
+      .find(
+        ({ date }) =>
+          date.event.id === holder?.event.id && date.day === holder.day,
+      )
+      ?.tasks.push(task)
   }
   return rows
 }
@@ -326,6 +318,35 @@ export const isLoss = (write: events.SeriesWrite, fault: string) =>
   fault.endsWith("missing") ||
   (write.kind !== "dateMark" && !fault.startsWith("task "))
 
+/**
+ * The tasks that a new series takes. They can only name it once it is there: until the
+ * next record, they show on another date of the old series. An account that refuses this
+ * series keeps them without an event, as those of a changed date.
+ */
+export const tasksOfNewSeries = (
+  { tasks }: events.SeriesContent,
+  writes: readonly events.SeriesWrite[],
+): ReadonlySet<string> => {
+  const made = new Set(
+    writes.flatMap((write) =>
+      write.kind === "personalEvent" &&
+      write.do === "create" &&
+      write.fields.repeat
+        ? [write.record]
+        : [],
+    ),
+  )
+  return new Set(
+    writes.flatMap((write) => {
+      if (write.kind !== "task" || write.do !== "change") return []
+      const { owner } = write.fields
+      return "personalEvent" in owner && made.has(owner.personalEvent)
+        ? tasks.flatMap(({ id, text }) => (id === write.record ? [text] : []))
+        : []
+    }),
+  )
+}
+
 type Calendars = { before: Row[]; now: Row[]; after: Row[] }
 
 /**
@@ -334,7 +355,17 @@ type Calendars = { before: Row[]; now: Row[]; after: Row[] }
  */
 export function faultsBetween(
   { before, now, after }: Calendars,
-  { zone = "Europe/Paris", missing = 0 }: { zone?: string; missing?: number },
+  {
+    zone = "Europe/Paris",
+    missing = 0,
+    missingTasks = missing > 0 ? Number.POSITIVE_INFINITY : 0,
+    moving = new Set(),
+  }: {
+    zone?: string
+    missing?: number
+    missingTasks?: number
+    moving?: ReadonlySet<string>
+  } = {},
 ): string[] {
   const faults: string[] = []
   const compare = (
@@ -385,7 +416,7 @@ export function faultsBetween(
   compare(
     "task",
     (rows) => rows.flatMap(({ tasks }) => tasks.map(({ text }) => text)),
-    { less: missing > 0 ? Number.POSITIVE_INFINITY : 0 },
+    { less: missingTasks },
   )
   // Tasks go with their date: its name or its day can change first, and not both.
   const placesOf = (rows: Row[]) =>
@@ -399,6 +430,7 @@ export function faultsBetween(
   const places = placesOf([...before, ...after])
   for (const { text, name, day } of placesOf(now))
     if (
+      !moving.has(text) &&
       !places.some(
         (one) =>
           one.text === text &&

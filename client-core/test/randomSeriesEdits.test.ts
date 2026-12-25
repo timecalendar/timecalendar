@@ -27,11 +27,13 @@ import {
   faultsBetween,
   isLoss,
   leavingWrites,
+  lineOf,
   piecesOf,
   type Range,
   receive,
   receiveAll,
   type Row,
+  tasksOfNewSeries,
   textOf,
   wallOf,
 } from "./seriesEdits"
@@ -44,6 +46,8 @@ const RANGE: Range = {
   from: new Date("2025-06-01"),
   to: new Date("2027-06-01"),
 }
+/** The dates that an edit moves stay in the range. */
+const LAST_EDIT = new Date("2027-03-01")
 const FAMILIES = 400
 const EDITS = 4
 
@@ -142,7 +146,7 @@ function drawWorld(random: Random): World {
     },
     partOf: null,
   }
-  const tasks = random.isTrue(0.3)
+  const tasks = random.isTrue(0.6)
     ? [
         {
           id: "shoes",
@@ -279,6 +283,32 @@ function drawEdit(world: World, row: Row): Typed {
   return edit
 }
 
+/**
+ * A later date moved before the first one of its series, or the first one after others:
+ * the order on screen is no longer the one of the names.
+ */
+function drawCrossing(
+  { content, random, zone }: World,
+  rows: Row[],
+): Pick<Input, "row" | "edit"> | null {
+  const family = familyOf(random.pick(rows).date.event)
+  const dates = rows
+    .filter((row) => isInFamily(family)(row) && seriesOf(content, row))
+    .slice(0, 6)
+  const [first, ...later] = dates
+  if (!first || later.length === 0) return null
+  const other = random.pick(later)
+  const isLaterMoved = random.isTrue()
+  const row = isLaterMoved ? other : first
+  const near = isLaterMoved ? first : other
+  const { startsAt, endsAt } = row.date
+  const [day] = wallOf(near.date.startsAt, zone)
+  const to = dayAfter(day, isLaterMoved ? -random.upTo(3) : random.upTo(3))
+  const after = timeOf(to, random.pick(HOURS), zone)
+  const time = { before: { startsAt, endsAt }, after }
+  return { row, edit: { do: "change", time } }
+}
+
 /** An edit of one date on screen, with an answer that is offered. */
 function drawInput(
   world: World,
@@ -286,9 +316,12 @@ function drawInput(
 ): Input | null {
   const { content, random } = world
   if (rows.length === 0) return null
-  const row = random.pick(random.isTrue(0.3) ? rows.slice(0, 3) : rows)
+  const crossing = random.isTrue(0.25) ? drawCrossing(world, rows) : null
+  const row =
+    crossing?.row ?? random.pick(random.isTrue(0.3) ? rows.slice(0, 3) : rows)
+  if (row.date.startsAt > LAST_EDIT) return null
   const open = { event: row.date.event.id, day: row.date.day }
-  const edit = drawEdit(world, row)
+  const edit = crossing?.edit ?? drawEdit(world, row)
   const shown = row.date
   const question = questionOfSeriesEdit({
     content,
@@ -297,7 +330,8 @@ function drawInput(
     clock,
   })
   if (!question) return null
-  const { answer } = random.pick(scopesOf(question))
+  const scopes = scopesOf(question)
+  const { answer } = crossing ? (scopes[0] as SeriesScope) : random.pick(scopes)
   return { row, open, edit, shown, question, answer }
 }
 
@@ -343,6 +377,9 @@ const isNearEnd = ({ date }: Row) =>
     partOf(date.event)?.day ??
     date.startsAt.toISOString().slice(0, 10)) > "2027-04-30"
 
+/** Without its tasks: `checkTasks` says where they go. */
+const dateOf = ({ date }: Row) => textOf({ date, tasks: [] })
+
 const linesIn = (rows: readonly Row[], read = textOf) => rows.map(read).sort()
 
 /** What `rows` has and `others` does not, as many times. */
@@ -379,11 +416,20 @@ function checkOthers(edited: Edited) {
     const others = before.rows.filter((one) => one !== row)
     const isLeft = (one: Row) =>
       !own(one) || (one.date.event === row.date.event && one.date.day !== day)
-    return without(linesIn(others), linesIn(rows.filter(isLeft)))
+    return without(
+      linesIn(others, dateOf),
+      linesIn(rows.filter(isLeft), dateOf),
+    )
       .concat(
         plan.event === series?.id
           ? []
-          : without(linesIn(rows.filter((one) => !own(one))), linesIn(others)),
+          : without(
+              linesIn(
+                rows.filter((one) => !own(one)),
+                dateOf,
+              ),
+              linesIn(others, dateOf),
+            ),
       )
       .map((line) => `another date changed: ${line}`)
   }
@@ -399,8 +445,11 @@ function checkOthers(edited: Edited) {
     isInFamily(family)(one) &&
     ((one.date.day ?? "") < first ||
       (next !== undefined && (one.date.day ?? "") >= next))
-  const old = linesIn(before.rows.filter(isLeft))
-  const now = linesIn(rows.filter((one) => isLeft(one)))
+  const old = linesIn(before.rows.filter(isLeft), dateOf)
+  const now = linesIn(
+    rows.filter((one) => isLeft(one)),
+    dateOf,
+  )
   return [...without(old, now), ...without(now, old)].map(
     (line) => `an earlier date or another part changed: ${line}`,
   )
@@ -604,6 +653,33 @@ const checkCreated = ({ plan, content }: Edited) =>
       : []
   })
 
+/**
+ * The tasks stay on the date that shows them, whatever date the edit is about. Those of a
+ * series follow its first date: they leave it only when another one now shows before it.
+ */
+function checkTasks({ content, after, before, rows, edit }: Edited) {
+  const isRuleNew = edit.do === "change" && edit.repeat !== undefined
+  return content.tasks.flatMap(({ id, text }) => {
+    const holds = ({ tasks }: Row) => tasks.some((task) => task.id === id)
+    const [old, now] = [before.rows.find(holds), rows.find(holds)]
+    if (!old || !after.tasks.some((task) => task.id === id)) return []
+    if (!now) return isNearEnd(old) ? [] : [`${text} shows no more`]
+    const { event, day } = old.date
+    const isStill = now.date.event.id === event.id && now.date.day === day
+    if (!event.repeat)
+      return isStill || now.date.event.id === event.id
+        ? []
+        : [`${text} left ${event.id}`]
+    const isSame = ({ date }: Row) =>
+      date.day === day && isInFamily(familyOf(event))({ date, tasks: [] })
+    const same = rows.find(isSame)
+    const isAfter = same && same.date.startsAt >= now.date.startsAt
+    return isStill || now.date.day === day || isRuleNew || isAfter
+      ? []
+      : [`${text} left the ${day} for ${lineOf(now)}`]
+  })
+}
+
 /** The rules that every device can read. */
 const checkRules = ({ plan }: Edited) =>
   [...plan.writes, ...plan.undo].flatMap((write) =>
@@ -619,25 +695,32 @@ function checkMessages({
   world,
   content,
   edit,
+  answer,
   plan,
   rows,
   before,
   after,
 }: Edited) {
   const { zone } = world
+  const moving = new Set(tasksOfNewSeries(content, plan.writes))
+  // When several dates move, those that come first show them until all of them came.
+  if (edit.do === "change" && edit.time && answer !== "this")
+    for (const { owner, text } of content.tasks)
+      if ("personalEvent" in owner && owner.personalEvent === before.series?.id)
+        moving.add(text)
   // The hour can come before the rule, which may then leave out every date that takes it.
   const time = edit.do === "change" && edit.time
   const typedHour = time && wallOf(time.after.startsAt, zone)[1]
   const faultsOf = (
     [old, now, next]: [Row[], Row[], Row[]],
-    missing = 0,
+    refusals: { missing?: number; missingTasks?: number } = {},
   ): string[] => {
     const [first = [], second = [], third = []] = [old, now, next].map((all) =>
       all.filter((one) => !isNearEnd(one)),
     )
     return faultsBetween(
       { before: first, now: second, after: third },
-      { zone, missing },
+      { zone, moving, ...refusals },
     )
   }
   const inBetween = (
@@ -670,7 +753,12 @@ function checkMessages({
     )
     const isDate = write.kind === "personalEvent" && !write.fields.repeat
     faults.push(
-      ...faultsOf([before.rows, now, rows], isDate ? 1 : 0)
+      ...faultsOf(
+        [before.rows, now, rows],
+        isDate
+          ? { missing: 1 }
+          : { missingTasks: tasksOfNewSeries(content, plan.writes).size },
+      )
         .filter((fault) => isLoss(write, fault))
         .map((fault) => `without ${write.record}: ${fault}`),
     )
@@ -788,7 +876,8 @@ function checkReturn({ world, content, before, row }: Edited) {
   })
   if (!back) return ["a moved series cannot be moved back"]
   const rows = calendarOf(receiveAll(away, back.writes), RANGE)
-  const [now, wanted] = [linesIn(rows), linesIn(before.rows)]
+  // Without the tasks: they stay on a date that was the first one meanwhile.
+  const [now, wanted] = [linesIn(rows, dateOf), linesIn(before.rows, dateOf)]
   const faults = [
     ...without(wanted, now).map((line) => `without ${line}`),
     ...without(now, wanted).map((line) => `with ${line}`),
@@ -894,6 +983,7 @@ function checkElsewhere(edited: Edited) {
             one.date.day !== open.day &&
             (one.date.event.repeat || one.date.event.id !== saved.plan.event),
         ),
+        dateOf,
       )
     const fresh = save(row.date)
     if (fresh && others(fresh.rows).join() !== others(saved.rows).join())
@@ -913,6 +1003,7 @@ const CHECKS = [
   checkDeleted,
   checkCreated,
   checkRules,
+  checkTasks,
   checkMessages,
   checkUndo,
   checkOwnDate,
@@ -922,7 +1013,14 @@ const CHECKS = [
   checkElsewhere,
 ]
 
-/** The other parts that start on the same day as this one. */
+/** Its rule gives nothing before the next part, whatever the marks hide. */
+const isSilent = ({ events }: SeriesContent, { id }: SeriesEvent) =>
+  !calendarOf(
+    { events: events.filter(({ repeat }) => repeat), marks: [], tasks: [] },
+    RANGE,
+  ).some(({ date }) => date.event.id === id)
+
+/** The other parts that start on the same day as this one, and that show dates. */
 function twinsOf(content: SeriesContent, series: SeriesEvent | null) {
   if (!series?.repeat) return []
   return content.events.filter(
@@ -930,9 +1028,19 @@ function twinsOf(content: SeriesContent, series: SeriesEvent | null) {
       event !== series &&
       event.repeat &&
       familyOf(event) === familyOf(series) &&
-      startOf(event) === startOf(series),
+      startOf(event) === startOf(series) &&
+      !isSilent(content, event),
   )
 }
+
+/** Of the parts that start on one day, those that show nothing are left where they are. */
+const checkSilent = ({ content, plan }: Pick<Edited, "content" | "plan">) =>
+  plan.writes.flatMap((write) => {
+    const event = content.events.find(({ id }) => id === write.record)
+    return event?.repeat && write.do === "change" && isSilent(content, event)
+      ? [`${event.id} shows nothing and is changed`]
+      : []
+  })
 
 const isIn = (events: readonly SeriesEvent[]) => {
   const ids = new Set(events.map(({ id }) => id))
@@ -1122,10 +1230,14 @@ function checkBothAtOnce({ world, content, plan, twins }: Leaving) {
   const other = row && drawInput(world, [row])
   const sent = other && planOf(world, content, other)
   if (!sent) return []
-  // Two devices can both write such a date: the last one wins.
-  const shared = sharedDates(content)
+  // Two devices can both write such a date: the last one wins. And a part that shows
+  // nothing is no longer ended by the next ones when both of them leave.
+  const ignored = isIn([
+    ...sharedDates(content),
+    ...content.events.filter((one) => one.repeat && isSilent(content, one)),
+  ])
   const read = (from: SeriesContent) =>
-    linesIn(calendarOf(from, RANGE).filter((one) => !isIn(shared)(one)))
+    linesIn(calendarOf(from, RANGE).filter((one) => !ignored(one)))
   const before = read(content)
   const [one, two] = [plan, sent].map(({ writes }) =>
     read(receiveAll(content, writes)),
@@ -1280,7 +1392,46 @@ function cutTwice(world: World) {
   // A part keeps tasks of its own once it was deleted and brought back.
   const parts = world.content.events.filter(({ repeat }) => repeat)
   if (random.isTrue(0.3)) giveTask(world, random.pick(parts).id)
+  if (random.isTrue(0.4)) silenceOne(world, parts, row.date.day as string)
   played.twins += 1
+}
+
+/** A part whose rule starts after the next part does: nothing shows of it. */
+function silenceOne(world: World, parts: SeriesEvent[], day: string) {
+  const { content, random } = world
+  const same = parts.filter((event) => partOf(event)?.day === day)
+  const [silent] = same
+  if (!silent) return
+  const next = dayAfter(day, 5 + random.upTo(20))
+  const { zone } = world
+  const from = dayAfter(next, random.upTo(9))
+  const made = (id: string, start: string, first: string): SeriesEvent => ({
+    ...silent,
+    id,
+    title: `Title of ${id}`,
+    time: timeOf(first, HOURS[0], zone),
+    repeat: {
+      from: first,
+      shift: 0,
+      every: 1,
+      unit: "week",
+      weekdays: null,
+      until: dayAfter(first, 20),
+      zone,
+    },
+    partOf: { event: familyOf(silent), day: start },
+  })
+  // Before or after the other parts by its id.
+  const id = random.pick(["a silent part", "z silent part"])
+  world.content = {
+    ...content,
+    events: [
+      ...content.events,
+      made(id, day, from),
+      made("a later part", next, next),
+    ],
+  }
+  played.silent += 1
 }
 
 /** Now and then, the next edit is made where only the first records arrived. */
@@ -1304,6 +1455,7 @@ function addTask(world: World, event: string | null) {
 const played = {
   edits: 0,
   twins: 0,
+  silent: 0,
   leaving: 0,
   first: 0,
   same: 0,
@@ -1338,7 +1490,7 @@ function playFamily(seed: number): string[] {
     // Nothing was typed: the parts stay as they are.
     if (twins.length > 0 && planned.writes.length === 0) continue
     let plan = planned
-    const left: string[] = []
+    const left = checkSilent({ content, plan })
     if (part && twins.length > 0) {
       played.leaving += 1
       if (!partOf(part)) played.first += 1

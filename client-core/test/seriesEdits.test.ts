@@ -22,6 +22,7 @@ import {
   leavingWrites,
   lineOf,
   piecesOf,
+  tasksOfNewSeries,
   type Range,
   receive,
   receiveAll,
@@ -151,6 +152,7 @@ function faultsOfMessages(
   content: SeriesContent,
   writes: SeriesWrite[],
   range: Range,
+  moving: ReadonlySet<string>,
 ) {
   const zone = zoneOf(content)
   const before = calendarOf(content, range)
@@ -160,7 +162,7 @@ function faultsOfMessages(
     now = receive(now, piece)
     const faults = faultsBetween(
       { before, now: calendarOf(now, range), after },
-      { zone },
+      { zone, moving },
     )
     return faults.map((fault) => `after ${rank + 1}: ${fault}`)
   })
@@ -191,9 +193,10 @@ describe("an edit that arrives in several messages", () => {
     const leaving = leavingWrites(plan.writes)
     const writes = plan.writes.slice(leaving.length)
     const apart = receiveAll(content, leaving)
-    expect(faultsOfMessages(apart, writes, range)).toEqual([])
+    const moving = tasksOfNewSeries(content, writes)
+    expect(faultsOfMessages(apart, writes, range, moving)).toEqual([])
     const edited = receiveAll(apart, writes)
-    expect(faultsOfMessages(edited, plan.undo, range)).toEqual([])
+    expect(faultsOfMessages(edited, plan.undo, range, moving)).toEqual([])
   })
 })
 
@@ -203,6 +206,7 @@ describe("a creation that a full account refuses", () => {
     const range = rangeOf(example)
     const before = calendarOf(content, range)
     const after = calendarOf(receiveAll(content, plan.writes), range)
+    const moving = tasksOfNewSeries(content, plan.writes)
     for (const write of plan.writes) {
       if (write.do !== "create") continue
       const refused = new Set([write.record])
@@ -215,6 +219,7 @@ describe("a creation that a full account refuses", () => {
           {
             zone: zoneOf(content),
             missing: isDate ? 1 : 0,
+            ...(isDate ? {} : { missingTasks: moving.size }),
           },
         ).filter((fault) => isLoss(write, fault)),
         `without ${write.record}`,

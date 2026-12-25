@@ -6,6 +6,7 @@ import type {
   SeriesEvent,
   SeriesEventFields,
   SeriesIds,
+  SeriesTask,
   SeriesWrite,
   WrittenBy,
 } from "./seriesEdit"
@@ -52,15 +53,20 @@ export const fieldsOf = ({
 export class SeriesWrites {
   readonly #content: SeriesContent
   readonly #ids: SeriesIds
+  /** With the event that has each of them at this point of the edit. */
+  #tasks: readonly SeriesTask[]
   readonly #writes: SeriesWrite[] = []
   /** Made at the end, so that the ids of the undo come after those of the edit. */
   readonly #undos: (() => SeriesWrite[])[] = []
+  /** The new ids of the deleted events, once an undo has made them again. */
+  readonly #madeAgain = new Map<string, string>()
   /** The ids of the changed dates and marks that this edit made. */
   readonly #made = new Set<string>()
 
   constructor(content: SeriesContent, ids: SeriesIds) {
     this.#content = content
     this.#ids = ids
+    this.#tasks = content.tasks
   }
 
   #add(write: SeriesWrite, undo: () => SeriesWrite[]) {
@@ -113,7 +119,12 @@ export class SeriesWrites {
    * again and leaves it there with its mark and its tasks, because its computed id could
    * not be used again.
    */
-  createChangedDate(date: DateOf, copy: SeriesEvent, typed: EventWrite) {
+  createChangedDate(
+    date: DateOf,
+    copy: SeriesEvent,
+    typed: EventWrite,
+    hasTasks: boolean,
+  ) {
     const computed = this.#ids.changedDate(date)
     const isTaken =
       this.#markOf(date) !== undefined ||
@@ -135,6 +146,8 @@ export class SeriesWrites {
       by: "repair",
       fields: event,
     })
+    // Before it moves: until they name it, they show on the first date of the series.
+    if (hasTasks) this.moveTasks(copy.id, id)
     this.changeEvent({ ...event, id }, typed, "student")
     this.#writes.push(...this.#hide(date))
     return id
@@ -214,21 +227,28 @@ export class SeriesWrites {
   }
 
   #tasksOf(event: string) {
-    return this.#content.tasks.filter(
+    return this.#tasks.filter(
       ({ owner }) => "personalEvent" in owner && owner.personalEvent === event,
     )
   }
 
-  /** An undo leaves them there: they still show on the same date. */
-  moveTasks(from: string, to: string) {
-    for (const { id } of this.#tasksOf(from))
-      this.#writes.push({
-        do: "change",
-        kind: "task",
-        record: id,
-        by: "student",
-        fields: { owner: { personalEvent: to } },
-      })
+  #giveTask(record: string, event: string): SeriesWrite {
+    const fields = { owner: { personalEvent: event } }
+    return { do: "change", kind: "task", record, by: "student", fields }
+  }
+
+  /** An undo leaves them there when they still show on the same date. */
+  moveTasks(from: string, to: string, isSameDate = true) {
+    const moved = this.#tasksOf(from)
+    for (const { id } of moved)
+      this.#add(this.#giveTask(id, to), () =>
+        isSameDate
+          ? []
+          : [this.#giveTask(id, this.#madeAgain.get(from) ?? from)],
+      )
+    this.#tasks = this.#tasks.map((task) =>
+      moved.includes(task) ? { ...task, owner: { personalEvent: to } } : task,
+    )
   }
 
   #makeTasksAgain(from: string, event: string): SeriesWrite[] {
@@ -254,17 +274,14 @@ export class SeriesWrites {
   /**
    * A deleted id never comes back, so an undo makes the event again under a new one.
    * `partOf` says the family and the day of a first series, which its dates still name.
-   * `isEmptied` says that its tasks were moved before.
    */
-  deleteEvent(
-    event: SeriesEvent,
-    { partOf, isEmptied }: { partOf?: DateOf; isEmptied?: boolean } = {},
-  ) {
+  deleteEvent(event: SeriesEvent, partOf: DateOf | null = null) {
     const kind = "personalEvent"
     this.keepIdOf(event)
-    const tasks = isEmptied ? [] : this.#tasksOf(event.id).map(({ id }) => id)
+    const tasks = this.#tasksOf(event.id).map(({ id }) => id)
     this.#add({ do: "delete", kind, record: event.id, tasks }, () => {
       const record = this.#ids.newId()
+      this.#madeAgain.set(event.id, record)
       const fields = fieldsOf(event)
       return [
         {
@@ -272,9 +289,9 @@ export class SeriesWrites {
           kind,
           record,
           by: "student",
-          fields: { ...fields, partOf: fields.partOf ?? partOf ?? null },
+          fields: { ...fields, partOf: fields.partOf ?? partOf },
         },
-        ...(isEmptied ? [] : this.#makeTasksAgain(event.id, record)),
+        ...this.#makeTasksAgain(event.id, record),
       ]
     })
   }

@@ -416,7 +416,10 @@ const partFrom12 = (record: string, location: string, weekdays: number[]) =>
     repeat: ruleFrom("2026-10-12", weekdays),
     partOf: { event: EVENT, day: "2026-10-12" },
   })
-const change = (typed: Partial<EventFormValues>, day: number): SeriesEdit => ({
+const change = (
+  typed: Partial<EventFormValues>,
+  day: number,
+): Extract<SeriesEdit, { do: "change" }> => ({
   do: "change",
   form: formOf(practiceOn(day), typed),
 })
@@ -587,6 +590,106 @@ describe("two devices that change a series with two parts of the same day", () =
         ])
     },
   )
+})
+
+// Both make the 19th an event of its own, and a device that has not received both parts
+// gives it the same id. Then the last of two notes wins: nothing else can be lost.
+type Typed = Partial<EventFormValues> & { task?: string }
+const TYPED: {
+  name: string
+  /** What the second device has. */
+  parts: "one" | "both"
+  typed: [Typed, Typed]
+  kept: string[]
+}[] = [
+  {
+    name: "a note, and a place on the device that has one part",
+    parts: "one",
+    typed: [{ description: "Finale" }, { location: "Stade" }],
+    kept: ["Finale"],
+  },
+  {
+    name: "a place, and a note on the device that has one part",
+    parts: "one",
+    typed: [{ location: "Stade" }, { description: "Finale" }],
+    kept: ["Finale"],
+  },
+  {
+    name: "a task on each",
+    parts: "one",
+    typed: [{ task: "Ballon" }, { task: "Gourde" }],
+    kept: ["Ballon", "Gourde"],
+  },
+  {
+    name: "a note on each, once both have received both parts",
+    parts: "both",
+    typed: [{ description: "Finale" }, { description: "Photo" }],
+    kept: ["Finale", "Photo"],
+  },
+]
+
+describe("two devices that each type something on the same day of two parts", () => {
+  const onePart = [
+    item(kind, EVENT, {
+      ...PRACTICE,
+      time: at(5),
+      repeat: { ...ruleFrom("2026-10-05", [1, 4]), until: "2026-10-11" },
+    }),
+    partFrom12(PART_A, "Salle A", [1, 4]),
+  ]
+  const type = (
+    letter: string,
+    [records, event]: [LocalRecord[], string],
+    { task, ...texts }: Typed,
+  ): Sent => {
+    const open = { event, day: "2026-10-19" }
+    const edit = task ? ({ do: "own" } as const) : change(texts, 19)
+    const writes = edited(contentOf(records), open, edit, "this", letter)
+    const made = writes.find(
+      (write) => write.do === "create" && write.kind === "personalEvent",
+    )
+    if (!made) throw new Error("The date has no event of its own")
+    const fields = {
+      ...VITALE,
+      text: task,
+      owner: { personalEvent: made.record },
+    }
+    const record = id(letter, 50)
+    if (task)
+      writes.push({
+        do: "create",
+        kind: "task",
+        record,
+        by: "student",
+        fields: fields as unknown as Omit<SeriesTask, "id">,
+      })
+    return { letter, at: letter === "b" ? AT : MEANWHILE, writes }
+  }
+  /** The notes and the tasks of the dates that show. */
+  const typedIn = (records: AnyRecord[]) => {
+    const { tasks, ...rest } = contentOf(records)
+    const range = { from: new Date("2026-10-01"), to: new Date("2026-12-15") }
+    const shown = datesBetween({ ...rest, tasks }, range, intlClock)
+    const events = new Set(shown.map(({ event }) => event))
+    return [...events]
+      .flatMap(({ id: event, description }) => [
+        ...(description ? [description] : []),
+        ...tasks.flatMap(({ owner, text }) =>
+          "personalEvent" in owner && owner.personalEvent === event
+            ? [text]
+            : [],
+        ),
+      ])
+      .toSorted()
+  }
+  const seen = { both: moved, one: onePart }
+
+  it.each(TYPED)("keeps $name", ({ parts, typed, kept }) => {
+    const one = type("b", [moved, EVENT], typed[0])
+    const two = type("c", [seen[parts], PART_A], typed[1])
+    for (const { edits } of inBothOrders(one, two))
+      expect(typedIn(receiveInTurn(moved, edits))).toEqual(kept)
+  })
 })
 
 // An event saved by an app that knew no repetition has neither `repeat` nor `partOf`. Its

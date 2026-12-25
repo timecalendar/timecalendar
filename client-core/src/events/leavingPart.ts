@@ -32,20 +32,26 @@ export type LeavingStep =
 const endBy = (repeat: Repeat, last: Day): Repeat =>
   repeat.until && repeat.until <= last ? repeat : { ...repeat, until: last }
 
+/** Its rule has no day before the next part: it has no name in common with the others. */
+const isEmpty = ({ repeat, first, last }: Series<SeriesEvent>) =>
+  daysOfRule(repeat, first, last).next().done === true
+
 /** The next part that must leave before the open one is edited. */
 function partToLeave(
   { series }: DateOfSeries,
   all: readonly Series<SeriesEvent>[],
 ): Series<SeriesEvent> | undefined {
   const start = startOf(series)
-  if (series.starts.filter((day) => day === start).length < 2) return undefined
+  const others = all.filter(
+    (other) =>
+      other !== series &&
+      other.family === series.family &&
+      startOf(other) === start,
+  )
+  const starts = series.starts.filter((day) => day === start).length
+  if (starts - others.filter(isEmpty).length < 2) return undefined
   return series.event.id === series.family
-    ? all.find(
-        (other) =>
-          other !== series &&
-          other.family === series.family &&
-          startOf(other) === start,
-      )
+    ? others.find((other) => !isEmpty(other))
     : series
 }
 
@@ -79,7 +85,7 @@ function stepsOf(
   // The tasks of a series show on its first date, and must stay there when that date goes
   // with another one. Those of this part too: for one record, neither family gives it.
   const moved = all.flatMap((one): LeavingStep[] => {
-    const event = firstChangedOf(one)?.event
+    const event = firstChangedOf(one)
     const isTaken = taken.some((date) => date.event === event)
     return event && (isTaken || one === part)
       ? [{ tasksOf: one.event.id, to: event.id }]

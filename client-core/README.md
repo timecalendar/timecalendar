@@ -600,13 +600,15 @@ for (const write of plan.writes) save(write)
   a date on the day and at the hour of the form, the event takes the name of that date,
   and the day that it leaves is free again.
 - **Save `writes` in their order, in one transaction.** The other devices can receive them
-  in several messages, and no date is then missing or shown twice. The order of the fields
-  in a change counts too.
+  in several messages, and no date is then missing or shown twice. A task can show on
+  another date of its series until the last one comes. The order of the fields in a change
+  counts too.
 - **Two devices can each start a part of a series on the same day.** Nothing then says
   which part a mark or a changed date is about. So the first edit of one of them starts
   with the records that make it a series of its own. They change nothing on screen, and an
   undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves.
+  when it is the one that is edited, the other part leaves. A part whose rule has no day
+  before the next one names no date, so it stays as it is.
 - **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair`
   copies the series or follows it, and what a student typed on another device wins over
   it. Give it to the write function of the app as an edit that the app makes by itself,
@@ -618,6 +620,10 @@ for (const write of plan.writes) save(write)
   With only one of the two in the account, a joining could take the other from a device,
   and a changed date would end its series. For the same reason, null and an absent field
   are two values: an old event that starts to repeat gets `partOf: null`.
+- **The tasks of a series are those of its first date on screen**, the one of `firstDate`.
+  It can be a later date that the student moved. The question, the edit and the undo all
+  use it: only the date that shows a task can take it away. "The following ones" are still
+  counted by the names of the dates.
 - **Tasks go with their event.** `tasks` of a deletion names those to delete in the same
   edit. `event` is where a new task goes. A series never holds a new task itself, so ask
   for `own` first and give the task to that event.

@@ -156,7 +156,8 @@ export function findDate<E extends DatedEvent>(
   return dates.find((date) => date.event.id === event) ?? dates.sort(byStart)[0]
 }
 
-function firstOf<E extends DatedEvent>(
+/** Its first date that still shows, which is where the tasks of the series are. */
+export function firstOf<E extends DatedEvent>(
   series: Series<E>,
 ): ShownDate<E> | undefined {
   const [first] = datesOf(

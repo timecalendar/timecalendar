@@ -1,4 +1,4 @@
-import { dateOn, datesOf } from "./dates"
+import { dateOn, datesOf, firstOf } from "./dates"
 import { type Day, dayOfNumber, numberOfDay } from "./days"
 import {
   type DatedEvent,
@@ -9,7 +9,12 @@ import {
   type Series,
 } from "./families"
 import { REPEAT_LIMITS } from "./repeat"
-import type { SeriesContent, SeriesEvent, OpenDate } from "./seriesEdit"
+import type {
+  OpenDate,
+  SeriesAnswer,
+  SeriesContent,
+  SeriesEvent,
+} from "./seriesEdit"
 import type { ZoneClock } from "./zones"
 
 // Where the open date stands in its series.
@@ -84,7 +89,7 @@ const isAnyOf = (dates: Iterable<unknown>) => {
   return false
 }
 
-/** Whether another date of the series shows before this one. */
+/** Whether the series has another date before this one, by its name. */
 export const hasBefore = ({ series, day }: DateOfSeries): boolean =>
   series.changed.some((date) => date.day !== null && date.day < day) ||
   isAnyOf(datesOf(series, Number.NEGATIVE_INFINITY, numberOf(series, day) - 1))
@@ -102,20 +107,25 @@ export const changedOf = (series: Series<SeriesEvent>) =>
   series.changed.flatMap(({ event, day }) => (day ? [{ event, day }] : []))
 
 /**
- * Whether the tasks that name the series show on this date, and on no other of the same
- * name: two devices can each have made an event of it.
+ * Whether the tasks of the series show on a date that this answer is about. They show on
+ * its first date on screen, which can be a later one that the student moved.
  */
-export const holdsTasksOfSeries = (opened: DateOfSeries): boolean =>
-  !hasBefore(opened) &&
-  !opened.series.changed.some(
-    ({ event, day }) => day === opened.day && event !== opened.own,
-  )
+export function isAboutTasks(
+  { series, day, own }: DateOfSeries,
+  answer: SeriesAnswer,
+): boolean {
+  if (answer === "all") return true
+  const first = firstOf(series)
+  return answer === "following"
+    ? (first?.day ?? "") >= day
+    : first?.day === day && first.event === (own ?? series.event)
+}
 
 /** The changed date that shows the tasks of the series, when its first date is one. */
-export const firstChangedOf = (series: Series<SeriesEvent>) =>
-  changedOf(series).find(
-    ({ event, day }) => !hasBefore({ series, day, own: event }),
-  )
+export function firstChangedOf(series: Series<SeriesEvent>) {
+  const event = firstOf(series)?.event
+  return event === series.event ? undefined : event
+}
 
 /** Those that would show the dates of the part that starts here, once it is gone. */
 export const previousOf = (
