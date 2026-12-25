@@ -2272,7 +2272,10 @@ export class Judge {
       write.account === account &&
       write.excuse === null &&
       write.broughtAt !== null
-    const sources = writes.filter(({ value }) => value === final)
+    const sources = writes.filter(
+      (write) =>
+        write.value === final && (write.account === account || isLink(write)),
+    )
     if (sources.length === 0) {
       // An address added again after its calendar was deleted starts afresh.
       const { dead } = this.#side(account)
@@ -2452,6 +2455,8 @@ export class Judge {
   /** Why the value that a device brought did not fill the field (D02, 3 and 5). */
   #whyFillStays(source: Write, { broughtAt, account, key }: Write) {
     if (broughtAt === null || account === null) return null
+    // The same value in another account explains nothing here.
+    if (source.account !== account) return null
     if (source.acceptedAt.some((at) => at >= broughtAt)) return "overtaken"
     // A restore had taken it, and its device gave it back after that (D02, 3).
     const isTaken =
@@ -2641,6 +2646,7 @@ export class Judge {
     const winners = (this.#writes.get(last.what) ?? []).filter(
       (one) =>
         one.value === value &&
+        one.account === last.account &&
         one.at < last.at &&
         (since === 0 || one.acceptedAt.some((at) => at > since)),
     )

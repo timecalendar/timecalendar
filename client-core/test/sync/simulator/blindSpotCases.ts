@@ -1076,6 +1076,32 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
       signedOut,
     ),
   ),
+  spot(
+    "colorReturns",
+    "blind spot: an old color beats one that is brought, and another account has it",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        type(0, "#111111", calendarColor),
+        signIn(0),
+        sync(0),
+        remove(0),
+        add(0),
+        sync(0),
+        add(2),
+        type(2, "#111111", calendarColor),
+        add(1),
+        type(1, "#222222", calendarColor),
+        signIn(1),
+        signIn(2, 1),
+        sync(2),
+        sync(1),
+      ],
+      { accounts: 2, ...three, ...signedOut },
+    ),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
