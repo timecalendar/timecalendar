@@ -15,12 +15,14 @@ import {
   deleteHere,
   expectNothingStored,
   finishJoining,
+  hasChanges,
   joinEmpty,
   LOST_EDIT,
   openAccountSheet,
   SIGNED_OUT,
 } from "../bench/joined"
-import { eventsOf } from "../bench/phone"
+import { eventsOf, type Phone } from "../bench/phone"
+import type { Site } from "../bench/website"
 
 // A pause, a session that ends, a login server that is away, too many requests,
 // and the deletion of the account, from here or from elsewhere.
@@ -43,6 +45,15 @@ const expectState = async (page: Page, text: string) => {
   await expect(accountSheet(page)).toContainText(text)
   await page.keyboard.press("Escape")
   await expect(accountSheet(page)).toHaveCount(0)
+}
+
+/** The account goes while an edit of the page is on its way to our server. */
+const deleteDuringEdit = async (page: Page, site: Site, phone: Phone) => {
+  const edit = site.server.way.next("POST /v1/sync", "held", hasChanges)
+  await createEvent(page, "Dentiste")
+  await edit.arrival
+  await phone.deleteAccount()
+  edit.release()
 }
 
 for (const stays of [true, false]) {
@@ -79,8 +90,7 @@ for (const stays of [true, false]) {
       await other.goto("/app")
       await expect(tile(other, "Révisions")).toBeVisible()
       if (how === "from another device") {
-        await phone.deleteAccount()
-        await createEvent(page, "Dentiste")
+        await deleteDuringEdit(page, site, phone)
         for (const tab of [page, other])
           await expect(tab.getByText(DELETED)).toBeVisible()
       } else {
@@ -106,6 +116,7 @@ for (const stays of [true, false]) {
 test("box ticked: each tab says that the account was deleted elsewhere", async ({
   page,
   context,
+  site,
   student,
   phone,
 }) => {
@@ -113,8 +124,7 @@ test("box ticked: each tab says that the account was deleted elsewhere", async (
   const other = await context.newPage()
   await other.goto("/app")
   await expect(tile(other, "Révisions")).toBeVisible()
-  await phone.deleteAccount()
-  await createEvent(page, "Dentiste")
+  await deleteDuringEdit(page, site, phone)
   for (const tab of [page, other]) {
     await expect(tab.getByText(DELETED)).toBeVisible()
     await expect(tab.getByText(LOST_EDIT)).toBeVisible()
