@@ -228,6 +228,20 @@ it("changes a title without a word about the rule", async () => {
   expect(await onPhone()).toEqual(all)
 })
 
+it("brings a deleted series back with its rule, under a new id", async () => {
+  const { undo } = writeStudentEdits([
+    { do: "delete", kind: "personalEvent", record: SERIES },
+  ])
+  await sync()
+  expect(inAccount()).toEqual({ [CHANGED]: changed, [MARK]: mark })
+  writeStudentEdits(undo)
+  await sync()
+  const { [CHANGED]: _, [MARK]: __, ...others } = inAccount()
+  expect(Object.values(others)).toEqual([series])
+  expect(Object.keys(others)).not.toEqual([SERIES])
+  expect(await onPhone()).toEqual(inAccount())
+})
+
 it("gives the whole series and its marks back to a server that lost them", async () => {
   // The backup is from before the series.
   servers.model.restore(0)
