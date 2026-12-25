@@ -258,8 +258,8 @@ describe("the choices", () => {
     }
     const { undo } = phone.edit(DELETION)
     if (isDeleted) {
-      const { revision } = await syncStorage.read([])
-      await syncStorage.apply([{ do: "remember", memory: null }], revision)
+      await phone.client.closeAccountDeleted()
+      expect((await syncStorage.read([])).memory).toBeNull()
     }
     await phone.signInAsOther()
     expect(await comesBack(phone, undo)).toEqual(NEW)
@@ -313,6 +313,75 @@ describe("played a second time", () => {
     await phone.client.syncNow()
     await playIn(phone, undo)
     expect(find(phone, (await readPhone()).records)).toEqual([])
+  })
+
+  it("writes nothing when both are in one call", async () => {
+    const phone = await openFilledPhone()
+    await phone.signIn()
+    const { undo } = phone.edit(DELETION)
+    const { records } = phone.edit(...undo, ...undo)
+    expect(find(phone, (await readPhone()).records)).toEqual(NEW)
+    expect(records.slice(2)).toEqual(
+      records
+        .slice(0, 2)
+        .map(({ record }) => ({ record, outcome: "unchanged" })),
+    )
+  })
+
+  it("still gives the event that came back to a task of the same call", async () => {
+    const phone = await openFilledPhone()
+    await phone.signIn()
+    const ofTask = phone.edit({ do: "delete", ...task }).undo
+    const ofEvent = phone.edit(DELETION).undo
+    const { record } = phone.edit(...ofEvent).records[0]!
+    phone.edit(...ofEvent, ...ofTask)
+    await phone.client.syncNow()
+    for (const records of [phone.readAccount(), (await readPhone()).records]) {
+      expect(find(phone, records)).toEqual(NEW)
+      expect(records.find(({ kind }) => kind === "task")?.fields).toMatchObject(
+        { owner: { personalEvent: record }, text: "Card" },
+      )
+    }
+  })
+
+  it("writes when the first one did not find the item", async () => {
+    const phone = await openFilledPhone()
+    await phone.signIn()
+    const { undo } = phone.edit({
+      do: "change",
+      ...ref,
+      fields: { title: "Doctor" },
+    })
+    await phone.client.syncNow()
+    await erase(phone)
+    expect(phone.edit(...undo).records).toMatchObject([{ outcome: "missing" }])
+    await phone.signIn()
+    expect(phone.edit(...undo).records).toMatchObject([{ outcome: "saved" }])
+    await phone.client.syncNow()
+    expect(find(phone, phone.readAccount())).toEqual([
+      "event 1 Dentist",
+      "task 1 Card",
+    ])
+  })
+
+  it("writes nothing when the first one had nothing left to change", async () => {
+    const phone = await openFilledPhone()
+    await phone.signIn()
+    const edit = {
+      do: "change",
+      ...ref,
+      fields: { title: "Doctor" },
+    } as const
+    const { undo } = phone.edit(edit)
+    await phone.client.syncNow()
+    phone.changeElsewhere({ set: { title: "Dentist" } })
+    await phone.client.syncNow()
+    expect(phone.edit(...undo).records).toMatchObject([
+      { outcome: "unchanged" },
+    ])
+    phone.edit(edit)
+    await phone.client.syncNow()
+    await playIn(phone, undo)
   })
 
   it("puts back only once the fields that the phone does not show", async () => {

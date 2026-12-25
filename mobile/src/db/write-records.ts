@@ -1226,16 +1226,28 @@ function isOfAnother({ person }: Undo, context: Context): boolean {
 
 /** An undo is played once, and never in the account of another person. */
 function play(context: Context, change: DeviceWrite): Outcome {
-  const undo = undos.get(change)
+  // The one of this call first: the other knows only what is saved.
+  const undo = context.played.get(change) ?? undos.get(change)
   if (!undo) return write(context, change)
-  if (undo.isPlayed || isOfAnother(undo, context))
-    return { record: undo.record, outcome: "unchanged" }
+  const { record, isPlayed } = undo
+  if (isOfAnother(undo, context)) return { record, outcome: "unchanged" }
+  if (isPlayed) {
+    // A task that comes back in this call still follows its event.
+    if (change.do === "create")
+      context.restored.set(
+        `${change.kind} ${idOf(change.kind, change.record)}`,
+        record,
+      )
+    return { record, outcome: "unchanged" }
+  }
   const outcome = write(context, change)
-  context.played.set(change, {
-    ...undo,
-    record: outcome.record,
-    isPlayed: true,
-  })
+  // Not found is not played: the item can still arrive.
+  if (outcome.outcome !== "missing")
+    context.played.set(change, {
+      ...undo,
+      record: outcome.record,
+      isPlayed: true,
+    })
   return outcome
 }
 
