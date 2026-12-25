@@ -42,7 +42,11 @@ import {
   cutBeforeTheEdit,
   KEEP_NEWER,
 } from "./cutCreationCases"
-import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
+import {
+  COPY_CHANGES_ITS_MIND,
+  NEXT_ONE_OPEN,
+  STILL_SIGNED_IN,
+} from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
 import { deletedUnsent, typeTask } from "./lineCases"
@@ -816,6 +820,18 @@ const GIVEN_BACK: readonly BlindSpot[] = [
       ],
       signedOut,
     ),
+  ),
+  spot(
+    "forgottenEmptied",
+    "blind spot: the server knows neither the account of a device, nor the next one",
+    STILL_SIGNED_IN,
+  ),
+  spot(
+    "forgottenWithoutEdits",
+    "blind spot: the server knows only the next account of a device",
+    NEXT_ONE_OPEN,
+    // D02, 5: the device joins that account at the end, which has another title.
+    { accepts: ["joined"] },
   ),
   spot(
     "takenTextReplaced",

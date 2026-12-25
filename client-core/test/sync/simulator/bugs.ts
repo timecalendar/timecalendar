@@ -479,6 +479,34 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "forgottenEmptied",
+    what: "a device whose account the server does not know loses its data",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        '    if (code === "OTHER_ACCOUNT") {',
+        `    if (code === "ACCOUNT_NOT_STARTED")
+      await this.#write(() => [{ do: "erase", parts: ["records"] }])
+    if (code === "OTHER_ACCOUNT") {`,
+      ],
+    ],
+  },
+  {
+    name: "forgottenWithoutEdits",
+    what: "a device whose account the server does not know loses its edits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        '    if (code === "OTHER_ACCOUNT") {',
+        `    if (code === "ACCOUNT_NOT_STARTED")
+      await this.#write(() => [{ do: "erase", parts: ["queue"] }])
+    if (code === "OTHER_ACCOUNT") {`,
+      ],
+    ],
+  },
+  {
     name: "closedLogin",
     what: "the server says that an erased account was deleted, once its student deleted the next one",
     research: [],

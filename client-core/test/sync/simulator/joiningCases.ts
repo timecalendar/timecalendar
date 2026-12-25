@@ -302,6 +302,22 @@ const RESTORES: readonly Case[] = [
   ),
 ]
 
+/** Device 1 has an edit of an erased account. Its student starts it again on device 0. */
+const nextOneOpen: readonly Action[] = [
+  ...sharedThenErased,
+  type(1, "not sent"),
+  join(0, "add"),
+  sync(0),
+]
+const nextOneEnded = [...nextOneOpen, { a: "endAccount", d: 0 }] as const
+/** Case 111 of `edge-cases.md`. */
+export const STILL_SIGNED_IN = apart([EVENT], [...nextOneEnded, sync(1)])
+export const NEXT_ONE_OPEN = apart([EVENT], [...nextOneOpen, sync(1)])
+const keepsItsEdit = all(shows(1, "not sent"), ({ devices }) => {
+  const queue = devices[1]?.queue
+  demand(queue?.length === 1, "the edit still waits on device 1", queue)
+})
+
 /** Its lost value was typed after the first restore: nothing had to be repaired. */
 export const TYPED_BETWEEN =
   "restore: two backups in the wrong order, with a value typed between them"
@@ -868,22 +884,15 @@ const ERASED: readonly Case[] = [
     "erased account: another phone starts it again and deletes it, and this one keeps its data and its edit",
     apart(
       [EVENT],
-      [
-        ...sharedThenErased,
-        type(1, "not sent"),
-        join(0, "add"),
-        sync(0),
-        { a: "endAccount", d: 0 },
-        sync(1),
-        { a: "signOut", d: 1, mode: "ended" },
-      ],
+      [...nextOneEnded, sync(1), { a: "signOut", d: 1, mode: "ended" }],
     ),
-    {
-      check: all(shows(1, "not sent"), ({ devices }) => {
-        const queue = devices[1]?.queue
-        demand(queue?.length === 1, "the edit still waits on device 1", queue)
-      }),
-    },
+    { check: keepsItsEdit },
+  ),
+  define(
+    // Seed 235504350 of the offers. The server knows neither account any more.
+    "erased account: another phone starts it again and deletes it, and this one stays signed in",
+    STILL_SIGNED_IN,
+    { check: keepsItsEdit },
   ),
   define(
     "erased account: a value typed twice waits, and another phone was first",

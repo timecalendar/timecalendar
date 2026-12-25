@@ -43,6 +43,7 @@ import {
   checkOffers,
   type GoneBy,
   checkQuestion,
+  checkKept,
   checkUntouched,
   type Copy,
   isSameDump,
@@ -379,6 +380,8 @@ type Device = {
   busy: Busy | null
   /** The changes that the last answer settled, until the device has written it. */
   answered: readonly string[]
+  /** What the server said last, when it was no page. */
+  lastError: ErrorCode | null
 }
 
 type Kept = Pick<
@@ -896,6 +899,7 @@ export class World {
       this.#trace(`      -> ${JSON.stringify(served)}`)
       await this.#step(device, process)
       if (fate === "loseAnswer") return lost
+      device.lastError = "error" in served ? served.error : null
       if ("error" in served) {
         const { error: code } = served
         const isErased = this.#erased.has(Number(person))
@@ -1505,10 +1509,14 @@ export class World {
     if (device.isWithoutQueue || device.session === null) return
     this.#requests = 0
     const since = this.#now
+    const isAlone = !device.fates.length && !device.busy && !device.onTheWay
     await this.#run(device, tab, (client) => client.start())
+    const before = await this.#read(device)
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
       if (run === "killed") return
+      if (isAlone && device.lastError === "ACCOUNT_NOT_STARTED")
+        checkKept(before, await this.#read(device))
       await this.#checkState(device, tab)
       const status = device.tabs[tab]?.client.getState().status ?? "offline"
       if (ALL_HEARD.includes(status))
@@ -1865,6 +1873,21 @@ export class World {
     Object.assign(device, { fates, session })
   }
 
+  /**
+   * Case 111 of `edge-cases.md`: a restore erased the account of this device, and its
+   * student deleted the next one. The server knows neither, and tells it nothing more.
+   */
+  async #isForgotten({ disk, session, lastError }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    return (
+      session !== null &&
+      this.#ended.has(session) &&
+      lastError === "ACCOUNT_NOT_STARTED" &&
+      memory !== null &&
+      !this.#deletedIds.has(memory.account)
+    )
+  }
+
   /** Whether the account of this device was erased, and maybe started again. */
   async #needsStart({ disk, session, account }: Device): Promise<boolean> {
     const { memory } = await disk.storage.read([])
@@ -2075,6 +2098,7 @@ export class World {
       onTheWay: null,
       busy: null,
       answered: [],
+      lastError: null,
     }
     this.devices.push(device)
     if (from) {
@@ -2656,15 +2680,20 @@ export class World {
     for (let round = 0; round < 3; round += 1)
       for (const device of signedIn) await this.#syncWith(device, [])
 
+    const forgotten = new Set<Device>()
+    for (const device of signedIn)
+      if (await this.#isForgotten(device)) forgotten.add(device)
     for (const device of this.devices) {
       if (device.isGone) continue
       const holding = await this.#holdingOf(device)
       this.judge.stillOffers(holding.offers)
-      if (device.session === null)
+      if (device.session === null || forgotten.has(device))
         this.judge.stillOut(device.id, device.account, holding)
     }
     for (let account = 0; account < this.#script.accounts; account += 1) {
-      const own = signedIn.filter(({ session }) => session === account)
+      const own = signedIn.filter(
+        (one) => one.session === account && !forgotten.has(one),
+      )
       if (own.length === 0) continue
       for (const device of own) await this.#compare(device, account)
       const witnesses = await Promise.all(

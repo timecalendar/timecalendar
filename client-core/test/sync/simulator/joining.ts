@@ -338,6 +338,16 @@ export function checkNoPages(downloaded: readonly unknown[]): void {
     fail("it did not end, and pages of the account stay on the device")
 }
 
+/**
+ * The server knows nothing of the account that it asked for: it keeps its data, its
+ * edits and what it offers (`design.md`; case 111 of `edge-cases.md`).
+ */
+export function checkKept(before: Holding, after: Holding): void {
+  const rest = ({ queue, offers }: Holding) => toJson([queue, offers])
+  if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
+    fail("the server does not know its account, and the device changed")
+}
+
 /** The account was deleted: the device keeps what it shows, and what it offers. */
 export function checkEnded(before: Holding, after: Holding): void {
   const offersOf = ({ offers }: Holding) => JSON.stringify(offers)
