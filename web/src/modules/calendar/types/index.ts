@@ -1,4 +1,6 @@
+import type { Day, Repeat } from "@timecalendar/client-core/events"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
@@ -77,6 +79,11 @@ export type CalendarRefresh = {
   missing: string[]
 }
 
+/** What a pasted link gave: a calendar, or why there is none. */
+export type CalendarImport =
+  | { created: CreatedCalendar; failure: null }
+  | { created: null; failure: ImportFailure }
+
 /** A calendar just created by the server, with its first sync. */
 export type CreatedCalendar = {
   token: string
@@ -100,6 +107,15 @@ export type SavedCalendar = {
   missingAt?: string
 }
 
+export type EventRepeat = {
+  /** The one of its series. Null when this version does not know it: it shows once. */
+  rule: Repeat | null
+  /** This date is an event of its own: the student changed it, or gave it a task. */
+  isOwn: boolean
+  /** Its title, its day, its hours, its place or its notes are not those of the series. */
+  isChanged: boolean
+}
+
 /** An event merged from a visible calendar, carrying that calendar's identity. */
 export type WorkspaceEvent = CalendarEventData & {
   /**
@@ -111,6 +127,10 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarColor: string
   /** The row of an event of the student's own; absent on a class. */
   personalId?: string
+  /** The day in the name of this date, when the event repeats. */
+  day?: Day
+  /** Set when the event repeats, and on a changed date of one that repeats. */
+  repeat?: EventRepeat
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */

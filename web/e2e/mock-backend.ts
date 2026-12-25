@@ -110,6 +110,7 @@ const schools = [
     imageUrl: "",
     visible: true,
     assistant: "ade",
+    exportGuide: { providerSlug: "ade" },
     profile: {
       campusLocationContext: "Lyon",
       formations: ["Licence Informatique", "Master Informatique"],
@@ -123,6 +124,7 @@ const schools = [
     imageUrl: "",
     visible: true,
     assistant: "ade",
+    exportGuide: { providerSlug: "ade" },
     profile: {
       campusLocationContext: "Villeurbanne",
       formations: ["Génie Informatique"],

@@ -2,7 +2,7 @@
 export type AssistantSchool = {
   id: string
   name: string
-  /** The slug of the assistant that walks the student through the import. */
+  /** The guide that walks the student through the import, or the assistant of that name. */
   assistantSlug: string
   /** The slug of the assistant to open when the app asks for the fallback. */
   fallbackAssistantSlug: string | undefined

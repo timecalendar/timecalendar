@@ -32,7 +32,8 @@ week and ranges far from the start.
 - **Limits of the form:** every 1 to 99, 1 to 365 times, and a last day in 2199 at most. A number of times that goes beyond is refused with a message.
 - **A single day of the week is not stored.** It is the day of `from`. `weekdays` exists only for two days or more.
 - **The start is always a date of the series.** When the student picks days that do not include the day of the start, the form moves the
-  start to the first picked day after it and says so. The same happens when the days are changed later, and when the start is moved to a day that is not picked.
+  start to the first picked day after it and says so. The same happens when the days are changed later, and when the start of a new event is moved to a day that is not picked.
+  On an event that already repeats, such a day is for the open date only ([D03](D03-this-following-all.md)).
 - **The function lives in `client-core/`** and is pure. The time zone conversion lives next to it, so the three systems share it.
 
 ## Options considered
@@ -55,3 +56,5 @@ week and ranges far from the start.
 
 - D01: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-design-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence body sha256 `41eeca637320` (without this section)
+- D01, amendment (a day that is not picked, once it repeats): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1f0ff30a1880` (without this section)

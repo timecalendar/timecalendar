@@ -15,7 +15,7 @@ import { WORKSPACE_TABLES, type WorkspaceRows } from "./workspaceRows"
 // add tables, never remove one: older code would create it again.
 
 export const DATABASE_NAME = "tc-local"
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 /** A database of rows: this browser's own, or the one of an account. */
 export type DatabaseShape<Rows> = {
@@ -40,7 +40,7 @@ const defineLocal = (db: Dexie) => {
   // The key of a long title is no longer the one of its cut title: a tab with
   // the older code must not write under that key any more. The browser saves all
   // of this with the new version number, or nothing.
-  db.version(SCHEMA_VERSION).upgrade(async (transaction) => {
+  db.version(2).upgrade(async (transaction) => {
     const { all, save } = tableAccess<WorkspaceRows>(transaction)
     const copies = await copyCutSubjects(await all("timetables"), () =>
       all("subjects"),
@@ -49,11 +49,14 @@ const defineLocal = (db: Dexie) => {
       new Map([["subjects", new Map(copies.map((row) => [row.key, row]))]]),
     )
   })
+  db.version(SCHEMA_VERSION).stores({ dateMarks: "id" })
 }
 
 // Tables of the transaction itself. With those of `db`, Dexie would have to
 // guess which transaction is running, and can guess wrong between two of them.
-const tableAccess = <Rows>(transaction: Transaction): TableAccess<Rows> => {
+export const tableAccess = <Rows>(
+  transaction: Transaction,
+): TableAccess<Rows> => {
   const table = <T extends keyof Rows & string>(name: T) =>
     transaction.table(name) as Table<Rows[T], string>
   return {

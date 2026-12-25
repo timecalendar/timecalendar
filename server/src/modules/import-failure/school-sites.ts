@@ -39,11 +39,19 @@ export const SCHOOL_SITES: Readonly<Record<string, SchoolSite>> = {
     software: TimetableSoftware.Celcat,
     linkPage: "https://ical.vinci.be/",
   },
+  "ical.vinci.be": {
+    software: TimetableSoftware.Celcat,
+    linkPage: "https://ical.vinci.be/",
+  },
   "extra.u-picardie.fr": {
     software: TimetableSoftware.Celcat,
     linkPage: "https://extra.u-picardie.fr/celcat-feed/",
   },
   "calendar.oniris-nantes.fr": {
+    software: TimetableSoftware.Celcat,
+    linkPage: "https://calendarfeed.oniris-nantes.fr/",
+  },
+  "calendarfeed.oniris-nantes.fr": {
     software: TimetableSoftware.Celcat,
     linkPage: "https://calendarfeed.oniris-nantes.fr/",
   },

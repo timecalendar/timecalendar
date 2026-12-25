@@ -9,8 +9,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme"
 import { Colors } from "@/theme"
 
 // The nested onboarding stack: welcome (index) → school → institution-name →
-// programme → connect → import, with qr-scan, ical-url and the off-path groups
-// step as siblings. A thin route layout (no colocated test — route-structure
+// programme → connect → import, with qr-scan, ical-url, repair-link and the
+// off-path groups step as siblings. A thin route layout (no colocated test — route-structure
 // rule).
 //
 // The import-draft provider is mounted HERE, once, so it wraps every route in
@@ -61,6 +61,7 @@ export default function OnboardingLayout() {
         <Stack.Screen name="import" />
         <Stack.Screen name="qr-scan" />
         <Stack.Screen name="ical-url" />
+        <Stack.Screen name="repair-link" />
         <Stack.Screen name="groups" />
       </Stack>
     </ImportDraftProvider>

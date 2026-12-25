@@ -17,6 +17,11 @@ const isOver = <E extends DatedEvent>(
   instant: Date,
 ) => endsAt <= instant && startsAt < instant
 
+const isStarted = <E extends DatedEvent>(
+  { startsAt }: ShownDate<E>,
+  instant: Date,
+) => startsAt <= instant
+
 const compareTexts = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
 /** At the same minute by name, then by id: an undo gives new ids and the same names. */
@@ -93,18 +98,21 @@ export function datesBetween<E extends DatedEvent>(
  * going on included, or its last one when all are over. An event is missing when no date
  * is left to it. A changed date has its own line, and counts for its series too, unless
  * `counts` says no: the search shows it apart from a series that has another title.
+ * `toCome` passes over the dates that started, for a list of what comes next.
  */
 export function nextDate<E extends DatedEvent>(
   content: DatedContent<E>,
   now: Date,
   clock: ZoneClock,
   counts: (changed: E, series: E) => boolean = () => true,
+  { toCome = false }: { toCome?: boolean | undefined } = {},
 ): Map<string, ShownDate<E>> {
+  const isPast = toCome ? isStarted : isOver
   const { series, alone } = openContent(content, clock)
   const found = new Map(alone.map((date) => [date.event.id, date]))
   for (const one of series) {
     const changed = one.changed.filter(({ event }) => counts(event, one.event))
-    const date = nextOf(one, changed, now) ?? lastOf(one, changed)
+    const date = nextOf(one, changed, now, isPast) ?? lastOf(one, changed)
     if (date) found.set(one.event.id, date)
   }
   return found
@@ -124,6 +132,25 @@ export function firstDate<E extends DatedEvent>(
     const date = firstOf(one)
     if (date) found.set(one.event.id, date)
   }
+  return found
+}
+
+/**
+ * What a series gives for each date that the student changed, by the id of the event that
+ * replaces it: the series and the hours that this date would have. A changed date that no
+ * rule gives any more is an ordinary event, and is not here.
+ */
+export function givenDates<E extends DatedEvent>(
+  content: DatedContent<E>,
+  clock: ZoneClock,
+): Map<string, ShownDate<E>> {
+  const { series } = openContent(content, clock)
+  const found = new Map<string, ShownDate<E>>()
+  // Two series that start on the same day can both give it: each device takes the same one.
+  for (const one of series.sort((a, b) => compareTexts(a.event.id, b.event.id)))
+    for (const { event, day } of one.changed)
+      if (day !== null && !found.has(event.id))
+        found.set(event.id, dateOn(one, numberOfDay(day) + one.repeat.shift))
   return found
 }
 
@@ -176,15 +203,16 @@ function nextOf<E extends DatedEvent>(
   series: Series<E>,
   changed: readonly ShownDate<E>[],
   now: Date,
+  isPast: (date: ShownDate<E>, instant: Date) => boolean,
 ): ShownDate<E> | undefined {
-  const next = changed.filter((date) => !isOver(date, now))
+  const next = changed.filter((date) => !isPast(date, now))
   const days = datesOf(
     series,
     firstDayAt(series, now),
     Number.POSITIVE_INFINITY,
   )
   for (const date of days)
-    if (!isOver(date, now)) {
+    if (!isPast(date, now)) {
       next.push(date)
       break
     }

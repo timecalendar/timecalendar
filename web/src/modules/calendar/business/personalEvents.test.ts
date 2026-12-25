@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 import type { PersonalEventRow } from "../store/workspaceRows"
 import { makeEventData } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
+import { inOrder, splitEvents } from "./eventDates"
 import {
   eventFieldsOfRow,
   newEventStart,
   toPersonalWorkspaceEvent,
-  withPersonalEvents,
 } from "./personalEvents"
 import { searchEvents } from "./searchEvents"
 
@@ -37,7 +37,8 @@ const courses: WorkspaceEvent[] = [
 
 describe("the student's own events on the timetable", () => {
   it("take their place among the classes, by start", () => {
-    const events = withPersonalEvents(courses, [row()], "Perso")
+    const { once } = splitEvents({ rows: [row()], marks: [] }, "Perso")
+    const events = inOrder(courses, once)
     expect(events.map(({ key }) => key)).toEqual(["a", "personal:event-1", "b"])
   })
 

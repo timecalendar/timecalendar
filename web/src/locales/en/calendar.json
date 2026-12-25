@@ -10,12 +10,6 @@
     },
     "importError": "Something went wrong. Please try again.",
     "nameMax": "100 characters maximum.",
-    "assistant": {
-      "usesTool": "Your school uses {tool}.",
-      "getLink": "Get your iCal link.",
-      "instructions": "Export your timetable in iCal format with our step-by-step assistant, then paste the link below.",
-      "open": "Open the export assistant"
-    },
     "color": {
       "label": "Color",
       "option": "Color {index}"
@@ -29,7 +23,7 @@
       "submit": "{count, plural, =0 {Import this group} =1 {Import this group} other {Import {count} groups}}"
     },
     "ical": {
-      "invalidUrl": "Enter a link starting with https://, http:// or webcal://",
+      "emptyUrl": "Paste your link first.",
       "urlLabel": "iCal link (.ics)",
       "urlPlaceholder": "https://… or webcal://…",
       "urlHelper": "The iCal export link provided by your student portal.",
@@ -275,6 +269,19 @@
     "added": "Event added",
     "changed": "Event changed",
     "removed": "Event deleted",
+    "repeat": {
+      "repeats": "repeats",
+      "days": "{every, plural, =1 {Every day} other {Every # days}}",
+      "weekday": "{every, plural, =1 {Every {weekday}} other {Every # weeks on {weekday}}}",
+      "weekdays": "{every, plural, =1 {Every week} other {Every # weeks}} on {weekdays}",
+      "onWeekday": "{weekday}",
+      "mondayToFriday": "{every, plural, =1 {Monday to Friday} other {Every # weeks, Monday to Friday}}",
+      "months": "{every, plural, =1 {Every month} other {Every # months}} on the {date, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "years": "{every, plural, =1 {Every year} other {Every # years}} on {month} {date, number}",
+      "until": "{summary} until {month} {date, number}, {year}",
+      "changed": "Changed for this date",
+      "unknown": "This version does not support this repeat"
+    },
     "form": {
       "newTitle": "New event",
       "editTitle": "Edit event",
@@ -312,6 +319,7 @@
   },
   "tasks": {
     "title": "Tasks",
+    "ofEvent": "Tasks for this event",
     "button": "{count, plural, =0 {Tasks} other {Tasks (#)}}",
     "count": "Tasks done: {done} of {total}",
     "addFirst": "Add a task",

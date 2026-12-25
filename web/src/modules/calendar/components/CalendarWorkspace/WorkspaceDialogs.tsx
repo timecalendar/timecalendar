@@ -1,4 +1,11 @@
+import { useCallback, useMemo } from "react"
+import {
+  isExamApart,
+  nextDates,
+  type TimetableEvents,
+} from "../../business/eventDates"
 import type { HiddenClasses } from "../../business/hiddenClasses"
+import { hasOtherTexts } from "../../business/repeats"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { WorkspaceTasks } from "../../business/tasks"
 import type { EventSelection } from "../../business/useEventSelection"
@@ -22,13 +29,14 @@ export type WorkspaceDialogsProps = {
   subjects: WorkspaceSubjects
   distinctSubjects: readonly DistinctSubject[]
   hidden: HiddenClasses
-  events: readonly WorkspaceEvent[]
+  events: TimetableEvents
   tasks: WorkspaceTasks
   taskEvents: readonly WorkspaceEvent[]
   taskEditing: TaskEditing
   now: Date
   showCalendarNames: boolean
   onAdded: (calendar: SavedCalendar, synced: SyncedCalendar | null) => void
+  onNewEvent: () => void
   /** The event of the open details was hidden. */
   onHidden: () => void
 }
@@ -47,12 +55,24 @@ export function WorkspaceDialogs({
   now,
   showCalendarNames,
   onAdded,
+  onNewEvent,
   onHidden,
 }: WorkspaceDialogsProps) {
   const { addDialog } = dialogs
   const selectedClass = selection.selectedEvent?.personalId
     ? null
     : selection.selectedEvent
+  const searchable = useMemo(
+    () => nextDates(events, now, { hasOwnLine: hasOtherTexts }),
+    [events, now],
+  )
+  const readExams = useCallback(
+    () =>
+      nextDates(events, now, {
+        hasOwnLine: (a, b) => hasOtherTexts(a, b) || isExamApart(a, b),
+      }),
+    [events, now],
+  )
   return (
     <>
       <EventDetailSheet
@@ -78,7 +98,7 @@ export function WorkspaceDialogs({
         onClose={dialogs.closeTasks}
         tasks={tasks}
         taskEvents={taskEvents}
-        events={events}
+        events={events.once}
         now={now}
         showCalendarNames={showCalendarNames}
         editing={taskEditing}
@@ -114,11 +134,13 @@ export function WorkspaceDialogs({
         replaces={addDialog.replaces}
         onClose={dialogs.closeAddDialog}
         onAdded={onAdded}
+        onNewEvent={onNewEvent}
       />
       <CourseSearchDialog
         open={dialogs.searchOpen}
         onClose={dialogs.closeSearch}
-        events={events}
+        events={searchable}
+        readExams={readExams}
         now={now}
         onPick={selection.revealEvent}
         showCalendar={showCalendarNames}

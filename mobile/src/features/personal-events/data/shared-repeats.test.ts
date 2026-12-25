@@ -38,11 +38,15 @@ describe("the phone gives the dates of a series as the shared rules do", () => {
     expect(datesBetween(content, range, intlClock).map(shown)).toEqual(expected)
   })
 
-  it.each(examples.next)("$name", ({ events, marks, now, expected }) => {
-    const content = { events: eventsOf(events), marks }
-    const found = nextDate(content, new Date(now), intlClock)
-    expect(
-      Object.fromEntries([...found].map(([id, date]) => [id, shown(date)])),
-    ).toEqual(expected)
-  })
+  it.each(examples.next)(
+    "$name",
+    ({ events, marks, now, toCome, expected }) => {
+      const content = { events: eventsOf(events), marks }
+      const at = new Date(now)
+      const found = nextDate(content, at, intlClock, undefined, { toCome })
+      expect(
+        Object.fromEntries([...found].map(([id, date]) => [id, shown(date)])),
+      ).toEqual(expected)
+    },
+  )
 })

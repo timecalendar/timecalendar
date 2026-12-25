@@ -33,22 +33,23 @@ export class SchoolService {
     private readonly exportGuides: ExportGuideCatalogueStore,
   ) {}
 
-  private catalogueVersion(): string {
-    const snapshot = this.exportGuides.capture()
-    if (!snapshot.activeVersion)
-      throw new Error("Export-guide snapshot unavailable")
-    return snapshot.activeVersion
+  private catalogue() {
+    const { activeVersion, active } = this.exportGuides.capture()
+    if (!activeVersion) throw new Error("Export-guide snapshot unavailable")
+    const guides =
+      active && new Set(active.catalogues.fr.providers.map(({ slug }) => slug))
+    return { version: activeVersion, guides }
   }
 
   private async resolveSchoolsList() {
     const schools = await this.repository.findAll()
-    const catalogueVersion = this.catalogueVersion()
+    const { version: catalogueVersion, guides } = this.catalogue()
 
     let entry = this.listCache.get(schools)
     if (!entry || entry.catalogueVersion !== catalogueVersion) {
       const dto: FindSchoolsRepDto = {
         schools: schools.map((school) =>
-          this.mapper.toSchoolForList(school, catalogueVersion),
+          this.mapper.toSchoolForList(school, catalogueVersion, guides),
         ),
       }
       entry = { catalogueVersion, dto }
@@ -80,14 +81,15 @@ export class SchoolService {
 
   async findSchool(schoolId: string): Promise<SchoolForList> {
     const school = await this.repository.findOneForListOrFail(schoolId)
-    return this.mapper.toSchoolForList(school, this.catalogueVersion())
+    const { version, guides } = this.catalogue()
+    return this.mapper.toSchoolForList(school, version, guides)
   }
 
   async searchSchools(payload: SearchSchoolsDto): Promise<SchoolForSeo[]> {
     const schools = await this.repository.search(payload)
-    const catalogueVersion = this.catalogueVersion()
+    const { version, guides } = this.catalogue()
     return schools.map((school) =>
-      this.mapper.toSchoolForSeo(school, catalogueVersion, school.profile),
+      this.mapper.toSchoolForSeo(school, version, guides, school.profile),
     )
   }
 }

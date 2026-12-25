@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box"
 import type { SxProps, Theme } from "@mui/material/styles"
+import { RepeatSymbol } from "@timecalendar/design/components"
 import { eventColorVars, eventVarsSx } from "../business/eventStyle"
 import type { WorkspaceEvent } from "../types"
 import { TaskCountUI } from "./Tasks/TaskCountUI"
@@ -18,12 +19,16 @@ export type CalendarEventTileUIProps = {
 
 /** The height of a line: 0.75rem of text at 1.3. */
 const LINE = "0.975rem"
+/** The room of the repeat symbol, at the end of the first line. */
+const REPEAT_ROOM = "1.125rem"
 
 const tileSx: SxProps<Theme> = [
   eventVarsSx,
   {
     position: "relative",
     boxSizing: "border-box",
+    // The grid puts a short event in a row, where nothing else gives it a width.
+    width: "100%",
     height: "100%",
     minHeight: 0,
     overflow: "hidden",
@@ -112,6 +117,27 @@ const tileSx: SxProps<Theme> = [
     [`@container (max-height: calc(2.9 * ${LINE}))`]: {
       "& .tc-tile-title": { WebkitLineClamp: 1 },
     },
+    "& .tc-tile-repeat": {
+      position: "absolute",
+      insetBlockStart: "4px",
+      insetInlineEnd: "4px",
+      fontSize: "0.875rem",
+    },
+    "&[data-repeats='true'][data-compact='false'] .tc-tile-title, &[data-repeats='true'][data-compact='true'] .tc-tile-lines":
+      { paddingInlineEnd: REPEAT_ROOM },
+    // Lower than a line, such as half an hour: the title alone, in the middle.
+    [`@container (max-height: calc(0.99 * ${LINE}))`]: {
+      "& .tc-tile-lines": {
+        minHeight: LINE,
+        marginBlockStart: `calc((100cqh - ${LINE}) / 2)`,
+      },
+    },
+    // Too small for the title and the symbol: the title keeps the room.
+    [`@container (max-width: 5rem) or (max-height: calc(0.99 * ${LINE}))`]: {
+      "& .tc-tile-repeat > svg": { display: "none" },
+      "&[data-repeats='true'][data-compact] .tc-tile-title, &[data-repeats='true'][data-compact] .tc-tile-lines":
+        { paddingInlineEnd: 0 },
+    },
     "& .tc-tile-badge": {
       display: "inline-block",
       marginInlineEnd: "4px",
@@ -169,6 +195,7 @@ export function CalendarEventTileUI({
       data-allday={allDay}
       data-past={isPast}
       data-canceled={event.canceled}
+      data-repeats={event.repeat !== undefined}
       style={eventColorVars(event.color)}
       sx={tileSx}
     >
@@ -183,6 +210,12 @@ export function CalendarEventTileUI({
       ) : (
         <div className="tc-tile-lines">
           {title}
+          {event.repeat && (
+            <RepeatSymbol
+              className="tc-tile-repeat"
+              label={t("personalEvents.repeat.repeats")}
+            />
+          )}
           <div className="tc-tile-meta tc-tile-time">
             {start} {end && <span>– {end}</span>}
             {compact && event.location ? ` · ${event.location}` : ""}

@@ -25,9 +25,10 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T02 (#888)
-- Being built: T01, T11, T12
-- Next: their merges as the [roadmap](roadmap.md#what-may-be-merged-when) allows, then T03
+- On `main`: T01 (#906, #951), T02 (#888), T03 first part (#947), T04 first part (#945), T11 (#900, #928), T12 details, tasks, letters, red and tiles
+  (#903, #935, #936, #949), and the long lists of the phone (#958, #959)
+- In review: T07 first part (#963)
+- Next: the simulator of T03, then T04 and T05 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 
@@ -82,3 +83,41 @@ every date, on the phone and on the website. Today they type it again every week
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; the plan is ready once the fourth round is judged, whatever its result, and the recording exists. Both are done
 - `design-system.md`, `screens.md`, T06 and T12, amendment (the red of what deletes on iPhone): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-red-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"
+- Roadmap, amendment (what T04 waits for, and when the first part of T01 is ready to merge): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-judge-906, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"
+- D02, amendment (`partOf` and `repeat` are always written together): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `5632b93a9e06`
+- D03, amendment (a changed date that starts to repeat): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `7ff2a1c856b5`
+- Design, amendment (who meets whom at a joining, one open risk): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `2c7fef1c114d`
+- D01, amendment (a day that is not picked, once it repeats): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D01-one-event-with-a-rule.md` body sha256 `1f0ff30a1880`
+- D03, amendment (the day on the form always shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `af83b9d77569`
+- Design, amendment (a cut can be two records): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `20ee4fb74f68`
+- `screens.md`, amendment (months without a day, a repetition without a date, one more title): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `f97719aabff0`
+- Design, amendment (what two devices can leave twice, what a deletion takes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-two-devices, round 2), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `6fc4fcfdf890`
+- D02, amendment (when a name changes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `67c79c48139f`
+- D03, amendment (a changed date moved onto a date of the new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `e89da1e33ea2`
+- Design, amendment (when a name changes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `90c06b1fab34`
+- `screens.md` (the end counts from the day on the form) and `design-system.md` (the height of a sheet on a phone), amendments: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `b5fb8ffe27e4` and `a0e6bc4e4e75`
+- D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-t03-twins and repeat-gate-t03-first-leaves, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `68b462f51f40`
+- Design, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-twins, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `6bd2a551dae0`
+- Design, amendment (the same date changed in two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `df7f70cbbffc`
+- D02, amendment (which date holds the tasks of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-same-name-note, round 5), 2026-12-25, verdict
+  confirmed, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D02-a-changed-date-is-an-event.md` body sha256 `81b8ab5279d0`
+- Design, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
+  another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `0252852c801b`
+- D03, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
+  another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `e03ffd72a8b5`

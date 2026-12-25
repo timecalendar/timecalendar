@@ -18,6 +18,7 @@ import {
   type ExportGuideCatalogue,
   type ExportGuideLoadOutcome,
   type ExportGuideProvider,
+  exportGuideVariants,
   GENERIC_EXPORT_GUIDE_PROVIDER_SLUG,
   getSelectableExportGuideProviders,
   resolveExportGuideProvider,
@@ -148,6 +149,7 @@ export default function ProviderSelectionScreen() {
     dispatch({
       type: "start-guide",
       snapshot: resolution.snapshot,
+      variants: exportGuideVariants(catalogue, provider.slug),
       draftRevision: state.draftRevision,
     })
     router.push("/onboarding/export-guide/0")

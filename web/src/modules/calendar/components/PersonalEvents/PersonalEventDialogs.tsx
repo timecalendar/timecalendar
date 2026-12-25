@@ -1,14 +1,15 @@
 import Box from "@mui/material/Box"
-import { useEffect, useState, type RefObject } from "react"
+import { useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
+import { useIsMobile } from "../../business/useIsMobile"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { workspaceActions } from "../../store/calendarStore"
 import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
@@ -37,21 +38,13 @@ export function PersonalEventDialogs({
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
+  const isNarrow = useIsMobile()
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
     : null
-  const exists = useWorkspaceStore((state) =>
-    state.personalEvents.some(({ id }) => id === event?.personalId),
-  )
-
-  useFocusFallback(mainRef, selection.open || form.form?.open === true)
-
-  // Removed in another tab: an undo there must not open the details again here.
   const { open, closeEvent } = selection
-  const removed = open && event !== null && !exists
-  useEffect(() => {
-    if (removed) closeEvent()
-  }, [removed, closeEvent])
+
+  useFocusFallback(mainRef, open || form.form?.open === true)
 
   const [isRemoving, setRemoving] = useState(false)
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
@@ -78,10 +71,11 @@ export function PersonalEventDialogs({
     <>
       <PersonalEventDetailSheetUI
         event={event}
-        open={open && exists}
+        open={open}
         onClose={closeEvent}
         onEdit={() => event?.personalId && form.openEdit(event.personalId)}
         onRemove={() => void remove()}
+        isNarrow={isNarrow}
         tasks={
           event && (
             // Nothing is typed in tasks that are on their way out.
