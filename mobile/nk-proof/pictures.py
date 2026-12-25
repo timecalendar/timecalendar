@@ -4,7 +4,7 @@ from phone import *
 from phone import P
 A = Phone("emulator-5554", "A")
 STORIES = ["not-kept", "other-values", "other-values-tablet", "not-kept-other-account", "not-kept-differences", "end"]
-WORDS = {"fr": "Votre compte|Ces données|Vos données|Ajouter", "en": "Your account|This data|Your data|Add"}
+WORDS = {"fr": "Votre compte|Ces données|Vos données|Ajouter|Vos calendriers", "en": "Your account|This data|Your data|Add|Your calendars"}
 A.clear(); A.start(); time.sleep(12)
 def show(story):
     A.link(f"developer/gallery/account-joining--{story}"); time.sleep(3)
