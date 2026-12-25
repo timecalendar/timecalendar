@@ -522,6 +522,57 @@ describe("an undo", () => {
     expect(writeStudentEdits(undo).records[0]!.record).not.toBe("event-1")
   })
 
+  it("puts back after signing out with keep exactly what the deletion took", async () => {
+    seed()
+    await signIn({ status: "kept" })
+    const offer = {
+      kind: "task",
+      record: "lost",
+      fields: { owner: { personalEvent: "event-1" }, text: "À rendre" },
+      tasks: [],
+      deletedHere: false,
+      offeredAt: "2026-12-20T10:00:00.000Z",
+      closed: false,
+    }
+    await applyToPhone(
+      { do: "offer", offer },
+      { do: "remove", kind: "task", record: "lost" },
+    )
+    // An edit that waits, and an item that the account never received.
+    student(
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: "event-1",
+        fields: { title: "Dentiste, rue Haute" },
+      },
+      newTask("task-2"),
+    )
+    const read = () => ({
+      ...dump(database),
+      // Its rows are written again, in the same order.
+      sync_queue: dump(database).sync_queue!.map((row) => ({
+        ...row,
+        sequence: 0,
+      })),
+    })
+    const before = read()
+    expect(before.sync_queue).toHaveLength(2)
+    const { undo } = student(deleteEvent)
+    expect(dump(database)).toMatchObject({
+      sync_queue: [],
+      offered_texts: [{ kind: "personalEvent" }],
+    })
+    const later = { now: LATER }
+    writeStudentEdits(undo, later)
+    expect(read()).toEqual(before)
+    // Pressed twice, it finds the items there.
+    expect(
+      writeStudentEdits(undo, later).records.map(({ outcome }) => outcome),
+    ).toEqual(["unchanged", "unchanged", "unchanged"])
+    expect(read()).toEqual(before)
+  })
+
   describe("of an item with fields that this version does not know", () => {
     const repeat = { every: "week", until: "2027-06-30" }
     const copies = () =>
@@ -611,37 +662,45 @@ describe("an undo", () => {
       expect(copies()).toEqual({ "event-1": { repeat } })
     })
 
-    it("changes nothing when one of its statements fails", async () => {
-      await receive()
-      const run = (write: () => WriteResult) => {
-        const before = dump(database)
-        for (let failing = 0; ; failing += 1) {
-          let count = 0
-          database.onExecute = () => {
-            if (count++ === failing) throw new Error("disk full")
+    it.each([
+      ["signed in", "on"],
+      ["signed out", "kept"],
+    ] as const)(
+      "changes nothing when one of its statements fails, %s",
+      async (_, status) => {
+        await receive()
+        await signIn({ status })
+        student(newTask("task-3"))
+        const run = (write: () => WriteResult) => {
+          const before = dump(database)
+          for (let failing = 0; ; failing += 1) {
+            let count = 0
+            database.onExecute = () => {
+              if (count++ === failing) throw new Error("disk full")
+            }
+            let result: WriteResult | undefined
+            try {
+              result = write()
+            } catch {
+              // The failure asked for: what it left behind is what counts.
+            }
+            database.onExecute = undefined
+            if (count <= failing) {
+              expect(failing).toBeGreaterThan(15)
+              return result!
+            }
+            expect(result).toBeUndefined()
+            expect(dump(database)).toEqual(before)
           }
-          let result: WriteResult | undefined
-          try {
-            result = write()
-          } catch {
-            // The failure asked for: what it left behind is what counts.
-          }
-          database.onExecute = undefined
-          if (count <= failing) {
-            expect(failing).toBeGreaterThan(20)
-            return result!
-          }
-          expect(result).toBeUndefined()
-          expect(dump(database)).toEqual(before)
         }
-      }
-      const { undo } = run(() => student(deleteEvent))
-      expect(copies()).toEqual({})
-      run(() => writeStudentEdits(undo))
-      expect(Object.values(copies())).toEqual(
-        expect.arrayContaining(Object.values(BEFORE)),
-      )
-    })
+        const { undo } = run(() => student(deleteEvent))
+        expect(copies()).toEqual({})
+        run(() => writeStudentEdits(undo))
+        expect(Object.values(copies())).toEqual(
+          expect.arrayContaining(Object.values(BEFORE)),
+        )
+      },
+    )
   })
 })
 

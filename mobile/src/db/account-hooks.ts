@@ -1,8 +1,10 @@
 import type {
   Edit,
+  OfferedText,
   QueueEdit,
   QueueRow,
   RecordRef,
+  SyncMemory,
   SyncOperation,
 } from "@timecalendar/client-core/sync"
 import { and, eq, sql } from "drizzle-orm"
@@ -14,7 +16,7 @@ import type { SyncOperationWriter } from "./sync-operations"
 import { createRowReader, toAccountFields, toAccountId } from "./sync-records"
 import { toMemory, toOffer, toQueueRow } from "./sync-storage"
 import { findUnknown } from "./sync-unknown"
-import type { AccountHooks, Writer } from "./write-records"
+import type { AccountHooks, Deletion, Writer } from "./write-records"
 
 // What an account adds to an edit of the student, in the transaction that saves it
 // (D03). Without an account it reads one row that is not there, and stops.
@@ -110,6 +112,36 @@ function toRepair(
   return { do: "queue", row: { ...row, at: replaced.at(-1)?.at ?? null } }
 }
 
+/** Without a row for the deletion, its undo can turn each operation around. */
+function toDeletion(
+  memory: SyncMemory,
+  operations: readonly SyncOperation[],
+  rows: readonly QueueRow[],
+  offers: readonly OfferedText[],
+): Deletion {
+  if (operations.some((one) => one.do === "queue"))
+    return { memory, isRecorded: true, putBack: [] }
+  const putBack = [...operations]
+    .reverse()
+    .flatMap((one): readonly SyncOperation[] => {
+      switch (one.do) {
+        case "unqueue":
+          return rows
+            .filter(({ id }) => one.ids.includes(id))
+            .map((row) => ({ do: "queue", row }))
+        case "offer":
+          return [{ do: "dropOffer", offer: one.offer }]
+        case "dropOffer":
+          return offers
+            .filter(isIn([one.offer]))
+            .map((offer) => ({ do: "offer", offer }))
+        default:
+          return []
+      }
+    })
+  return { memory, isRecorded: false, putBack }
+}
+
 export function createAccountHooks({
   queueEdit,
   writeOperations,
@@ -119,10 +151,10 @@ export function createAccountHooks({
     beforeEdit({ do: action, kind, calendar, isRepair, ...edit }, context) {
       const { tx, statements, now } = context
       const memory = readMemory(context)
-      if (!memory) return
+      if (!memory) return undefined
       const record = toAccountId(kind, edit.record)
       // A class without a name has no subject in an account.
-      if (record === null) return
+      if (record === null) return undefined
 
       // The tasks of an event that is deleted come after it.
       const tasks = context.rows
@@ -136,6 +168,7 @@ export function createAccountHooks({
         return toRecord(one, row, unknown[index]) ?? []
       })
       const rows = readQueueOf(context, refs)
+      const offers = readOffersOf(context, { kind, record }, refs)
       const operations = queueEdit(
         {
           do: action,
@@ -151,7 +184,7 @@ export function createAccountHooks({
           memory,
           rows,
           records,
-          offers: readOffersOf(context, { kind, record }, refs),
+          offers,
           now,
           newId,
         },
@@ -162,22 +195,38 @@ export function createAccountHooks({
         new Date(now),
         statements,
       )
+      return action === "delete"
+        ? toDeletion(memory, operations, rows, offers)
+        : undefined
     },
 
     /**
-     * The account may have the deletion already, even when no answer came back: a
-     * deletion wins for ever, so what comes back is a new item. After signing out
-     * with "keep" no deletion is recorded, and the account still has the item.
+     * A deletion wins for ever in an account, even when no answer came back: what
+     * comes back is a new item. After signing out with "keep" none was recorded, and
+     * the account still has the item: it is put back as it was, with nothing to tell,
+     * so what another device typed meanwhile stays the newer one.
      */
-    idOfRestored({ kind, record }, context) {
-      const memory = readMemory(context)
-      const isDeletionSent =
-        memory?.status === "on" ||
-        (memory?.status === "kept" &&
-          readQueueOf(context, [{ kind, record }]).some(
-            ({ action }) => action === "delete",
-          ))
-      return isDeletionSent ? newId() : record
+    bringBack(record, { memory, isRecorded, putBack }, context) {
+      const present = readMemory(context)
+      const isSameAccount = present?.account === memory?.account
+      const isAsBefore =
+        !isRecorded &&
+        isSameAccount &&
+        present?.status === memory?.status &&
+        // Each sign-in gives it another time.
+        present?.lastSyncAt === memory?.lastSyncAt
+      if (isAsBefore && putBack.length > 0)
+        writeOperations(
+          context.tx,
+          putBack,
+          new Date(context.now),
+          context.statements,
+        )
+      return {
+        record: isAsBefore ? record : newId(),
+        isAsBefore,
+        isSameAccount,
+      }
     },
   }
 }
