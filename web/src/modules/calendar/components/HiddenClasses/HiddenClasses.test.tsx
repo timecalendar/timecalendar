@@ -1,7 +1,15 @@
-import { configure, screen, waitFor, within } from "@testing-library/react"
+import { act, configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 import { toast } from "sonner"
 import { Toaster } from "@timecalendar/design/components"
 import { server } from "@/test/msw"
@@ -130,6 +138,20 @@ describe("hiding a class", () => {
     expect(await openButton("Événements masqués (1)")).toBeVisible()
     await waitFor(() => expect(main()).not.toHaveTextContent("Algorithmique"))
     expect(main()).toHaveTextContent("Mathématiques")
+
+    // Firefox and Safari do not tell a button that is removed. The toasts then
+    // keep the focus lost for as long as another one is shown.
+    act(() => void toast("L3 ajouté", { duration: Infinity }))
+    const untold = new AbortController()
+    window.addEventListener("focusout", (e) => e.stopImmediatePropagation(), {
+      capture: true,
+      signal: untold.signal,
+    })
+    onTestFinished(() => untold.abort())
+    ;(await openButton("Annuler")).focus()
+    await userEvent.keyboard("{Enter}")
+    await waitFor(() => expect(main()).toHaveTextContent("Algorithmique"))
+    await waitFor(() => expect(main()).toHaveFocus())
   })
 
   it("lists what is hidden, and keeps the focus after Show again", async () => {
@@ -170,6 +192,22 @@ describe("hiding a class", () => {
 })
 
 describe("an exam that left the timetable", () => {
+  it("has its own button, though another exam has its name", async () => {
+    const exams = [3, 4].map((day) => classAt(`exam-${day}`, "Oral", day, 10))
+    await refresh(2, algo, ...exams)
+    for (const exam of exams)
+      await workspaceActions.setEventExamStatus(exam, true, "occurrence")
+    const namesOf = async () =>
+      (await screen.findAllByRole("button", { name: /^Retirer Oral/ })).map(
+        (button) => button.getAttribute("aria-label"),
+      )
+    const upcoming = await namesOf()
+    expect(new Set(upcoming).size).toBe(2)
+    await refresh(3, algo)
+    expect(await screen.findByText(/^Le cours n’est plus dans/)).toBeVisible()
+    expect(await namesOf()).toEqual(upcoming)
+  })
+
   it("is listed with its name until the student removes it", async () => {
     const exam = classAt("exam", "Oral d’anglais", 3, 10)
     await refresh(2, algo, exam)
@@ -181,7 +219,7 @@ describe("an exam that left the timetable", () => {
     expect(gone).toHaveTextContent("Oral d’anglais")
     await userEvent.click(
       within(gone).getByRole("button", {
-        name: "Retirer Oral d’anglais des examens",
+        name: /^Retirer Oral d’anglais, .* des examens$/,
       }),
     )
     await waitFor(() => expect(gone).not.toBeInTheDocument())

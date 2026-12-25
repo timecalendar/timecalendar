@@ -202,11 +202,9 @@ const capitalize = (value: string) =>
 const fmt = (date: Date, pattern: string) =>
   format(date, pattern, { locale: fr })
 
-/** "7 – 11 déc. 2026", "30 nov. – 6 déc. 2026", "29 déc. 2026 – 2 janv. 2027". */
+/** "7 – 11 déc. 2026", "30 nov. – 6 déc. 2026", "28 déc. – 1 janv. 2027". */
 export function formatDateRange(first: Date, last: Date): string {
   if (isSameDay(first, last)) return fmt(first, "d MMM yyyy")
-  if (first.getFullYear() !== last.getFullYear())
-    return `${fmt(first, "d MMM yyyy")} – ${fmt(last, "d MMM yyyy")}`
   if (first.getMonth() !== last.getMonth())
     return `${fmt(first, "d MMM")} – ${fmt(last, "d MMM yyyy")}`
   return `${fmt(first, "d")} – ${fmt(last, "d MMM yyyy")}`

@@ -1,4 +1,5 @@
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import type { Fields } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { drizzle } from "drizzle-orm/expo-sqlite"
 /** @jest-environment ./jest/node-environment.js */
@@ -28,6 +29,7 @@ import {
   resetBackendDatabase,
   type StudentEdit,
   syncStorage,
+  syncUnknown,
   writeDeviceData,
   type WriteResult,
   writeStudentEdits,
@@ -519,6 +521,328 @@ describe("an undo", () => {
     const { undo } = student(deleteEvent)
     await signIn({ status: "kept" })
     expect(writeStudentEdits(undo).records[0]!.record).not.toBe("event-1")
+  })
+
+  it("puts back after signing out with keep exactly what the deletion took", async () => {
+    seed()
+    await signIn({ status: "kept" })
+    const offer = {
+      kind: "task",
+      record: "lost",
+      fields: { owner: { personalEvent: "event-1" }, text: "À rendre" },
+      tasks: [],
+      deletedHere: false,
+      offeredAt: "2026-12-20T10:00:00.000Z",
+      closed: false,
+    }
+    await applyToPhone(
+      { do: "offer", offer },
+      { do: "remove", kind: "task", record: "lost" },
+    )
+    // An edit that waits, and an item that the account never received.
+    student(
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: "event-1",
+        fields: { title: "Dentiste, rue Haute" },
+      },
+      newTask("task-2"),
+    )
+    const read = () => ({
+      ...dump(database),
+      // Its rows are written again, in the same order.
+      sync_queue: dump(database).sync_queue!.map((row) => ({
+        ...row,
+        sequence: 0,
+      })),
+    })
+    const before = read()
+    expect(before.sync_queue).toHaveLength(2)
+    const { undo } = student(deleteEvent)
+    expect(dump(database)).toMatchObject({
+      sync_queue: [],
+      offered_texts: [{ kind: "personalEvent" }],
+    })
+    const later = { now: LATER }
+    writeStudentEdits(undo, later)
+    expect(read()).toEqual(before)
+    // Pressed twice, it finds the items there.
+    expect(
+      writeStudentEdits(undo, later).records.map(({ outcome }) => outcome),
+    ).toEqual(["unchanged", "unchanged", "unchanged"])
+    expect(read()).toEqual(before)
+  })
+
+  // An event and a task each had an edit that waited. Only one of them is here again.
+  it.each(["personalEvent", "task"])(
+    "puts back nothing of the %s that is here again",
+    async (kind) => {
+      seed()
+      await signIn({ status: "kept" })
+      student(
+        {
+          do: "change",
+          kind: "personalEvent",
+          record: "event-1",
+          fields: { title: "Typed here" },
+        },
+        {
+          do: "change",
+          kind: "task",
+          record: "task-1",
+          fields: { text: "Typed here" },
+        },
+      )
+      const { records, queue } = await syncStorage.read("all")
+      const { undo } = student(deleteEvent)
+      const isHere = (one: { kind: string }) => one.kind === kind
+      await applyToPhone({ do: "put", ...records.find(isHere)! })
+      writeStudentEdits(undo)
+      const after = await syncStorage.read("all")
+      expect(after.records).toEqual(records)
+      expect(after.queue).toEqual(queue.filter((row) => !isHere(row)))
+      expect(after.queue).toHaveLength(1)
+    },
+  )
+
+  const place = { title: "École", location: "B12", description: "" }
+  /** The item that the account sends back, and how many there are after the undo. */
+  const HERE_AGAIN: [string, "personalEvent" | "task", Fields, number][] = [
+    ["the same texts", "personalEvent", {}, 1],
+    ["another title", "personalEvent", { title: "Dentist" }, 2],
+    [
+      "another time",
+      "personalEvent",
+      {
+        time: {
+          startsAt: "2027-01-11T08:00:00Z",
+          endsAt: "2027-01-11T11:00:00Z",
+        },
+      },
+      2,
+    ],
+    ["no place", "personalEvent", { location: null }, 2],
+    ["another text", "task", { text: "Exam" }, 2],
+    // The deleted one had none: nothing is lost.
+    ["a description", "personalEvent", { description: "Floor 2" }, 1],
+    [
+      "the same title written otherwise",
+      "personalEvent",
+      { title: "École".normalize("NFD") },
+      1,
+    ],
+    [
+      "the same time written otherwise",
+      "personalEvent",
+      {
+        time: {
+          startsAt: "2027-01-11T08:00:00Z",
+          endsAt: "2027-01-11T10:00:00Z",
+        },
+      },
+      1,
+    ],
+    ["another colour", "personalEvent", { color: "#445566" }, 1],
+    ["an exam mark", "personalEvent", { exam: "yes" }, 1],
+    ["an unknown field", "personalEvent", { repeat: { every: "week" } }, 1],
+    ["a tick", "task", { done: true }, 1],
+    ["another class", "task", { owner: { classId: "class-2" } }, 1],
+    ["another place in the list", "task", { position: "a2" }, 1],
+  ]
+  it.each(HERE_AGAIN)(
+    "of an item that the account sends back with %s",
+    async (_, kind, fields, count) => {
+      const record = `${kind}-1`
+      student(
+        {
+          do: "create",
+          kind: "personalEvent",
+          record: "personalEvent-1",
+          fields: { ...place, color: "#112233", time },
+        },
+        {
+          do: "create",
+          kind: "task",
+          record: "task-1",
+          fields: { owner: { classId: "class-1" }, text: "Card" },
+        },
+      )
+      await signIn({ status: "kept" })
+      const { records } = await syncStorage.read([{ kind, record }])
+      const { undo } = student({ do: "delete", kind, record })
+      await signIn()
+      const [item] = records
+      await applyToPhone({
+        do: "put",
+        ...item!,
+        fields: { ...item!.fields, ...fields },
+      })
+      writeStudentEdits(undo)
+      const after = (await syncStorage.read("all")).records.filter(
+        (one) => one.kind === kind,
+      )
+      expect(after).toHaveLength(count)
+      // The one of the account stays as it is.
+      expect(after.find((one) => one.record === record)).toMatchObject({
+        fields: { ...item!.fields, ...fields },
+      })
+    },
+  )
+
+  it("gives a task its event when only that one is new", async () => {
+    seed()
+    await signIn({ status: "kept" })
+    const { records } = await syncStorage.read([
+      { kind: "personalEvent", record: "event-1" },
+    ])
+    const { undo } = student(deleteEvent)
+    const [item] = records
+    await applyToPhone({
+      do: "put",
+      ...item!,
+      fields: { ...item!.fields, title: "Dentist, moved" },
+    })
+    const [event, task] = writeStudentEdits(undo).records.map(
+      ({ record }) => record,
+    )
+    expect([event, task]).not.toContain("task-1")
+    expect(await owners()).toEqual([{ personalEvent: event }])
+    // The account hears of its owner too.
+    expect(await readQueue()).toEqual([
+      expect.stringContaining(`create personalEvent ${event} `),
+      expect.stringContaining(`create task ${task} `),
+    ])
+  })
+
+  describe("of an item with fields that this version does not know", () => {
+    const repeat = { every: "week", until: "2027-06-30" }
+    const copies = () =>
+      Object.fromEntries(
+        db
+          .select()
+          .from(syncUnknown)
+          .all()
+          .map(({ record, fields }) => [record, JSON.parse(fields) as unknown]),
+      )
+    /** The account sends them, before the phone may sign out. */
+    const receive = async () => {
+      seed()
+      student(newTask("task-2"))
+      await signIn()
+      await applyToPhone(
+        {
+          do: "put",
+          kind: "personalEvent",
+          record: "event-1",
+          fields: { repeat },
+        },
+        {
+          do: "put",
+          kind: "task",
+          record: "task-2",
+          fields: { priority: "high" },
+        },
+      )
+    }
+    const BEFORE = { "event-1": { repeat }, "task-2": { priority: "high" } }
+
+    it("gives them to the new items, and names them to the account", async () => {
+      await receive()
+      const { undo } = student(deleteEvent)
+      expect(copies()).toEqual({})
+      const [event, ...tasks] = writeStudentEdits(undo).records.map(
+        ({ record }) => record,
+      )
+      const { records, queue } = await syncStorage.read("all")
+      const second = records.find(
+        ({ fields }) => fields.text === "task-2",
+      )!.record
+      expect(tasks).toContain(second)
+      expect([event, second]).not.toContain("event-1")
+      expect([event, second]).not.toContain("task-2")
+      expect(copies()).toEqual({
+        [event!]: { repeat },
+        [second]: { priority: "high" },
+      })
+      const naming = (field: string) =>
+        queue.flatMap(({ action, record, fields }) =>
+          fields.includes(field) ? [`${action} ${record}`] : [],
+        )
+      expect(naming("repeat")).toEqual([`create ${event}`])
+      expect(naming("priority")).toEqual([`create ${second}`])
+    })
+
+    it("gives them back to the same items after signing out with keep", async () => {
+      await receive()
+      await signIn({ status: "kept" })
+      expect(undoDeletion()).toEqual(
+        expect.arrayContaining(["event-1", "task-1", "task-2"]),
+      )
+      expect(copies()).toEqual(BEFORE)
+    })
+
+    it("gives them back to the same items without an account", async () => {
+      await receive()
+      database.sqlite.exec("DELETE FROM sync_state")
+      const { undo } = student(deleteEvent)
+      expect(copies()).toEqual({})
+      writeStudentEdits(undo)
+      expect(copies()).toEqual(BEFORE)
+    })
+
+    it("gives those of a task that was deleted alone, and takes them again", async () => {
+      await receive()
+      const { undo } = student({ do: "delete", kind: "task", record: "task-2" })
+      expect(copies()).toEqual({ "event-1": { repeat } })
+      const back = writeStudentEdits(undo)
+      expect(copies()).toEqual({
+        "event-1": { repeat },
+        [back.records[0]!.record]: { priority: "high" },
+      })
+      writeStudentEdits(back.undo)
+      expect(copies()).toEqual({ "event-1": { repeat } })
+    })
+
+    it.each([
+      ["signed in", "on"],
+      ["signed out", "kept"],
+    ] as const)(
+      "changes nothing when one of its statements fails, %s",
+      async (_, status) => {
+        await receive()
+        await signIn({ status })
+        student(newTask("task-3"))
+        const run = (write: () => WriteResult) => {
+          const before = dump(database)
+          for (let failing = 0; ; failing += 1) {
+            let count = 0
+            database.onExecute = () => {
+              if (count++ === failing) throw new Error("disk full")
+            }
+            let result: WriteResult | undefined
+            try {
+              result = write()
+            } catch {
+              // The failure asked for: what it left behind is what counts.
+            }
+            database.onExecute = undefined
+            if (count <= failing) {
+              expect(failing).toBeGreaterThan(15)
+              return result!
+            }
+            expect(result).toBeUndefined()
+            expect(dump(database)).toEqual(before)
+          }
+        }
+        const { undo } = run(() => student(deleteEvent))
+        expect(copies()).toEqual({})
+        run(() => writeStudentEdits(undo))
+        expect(Object.values(copies())).toEqual(
+          expect.arrayContaining(Object.values(BEFORE)),
+        )
+      },
+    )
   })
 })
 

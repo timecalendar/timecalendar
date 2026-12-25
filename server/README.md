@@ -190,6 +190,32 @@ Some students scan the code that opens their account (Hyperplanning, Moodle, a o
 The server refuses these codes and never keeps them. The message then says "login code, not kept" in place of the site:
 tell the person to look for the link of the calendar, and never ask for the code.
 
+## Calendars that stopped
+
+A calendar is refreshed only when a student opens the app, so an old date alone means nothing. Each refresh writes one
+row in `calendar_refresh`: the last success, or when the series of failures began and on how many days a refresh failed.
+`POST /v1/calendars/sync` then adds an optional `problem` to a calendar:
+
+| `state` | When | What helps |
+| --- | --- | --- |
+| `link_dead` | It failed for 5 days, on 3 different days, with an answer of the school, and 3 other links of the same host worked in the last 5 days | A new link |
+| `school_silent` | It failed for 5 days, on 3 different days, and no other link of the same host worked in the last 5 days | Waiting. A new link too after 30 days (`needsNewLink`) |
+
+Between the two there is no `problem`: only the date of the last refresh is known. The numbers and the reasons are in
+`src/modules/calendar/helpers/refresh-problem.ts`. `isEmpty` says that the link still opens without any class, which can
+also be the end of the classes.
+
+`calendar_sync_total` has a `host` label for the busiest sites (`WATCHED_UPSTREAM_HOSTS`), `other` for the rest. This
+finds a site that worked and stopped for 12 hours, often because the school cancelled its links:
+
+```promql
+sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="error"}[12h]))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) > 0.8
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="success"}[7d] offset 12h))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[7d] offset 12h)) >= 0.6
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
+```
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an

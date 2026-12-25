@@ -183,7 +183,7 @@ describe("French formatting", () => {
       "30 nov. – 6 déc. 2026",
     )
     expect(formatDateRange(local(28), local(3, 0, 0, 0, 2027))).toBe(
-      "28 déc. 2026 – 3 janv. 2027",
+      "28 déc. – 3 janv. 2027",
     )
   })
 
