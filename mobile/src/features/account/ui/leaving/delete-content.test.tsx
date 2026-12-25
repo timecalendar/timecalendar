@@ -184,9 +184,11 @@ describe("somebody else signs in while the sheet is open", () => {
     )
     await press("delete-continue-with-apple")
     await signInTom(client)
-    confirm({ status: "confirmed", token: "apple" })
+    const end = jest.fn()
+    confirm({ status: "confirmed", token: "apple", end })
     await settle()
     expect(server.deleteAccount).not.toHaveBeenCalled()
+    expect(end).toHaveBeenCalledTimes(1)
   })
 })
 

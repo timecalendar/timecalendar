@@ -105,38 +105,13 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     })
   }
 
-  /** A request about an account that is not the one of this student. */
+  /** The rule for the account that a request names is the one of the model. */
   function refuse(
     person: string,
     account: string,
   ): { error: ErrorCode } | null {
-    const read = model.readAccount(person)
-    if ("error" in read) return read
-    const { answer } = read
-    if (answer.status === "closed") return { error: "ACCOUNT_DELETED" }
-    return answer.account?.id === account
-      ? null
-      : { error: "ACCOUNT_NOT_STARTED" }
-  }
-
-  /**
-   * `ACCOUNT_DELETED` is only for the account that the request names, when it was the
-   * one of this student (design.md, step 2). The model says it for any other one too.
-   */
-  function nameDeleted<T extends object>(
-    served: T,
-    person: string,
-    body: unknown,
-  ): T | { error: ErrorCode } {
-    const named = (body as { account?: string } | null)?.account
-    const isDeleted = "error" in served && served.error === "ACCOUNT_DELETED"
-    if (!isDeleted || !named || deletedAccounts.get(named) === person)
-      return served
-    return {
-      error: deletedAccounts.has(named)
-        ? "OTHER_ACCOUNT"
-        : "ACCOUNT_NOT_STARTED",
-    }
+    const named = model.matchCalendars(person, { account, tokens: [] })
+    return "error" in named ? named : null
   }
 
   function endSessions(subject: string, kept?: string): void {
@@ -208,7 +183,7 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     const person = getPerson(ISSUER, readSubject(token))
     const route = `${init.method ?? "GET"} ${pathname}`
     const body: unknown = text === "" ? null : JSON.parse(text)
-    const served = nameDeleted(ask(route, person, body, token), person, body)
+    const served = ask(route, person, body, token)
     const error = "error" in served ? served.error : null
     requests.push({ route, person, body, error })
     return "error" in served

@@ -997,12 +997,12 @@ const NOTES = "Apporter la radio"
 
 // Loss 11 of docs/projects/cloud-sync/decisions/D02-conflict-rules.md.
 it.each([
-  ["stays when the same student joins again", "same", "add"],
-  ["stays when somebody else answers [Add]", "other", "add"],
-  ["ends when somebody else answers [Do not add]", "other", "doNotAdd"],
+  ["stays when the same student joins again", "same", "add", true],
+  ["ends when somebody else answers [Add]", "other", "add", false],
+  ["ends when somebody else answers [Do not add]", "other", "doNotAdd", false],
 ] as const)(
   "a text thrown away by a deletion %s",
-  async (_name, who, choice) => {
+  async (_name, who, choice, isKept) => {
     const { email } = signInAs()
     const typing = await phoneOf(email, () => {
       writeStudentEdits(oneOfEachKind)
@@ -1047,8 +1047,8 @@ it.each([
       expect(who === "same" || step === "ask").toBe(true)
       await join(app, step === "ask" ? choice : undefined)
       await untilStatus(app, "upToDate")
-      expect(await offers()).toHaveLength(choice === "add" ? 1 : 0)
-      if (choice === "doNotAdd") return
+      expect(await offers()).toHaveLength(isKept ? 1 : 0)
+      if (!isKept) return
       expect(await titles()).not.toContain("Dentiste")
       await app.account.client.restoreOffer({
         kind: "personalEvent",
@@ -1063,7 +1063,7 @@ it.each([
       const back = Object.values(await read()).filter(
         ({ description }) => description === NOTES,
       )
-      expect(back).toHaveLength(choice === "add" ? 1 : 0)
+      expect(back).toHaveLength(isKept ? 1 : 0)
     })
   },
   120_000,

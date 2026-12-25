@@ -233,7 +233,7 @@ describe("deleting the account", () => {
       person: tom.identity.person,
     })
     const answer = await calls.deleteAccount(await toDelete())
-    expect(answer).toMatchObject({ code: "ACCOUNT_NOT_STARTED" })
+    expect(answer).toMatchObject({ code: "OTHER_ACCOUNT" })
     for (const { identity } of [lea, tom])
       expect(servers.model.readAccount(identity.person)).toMatchObject({
         answer: { status: "open" },

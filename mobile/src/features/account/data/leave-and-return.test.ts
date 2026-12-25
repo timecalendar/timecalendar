@@ -282,7 +282,7 @@ describe("a text thrown away by a deletion", () => {
   // Loss 11 of docs/projects/cloud-sync/decisions/D02-conflict-rules.md.
   it.each([
     ["stays when the same student joins again", "lea", "add", true],
-    ["stays when somebody else answers [Add]", "tom", "add", true],
+    ["ends when somebody else answers [Add]", "tom", "add", false],
     ["ends when somebody else answers [Do not add]", "tom", "doNotAdd", false],
   ] as const)("%s", async (_name, who, choice, isKept) => {
     const { typing } = await throwTextAway()

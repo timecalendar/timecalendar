@@ -46,7 +46,7 @@ export function createServerCalls(
   async function askSignedIn<T>(
     ...asked: Parameters<typeof ask<T>>
   ): Promise<NetworkAnswer<T>> {
-    const answer = await ask(...asked)
+    const answer = await ask<T>(...asked)
     // Also when the login server ended the session during this call.
     return answer.status === "none" && session.getState().status !== "signedIn"
       ? SIGN_IN_FIRST
