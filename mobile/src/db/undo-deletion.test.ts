@@ -462,7 +462,7 @@ it("leaves a task of the account under its event when the deleted one comes besi
   })
 })
 
-describe("what the phone kept of a deleted event without showing it", () => {
+describe("what a deleted event has more than the one of the account", () => {
   const repeat = {
     from: "2027-01-11",
     shift: 0,
@@ -542,23 +542,31 @@ describe("what the phone kept of a deleted event without showing it", () => {
     expect(played.queue).toEqual([])
   })
 
+  // As for another title: the student would miss a rule, so it comes back beside.
   it.each<[string, Fields]>([
     ["another one", { repeat: { ...repeat, every: 2 } }],
     ["an emptied one", { repeat: null }],
-  ])("leaves the value of the account: %s", async (_, here) => {
-    const { inAccount, onPhone, sent } = await play(
-      { repeat, partOf },
-      { here },
-    )
+  ])("leaves the rule of the account: %s", async (_, here) => {
+    const { inAccount, onPhone } = await play({ repeat, partOf }, { here })
     const back = [
+      { record: "event-1", fields: { ...EVENT, time, ...here } },
       {
-        record: "event-1",
-        fields: expect.objectContaining({ ...here, partOf }),
+        record: expect.not.stringMatching("event-1"),
+        fields: { ...EVENT, time, repeat, partOf },
       },
     ]
     expect(inAccount).toEqual(back)
+    expect(onPhone).toEqual(expect.arrayContaining(back))
+    expect(onPhone).toHaveLength(2)
+  })
+
+  it("leaves the date of the account, and says nothing", async () => {
+    const here = { partOf: { ...partOf, day: "2027-01-18" } }
+    const { inAccount, onPhone, sent } = await play({ partOf }, { here })
+    const back = [{ record: "event-1", fields: { ...EVENT, time, ...here } }]
+    expect(inAccount).toEqual(back)
     expect(onPhone).toEqual(back)
-    expect(sent.map(({ set }) => set)).toEqual([{ partOf }])
+    expect(sent).toEqual([])
   })
 
   it("comes back with the event when the undo is before the download", async () => {
@@ -617,7 +625,7 @@ describe("what the phone kept of a deleted event without showing it", () => {
     await phone.client.syncNow()
     await phone.signOut()
     const { undo } = phone.edit({ do: "delete", ...ref })
-    expect(undo).toMatchObject([{ unknown: { repeat } }])
+    expect(undo).toMatchObject([{ fields: { repeat } }])
     await phone.signInAsOther()
     const before = phone.sent.length
     phone.edit(...undo)

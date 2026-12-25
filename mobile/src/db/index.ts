@@ -162,6 +162,7 @@ export {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   importedTexts,
   offeredTexts,
   personalEvents,

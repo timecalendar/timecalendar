@@ -16,6 +16,7 @@ import {
   isUsableCopy,
   type ItemKind,
   KIND_TABLES,
+  NATURAL_KINDS,
   readDetails,
   readFields,
   readFieldStates,
@@ -140,8 +141,9 @@ type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
  * - "create" of a calendar that is already there, with another calendar of the
  *   server, adds it again: the server no longer had the first one. Its name, its
  *   colour and its classes stay, it is shown, and nothing takes this back (D05).
- * - "change" writes a subject or a class mark that has no row yet. It never
- *   brings back an item that was deleted: the result says "missing".
+ * - "change" writes a subject or a mark that has no row yet, when it gives all
+ *   that the row needs. It never brings back an item that was deleted: the result
+ *   says "missing".
  * - `null` on a mark (`hidden`, `exam`) empties it even when nobody had set it: it
  *   must win over an older mark of the same class. On any other field that was never
  *   filled, it is an empty form field and changes nothing.
@@ -312,7 +314,6 @@ interface Context {
 }
 
 const MARKS: ReadonlySet<string> = new Set(["exam", "hidden"])
-const NATURAL_KINDS: ReadonlySet<RecordKind> = new Set(["subject", "classMark"])
 
 /** An edit can name an item with blanks. Those of a task are a part of its id. */
 const cleanId = (kind: RecordKind, record: string): string =>
@@ -470,12 +471,15 @@ function diff(
         (isUsableCopy(known.class) || !isUsableCopy(value))
       )
         continue
+      // The id of a mark is computed from its date.
+      if (name === "date" && known.date !== undefined) continue
       Object.assign(patch, stored)
       delete nextStates[name]
     }
-    // A task that was never ticked goes back to "not done", and a mark that was
-    // never set to what the class showed.
-    const unset = name === "done" ? false : (shown[name] ?? null)
+    // A task that was never ticked goes back to "not done", a date without a mark to
+    // "shown", and a mark that was never set to what the class showed.
+    const isOff = name === "done" || (kind === "dateMark" && name === "hidden")
+    const unset = isOff ? false : (shown[name] ?? null)
     before[name] = name in known ? known[name] : unset
   }
 
@@ -517,6 +521,8 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
       }
     case "classMark":
       return { key: id }
+    case "dateMark":
+      return { id }
     case "calendar":
       // Stand-ins, for a calendar of the account that the server no longer has.
       return {
@@ -611,12 +617,19 @@ function presentId(
   }
 }
 
+/**
+ * What an undo gives the item that is here again: the account sent the event back without
+ * these, as after a restore of its server.
+ */
+const GIVEN_BACK: ReadonlySet<string> = new Set(["repeat", "partOf"])
+
 /** The deleted item holds a text that the one here does not show. */
 function isTextLost(kind: ItemKind, deleted: Fields, here: Fields): boolean {
   const texts: readonly string[] = KINDS[kind].offeredBack
   // An accent can be stored in one or in two characters.
   const show = (value: unknown) => canonicalJson(value).normalize("NFC")
   return texts.some((name) => {
+    if (GIVEN_BACK.has(name) && !Object.hasOwn(here, name)) return false
     const text = deleted[name] ?? ""
     return text !== "" && show(text) !== show(here[name] ?? null)
   })
@@ -715,30 +728,38 @@ const hasSameAccount = (context: Context, deletion?: Deletion): boolean =>
   (context.hooks.isSameAccount?.(deletion, context) ?? true)
 
 /**
- * The item is here again, so an undo makes no other one. What the phone kept for the
- * deleted one without showing it would be lost: the item here gets the fields that it
- * never had. Nobody typed them now, so it is a repair (D02).
+ * The item is here again, so an undo makes no other one. How it repeats, and what the
+ * phone kept for the deleted one without showing it, would be lost: the item here gets
+ * the fields that it never had. Nobody typed them now, so it is a repair (D02).
  */
-function fillUnknown(context: Context, edit: CreateEdit): Outcome {
+function fillMissing(context: Context, edit: CreateEdit): Outcome {
   const { kind, deletion } = edit
   const ref = { kind, record: idOf(kind, edit.record) }
   const [row] = findRows(context, kind, ref.record)
   const unchanged: Outcome = { record: ref.record, outcome: "unchanged" }
-  if (!row || !edit.unknown || !hasSameAccount(context, deletion))
-    return unchanged
+  if (!row || !hasSameAccount(context, deletion)) return unchanged
   const copy = findUnknown(context, ref)
   const here = readJsonObject(copy?.fields) ?? {}
-  const unknown = neverHad(edit.unknown, {
-    ...fieldsOf(context, kind, row),
-    ...here,
-  })
-  if (Object.keys(unknown).length === 0) return unchanged
-  announce(
-    context,
-    { do: "change", ...ref, fields: {}, unknown, isRepair: true },
-    [{ kind, row }],
+  const had = { ...fieldsOf(context, kind, row), ...here }
+  const fields = neverHad(
+    Object.fromEntries(
+      Object.entries(edit.fields).filter(([name]) => GIVEN_BACK.has(name)),
+    ),
+    had,
   )
-  keepUnknown(context, ref, { ...here, ...unknown }, copy?.whole ?? false)
+  const unknown = neverHad(edit.unknown ?? {}, had)
+  const isAny = (some: Fields) => Object.keys(some).length > 0
+  if (!isAny(fields) && !isAny(unknown)) return unchanged
+  if (isAny(unknown)) {
+    announce(
+      context,
+      { do: "change", ...ref, fields: {}, unknown, isRepair: true },
+      [{ kind, row }],
+    )
+    keepUnknown(context, ref, { ...here, ...unknown }, copy?.whole ?? false)
+  }
+  if (isAny(fields))
+    save(context, { do: "change", ...ref, fields, isRepair: true } as Save)
   return { record: ref.record, outcome: "saved", undo: [] }
 }
 
@@ -749,7 +770,7 @@ function save(context: Context, edit: Save): Outcome {
     edit.do === "create" && edit.deletion
       ? bringBack(context, edit, edit.deletion)
       : undefined
-  if (edit.do === "create" && back === null) return fillUnknown(context, edit)
+  if (edit.do === "create" && back === null) return fillMissing(context, edit)
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
@@ -784,7 +805,8 @@ function save(context: Context, edit: Save): Outcome {
   })
 
   if (!row) {
-    if (edit.do === "change" && !NATURAL_KINDS.has(kind))
+    const isWhole = REQUIRED[kind].every((name) => fields[name] != null)
+    if (edit.do === "change" && !(NATURAL_KINDS.has(kind) && isWhole))
       return { record: id, outcome: "missing" }
     const base = newRow(kind, id, now)
     const states = readFieldStates(kind, base)

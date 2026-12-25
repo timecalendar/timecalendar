@@ -212,7 +212,7 @@ describe("the choices", () => {
     phone.changeElsewhere({ set: { repeat: REPEAT } })
     await phone.client.syncNow()
     const { undo } = phone.edit(DELETION)
-    expect(undo).toMatchObject([{ unknown: { repeat: REPEAT } }, {}])
+    expect(undo).toMatchObject([{ fields: { repeat: REPEAT } }, {}])
     const { memory, revision } = await syncStorage.read([])
     await syncStorage.apply(
       [{ do: "remember", memory: { ...memory!, account: "started-again" } }],
@@ -220,8 +220,8 @@ describe("the choices", () => {
     )
     expect(await comesBack(phone, undo)).toEqual(NEW)
     const { records } = await readPhone()
-    for (const { fields } of records)
-      expect(fields).not.toHaveProperty("repeat")
+    const rules = records.flatMap(({ fields }) => fields.repeat ?? [])
+    expect(rules).toEqual([REPEAT])
   })
 
   it("comes back once the copy is put back, and the next sheet counts it", async () => {
@@ -426,7 +426,7 @@ describe("played a second time", () => {
     await playIn(phone, undo)
   })
 
-  it("puts back only once the fields that the phone does not show", async () => {
+  it("puts back only once how an event repeats", async () => {
     const phone = await openPhone()
     phone.edit(newEvent("event-1", "Dentist"))
     await phone.signIn()
