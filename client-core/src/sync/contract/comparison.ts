@@ -46,8 +46,11 @@ export type JoiningSheet = {
 export type FieldDifference = {
   readonly kind: KindName
   readonly record: string
-  /** What the student calls the item: a subject, an event, a calendar. */
-  readonly name: string
+  /**
+   * What the student calls the item: a subject, an event, a calendar. Null for a date
+   * of an event that is not here: each app has its own words for it.
+   */
+  readonly name: string | null
   readonly field: string
   readonly onDevice: Json
   readonly inAccount: Json

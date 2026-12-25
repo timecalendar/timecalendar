@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { ALL_CASES } from "./allCases"
 import type { Case } from "./cases"
+import { CLOSED_LINE_CASES } from "./closedLineCases"
+import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LINE_CASES } from "./lineCases"
+import { LINE_END_CASES } from "./lineEndCases"
 import { OFFER_CASES } from "./offerCases"
 import { runCase } from "./runCase"
 
@@ -31,7 +34,15 @@ const STOP_BETWEEN_PAGES = [
 // The deletions of an event and of its tasks nearly always come in one page: that
 // of the server is large. A page that is full ends between them.
 describe.each([1, 1000])("the same scripts, in pages of %i", (page) => {
-  const cases = [...LINE_CASES, ...OFFER_CASES, ...JOINING_CASES].filter(
+  const cases = [
+    ...CLOSED_LINE_CASES,
+    ...RESTORED_LINE_CASES,
+    ...LINE_CASES,
+    // The others stop after some pages.
+    ...LINE_END_CASES.filter((one) => one.script.page > 1),
+    ...OFFER_CASES,
+    ...JOINING_CASES,
+  ].filter(
     ({ name, script }) =>
       script.page !== page && !STOP_BETWEEN_PAGES.includes(name),
   )

@@ -184,6 +184,8 @@ export async function createDevice(
       },
       server: SERVER,
       whenDeleted: "keepData",
+      // The one of `MEMORY`, so that no test starts with a full download.
+      format: 1,
       platform: { now: () => now, newId, random: () => 0.5 },
       ...options,
       compare,

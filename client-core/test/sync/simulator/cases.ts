@@ -6,6 +6,7 @@ import type {
 } from "../../../src/sync/contract"
 import { type Exception, Violation } from "./judge"
 import type { Action, Script } from "./script"
+import { toText } from "./toText"
 import type { End } from "./world"
 
 // Scripts written by hand. The first two groups come from the research (X06),
@@ -23,6 +24,8 @@ export type Case = {
    * restore of the script comes before that change is accepted.
    */
   readonly acceptsOnServer?: readonly Exception[] | undefined
+  /** With other steps, when the pages of the real server never show the same end. */
+  readonly onServer?: Script | undefined
   /** What must be true at the end, beyond the rules of the judge. */
   readonly check: ((end: End) => void) | null
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
@@ -96,7 +99,7 @@ const move = (d: number, n: number, to: number): Action => ({
   n,
   to,
 })
-const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
+export const tooLong = (d: number): Action => ({ a: "tooLong", d, n: 0 })
 const openForm = (d: number): Action => ({ a: "openForm", d, kind: 0, n: 0 })
 const saveForm = (
   d: number,
@@ -140,7 +143,12 @@ export const signIn = (
   d: number,
   account = 0,
   choice: "add" | "doNotAdd" = "add",
-): Action => ({ a: "signIn", d, account, choice })
+): Action => ({
+  a: "signIn",
+  d,
+  account,
+  choice,
+})
 const backUp: Action = { a: "backUp", d: 0 }
 /** The backup of device 0 on a new device. The old one lives on, or not. */
 const copy: Action = { a: "fromBackup", d: 0 }
@@ -225,8 +233,7 @@ export const holds =
     const isFound = (fields: Fields) =>
       found.some((one) =>
         Object.entries(fields).every(
-          ([name, value]) =>
-            JSON.stringify(one.fields[name]) === JSON.stringify(value),
+          ([name, value]) => toText(one.fields[name]) === toText(value),
         ),
       )
     demand(
@@ -236,7 +243,7 @@ export const holds =
     )
   }
 /** One of several items of a kind has this text in its first field. */
-const hasTitle =
+export const hasTitle =
   (kind: string, value: string) =>
   ({ accounts: [account = []] }: End): void => {
     const found = ofKind(account, kind).map(({ fields }) => fields["title"])
@@ -316,7 +323,9 @@ export const offers =
 export const lines =
   (d: number, ...texts: readonly string[]) =>
   (end: End): void => {
-    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    const found = offersOf(end, d).map(
+      ({ fields }) => fields["title"] ?? fields["text"],
+    )
     demand(
       found.length === texts.length &&
         texts.every((text) => found.includes(text)),
@@ -587,7 +596,9 @@ const DISPUTED: readonly Case[] = [
   define(
     "wipe 2: and there was an unsent edit",
     script([SUBJECT], 1, [edit(0), wipe, sync(0)]),
-    { accepts: ["lostDevice"] },
+    {
+      accepts: ["lostDevice"],
+    },
   ),
   define(
     "keep 1: edits on both sides while signed out",
@@ -637,7 +648,9 @@ const DISPUTED: readonly Case[] = [
       [EVENT],
       1,
       [remove(0), signOut(0), signIn(0, 1), sync(0), signOut(0), signIn(0)],
-      { accounts: 2 },
+      {
+        accounts: 2,
+      },
     ),
     { accepts: ["joined"] },
   ),
@@ -647,7 +660,9 @@ const DISPUTED: readonly Case[] = [
       [EVENT],
       1,
       [edit(0), signOut(0), signIn(0, 1, "doNotAdd"), sync(0), add(0)],
-      { accounts: 2 },
+      {
+        accounts: 2,
+      },
     ),
     { accepts: ["joined"] },
   ),
@@ -1130,7 +1145,9 @@ const DISPUTED: readonly Case[] = [
       [EVENT],
       1,
       [type(0, "A"), add(1), sync(1), slow(0, 1, 5, title, "twice"), sync(1)],
-      { page: 1 },
+      {
+        page: 1,
+      },
     ),
     {
       accepts: ["delay"],
@@ -1494,7 +1511,9 @@ const RARE_PATHS: readonly Case[] = [
       [SUBJECT],
       1,
       [type(0, "an emoji", emoji), sync(0), sync(1), upgrade(1)],
-      { oldApp: true },
+      {
+        oldApp: true,
+      },
     ),
     { check: holds("subject", { emoji: "an emoji" }) },
   ),
@@ -1522,7 +1541,9 @@ const RESTORED_TWICE = all(
       "three tasks",
       end.accounts,
     ),
-  offersNothing(0, 1),
+  offersNothing(0),
+  // The title of device 1 came after the other one, and lost.
+  offers(1, "personalEvent", 0, "personalEvent title"),
 )
 
 /**
@@ -2833,7 +2854,9 @@ const FROM_RANDOM: readonly Case[] = [
       [EVENT],
       1,
       [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60), forget],
-      { devices: 1 },
+      {
+        devices: 1,
+      },
     ),
     { accepts: ["forgotten"], check: ends("personalEvent", "A") },
   ),
@@ -4050,7 +4073,10 @@ const REVIEWED: readonly Case[] = [
       [EVENT],
       0,
       [signIn(0), { a: "deleteAccount", d: 0, account: 1 }, sync(0)],
-      { signedIn: false, accounts: 2 },
+      {
+        signedIn: false,
+        accounts: 2,
+      },
     ),
     {
       check: ({ accounts: [, next = []] }) =>
@@ -4510,7 +4536,9 @@ const AFTER_RESTORE: readonly Case[] = [
       [CALENDAR],
       0,
       [add(0), signIn(0), sync(0), add(1), loseSeveral, signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: all(isLost, holds("calendar", {})) },
   ),
@@ -4686,7 +4714,9 @@ const NEVER_SENT: readonly Case[] = [
       [CALENDAR],
       0,
       [add(0), signIn(0), signIn(1), add(1), type(1, "typed later"), sync(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: holds("calendar", { name: "typed later" }) },
   ),

@@ -87,7 +87,9 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   const sendable = new Set<QueueRow>()
   for (const row of ordered) {
     if (sendable.has(row)) continue
-    const creation = creations.get(keyOf(row))
+    // Not before a deletion that was first: it would take the new text away.
+    const creation =
+      row.action === "delete" ? undefined : creations.get(keyOf(row))
     if (creation) {
       sendable.add(creation)
       for (const edit of edits.get(creation) ?? [])

@@ -1,9 +1,12 @@
 import crypto from "node:crypto"
 import type { NestExpressApplication } from "@nestjs/platform-express"
+import { RETENTION_DELETED_ITEM_TEXTS_DAYS } from "config/constants"
+import { subDays } from "date-fns"
 import { AccountModule } from "modules/account/account.module"
 import { getPerson } from "modules/account/person"
 import { startNewEpochs } from "modules/support/new-epoch"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
+import { SyncCleanupRepository } from "modules/sync/repositories/sync-cleanup.repository"
 import { SyncModule } from "modules/sync/sync.module"
 import { setAccountSwitches } from "test-utils/account/account-switches"
 import { DeletionOutside } from "test-utils/account/deletion-outside"
@@ -36,6 +39,8 @@ const MOST_STEPS = 200
 
 const isEmptyPage = ({ more, results, records }: Page) =>
   more === true && results?.length === 0 && records?.length === 0
+
+const { liveRecords } = SYNC_LIMITS
 
 /** Only `Date` is the one of the world. */
 const REAL_TIMERS = [
@@ -114,6 +119,7 @@ export class RealServer {
     this.ids = 0
     this.pageSize = pageSize
     this.restores = 0
+    SYNC_LIMITS.liveRecords = liveRecords
     await this.db.query(
       `DELETE FROM "account"; DELETE FROM "closed_account";
        DELETE FROM "calendar"; DELETE FROM "feature_flag";
@@ -147,6 +153,10 @@ export class RealServer {
       case "loseCalendars":
         await this.loseCalendars(String(first))
         break
+      case "fill":
+        // Every account is full, whatever it holds.
+        SYNC_LIMITS.liveRecords = first === true ? 0 : liveRecords
+        break
       case "backUp":
         return this.backUp()
       case "restore":
@@ -169,6 +179,7 @@ export class RealServer {
    * in short steps, so that it has room for one item and not for the next one.
    */
   async sync(person: string, request: object): Promise<Answer> {
+    await this.eraseDeletedTexts()
     for (let steps = 0; steps < MOST_STEPS; steps += 1) {
       const served = await this.send(person, "POST", "/v1/sync", request)
       if ("error" in served || !isEmptyPage(served.answer as Page))
@@ -290,6 +301,18 @@ export class RealServer {
     }
     this.restores += 1
     await startNewEpochs(this.db, `restore ${this.restores}`)
+  }
+
+  /** What the daily cleaning does after 30 days. */
+  private async eraseDeletedTexts(): Promise<void> {
+    const cleanup = this.app.get(SyncCleanupRepository)
+    const now = new Date()
+    const limit = subDays(now, RETENTION_DELETED_ITEM_TEXTS_DAYS)
+    while (true) {
+      const account = await cleanup.findAccountToBlank(limit)
+      if (account === null) return
+      await cleanup.blank(account, limit, now, 100)
+    }
   }
 
   /** What the daily cleaning does after 180 days. */

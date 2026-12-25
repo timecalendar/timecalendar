@@ -32,6 +32,8 @@ real server follows T16, T20 and T21.
 
 - The 54 planted bugs of the research are all found.
 - 100,000 random scripts with restores and joining pass on the model, and the run of one hour passes on the real server, without a case outside the list in [D02](../../decisions/D02-conflict-rules.md).
+- The scripts come from one list, `allCases.ts`. If those of the contract of [repeating events](../../../repeating-events/roadmap.md) are on `main` first, this ticket
+  plays them on the real server too: every one written by hand, and at least 1,000 random ones of `--series`. The nightly run draws `--series` as well.
 
 ## Acceptance and verification
 

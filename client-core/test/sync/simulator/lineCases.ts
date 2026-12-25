@@ -37,11 +37,11 @@ import type { End } from "./world"
 // joins another one, and a line holds the values of one text only.
 
 /** The first task of an event. */
-const typeTask = (d: number, value: string): Action => ({
+export const typeTask = (d: number, value: string): Action => ({
   ...type(d, value),
   kind: 1,
 })
-const closeLine = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
+export const closeLine = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
 const everybody = [sync(0), sync(1), sync(2)]
 
 /** The open lines of a device, each with exactly these texts. */
@@ -129,7 +129,6 @@ const TASKS: readonly Case[] = [
       sync(0),
     ]),
     {
-      accepts: ["restoredItem"],
       check: all(
         holds("task", { text: "mine" }, { text: "only here" }),
         offersNothing(0, 1),
@@ -618,14 +617,27 @@ const RENAMED: readonly Case[] = [
   ),
 ]
 
-const erase = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+export const erase = (d: number): Action => ({
+  a: "signOut",
+  d,
+  mode: "remove",
+})
 /**
  * Device 1 brought the event back, and has not sent its task yet. Device 0 has
  * the event only. It deletes the first one, whose task got another text on
- * device 2, so this task joins the event that is back.
+ * device 2, so this task joins the event that is back. The deletion of the task
+ * comes on a page of its own, with the answer about `other`.
  */
-const joinsEventAfter = (
-  before: readonly Action[],
+export const joinsEventWith = (
+  {
+    before = [],
+    other,
+    steps = [step(0), step(0)],
+  }: {
+    before?: readonly Action[]
+    other: Action
+    steps?: readonly Action[]
+  },
   ...last: readonly Action[]
 ) =>
   script(
@@ -653,14 +665,27 @@ const joinsEventAfter = (
       ...before,
       erase(2),
       remove(0, 0, 1),
-      edit(0, color),
-      step(0),
-      step(0),
+      other,
+      ...steps,
       ...last,
     ],
     { page: 1 },
   )
-const joinsEvent = (...last: readonly Action[]) => joinsEventAfter([], ...last)
+export const joinsEventAfter = (
+  before: readonly Action[],
+  ...last: readonly Action[]
+) => joinsEventWith({ before, other: edit(0, color) }, ...last)
+export const joinsEvent = (...last: readonly Action[]) =>
+  joinsEventAfter([], ...last)
+/**
+ * The task that goes with its event has a page of its own on the real server,
+ * where the thrown away texts of both are too long for one.
+ */
+export const joinsEventLater = (...last: readonly Action[]) =>
+  joinsEventWith(
+    { other: edit(0, color), steps: [step(0), step(0), step(0), step(0)] },
+    ...last,
+  )
 const JOINS: readonly Case[] = [
   define(
     "line: the task that was brought back keeps its text, and the session ends before the answer",
@@ -702,7 +727,16 @@ const JOINS: readonly Case[] = [
       { a: "closeMessage", d: 0 },
       sync(0),
     ),
-    { check: offers(0, "task", 0, "v2") },
+    {
+      onServer: joinsEventLater(
+        sync(1),
+        erase(1),
+        wait(31 * 24),
+        { a: "closeMessage", d: 0 },
+        sync(0),
+      ),
+      check: offers(0, "task", 0, "v2"),
+    },
   ),
   define(
     "line: a task joins the event that is back, and the account takes it",
@@ -726,7 +760,10 @@ const WAITING: readonly Case[] = [
   define(
     "line: the 30 days of a text that is sent begin when it leaves the screen",
     joinsEvent(sync(1), erase(1), ...opensLate, sync(0)),
-    { check: offers(0, "task", 0, "v2") },
+    {
+      onServer: joinsEventLater(sync(1), erase(1), ...opensLate, sync(0)),
+      check: offers(0, "task", 0, "v2"),
+    },
   ),
   define(
     "line: the student closes the line of a text that is sent, and the text loses",

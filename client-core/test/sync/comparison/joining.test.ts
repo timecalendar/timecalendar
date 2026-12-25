@@ -666,7 +666,9 @@ describe("[Do not add]", () => {
     const { result, after } = await compareWith(
       { records: [emptied] },
       account(50, records),
-      { choice: "doNotAdd" },
+      {
+        choice: "doNotAdd",
+      },
     )
     expect(result.sheet).toBeNull()
     expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])

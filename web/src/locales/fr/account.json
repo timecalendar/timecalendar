@@ -33,6 +33,7 @@
   "joining": {
     "title": "Ajouter les données de ce navigateur à votre compte ?",
     "titleOther": "Ces données viennent d’un autre compte",
+    "titleValues": "Votre compte a d’autres valeurs",
     "titleEmpty": "Ce compte est vide",
     "onDevice": "Dans ce navigateur :",
     "inAccount": "Dans votre compte :",
@@ -42,10 +43,15 @@
     "classMarks": "{count, plural, one {# événement marqué ou masqué} other {# événements marqués ou masqués}}",
     "accountEmpty": "Votre compte est vide. Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l’indique dans Compte et synchronisation.",
     "accountLost": "Votre compte n’a plus vos données. Ajoutez-les pour les y remettre.",
+    "notKeptSubjects": "{count, plural, one {# matière a} other {# matières ont}} un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
+    "notKeptItems": "{count, plural, one {# élément est différent} other {# éléments sont différents}} ici. Votre compte garde ses valeurs.",
     "shared": "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
     "add": "Ajouter",
     "addHint": "Rien n’est supprimé.",
+    "addHintNotKept": "Les valeurs différentes de ce navigateur sont effacées.",
+    "continue": "Continuer",
     "doNotAdd": "Ne pas ajouter",
+    "setAside": "Mettre de côté",
     "doNotAddHint": "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées.",
     "doNotAddHintUnsaved": "Rien n’est gardé dans ce navigateur : ces données seront effacées.",
     "doNotAddHintBefore": "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion.",
@@ -62,6 +68,7 @@
     "finish": "Terminé",
     "differentSubjects": "{count, plural, one {# matière avait} other {# matières avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
     "differentItems": "{count, plural, one {# élément avait} other {# éléments avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
+    "differentValues": "{count, plural, one {# élément était différent} other {# éléments étaient différents}}. Les valeurs de votre compte ont été gardées.",
     "compare": "Comparer",
     "newAccountsPaused": "La création de comptes est en pause. Rien n’a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard.",
     "noSpace": "Le stockage de ce navigateur est plein. Rien n’a changé. Libérez de la place, puis réessayez.",
@@ -74,6 +81,8 @@
     "none": "Aucun",
     "yes": "Oui",
     "no": "Non",
+    "other": "Différent",
+    "dateOfEvent": "Date d’un événement",
     "fields": {
       "name": "Nom",
       "title": "Nom",
@@ -87,7 +96,8 @@
       "location": "Lieu",
       "description": "Description",
       "text": "Texte",
-      "done": "Terminé"
+      "done": "Terminé",
+      "other": "Autre information"
     }
   },
   "state": {

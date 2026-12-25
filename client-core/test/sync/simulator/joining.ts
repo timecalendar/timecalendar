@@ -9,8 +9,9 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
-import { stringify } from "./stringify"
+import { toText as toJson } from "./toText"
 
 // What D04 promises to a device that joins an account, checked at each joining of
 // each script. Written from the decision: it shares no code with the comparison.
@@ -43,25 +44,42 @@ export type Joining = {
   /** Its 30 days are over: the app erases it at its next start. */
   readonly isCopyOver: boolean
   readonly addressOf: (token: string) => string
+  /**
+   * An app from before sends no field that it does not know, and asks nothing about
+   * it. It keeps the value, and its update sends it.
+   */
+  readonly knows: (kind: string, field: string) => boolean
 }
+
+type OfferedItem = Pick<OfferedText, "kind" | "record" | "fields">
+
+/** What takes an item off a device without the engine being wrong. */
+export type GoneBy = "damaged" | "setAside" | "deleted"
 
 const fail = (message: string): never => {
   throw new Violation("JOIN", message)
 }
-const encode = (value: Json | undefined) => stringify(value ?? null)
+const encode = (value: unknown) => toJson(value ?? null)
 
 /** Written by the school or by the app. The owner has a check of its own. */
-const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner"])
-/** A student wrote it, and may have cleared or unticked it. */
+const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner", "date"])
+/**
+ * A student wrote it, and may have cleared or unticked it. With `partOf`: other dates
+ * show without it.
+ */
 const isWritten = ([field]: readonly [string, Json]) => !NOT_TYPED.has(field)
 /** A student would miss it. */
 const isTyped = ([field, value]: readonly [string, Json]) =>
-  isWritten([field, value]) && value !== null && value !== "" && value !== false
+  isWritten([field, value]) &&
+  field !== "partOf" &&
+  value !== null &&
+  value !== "" &&
+  value !== false
 const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 
 /** An emptied subject or mark says nothing. The others are made by the student. */
 const saysSomething = ({ kind, fields }: LocalRecord) =>
-  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
+  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
 
 const eventOf = ({ kind, fields }: LocalRecord) => {
   const owner = kind === "task" ? fields.owner : null
@@ -70,7 +88,7 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
 }
 
 /** An event typed twice: title, start, end and place. */
-const meetingOf = ({ fields }: LocalRecord) =>
+const meetingOf = ({ fields }: Pick<LocalRecord, "fields">) =>
   encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
 
 const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
@@ -80,8 +98,8 @@ const canMeet = (a: LocalRecord, b: LocalRecord) =>
   (hasSameDescription(a, b) || !a.fields.description || !b.fields.description)
 
 export const isSameDump = (a: Dump, b: Dump): boolean => {
-  const toText = (dump: Dump) =>
-    stringify(
+  const encodeDump = (dump: Dump) =>
+    encode(
       [...dump]
         .toSorted(([first], [second]) => (first < second ? -1 : 1))
         .map(([key, { fields, calendar }]) => [
@@ -90,7 +108,7 @@ export const isSameDump = (a: Dump, b: Dump): boolean => {
           calendar?.token,
         ]),
     )
-  return toText(a) === toText(b)
+  return encodeDump(a) === encodeDump(b)
 }
 
 /** The item of this account that an item of the device is, or becomes. */
@@ -166,7 +184,11 @@ function listLacking({
   account,
   deleted,
   addressOf,
-}: Pick<Joining, "before" | "account" | "deleted" | "addressOf">): string[] {
+  knows,
+}: Pick<
+  Joining,
+  "before" | "account" | "deleted" | "addressOf" | "knows"
+>): string[] {
   const met = meetEvents({ before, account, deleted })
   return [...before.dump].flatMap(([key, item]) => {
     const event = eventOf(item)
@@ -179,9 +201,13 @@ function listLacking({
     const isThere = theirs !== null && item.kind === "calendar"
     if (!isThere && (deleted.has(key) || (event && deleted.has(event))))
       return []
-    if (!theirs) return saysSomething(item) ? [key] : []
+    const isKnown = Object.keys(item.fields).some((one) =>
+      knows(item.kind, one),
+    )
+    if (!theirs) return isKnown && saysSomething(item) ? [key] : []
     return Object.entries(item.fields)
       .filter((field) => isTyped(field) && !(field[0] in theirs.fields))
+      .filter(([name]) => knows(item.kind, name))
       .map(([name]) => `${key}.${name}`)
   })
 }
@@ -190,7 +216,10 @@ function listLacking({
 type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
-/** What the sheet says of these items. An emptied one is not counted. */
+/**
+ * What the sheet says of these items. An emptied one is not counted, nor a date of a
+ * series, which goes with its event.
+ */
 function describeContents(items: Iterable<LocalRecord>): Told {
   const told = [...items].filter(saysSomething)
   const count = (kind: string) => told.filter((one) => one.kind === kind).length
@@ -218,7 +247,7 @@ const toCounts = (told: Told) =>
 
 /** D04: a value that differs has no copy to go to when an older one is there. */
 function checkNotKept({ notKept }: JoiningSheet, joining: Joining): void {
-  const { before, account, earlierCopy, isCopyOver } = joining
+  const { before, account, earlierCopy, isCopyOver, knows } = joining
   if (!earlierCopy && notKept.length > 0)
     fail("the sheet speaks of values that a copy will hold")
   const items = [...before.dump.values()]
@@ -240,6 +269,7 @@ function checkNotKept({ notKept }: JoiningSheet, joining: Joining): void {
       const inAccount = theirs?.fields[name]
       if (!theirs || inAccount === undefined) continue
       if (encode(inAccount) === encode(value)) continue
+      if (!knows(item.kind, name)) continue
       if (!notKept.some(says(theirs, name, value, inAccount)))
         fail(`the sheet does not say that ${key}.${name} is kept nowhere`)
     }
@@ -290,7 +320,7 @@ export function checkQuestion(
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
 export function checkUntouched(before: Holding, after: Holding): void {
-  const rest = ({ queue, offers }: Holding) => stringify([queue, offers])
+  const rest = ({ queue, offers }: Holding) => toJson([queue, offers])
   if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
     fail("it did not end, and the device changed")
 }
@@ -318,7 +348,16 @@ export function checkEnded(before: Holding, after: Holding): void {
  */
 export function checkOffers(
   { before, after, account }: Joining,
-  { areKept }: { areKept: boolean },
+  {
+    areKept,
+    isAdded,
+    whyGone,
+  }: {
+    areKept: boolean
+    /** `checkAdded` looks at this join too. */
+    isAdded: boolean
+    whyGone: (key: string) => GoneBy | undefined
+  },
 ): number {
   const list = (offers: readonly OfferedText[]) =>
     offers
@@ -331,8 +370,55 @@ export function checkOffers(
       }))
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
+  // A `restored` line is in no list: its text is on the screen, under one of two
+  // ids. Only what is named in `GoneBy` may take it from there. An engine that
+  // loses the item by itself must still have the line.
+  const getKeysBack = ({ kind, record, fields }: OfferedItem) =>
+    [record, getEarlierId({ kind, record, fields })].map(
+      (id) => `${kind}/${getRestoredId({ kind, record: id })}`,
+    )
+  const getShown = (item: OfferedItem) =>
+    getKeysBack(item).flatMap((key) => before.dump.get(key) ?? [])
+  const wasShown = (item: OfferedItem) => getShown(item).length > 0
+  const isGone = (item: OfferedItem) =>
+    !wasShown(item) &&
+    getKeysBack(item).some((key) => whyGone(key) !== undefined)
+  // The account has the same event, and the join put the two together (D04). All
+  // that the student typed is in that one, or was on the screen until this join:
+  // then the item is like any other, and the rules of the join ask for the last
+  // screen, the sheet and the copy. A value on neither side was lost before.
+  const isMerged = (item: OfferedItem) => {
+    if (item.kind !== "personalEvent") return false
+    const shown = getShown(item)
+    return [...after.dump].some(
+      ([key, one]) =>
+        account.has(key) &&
+        one.kind === item.kind &&
+        meetingOf(one) === meetingOf(item) &&
+        shown.some((here) => {
+          const sides = isAdded && canMeet(here, one) ? [one, here] : [one]
+          return Object.entries(item.fields)
+            .filter(isTyped)
+            .every(([name, value]) =>
+              sides.some(
+                ({ fields }) => encode(fields[name]) === encode(value),
+              ),
+            )
+        }),
+    )
+  }
+  // No reason lets a line go on to another student.
+  const settled = new Set(
+    before.offers
+      .filter(({ restored }) => areKept && restored)
+      .flatMap((offer) => [offer, ...offer.tasks])
+      .filter((item) => isGone(item) || isMerged(item))
+      .map(({ kind, record }) => `${kind}/${record}`),
+  )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(({ key }) => !before.dump.has(key))
+  const earlier = list(before.offers).filter(
+    ({ key }) => !before.dump.has(key) && !settled.has(key),
+  )
   for (const { key, restored, text } of earlier) {
     const found = now.filter((one) => one.key === key)
     if (!areKept) {
@@ -391,10 +477,11 @@ const says =
 
 /** No copy has what this device typed, so all of it is in the account. */
 function checkNothingLost(joining: Joining) {
-  const { before, account } = joining
+  const { before, account, knows } = joining
   const met = meet(joining, account)
   for (const [key, item] of before.dump)
     for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
+      if (!knows(item.kind, name)) continue
       if (encode(met.get(key)?.fields[name]) !== encode(value))
         fail(`${key}.${name} is not added, and no copy has it`)
     }
@@ -428,13 +515,15 @@ export function checkAdded(
   /** The one that was answered. Null when there was no question. */
   sheet: JoiningSheet | null,
 ): void {
-  const { before, after, account, deleted, setAside } = joining
+  const { before, after, account, deleted, setAside, knows } = joining
   const checkReplaced = (
     key: string,
     name: string,
     test: (difference: Difference) => boolean,
     message: string,
   ) => {
+    // It says nothing of what it does not know (D02, 5).
+    if (!knows(key.slice(0, key.indexOf("/")), name)) return
     // Killed at the end: the student saw no last screen.
     if (result && !result.differences.some(test)) fail(message)
     // Also when killed: it is in a copy, or the student saw it before.
@@ -450,7 +539,7 @@ export function checkAdded(
       if (encode(after.dump.get(key)?.fields[name]) !== encode(value))
         fail(`${key}.${name} is not the value of the account`)
 
-  const offered = stringify(after.offers)
+  const offered = encode(after.offers)
   const waiting = new Set(
     after.queue.flatMap(({ kind, record, fields }) =>
       fields.map((name) => `${kind}/${record}.${name}`),
@@ -469,7 +558,9 @@ export function checkAdded(
       const back = after.dump.get(`${item.kind}/${getRestoredId(item)}`)
       for (const [name, value] of written.filter(isTyped)) {
         const isText = typeof value === "string" && item.kind !== "calendar"
-        if (!isText || offered.includes(encode(value))) continue
+        // The rule of a series is offered back with its texts.
+        if (!(isText || name === "repeat") || offered.includes(encode(value)))
+          continue
         if (encode(back?.fields[name]) === encode(value)) continue
         isReplaced = true
         // Two texts for one deleted item: the one of the account is offered.
@@ -497,7 +588,7 @@ export function checkAdded(
       if (inAccount === undefined) {
         if (encode(present.fields[name]) !== encode(value))
           fail(`${key}.${name} is gone from the device`)
-        if (!waiting.has(`${keyNow}.${name}`))
+        if (knows(item.kind, name) && !waiting.has(`${keyNow}.${name}`))
           fail(`${key}.${name} will never be sent`)
         continue
       }

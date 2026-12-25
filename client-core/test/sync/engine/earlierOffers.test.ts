@@ -93,6 +93,26 @@ describe("two texts for one item", () => {
     )
   })
 
+  // A device has the rule as it wrote it, or as the database of the server gives it.
+  it("gives one id to a rule, whatever the order of its parts", () => {
+    const repeat = {
+      from: "2026-10-04",
+      shift: 0,
+      every: 1,
+      unit: "week",
+      weekdays: null,
+      until: null,
+      zone: "Europe/Paris",
+    }
+    const [first, second] = [
+      repeat,
+      Object.fromEntries(Object.entries(repeat).toReversed()),
+    ].map((one) => idOf(offerNext([line({ ...TEXT, repeat: one })], other)))
+    expect(first).toBeDefined()
+    expect(second).toBe(first)
+    expect(first).not.toBe(idOf(offerNext([line(TEXT)], other)))
+  })
+
   it("has one line when one text is the other one and a note", () => {
     const whole = { ...TEXT, description: "Bring the card" }
     for (const lines of [
@@ -101,6 +121,13 @@ describe("two texts for one item", () => {
       offerNext([], TEXT, [whole]),
     ])
       expect(lines.map(({ fields }) => fields)).toEqual([whole])
+  })
+
+  it("gives a line that was brought back its place in the lists again", () => {
+    const back = { ...line(other), closed: true, restored: true }
+    const lines = offerNext([back], TEXT)
+    expect(lines).toHaveLength(2)
+    expect(lines.map(({ restored }) => restored)).toEqual([false, false])
   })
 
   it("has a line for each text when each has a note of its own", () => {

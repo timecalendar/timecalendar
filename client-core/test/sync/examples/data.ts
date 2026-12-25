@@ -153,7 +153,11 @@ export const field = (
   value: Fields[string],
   version: number,
   typed = MONDAY,
-): StoredField => ({ value, version, typed })
+): StoredField => ({
+  value,
+  version,
+  typed,
+})
 
 /** A record whose fields were all accepted at once, then `later` ones. */
 export function stored(
@@ -214,3 +218,22 @@ export const request = (
   changes,
   ...rest,
 })
+
+export const SYNC = {
+  route: "POST /v1/sync",
+  is: "exchange",
+  status: 200,
+} as const
+
+/** What an answer says when nothing special happened. */
+export const page = {
+  epoch: EPOCH,
+  restart: false,
+  restores: null,
+  more: false,
+} as const
+
+/** When the changes were typed. */
+export const AT = "2026-10-04T08:55:02Z"
+export const MEANWHILE = "2026-10-04T08:58:00Z"
+export const LATER = "2026-10-04T09:05:00Z"

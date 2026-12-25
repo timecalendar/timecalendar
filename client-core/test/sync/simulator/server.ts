@@ -10,6 +10,7 @@ import type {
   ChangeResult,
   ErrorCode,
   Fields,
+  Json,
   KindName,
   Refusal,
   RefusalReason,
@@ -19,6 +20,7 @@ import type {
   SyncRequest,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
+import { isDateOf, isRepeat } from "../dateParts"
 import type { Course } from "./commonPoint"
 
 // The rules of the server, in memory: design.md, D02 and D11. It keeps its state
@@ -45,6 +47,8 @@ export type SimulatedServer = {
   /** The school refuses this link for days: a new one can take its place. */
   stopCalendars: (address: string) => void
   hasCalendar: (id: string) => boolean
+  /** The accounts take no new item, until they have room again. */
+  fill: (isFull: boolean) => void
   backUp: () => void
   /**
    * Puts a backup back, 0 for the last one, then gives every account a new epoch.
@@ -113,8 +117,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: the id of a class that is gone may not be empty. */
@@ -137,7 +142,9 @@ function whyRefused(
   const isWrong =
     (field === "color" && !/^#[\dA-F]{6}$/iu.test(value as string)) ||
     (field === "exam" && value !== "yes" && value !== "no") ||
-    (field === "owner" && !isOwner(value))
+    (field === "owner" && !isOwner(value)) ||
+    (field === "repeat" && !isRepeat(value)) ||
+    ((field === "partOf" || field === "date") && !isDateOf(value))
   if (isWrong) return "invalid"
   const texts: Record<string, Record<string, number>> = ACCOUNT_LIMITS.texts
   const limit = texts[kind]?.[field]
@@ -155,7 +162,18 @@ function clean(value: Fields[string]): Fields[string] {
       .normalize("NFC")
   const hasClassId =
     typeof value === "object" && value !== null && "classId" in value
-  return hasClassId ? { classId: readClassId(value.classId) } : value
+  return hasClassId ? { classId: readClassId(value.classId) } : toJsonb(value)
+}
+
+/** PostgreSQL gives the names of an object back in this order. A list keeps its own. */
+function toJsonb(value: Json): Json {
+  if (typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) return value.map(toJsonb)
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
+      .map(([name, one]) => [name, toJsonb(one)]),
+  )
 }
 
 const valuesOf = ({ fields }: Live): Fields =>
@@ -183,6 +201,7 @@ class Exchange {
   readonly #calendars: ServerCalendars
   readonly #request: SyncRequest<AnyChange>
   readonly #now: number
+  readonly #isFull: boolean
   /** What the changes of this request wrote, new or repeated. */
   #written = new Map<string, number>()
 
@@ -191,11 +210,13 @@ class Exchange {
     calendars: ServerCalendars,
     request: SyncRequest<AnyChange>,
     now: number,
+    isFull: boolean,
   ) {
     this.#account = account
     this.#calendars = calendars
     this.#request = request
     this.#now = now
+    this.#isFull = isFull
   }
 
   #find(kind: string, record: string) {
@@ -221,7 +242,7 @@ class Exchange {
   #isOlder(change: AnyChange, record: Live, field: string, typed: number) {
     const present = record.fields[field]
     if (!present) return false
-    if (field === "class") return true
+    if (field === "class" || field === "date") return true
     const seen = this.#seenOf(change, record.kind, record.record, field)
     return (
       present.version > seen && (change.at === null || present.typed > typed)
@@ -455,6 +476,8 @@ class Exchange {
     const known = this.#calendars.byToken.get(link ?? "")
     if (isCreatedCalendar && !known)
       return refuse([{ field: null, reason: "calendar_not_found" }, ...refused])
+    if (!present && this.#isFull)
+      return refuse([{ field: null, reason: "account_full" }, ...refused])
     const isNothingLeft = refused.length > 0 && Object.keys(valid).length === 0
     if (isNothingLeft || (!present && required.some(isRefused)))
       return refuse(refused)
@@ -735,14 +758,16 @@ export const exchange = (
     newEpoch,
     pageSize = Number.POSITIVE_INFINITY,
     isSpread = false,
+    isFull = false,
   }: {
     now: number
     newEpoch: () => string
     pageSize?: number
     isSpread?: boolean
+    isFull?: boolean
   },
 ): SyncAnswer =>
-  new Exchange(account, calendars, request, now).answer(
+  new Exchange(account, calendars, request, now, isFull).answer(
     newEpoch,
     pageSize,
     isSpread,
@@ -773,6 +798,7 @@ export function createModel({
   /** The accounts that were deleted, by id, each with its person. */
   const closedIds = new Map<string, string>()
   const backups: ReadonlyMap<string, StoredAccount>[] = []
+  let isFull = false
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
 
@@ -812,6 +838,7 @@ export function createModel({
           newEpoch: newId,
           pageSize,
           ...(isSpread && { isSpread }),
+          isFull,
         }),
       }
     },
@@ -864,6 +891,9 @@ export function createModel({
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),
+    fill(full) {
+      isFull = full
+    },
     stopCalendars: (address) => calendars.stop(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {

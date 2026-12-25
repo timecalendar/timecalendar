@@ -240,6 +240,10 @@ function connect(
       throw new Error("No script stops a calendar: see `real-devices.test.ts`")
     },
     hasCalendar: (id) => model.hasCalendar(id),
+    fill(isFull) {
+      call("fill", isFull)
+      model.fill(isFull)
+    },
     backUp() {
       call("backUp")
       model.backUp()

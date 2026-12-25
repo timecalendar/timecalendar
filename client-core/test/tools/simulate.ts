@@ -6,6 +6,7 @@ import {
   type ActionName,
   describeScript,
   drawCalendars,
+  drawLines,
   drawOffers,
   drawScript,
   type Script,
@@ -15,6 +16,7 @@ import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import type { Case } from "../sync/simulator/cases"
 import { runCase } from "../sync/simulator/runCase"
 import { getServerOptions } from "../sync/simulator/realServer"
+import { drawSeries } from "../sync/simulator/seriesScript"
 import { runScript, type WorldOptions } from "../sync/simulator/world"
 
 // Random scripts of the account sync, or one of them again:
@@ -23,7 +25,9 @@ import { runScript, type WorldOptions } from "../sync/simulator/world"
 //   pnpm simulate --seed 1234             this one, shortened, step by step
 //   pnpm simulate --from 1 --scripts 500  these ones
 //   pnpm simulate --offers                about offers when the account changes
+//   pnpm simulate --series                about events that repeat
 //   pnpm simulate --calendars             about calendars that are added again
+//   pnpm simulate --lines                 about texts that several devices bring back
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
 //   pnpm simulate --bugs all              the planted bugs, and who finds them
 //   pnpm simulate --cases                 all those written by hand
@@ -47,7 +51,9 @@ const { values } = parseArgs({
     minutes: { type: "string", default: "2" },
     /** Goes with `--seed` too: the seeds of these scripts are their own. */
     offers: { type: "boolean", default: false },
+    series: { type: "boolean", default: false },
     calendars: { type: "boolean", default: false },
+    lines: { type: "boolean", default: false },
     without: { type: "string", default: "" },
     /** Numbers of `KIND_CHOICES`: "0" for scripts with calendars only. */
     kinds: { type: "string" },
@@ -66,18 +72,20 @@ const print = (text: string) => {
 const options = {
   without: values.without.split(",").filter(Boolean) as ActionName[],
 }
+const drawAny = (seed: number): Script => {
+  if (values.series) return drawSeries(seed)
+  if (values.calendars) return drawCalendars(seed)
+  if (values.lines) return drawLines(seed)
+  return values.offers ? drawOffers(seed) : drawScript(seed, options)
+}
 const drawSeed = (seed: number): Script => {
-  const drawn = values.offers
-    ? drawOffers(seed)
-    : values.calendars
-      ? drawCalendars(seed)
-      : drawScript(seed, options)
+  const drawn = drawAny(seed)
   return values.kinds === undefined
     ? drawn
     : { ...drawn, kinds: values.kinds.split(",").map(Number) }
 }
 /** The options that change what a seed draws. */
-const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.calendars ? " --calendars" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.calendars ? " --calendars" : ""}${values.lines ? " --lines" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
 const server = getServerOptions({ isCompared: values.planted === undefined })
 /** In the folder of client-core, or in that of the server. */
 const replayWith = (options: string) =>
@@ -179,12 +187,15 @@ async function runWritten(
 async function runCaseAtEachCut(one: Case, options: WorldOptions = server) {
   const isOnServer = Boolean(server.createServer) && one.script.page === 1
   let outcome = await runWritten(one, options)
-  for (const page of isOnServer ? SIZES_OF_ONE.slice(1) : []) {
+  const scripts = [one.script, one.onServer].filter(
+    (given) => given !== undefined,
+  )
+  const tries = scripts.flatMap((script) =>
+    SIZES_OF_ONE.map((page) => ({ ...one, script: { ...script, page } })),
+  )
+  for (const next of isOnServer ? tries.slice(1) : []) {
     if (!outcome.failure || ruleOf(outcome.failure) !== "CASE") break
-    outcome = await runWritten(
-      { ...one, script: { ...one.script, page } },
-      options,
-    )
+    outcome = await runWritten(next, options)
   }
   return outcome
 }

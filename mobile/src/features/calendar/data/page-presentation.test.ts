@@ -330,6 +330,34 @@ describe("buildPagePresentation", () => {
     },
   )
 
+  it("marks a cancelled class and says so first in its label", () => {
+    const space: PageSpace = { mode: "week", firstWeekday: 1 }
+    const page = buildPagePresentation({
+      space,
+      index: pageIndexOfInstant(
+        space,
+        new Date("2026-10-05T08:00:00.000Z"),
+        "Europe/Paris",
+      ),
+      status: "ready",
+      events: [
+        event("off", "2026-10-05T08:00:00.000Z", 60, { canceled: true }),
+        event("on", "2026-10-05T10:00:00.000Z", 60),
+      ],
+      checklist: new Map(),
+      environment: environment(),
+    })
+    expect(
+      page.accessibilityOrder.map((tile) => [
+        tile.canceled,
+        tile.accessibilityLabel,
+      ]),
+    ).toEqual([
+      [true, "Cancelled, Course off, 10:00 – 11:00 B12"],
+      [false, "Course on, 12:00 – 13:00 B12"],
+    ])
+  })
+
   it("freezes the whole presentation", () => {
     const presentation = buildPagePresentation({
       space,

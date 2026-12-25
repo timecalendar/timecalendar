@@ -79,6 +79,8 @@ export type EventSurfaceProps = {
   stripe?: boolean
   /** Soften finished/past events while preserving contrast. */
   dimmed?: boolean
+  /** Leave the tile empty behind its text: the event does not take place. */
+  hollow?: boolean
   testID?: string | undefined
   style?: StyleProp<EventSurfaceLayoutStyle>
   children: ReactNode
@@ -109,6 +111,7 @@ export function EventSurface({
   align = "center",
   stripe = true,
   dimmed = false,
+  hollow = false,
   testID,
   style,
   children,
@@ -147,7 +150,7 @@ export function EventSurface({
               : styles.flow
             : styles.absolute,
           {
-            backgroundColor: appearance.surface,
+            backgroundColor: hollow ? theme.background : appearance.surface,
             paddingVertical: padding.vertical,
             paddingHorizontal: padding.horizontal,
             paddingStart:

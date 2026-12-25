@@ -50,14 +50,25 @@ const join = (
   d: number,
   choice: SignIn["choice"],
   more: Partial<SignIn> = {},
-): SignIn => ({ a: "signIn", d, account: 0, choice, ...more })
+): SignIn => ({
+  a: "signIn",
+  d,
+  account: 0,
+  choice,
+  ...more,
+})
 /** The backup before the last one. */
 const restoreOlder: Action = { a: "restoreServer", back: 1 }
 const leaveWith = (
   d: number,
   mode: "keep" | "remove",
   { online = false } = {},
-): Action => ({ a: "signOut", d, mode, ...(online && { online }) })
+): Action => ({
+  a: "signOut",
+  d,
+  mode,
+  ...(online && { online }),
+})
 /** Only device 0 has the color, and it removes the calendar between two restores. */
 const removedThenErased: readonly Action[] = [
   backUpServer,
@@ -1101,7 +1112,9 @@ const ERASED: readonly Case[] = [
         step(0),
         leaveWith(0, "remove"),
       ],
-      { page: 1 },
+      {
+        page: 1,
+      },
     ),
   ),
   define(

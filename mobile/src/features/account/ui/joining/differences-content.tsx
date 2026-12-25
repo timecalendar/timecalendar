@@ -1,21 +1,36 @@
-import type { SyncClient } from "@timecalendar/client-core/sync"
+import type {
+  FieldDifference,
+  SyncClient,
+} from "@timecalendar/client-core/sync"
 import { router, Stack } from "expo-router"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
 import { SheetHeader } from "@/components/chrome"
-import { getJoining, useJoiningState } from "@/features/account/data/joining"
+import {
+  getJoining,
+  type JoiningState,
+  useJoiningState,
+} from "@/features/account/data/joining"
 import { DEVICE_KIND } from "@/features/account/ui/shared/device"
 
 import { JoiningDifferences } from "./differences"
+import { getNotKeptText } from "./differences-text"
 
 const close = () => {
   if (router.canDismiss()) router.dismiss()
   else router.replace("/")
 }
 
+/** None when there is nothing to compare. */
+function getDifferences(state: JoiningState): readonly FieldDifference[] {
+  if (state.step === "done") return state.result.differences
+  return state.step === "ask" ? state.sheet.notKept : []
+}
+
 /**
- * The page behind [Compare]. The list lives as long as the sheet behind it, or as the
+ * The page behind [Compare], after the joining or before the answer, which is then still
+ * to be given in the sheet behind it. The list lives as long as the sheet behind it, or as the
  * row of the account screen: a link that opens the page alone has nothing to show, and
  * leaves.
  */
@@ -23,7 +38,8 @@ export function DifferencesContent({ client }: { client: SyncClient }) {
   const { t } = useTranslation()
   const joining = getJoining(client)
   const state = useJoiningState(joining)
-  const isHere = state.step === "done"
+  const differences = getDifferences(state)
+  const isHere = state.step === "done" || differences.length > 0
   useEffect(() => {
     if (!isHere) close()
   }, [isHere])
@@ -44,7 +60,12 @@ export function DifferencesContent({ client }: { client: SyncClient }) {
       />
       {isHere ? (
         <JoiningDifferences
-          differences={state.result.differences}
+          intro={
+            state.step === "done"
+              ? t("account.joining.compareIntro")
+              : getNotKeptText(differences, t)
+          }
+          differences={differences}
           device={DEVICE_KIND}
         />
       ) : null}

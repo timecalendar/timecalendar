@@ -455,7 +455,9 @@ describe("joining with calendars on both sides", () => {
     const { result, after, sent } = await compareWith(
       { records: [scene.device] },
       state,
-      { calendarMatches: scene.matches ?? [] },
+      {
+        calendarMatches: scene.matches ?? [],
+      },
     )
     expect(result.sheet !== null).toBe(scene.isAsked)
     expect(names(after.records)).toEqual(scene.after)

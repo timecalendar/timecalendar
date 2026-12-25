@@ -94,9 +94,7 @@ const isDownloaded = ({ requests }: End) =>
   demand(
     requests.some(
       ({ device, request }) =>
-        device === 1 &&
-        request.format === SYNC_FORMAT &&
-        request.position === 0,
+        device === 1 && request.format < SYNC_FORMAT && request.position === 0,
     ),
     "a full download by device 1",
     requests.filter(({ device }) => device === 1).map(({ request }) => request),
@@ -113,7 +111,10 @@ const inBothWays = (
   define(
     `merged calendar: ${about}, in a full download`,
     play([downgrade(1), sync(1)]),
-    { accepts, check: all(check, isDownloaded) },
+    {
+      accepts,
+      check: all(check, isDownloaded),
+    },
   ),
 ]
 

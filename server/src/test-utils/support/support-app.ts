@@ -186,6 +186,7 @@ export const createRealDevice = async (
       server,
       compare,
       whenDeleted: "keepData",
+      format: 1,
       platform: { now: Date.now, newId: randomUUID, random: () => 0.5 },
       network: {
         sync: async (body: unknown) => {

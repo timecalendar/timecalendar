@@ -403,6 +403,7 @@ export class CalendarSyncService {
           type: ev.type,
           fields: ev.fields,
           exportedAt,
+          source: ev.source,
         }
       }
 

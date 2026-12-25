@@ -717,7 +717,10 @@ describe("signing out with a text that a deletion threw away", () => {
     device.answer(deletedThere(EVENT))
     await device.openTab().syncNow()
     expect(await device.client.signOut("remove", shown.revision)).toMatchObject(
-      { step: "ask", list: OFFERED },
+      {
+        step: "ask",
+        list: OFFERED,
+      },
     )
   })
 
@@ -771,6 +774,48 @@ describe("signing out with a text that a deletion threw away", () => {
     device.answer(deletedThere(EVENT, TASK))
     await expectNoQuestion(device)
     expect(device.requests[0]?.changes).toMatchObject([{ set: fields }])
+  })
+
+  it("counts and names a text that was brought back once, as the item that waits", async () => {
+    const device = await withOffer()
+    await device.client.restoreOffer(offer())
+    expect((await device.read()).offers).toEqual([
+      offer({ closed: true, restored: true }),
+    ])
+    const list = await device.client.prepareSignOut()
+    expect(list).toMatchObject({
+      waiting: [{ kind: "personalEvent", record: RESTORED }],
+      refused: [],
+      offered: [],
+      count: 1,
+    })
+    expect(list.waiting).toHaveLength(1)
+    expect(await device.client.listOffers()).toEqual([])
+  })
+
+  it("names the text again once another one won, and counts it once", async () => {
+    const device = await withOffer()
+    await device.client.restoreOffer(offer())
+    device.answer(({ changes }) =>
+      ok(
+        page({
+          results: changes.map(({ id }) => ({
+            id,
+            status: "ok",
+            version: 42,
+            older: ["title"],
+          })),
+          records: [live(event({ title: "Theirs" }, RESTORED), 42)],
+          position: 42,
+        }),
+      ),
+    )
+    const list = await device.client.prepareSignOut()
+    await expectQuestion(device, list, {
+      ...OFFERED,
+      offered: [{ name: "Thrown away", closed: false }],
+    })
+    expect(list.offered).toHaveLength(1)
   })
 
   it("asks nothing once the text is restored and in the account", async () => {
@@ -1390,6 +1435,55 @@ describe("joining an account", () => {
       })
       expect((await device.read()).setAside).toEqual(setAside)
       expect(await putBackAnyway(device)).toEqual([NOTES])
+    })
+
+    // The mark of a date and its event, in two pages.
+    it.each([
+      ["first", true],
+      ["last", false],
+    ])("names a date after its event, which comes %s", async (_, isFirst) => {
+      const mark = (hidden: boolean): LocalRecord => ({
+        kind: "dateMark",
+        record: "30000000-0000-4000-8000-000000000009",
+        fields: { date: { event: EVENT, day: "2026-10-27" }, hidden },
+      })
+      const device = await createDevice(
+        [
+          { do: "put", ...NOTES },
+          { do: "setAside", ...setAside },
+          { do: "erase", parts: ["records"] },
+          { do: "put", ...event({ title: "Before" }) },
+          { do: "put", ...mark(true) },
+        ],
+        {
+          compare: realCompare,
+          network: { readAccount: readAccount(ok(OPEN)) },
+        },
+      )
+      const [one, two] = [event({ title: "Now" }), mark(false)]
+      const pages = isFirst ? [one, two] : [two, one]
+      const serve = () =>
+        device.answer(
+          ...pages.map((record, index) =>
+            page({
+              restores: [],
+              records: [live(record, index + 1)],
+              position: index + 1,
+              ...(index === 0
+                ? ({ more: true, count: null } as const)
+                : { count: 2 }),
+            }),
+          ),
+        )
+      serve()
+      const { notKept } = await askStep(device.client.beginJoin(IDENTITY))
+      expect(notKept).toHaveLength(2)
+      expect(notKept.map(({ name }) => name)).toEqual(["Now", "Now"])
+      serve()
+      expect(await device.client.answerJoin("add")).toMatchObject({
+        step: "done",
+        result: { differences: notKept },
+      })
     })
 
     it("leaves it as it was when the account holds everything", async () => {

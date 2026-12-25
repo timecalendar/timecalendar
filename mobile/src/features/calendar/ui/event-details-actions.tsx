@@ -144,6 +144,7 @@ function useShareEvent(event: EventDetails) {
   const uses24HourClock = useUses24HourClock()
   return () => {
     const lines = [
+      event.canceled ? t("home.agenda.canceled") : undefined,
       displayEventTitle(event.title, t("calendar.event.noTitle")),
       formatEventDateRange(
         event.startsAt,

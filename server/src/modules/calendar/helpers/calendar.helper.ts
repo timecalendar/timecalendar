@@ -3,6 +3,7 @@ import {
   CalendarEventHelper,
   DEFAULT_COLOR,
 } from "modules/calendar/helpers/calendar-event.helper"
+import { titleWithStatus } from "modules/calendar/helpers/title-with-status"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarEventForPublic } from "modules/calendar/models/dto/calendar-event-for-public.dto"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
@@ -19,6 +20,7 @@ type WithContentForPublicParams = {
 export class CalendarHelper {
   constructor(private readonly calendarEventHelper: CalendarEventHelper) {}
 
+  /** The answer of the old route, which only the Flutter app still uses. */
   withContentForPublic({
     calendar,
     subjects,
@@ -42,7 +44,7 @@ export class CalendarHelper {
       }
       publicEvents[i] = {
         uid: event.uid,
-        title: event.title,
+        title: titleWithStatus(event),
         startsAt: event.startsAt,
         endsAt: event.endsAt,
         location: event.location,

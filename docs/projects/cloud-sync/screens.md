@@ -171,6 +171,8 @@ device, and nothing in the account changes, before this is settled.**
 
 Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
 [Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
+On the website, a page that keeps nothing sets nothing aside: the button stays [Ne pas ajouter] /
+[Do not add], with the sentence of that page under it.
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
@@ -275,7 +277,8 @@ The device that deleted the item shows this sentence. On every other device its 
 > "Dentist" was deleted on another device. [Restore]
 
 [Restaurer] brings the event back with its tasks. The line stays until it is used or closed, and disappears by
-itself when the item was restored from another device. When two texts would give the same sentence on
+itself when the item was restored from another device. When the account kept another text instead, the one that
+was brought back is offered again. When two texts would give the same sentence on
 Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and

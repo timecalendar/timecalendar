@@ -230,7 +230,9 @@ const TWO_LINES: readonly Case[] = [
       [EVENT],
       1,
       [...twoLines, restoreLine(0, FIRST), restoreLine(1, SECOND)],
-      { devices: 3 },
+      {
+        devices: 3,
+      },
     ),
     {
       check: all(
@@ -284,7 +286,9 @@ const TWO_LINES: readonly Case[] = [
       [EVENT, TASK],
       2,
       [...twoLines, restoreLine(0, FIRST), restoreLine(1, SECOND)],
-      { devices: 3 },
+      {
+        devices: 3,
+      },
     ),
     {
       check: all(
@@ -752,7 +756,9 @@ const JOINED: readonly Case[] = [
       [EVENT],
       0,
       [add(0), type(0, "private", note), signIn(0), sync(0), signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: ends("personalEvent", "private", "description") },
   ),
@@ -762,7 +768,9 @@ const JOINED: readonly Case[] = [
       [EVENT, TASK],
       0,
       [add(0), add(0), add(0, 1), signIn(0), sync(0), signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     {
       check: ({ accounts: [account = []] }) => {

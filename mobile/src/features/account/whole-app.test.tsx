@@ -69,6 +69,7 @@ beforeEach(() => {
           sync: { enabled: true, minimumVersion: null },
           signIn: { offered: true, minimumVersion: null },
           newAccounts: { enabled: true },
+          repeat: { offered: false, minimumVersion: null },
         }
       : []
     return Promise.resolve(

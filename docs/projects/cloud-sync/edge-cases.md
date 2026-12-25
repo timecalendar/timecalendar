@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**113 cases:** 13 impossible, 71 covered, 26 accepted, 1 later, 2 out.
+**118 cases:** 13 impossible, 74 covered, 28 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -76,7 +76,7 @@ design. Tickets refer to these numbers.
 | --- | --- | --- | --- | --- |
 | 44 | A new phone set up from an iCloud or Android backup | Impossible | Same items, same ids. The copy has no session, so it waits for a sign-in and doubles nothing | D03, D07 |
 | 45 | An old backup brings back edits that were never sent | Covered | Edits already accepted are recognised by their id. An edit really never sent is sent, and a later change of that field wins over it, except in D02, losses 2, 3 and 4 | D02, D03 |
-| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent. A phone whose tables were emptied, and that joins another account before it is repaired, can bring a task without its event. The task is listed under "Tâches sans cours" | D03 |
+| 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent. A text brought back with [Restaurer] and not sent yet is lost, like any other change that was not sent (D02, loss 4). A phone whose tables were emptied, and that joins another account before it is repaired, can bring a task without its event. The task is listed under "Tâches sans cours" | D02, D03 |
 | 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something written since the restore. When two devices hold different values, an older one can stay. An item deleted since the backup can come back | D02, D11 |
 | 48 | The operator forgets the restore command | Covered | Detected while a device is ahead of the server. The command stays mandatory | D11 |
 | 49 | A deleted account in a restored backup | Covered | The deletion record is applied before opening | D10 |
@@ -167,5 +167,10 @@ design. Tickets refer to these numbers.
 | 110 | It is added again with another link, on a device that has not heard that the account has it back after a restore of the server or of the phone | Accepted | The calendar of the account stays, even when its link is the older one. The student is not told | D02, D05 |
 | 112 | The account refuses a new name of a calendar, and merges this calendar into another one before the student corrects it | Accepted | The account keeps its own name. A device that reads the merge in a page still shows the refused name, marked as refused. A device that downloads everything shows the name of the account, and lists the other one | D02, D05 |
 | 113 | A text that was brought back beside another one is changed. Then two devices bring the first text back again | Accepted | The account may have this text twice. The student removes one, and loses nothing | D02 |
+| 114 | A task joins an event that was brought back, and the account refuses the task | Accepted | The student sees it twice for 30 days: on the screen, marked as refused, and in the line of what was thrown away. They may close the line | D02 |
+| 115 | Two devices offer two texts of one item, and each brings its own back before it hears of the other | Covered | The first text to arrive stays on every screen. The other one is offered again on its device, in an open line with 30 new days | D02 |
+| 116 | A text is brought back offline, and its item is deleted or gets another text before the next sync | Covered | The student did it, so nothing is offered again. The line goes once this device has read what the account keeps | D02 |
+| 117 | A text that was brought back loses in a rare order: this device read a newer text before its own, the item was deleted and brought back twice, or only a part of its line came back | Accepted | The text stays on the account screen. It has an open line too many, or stays in a closed one without a new notice | D02 |
+| 118 | An item is deleted offline, then a text of it is brought back before the next sync | Covered | The deletion goes first and wins. The text is offered again as it was last typed, and [Restaurer] then makes a new item | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |
