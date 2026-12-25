@@ -333,7 +333,8 @@ export function EventDetailsHeader({
     <>
       <Stack.Screen
         options={{
-          title: t("eventDetails.title"),
+          // On Android the title of the event is the title of the page.
+          title: Platform.OS === "android" ? "" : t("eventDetails.title"),
           ...(toolbar ? {} : clearedRight),
         }}
       />

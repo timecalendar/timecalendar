@@ -47,6 +47,8 @@
     "addHint": "Nothing is deleted.",
     "doNotAdd": "Do not add",
     "doNotAddHint": "This data is set aside in this browser for 30 days, then erased.",
+    "doNotAddHintUnsaved": "Nothing is kept in this browser: this data will be deleted.",
+    "doNotAddHintBefore": "It stays in this browser. You get it back after you sign out.",
     "replaces": "It replaces your data from before {date}, which is erased right away.",
     "cancelHint": "Nothing changes and you stay signed out.",
     "nothingChanges": "Nothing changes.",
@@ -198,7 +200,7 @@
     "open": "Delete my account",
     "title": "Delete your account?",
     "servers": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most.",
-    "devices": "Your data will also be removed from this browser. Your phones and tablets keep theirs. Other browsers remove their copy.",
+    "devices": "Your data will also be removed from this browser. Your phones and tablets keep theirs. Other browsers remove their copy when your calendar is opened there, with an internet connection.",
     "apple": "Confirm with Apple so that TimeCalendar is also removed from your Apple Account.",
     "withoutApple": "Delete without this step",
     "failed": "Deletion did not go through. Your account still exists. Try again.",
@@ -206,7 +208,7 @@
     "done": "Account deleted. Your data was removed from this browser.",
     "removing": "Account deleted. Your data is being removed from this browser.",
     "removalFailed": "Account deleted. Some data may still be in this browser. Try again.",
-    "appleByHand": "To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple.",
+    "appleByHand": "To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple.",
     "elsewhere": "This account was deleted. Its data was removed from this browser."
   }
 }

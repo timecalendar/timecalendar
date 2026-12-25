@@ -511,9 +511,13 @@ async function readAsideOf(
   // A page in memory writes nothing in this browser: its copy goes with it.
   const hasCopy = kept !== null && !!own?.hasOwnCopy
   const before = await readBefore().catch(() => null)
-  // Nothing proves that it returns, so the student can still ask for it.
+  // Nothing proves that it returns, so the student can still ask for it. In
+  // memory, a copy of the account itself is not what would come back.
   if (!before || !own)
-    return { hasBefore: kept !== null || hasBlock, comesBack: false }
+    return {
+      hasBefore: kept !== null || (hasBlock && !own?.hasOwnCopy),
+      comesBack: false,
+    }
   // It was given to the account, or never left its place.
   const returns =
     kept || hasBlock

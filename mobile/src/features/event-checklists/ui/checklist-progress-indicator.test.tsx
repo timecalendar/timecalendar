@@ -277,7 +277,7 @@ describe("ChecklistProgressIndicator", () => {
   it("builds the localized phrase only for nonzero progress", async () => {
     await i18n.changeLanguage("en")
     expect(checklistProgressLabel(i18n.t, partial)).toBe(
-      "1 of 3 checklist items completed",
+      "Tasks completed: 1 of 3",
     )
     expect(
       checklistProgressLabel(i18n.t, {

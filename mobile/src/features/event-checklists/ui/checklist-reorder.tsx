@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { Keyboard, StyleSheet } from "react-native"
+import { Keyboard, Platform, StyleSheet } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   type SharedValue,
@@ -14,7 +14,7 @@ import { useListPalette } from "@/components/chrome"
 import { groupedRadius, haptics } from "@/design"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
-import { Elevation } from "@/theme"
+import { Elevation, useTheme } from "@/theme"
 
 import {
   applyOrder,
@@ -260,6 +260,7 @@ export function ReorderableRow({
   children: ReactNode
 }) {
   const palette = useListPalette()
+  const theme = useTheme()
   const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const radius = groupedRadius()
   const shift = useSharedValue(0)
@@ -404,6 +405,17 @@ export function ReorderableRow({
         />
         <Animated.View style={[styles.clip, clipStyle]}>
           {children}
+          {/* The row of a plain page has the color of the page, where a dark theme hides
+              the shadow: the lifted one takes the state layer of Material. */}
+          {Platform.OS === "android" && (
+            <Animated.View
+              style={[
+                styles.plate,
+                { backgroundColor: theme.ripple },
+                plateStyle,
+              ]}
+            />
+          )}
         </Animated.View>
       </Animated.View>
     </GestureDetector>

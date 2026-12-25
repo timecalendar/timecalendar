@@ -4,6 +4,7 @@ import { enUS, fr } from "date-fns/locale"
 import {
   addDaysInZone,
   type AppLocale,
+  capitalized,
   dayKey,
   startOfDayInZone,
 } from "@/features/calendar/data"
@@ -44,11 +45,6 @@ export function homeGreetingPhase(now: Date, zone: string): HomeGreetingPhase {
   if (hour >= 5 && hour < 12) return "morning"
   if (hour >= 12 && hour < 18) return "afternoon"
   return "evening"
-}
-
-// A label that opens a line: "lundi" reads "Lundi" there.
-function capitalized(text: string, locale: AppLocale): string {
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
 
 // A weekday alone names a day unambiguously for the six days after today.
