@@ -49,6 +49,29 @@ const rowOf = ({ id, kind, record, set = {} }: AnyChange): QueueRow => ({
 })
 const breaks = (test: () => void) => expect(test).toThrow(Violation)
 
+const BACK = getRestoredId({ kind: "personalEvent", record: "series" })
+const day = "2027-01-11"
+const event = (record: string, fields: Fields): LocalRecord => ({
+  kind: "personalEvent",
+  record,
+  fields,
+})
+const mark = (series: string, hidden = day): LocalRecord => {
+  const name = { event: series, day: hidden }
+  const fields = { date: name, hidden: true }
+  return { kind: "dateMark", record: markOf(name), fields }
+}
+const changed = (series: string, named = day) =>
+  event("date", { repeat: null, partOf: { event: series, day: named } })
+const holding =
+  (rules: SeriesRules, where = "device 0") =>
+  (...items: readonly LocalRecord[]) => {
+    rules.holds(
+      where,
+      new Map(items.map((item) => [`${item.kind}/${item.record}`, item])),
+    )
+  }
+
 describe("what a device or an account holds", () => {
   it("is a value that was typed in the same field of the same kind", () => {
     const rules = new SeriesRules()
@@ -89,28 +112,7 @@ describe("what a device or an account holds", () => {
     holds()
   })
 
-  const BACK = getRestoredId({ kind: "personalEvent", record: "series" })
   const start = { event: "series", day: "2027-01-04" }
-  const day = "2027-01-11"
-  const event = (record: string, fields: Fields): LocalRecord => ({
-    kind: "personalEvent",
-    record,
-    fields,
-  })
-  const mark = (series: string, hidden = day): LocalRecord => {
-    const name = { event: series, day: hidden }
-    const fields = { date: name, hidden: true }
-    return { kind: "dateMark", record: markOf(name), fields }
-  }
-  const holding =
-    (rules: SeriesRules, where = "device 0") =>
-    (...items: readonly LocalRecord[]) => {
-      rules.holds(
-        where,
-        new Map(items.map((item) => [`${item.kind}/${item.record}`, item])),
-      )
-    }
-
   it("may name the family that nobody typed, when a series came back", () => {
     const rules = new SeriesRules()
     const holds = holding(rules)
@@ -129,6 +131,20 @@ describe("what a device or an account holds", () => {
     breaks(() => holds(event(BACK, { repeat: null, partOf: start })))
   })
 
+  it("is never half of a mark, nor a mark under another id", () => {
+    const rules = new SeriesRules()
+    rules.typed([{ kind: "dateMark", fields: { date, hidden: true } }])
+    const holds = (record: string, fields: Fields) => () => {
+      rules.holds("device 0", dumpOf("dateMark", record, fields))
+    }
+    holds(markOf(date), { date, hidden: true })()
+    breaks(holds(markOf(date), { date }))
+    breaks(holds(markOf(date), { hidden: true }))
+    breaks(holds("another", { date, hidden: true }))
+  })
+})
+
+describe("what a joining makes of a family", () => {
   /** Two series of the same days. The student named one date of the first of them. */
   const typeBoth = (named: LocalRecord, repeat: Fields = rule) => {
     const rules = new SeriesRules()
@@ -140,9 +156,6 @@ describe("what a device or an account holds", () => {
     holds(first, named)
     return { holds, first, same }
   }
-  const changed = (series: string, named = day) =>
-    event("date", { repeat: null, partOf: { event: series, day: named } })
-
   it("may give a date the name of the family that its own one met", () => {
     const { holds, same } = typeBoth(changed("series"))
     holds(same, changed("same"))
@@ -200,17 +213,115 @@ describe("what a device or an account holds", () => {
       breaks(() => holds(...items, changed("third", next)))
     }
   })
+})
 
-  it("is never half of a mark, nor a mark under another id", () => {
+describe("the series that a joining may put together", () => {
+  const named = (record: string, title: string, description = "") =>
+    event(record, { title, description, repeat: rule })
+  /** The device held `before` and `more`. It joined, and holds `after` and `items`. */
+  const joined = (
+    before: readonly LocalRecord[],
+    after: readonly LocalRecord[],
+    ...more: readonly LocalRecord[]
+  ) => {
     const rules = new SeriesRules()
-    rules.typed([{ kind: "dateMark", fields: { date, hidden: true } }])
-    const holds = (record: string, fields: Fields) => () => {
-      rules.holds("device 0", dumpOf("dateMark", record, fields))
+    const cleared = event("", { repeat: null })
+    rules.typed([...before, ...after, ...more, cleared])
+    const holds = holding(rules)
+    holds(...before, ...more)
+    return (...items: readonly LocalRecord[]) => {
+      holds(...after, ...items)
     }
-    holds(markOf(date), { date, hidden: true })()
-    breaks(holds(markOf(date), { date }))
-    breaks(holds(markOf(date), { hidden: true }))
-    breaks(holds("another", { date, hidden: true }))
+  }
+
+  it("gives a date only to the series that its own one can meet", () => {
+    const swim = [named("series", "Swim"), named("swim there", "Swim")] as const
+    const piano = [
+      named("piano here", "Piano"),
+      named("piano there", "Piano"),
+    ] as const
+    const join = () =>
+      joined([swim[0], piano[0]], [piano[1], swim[1]], changed("series"))
+    join()(changed("swim there"))
+    breaks(() => join()(changed("piano there")))
+    // Another end, or another place: not the same series either.
+    for (const other of [{ location: "Pool" }, { time: whole.time }]) {
+      const there = event("there", { ...swim[1].fields, ...other })
+      breaks(() =>
+        joined([swim[0]], [there], changed("series"))(changed("there")),
+      )
+    }
+  })
+
+  it("gives a date to each of two equal series, and to no other", () => {
+    const join = () =>
+      joined(
+        [named("series", "Swim"), named("twin", "Swim"), named("p", "Piano")],
+        [named("one", "Swim"), named("two", "Swim"), named("three", "Piano")],
+        changed("series"),
+      )
+    join()(changed("one"))
+    join()(changed("two"))
+    breaks(() => join()(changed("three")))
+  })
+
+  it("pairs the series with equal notes first, and what is left without notes", () => {
+    const join = (here: string, twin: string, one: string, two: string) =>
+      joined(
+        [named("series", "Swim", here), named("twin", "Swim", twin)],
+        [named("one", "Swim", one), named("two", "Swim", two)],
+        changed("series"),
+      )
+    join("", "Cap", "Cap", "")(changed("two"))
+    breaks(() => join("", "Cap", "Cap", "")(changed("one")))
+    join("", "", "Cap", "")(changed("one"))
+    join("", "", "Cap", "")(changed("two"))
+    join("Cap", "Cap", "Cap", "")(changed("two"))
+    // Two notes: none of them may be lost.
+    breaks(() => join("Cap", "Fins", "Fins", "Goggles")(changed("two")))
+  })
+
+  it("moves the rule of a later series as many days as its family", () => {
+    const second = (series: string, named: string, shift: number) =>
+      event("later", {
+        repeat: { ...rule, from: day, shift },
+        partOf: { event: series, day: named },
+      })
+    const moved = event("series", { repeat: { ...rule, shift: 1 } })
+    const there = event("there", { repeat: rule })
+    const other = event("other", { title: "Piano", repeat: rule })
+    const join = () =>
+      joined([moved, other], [there, other], second("series", "2027-01-10", 1))
+    join()(second("there", day, 0))
+    for (const wrong of [
+      second("there", day, 2),
+      second("there", "2027-01-10", 0),
+      second("series", "2027-01-10", 0),
+      second("other", day, 0),
+    ])
+      breaks(() => join()(wrong))
+  })
+
+  // The second one starts before the first one, so it is the one that begins the family.
+  it("names the first date of a first series, when another one began its family", () => {
+    const early = (record: string, series: string) =>
+      event(record, {
+        title: "Early",
+        repeat: { ...rule, from: "2026-12-28" },
+        partOf: { event: series, day: "2026-12-28" },
+      })
+    const first = named("series", "Swim")
+    const there = [named("there", "Piano"), early("met", "there")]
+    const join = () => joined([first, early("early", "series")], there)
+    const says = (fields: Fields) =>
+      event("series", { ...first.fields, ...fields })
+    join()(says({ partOf: { event: "there", day: date.day } }))
+    for (const wrong of [
+      { partOf: { event: "there", day } },
+      { partOf: { event: "early", day: date.day } },
+      { partOf: { event: "there", day: date.day }, repeat: null },
+    ])
+      breaks(() => join()(says(wrong)))
   })
 })
 

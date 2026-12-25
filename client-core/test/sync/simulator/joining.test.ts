@@ -1,9 +1,15 @@
 import { expect, it } from "vitest"
-import type { LocalRecord, OfferedText } from "../../../src/sync/contract"
+import type {
+  Contents,
+  LocalRecord,
+  OfferedText,
+  QueueRow,
+} from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
-import { checkOffers, type GoneBy, type Joining } from "./joining"
+import { checkAdded, checkOffers, type GoneBy, type Joining } from "./joining"
 import type { Dump } from "./judge"
+import { markOf } from "./series"
 
 // Another rule often sees the same loss later. So each reason that a hidden line
 // may go with is tried here alone.
@@ -290,4 +296,181 @@ it("asks that an offered date names the family that its own one met", () => {
     expect(end).not.toThrow()
   for (const end of endOffer(moved, line, date(TWIN.record)))
     expect(end).toThrow("is no longer offered")
+})
+
+it("asks that a later series is offered on its days, under the id of its text", () => {
+  const text = (family: string, day: string, shift: number, title = "Late") =>
+    toLine("personalEvent", {
+      title,
+      repeat: { ...RULE, from: LATER, shift },
+      partOf: { event: family, day },
+    })
+  const [was, now] = [
+    text(EVENT.record, "2026-10-11", 1),
+    text(TWIN.record, LATER, 0),
+  ]
+  const endWith = (after: OfferedText) => () =>
+    endLine(
+      {
+        before: toDump(series(EVENT.record, 1)),
+        account: toDump(series(TWIN.record)),
+        after: toDump(series(TWIN.record)),
+      },
+      undefined,
+      { line: was, offers: [after] },
+    )()
+  expect(endWith(now)).not.toThrow()
+  for (const wrong of [
+    { ...now, record: getEarlierId(now) },
+    { ...now, fields: { ...now.fields, repeat: was.fields.repeat ?? null } },
+  ])
+    expect(endWith(wrong)).toThrow("is no longer offered")
+
+  // The line of an earlier text, beside the one of the item.
+  const earlier = { ...was, record: getEarlierId(was) }
+  const newer = text(EVENT.record, "2026-10-11", 1, "Polo")
+  const newerNow = text(TWIN.record, LATER, 0, "Polo")
+  const joining = (line: OfferedText): Joining => ({
+    before: {
+      dump: toDump(series(EVENT.record, 1)),
+      queue: [],
+      offers: [newer, earlier],
+    },
+    after: {
+      dump: toDump(series(TWIN.record)),
+      queue: [],
+      offers: [newerNow, line],
+    },
+    account: toDump(series(TWIN.record)),
+    deleted: new Set(),
+    setAside: null,
+    earlierCopy: null,
+    isCopyOver: false,
+    addressOf: (token) => token,
+    knows: () => true,
+  })
+  const end = (line: OfferedText) => () =>
+    checkOffers(joining(line), {
+      areKept: true,
+      isAdded: true,
+      whyGone: () => undefined,
+    })
+  const right = { ...now, record: getEarlierId(now) }
+  expect(end(right)).not.toThrow()
+  for (const wrong of [
+    { ...right, closed: true },
+    { ...right, fields: newerNow.fields },
+    { ...right, record: TWIN.record },
+  ])
+    expect(end(wrong)).toThrow("is no longer offered")
+})
+
+/** The last screen says it, and `checkAdded` does not read it. */
+const NOTHING: Contents = {
+  calendars: [],
+  personalEvents: 0,
+  tasks: 0,
+  subjects: 0,
+  classMarks: 0,
+}
+/** The device adds all of `here`, and `after` is what it holds then. */
+const endAdding =
+  (
+    here: readonly LocalRecord[],
+    there: readonly LocalRecord[],
+    after: readonly LocalRecord[],
+  ) =>
+  () => {
+    const [before, account] = [toDump(...here), toDump(...there)]
+    const queue = after
+      .filter(({ kind, record }) => !account.has(`${kind}/${record}`))
+      .map(({ kind, record, fields }): QueueRow => ({
+        id: record,
+        kind,
+        record,
+        action: "create",
+        fields: Object.keys(fields),
+        at: null,
+        seen: 0,
+        replaces: [],
+        accepted: null,
+        refused: [],
+      }))
+    checkAdded(
+      {
+        before: { dump: before, queue: [], offers: [] },
+        after: { dump: toDump(...after), queue, offers: [] },
+        account,
+        deleted: new Set(),
+        setAside: { savedAt: LINE.offeredAt, dump: before },
+        earlierCopy: null,
+        isCopyOver: false,
+        addressOf: (token) => token,
+        knows: () => true,
+      },
+      { contents: NOTHING, differences: [] },
+      null,
+    )
+  }
+
+const LAST = "00000000-0000-4000-8000-000000000004"
+/** The device moved its series by a day, so its names are those of the day before. */
+const DATES = {
+  "a changed date": (family: string, day: string): LocalRecord => ({
+    ...EVENT,
+    record: LAST,
+    fields: { title: "Match", repeat: null, partOf: { event: family, day } },
+  }),
+  "a hidden date": (family: string, day: string): LocalRecord => ({
+    kind: "dateMark",
+    record: markOf({ event: family, day }),
+    fields: { date: { event: family, day }, hidden: true },
+  }),
+}
+const [HERE, THERE] = [series(EVENT.record, 1), series(TWIN.record)]
+
+it.each(Object.entries(DATES))(
+  "asks that %s has the name of the family that its own one met",
+  (_, date) => {
+    const was = date(EVENT.record, "2026-10-11")
+    const end = (now: LocalRecord) =>
+      endAdding([HERE, was], [THERE], [THERE, now])
+    expect(end(date(TWIN.record, LATER))).not.toThrow()
+    for (const wrong of [
+      was,
+      date(TWIN.record, "2026-10-11"),
+      date(LAST, LATER),
+    ])
+      expect(end(wrong)).toThrow("is gone from the device")
+    // The account has this one too: it stays one.
+    const same = date(TWIN.record, LATER)
+    const twin = { ...same, ...(same.record === LAST && { record: "twin" }) }
+    const both = [THERE, twin]
+    expect(endAdding([HERE, was], both, both)).not.toThrow()
+  },
+)
+
+it("asks that a later series stays on its days in the family that its own one met", () => {
+  const later = (family: string, day: string, shift: number): LocalRecord => ({
+    ...EVENT,
+    record: LAST,
+    fields: {
+      title: "Late",
+      repeat: { ...RULE, from: LATER, shift },
+      partOf: { event: family, day },
+    },
+  })
+  const end = (now: LocalRecord) =>
+    endAdding(
+      [HERE, later(EVENT.record, "2026-10-11", 1)],
+      [THERE],
+      [THERE, now],
+    )
+  expect(end(later(TWIN.record, LATER, 0))).not.toThrow()
+  for (const wrong of [
+    later(TWIN.record, LATER, 1),
+    later(TWIN.record, LATER, 2),
+    later(EVENT.record, "2026-10-11", 1),
+  ])
+    expect(end(wrong)).toThrow("is gone from the device")
 })
