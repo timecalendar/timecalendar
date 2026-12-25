@@ -1,0 +1,11 @@
+# From the agenda: the details of the event.
+appId: fr.samuelprak.timecalendar.dev
+---
+- extendedWaitUntil:
+    visible: "(Up next, )?${TITLE}(,.*)?"
+    timeout: 60000
+- tapOn: "(Up next, )?${TITLE}(,.*)?"
+- extendedWaitUntil:
+    visible:
+      id: "event-details-content"
+    timeout: 60000

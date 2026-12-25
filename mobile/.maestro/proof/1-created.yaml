@@ -1,0 +1,40 @@
+# An event with a place, notes and two tasks, one of them done. Then a restart.
+appId: fr.samuelprak.timecalendar.dev
+env:
+  TITLE: "Study group"
+  PLACE: "Room B204"
+  NOTES: "Bring the printed plan"
+  DONE: "Print the plan"
+  OPEN: "Book the room"
+---
+- launchApp:
+    clearState: true
+- runFlow: ../helpers/open-calendar-agenda.yaml
+- extendedWaitUntil:
+    visible:
+      id: "calendar-import-prompt-dismiss"
+    timeout: 60000
+- tapOn:
+    id: "calendar-import-prompt-dismiss"
+- runFlow: parts/create.yaml
+- runFlow: parts/open.yaml
+- runFlow:
+    label: "Add the task that is done"
+    file: parts/add-task.yaml
+    env:
+      TEXT: "${DONE}"
+- runFlow:
+    label: "Add the task that is open"
+    file: parts/add-task.yaml
+    env:
+      TEXT: "${OPEN}"
+- tapOn:
+    id: "checklist-check-.*"
+    text: "(?-i)\\Q${DONE}\\E"
+- runFlow: parts/check.yaml
+- runFlow: ../helpers/open-calendar-agenda.yaml
+- runFlow: parts/open.yaml
+- runFlow: parts/check.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 1-created-after-restart

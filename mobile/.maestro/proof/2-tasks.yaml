@@ -1,0 +1,14 @@
+# On the page of the tasks.
+appId: fr.samuelprak.timecalendar.dev
+env:
+  OPEN: "Book the room"
+  BAR: "tasks-hub"
+  SHOT: "2-tasks"
+---
+- runFlow: parts/open-tasks.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tasks-hub-check-.*"
+      text: "(?-i)\\Q${OPEN}\\E"
+    timeout: 60000
+- runFlow: parts/delete-and-undo.yaml

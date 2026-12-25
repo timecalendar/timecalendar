@@ -1,0 +1,36 @@
+# From the agenda: an event with a place and notes. Ends on the agenda.
+appId: fr.samuelprak.timecalendar.dev
+---
+- tapOn: "Add an event"
+- extendedWaitUntil:
+    visible:
+      id: "personal-event-title-input"
+    timeout: 60000
+- runFlow:
+    label: "Type the title"
+    file: ../../helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-title-input"
+      TEXT: "${TITLE}"
+- runFlow:
+    label: "Type the place"
+    file: ../../helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-location-input"
+      TEXT: "${PLACE}"
+- scrollUntilVisible:
+    element:
+      id: "personal-event-description-input"
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- runFlow:
+    label: "Type the notes"
+    file: ../../helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-description-input"
+      TEXT: "${NOTES}"
+- runFlow: ../../helpers/save-personal-event.yaml
+- extendedWaitUntil:
+    visible: "(Up next, )?${TITLE}(,.*)?"
+    timeout: 60000

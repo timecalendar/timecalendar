@@ -1,0 +1,21 @@
+# On the details: one more task. A new task arrives with the cursor in it.
+appId: fr.samuelprak.timecalendar.dev
+---
+- tapOn:
+    id: "checklist-add"
+- extendedWaitUntil:
+    visible:
+      id: "checklist-input-.*"
+      focused: true
+    timeout: 30000
+- inputText: "${TEXT}"
+- extendedWaitUntil:
+    visible:
+      id: "checklist-input-.*"
+      text: "(?-i)\\Q${TEXT}\\E"
+    timeout: 30000
+# A tap beside the fields puts the keyboard away.
+- tapOn:
+    id: "checklist-title"
+- waitForAnimationToEnd:
+    timeout: 3000

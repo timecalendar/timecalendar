@@ -1,0 +1,15 @@
+# After one more restart: the event and its two tasks, as they were typed.
+appId: fr.samuelprak.timecalendar.dev
+env:
+  TITLE: "Study group"
+  PLACE: "Room B204"
+  NOTES: "Bring the printed plan"
+  DONE: "Print the plan"
+  OPEN: "Book the room"
+---
+- runFlow: ../helpers/open-calendar-agenda.yaml
+- runFlow: parts/open.yaml
+- runFlow: parts/check.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 4-after-restart

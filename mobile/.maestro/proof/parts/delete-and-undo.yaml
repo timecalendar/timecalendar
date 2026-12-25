@@ -1,0 +1,36 @@
+# Deletes the open task from its swipe, then two fast taps on Undo.
+appId: fr.samuelprak.timecalendar.dev
+---
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOT}-1-before
+- swipe:
+    from:
+      id: "tasks-hub-swipe-[0-9a-f-]+"
+    direction: LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+# The button of the swipe is not in the tree that a screen reader sees: a tap on
+# its place. The message then stays 5 seconds, so nothing comes between the taps.
+- tapOn:
+    id: "tasks-hub-swipe-[0-9a-f-]+"
+    point: "93%,50%"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 300
+- doubleTapOn:
+    id: "${BAR}-undo-action"
+    delay: 40
+- extendedWaitUntil:
+    visible:
+      id: "tasks-hub-check-.*"
+      text: "(?-i)\\Q${OPEN}\\E"
+    timeout: 30000
+- assertNotVisible:
+    id: "${BAR}-undo-action"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOT}-2-after-undo
+- assertNotVisible:
+    id: "tasks-hub-check-.*"
+    text: "(?-i)\\Q${OPEN}\\E"
+    index: 1

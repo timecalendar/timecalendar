@@ -1,0 +1,20 @@
+# On Home, after a restart.
+appId: fr.samuelprak.timecalendar.dev
+env:
+  OPEN: "Book the room"
+  BAR: "home-tasks"
+  SHOT: "3-home"
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-top-surface"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "tasks-hub-swipe-[0-9a-f-]+"
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- runFlow: parts/delete-and-undo.yaml

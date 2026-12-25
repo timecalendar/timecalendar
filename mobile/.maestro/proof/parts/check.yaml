@@ -1,0 +1,26 @@
+# On the details: everything the student had.
+appId: fr.samuelprak.timecalendar.dev
+---
+- extendedWaitUntil:
+    visible:
+      text: "(?-i)\\Q${TITLE}\\E"
+      above:
+        id: "event-details-location"
+    timeout: 30000
+- assertVisible: "(?-i)\\Q${PLACE}\\E"
+- assertVisible: "(?-i)\\Q${NOTES}\\E"
+- assertVisible:
+    id: "checklist-input-.*"
+    text: "(?-i)\\Q${DONE}\\E"
+- assertVisible:
+    id: "checklist-check-.*"
+    text: "(?-i)\\Q${DONE}\\E"
+    checked: true
+- assertVisible:
+    id: "checklist-input-.*"
+    text: "(?-i)\\Q${OPEN}\\E"
+- assertVisible:
+    id: "checklist-check-.*"
+    text: "(?-i)\\Q${OPEN}\\E"
+    checked: false
+- assertVisible: "Tasks completed: 1 of 2"

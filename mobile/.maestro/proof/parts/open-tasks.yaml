@@ -1,0 +1,9 @@
+# Starts the app again on the page of all the tasks.
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://tasks
+- extendedWaitUntil:
+    visible:
+      id: "tasks-hub-layout-owner"
+    timeout: 60000

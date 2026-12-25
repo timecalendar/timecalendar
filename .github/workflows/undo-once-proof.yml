@@ -1,0 +1,199 @@
+# Temporary proof of the undo of a task, on its own branch. Never merged, publishes
+# nothing, reads no secret.
+name: Undo once proof
+on:
+  push:
+    branches: [proof/undo-once]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: undo-once-proof
+  cancel-in-progress: false
+
+env:
+  # pnpm/action-setup puts PNPM_HOME, and with it pnpm's default store, under
+  # ~/setup-pnpm/node_modules/.bin. With virtualStoreType: global every package
+  # then lives under a node_modules/ segment, which Jest's transformIgnorePatterns
+  # reads as "inside node_modules" and leaves untransformed. Keep the store (and
+  # the global virtual store's links/) outside any node_modules directory, as an
+  # absolute path with no `..`, which setup-node's cache step rejects.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+
+jobs:
+  build-server:
+    name: Build server image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build server image
+        uses: docker/build-push-action@v7
+        with:
+          # The repository root is the pnpm workspace the server installs from.
+          context: .
+          file: ./server/Dockerfile
+          tags: ghcr.io/timecalendar/timecalendar:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          load: true
+
+      - name: Save server image to tarball
+        run: docker save ghcr.io/timecalendar/timecalendar:${{ github.sha }} -o /tmp/server-image.tar
+
+      - name: Upload server image artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-image
+          path: /tmp/server-image.tar
+          retention-days: 1
+
+  build-apk:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      # JDK 17 for both the Gradle build and Maestro (Maestro is JVM-based).
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Generate native android/ for the dev variant (.dev id, timecalendar-dev
+      # scheme, cleartext exception). CNG: ios/android are never committed.
+      - name: Prebuild Android (dev variant)
+        working-directory: ./mobile
+        env:
+          APP_VARIANT: development
+          BACKEND_ENVIRONMENT_CAPABILITY: development
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
+        run: pnpm exec expo prebuild --platform android --clean
+
+      # Release config embeds the JS bundle (no Metro). EXPO_PUBLIC_API_URL is
+      # baked here, at bundle time: 10.0.2.2 is the host loopback from the emulator.
+      - name: Build release APK
+        working-directory: ./mobile/android
+        env:
+          APP_VARIANT: development
+          BACKEND_ENVIRONMENT_CAPABILITY: development
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
+        run: |
+          echo 'Gradle bounds: heap=3072 MiB, Metaspace=1024 MiB, max-workers=2, daemon=off'
+          ./gradlew \
+            --no-daemon \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m" \
+            :app:assembleRelease
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+  proof:
+    name: Play the undo on a phone (Android)
+    needs: [build-server, build-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      E2E_SERVER_IMAGE: ghcr.io/timecalendar/timecalendar:${{ github.sha }}
+    steps:
+      # The runner gives these ports to its own connections too, by chance.
+      - name: Keep the ports of our services free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download server image artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: server-image
+          path: /tmp
+
+      - name: Load server image
+        run: docker load -i /tmp/server-image.tar
+
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: apk
+          path: /tmp/apk
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # JDK 17 for both the Gradle build and Maestro (Maestro is JVM-based).
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: |
+          export MAESTRO_VERSION=2.8.0
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          export PATH="$HOME/.maestro/bin:$PATH"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          maestro --version
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Play the proof
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: ./mobile/.maestro/proof/run.sh /tmp/apk/app-release.apk
+
+      - name: Keep the pictures and the databases
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: proof
+          path: |
+            /tmp/proof
+            ~/.maestro/tests
+          retention-days: 7
