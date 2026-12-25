@@ -121,6 +121,8 @@ describe("shortenPasted", () => {
       "Mon lien : ade.example.fr/feed…",
     ],
     ["data=invented&resources=12", "data…"],
+    ["ade.example.fr/feed?data=inv ented", "ade.example.fr/feed…"],
+    ["ade.example.fr/feed\n?data=inv\nented", "ade.example.fr/feed…"],
   ])("keeps them out of what is not quite a link: %s", (pasted, shown) => {
     expect(shortenPasted(pasted)).toBe(shown)
   })

@@ -88,6 +88,7 @@ export function IcalForm({
             slotProps={{
               htmlInput: {
                 inputMode: "url",
+                readOnly: pending,
                 spellCheck: false,
                 autoCapitalize: "none",
               },

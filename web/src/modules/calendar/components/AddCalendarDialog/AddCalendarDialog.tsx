@@ -100,7 +100,7 @@ export function AddCalendarDialog({
 
   return (
     <ReplacedCalendarContext value={replaces}>
-      <FailedImportContext value={{ last, onFailed }}>
+      <FailedImportContext value={{ last, onFailed, isOpen: open }}>
         <ResponsiveSheet
           open={open}
           onClose={onClose}

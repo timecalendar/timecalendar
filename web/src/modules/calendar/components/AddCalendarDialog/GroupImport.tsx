@@ -38,7 +38,7 @@ export function GroupImport({
       .filter((group) => picked.has(group.value))
       .map((group) => group.text)
       .join(", ")
-    start({
+    void start({
       url: "",
       groups: values.groups,
       name: values.name || cutText(names, CALENDAR_NAME_MAX_LENGTH),

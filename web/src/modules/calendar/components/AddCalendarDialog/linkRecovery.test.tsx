@@ -54,16 +54,18 @@ const importLink = async (link: string) => {
   const onNewEvent = vi.fn()
   const user = userEvent.setup()
   const queryClient = createTestQueryClient()
-  const { unmount } = renderWithProviders(
+  const dialog = (open: boolean) => (
     <AddCalendarDialog
-      open
+      open={open}
       initialTab="ical"
       onAdded={onAdded}
       onClose={onClose}
       onNewEvent={onNewEvent}
-    />,
-    { queryClient },
+    />
   )
+  const { rerender } = renderWithProviders(dialog(true), { queryClient })
+  // It still fades away, with all that is in it.
+  const close = () => rerender(dialog(false))
   await user.click(screen.getByRole("textbox", { name: /Lien iCal/ }))
   await user.paste(link)
   await user.type(
@@ -74,7 +76,7 @@ const importLink = async (link: string) => {
   await user.click(
     screen.getByRole("button", { name: "Importer le calendrier" }),
   )
-  return { user, onAdded, onClose, onNewEvent, unmount, queryClient }
+  return { user, onAdded, onClose, onNewEvent, close, queryClient }
 }
 
 const pasteNewLink = async (
@@ -276,6 +278,32 @@ describe("a repair that does not go straight", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it("drops the clipboard that comes once the dialog closes", async () => {
+    const sent = answerWith(adePage)
+    const { user, close } = await importLink(PAGE)
+    const button = await screen.findByRole("button", { name: "Coller le lien" })
+    let allow: (text: string) => void = () => {}
+    vi.spyOn(navigator.clipboard, "readText").mockReturnValue(
+      new Promise((resolve) => {
+        allow = resolve
+      }),
+    )
+    await user.click(button)
+    close()
+    await act(() => Promise.resolve(allow(LINK)))
+    expect(sent).toHaveLength(1)
+  })
+
+  it("goes to the field when the browser refuses the clipboard", async () => {
+    answerWith(adePage)
+    const { user } = await importLink(PAGE)
+    vi.spyOn(navigator.clipboard, "readText").mockRejectedValue(new Error())
+    await user.click(
+      await screen.findByRole("button", { name: "Coller le lien" }),
+    )
+    expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toHaveFocus()
+  })
+
   it("counts the first failure after going back to the form too", async () => {
     const sent = answerWith(adePage)
     const { user, onAdded } = await importLink(PAGE)
@@ -293,7 +321,7 @@ describe("a repair that does not go straight", () => {
 
   it("waits for the calendar to be saved, and says nothing once closed", async () => {
     answerWith(adePage)
-    const { user, onAdded, onClose, unmount } = await importLink(PAGE)
+    const { user, onAdded, onClose, close } = await importLink(PAGE)
     let finish = () => {}
     const { addCalendar } = workspaceActions
     vi.spyOn(workspaceActions, "addCalendar").mockImplementation(
@@ -307,7 +335,7 @@ describe("a repair that does not go straight", () => {
     await pasteNewLink(user, LINK)
     await waitFor(() => expect(workspaceActions.addCalendar).toHaveBeenCalled())
     expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toBeDisabled()
-    unmount()
+    close()
     await act(() => Promise.resolve(finish()))
     await waitFor(() =>
       expect(useWorkspaceStore.getState().calendars).toHaveLength(1),
@@ -374,7 +402,7 @@ describe("a repair that does not go straight", () => {
   })
 
   it("shows the message for the school when the browser cannot copy", async () => {
-    answerWith(failure({ reason: "school_only" }))
+    answerWith(failure({ reason: "school_only" }), adePage)
     const { user } = await importLink(LINK)
     const copy = await screen.findByRole("button", {
       name: /Copier un message/,
@@ -386,5 +414,15 @@ describe("a repair that does not go straight", () => {
     expect(
       await screen.findByRole("textbox", { name: /Copier un message/ }),
     ).toHaveTextContent(/export iCalendar/)
+
+    // It says nothing about the next link.
+    await user.click(
+      screen.getByRole("button", { name: "Essayer un autre lien" }),
+    )
+    await pasteNewLink(user, PAGE)
+    await screen.findByRole("dialog", { name: /ouvre une page/ })
+    expect(
+      screen.queryByRole("textbox", { name: /Copier un message/ }),
+    ).not.toBeInTheDocument()
   })
 })

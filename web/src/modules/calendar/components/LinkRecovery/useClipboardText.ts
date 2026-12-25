@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useIsGone } from "./useIsGone"
 
 const canRead = () =>
   typeof navigator !== "undefined" &&
@@ -11,12 +12,7 @@ const canRead = () =>
 export function useClipboardText() {
   const [reading, setReading] = useState(false)
   const current = useRef(0)
-  useEffect(
-    () => () => {
-      current.current += 1
-    },
-    [],
-  )
+  const isGone = useIsGone()
 
   const forget = () => {
     current.current += 1
@@ -28,7 +24,7 @@ export function useClipboardText() {
     const ifCurrent = (answer: () => void) => () => {
       if (request !== current.current) return
       setReading(false)
-      answer()
+      if (!isGone.current) answer()
     }
     setReading(true)
     navigator.clipboard

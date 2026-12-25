@@ -33,7 +33,8 @@ export function LinkRecovery({
   const texts = useRecoveryTexts()
   const toast = useToast()
   const step = useRef<HTMLDivElement>(null)
-  const [messageShown, setMessageShown] = useState(false)
+  // For this failure only: the next one has other words.
+  const [messageFor, setMessageFor] = useState<FailedImport | null>(null)
   const recovery = planOf(failed)
   const { title } = texts.reasons[recovery.words]
   const { next } = recovery
@@ -52,7 +53,7 @@ export function LinkRecovery({
       await navigator.clipboard.writeText(texts.noLink.message)
       toast.success(texts.noLink.copied)
     } catch {
-      setMessageShown(true)
+      setMessageFor(failed)
     }
   }
 
@@ -93,7 +94,7 @@ export function LinkRecovery({
             onCopyMessage={() => void copyMessage()}
           />
         )}
-        {messageShown && (
+        {messageFor === failed && (
           <TextField
             multiline
             value={texts.noLink.message}

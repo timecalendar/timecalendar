@@ -120,20 +120,16 @@ export const isSecret = (reason: ImportFailureReason) => reason === "login_code"
 const SHOWN_LENGTH = 44
 
 /**
- * The start of what was pasted, to recognise it. The parameters are left out,
- * in a link without "https://" too: they can open a timetable, and nobody reads
- * them.
+ * The start of what was pasted, to recognise it. All that follows the first
+ * parameter is left out, after a space too: a copy can break a link in two, and
+ * a parameter can open a timetable.
  */
 export function shortenPasted(pasted: string): string {
   const shown = pasted
     .trim()
-    .split(/\s+/u)
-    .map((word) =>
-      /[./=]/u.test(word)
-        ? word.replace(/^\w+:\/\//u, "").replace(/(?:[?#]|=(?=.)).*$/u, "…")
-        : word,
-    )
-    .join(" ")
+    .replace(/\s+/gu, " ")
+    .replace(/ ?(?:[?#]|=(?=.)).*$/u, "…")
+    .replace(/\w+:\/\//gu, "")
   return shown.length > SHOWN_LENGTH
     ? `${shown.slice(0, SHOWN_LENGTH)}…`
     : shown

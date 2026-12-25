@@ -355,9 +355,7 @@ describe("AddCalendarDialog — school", () => {
     })
     expect(screen.queryByText("Vous avez collé")).not.toBeInTheDocument()
 
-    await user.click(
-      screen.getByRole("button", { name: "Changer de groupes" }),
-    )
+    await user.click(screen.getByRole("button", { name: "Changer de groupes" }))
     expect(screen.getByRole("checkbox", { name: /TD 1/ })).toBeChecked()
     await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))

@@ -20,7 +20,7 @@ export function RecoveryActions({
   const { start, pending } = useLinkImport({ onDone, onError: setError })
   const tryLink = (url: string, groups?: string[]) => {
     setError(null)
-    start({ ...failed.pasted, url, groups })
+    void start({ ...failed.pasted, url, groups })
   }
   return (
     <RecoveryActionsUI

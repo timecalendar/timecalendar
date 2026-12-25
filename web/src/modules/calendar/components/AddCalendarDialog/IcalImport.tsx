@@ -16,14 +16,12 @@ export function IcalImport({
   school?: SchoolOption
 }) {
   const { replaced } = useImportTarget()
-  const form = useRef<FormHelpers<IcalFormFields> & { values: IcalFormValues }>(
-    null,
-  )
+  const form = useRef<FormHelpers<IcalFormFields>>(null)
   const { start, pending } = useLinkImport({
     onDone,
     // Behind the recovery step, the form keeps what was typed: not a login code.
     onFailed: ({ pasted: { url } }) => {
-      if (!url) form.current?.reset({ ...form.current.values, url })
+      if (!url) form.current?.reset((typed) => ({ ...typed, url }))
     },
     onError: (message) => form.current?.setError("root", { message }),
   })
@@ -32,8 +30,8 @@ export function IcalImport({
     values: IcalFormValues,
     helpers: FormHelpers<IcalFormFields>,
   ) => {
-    form.current = { ...helpers, values }
-    start({
+    form.current = helpers
+    void start({
       ...values,
       schoolId: school?.id,
       schoolName: school?.name,

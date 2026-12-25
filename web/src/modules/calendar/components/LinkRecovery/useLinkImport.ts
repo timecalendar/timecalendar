@@ -1,5 +1,5 @@
 import { isSecret } from "@timecalendar/client-core/import-recovery"
-import { use, useEffect, useRef, useState } from "react"
+import { use, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { saveSyncedCalendar } from "../../business/saveSyncedCalendar"
 import { useImportCalendarMutation } from "../../data/queries/calendars"
@@ -14,18 +14,7 @@ import {
   FailedImportContext,
   type PastedCalendar,
 } from "./failedImport"
-
-/** True once the student left: what comes later is about a closed dialog. */
-function useIsGone() {
-  const isGone = useRef(false)
-  useEffect(() => {
-    isGone.current = false
-    return () => {
-      isGone.current = true
-    }
-  }, [])
-  return isGone
-}
+import { useIsGone } from "./useIsGone"
 
 /** Tries a link and saves its calendar. The first try and each repair use it. */
 export function useLinkImport({
@@ -66,7 +55,8 @@ export function useLinkImport({
     }
   }
 
-  const start = (given: PastedCalendar) => {
+  // Awaited here and not with callbacks, which the mutation keeps with the link.
+  const start = async (given: PastedCalendar) => {
     // A calendar added again keeps its name and its school.
     const pasted = {
       ...given,
@@ -75,36 +65,34 @@ export function useLinkImport({
       schoolName: given.schoolName ?? replaced?.schoolName,
     }
     const { url, groups, name, schoolId } = pasted
-    mutation.mutate(
-      {
+    try {
+      const {
+        url: tried,
+        created,
+        failure,
+      } = await mutation.mutateAsync({
         url,
         groups: groups && schoolId ? { schoolId, values: groups } : undefined,
         name: name || undefined,
         ...(schoolId ? { schoolId } : {}),
         ...(last ? { firstFailure: last.firstFailure } : {}),
-      },
-      {
-        onSuccess: ({ url: tried, created, failure }) => {
-          if (created) return void save(created, pasted)
-          // It also lets go of the link, which can be a login code.
-          mutation.reset()
-          const failed: FailedImport = {
-            pasted: {
-              ...pasted,
-              url: isSecret(failure.reason) ? "" : tried,
-            },
-            failure,
-            firstFailure: last?.firstFailure ?? failure.reason,
-            failedBefore: last ? last.failedBefore + 1 : 0,
-            repeats:
-              last?.failure.reason === failure.reason ? last.repeats + 1 : 0,
-          }
-          onFailed?.(failed)
-          openRecovery(failed)
-        },
-        onError: (error) => onError(importErrorMessage(error, t)),
-      },
-    )
+      })
+      if (created) return await save(created, pasted)
+      // It lets go of the link, which can be a login code.
+      mutation.reset()
+      if (isGone.current) return
+      const failed: FailedImport = {
+        pasted: { ...pasted, url: isSecret(failure.reason) ? "" : tried },
+        failure,
+        firstFailure: last?.firstFailure ?? failure.reason,
+        failedBefore: last ? last.failedBefore + 1 : 0,
+        repeats: last?.failure.reason === failure.reason ? last.repeats + 1 : 0,
+      }
+      onFailed?.(failed)
+      openRecovery(failed)
+    } catch (error) {
+      onError(importErrorMessage(error, t))
+    }
   }
 
   return { start, pending: mutation.isPending || saving }

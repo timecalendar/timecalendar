@@ -49,7 +49,6 @@ export function NewLinkForm({
   const { control, handleSubmit, setValue, setFocus } = useForm({
     resolver: zodResolver(schema),
     mode: "onSubmit",
-    reValidateMode: "onSubmit",
     defaultValues: { link: "" },
   })
   const clipboard = useClipboardText()
@@ -79,12 +78,12 @@ export function NewLinkForm({
       <Controller
         control={control}
         name="link"
-        render={({ field, fieldState }) => {
+        render={({ field: { ref, ...field }, fieldState }) => {
           const problem = fieldState.error?.message ?? error
           return (
             <TextField
               {...field}
-              inputRef={field.ref}
+              inputRef={ref}
               onChange={(event) => {
                 clipboard.forget()
                 field.onChange(event)

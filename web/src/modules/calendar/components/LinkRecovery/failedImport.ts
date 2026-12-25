@@ -44,4 +44,6 @@ export const planOf = ({ failure, pasted }: FailedImport) =>
 export const FailedImportContext = createContext<{
   last: FailedImport | null
   onFailed: (failed: FailedImport) => void
-}>({ last: null, onFailed: () => {} })
+  /** False once the student closed the dialog, while it still fades away. */
+  isOpen: boolean
+}>({ last: null, onFailed: () => {}, isOpen: true })
