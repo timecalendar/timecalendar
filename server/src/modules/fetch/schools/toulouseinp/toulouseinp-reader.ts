@@ -91,7 +91,7 @@ const NOT_A_NAME =
  * name in small letters.
  */
 const PLACEHOLDER =
-  /^[A-Z][a-z]+(?: (?:\d?[A-Z][A-Z\d]*(?:\/\d?[A-Z\d]+)*|-|-? ?\d(?:\/\d?[A-Z]+)?))+$|^enseignants? |^\? /i
+  /^[A-Z][a-z]+(?: (?:\d?[A-Z][A-Z\d]*(?:\/[A-Z\d]+)*|-(?! ?\d)|-? ?\d(?:\/\d?[A-Z]+)?))+$|^enseignants? |^\? /i
 const isPlaceholder = (line: string) =>
   PLACEHOLDER.test(line) &&
   (/^(?:enseignant|\?)/i.test(line) || !/ [A-Z\d]*[a-z]/.test(line))

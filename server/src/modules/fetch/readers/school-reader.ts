@@ -221,6 +221,10 @@ const withoutPrivateLines = (description: string): string => {
     : description
 }
 
+/** "Examen - DUPONT malade": a reader can add a note to the name of a class. */
+const isPrivateTitle = (title: string): boolean =>
+  title.split(" - ").some(isPrivateNote)
+
 /** Puts what a reader found in the event, the same way for every school. */
 export const readWith =
   (reader: SchoolReader): EventTransformPipe =>
@@ -229,11 +233,10 @@ export const readWith =
     const isRead = Object.keys(reading).length > 0
 
     const readTitle = squeeze(reading.title ?? "")
-    // Some readers name a class after its notes.
-    const isPrivateTitle =
-      isPrivateNote(readTitle) && !isPrivateNote(event.title)
+    const saysPrivateNote =
+      isPrivateTitle(readTitle) && !isPrivateTitle(event.title)
     const title =
-      namesSomething(readTitle) && !isPrivateTitle ? readTitle : event.title
+      namesSomething(readTitle) && !saysPrivateNote ? readTitle : event.title
     const location =
       reading.location === undefined
         ? event.location

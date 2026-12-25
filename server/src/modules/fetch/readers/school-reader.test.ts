@@ -123,6 +123,13 @@ describe("readWith", () => {
 })
 
 describe("readWith on what no school means", () => {
+  it.each(["Examen - TEST malade", "Examen - Absence : maladie"])(
+    "never adds the note '%s' to the name of a class",
+    (title) => {
+      expect(show({ title }, "Examen").title).toBe("Examen")
+    },
+  )
+
   const typeOf = (title: string) =>
     readWith(() => ({ type: EventType.EXAM }))(
       fetcherCalendarEventFactory.build({ title }),

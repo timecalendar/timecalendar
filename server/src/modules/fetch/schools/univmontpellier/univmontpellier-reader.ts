@@ -176,7 +176,7 @@ const BANNER_HOURS = 8
 const NAMELESS_EXAM_HOURS = 6
 /** "EXAMENS DFGSM3 session 2": which course, nobody says. */
 const NAMELESS_EXAM =
-  /^(?:(?:exam(?:en)?s?|partiels?|[ée]preuves?|[ée]crits?|contr[oô]les?|continus?|terminal|terminaux|final|devoirs?|blancs?|ds|dst|cc|ecos|facultaires|rattrap+ages?|sessions?|semestres?|promos?|r[ée]serve|tiers|temps|tous|t[dp]|et|de|staps|orthophonie|psychomotricit[ée]|df[ag]s\w*|[slma]?\d+a?)(?![a-zà-ÿ])[^a-zà-ÿ0-9]*)+$/i
+  /^(?:(?:exam(?:en)?s?|partiels?|[ée]preuves?|[ée]crits?|contr[oô]les?|continus?|terminal|terminaux|final|devoirs?|blancs?|ds|dst|cc|ecos|facultaires|rattrap+ages?|sessions?|semestres?|promos?|r[ée]serve|tiers|temps|tous|t[dp]|et|de|staps|orthophonie|psychomotricit[ée]|df[ag]s\w*|[slma]?\d+(?!\d)a?)(?![a-zà-ÿ])[^a-zà-ÿ0-9]*)+$/i
 
 // "TD1 préparation du TP Biochimie" is not a lab.
 const KIND = new RegExp(

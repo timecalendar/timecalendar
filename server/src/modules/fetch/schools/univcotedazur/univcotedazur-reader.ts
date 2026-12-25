@@ -355,7 +355,7 @@ const HEADS: { pattern: RegExp; keep?: "note" | "group" }[] = [
   // "SI3 FISE", "GB4/PB", "E4A"
   {
     pattern:
-      /^((?:SI|MAM|GB|GE|BAT ?|BT|RO|MA|E|ELSE|PeiP|PEIP)\d[A-Z]?(?:\/[A-Z]+\d?[A-Z]?)*(?: FIS[EA](?:(?: et |\/| )FIS[EA])?)?)(?:\s*-\s*|\s+)(?!\d)/,
+      /^((?:SI|MAM|GB|GE|BAT ?|BT|RO|MA|E|ELSE|PeiP|PEIP)\d[A-Z]?(?:\/[A-Z]+(?:\d[A-Z]?)?)*(?: FIS[EA](?:(?: et |\/| )FIS[EA])?)?)(?:\s*-\s*|\s+)(?!\d)/,
     keep: "group",
   },
   {
@@ -371,7 +371,7 @@ const HEADS: { pattern: RegExp; keep?: "note" | "group" }[] = [
   },
 ]
 const NUMBERED =
-  "(?:CM|TD|TP|G|Gr|GR|GP|Gp|gr|GRPE|GROUPE|Groupe|groupe) ?\\.? ?\\d{1,2}[A-C]?"
+  "(?:CM|TD|TP|G|Gr|GR|GP|Gp|gr|GRPE|GROUPE|Groupe|groupe) {0,2}(?:\\. ?)?\\d{1,2}[A-C]?"
 const TAILS = [
   // "- TD-Gr.02", "- CM-Gr.A+B", "- CM"
   /\s*-\s*(?:CM|TD|TP)(?:[- ]?(Gr\.? ?[A-Z0-9+]{1,5}|G\d{1,2}))?$/,

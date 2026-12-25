@@ -128,6 +128,11 @@ describe("univstrasbourgReader", () => {
     expect(read("Chimie", ["Cours annulé"]).canceled).toBe(true)
     expect(read("Chimie", ["Annulé le 05/10"]).canceled).toBe(true)
     expect(read("Chimie", ["Cours du 12/10 annulé"]).canceled).toBe(false)
+    expect(read("Chimie", ["Cours du 05/10/2026 annulé"]).canceled).toBe(true)
+    expect(read("Chimie", ["Cours du 12/10/2026 annulé"]).canceled).toBe(false)
+    expect(read("Chimie", ["Annulé le 05/10", "Filières : L1"]).canceled).toBe(
+      true,
+    )
   })
 
   it("does not guess the type of an integrated course", () => {

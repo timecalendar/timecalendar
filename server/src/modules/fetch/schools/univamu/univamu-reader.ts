@@ -194,7 +194,7 @@ const NAMELESS_EXAM_HOURS = 6
 const ON_ONE_BY_ONE = /ora(?:l|ux)(?![a-z])/i
 // "EXAMENS SEMESTRE 3", "Partiel S1 M1": which course, nobody says.
 const NAMELESS_EXAM =
-  /^(?:(?:exam(?:en)?s?|partiels?|[ée]preuves?|[ée]crits?|ora(?:l|ux)|tests?|contr[ôo]les?|continus?|ds|cc|qcm|[ée]val(?:uation)?s?|terminal|terminaux|final|sessions?|semestres?|licences?|masters?|but|promo|groupes?|gr|ann[ée]e|[èe](?:re|me)|de|des|du|et|tiers|temps|[slm]?\d+)(?![a-zà-ÿ])[^a-zà-ÿ0-9]*)+$/i
+  /^(?:(?:exam(?:en)?s?|partiels?|[ée]preuves?|[ée]crits?|ora(?:l|ux)|tests?|contr[ôo]les?|continus?|ds|cc|qcm|[ée]val(?:uation)?s?|terminal|terminaux|final|sessions?|semestres?|licences?|masters?|but|promo|groupes?|gr|ann[ée]e|[èe](?:re|me)|de|des|du|et|tiers|temps|[slm]?\d+(?!\d))(?![a-zà-ÿ])[^a-zà-ÿ0-9]*)+$/i
 
 const isExam = (
   { title, hours }: { title: string; hours: number },

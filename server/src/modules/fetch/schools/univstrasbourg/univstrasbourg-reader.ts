@@ -456,7 +456,10 @@ const splitList = (text: string) =>
     .map(squeeze)
     .filter(Boolean)
 
-const readLabelledLines = (lines: string[]): Lines => {
+const readLabelledLines = (
+  lines: string[],
+  event: FetcherCalendarEvent,
+): Lines => {
   const valuesOf = (label: string) =>
     lines
       .filter((line) => line.startsWith(`${label} : `))
@@ -466,7 +469,7 @@ const readLabelledLines = (lines: string[]): Lines => {
     groups: valuesOf("Filières"),
     subjects: valuesOf("Matières"),
     notes: lines.filter((line) => !LABELLED.test(line)),
-    canceled: false,
+    canceled: lines.some((line) => isCanceled(line, event.start)),
     exam: false,
   }
 }
@@ -509,7 +512,7 @@ const TITLE_CANCELED =
 export const univstrasbourgReader: SchoolReader = (event): Reading => {
   const lines = linesOf(event.description)
   const read = lines.some((line) => LABELLED.test(line))
-    ? readLabelledLines(lines)
+    ? readLabelledLines(lines, event)
     : readPlainLines(event)
   const subjects = unique(read.subjects.map(cleanSubject)).filter(Boolean)
 

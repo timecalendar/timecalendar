@@ -163,7 +163,7 @@ const splitGroups = (title: string): [string, string] => {
 
 // " - TD - GA", " TD2a", " - CM - ABC" (initials of the teacher), " TP B".
 const TAIL =
-  /(?: - (G[A-D]\d?))?(?: ?-)? ?\b((?:CM|TD|TP)(?:\/TP)?(?: ?\d[a-z]?)?)\*?((?: [A-D]\d?)?(?: ?- ?(?:G[A-D]?\d?|EdS|[A-Z]{2,3}|S\d))*| G\d)(?: ?\([A-Z]{2,3}\d?\))*$/
+  /(?: - (G[A-D]\d?))?(?: ?-)? ?\b((?:CM|TD|TP)(?:\/TP)?(?: ?\d[a-z]?)?)\*?((?: [A-D]\d?)?(?: ?- ?(?:G(?:[A-D]?\d)?|EdS|[A-Z]{2,3}|S\d))*| G\d)(?: ?\([A-Z]{2,3}\d?\))*$/
 
 /** "Méthodologie - L3 APAS - M DUPONT", the teacher being "DUPONT Marie". */
 const NAME_AT_THE_END = new RegExp(
@@ -289,7 +289,7 @@ const readLabels = (title: string, location: string): ReadingLabel[] => [
 // "DUPONT Marie - Oral final - Stage", "Dupont Marie - Soutenance finale...".
 const STUDENT_FIRST =
   /^[^\d]{4,40}?[ -]+(?=(?:Ora(?:l|ux) (?:interm|final)|2nde chance Oral|Soutenance (?:interm|final)).*\bstage\b)/i
-const STUDENT_LAST = /^((?:T[DP] )?(?:Oral|Soutenance) .*) - ([^-]+(?:-\S+)*)$/
+const STUDENT_LAST = /^((?:T[DP] )?(?:Oral|Soutenance) .*) - ([^-]+(?:-\S+)?)$/
 const ONE_STUDENT = /remplacement|chance|bless[ée]s|soutenance|^oral |- oral /i
 
 /** Everybody can read the timetable: the student of an oral has no name. */

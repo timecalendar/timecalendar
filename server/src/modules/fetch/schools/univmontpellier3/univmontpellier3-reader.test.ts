@@ -161,6 +161,8 @@ describe("univmontpellier3Reader", () => {
       read("Marketing-CM", [remark, "TV39AI-CM"]).canceled
     expect(moved("COURS REPORTE AU 24/11/2030")).toBe(true)
     expect(moved("RATTRAPAGE le 20/10/2030")).toBe(true)
+    expect(moved("Séance du 13/10 annulée")).toBe(true)
+    expect(moved("Séance du 20/10/2030 annulée")).toBe(false)
     // The new class, on the day of the remark.
     expect(moved("REPORTE AU 13/10/2030")).toBe(false)
     expect(moved("Rattrapage du 02/10/2030")).toBe(false)

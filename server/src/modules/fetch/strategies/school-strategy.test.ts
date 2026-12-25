@@ -85,6 +85,22 @@ describe("SchoolStrategy", () => {
       location: "Salle 1",
     })
 
+    it("leaves the events as written when the rules take too long", () => {
+      const strategy = new SchoolStrategy({
+        school: "generic",
+        reader: ({ title }) => ({
+          title: /^(?:a+)+$/.test(title) ? "" : "Algèbre",
+        }),
+      })
+      const events = ["one", `${"a".repeat(60)}!`, "three"].map((title) =>
+        fetcherCalendarEventFactory.build({ title }),
+      )
+
+      expect(
+        strategy.transformEvents(events).map(({ title }) => title),
+      ).toEqual(["Algèbre", events[1].title, "three"])
+    })
+
     it("reads the events of the school and keeps what it wrote", () => {
       expect(strategy.transformEvents([event])).toMatchObject([
         {

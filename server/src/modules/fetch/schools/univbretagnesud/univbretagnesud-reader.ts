@@ -23,7 +23,7 @@ import {
 const NOT_IN_A_WORD = `(?<![${CAPITALS}${SMALLS}])`
 const END_OF_WORD = `(?![${CAPITALS}${SMALLS}])`
 
-const NAME_PART = `(?:[DLO]['’])?[${CAPITALS}][${SMALLS}'’]+(?:[A-Z][${SMALLS}]+)?`
+const NAME_PART = `(?:[DLO]['’]|(?![DLO]['’][A-Z]))[${CAPITALS}][${SMALLS}'’]+(?:[A-Z][${SMALLS}]+)?`
 const INITIALS = `[${CAPITALS}]{1,2}\\.?(?:[ -]?[A-Z]\\.?)?|[A-Z][a-z]\\.`
 const NAME = new RegExp(
   `^${NAME_PART}(?:(?: - |[ -])${NAME_PART})*(?: (?:${INITIALS})| [A-Z]\\.${NAME_PART})?$`,

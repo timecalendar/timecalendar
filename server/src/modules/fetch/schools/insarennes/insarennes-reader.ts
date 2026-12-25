@@ -217,9 +217,9 @@ const TAIL_TRACK = /[ _-]+(FISP(?: MICA| EMIR)?|FISA)[ -]?(\d)?$/
 const TAIL_DEPARTMENT = new RegExp(`(?<!(?:^| )\\d)[ _-]+(${DEPARTMENT})$`)
 /** "/EII/E&T", " S7 MA + E&T": some departments have a second name here. */
 const OTHER_NAMES: Record<string, string> = { MA: "DMA", GM: "GMA", SGM: "GPM" }
-const ANY_DEPARTMENT = `(?:${DEPARTMENT}|MA|GM|SGM)`
+const ANY_DEPARTMENT = `(?:${DEPARTMENT}|MA|GM)`
 const TAIL_DEPARTMENTS = new RegExp(
-  `(?:[ _-]+S\\d{1,2})?[ _-]+(${ANY_DEPARTMENT}(?: ?[+/ ]+ ?${ANY_DEPARTMENT})+)$`,
+  `(?:[ _-]+S\\d{1,2})?[ _-]+(${ANY_DEPARTMENT}(?:[+/ ]+${ANY_DEPARTMENT})+)$`,
 )
 /** "EPS-4GMA" */
 const TAIL_YEAR = new RegExp(`[_-]+\\d(${ANY_DEPARTMENT})$`)

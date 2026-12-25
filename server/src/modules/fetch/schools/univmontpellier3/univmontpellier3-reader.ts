@@ -21,7 +21,7 @@ import {
  */
 
 /** The code of a course: "TE99PS", "TW999EIH", "BE99IC". */
-const CODE = "[TB][CEUVW]\\d[A-Z0-9~]*[A-Z][A-Z0-9~]*"
+const CODE = "[TB][CEUVW]\\d[\\d~]*[A-Z][A-Z0-9~]*"
 const ANY_CODE = new RegExp(`\\b${CODE}`)
 
 const GROUP_LINE = new RegExp(
@@ -247,7 +247,7 @@ const readPart = (title: string) => {
 
 /** Who the class is for: "AES", "pour SE", "LEA+LLCER", "L3 Santé". */
 const AUDIENCE =
-  /^\(?(?:(?:pour|pcs) )?(?:[A-Z]{2,}[A-Z0-9]*(?:(?: ?[+&/,] ?| et | )[A-Z]{2,}[A-Z0-9]*)*|L\d [A-Z]\S+)\)?$/
+  /^\(?(?:(?:pour|pcs) )?(?:[A-Z]{2}[A-Z0-9]*(?:(?: ?[+&/,] ?| et | )[A-Z]{2}[A-Z0-9]*)*|L\d [A-Z]\S+)\)?$/
 const NOT_AN_AUDIENCE = /distanciel|(?:di|manche)s?$|rattrapage|exa|^et\b/
 const readAudience = (rest: string) =>
   AUDIENCE.test(rest) && !NOT_AN_AUDIENCE.test(fold(rest))
@@ -374,7 +374,7 @@ const readType = (title: string, groups: string[]): EventType => {
 }
 
 const MOVED =
-  /^(?:(?:cours|examen|seance|td|cm|tp) )?(?:(?:reporte|annule|supprime)e?s?\b|avancee? au\b)/
+  /^(?:(?:cours|examen|seance|td|cm|tp) (?:du .{4,20} )?)?(?:(?:reporte|annule|supprime)e?s?\b|avancee? au\b)/
 /** "RATTRAPAGE le 05/10" is on the class that is lost, "du" on the new one. */
 const CAUGHT_UP_LATER =
   /^(?:cours )?rattrap(?:e|age)\b(?: en distanciel(?:-synchrone)?)? le\b/

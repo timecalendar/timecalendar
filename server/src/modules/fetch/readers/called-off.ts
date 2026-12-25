@@ -3,6 +3,10 @@ import { fold } from "modules/fetch/readers/text"
 const DATE = /(?<!\d)(\d{1,2})[/.](\d{1,2})(?!\d)/g
 /** What a date can be about: "annulé le", "reporté au". */
 const ABOUT = /(annul|supprim|report|replac|rattrap|avanc|deplac)[a-z]*/g
+/** "Séance du 05/10", "le 05/10": the date of the class that a line is about. */
+const DATE_OF_CLASS =
+  /(?:^(?:le )?|\bdu )(?:(?:lun|mar|mercre|jeu|vendre|same)di )?$/
+const LOST = /annul|supprim|report|deplac|avanc/
 
 /**
  * Once a remark says that a class is cancelled or moved: is it the class of this
@@ -22,10 +26,12 @@ export const isDayCalledOff = (remarks: string[], start: Date): boolean => {
     const about = [...before.matchAll(ABOUT)].pop()
     const between = before.slice(about ? about.index + about[0].length : 0)
     if (about === undefined) {
-      // "Séance du 05/10 annulée"
-      const [after] = text.slice(match.index + written.length).split("\n")
-      const list = /^\D{0,20}(?:annul|supprim)/.test(after) ? lost : next
-      list.push(date)
+      // "Séance du 05/10/2026 annulée". Not "Examen le 12/12, cours annulé".
+      const [after = ""] = text.slice(match.index + written.length).split("\n")
+      const untilNextDate = after.replace(/^[/.]\d+/, "").split(DATE)[0] ?? ""
+      const line = before.slice(before.lastIndexOf("\n") + 1)
+      const isLost = DATE_OF_CLASS.test(line) && LOST.test(untilNextDate)
+      ;(isLost ? lost : next).push(date)
     } else if (/^(?:annul|supprim)/.test(about[1])) {
       if (!between.includes("\n")) lost.push(date)
     } else if (!/(?:^|\s)du\s*$/.test(between)) {

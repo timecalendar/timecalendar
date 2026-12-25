@@ -58,7 +58,7 @@ const CANCELED_SESSION = new RegExp(
 )
 
 const NAME_WORD = new RegExp(
-  `^(?:[${CAPITALS}]\\.-?)?(?:[dl]['’])?[${CAPITALS}](?:[${CAPITALS}'’-]*|[${SMALLS}]+(?:[-'’][${CAPITALS}]?[${CAPITALS}${SMALLS}]+)*|[${SMALLS}]+[${CAPITALS}][${SMALLS}]+)$`,
+  `^(?:[${CAPITALS}]\\.-?)?(?:[dl]['’])?[${CAPITALS}](?:[${CAPITALS}'’-]*|[${SMALLS}]+(?:[-'’][${CAPITALS}${SMALLS}]+)*|[${SMALLS}]+[${CAPITALS}][${SMALLS}]+)$`,
 )
 const INITIAL = new RegExp(
   `^[${CAPITALS}](?:\\.|[${SMALLS}]\\.)?(?:-?[${CAPITALS}]\\.)?$`,
@@ -69,7 +69,7 @@ const PLACE = /^(?:de|du|des|la|le) \S+$/
 const NOT_A_PERSON =
   /\b(?:agence|institut|universite|univ|hopital|federation|direct(?:ion|eur|rice)|equipe|ensei\w*|doctorant\w*|auditeur|umr|inrae?|inserm|cnrs|cnes|cea|afz|odg|annule\w*|absent\w*|report\w*|distanciel|visio|seminaire|entrepreneu\w*|inconnu|definir|externe|intervenant\w*|chambre|ministere|office|centre|groupe|groupes|societe|association|jury|tuteurs?|encadrants?|etudiants?|responsable|salle|amphi|surveillant\w*|expert\w*|ingenieur\w*|agriculteurs?|agricult\w*|ferme|paris|france|departement|laboratoire|consult\w*|confirmer|autonomie|ddt|ca|\w*therapeutics)\b/
 const NO_NEWS =
-  /^(?:enseignant\w*|intervenant\w*|surveillant\w*|externe|a definir|a prevoir|inconnu|[\W_]*)+$/
+  /^(?:(?:enseignant|intervenant|surveillant)\w*\b|externe|a definir|a prevoir|inconnu|[\W_])*$/
 /** The school or the company that follows a name. */
 const EMPLOYER =
   /(?<=\S \S.*) (?:(?:de )?Polytechnique\b.*|ENSA[A-Z]*|ESACM|FAO)$/
