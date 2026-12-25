@@ -393,13 +393,13 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/answer.ts`,
-        "  draft.put({\n    ...ref,\n    fields: Object.fromEntries(",
+        "  draft.put({\n    ...ref,\n    fields: withoutFieldsOf(",
         `  for (const name of Object.keys(fields))
-    if (!own.has(name)) draft.enqueue({
+    if (name in withoutFieldsOf(later, fields)) draft.enqueue({
       ...ref, id: crypto.randomUUID(), action: "set", fields: [name],
       at: new Date().toISOString(), seen: 0, replaces: [], accepted: null, refused: [],
     })
-  draft.put({\n    ...ref,\n    fields: Object.fromEntries(`,
+  draft.put({\n    ...ref,\n    fields: withoutFieldsOf(`,
       ],
     ],
   },
@@ -1255,8 +1255,13 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        '"earlier",',
-        '"earlier" + Math.random(),',
+        "{ ...present, record: getEarlierId(present), tasks: [] }",
+        "{ ...present, record: crypto.randomUUID(), tasks: [] }",
+      ],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "const record = getEarlierId(item)",
+        "const record = crypto.randomUUID()",
       ],
     ],
   },
@@ -1559,7 +1564,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (isMissed) offerNotShown(restored, [{ ...ref, fields }, ...held])",
+        "if (isMissed) offerNotShown([{ ...ref, fields }, ...held], owner)",
         "",
       ],
     ],
@@ -1577,14 +1582,56 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "restoredTaskComes",
+    what: "a line opens for a text that the task brought back shows in the same page",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const shown = [find(restoredRef(ref)),",
+        "const shown = [draft.record(restoredRef(ref))?.fields,",
+      ],
+    ],
+  },
+  {
+    name: "restoredTaskOwner",
+    what: "the other text of a task is offered with the deleted event, not with the one that is back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "const line = { ...one, fields: { ...one.fields, owner } }",
+        "const line = one",
+      ],
+    ],
+  },
+  {
+    name: "restoredTwiceApart",
+    what: "two devices that restore the other text of a task make two tasks",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "if (!beside) restore(item, record)",
+        "if (!beside) restore(item, target.newId())",
+      ],
+    ],
+  },
+  {
+    name: "besideUnread",
+    what: "a line opens for a text that was brought back beside the other one",
+    research: [],
+    patches: [[`${ENGINE}/answer.ts`, "    ...lost.map(besideRef),\n", ""]],
+  },
+  {
     name: "restoredTaskClosed",
     what: "the other text of a task that was brought back closes before anybody reads it",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "offerAlone({ ...one, record: getEarlierId(one) }, [])",
-        "offerAlone(one, [])",
+        "offerAlone({ ...line, record: getEarlierId(one) }, [])",
+        "offerAlone(line, [])",
       ],
     ],
   },
@@ -1832,8 +1879,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "getRestoredRefs([offer]).every((ref)",
-        "getRestoredRefs([offer]).some((ref)",
+        "getItemRefs([offer]).every((ref)",
+        "getItemRefs([offer]).some((ref)",
       ],
     ],
   },

@@ -9,6 +9,7 @@ import {
   getDerivedId,
   getRestoredId,
 } from "../../../src/sync/engine/derivedIds"
+import { applyPage, getRefsToAnswer } from "../../../src/sync/engine/answer"
 import { Draft } from "../../../src/sync/engine/draft"
 import {
   applyDeletions,
@@ -54,7 +55,7 @@ function deleteTask(
   applyDeletions({
     draft,
     deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
-    has: (ref) => draft.record(ref) !== undefined,
+    find: (ref) => draft.record(ref)?.fields,
     now: NOW,
     newId: () => "new",
   })
@@ -125,5 +126,67 @@ it("reads the earlier text of a task that comes back with its event", () => {
   expect(getRestoredRefs([event, alone])).toContainEqual({
     kind: "task",
     record: getRestoredId({ kind: "task", record: earlierId("first") }),
+  })
+})
+
+describe("a change of a task that the account no longer has", () => {
+  const change = {
+    ...TASK,
+    id: "typed",
+    at: "2026-10-20T07:00:00.000Z",
+    seen: 5,
+  }
+  const row: QueueRow = {
+    ...change,
+    action: "set",
+    fields: ["text"],
+    replaces: [],
+    accepted: null,
+    refused: [],
+  }
+  const here = {
+    records: [{ ...TASK, fields: taskOf(EVENT, "typed") }],
+    queue: [row],
+    offers: [],
+  }
+  const page = {
+    results: [{ id: "typed", status: "gone", version: 9 }],
+    records: [],
+    position: 9,
+    more: false,
+  } as const
+
+  it("reads what was brought back, so nothing of it is written over", () => {
+    const back = [
+      { kind: "personalEvent", record: restoredEvent, fields: {} },
+      backWith("brought back"),
+    ]
+    const read = new Set(
+      getRefsToAnswer(here, page).map(({ record }) => record),
+    )
+    const operations = applyPage(
+      {
+        ...here,
+        records: [
+          ...here.records,
+          ...back.filter(({ record }) => read.has(record)),
+        ],
+      },
+      { changes: [{ ...change, set: { text: "typed" } }] },
+      page,
+      { now: NOW, newId: () => "new" },
+    )
+    expect(operations).toMatchObject([
+      { do: "remove" },
+      { do: "unqueue" },
+      {
+        do: "offer",
+        offer: {
+          record: earlierId("typed"),
+          fields: taskOf(restoredEvent, "typed"),
+          closed: false,
+        },
+      },
+    ])
   })
 })

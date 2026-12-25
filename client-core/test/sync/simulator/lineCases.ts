@@ -5,9 +5,11 @@ import {
   bringBack,
   type Case,
   clock,
+  clone,
   color,
   define,
   demand,
+  downgrade,
   edit,
   EVENT,
   holds,
@@ -386,10 +388,9 @@ const REFUSED: readonly Case[] = [
 
 /**
  * The student deleted the event on device 1 and brought it back, with its task.
- * Then a restore of the server brings the first ones back, and the task gets
- * another text on device 0. Device 1 deletes the event again.
+ * Then a restore of the server brings the first ones back.
  */
-const restoredTwice = (...last: readonly Action[]) =>
+const broughtBack = (...last: readonly Action[]) =>
   script(
     [EVENT, TASK],
     0,
@@ -407,17 +408,35 @@ const restoredTwice = (...last: readonly Action[]) =>
       sync(1),
       restoreServer,
       sync(0),
-      sync(1),
-      typeTask(0, "v2"),
-      sync(0),
-      remove(1, 0, 1),
-      edit(1, color),
       ...last,
     ],
     { page: 1 },
   )
+/** Then the task gets another text on device 0, and device 1 deletes the event. */
+const typesOther = [typeTask(0, "v2"), sync(0)]
+const deletesAgain = [remove(1, 0, 1), edit(1, color)]
+const restoredTwice = (...last: readonly Action[]) =>
+  broughtBack(sync(1), ...typesOther, ...deletesAgain, ...last)
 /** The task that was brought back has a change of its own that waits. */
 const tickTask = edit(1, 1, 1)
+/** Both texts are in the account, each once and in the same event. */
+const hasBoth = ({ accounts: [account = []] }: End): void => {
+  const tasks = account.filter(({ kind }) => kind === "task")
+  const events = account.filter(({ kind }) => kind === "personalEvent")
+  const found = tasks.map(({ fields }) => fields.text)
+  demand(
+    found.length === 2 && found.includes("v1") && found.includes("v2"),
+    "both texts in the account",
+    found,
+  )
+  const owners = new Set(
+    tasks.map(({ fields }) => JSON.stringify(fields.owner)),
+  )
+  const isThere = events.some(({ record }) =>
+    owners.has(JSON.stringify({ personalEvent: record })),
+  )
+  demand(owners.size === 1 && isThere, "both tasks in one event", [...owners])
+}
 const AGAIN: readonly Case[] = [
   define(
     "line: nothing waits on the task that was brought back, and its other text comes",
@@ -433,20 +452,105 @@ const AGAIN: readonly Case[] = [
     "line: the other text of a task that was brought back comes back beside it",
     restoredTwice(tickTask, sync(1), bringBack(1), sync(1)),
     {
-      check: all(offersNothing(1), ({ accounts: [account = []] }) => {
-        const tasks = account.filter(({ kind }) => kind === "task")
-        const owners = new Set(
-          tasks.map(({ fields }) => JSON.stringify(fields.owner)),
-        )
-        const found = tasks.map(({ fields }) => fields.text)
-        demand(
-          found.length === 2 && found.includes("v1") && found.includes("v2"),
-          "both texts in the account",
-          found,
-        )
-        demand(owners.size === 1, "both tasks in one event", [...owners])
+      check: all(offersNothing(1), hasBoth),
+    },
+  ),
+]
+
+/** Device 1 gets an open line of its own from a page, device 2 a closed one. */
+const onTwoDevices = (...last: readonly Action[]) =>
+  broughtBack(
+    sync(1),
+    clone(1),
+    ...typesOther,
+    ...deletesAgain,
+    tickTask,
+    sync(1),
+    downgrade(2),
+    sync(2),
+    bringBack(1),
+    ...last,
+    sync(1),
+    sync(2),
+  )
+/** What waits on the task or on its event asks for a page more. */
+const BESIDE: readonly Case[] = [
+  define(
+    "line: the task that was brought back comes with the deletion of the first one",
+    broughtBack(
+      step(1),
+      step(1),
+      step(1),
+      step(1),
+      sync(0),
+      clone(0),
+      typeTask(2, "temporary"),
+      typeTask(2, "v1"),
+      sync(2),
+      remove(0),
+      edit(0, color),
+      step(0),
+      sync(1),
+      sync(0),
+    ),
+    { check: offersNothing(0) },
+  ),
+  define(
+    "line: the event that was brought back is deleted here, and takes the line of its task",
+    restoredTwice(tickTask, sync(1), remove(1), sync(1), bringBack(1), sync(1)),
+    { check: all(offersNothing(1), hasBoth) },
+  ),
+  define(
+    "line: the event that was brought back is deleted and has two lines, both restored",
+    restoredTwice(
+      tickTask,
+      sync(1),
+      sync(0),
+      type(0, "Renamed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      bringBack(1),
+      sync(1),
+    ),
+    { check: all(offersNothing(1), hasBoth) },
+  ),
+  define(
+    "line: two devices restore the other text, one from a page and one from a download",
+    onTwoDevices({ a: "restoreOffer", d: 2, n: 0, closed: true }),
+    { check: hasBoth },
+  ),
+  define(
+    "line: one device restores the other text, and the closed line of another one ends",
+    onTwoDevices(),
+    {
+      check: all(hasBoth, ({ devices }) => {
+        const lines = devices[2]?.offers ?? []
+        demand(lines.length === 0, "no line on device 2, open or closed", lines)
       }),
     },
+  ),
+  define(
+    "line: the other text was restored before, and a second restore deletes it again",
+    restoredTwice(
+      tickTask,
+      sync(1),
+      bringBack(1),
+      sync(1),
+      restoreServer,
+      sync(1),
+      sync(0),
+      typeTask(0, "temporary"),
+      typeTask(0, "v2"),
+      sync(0),
+      ...deletesAgain,
+      tickTask,
+      step(1),
+      step(1),
+      { a: "signOut", mode: "keep", d: 1 },
+    ),
+    { accepts: ["notSentYet"], check: offersNothing(1) },
   ),
 ]
 
@@ -580,6 +684,7 @@ export const LINE_CASES: readonly Case[] = [
   ...SEEN,
   ...REFUSED,
   ...AGAIN,
+  ...BESIDE,
   ...OVER,
   ...CLOCK,
   ...TWICE,

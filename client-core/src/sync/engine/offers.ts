@@ -3,6 +3,7 @@ import {
   type Fields,
   type Instant,
   isKnownKind,
+  type Json,
   KINDS,
   type LocalRecord,
   type OfferedText,
@@ -41,6 +42,10 @@ const restoredRef = ({ kind, record }: RecordRef): RecordRef => ({
   record: getRestoredId({ kind, record }),
 })
 
+/** Where another text goes, beside an item that was brought back already. */
+export const besideRef = (item: LocalRecord): RecordRef =>
+  restoredRef({ kind: item.kind, record: getEarlierId(item) })
+
 /** The offer of the event of a single task, with this task. Null without one. */
 function joinEventOffer(
   offers: readonly OfferedText[],
@@ -55,16 +60,20 @@ function joinEventOffer(
   return { ...offered, tasks }
 }
 
+const getItemRefs = (offers: readonly OfferedText[]): readonly RecordRef[] =>
+  offers.flatMap(getItems).map(restoredRef)
+
 /**
  * The items that say whether an offer was restored, here or elsewhere. A task
  * that comes back with its event may give another text of it an id of its own.
  */
 export const getRestoredRefs = (
   offers: readonly OfferedText[],
-): readonly RecordRef[] =>
-  [...offers, ...offers.flatMap((one) => joinEventOffer(offers, one) ?? [])]
-    .flatMap(getItems)
-    .map(restoredRef)
+): readonly RecordRef[] => {
+  const joined = offers.flatMap((one) => joinEventOffer(offers, one) ?? [])
+  const all = [...offers, ...joined]
+  return [...getItemRefs(all), ...all.flatMap(getItems).map(besideRef)]
+}
 
 /**
  * The student deletes an event here. A task of it that is offered has nowhere to
@@ -175,8 +184,8 @@ const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
 export type Deletions = {
   readonly draft: Draft
   readonly deleted: readonly (RecordRef & Pick<AnyRecord, "discarded">)[]
-  /** An item of this device, or one that comes with these deletions. */
-  readonly has: (ref: RecordRef) => boolean
+  /** What this device shows of an item, with what comes with these deletions. */
+  readonly find: (ref: RecordRef) => Fields | undefined
   /** Other pages follow, with the rest of these deletions. */
   readonly isCut?: boolean
   readonly now: Instant
@@ -252,7 +261,7 @@ function restoreItem(
 
 /** A task whose event was deleted by an earlier page, or that goes alone. */
 function offerTask(deletions: Deletions, task: Lost): void {
-  const { draft, has, now } = deletions
+  const { draft, find, now } = deletions
   const { ref, fields, isMissed, isDeletedHere } = task
   if (!fields) return
   const held = task.held ? [task.held] : []
@@ -262,21 +271,20 @@ function offerTask(deletions: Deletions, task: Lost): void {
     offerOver(draft, { offers: draft.offers, next, held: earlier, now })
   }
   // The task is back with another text, so the line of the task would close at
-  // once. The student never read this one: it has a line of its own.
-  const offerNotShown = (
-    restored: RecordRef,
-    texts: readonly LocalRecord[],
-  ) => {
-    const shown = [
-      draft.record(restored),
-      draft.offers.find((offer) => keyOf(offer) === keyOf(ref)),
-    ]
-    for (const one of texts)
-      if (shown.every((other) => isOtherText(one, other?.fields ?? {})))
-        offerAlone({ ...one, record: getEarlierId(one) }, [])
+  // once. The student never read this one: it has a line of its own, in the event
+  // that is back.
+  const offerNotShown = (texts: readonly LocalRecord[], owner: Json) => {
+    const present = draft.offers.find((offer) => keyOf(offer) === keyOf(ref))
+    for (const one of texts) {
+      const beside = find(besideRef(one))
+      const shown = [find(restoredRef(ref)), present?.fields, beside]
+      if (!shown.every((other) => isOtherText(one, other ?? {}))) continue
+      const line = { ...one, fields: { ...one.fields, owner } }
+      offerAlone({ ...line, record: getEarlierId(one) }, [])
+    }
   }
   const event = getOwnerEvent(fields)
-  if (event !== null && !has(eventRef(event))) {
+  if (event !== null && !find(eventRef(event))) {
     const present = draft.offers.find(
       (offer) => keyOf(offer) === keyOf(eventRef(event)),
     )
@@ -290,11 +298,12 @@ function offerTask(deletions: Deletions, task: Lost): void {
     }
     // The student already brought the event back: the task joins it.
     const restoredEvent = restoredRef(eventRef(event))
-    if (has(restoredEvent)) {
+    if (find(restoredEvent)) {
       const restored = restoredRef(ref)
       const owner = { personalEvent: restoredEvent.record }
-      if (!has(restored)) restoreItem(deletions, restored, { ...fields, owner })
-      if (isMissed) offerNotShown(restored, [{ ...ref, fields }, ...held])
+      if (!find(restored))
+        restoreItem(deletions, restored, { ...fields, owner })
+      if (isMissed) offerNotShown([{ ...ref, fields }, ...held], owner)
       return
     }
   }
@@ -350,8 +359,10 @@ function endOffer(
   offer: OfferedText,
   find: (ref: RecordRef) => Fields | undefined,
 ): void {
-  const isShown = !getItems(offer).some((item) =>
-    isOtherText(item, find(restoredRef(item)) ?? {}),
+  const isShown = getItems(offer).every((item) =>
+    [restoredRef(item), besideRef(item)].some(
+      (ref) => !isOtherText(item, find(ref) ?? {}),
+    ),
   )
   if (isShown) draft.dropOffer(offer)
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
@@ -367,7 +378,7 @@ export function closeRestored(
   find: (ref: RecordRef) => Fields | undefined,
 ): void {
   for (const offer of draft.offers)
-    if (getRestoredRefs([offer]).every((ref) => find(ref) !== undefined))
+    if (getItemRefs([offer]).every((ref) => find(ref) !== undefined))
       endOffer(draft, offer, find)
 }
 
@@ -417,8 +428,14 @@ export function restoreOffer(
     return
   }
   // Everything was brought back already, and some of it holds another text now.
-  // The student asks for this one: it comes back beside the other.
-  for (const item of items)
-    if (isOtherText(item, find(item) ?? {})) restore(item, target.newId())
+  // The student asks for this one: it comes back beside the other, under one id
+  // on every device.
+  for (const item of items) {
+    if (!isOtherText(item, find(item) ?? {})) continue
+    const { record } = besideRef(item)
+    const beside = draft.record({ kind: item.kind, record })?.fields
+    if (!beside) restore(item, record)
+    else if (isOtherText(item, beside)) restore(item, target.newId())
+  }
   draft.dropOffer(offer)
 }
