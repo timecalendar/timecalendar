@@ -67,9 +67,19 @@ const isCutLink = (link: string) => {
   return token !== null && (token[1] ?? "").length % 32 !== 0
 }
 
-/** An address that names no group, like the home page of the school. */
-const namesNoGroup = (link: string) =>
-  !/[\d=]/.test(link.replace(/^\w+:\/\/[^/?#]*/, ""))
+/** The home page of a site names no group. */
+const isHomePage = (link: string) => /^\w+:\/\/[^/?#]*\/?$/.test(link)
+
+/** Each link of a text, without what a message writes after it: "[link](link)". */
+const linksOf = (text: string) => {
+  const starts = [...text.matchAll(START)]
+    .map(({ index }) => index)
+    // An address in a parameter (url=https://...) or after a "#" is not one more.
+    .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
+  return starts
+    .map((at, i) => text.slice(at, starts[i + 1]).replace(/[\s.,;()[\]]+$/, ""))
+    .filter((link) => link.length > 12)
+}
 
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (text) => {
@@ -80,28 +90,20 @@ const takeOutOfText: Rule = (text) => {
     )?.[1]
   if (protectedLink) return protectedLink
 
-  const starts = [...text.matchAll(START)]
-    .map(({ index }) => index)
-    // An address in a parameter (url=https://...) or after a "#" is not one more.
-    .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
-  const pieces = starts
-    .map((at, i) =>
-      // What a message writes after a link, like in "[link](link)".
-      text.slice(at, starts[i + 1]).replace(/[\s.,;()[\]]+$/, ""),
-    )
-    .filter((piece) => piece.length > 12)
-  if (!pieces.length) return text
-
-  const links = pieces.filter((piece) => !namesNoGroup(piece))
-  const kept = links.length ? links : pieces
-  const clean = kept.map((piece) => piece.replace(/\s/g, ""))
+  const all = linksOf(text)
+  if (!all.length) return text
+  const links = all.filter((link) => !isHomePage(link))
+  const kept = links.length ? links : all
+  const clean = kept.map((link) => link.replace(/\s/g, ""))
   const full = clean.reduce((a, b) => (b.length > a.length ? b : a))
   const isCopy = (link: string) =>
     link === full ||
-    `${link},1` === full ||
+    (/_cal\.jsp\?data=[\da-f]+$/i.test(link) && `${link},1` === full) ||
     (isCutLink(link) && full.startsWith(link))
   if (!clean.every(isCopy)) return text
-  return starts[0] > 0 || pieces.length > 1 ? kept[clean.indexOf(full)] : text
+  return all.length > 1 || text.search(START) > 0
+    ? kept[clean.indexOf(full)]
+    : text
 }
 
 /** "https" missing, written twice or misspelled. */
@@ -119,6 +121,9 @@ const repairScheme: Rule = (link) => {
     : fixed
 }
 
+/** Two digits with a space between them, also when they are written "%33 %34". */
+const SPLIT_DIGITS = /(?:\d|%3\d)\s+(?:\d|%3\d)|%[\da-f]?\s/i
+
 /**
  * The spaces and new lines that a phone adds when it copies the text of a
  * picture. Never between two digits, except in a token: they could be two groups,
@@ -128,7 +133,7 @@ const removeSpaces: Rule = (link) => {
   if (!/\s/.test(link) || !/^(?:https?|webcal):\/\//i.test(link)) return link
   if (
     [...link.matchAll(START)].length > 1 ||
-    /\d\s+\d/.test(link.replace(/(?:data|encryptedUrl)=[^&]*/i, ""))
+    SPLIT_DIGITS.test(link.replace(/(?:data|encryptedUrl)=[^&]*/i, ""))
   )
     return link
   const joined = link
@@ -308,7 +313,7 @@ const SCHOOL_PAGES: readonly [RegExp, string][] = [
 /** The same parameter twice can name two groups. */
 const repeatsParameter = (link: string) => {
   const names = [...link.matchAll(/[?&]([^=&]+)=/g)].map(([, name]) =>
-    name.toLowerCase(),
+    safeDecode(name).replace(/\[.*$/, "").toLowerCase(),
   )
   return new Set(names).size < names.length
 }
@@ -320,7 +325,10 @@ const readSchoolPage: Rule = (link) => {
     (_, start: string, name: string) => start + name.replace(/[I|]/g, "l"),
   )
   // Only two sites write the group after a "#".
-  const inFragment = /#(?:ical\.php\?|\/parcours\/)/.test(code)
+  const inFragment =
+    /^https?:\/\/(?:www2\.droit\.(?:univ-paris5|parisdescartes)|edt\.math\.univ-paris-diderot)\.fr\//i.test(
+      code,
+    )
   const address = inFragment ? code : code.replace(/#[^]*$/, "")
   if (repeatsParameter(address)) return code
   const calendar = SCHOOL_PAGES.reduce(
@@ -420,6 +428,9 @@ export const correctLink = (
       if (name === "school_page") page = link
     }
     link = corrected
+    // Which of the two would be a guess.
+    if (name === "text" && linksOf(link).length > 1)
+      return { link: pasted, rules: [], page: null }
   }
   return { link, rules, page }
 }

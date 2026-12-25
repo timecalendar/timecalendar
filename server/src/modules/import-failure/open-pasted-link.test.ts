@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from "axios"
 import { NoCalendarEventsError } from "modules/fetch/models/calendar-fetch-failure"
 import { openPastedLink } from "modules/import-failure/open-pasted-link"
 
@@ -79,6 +80,22 @@ describe("openPastedLink", () => {
       openPastedLink(`${EXPORT}?data=${TOKEN}`, open),
     ).resolves.toMatchObject({
       opened: { ok: false },
+      importFailure: { reason: "school_not_answering" },
+    })
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it("changes no page when the school has an error", async () => {
+    const open = jest.fn(async () => ({
+      ok: false as const,
+      classification: "unknown" as const,
+      error: new AxiosError("500", undefined, undefined, undefined, {
+        status: 500,
+      } as AxiosResponse),
+    }))
+    await expect(
+      openPastedLink("https://edt.univ-nantes.fr/invented/g12.html", open),
+    ).resolves.toMatchObject({
       importFailure: { reason: "school_not_answering" },
     })
     expect(open).toHaveBeenCalledTimes(1)

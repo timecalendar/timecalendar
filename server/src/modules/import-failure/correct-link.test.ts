@@ -117,6 +117,25 @@ describe("correctLink", () => {
       "https://edt.univ-nantes.fr/invented/g12 https://edt.univ-nantes.fr/invented/g123",
     ],
     [
+      "two calendars, one without a number",
+      "https://example.fr/arts.ics https://edt.univ-nantes.fr/invented/g13.ics",
+    ],
+    ["two lists of groups", `${ADE}?resources=12 ${ADE}?resources=12,1`],
+    [
+      "a Google calendar and another link",
+      "https://calendar.google.com/calendar/embed?src=invented%40x.fr https://edt.univ-nantes.fr/invented/g13.ics",
+    ],
+    [
+      "a group written after a hash",
+      "https://emploidutemps.univ-reunion.fr/direct/index.jsp?#ical.php?view=week&resources=12&projectId=2",
+    ],
+    [
+      "two groups under one name written in two ways",
+      "https://agendas.insa-rouen.fr/week.php?cal[]=2026-arts&cal%5B%5D=2026-science",
+    ],
+    ["two groups in codes", `${ADE}?resources=12 %33%34&projectId=1`],
+    ["a code cut by a space", `${ADE}?resources=12% 33&projectId=1`],
+    [
       "a page that names two groups",
       "https://emploidutemps.univ-reunion.fr/direct/index.jsp?resources=1&projectId=2&resources=3",
     ],

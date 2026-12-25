@@ -9,7 +9,10 @@ import {
 } from "modules/fetch/models/calendar-fetch-failure"
 import { correctLink } from "modules/import-failure/correct-link"
 import { readImportFailure } from "modules/import-failure/import-failure"
-import { ImportFailure } from "modules/import-failure/import-failure.model"
+import {
+  ImportFailure,
+  ImportFailureReason,
+} from "modules/import-failure/import-failure.model"
 import { recordCorrection } from "modules/import-failure/import-metrics"
 import { findLinkMistake } from "modules/import-failure/link-mistake"
 
@@ -67,6 +70,10 @@ export const openPastedLink = async <Events>(
     siteExists: opened.classification !== "dns_permanent",
   })
   if (link === pasted) return failed(failure)
+  // ADE answers 500 to a damaged link. For the page of a school it only says that
+  // the school has a problem.
+  if (page && failure.reason === ImportFailureReason.SchoolNotAnswering)
+    return failed(failure)
   const mistakeLeft = findLinkMistake(link)
   if (mistakeLeft) return failed(mistakeLeft)
 
