@@ -9,6 +9,7 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { i18n } from "@/lib/i18n"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   dialog,
@@ -53,7 +54,10 @@ function watchWidth(width: number) {
       listeners.forEach((listener) => listener())
     })
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  await act(() => i18n.changeLanguage("fr"))
+})
 
 const unsaved = { keeps: "nothing" } as const
 const NOTHING_HERE = SHEETS.bothEmpty.onDevice
@@ -352,6 +356,95 @@ describe("joining", () => {
     expect(within(values).getByText("Oui")).toBeVisible()
     expect(within(values).getByText("Non")).toBeVisible()
   })
+
+  const RULE: FieldDifference = {
+    ...DIFFERENCES[0]!,
+    kind: "personalEvent",
+    name: "Badminton",
+    field: "repeat",
+    onDevice: { pattern: "laterPattern" },
+    inAccount: null,
+  }
+  const PART: FieldDifference = {
+    ...RULE,
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-27" },
+  }
+  const HIDDEN: FieldDifference = {
+    ...RULE,
+    kind: "dateMark",
+    record: "mark",
+    field: "hidden",
+    onDevice: true,
+    inAccount: false,
+  }
+
+  it.each([
+    ["the rule", [RULE], "1 élément était différent."],
+    ["the series it comes from", [PART], "1 élément était différent."],
+    ["a hidden date", [HIDDEN], "1 élément était différent."],
+    [
+      "one of them and a subject",
+      [HIDDEN, ...DIFFERENCES],
+      "3 éléments étaient différents.",
+    ],
+  ])("names no colour when it is %s that differs", async (_, all, text) => {
+    arriving({ step: "ask", sheet: SHEETS.full }, all)
+    await press("Ajouter")
+    const result = await screen.findByRole("status")
+    expect(result).toHaveTextContent(
+      `${text} Les valeurs de votre compte ont été gardées.`,
+    )
+    expect(result).not.toHaveTextContent("une couleur")
+  })
+
+  it("names a date whose event is not there", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [{ ...HIDDEN, name: null }])
+    await press("Ajouter")
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent(
+      "Date d’un événement · Masqué",
+    )
+  })
+
+  it("says once what it has no words for, and shows no code", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [RULE, PART])
+    await press("Ajouter")
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(within(values).getByRole("listitem")).toHaveTextContent(
+      /^Badminton · Autre informationDifférent$/,
+    )
+  })
+
+  it.each([
+    {
+      language: "fr",
+      said: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+      compare: "Comparer",
+      rule: "Badminton · Autre informationDifférent",
+      date: "Date d’un événement · MasquéDans ce navigateurOuiDans votre compteNon",
+    },
+    {
+      language: "en",
+      said: "2 items are different here. Your account keeps its values.",
+      compare: "Compare",
+      rule: "Badminton · Other informationDifferent",
+      date: "Date of an event · HiddenIn this browserYesIn your accountNo",
+    },
+  ])(
+    "has the same words before the answer ($language)",
+    async ({ language, said, compare, rule, date }) => {
+      await act(() => i18n.changeLanguage(language))
+      const notKept = [RULE, PART, { ...HIDDEN, name: null }]
+      arriving({ step: "ask", sheet: { ...SHEETS.full, notKept } })
+      expect(await screen.findByText(said)).toBeVisible()
+      await press(compare)
+      const lines = within(await dialog(compare)).getAllByRole("listitem")
+      expect(lines.map((line) => line.textContent)).toEqual([rule, date])
+    },
+  )
 
   it.each([
     [{ classMarks: 2 }, "2 événements marqués ou masqués"],

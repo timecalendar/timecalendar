@@ -19,6 +19,7 @@ import {
   type Fields,
   getPerson,
   type NetworkAnswer,
+  PHONE_SYNC_FORMAT,
   type SyncAnswer,
   type SyncRequest,
 } from "@timecalendar/client-core/sync"
@@ -79,6 +80,7 @@ export async function startPhone(
     compare,
     server: server.url,
     whenDeleted: "keepData",
+    format: PHONE_SYNC_FORMAT,
     platform: { now: Date.now, newId: randomUUID, random: Math.random },
     network: {
       sync,

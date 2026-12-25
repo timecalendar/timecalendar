@@ -1,4 +1,5 @@
 import { sha256Hex } from "../../classes/sha256"
+import type { Day } from "../../events"
 import type { RecordRef } from "../contract"
 
 /** What an id is made from. */
@@ -9,6 +10,10 @@ type Origin =
   | readonly [use: "moved", change: string, into: string]
   /** A text offered back before a newer one of the same item. */
   | readonly [use: "earlier", kind: string, record: string, text: string]
+  /** The mark of a date, from its name: the first series and the day. */
+  | readonly [use: "dateMark", event: string, day: Day]
+  /** The event that replaces a date, from the same name. */
+  | readonly [use: "changedDate", event: string, day: Day]
 
 const PREFIX = "timecalendar-sync"
 

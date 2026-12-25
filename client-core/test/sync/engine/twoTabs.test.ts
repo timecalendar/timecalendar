@@ -11,6 +11,7 @@ import type {
   SyncOperation,
   SyncStorage,
 } from "../../../src/sync/contract"
+import { SYNC_FORMAT } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import {
@@ -177,6 +178,7 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
       },
       compare,
       server: SERVER,
+      format: SYNC_FORMAT,
       whenDeleted: "removeData",
       platform: { now: () => NOW, newId, random: () => 0.5 },
       network: {

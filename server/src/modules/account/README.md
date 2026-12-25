@@ -20,7 +20,7 @@ The routes a signed-in student uses. An account can be read, started and deleted
 | `sync/report`                     | The metrics and the log line of a request                                                                          |
 | `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                                                             |
 | `sync/calendars`                  | The link between an account and the calendars of the server                                                        |
-| `client-configuration`            | What an app may offer: `AccountSwitches`                                                                           |
+| `client-configuration`            | What an app may offer: `AccountSwitches`, and `RepeatSwitches` for the events that repeat                          |
 | `support`                         | The commands of support: see [Support](#support)                                                                   |
 
 ## Writing a route
@@ -184,6 +184,8 @@ them, and `setAccountSwitches()` of the same folder, because every switch is off
 | `account-sign-in-phone` | A phone that is signed out does not show the account                                          |
 | `account-sign-in-web`   | The same on the website                                                                       |
 
+The two switches of events that repeat (`repeat-phone`, `repeat-web`) are not about an account: see [the flags](../feature-flag/README.md).
+
 Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
 and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log
 says which one.
@@ -245,7 +247,7 @@ The names of the metrics are in `config/observability/account-metrics.ts`.
 | `sync_record`          | The items of an account, and the markers of deleted ids                                                 |
 | `account_calendar`     | The link between a `calendar` item and the calendar of the server                                       |
 | `sync_accepted`        | The changes already applied, with their result                                                          |
-| `client_version_limit` | The lowest app versions, one row for `sync` and one for `signIn`                                        |
+| `client_version_limit` | The lowest app versions, one row for `sync`, one for `signIn` and one for `repeat`                      |
 
 **A new table that belongs to an account needs a foreign key to `account` with `ON DELETE CASCADE`.** `account/account-tables.test.ts`
 reads the schema after every migration, and fails without it. A column that names an account and must outlive it goes in the list of

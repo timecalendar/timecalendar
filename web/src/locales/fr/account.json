@@ -80,6 +80,8 @@
     "none": "Aucun",
     "yes": "Oui",
     "no": "Non",
+    "other": "Différent",
+    "dateOfEvent": "Date d’un événement",
     "fields": {
       "name": "Nom",
       "title": "Nom",
@@ -93,7 +95,8 @@
       "location": "Lieu",
       "description": "Description",
       "text": "Texte",
-      "done": "Terminé"
+      "done": "Terminé",
+      "other": "Autre information"
     }
   },
   "state": {
