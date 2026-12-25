@@ -15,7 +15,7 @@ import type {
   SyncMemory,
   SyncOperation,
 } from "../../../src/sync/contract"
-import { isKnownKind } from "../../../src/sync/contract"
+import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import type { ServerState, StoredRecord } from "../examples"
 import {
@@ -144,6 +144,13 @@ export function changesOf({ queue, records }: Snapshot): AnyChange[] {
     const { id, kind, record, at, seen, replaces } = one
     if (one.accepted !== null || one.refused.length > 0) return []
     if (!isKnownKind(kind)) return []
+    const known: readonly string[] = KINDS[kind].fields
+    // It waits for the version that knows the field.
+    if (
+      one.action === "set" &&
+      !one.fields.every((name) => known.includes(name))
+    )
+      return []
     const head = { id, kind, record, at, seen, replaces }
     if (one.action === "delete") return [{ ...head, delete: true }]
     const present = records.find(

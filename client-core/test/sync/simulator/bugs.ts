@@ -30,6 +30,16 @@ export const getOrders = ({ orders }: Bug): readonly WorldOptions["order"][] =>
 const inBoth = (name: string) => [`F1/${name}`, `F3/${name}`]
 const inThree = (name: string) => [...inBoth(name), `F2/${name}`]
 
+/**
+ * The line of a text that came back beside another one does not take its id, so only
+ * `besideRef` finds it. With the id, `restoredRef` finds it too.
+ */
+const LINE_KEEPS_ITS_ID: Patch = [
+  `${ENGINE}/offers.ts`,
+  "moved.set(keyOf(item), earlier)",
+  "void earlier",
+]
+
 export const RESEARCH_BUGS: readonly Bug[] = [
   {
     name: "zero",
@@ -142,8 +152,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "      plan.rows.set(key, [repair, ...edits])\n",
-        "      plan.remove(key)\n",
+        "    plan.rows.set(key, [repair, ...edits])\n",
+        "    plan.remove(key)\n",
       ],
     ],
   },
@@ -154,8 +164,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "    if (!creation || isPart) {",
-        "    if (true) {",
+        "  if (!creation || isPart) {",
+        "  if (true) {",
       ],
     ],
   },
@@ -410,6 +420,48 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
+  {
+    name: "stateNotRead",
+    what: "a tab reads the queue again, and goes on saying what it said before",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "      if (missing.length === 0) {\n        this.#show(snapshot)\n",
+        "      if (missing.length === 0) {\n        this.#shown = snapshot\n",
+      ],
+    ],
+  },
+  {
+    name: "closedTaskJoins",
+    what: "the text of an event comes back, and its line takes a closed one of a task that nobody asked for",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })",
+        `  if (!isEnded) {
+    const other = draft.offers.filter(
+      (one) => one.kind === "task" && one.closed && !one.restored,
+    )
+    const tasks = [...line.tasks, ...other]
+    draft.offer({ ...line, tasks, closed: true, restored: isBack })
+  }`,
+      ],
+    ],
+  },
+  {
+    name: "lineOfNoItem",
+    what: "the line of an event that came back beside another text names an id that is on no screen",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "moved.set(keyOf(item), earlier)",
+        'moved.set(keyOf(item), item.kind === "personalEvent" ? crypto.randomUUID() : earlier)',
+      ],
+    ],
+  },
   {
     name: "erasedLeft",
     what: "a device leaves an erased account without a word",
@@ -796,11 +848,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
     patches: [
-      [
-        `${ENGINE}/offers.ts`,
-        "Object.keys(own).some((name) => offeredBack.includes(name))",
-        "false",
-      ],
+      [`${ENGINE}/offers.ts`, "Object.keys(own).some(isMissed)", "false"],
     ],
   },
   {
@@ -864,8 +912,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        '      const repair = plan.makeRepair(item, "create", names, refused)\n',
-        '      const repair = {\n        ...plan.makeRepair(item, "create", names, refused),\n        at: creation?.at ?? null,\n      }\n',
+        '    const repair = plan.makeRepair(item, "create", names, refused)\n',
+        '    const repair = {\n      ...plan.makeRepair(item, "create", names, refused),\n      at: creation?.at ?? null,\n    }\n',
       ],
     ],
   },
@@ -1335,11 +1383,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a text of the account takes the place of one that only an offer holds",
     research: [],
     patches: [
-      [
-        `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...moved, restored: false })",
-        "void moved",
-      ],
+      [`${ENGINE}/earlierOffers.ts`, "lines.offer(moved)", "void moved"],
     ],
   },
   {
@@ -1373,8 +1417,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "lines.offer({ ...moved, restored: false })",
-        "lines.offer({ ...moved, restored: false, offeredAt: now })",
+        "lines.offer(moved)",
+        "lines.offer({ ...moved, offeredAt: now })",
       ],
     ],
   },
@@ -1405,8 +1449,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "[...joined, ...offers.filter(isShownAgain(next))]",
-        "[...joined]",
+        "for (const offer of [...joined, ...again])",
+        "for (const offer of joined)",
       ],
     ],
   },
@@ -1417,8 +1461,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "{ ...present, record: getEarlierId(present), tasks: [] }",
-        "{ ...present, record: crypto.randomUUID(), tasks: [] }",
+        "const record = getEarlierId(present)",
+        "const record = crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
@@ -1947,8 +1991,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
-        "  if (missing.length === 0)",
+        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = missing.length === 0",
       ],
     ],
   },
@@ -1959,8 +2003,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  if (isBack && !isAwaited(items, getSending(draft.queue)))",
-        "  if (isBack)",
+        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = isBack",
       ],
     ],
   },
@@ -2038,8 +2082,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "offeredBack.some((name) => name in own && !(name in typed))",
-        "offeredBack.some((name) => name in own && !(name in typed) && discarded[name] !== undefined)",
+        "(name) => isMissed(name) && !(name in typed)",
+        "(name) => isMissed(name) && !(name in typed) && discarded[name] !== undefined",
       ],
       [
         `${ENGINE}/offers.ts`,
@@ -2747,8 +2791,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "!has(here.fields, name) || has(inAccount, name) || held.has(name)",
-        "!has(here.fields, name) || (inAccount[name] ?? null) !== null || held.has(name)",
+        "own === undefined || has(inAccount, name) || held.has(name)",
+        "own === undefined || (inAccount[name] ?? null) !== null || held.has(name)",
       ],
     ],
   },
@@ -2957,8 +3001,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  else draft.offer({ ...offer, closed: true, restored: isBack })",
-        "  else if (!offer.closed)\n    draft.offer({ ...offer, closed: true, restored: isBack })",
+        "  if (!isEnded) draft.offer({ ...line, closed: true, restored: isBack })",
+        "  if (!isEnded && !offer.closed)\n    draft.offer({ ...line, closed: true, restored: isBack })",
       ],
     ],
   },
@@ -2972,6 +3016,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         "    [restoredRef, besideRef].some((getRef) => sending.has(",
         "    [restoredRef].some((getRef) => sending.has(",
       ],
+      LINE_KEEPS_ITS_ID,
     ],
   },
   {
@@ -3091,6 +3136,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         "    ...open.flatMap(getItems).map(besideRef),\n",
         "",
       ],
+      LINE_KEEPS_ITS_ID,
     ],
   },
   {
@@ -3195,7 +3241,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
-function plant({ name, patches }: Bug) {
+export function plant({ name, patches }: Bug) {
   const planted = new Set<string>()
   const plugin: Plugin = {
     name: `planted-bug-${name}`,
