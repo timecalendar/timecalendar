@@ -49,6 +49,35 @@ export const fieldsOf = ({
   partOf: event.partOf ?? null,
 })
 
+/**
+ * A task that moves to an event which goes in the same edit is deleted instead, by its own
+ * record. A device sends nothing more about the tasks of a deleted event, and the account
+ * deletes those that it knows there: it would keep this one on the event that it left.
+ */
+export function deleteMovedTasks(
+  writes: readonly SeriesWrite[],
+): SeriesWrite[] {
+  const moved = new Set(
+    writes.flatMap(({ kind, do: action, record }) =>
+      kind === "task" && action === "change" ? [record] : [],
+    ),
+  )
+  const lost = new Set(
+    writes.flatMap((write) =>
+      write.kind === "personalEvent" && write.do === "delete"
+        ? write.tasks.filter((task) => moved.has(task))
+        : [],
+    ),
+  )
+  return writes.map((write): SeriesWrite => {
+    if (write.kind === "task" && lost.has(write.record))
+      return { do: "delete", kind: "task", record: write.record }
+    return write.kind === "personalEvent" && write.do === "delete"
+      ? { ...write, tasks: write.tasks.filter((id) => !lost.has(id)) }
+      : write
+  })
+}
+
 /** The records of one edit in order, each with what takes it back. */
 export class SeriesWrites {
   readonly #content: SeriesContent
@@ -240,25 +269,35 @@ export class SeriesWrites {
   /** An undo leaves them there when they still show on the same date. */
   moveTasks(from: string, to: string, isSameDate = true) {
     const moved = this.#tasksOf(from)
-    for (const { id } of moved)
-      this.#add(this.#giveTask(id, to), () =>
-        isSameDate
-          ? []
-          : [this.#giveTask(id, this.#madeAgain.get(from) ?? from)],
-      )
+    for (const task of moved)
+      this.#add(this.#giveTask(task.id, to), () => {
+        if (isSameDate) return []
+        const again = this.#madeAgain.get(from)
+        if (!again) return [this.#giveTask(task.id, from)]
+        // Another one: a device sends the last move only, and the account would delete the
+        // task with the first event before it comes.
+        return [
+          this.#makeTask(task, again),
+          { do: "delete", kind: "task", record: task.id },
+        ]
+      })
     this.#tasks = this.#tasks.map((task) =>
       moved.includes(task) ? { ...task, owner: { personalEvent: to } } : task,
     )
   }
 
-  #makeTasksAgain(from: string, event: string): SeriesWrite[] {
-    return this.#tasksOf(from).map(({ id: _, ...task }) => ({
+  #makeTask({ id: _, ...task }: SeriesTask, event: string): SeriesWrite {
+    return {
       do: "create",
       kind: "task",
       record: this.#ids.newId(),
       by: "student",
       fields: { ...task, owner: { personalEvent: event } },
-    }))
+    }
+  }
+
+  #makeTasksAgain(from: string, event: string): SeriesWrite[] {
+    return this.#tasksOf(from).map((task) => this.#makeTask(task, event))
   }
 
   deleteTasks(event: string) {

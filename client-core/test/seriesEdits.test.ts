@@ -21,12 +21,14 @@ import {
   isLoss,
   leavingWrites,
   lineOf,
+  moreTasksIn,
   piecesOf,
   tasksOfNewSeries,
   type Range,
   receive,
   receiveAll,
   type Step,
+  withoutTasksOf,
 } from "./seriesEdits"
 
 const rangeOf = ({ from, to }: Example): Range => ({
@@ -162,7 +164,7 @@ function faultsOfMessages(
     now = receive(now, piece)
     const faults = faultsBetween(
       { before, now: calendarOf(now, range), after },
-      { zone, moving },
+      { zone, moving, moreTasks: moreTasksIn(writes) },
     )
     return faults.map((fault) => `after ${rank + 1}: ${fault}`)
   })
@@ -178,11 +180,13 @@ describe("a part that leaves its family", () => {
       calendarOf(present, rangeOf(example))
         .map((row) => `${detailsOf(row)} ${row.date.event.id}`)
         .toSorted()
+    const pieces = piecesOf(leavingWrites(plan.writes))
     let present = content
-    for (const piece of piecesOf(leavingWrites(plan.writes))) {
+    pieces.forEach((piece, rank) => {
       present = receive(present, piece)
-      expect(read(present), JSON.stringify(piece)).toEqual(read(content))
-    }
+      const wanted = withoutTasksOf(content, pieces.slice(0, rank + 1))
+      expect(read(present), JSON.stringify(piece)).toEqual(read(wanted))
+    })
   })
 })
 

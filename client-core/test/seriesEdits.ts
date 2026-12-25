@@ -179,6 +179,65 @@ export const receiveAll = (
   refused?: ReadonlySet<string>,
 ) => writes.reduce((before, write) => receive(before, write, refused), content)
 
+/** The content without the tasks that these records delete by themselves. */
+export const withoutTasksOf = (
+  content: events.SeriesContent,
+  writes: readonly events.SeriesWrite[],
+): events.SeriesContent => ({
+  ...content,
+  tasks: content.tasks.filter(
+    ({ id }) =>
+      !writes.some(
+        ({ do: action, kind, record }) =>
+          action === "delete" && kind === "task" && record === id,
+      ),
+  ),
+})
+
+/**
+ * The tasks of the account once the queue of a device sent these records, each with its
+ * event. It sends only the last move of a task, and none for those of a deleted event. The
+ * account then deletes the tasks that it has on that event, and not those of the device.
+ */
+export function tasksInAccount(
+  { tasks }: events.SeriesContent,
+  writes: readonly events.SeriesWrite[],
+): string[] {
+  const sent = writes.filter(
+    (write, rank) =>
+      write.kind !== "task" ||
+      write.do === "delete" ||
+      !writes
+        .slice(rank + 1)
+        .some(
+          (later) =>
+            (later.kind === "task" && later.record === write.record) ||
+            (later.kind === "personalEvent" &&
+              later.do === "delete" &&
+              later.tasks.includes(write.record)),
+        ),
+  )
+  const ownerOf = ({ owner }: Pick<events.SeriesTask, "owner">) =>
+    "personalEvent" in owner ? owner.personalEvent : ""
+  const owners = new Map(tasks.map((task) => [task.id, ownerOf(task)]))
+  for (const write of sent)
+    if (write.kind === "task") {
+      const { record } = write
+      if (write.do === "delete") owners.delete(record)
+      else if (write.do === "create" || owners.has(record))
+        owners.set(record, ownerOf(write.fields))
+    } else if (write.kind === "personalEvent" && write.do === "delete")
+      for (const [id, owner] of owners)
+        if (owner === write.record) owners.delete(id)
+  return [...owners].map(([id, owner]) => `${id} on ${owner}`).sort()
+}
+
+/** Those of the device itself. */
+export const tasksOnDevice = (
+  content: events.SeriesContent,
+  writes: readonly events.SeriesWrite[],
+) => tasksInAccount(receiveAll(content, writes), [])
+
 const fieldOf = (name: string, value: unknown): object => ({ [name]: value })
 
 /** A message can also end between two fields of one change. */
@@ -347,6 +406,14 @@ export const tasksOfNewSeries = (
   )
 }
 
+/** How many times more a task can show: one is made again just before the other goes. */
+export const moreTasksIn = (writes: readonly events.SeriesWrite[]) =>
+  ["create", "delete"].every((action) =>
+    writes.some((write) => write.kind === "task" && write.do === action),
+  )
+    ? 1
+    : 0
+
 type Calendars = { before: Row[]; now: Row[]; after: Row[] }
 
 /**
@@ -359,11 +426,13 @@ export function faultsBetween(
     zone = "Europe/Paris",
     missing = 0,
     missingTasks = missing > 0 ? Number.POSITIVE_INFINITY : 0,
+    moreTasks = 0,
     moving = new Set(),
   }: {
     zone?: string
     missing?: number
     missingTasks?: number
+    moreTasks?: number
     moving?: ReadonlySet<string>
   } = {},
 ): string[] {
@@ -416,7 +485,7 @@ export function faultsBetween(
   compare(
     "task",
     (rows) => rows.flatMap(({ tasks }) => tasks.map(({ text }) => text)),
-    { less: missingTasks },
+    { less: missingTasks, more: moreTasks },
   )
   // Tasks go with their date: its name or its day can change first, and not both.
   const placesOf = (rows: Row[]) =>

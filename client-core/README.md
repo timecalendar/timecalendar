@@ -607,8 +607,11 @@ for (const write of plan.writes) save(write)
   which part a mark or a changed date is about. So the first edit of one of them starts
   with the records that make it a series of its own. They change nothing on screen, and an
   undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves. A part whose rule has no day
-  before the next one names no date, so it stays as it is.
+  when it is the one that is edited, the other part leaves.
+- **A part can show no date**, when the next one starts before its first day. It stays
+  stored as it is: an edit of another part never changes or deletes it. When the part that
+  covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on
+  them.
 - **`by` says who wrote a value.** `student` is an ordinary edit with its time. `repair`
   copies the series or follows it, and what a student typed on another device wins over
   it. Give it to the write function of the app as an edit that the app makes by itself,
@@ -625,7 +628,9 @@ for (const write of plan.writes) save(write)
   use it: only the date that shows a task can take it away. "The following ones" are still
   counted by the names of the dates.
 - **Tasks go with their event.** `tasks` of a deletion names those to delete in the same
-  edit. `event` is where a new task goes. A series never holds a new task itself, so ask
+  edit. A task that the edit would first give to that event has a `delete` of its own, before
+  that deletion: once the account deletes an event, nothing can move its tasks away.
+  `event` is where a new task goes. A series never holds a new task itself, so ask
   for `own` first and give the task to that event.
 - `undo` gives back the calendar, and not the same records. A date that became an event of
   its own stays one with the values of the series, and follows it again. What was deleted
@@ -660,7 +665,8 @@ more than the test, which plays every undo. New ids are `new 1`, `new 2` and so 
 computed id is written `date of basket 2026-10-22` or `mark of basket 2026-10-22`.
 
 `test/randomSeriesEdits.test.ts` draws families of series and edits from fixed seeds, and
-checks what must hold for all of them.
+checks what must hold for all of them. `test/sync/seriesEditsQueue.test.ts` plays each
+step of `edits` and its undo through the real queue of a device and a test server.
 
 `test/repeatsAndRrule.test.ts` draws 2,000 rules from a seed and compares their days with
 those of the `rrule` package, which the apps do not have. `pnpm run speed:dates`

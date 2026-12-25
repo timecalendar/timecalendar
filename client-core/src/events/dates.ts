@@ -17,9 +17,13 @@ const isOver = <E extends DatedEvent>(
   instant: Date,
 ) => endsAt <= instant && startsAt < instant
 
+const compareTexts = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
+
+/** At the same minute by name, then by id: an undo gives new ids and the same names. */
 const byStart = <E extends DatedEvent>(a: ShownDate<E>, b: ShownDate<E>) =>
   a.startsAt.getTime() - b.startsAt.getTime() ||
-  (a.event.id < b.event.id ? -1 : 1)
+  compareTexts(a.day ?? "", b.day ?? "") ||
+  compareTexts(a.event.id, b.event.id)
 
 /** The date that a series gives on a day on screen. Whether it gives one is not asked. */
 export function dateOn<E extends DatedEvent>(

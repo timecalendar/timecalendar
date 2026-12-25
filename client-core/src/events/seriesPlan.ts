@@ -27,7 +27,12 @@ import type {
   SeriesWrite,
 } from "./seriesEdit"
 import { considerEdit, type SeriesQuestion } from "./seriesQuestion"
-import { fieldsOf, isSame, SeriesWrites } from "./seriesWrites"
+import {
+  deleteMovedTasks,
+  fieldsOf,
+  isSame,
+  SeriesWrites,
+} from "./seriesWrites"
 import {
   dateIn,
   isSameTime,
@@ -64,18 +69,14 @@ const deleteSeries = (series: Series<SeriesEvent>, { writes }: Context) =>
   writes.deleteEvent(series.event, nameIn(series, startOf(series)))
 
 /** The last day of a series becomes the one before this date. */
-function endBefore(series: Series<SeriesEvent>, day: Day, context: Context) {
+function endBefore(series: Series<SeriesEvent>, day: Day, { writes }: Context) {
   const { repeat } = series
   const until = dayBefore(series, day)
   if (repeat.until && repeat.until <= until) return
-  // Its first date comes after the next part: it shows nothing, and no end can say so.
-  if (until < repeat.from) deleteSeries(series, context)
-  else
-    context.writes.changeEvent(
-      series.event,
-      { repeat: { ...repeat, until } },
-      "student",
-    )
+  // A part whose first date comes after the next part shows nothing. No end can say so,
+  // and what was typed on it stays: it shows again once the next part is gone.
+  if (until < repeat.from) return
+  writes.changeEvent(series.event, { repeat: { ...repeat, until } }, "student")
 }
 
 /** Without its next part, a series would show the dates of that part again. */
@@ -416,5 +417,5 @@ export function planSeriesEdit({
   if (!plan || plan.writes.length === 0) return plan
   // Not in the undo: a part that left its family shows the same dates.
   const left = leave(opened.steps, input.content, ids)
-  return { ...plan, writes: [...left, ...plan.writes] }
+  return { ...plan, writes: deleteMovedTasks([...left, ...plan.writes]) }
 }
