@@ -412,7 +412,7 @@ it.each([
     const queries: string[] = []
     database.onExecute = (source) => queries.push(source)
     saveTaskPositionsAtStart()
-    expect(queries).toHaveLength(4)
+    expect(queries).toHaveLength(7)
     expect(queries.filter((query) => /^(insert|update)/iu.test(query))).toEqual(
       [],
     )
@@ -467,8 +467,9 @@ it("reads the tasks no more at the starts after the update", async () => {
   const queries: string[] = []
   database.onExecute = (source) => queries.push(source)
   saveTaskPositionsAtStart()
-  // The transaction, whether the update was done, and one question on the order.
-  expect(queries).toHaveLength(4)
+  // The transaction, one question on the copies in a transaction of its own, whether the
+  // update was done, and one question on the order.
+  expect(queries).toHaveLength(7)
 })
 
 it("keeps the order inside a class that is gone, after an older version", async () => {

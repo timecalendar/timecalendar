@@ -1,4 +1,11 @@
-import { expect, fillPassword, test } from "../bench/bench"
+import {
+  cookieOf,
+  expect,
+  fillPassword,
+  HOUR,
+  PERSON_COOKIE,
+  test,
+} from "../bench/bench"
 import {
   addTask,
   createEvent,
@@ -17,11 +24,13 @@ import {
   hasChanges,
   joinAndAdd,
   JOINED,
+  JOINED_NOTHING,
   joinEmpty,
   loadAgain,
   openAccountSheet,
   question,
   readStored,
+  sheetOf,
   signInHere,
   SIGNED_OUT,
   signOutHere,
@@ -47,6 +56,73 @@ test("2: an empty browser shows the account, and never empties it", async ({
   await joinEmpty(page, student.email, { stays: true })
   await expect(tile(page, "Révisions")).toBeVisible()
   expect(await site.server.recordsOf(account)).toEqual(before)
+})
+
+test("Back after a sign-in, then a second one: the calendar says who is signed in", async ({
+  page,
+  site,
+  student,
+  phone,
+}) => {
+  expect(phone.person).toBe(student.person)
+  await joinEmpty(page, student.email, { stays: true })
+  await page.goBack()
+  // Another student types a password: the first one is still signed in here.
+  const other = await site.newStudent()
+  await fillPassword(page, other.email)
+  await expect(accountSheet(page)).toContainText(student.email)
+  await expect(accountSheet(page)).toContainText(JOINED_NOTHING)
+  await expect(accountSheet(page)).not.toContainText("n’a pas abouti")
+  await expect(page).toHaveURL(/\/app$/)
+  await finishJoining(page)
+  await expect(page.getByRole("main")).toBeFocused()
+})
+
+test("another sign-in after an empty account: signs out first, asks how, once", async ({
+  page,
+  context,
+  site,
+  student,
+}) => {
+  await page.goto("/app")
+  await signInHere(page, student.email)
+  await expect(sheetOf(page, "Ce compte est vide")).toBeVisible()
+  await page
+    .getByRole("button", { name: "Essayer une autre connexion" })
+    .click()
+  const byEmail = accountSheet(page).getByRole("link", {
+    name: /une adresse e-mail/,
+  })
+  await expect(byEmail).toBeVisible()
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
+  await expect(page).toHaveURL(/\/app$/)
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Menu" })).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  const other = await site.newStudent()
+  await signInHere(page, other.email)
+  const sheet = sheetOf(page, "Ce compte est vide")
+  await expect(sheet).toContainText(other.email)
+  await sheet.getByRole("button", { name: "Utiliser ce compte" }).click()
+  await finishJoining(page)
+})
+
+test("a login page left open for an hour ends on the calendar", async ({
+  page,
+  site,
+  student,
+}) => {
+  await page.goto("/app")
+  await openAccountSheet(page)
+  await accountSheet(page)
+    .getByRole("link", { name: /une adresse e-mail/ })
+    .click()
+  await expect(page.locator("input[name=password]")).toBeVisible()
+  await site.setClock(HOUR + 1000)
+  await fillPassword(page, student.email)
+  await expect(accountSheet(page)).toContainText("La connexion n’a pas abouti.")
+  await expect(page).toHaveURL(/\/app$/)
 })
 
 test("1: a new account gets what the browser holds, while nobody touches the page", async ({

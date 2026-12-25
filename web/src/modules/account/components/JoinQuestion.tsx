@@ -8,6 +8,7 @@ import { dayOf } from "../business/moments"
 import { useAction } from "../business/useAction"
 import type { Join } from "../business/useJoin"
 import { useAccount } from "../data/accountContext"
+import { CalendarOfBefore } from "./CalendarOfBefore"
 import { ChoiceUI } from "./ChoiceUI"
 import { ContentsLineUI } from "./ContentsLineUI"
 import { IdentityLineUI } from "./IdentityLineUI"
@@ -22,7 +23,7 @@ export type JoinQuestionProps = {
 /** Whether the data of this browser goes into the account. */
 export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
   const { t, i18n } = useTranslation("account")
-  const { session } = useAccount()
+  const { session, choosing } = useAccount()
   const { isRunning, run } = useAction()
   const { replaces } = sheet
   const replaced =
@@ -44,8 +45,15 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
             contents={sheet.inAccount}
           />
         ) : (
-          <Typography>{t("joining.accountEmpty")}</Typography>
+          <Typography>
+            {t(
+              join.isJoinedBefore && !isEmptySheet(sheet)
+                ? "joining.accountLost"
+                : "joining.accountEmpty",
+            )}
+          </Typography>
         )}
+        {isEmptySheet(sheet) && <CalendarOfBefore />}
         {!isEmptySheet(sheet) && (
           <Typography sx={{ fontStyle: "italic" }}>
             {t("joining.shared")}
@@ -66,7 +74,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
               fullWidth
               variant="outlined"
               disabled={isRunning}
-              onClick={() => void run(join.cancel)}
+              onClick={() => void run(() => choosing.begin(join.cancel))}
             >
               {t("joining.tryAnother")}
             </AppButton>

@@ -155,10 +155,11 @@ all. A task deleted for itself is offered alone.
    and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
    is not concerned.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
-7. A calendar that the server no longer had is added again, and the account already has a calendar there when the change
-   arrives. Another device added it first, the same phone did before it was put back from its own backup, or a restore of
-   the server brought one back. The calendar of the account stays. If the two links were different, the second is lost, and
-   the student is not told. The name, the colour and the visibility sent with it are kept.
+7. A calendar that the server no longer had is added again, or one that stopped gets a new link, and the account already has
+   a calendar that works there when the change arrives. Another device did it first, the same phone did before it was put
+   back from its own backup, or a restore of the server brought one back. The calendar of the account stays. If the two links
+   were different, the second is lost, and the student is not told. The name, the colour and the visibility sent with it are
+   kept.
 8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
@@ -180,11 +181,20 @@ all. A task deleted for itself is offered alone.
     copy was added after the removal. Nothing of it is offered back. A copy that reaches the account after the removal
     stays, with its own name. Personal events, subjects, tasks and marks stay in the account, and find their classes
     again once the calendar is added again.
+14. After a restore of the server whose command was forgotten, once new changes have brought the counter of the account back
+    to where its devices were. Until then, the first device that is ahead of the server makes it notice, and only loss 3
+    applies. From then on nothing notices: a device says that it is up to date, keeps showing what the restore took, and
+    misses what the others changed since. What was typed between the backup and the restore is then lost, and not offered
+    back. It leaves the device when another device changes or deletes the same item, or when the device compares, because
+    the command is run late, the number of items differs, or an update brings a new field or kind. Only an item or a field
+    that the account does not have at all stays, and is given back at that comparison. A text typed on another device since
+    the restore is also lost, without an offer, when this device deletes the item without having received that text.
 
 An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
 ([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
 
-The simulator accepts these cases and no other. A new one stops the work ([product.md](../product.md)).
+The simulator accepts these cases and no other. It does not play loss 14, because it gives the new epoch at each restore: a
+rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops the work ([product.md](../product.md)).
 
 ## Options considered
 
@@ -277,3 +287,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
+- D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`

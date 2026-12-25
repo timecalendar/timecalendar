@@ -4,6 +4,7 @@ import {
   type DeviceWrite,
   inArray,
   notInArray,
+  placeLearned,
   sql,
   type Transaction,
   userCalendars,
@@ -136,6 +137,7 @@ export async function commitSync(
   answer?: SyncAnswer,
 ): Promise<SyncCommit> {
   const commit = db.transaction((tx) => {
+    placeLearned(tx)
     const held = tx
       .select({
         id: userCalendars.id,

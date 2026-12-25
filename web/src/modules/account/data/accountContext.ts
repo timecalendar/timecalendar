@@ -23,11 +23,19 @@ export type DeletionState = {
   begin: (apple: Deletion["apple"]) => Promise<void>
 }
 
+/** Signing out to use another sign-in, from the sheet of joining. */
+export type ChoosingState = {
+  /** The page that says goodbye leads to the ways to sign in instead. */
+  isChoosing: boolean
+  begin: (leave: () => Promise<void>) => Promise<void>
+}
+
 export type AccountContextValue = {
   account: Account
   /** The code of the screens, loaded only when there is an account to show. */
   screens: typeof import("../screens")
   deleting: DeletionState
+  choosing: ChoosingState
 }
 
 export const AccountContext = createContext<AccountContextValue | null>(null)
@@ -46,7 +54,8 @@ export function useAccount() {
   if (!value) throw new Error("There is no account here.")
   const { client, session } = value.account
   const state = useSyncExternalStore(client.subscribe, client.getState)
-  return { state, client, session, deleting: value.deleting }
+  const { deleting, choosing } = value
+  return { state, client, session, deleting, choosing }
 }
 
 export function useAccountSheet() {

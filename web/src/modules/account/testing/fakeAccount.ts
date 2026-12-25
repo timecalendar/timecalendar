@@ -53,6 +53,7 @@ export const NO_REST: Rest = {
   unsent: 0,
   hasOtherTabs: false,
   hasBefore: true,
+  comesBack: false,
   aside: 0,
 }
 
@@ -84,6 +85,7 @@ export const makeAccount = (
       endRest: () => Promise.resolve(null),
       signInHref: (method, stay) => `#${method}-${stay ? "stay" : "leave"}`,
       appleHref: "#confirm-with-apple",
+      choiceHref: "#choice",
       join: () => client.beginJoin(identity),
       isFull: () => true,
       end: () => {
