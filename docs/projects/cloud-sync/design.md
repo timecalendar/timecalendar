@@ -371,7 +371,9 @@ refused as `calendar_not_found` that another device then adds again. The device 
 sends that calendar, and sends once, each with its own time, the values that were refused only because of it. A
 restore of the server can also bring that calendar back. The device does not send it again by itself. It stays there,
 listed as not in the account, until the student changes its name, its colour or its visibility: this sends it with
-everything that was refused because of it. The answers other than 200 are in [Routes](#routes).
+everything that was refused because of it. When the account has the item and the device has no link for it, a whole
+comparison ends every waiting creation of that calendar. Its values become edits with their own times. The answers
+other than 200 are in [Routes](#routes).
 
 ### How devices agree
 

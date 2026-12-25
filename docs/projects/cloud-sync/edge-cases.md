@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**120 cases:** 13 impossible, 74 covered, 30 accepted, 1 later, 2 out.
+**121 cases:** 13 impossible, 74 covered, 31 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -176,3 +176,4 @@ design. Tickets refer to these numbers.
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |
 | 119 | The account refused a calendar that the server no longer had, then a restore brings it back | Accepted | It stays on its device, listed as not in the account. Changing it sends it again | D05, D11 |
 | 120 | An item is deleted in the account with another text, while an older copy is set aside on a device that joins | Accepted | [Mettre de côté] puts the data of this device in the place of the older copy, as [Ne pas ajouter] does, and the other text is not offered back here. The devices that were in the account offer it. [Continuer] keeps the older copy and offers the other text back | D02, D04 |
+| 121 | A phone added a lost calendar again. Before its link was accepted, restores of the server took the new calendar away and brought it back | Accepted | What the student typed reaches the account. The link can be lost: the calendar then works on this phone, and the other devices say that it is no longer available. Adding it again on one of them repairs it everywhere | D02, D05 |

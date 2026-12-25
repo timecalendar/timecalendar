@@ -57,7 +57,9 @@ plus a link to the server calendar.**
   The name and the colour stay, and the calendar is shown. If the account already has that
   calendar under another subscription, this one is merged into it. In an account this action has no undo, because the
   old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
-  still has: the student adds it again.
+  still has: the student adds it again. When the account has this subscription without a calendar, and a device that
+  added it again has no link to give, that creation ends. What the student typed is sent, each value with its own time.
+  The student adds the calendar again.
 - **A new link for a calendar that stopped keeps the subscription too.** A school can cancel a link while our server still
   has the calendar. When its refresh has failed for 5 days, on 3 different days, with no success since, it counts as
   stopped, and a change with the token of another calendar that did not stop replaces it, by the same rules. Without this,
@@ -143,3 +145,6 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (a refused calendar that a restore brings back): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-refused-calendar-restore-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `584de508a`
+- D05, amendment (a calendar added again whose link the device cannot give): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-hidden-link-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `033069584`
