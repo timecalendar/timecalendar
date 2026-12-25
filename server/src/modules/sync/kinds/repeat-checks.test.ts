@@ -177,6 +177,9 @@ describe("the name of a date", () => {
   const good: Named<unknown> = [
     ["a day of a series", name],
     ["the longest id", { ...name, event: "é".repeat(256) }],
+    // An id is kept as it came: another form of it would be another event.
+    ["an id with an accent of its own", { ...name, event: "e\u0301" }],
+    ["an id with spaces around it", { ...name, event: " e1 " }],
     ["the first day", { ...name, day: "1000-01-01" }],
     ["the last day", { ...name, day: "9999-12-31" }],
     ["29 February", { ...name, day: "2028-02-29" }],
