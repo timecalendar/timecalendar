@@ -1,18 +1,21 @@
 import type { AnyChange } from "../../../src/sync/contract"
 import {
   add,
+  bringBack,
   type Case,
   define,
   demand,
   edit,
   EVENT,
   forget,
+  remove,
   script,
   step,
   sync,
   type,
   typeDuringAnswer,
 } from "./cases"
+import { hasNoLine } from "./lineEndCases"
 import type { Action, Script } from "./script"
 import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
 import { changesOf, counts, every, itemsOf } from "./seriesCases"
@@ -26,7 +29,7 @@ import type { End } from "./world"
 const [series, changed, mark, event] = [0, 1, 2, 3]
 const title = 0
 const [seriesTitle, seriesHour] = [1, 3]
-const note = 3
+const [place, note] = [1, 3]
 const hidden = 0
 /** The number of `add` for the first date, and for what is typed in it. */
 const [withTitle, withHour] = [0, 1]
@@ -244,6 +247,41 @@ const FOLLOWS_BETWEEN_PAGES = define(
     ),
   },
 )
+/**
+ * The account took the new title of the date that came back, and its page has not come
+ * to device 0. The other device read all of it: its deletion loses nothing.
+ */
+const SEEN_AND_DELETED = define(
+  "series: a changed date brought back follows its series between two pages, and another device that saw it deletes it",
+  devices(
+    1,
+    [
+      add(0, changed, withHour),
+      sync(0),
+      sync(1),
+      type(0, "Room 1", place, changed),
+      sync(0),
+      remove(1, changed),
+      sync(1),
+      type(0, "Room 2", place, changed),
+      sync(0),
+      // Another change, for the first page.
+      edit(1, note, event),
+      sync(1),
+      bringBack(0),
+      type(0, "Wide", seriesTitle, series),
+      step(0),
+      step(0),
+      step(0),
+      sync(1),
+      remove(1, changed),
+      sync(1),
+      sync(0),
+    ],
+    { page: 1 },
+  ),
+  { check: hasNoLine(0) },
+)
 const REFUSED = define(
   "series: the title of a changed date is refused, and corrected after another device changed it",
   devices(1, [
@@ -267,6 +305,7 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   HIDDEN,
   TWICE,
   FOLLOWS_BETWEEN_PAGES,
+  SEEN_AND_DELETED,
   REFUSED,
 ]
 
@@ -278,6 +317,7 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followHides", one: HIDDEN },
   { bug: "followForgets", one: TWICE },
   { bug: "followLeftOut", one: FOLLOWS_BETWEEN_PAGES },
+  { bug: "followLeavesOut", one: SEEN_AND_DELETED },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[0] },
   { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))

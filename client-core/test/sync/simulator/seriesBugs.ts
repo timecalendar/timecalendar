@@ -293,6 +293,18 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "followLeavesOut",
+    what: "a changed date that another device saw and deleted is offered back, because it followed its series",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        '(row.action === "create" || row.fields.length === 0) &&',
+        "",
+      ],
+    ],
+  },
+  {
     name: "followLosesTime",
     what: "a changed date that follows its series forgets when the title that waits there was typed",
     research: [],
