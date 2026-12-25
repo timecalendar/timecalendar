@@ -1,0 +1,13 @@
+# The sheet after a sign-in says what the account holds. Close it.
+appId: fr.samuelprak.timecalendar.dev
+---
+- extendedWaitUntil:
+    visible:
+      id: "joining-end-done"
+    timeout: 90000
+- tapOn:
+    id: "joining-end-done"
+- extendedWaitUntil:
+    notVisible:
+      id: "joining-end-done"
+    timeout: 30000
