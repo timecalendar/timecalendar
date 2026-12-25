@@ -1,6 +1,6 @@
 import type { SyncState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
-import { hasUnsent, isSignedIn, keepsNothing } from "./accountState"
+import { hasUnsent, isSignedIn, isStopped, keepsNothing } from "./accountState"
 import { momentOf } from "./moments"
 
 /**
@@ -10,6 +10,7 @@ import { momentOf } from "./moments"
 export function useStorageLine(state: SyncState): string | null {
   const { t, i18n } = useTranslation("account")
   const isUnsaved = keepsNothing(state)
+  if (!isUnsaved && isStopped(state)) return t("storage.paused")
   if (hasUnsent(state)) {
     if (!isUnsaved) return t("storage.waiting")
     return t(

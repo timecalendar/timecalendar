@@ -31,6 +31,7 @@ async function ask(page: Page) {
     account: page.account,
     screens,
     deleting: { deletion: null, begin: () => Promise.resolve() },
+    choosing: { isChoosing: false, begin: () => Promise.resolve() },
   }
   const { result } = renderHook(useSignOut, {
     wrapper: ({ children }: { children: ReactNode }) => (
