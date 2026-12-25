@@ -46,6 +46,20 @@ export interface RefreshEvidence {
 }
 
 /**
+ * A series of failures long enough to say that a calendar stopped, whatever the other
+ * links of its host do. A success ends it.
+ */
+export const isLongSeries = (
+  {
+    failingSince,
+    failedDays,
+  }: Pick<RefreshEvidence, "failingSince" | "failedDays">,
+  now: Date,
+) =>
+  differenceInDays(now, failingSince) >= REFRESH_PROBLEM_RULE.failingDays &&
+  failedDays >= REFRESH_PROBLEM_RULE.failedDays
+
+/**
  * As a series is at least as old as this window, a link that worked in it also
  * worked after the series began.
  */
@@ -56,13 +70,8 @@ export const findRefreshProblem = (
   evidence: RefreshEvidence,
   now: Date,
 ): CalendarRefreshProblem | undefined => {
-  const { failingSince, failedDays, lastFailure, workedAt, workingLinks } =
-    evidence
-  if (
-    differenceInDays(now, failingSince) < REFRESH_PROBLEM_RULE.failingDays ||
-    failedDays < REFRESH_PROBLEM_RULE.failedDays
-  )
-    return undefined
+  const { failingSince, lastFailure, workedAt, workingLinks } = evidence
+  if (!isLongSeries(evidence, now)) return undefined
 
   const isEmpty = lastFailure === "no_events"
   if (workingLinks === 0 && !NEVER_ASKED.has(lastFailure)) {
