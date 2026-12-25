@@ -137,7 +137,9 @@ all. A task deleted for itself is offered alone.
    a task ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
    the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives back only
    what did not change between the two backups. For the rest, the value of the newer backup stays, even when this device had a
-   later one. A restore that this device had not heard of does not count.
+   later one. A restore that this device had not heard of does not count. An app that was not updated cannot send a
+   field or a kind that came after it: it only keeps it. So when the backup holds an earlier value of such a field, and
+   the later one is left only on devices with such an app, the earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
@@ -148,7 +150,8 @@ all. A task deleted for itself is offered alone.
    after the other and the first has not sent yet, or when an edit was still waiting on a device of the account. It
    concerns a phone and its copy, and also any two devices with the same school timetable, for their subjects, class marks
    and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
-   is not concerned.
+   is not concerned. The student is not told either when the app does not know the field: the account's value is kept,
+   and only the data set aside, when there is some, holds the other one.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
 7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
    stays. If the two links were different, the second is lost.
@@ -260,3 +263,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (only the same person keeps the offers at a joining): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`
+- D02, amendment (a field that an app does not know, in the third and the fifth loss): approved by advisor (Claude Opus
+  5.6 xhigh, task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`

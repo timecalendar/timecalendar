@@ -467,6 +467,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
 - A device that brings back a deleted item in the same account gives the new one everything it had received, also what
   it does not know. So a new field must stay right on a copy of its item under another id.
+- A new field or kind that names another item by its id says what happens when an older version gave that item
+  another id: after an undo, a text brought back, or a joining. The older version cannot change the name. Each
+  new format also adds the version before it, with its frozen lists, to the simulator (`apps.ts`).
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -695,3 +698,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (a new field or kind that names another item by its id): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
+  can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`

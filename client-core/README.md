@@ -199,10 +199,14 @@ same as the account, and a judge looks for each text a student typed. It accepts
 decision D02 lists, each case by name (`EXCEPTIONS` in `judge.ts`). A new case is a
 finding to report, never an exception to add so that a script passes.
 
-One of the names waits for a decision, and D02 does not list it: `oldApp`. It is about
-a version from before repeating events, which has a rule or a mark, does not know it,
-and so cannot say that it is lost. No public version is like that. Every later one is
-held to the whole rule.
+One of the names, `oldApp`, is about a version from before repeating events, and covers
+two things. The first is in D02, loss 3. The second is a fault, not an accepted loss:
+such a version can keep a rule or a mark that the account lacks, and say at sign-out
+that everything is there. Its update goes on saying so, until the account is compared
+again: with another format number, or at the next sign-in. The engine is repaired
+before the 4.0.0 candidate ([roadmap](../docs/projects/cloud-sync/roadmap.md), "After
+delivery", step 5). The name then keeps the first only. A device that never ran such a
+version is held to the whole rule.
 
 ```sh
 pnpm simulate                      # two minutes of random scripts, new ones each time

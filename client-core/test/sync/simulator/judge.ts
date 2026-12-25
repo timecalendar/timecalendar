@@ -19,7 +19,7 @@ export const EXCEPTIONS = {
   restore:
     "D02, 3: after a restore of the server, devices that hold different values: the first one to sync decides",
   oldApp:
-    "Not in D02, near 3: after a restore of the server or a joining, the later value was only on a version that does not know the field, and such a version sends none of it",
+    "D02, 3, on a version that does not know the field. Until the repair that the 4.0.0 candidate waits for, also what such a version keeps, the account lacks, and a sign-out does not name, before or after its update",
   wrongOrder:
     "D02, 3: restored a second time from a newer backup, after the devices synced: the value of that backup stays",
   unheard:
