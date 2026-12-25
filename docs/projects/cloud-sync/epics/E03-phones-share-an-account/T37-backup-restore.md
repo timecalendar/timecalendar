@@ -13,7 +13,7 @@ confidence: medium
 
 ## Outcome
 
-An encrypted copy of the TimeCalendar database is made every day outside the cluster, and a workflow proves on demand that it can be restored. The six alerts of [design.md](../../design.md) reach the operator, and one page shows the state of sync.
+An encrypted copy of the TimeCalendar database is made every day outside the cluster, and a workflow proves on demand that it can be restored. The alerts of [design.md](../../design.md) reach the operator, and one page shows the state of sync.
 
 ## Scope
 
