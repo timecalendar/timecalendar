@@ -1,4 +1,3 @@
-import { RateLimit } from "@lyrolab/nest-shared/rate-limit"
 import {
   Body,
   Controller,
@@ -40,13 +39,10 @@ import type { Response } from "express"
 export class SyncController {
   constructor(private readonly service: SyncService) {}
 
-  // The limit counts the requests of a person: it comes after the token check,
-  // so its line is above. A decorator below runs first.
   @Post()
   @HttpCode(200)
   @UseFilters(TooManySyncsFilter)
-  @RateLimit(SYNC_RATE_LIMIT)
-  @NamedAccountRoute()
+  @NamedAccountRoute(SYNC_RATE_LIMIT)
   @ApiOperation({
     summary: "Send changes and receive what is new",
     description:

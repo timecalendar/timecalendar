@@ -4,7 +4,7 @@ import type { Response } from "express"
 import { AccountException } from "modules/account/errors/account.exception"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 
-/** 60 requests a minute for each account, whatever the device. */
+/** 60 requests a minute for each person, whatever the device or the account named. */
 export const SYNC_RATE_LIMIT = {
   name: "sync",
   limit: SYNC_LIMITS.requestsPerMinute,
