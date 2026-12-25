@@ -193,12 +193,20 @@ describe("the messages of the contract, on a device", () => {
           expect(local?.fields).toMatchObject(record.fields ?? {})
       }
 
-      // Each text thrown away elsewhere can be read, or was restored already.
+      // Each text thrown away elsewhere can be read, or was restored already. The
+      // device that sent its own text to a deleted item offers that one: it holds it
+      // (table of D02), and the other devices offer the one of the account.
       const offered = JSON.stringify([offers, records])
-      for (const { discarded } of answer.records)
+      for (const deletion of answer.records) {
+        const shown = new Map(Object.entries(deletion.discarded ?? {}))
+        for (const change of request.changes)
+          if (nameOf(change) === nameOf(deletion) && change.at !== null)
+            for (const [name, value] of Object.entries(change.set ?? {}))
+              shown.set(name, value)
         for (const name of ["title", "text"])
-          if (discarded?.[name])
-            expect(offered).toContain(JSON.stringify(discarded[name]))
+          if (deletion.discarded?.[name])
+            expect(offered).toContain(JSON.stringify(shown.get(name)))
+      }
 
       // What was answered is never sent again under the same id.
       const again = new Set(
